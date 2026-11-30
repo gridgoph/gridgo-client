@@ -6,6 +6,7 @@ import {
   changePrint,
   choicesKey,
   defaultPrint,
+  EXPRESS_ACCEPT_FIRST,
   EXPRESS_MAX_FILES,
   previewKey,
   expressFileProblem,
@@ -27,8 +28,8 @@ import {
   NO_PRINTER_WITHIN_LIMIT,
   printerChoiceMissing,
   usesShopPrices,
-  validSort,
 } from "@/lib/whoPrints";
+import { mapSort, NO_FILTERS, type MapFilters } from "@/lib/printerMap";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -75,6 +76,8 @@ type ExpressState = {
   /** "Just print it" and how far GRIDGO may go for the fare. Null when the client picks the printer. */
   fareLimit: api.ExpressFareLimit | null;
   printerSort: api.ExpressPrinterSort;
+  /** The map's Filters panel and its Verified / Open now chips; applied to the read on the phone. */
+  printerFilters: MapFilters;
   shopsOnly: boolean;
   verifiedOnly: boolean;
   /** The last `POST /express/shops` answer, for the widening line and the fare bands. */
@@ -123,6 +126,7 @@ type ExpressState = {
   setFareLimit: (fareLimit: api.ExpressFareLimit) => void;
   setPrinterSort: (sort: api.ExpressPrinterSort) => void;
   setFilter: (filter: "shopsOnly" | "verifiedOnly", on: boolean) => void;
+  setPrinterFilters: (filters: MapFilters) => void;
   /** An A3 shop declined or timed out: the same files, back on "Who prints it?". */
   startRepick: (order: Pick<api.Order, "fulfillmentMode" | "expressOrder">) => Promise<string | null>;
   refreshDraft: () => Promise<void>;
@@ -152,9 +156,10 @@ const INITIAL = {
   supplierId: null,
   chosenShop: null as ExpressShop | null,
   whoPrints: "unknown" as WhoPrints,
-  // The easy default: GRIDGO picks the fastest nearby printer.
-  fareLimit: "nearby" as api.ExpressFareLimit | null,
-  printerSort: "nearby" as api.ExpressPrinterSort,
+  // The client picks on the map (1A336F51); "Just print it" is gone from the screen.
+  fareLimit: null as api.ExpressFareLimit | null,
+  printerSort: "nearest" as api.ExpressPrinterSort,
+  printerFilters: NO_FILTERS as MapFilters,
   shopsOnly: false,
   verifiedOnly: false,
   printers: null as api.ExpressPrintersRead | null,
@@ -251,9 +256,11 @@ export function printersBody(state: ExpressState): Parameters<typeof api.readExp
   return {
     ...where,
     files: draftFiles(state.prints, null),
-    sort: validSort(state.printerSort, usesShopPrices(state.prints)),
-    shopsOnly: state.shopsOnly,
-    verifiedOnly: state.verifiedOnly,
+    sort: mapSort(state.printerSort),
+    // The map filters on the phone, so the Filters panel can count every choice live.
+    shopsOnly: false,
+    verifiedOnly: false,
+    ...(EXPRESS_ACCEPT_FIRST ? { acceptFirst: true } : {}),
   };
 }
 
@@ -462,6 +469,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
   setPrinterSort: (printerSort) => set({ printerSort }),
 
   setFilter: (filter, on) => set(filter === "shopsOnly" ? { shopsOnly: on } : { verifiedOnly: on }),
+
+  setPrinterFilters: (printerFilters) => set({ printerFilters }),
 
   loadPrinters: async () => {
     const state = get();

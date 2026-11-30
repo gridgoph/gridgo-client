@@ -18,7 +18,7 @@
  */
 
 import { cartoDarkTileUrl } from "@/lib/cartoTiles";
-import type { PrinterPin, PrinterReach } from "@/lib/printerMap";
+import type { PrinterPin } from "@/lib/printerMap";
 import type { GeoPoint, LonLat } from "@/lib/tracking";
 
 export type MapTheme = "light" | "dark";
@@ -92,10 +92,10 @@ export type MapModel = {
    * the client's place (`dropoff`). A tap on one posts `{ type: "printer", id }`.
    */
   printers?: PrinterPin[];
-  /** Printer ids the view frames with the client's place; refit only when this changes. */
+  /** A key for the printers the view frames with the client's place; refit only when this changes. */
   frame?: string[];
-  /** The fare limit's reach, a dashed ring round the client's place. */
-  reach?: PrinterReach | null;
+  /** The client's place as the blue "you are here" dot instead of the drop-off teardrop. */
+  selfDot?: boolean;
 };
 
 const LIGHT_TILES = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -248,34 +248,58 @@ export function buildMapHtml(model: MapModel): string {
       box-shadow: 0 3px 10px rgba(0,0,0,0.5);
     }
     /*
-      A printer is a disc, not a teardrop: many sit side by side, and the
-      client's own place keeps the one pin. 44px of hit area round a 30px
-      disc. Open is ink, closed is hollow, the picked one is the map's
-      highlight (the route colour, set from the model); the card under the
-      map says the same in words.
+      Express "Who prints it?" (1A336F51): every printer is a chip that says
+      what this order costs there. Green storefront = shop, orange house =
+      home printer (drawn over its barangay, never its door), grey = closed,
+      blue tick = verified. The tapped one turns yellow. 44px tall hit area.
     */
-    .ppin { position: relative; width: 44px; height: 44px; cursor: pointer; }
-    .ppin-disc {
-      position: absolute; left: 7px; top: 7px; width: 30px; height: 30px;
-      box-sizing: border-box; border-radius: 999px;
-      display: flex; align-items: center; justify-content: center;
-      background: #1a1a1a; color: #ffffff; border: 2px solid #ffffff;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.30);
+    .pchip {
+      display: inline-flex; align-items: center; gap: 6px; height: 36px;
+      padding: 3px 12px 3px 3px; box-sizing: border-box; border-radius: 999px;
+      background: #ffffff; color: #1a1a1a; white-space: nowrap; cursor: pointer;
+      font: 700 15px/1 system-ui, -apple-system, sans-serif;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.18); border: 1px solid rgba(0,0,0,0.06);
+      transform: translate(-50%, -50%); position: absolute; left: 0; top: 0;
       transition: transform 160ms ease-out;
     }
-    .dark-attr .ppin-disc { background: #F0F0F0; color: #000000; border-color: #000000; }
-    .ppin.is-closed .ppin-disc {
-      background: #ffffff; color: #7A7A7A; border: 2px dashed #7A7A7A; box-shadow: none;
+    .dark-attr .pchip { background: #1E1E1E; color: #F0F0F0; border-color: rgba(255,255,255,0.08); box-shadow: 0 2px 10px rgba(0,0,0,0.6); }
+    .pchip-icon {
+      position: relative; width: 30px; height: 30px; border-radius: 999px; flex: none;
+      display: flex; align-items: center; justify-content: center; color: #ffffff; background: #1E7F4F;
     }
-    .dark-attr .ppin.is-closed .ppin-disc { background: #2A2A2A; color: #808080; border-color: #808080; }
-    .ppin.is-selected .ppin-disc {
-      left: 4px; top: 4px; width: 36px; height: 36px;
-      color: #1a1a1a; border: 3px solid #1a1a1a;
+    .pchip.is-home .pchip-icon { background: #E07B00; }
+    .pchip.is-closed .pchip-icon { background: #A0A0A0; }
+    .pchip.is-closed { color: #7A7A7A; }
+    .dark-attr .pchip.is-closed { color: #9A9A9A; }
+    .pchip-icon svg { width: 16px; height: 16px; display: block; }
+    .pchip-tick {
+      position: absolute; right: -4px; top: -4px; width: 15px; height: 15px; border-radius: 999px;
+      background: #2F6FED; border: 2px solid #ffffff; box-sizing: border-box;
+      display: flex; align-items: center; justify-content: center;
     }
-    .dark-attr .ppin.is-selected .ppin-disc { border-color: #000000; }
-    .ppin svg { width: 15px; height: 15px; display: block; }
-    .ppin .pin-label { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); margin-top: 0; }
-    @media (prefers-reduced-motion: reduce) { .ppin-disc { transition: none; } }
+    .dark-attr .pchip-tick { border-color: #1E1E1E; }
+    .pchip-tick svg { width: 8px; height: 8px; }
+    .pchip.is-selected { background: var(--gg-highlight, #FFDE58); color: #1a1a1a; border-color: rgba(0,0,0,0.1); transform: translate(-50%, -50%) scale(1.08); }
+    .pchip.is-selected .pchip-icon { background: #1a1a1a; }
+    .pring {
+      position: absolute; left: 0; top: 0; width: 132px; height: 132px; transform: translate(-50%, -50%);
+      border-radius: 999px; border: 2px dashed #E07B00; background: rgba(224,123,0,0.14); box-sizing: border-box;
+      pointer-events: none;
+    }
+    .dark-attr .pring { background: rgba(224,123,0,0.20); }
+    .parea {
+      position: absolute; left: 0; top: 22px; transform: translateX(-50%);
+      font: 700 12px/1.2 system-ui, -apple-system, sans-serif; color: #B35F00; white-space: nowrap;
+      text-shadow: 0 0 3px #ffffff, 0 0 3px #ffffff;
+    }
+    .dark-attr .parea { color: #F0A040; text-shadow: 0 0 3px #000000, 0 0 3px #000000; }
+    .pself { position: relative; width: 44px; height: 44px; }
+    .pself-halo { position: absolute; inset: 0; border-radius: 999px; background: rgba(47,111,237,0.22); }
+    .pself-dot {
+      position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; border-radius: 999px;
+      background: #2F6FED; border: 3px solid #ffffff; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    }
+    @media (prefers-reduced-motion: reduce) { .pchip { transition: none; } }
     .route-banner {
       position: absolute; top: 8px; left: 8px; right: 8px; z-index: 1000;
       padding: 6px 10px; border-radius: 8px;
@@ -420,52 +444,44 @@ export function buildMapHtml(model: MapModel): string {
     var STORE_GLYPH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"'
       + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
       + '<path d="M4 10 5.5 5h13L20 10M4 10v9h16v-9M4 10h16M10 19v-5h4v5"/></svg>';
+    var HOME_GLYPH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"'
+      + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + '<path d="M3 11 12 4l9 7M5 10v10h14V10M8.5 17h7v-3.5h-7z"/></svg>';
+    var TICK_GLYPH = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="4"'
+      + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>';
 
     function printerIcon(p) {
-      var cls = 'ppin' + (p.open ? '' : ' is-closed') + (p.selected ? ' is-selected' : '');
-      var words = [];
-      if (p.selected) words.push(p.name);
-      if (p.flagged || p.selected) words.push(p.distance);
-      var caption = words.filter(Boolean).join(' · ');
+      var home = p.kind === 'home';
+      var cls = 'pchip' + (home ? ' is-home' : '') + (p.open ? '' : ' is-closed') + (p.selected ? ' is-selected' : '');
       return L.divIcon({
         className: '',
-        html: '<div class="' + cls + '"><div class="ppin-disc"'
-          + (p.selected ? ' style="background:' + escapeHtml(MODEL.routeColor || '#FFDE58') + '"' : '')
-          + '>' + STORE_GLYPH + '</div>'
-          + (caption ? '<div class="pin-label">' + escapeHtml(caption) + '</div>' : '')
-          + '</div>',
-        iconSize: [44, 44],
-        iconAnchor: [22, 22]
+        html: (home ? '<div class="pring"></div>' : '')
+          + '<div class="' + cls + '"><div class="pchip-icon">' + (home ? HOME_GLYPH : STORE_GLYPH)
+          + (p.verified && p.open ? '<div class="pchip-tick">' + TICK_GLYPH + '</div>' : '')
+          + '</div>' + (p.label ? '<span>' + escapeHtml(p.label) + '</span>' : '') + '</div>'
+          + (home && p.area ? '<div class="parea">' + escapeHtml(p.area) + '</div>' : ''),
+        iconSize: [0, 0],
+        iconAnchor: [0, 0]
       });
     }
 
     function drawPrinters(m, bounds) {
-      var byId = {};
+      // The picked chip spends the screen's yellow, the same as a route line.
+      document.documentElement.style.setProperty('--gg-highlight', m.routeColor || '#FFDE58');
+      // A home printer is a dashed ring over its barangay's centre, never its door.
       (m.printers || []).forEach(function (p) {
-        byId[p.id] = p;
         var marker = L.marker([p.lat, p.lng], {
           icon: printerIcon(p),
-          title: p.name + (p.open ? '' : ' (closed)') + (p.distance ? ', ' + p.distance : ''),
+          title: p.title,
           keyboard: true,
-          zIndexOffset: p.selected ? 1000 : (p.flagged ? 500 : (p.open ? 100 : 0))
+          zIndexOffset: p.selected ? 1000 : (p.kind === 'home' ? -100 : (p.open ? 100 : 0))
         }).addTo(map);
         marker.on('click', function () { notify({ type: 'printer', id: p.id }); });
         markers.push(marker);
+        bounds.push([p.lat, p.lng]);
       });
       if (reachLayer) map.removeLayer(reachLayer);
       reachLayer = null;
-      if (m.dropoff && m.reach && m.reach.meters > 0) {
-        var ink = m.theme === 'dark' ? '#F0F0F0' : '#1A1A1A';
-        reachLayer = L.circle([m.dropoff.lat, m.dropoff.lng], {
-          radius: m.reach.meters,
-          color: ink, weight: 2, opacity: 0.75, dashArray: '6 6',
-          fillColor: ink, fillOpacity: 0.06,
-          interactive: false
-        }).addTo(map);
-      }
-      (m.frame || []).forEach(function (id) {
-        if (byId[id]) bounds.push([byId[id].lat, byId[id].lng]);
-      });
     }
 
     function applyModel(m) {
@@ -480,8 +496,7 @@ export function buildMapHtml(model: MapModel): string {
       document.getElementById('route-banner').style.top = (8 + (m.padTop || 0)) + 'px';
 
       if (!map) {
-        // The printer map is a card in a scrolling step: a wheel scrolls the page, not the map.
-        map = L.map('map', { zoomControl: false, attributionControl: true, scrollWheelZoom: !m.printers });
+        map = L.map('map', { zoomControl: false, attributionControl: true });
         L.control.zoom({ position: 'bottomright' }).addTo(map);
         map.on('dragstart', userMove);
         map.on('dblclick', userMove);
@@ -553,7 +568,9 @@ export function buildMapHtml(model: MapModel): string {
         // In the picker the pin can be picked up and dragged onto the door —
         // tapping alone meant guessing where a fingertip lands.
         var dropMarker = L.marker([m.dropoff.lat, m.dropoff.lng], {
-          icon: pinIcon('dropoff', '', false, m.pickable ? '' : (m.dropoffLabel || '')),
+          icon: m.selfDot
+            ? L.divIcon({ className: '', html: '<div class="pself"><div class="pself-halo"></div><div class="pself-dot"></div></div>', iconSize: [44, 44], iconAnchor: [22, 22] })
+            : pinIcon('dropoff', '', false, m.pickable ? '' : (m.dropoffLabel || '')),
           title: m.dropoffLabel || 'Your delivery address',
           draggable: !!m.pickable,
           autoPan: true
@@ -587,10 +604,10 @@ export function buildMapHtml(model: MapModel): string {
         drawPrinters(m, bounds);
         // Refit only when the place or the framed printers change: a tap that
         // picks a printer must not slide the map out from under the finger.
-        var key = JSON.stringify([m.dropoff && [m.dropoff.lat, m.dropoff.lng], m.frame || []]);
+        var key = JSON.stringify([m.dropoff && [m.dropoff.lat, m.dropoff.lng], m.frame || [], m.recenterKey || 0]);
         if (key === printerFrameKey || userMoved) return;
         printerFrameKey = key;
-        if (bounds.length >= 2) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 15 }));
+        if (bounds.length >= 2) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 16 }));
         else if (bounds.length === 1) map.setView(bounds[0], 14);
         else map.setView([${DAVAO_CENTRE.lat}, ${DAVAO_CENTRE.lng}], ${DAVAO_CENTRE.zoom});
         return;
@@ -783,33 +800,37 @@ export function parseMapMessage(data: unknown): MapMessage | null {
 }
 
 /**
- * Express "Who prints it?" (gridgo-client#468): the client's place as the one
- * teardrop, the printers round it, and the fare limit's reach. Nothing on it
- * moves a pin; a tap on a printer is posted back and picks it.
+ * Express "Who prints it?" (gridgo-client#478, 1A336F51): the client's place
+ * as a blue dot and every printer as a price chip round it. The view frames
+ * the place and the pins; `recenterKey` brings it back after a pan. A tap on
+ * a chip is posted back and opens that printer's card.
  */
 export function printerMapModel(input: {
   theme: MapTheme;
-  place: GeoPoint & { label?: string };
+  place: (GeoPoint & { label?: string }) | null;
   printers: PrinterPin[];
-  frame: string[];
-  reach: PrinterReach | null;
   routeColor: string;
+  padBottom: number;
+  recenterKey: number;
 }): MapModel {
   return {
     theme: input.theme,
     pickup: null,
-    dropoff: { lat: input.place.lat, lng: input.place.lng },
+    dropoff: input.place ? { lat: input.place.lat, lng: input.place.lng } : null,
     pickupLabel: "",
-    dropoffLabel: input.place.label || "You",
+    dropoffLabel: input.place?.label || "You",
     routeCoordinates: [],
     routeColor: input.routeColor,
     rider: null,
     riderStale: false,
     routeUnavailable: false,
     printers: input.printers,
-    frame: input.frame,
-    reach: input.reach,
-    // A compact card: pinch and double-tap zoom, no buttons over the pins.
+    // Refit when the set of printers changes, not when one is tapped.
+    frame: input.printers.map((pin) => pin.id).sort(),
+    selfDot: true,
+    padBottom: input.padBottom,
+    controlsBottom: input.padBottom,
+    recenterKey: input.recenterKey,
     hideZoom: true,
   };
 }

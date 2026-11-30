@@ -1,162 +1,415 @@
 /**
- * The map on Express "Who prints it?" (gridgo-client#468, report C49D5A3E).
+ * The full-screen map on Express "Who prints it?" (gridgo-client#478, report
+ * 1A336F51; gridgo-api `docs/EXPRESS_API.md`, "Map pins, card facts and
+ * filters").
  *
- * Pure rules: which printers get a pin, how each pin reads, how far the chosen
- * fare limit reaches, and what the map says when nobody open fits it. The
- * printers are exactly the ones `POST /express/shops` returned for the list;
- * nothing here asks for more.
+ * Pure rules: the five sorts, the filters and their live count, what each pin
+ * says, the bottom bar's lines, the shop card's facts, and the Deliver
+ * minimum. Every peso is the server's: a pin shows the card's
+ * `price.totalMinor`, which is the checkout quote's own total. Nothing here
+ * adds prices up to make a total.
  *
- * A home printer never gets a pin. GRIDGO sends it with `location: null` and a
- * distance rounded up to 500 m, and a client learns its street only after a
- * paid pickup (`lib/homePrinter.ts`). The map counts homes and points at the
- * list, where each one reads by its barangay.
+ * A home printer never gets a pin or a street. GRIDGO sends it with
+ * `location: null` and a distance rounded up to 500 m; the map draws a dashed
+ * circle over its barangay, placed from the barangay's public name alone
+ * (`store/barangayAreas.ts`).
  */
 
-import type { DeliveryFeeBand, ExpressFareLimit, ExpressShop } from "@/lib/api";
-import type { ExpressFulfilment } from "@/lib/express";
-import { homeDistanceLine, isHomePrinter } from "@/lib/homePrinter";
+import { formatPhp, type ExpressPaymentMethod, type ExpressService, type ExpressShop } from "@/lib/api";
+import { distanceLabel as shopDistance, readyLine, type ExpressFulfilment, type ExpressPrint } from "@/lib/express";
+import { isHomePrinter } from "@/lib/homePrinter";
 import { isGeoPoint, type GeoPoint } from "@/lib/tracking";
-import { UP_TO_149_MINOR } from "@/lib/whoPrints";
 
-/** One printer as the map page draws it. */
-export type PrinterPin = {
-  id: string;
-  lat: number;
-  lng: number;
-  /** The shop's name: what the pin's caption and tooltip say. */
-  name: string;
-  /** "1.2 km". Straight line, as the list measures it. */
-  distance: string;
-  /** Open and choosable; a closed or busy printer is drawn hollow and cannot be picked. */
-  open: boolean;
-  /** The printer the client picked; drawn in the map's one highlight. */
-  selected: boolean;
-  /** Captioned with its distance: the nearest open ones when nothing fits the limit. */
-  flagged: boolean;
-};
+export type MapSort = "nearest" | "cheapest" | "top_rated" | "fewest_jobs" | "ready_soonest";
 
-/** How far the client's fare limit reaches, drawn as a ring round their place. */
-export type PrinterReach = { meters: number; label: string };
+export const MAP_SORTS: { value: MapSort; label: string; chip: string; detail: (pages: number | null) => string }[] = [
+  { value: "nearest", label: "Nearest", chip: "Nearest", detail: () => "Closest to you first" },
+  {
+    value: "cheapest",
+    label: "Cheapest total",
+    chip: "Cheapest",
+    detail: (pages) => (pages ? `Lowest price for these ${pages} ${pages === 1 ? "page" : "pages"}` : "Lowest price for this order"),
+  },
+  { value: "top_rated", label: "Top rated", chip: "Top rated", detail: () => "Highest stars from students" },
+  { value: "fewest_jobs", label: "Shortest line", chip: "Shortest line", detail: () => "Fewest jobs ahead of you" },
+  { value: "ready_soonest", label: "Ready soonest", chip: "Ready soonest", detail: () => "Earliest ready time" },
+];
 
-/** How many pins the opening view frames round the client: enough to compare, not all of Davao. */
-const FRAMED_NEAREST = 3;
+export const SORT_NOTE = "If a shop declines, we send your order to the next one in this order.";
 
-/** "800 m", "1.2 km", "12 km". */
-export function distanceLabel(meters: number | null | undefined): string | null {
-  if (meters == null || !Number.isFinite(meters) || meters < 0) return null;
-  if (meters < 1000) return `${Math.max(100, Math.round(meters / 100) * 100)} m`;
-  const km = meters / 1000;
-  return `${km < 10 ? km.toFixed(1).replace(/\.0$/, "") : Math.round(km)} km`;
+/** A sort the map offers; anything older (Nearby, All Davao, Fastest, Lowest price) reads as Nearest. */
+export function mapSort(sort: string | null | undefined): MapSort {
+  if (sort === "fastest") return "ready_soonest";
+  if (sort === "lowest_price") return "cheapest";
+  return MAP_SORTS.some((option) => option.value === sort) ? (sort as MapSort) : "nearest";
 }
 
-function pinnable(card: ExpressShop): card is ExpressShop & { location: GeoPoint } {
-  return !isHomePrinter(card) && isGeoPoint(card.location);
+export function sortChipLabel(sort: MapSort): string {
+  return MAP_SORTS.find((option) => option.value === sort)?.chip ?? "Nearest";
+}
+
+export type PrinterKind = "any" | "shop" | "home";
+export type PriceBasis = "total" | "perPage";
+
+export type MapFilters = {
+  verified: boolean;
+  openNow: boolean;
+  topShops: boolean;
+  printerType: PrinterKind;
+  priceBasis: PriceBasis;
+  /** Inclusive bounds in centavos on the chosen basis; null is open-ended. */
+  minMinor: number | null;
+  maxMinor: number | null;
+  services: ExpressService[];
+  payments: ExpressPaymentMethod[];
+};
+
+export const NO_FILTERS: MapFilters = {
+  verified: false,
+  openNow: false,
+  topShops: false,
+  printerType: "any",
+  priceBasis: "total",
+  minMinor: null,
+  maxMinor: null,
+  services: [],
+  payments: [],
+};
+
+export const SERVICE_OPTIONS: { value: ExpressService; label: string }[] = [
+  { value: "stapling", label: "Stapling" },
+  { value: "binding", label: "Binding" },
+  { value: "lamination", label: "Lamination" },
+  { value: "rush", label: "Rush" },
+];
+
+export const PAYMENT_OPTIONS: { value: ExpressPaymentMethod; label: string }[] = [
+  { value: "cash", label: "Cash at pickup" },
+  { value: "qr_ph", label: "QR Ph" },
+];
+
+/** The number on the Filters button: one per thing the client narrowed. */
+export function activeFilterCount(filters: MapFilters): number {
+  return (
+    Number(filters.verified)
+    + Number(filters.openNow)
+    + Number(filters.topShops)
+    + Number(filters.printerType !== "any")
+    + Number(filters.minMinor != null || filters.maxMinor != null)
+    + filters.services.length
+    + filters.payments.length
+  );
+}
+
+/** What the client pays for this order here: the quote's own total, never a sum. */
+export function cardTotal(card: ExpressShop): number | null {
+  const value = card.price?.totalMinor ?? card.quote?.totalMinor ?? null;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+export function cardPerPage(card: ExpressShop): number | null {
+  const value = card.price?.perPageMinor;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function priceOn(card: ExpressShop, basis: PriceBasis): number | null {
+  return basis === "total" ? cardTotal(card) : cardPerPage(card);
 }
 
 export function isOpenPrinter(card: ExpressShop): boolean {
   return card.selectable !== false && card.isOpenNow !== false && card.openStatus !== "closed";
 }
 
-/** Open printers, nearest first. */
-function nearestOpen(cards: ExpressShop[]): ExpressShop[] {
-  return cards.filter(isOpenPrinter).sort((a, b) => a.distanceMeters - b.distanceMeters);
+const isVerified = (card: ExpressShop) => card.verificationLevel === "verified";
+
+/** A3 and Plans are shops only: home printers do documents. */
+export function forPaper(cards: ExpressShop[], shopPrices: boolean): ExpressShop[] {
+  return shopPrices ? cards.filter((card) => !isHomePrinter(card)) : cards;
+}
+
+/** The printers the filters keep, in the server's order. */
+export function applyFilters(cards: ExpressShop[], filters: MapFilters): ExpressShop[] {
+  return cards.filter((card) => {
+    if (filters.verified && !isVerified(card)) return false;
+    if (filters.openNow && !isOpenPrinter(card)) return false;
+    if (filters.topShops && !card.topShop) return false;
+    if (filters.printerType === "shop" && isHomePrinter(card)) return false;
+    if (filters.printerType === "home" && !isHomePrinter(card)) return false;
+    if (filters.minMinor != null || filters.maxMinor != null) {
+      const price = priceOn(card, filters.priceBasis);
+      if (price == null) return false;
+      if (filters.minMinor != null && price < filters.minMinor) return false;
+      if (filters.maxMinor != null && price > filters.maxMinor) return false;
+    }
+    if (filters.services.some((service) => !(card.services ?? []).includes(service))) return false;
+    if (filters.payments.some((method) => !(card.paymentMethods ?? []).includes(method))) return false;
+    return true;
+  });
+}
+
+/** How many printers have each choice, counted on the cards before any filter. */
+export function filterCounts(cards: ExpressShop[]) {
+  const count = (test: (card: ExpressShop) => boolean) => cards.filter(test).length;
+  return {
+    verified: count(isVerified),
+    openNow: count(isOpenPrinter),
+    topShops: count((card) => card.topShop === true),
+    shop: count((card) => !isHomePrinter(card)),
+    home: count(isHomePrinter),
+    services: Object.fromEntries(
+      SERVICE_OPTIONS.map((option) => [option.value, count((card) => (card.services ?? []).includes(option.value))]),
+    ) as Record<string, number>,
+    payments: Object.fromEntries(
+      PAYMENT_OPTIONS.map((option) => [option.value, count((card) => (card.paymentMethods ?? []).includes(option.value))]),
+    ) as Record<string, number>,
+  };
+}
+
+export type PriceBucket = { fromMinor: number; toMinor: number; count: number };
+const PRICE_BUCKETS = 10;
+
+/** The Price filter's histogram over the cards' own prices, the way gridgo-api buckets them. */
+export function priceHistogram(cards: ExpressShop[], basis: PriceBasis): { minMinor: number; maxMinor: number; buckets: PriceBucket[] } | null {
+  const values = cards.map((card) => priceOn(card, basis)).filter((value): value is number => value != null);
+  if (!values.length) return null;
+  const minMinor = Math.min(...values);
+  const maxMinor = Math.max(...values);
+  const width = Math.max(1, Math.ceil((maxMinor - minMinor + 1) / PRICE_BUCKETS));
+  const buckets: PriceBucket[] = [];
+  for (let from = minMinor; from <= maxMinor; from += width) {
+    buckets.push({ fromMinor: from, toMinor: Math.min(from + width - 1, maxMinor), count: 0 });
+  }
+  for (const value of values) buckets[Math.floor((value - minMinor) / width)].count += 1;
+  return { minMinor, maxMinor, buckets };
+}
+
+/** "₱29" for whole pesos, "₱43.50" otherwise: what fits on a pin. */
+export function pinPesos(minor: number): string {
+  const full = formatPhp(minor);
+  return minor % 100 === 0 ? full.replace(/\.00$/, "") : full;
+}
+
+/** GRIDGO's Deliver minimum, until the shops read says its own (`expressDeliveryMinimumMinor`). */
+export const DELIVERY_MINIMUM_MINOR = 5_000;
+
+/** Printing plus the GRIDGO fee, without delivery: what the Deliver minimum is measured on. */
+export function cardPrinting(card: ExpressShop): number | null {
+  const value = card.quote?.clientItemSubtotalMinor;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 /**
- * The ring for "Just print it": the farthest band its fare limit allows.
- * "Any" has no edge, and a picked printer has no limit at all, so both are null.
+ * True when Deliver cannot take this order anywhere: every printer that
+ * priced it comes under the minimum. Pick up has no minimum.
  */
-export function fareReach(
-  bands: DeliveryFeeBand[],
-  fareLimit: ExpressFareLimit | null,
-  fulfilment: ExpressFulfilment,
-): PrinterReach | null {
-  if (fareLimit == null || fareLimit === "any") return null;
-  const allowed =
-    fareLimit === "nearby"
-      ? bands.filter((band) => band.zone === "nearby")
-      : bands.filter((band) => typeof band.feeMinor === "number" && band.feeMinor <= UP_TO_149_MINOR);
-  const meters = Math.max(0, ...allowed.map((band) => band.maxDistanceMeters ?? 0));
-  if (!meters) return null;
-  const words = fareLimit === "nearby" ? "Nearby" : fulfilment === "delivery" ? "Up to ₱149" : "A bit farther";
-  return { meters, label: `${words} · ${distanceLabel(meters)}` };
+export function underDeliveryMinimum(cards: ExpressShop[], fulfilment: ExpressFulfilment, minimumMinor: number): boolean {
+  if (fulfilment !== "delivery" || minimumMinor <= 0) return false;
+  const printing = cards.map(cardPrinting).filter((value): value is number => value != null);
+  return printing.length > 0 && printing.every((value) => value < minimumMinor);
 }
 
-/**
- * True when "Just print it" found nobody open inside its limit: the draft was
- * refused for it. The map then opens on the nearest open printers.
- */
-export function nothingFits(input: { fareLimit: ExpressFareLimit | null; draftCode: string | null }): boolean {
-  return input.fareLimit != null && input.fareLimit !== "any" && input.draftCode === "express_shop_unavailable";
+/** "Your order is ₱6 (2 pages)." — the lowest printing any printer quoted. */
+export function minimumPanelLine(cards: ExpressShop[], pages: number | null): string {
+  const printing = cards.map(cardPrinting).filter((value): value is number => value != null);
+  const lowest = printing.length ? Math.min(...printing) : null;
+  const pagesWords = pages ? ` (${pages} ${pages === 1 ? "page" : "pages"})` : "";
+  const order = lowest != null ? `Your order is ${pinPesos(lowest)}${pagesWords}. ` : "";
+  return `${order}Add pages, or pick it up. Pick up has no minimum.`;
 }
 
-/** The pins, and which of them the opening view should frame. */
+/** One printer as the map page draws it. */
+export type PrinterPin = {
+  id: string;
+  kind: "shop" | "home";
+  /** A shop's own pin, or the centre of a home printer's barangay. Never a home. */
+  lat: number;
+  lng: number;
+  /** The total ("₱43.50"), "₱50 min" under the Deliver minimum, or "Closed". */
+  label: string;
+  open: boolean;
+  verified: boolean;
+  selected: boolean;
+  /** A home printer's barangay, drawn under its circle. */
+  area: string | null;
+  /** Spoken by a screen reader and the pin's tooltip. */
+  title: string;
+};
+
+/** The pins: shops at their own place, homes over their barangay (when it could be placed). */
 export function printerPins(
   cards: ExpressShop[],
-  input: { supplierId: string | null; fareLimit: ExpressFareLimit | null; noFit: boolean },
-): { pins: PrinterPin[]; frame: string[] } {
-  const open = nearestOpen(cards.filter(pinnable));
-  const near = open.slice(0, FRAMED_NEAREST).map((card) => card.supplierId);
-  const pins = cards.filter(pinnable).map((card) => ({
-    id: card.supplierId,
-    lat: card.location.lat,
-    lng: card.location.lng,
-    name: card.name,
-    distance: distanceLabel(card.distanceMeters) ?? "",
-    open: isOpenPrinter(card),
-    selected: input.fareLimit == null && card.supplierId === input.supplierId,
-    flagged: input.noFit && near.includes(card.supplierId),
-  }));
-  // A picked printer stays in view; otherwise the nearest open ones, or the nearest of any.
-  const fallback = [...cards.filter(pinnable)].sort((a, b) => a.distanceMeters - b.distanceMeters);
-  const frame = near.length ? near : fallback.slice(0, FRAMED_NEAREST).map((card) => card.supplierId);
-  const chosen = pins.find((pin) => pin.selected);
-  return { pins, frame: chosen && !frame.includes(chosen.id) ? [...frame, chosen.id] : frame };
+  input: {
+    selectedId: string | null;
+    areas: Record<string, GeoPoint | null | undefined>;
+    minimumMinor: number | null;
+  },
+): PrinterPin[] {
+  const pins: PrinterPin[] = [];
+  for (const card of cards) {
+    const home = isHomePrinter(card);
+    const area = home ? homeArea(card) : null;
+    const point = home ? (area ? input.areas[area] : null) : card.location;
+    if (!isGeoPoint(point)) continue;
+    const open = isOpenPrinter(card);
+    const total = cardTotal(card);
+    const label = !open
+      ? "Closed"
+      : input.minimumMinor != null
+        ? `${pinPesos(input.minimumMinor)} min`
+        : total != null
+          ? pinPesos(total)
+          : "";
+    pins.push({
+      id: card.supplierId,
+      kind: home ? "home" : "shop",
+      lat: point.lat,
+      lng: point.lng,
+      label,
+      open,
+      verified: isVerified(card),
+      selected: card.supplierId === input.selectedId,
+      area,
+      title: [home ? `Home printer in ${area}` : card.name, open ? label : "closed"].filter(Boolean).join(", "),
+    });
+  }
+  return pins;
 }
 
-function joinAnd(words: string[]): string {
-  if (words.length <= 1) return words[0] ?? "";
-  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+/** "Brgy. Sample Heights": a home printer's barangay as the map and its card say it. */
+export function homeArea(card: ExpressShop): string | null {
+  const raw = (card.barangay ?? card.name ?? "").trim();
+  if (!raw) return null;
+  return /^(brgy\.?|barangay)\s/i.test(raw) ? raw.replace(/^(brgy\.?|barangay)\s+/i, "Brgy. ") : `Brgy. ${raw}`;
 }
 
-/**
- * What the map says when nothing open fits the limit, so "allow a farther one"
- * is a choice made with the distance in front of the client.
- */
-export function noFitLine(cards: ExpressShop[]): string {
-  const open = nearestOpen(cards);
-  if (!open.length) return "No printer is open right now. Closed ones are shown so you can see where they are.";
-  const near = open.slice(0, 2);
-  const distances = near.map((card) => (isHomePrinter(card) ? homeDistanceLine(card.distanceMeters) : distanceLabel(card.distanceMeters)));
-  const said = joinAnd(distances.filter((value): value is string => Boolean(value)).map((value) => value.replace(/^Within /, "within ")));
-  const subject = near.length === 1 ? "The nearest open printer is" : "The nearest open printers are";
-  return `${subject} ${said} away, past your limit. Allow a farther one, or tap a pin to pick it.`;
+/** The barangays the map needs placed, once each. */
+export function homeAreas(cards: ExpressShop[]): string[] {
+  return [...new Set(cards.filter(isHomePrinter).map(homeArea).filter((name): name is string => Boolean(name)))];
 }
 
-/** The map's one-line count: "4 shops · 1 home printer". */
-export function mapCountLine(cards: ExpressShop[]): string {
-  const homes = cards.filter(isHomePrinter).length;
-  const shops = cards.length - homes;
-  const parts = [shops ? `${shops} shop${shops === 1 ? "" : "s"}` : null, homes ? `${homes} home printer${homes === 1 ? "" : "s"}` : null];
-  return parts.filter(Boolean).join(" · ") || "No printers yet";
+/** "12 pages · A4 · B&W", "2 sheets · A3 · colour". */
+export function orderLine(prints: Pick<ExpressPrint, "paper" | "colour">[], pages: number | null, shopPrices: boolean): string {
+  const papers = [...new Set(prints.map((print) => print.paper))];
+  const paper = papers.length === 1 ? ({ a4: "A4", short: "Short", long: "Long", a3: "A3" } as Record<string, string>)[papers[0]] ?? papers[0] : "Mixed paper";
+  const colours = new Set(prints.map((print) => print.colour));
+  const colour = colours.size > 1 ? "B&W + colour" : colours.has("colour") ? (shopPrices ? "colour" : "Colour") : "B&W";
+  const unit = shopPrices ? "sheet" : "page";
+  const count = pages ? `${pages} ${unit}${pages === 1 ? "" : "s"}` : null;
+  return [count, paper, colour].filter(Boolean).join(" · ");
 }
 
-/** Said once under the map when home printers are in the list but not on it. */
-export function homesOffMapLine(cards: ExpressShop[]): string | null {
-  const homes = cards.filter(isHomePrinter).length;
-  if (!homes) return null;
-  return homes === 1
-    ? "The home printer isn't pinned, to keep the home private. It's in the list with its barangay."
-    : `The ${homes} home printers aren't pinned, to keep homes private. They're in the list with their barangays.`;
+/** Printed pages for this order, as GRIDGO counted them on any priced card. */
+export function orderPages(cards: ExpressShop[]): number | null {
+  const pages = cards.find((card) => typeof card.price?.printedPages === "number")?.price?.printedPages;
+  return typeof pages === "number" && pages > 0 ? pages : null;
 }
 
-/** What a tap on a pin that cannot be picked says. */
-export function unavailableLine(card: ExpressShop, fulfilment: ExpressFulfilment): string {
-  if (card.openStatus === "closed" || card.isOpenNow === false) return `${card.name} is closed now. Pick an open printer.`;
-  return fulfilment === "delivery"
-    ? `${card.name} is open but can't deliver now. Pick another printer, or pick up.`
-    : `${card.name} is too busy for a new job now. Pick another printer.`;
+/** The bottom bar's headline. */
+export function mapTitle(count: number, fulfilment: ExpressFulfilment, shopPrices: boolean): string {
+  if (shopPrices) return `${count} ${count === 1 ? "shop prints" : "shops print"} A3 · prices are your total`;
+  if (fulfilment === "delivery") return `${count} ${count === 1 ? "printer delivers" : "printers deliver"} to you · totals include delivery`;
+  return `${count} ${count === 1 ? "printer" : "printers"} near you · prices are your total`;
 }
 
-/** The map's first view on a short phone is folded, so the list and Continue stay in reach. */
-export const MAP_OPEN_MIN_WINDOW_HEIGHT = 760;
+/** "GRIDGO adds 20% (min ₱5)", from the fee rule a quote carries; null when it carries none. */
+export function feeRuleWords(cards: ExpressShop[]): string | null {
+  const rule = cards.map((card) => card.quote?.gridgoFeeRule).find((value) => value != null);
+  if (!rule || typeof rule.rateBasisPoints !== "number" || typeof rule.minimumMinor !== "number") return null;
+  const rate = rule.rateBasisPoints / 100;
+  return `GRIDGO adds ${Number.isInteger(rate) ? rate : rate.toFixed(1)}% (min ${pinPesos(rule.minimumMinor)})`;
+}
+
+/** The bottom bar's small print. */
+export function mapDetail(input: {
+  order: string;
+  fulfilment: ExpressFulfilment;
+  placeLabel: string | null;
+  shopPrices: boolean;
+  /** "GRIDGO adds 20% (min ₱5)" while Operations shows the fee; null hides it. */
+  feeWords: string | null;
+  /** The home printer's spot is revealed on acceptance (accept-first), else on payment. */
+  revealedOn: "accept" | "payment";
+}): string {
+  if (input.shopPrices) {
+    const fee = input.feeWords ? `; ${input.feeWords}` : "";
+    return `${input.order}. Each shop sets its own A3 price${fee}. Home printers do documents only.`;
+  }
+  if (input.fulfilment === "delivery") {
+    const to = input.placeLabel ? ` · to ${input.placeLabel}` : "";
+    return `${input.order}${to}. Home printers show their barangay only.`;
+  }
+  const after = input.revealedOn === "accept" ? "after they accept" : "after you pay";
+  return `${input.order} · Home printers show their barangay. The exact spot appears ${after}.`;
+}
+
+/** Two letters for a shop with no logo: "Sample Print Hub" → "SP". */
+export function initials(name: string): string {
+  const words = name.replace(/[^\p{L}\p{N}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  const letters = words.length === 1 ? words[0].slice(0, 2) : `${words[0][0]}${words[1][0]}`;
+  return letters.toUpperCase();
+}
+
+/** "1 in line", "No line". GRIDGO's own queue (`jobsAhead`). */
+export function lineWords(jobsAhead: number | null | undefined): string | null {
+  if (jobsAhead == null || !Number.isFinite(jobsAhead) || jobsAhead < 0) return null;
+  return jobsAhead === 0 ? "No line" : `${jobsAhead} in line`;
+}
+
+/** "ready in ~10 min", "ready now", or the clock time when it is over an hour off. */
+export function readyWords(readyAt: string | null | undefined, now: Date = new Date()): string | null {
+  if (!readyAt) return null;
+  const at = Date.parse(readyAt);
+  if (!Number.isFinite(at)) return null;
+  const minutes = Math.ceil((at - now.getTime()) / 60_000);
+  if (minutes <= 1) return "ready now";
+  if (minutes < 60) return `ready in ~${minutes < 10 ? minutes : Math.ceil(minutes / 5) * 5} min`;
+  const line = readyLine(readyAt, now);
+  return line ? line.replace(/^Ready/, "ready") : null;
+}
+
+/** "3 min walk". A straight-line estimate, so it is never more exact than a minute. */
+export function walkWords(minutes: number | null | undefined): string | null {
+  if (minutes == null || !Number.isFinite(minutes) || minutes < 0) return null;
+  return `${Math.max(1, Math.round(minutes))} min walk`;
+}
+
+/** "about 1 km": a home's distance is rounded up to 500 m by GRIDGO, so it is never said exactly. */
+export function homeDistanceWords(meters: number | null | undefined): string | null {
+  if (meters == null || !Number.isFinite(meters) || meters <= 0) return null;
+  const rounded = Math.max(500, Math.ceil(meters / 500) * 500);
+  if (rounded < 1000) return `about ${rounded} m`;
+  const km = rounded / 1000;
+  return `about ${Number.isInteger(km) ? km : km.toFixed(1)} km`;
+}
+
+/** The shop card's facts line: "250 m · 3 min walk · 1 in line · ready in ~10 min". */
+export function cardFacts(card: ExpressShop, fulfilment: ExpressFulfilment, now: Date = new Date()): string {
+  const home = isHomePrinter(card);
+  const parts = home
+    ? [homeArea(card), homeDistanceWords(card.distanceMeters), readyWords(card.readyAt, now)]
+    : [
+        shopDistance(card.distanceMeters),
+        fulfilment === "pickup" ? walkWords(card.walkingTimeMinutes) : null,
+        lineWords(card.jobsAhead),
+        readyWords(card.readyAt, now),
+      ];
+  return parts.filter(Boolean).join(" · ");
+}
+
+/** "₱43.50 total · ₱3/page" — the total and the shop's own page rate. */
+export function cardPriceWords(card: ExpressShop, shopPrices: boolean): { total: string | null; perPage: string | null } {
+  const total = cardTotal(card);
+  const perPage = cardPerPage(card);
+  const unit = shopPrices ? "sheet" : "page";
+  return {
+    total: total != null ? pinPesos(total) : null,
+    perPage: perPage != null ? `${card.price?.perPageMixed ? "about " : ""}${pinPesos(perPage)}/${unit}` : null,
+  };
+}
+
+/** What a tapped closed or busy printer says instead of Send order. */
+export function closedWords(card: ExpressShop, fulfilment: ExpressFulfilment): string {
+  if (card.openStatus === "closed" || card.isOpenNow === false) return "Closed now";
+  return fulfilment === "delivery" ? "Can't deliver now" : "Too busy now";
+}

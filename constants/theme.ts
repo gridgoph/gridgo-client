@@ -69,6 +69,20 @@ export const colors = {
     tourScrim: "rgba(0, 0, 0, 0.55)",
     /** The edge of the tour's cut-out. */
     tourRing: "#FFFFFF",
+
+    /** Express map: a shop's storefront glyph. */
+    printerShop: "#1E7F4F",
+    /** Express map: a home printer's house glyph and barangay circle. */
+    printerHome: "#E07B00",
+    printerHomeInk: "#B35F00",
+    printerHomeTint: "#FFF1E0",
+    /** The small blue tick on a verified printer. */
+    verifiedTick: "#2F6FED",
+    /** The white glyph on a printer's coloured mark, in both themes. */
+    printerMarkInk: "#FFFFFF",
+    /** The Deliver-minimum panel's tint and ink. */
+    noticeTint: "#FFF4DC",
+    noticeInk: "#8A5A00",
   },
   dark: {
     canvas: "#000000",
@@ -104,6 +118,15 @@ export const colors = {
     scrim: "rgba(0, 0, 0, 0.6)",
     tourScrim: "rgba(0, 0, 0, 0.72)",
     tourRing: "#F0F0F0",
+
+    printerShop: "#1E7F4F",
+    printerHome: "#E07B00",
+    printerHomeInk: "#F0A040",
+    printerHomeTint: "#3A2A12",
+    verifiedTick: "#2F6FED",
+    printerMarkInk: "#FFFFFF",
+    noticeTint: "#3A2E10",
+    noticeInk: "#F0B03C",
   },
 } as const;
 

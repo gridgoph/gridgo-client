@@ -1,92 +1,182 @@
+import type { ExpressShop } from "@/lib/api";
 import { buildMapHtml, parseMapMessage, printerMapModel } from "@/lib/mapHtml";
 import {
-  distanceLabel,
-  fareReach,
-  homesOffMapLine,
-  mapCountLine,
-  noFitLine,
-  nothingFits,
+  activeFilterCount,
+  applyFilters,
+  cardFacts,
+  cardPriceWords,
+  feeRuleWords,
+  filterCounts,
+  forPaper,
+  homeArea,
+  homeAreas,
+  initials,
+  mapDetail,
+  mapSort,
+  mapTitle,
+  minimumPanelLine,
+  NO_FILTERS,
+  orderLine,
+  orderPages,
+  pinPesos,
+  priceHistogram,
   printerPins,
-  unavailableLine,
+  readyWords,
+  underDeliveryMinimum,
 } from "@/lib/printerMap";
-import { printerCard, widenedPrinters, WHO_PRINTS_BANDS } from "@/test/whoPrintsFixtures";
+import { printerCard } from "@/test/whoPrintsFixtures";
 
-// gridgo-client#468 (C49D5A3E): the map on Express "Who prints it?".
+// gridgo-client#478 (1A336F51): the full-screen Express "Who prints it?" map.
 
-it("reads distances the way a client says them", () => {
-  expect(distanceLabel(40)).toBe("100 m");
-  expect(distanceLabel(820)).toBe("800 m");
-  expect(distanceLabel(1000)).toBe("1 km");
-  expect(distanceLabel(6240)).toBe("6.2 km");
-  expect(distanceLabel(12_600)).toBe("13 km");
-  expect(distanceLabel(null)).toBeNull();
-});
-
-it("rings the fare limit's reach from GRIDGO's bands, and has no ring for Any or a picked printer", () => {
-  expect(fareReach(WHO_PRINTS_BANDS, "nearby", "delivery")).toEqual({ meters: 5000, label: "Nearby · 5 km" });
-  expect(fareReach(WHO_PRINTS_BANDS, "up_to_149", "delivery")).toEqual({ meters: 10_000, label: "Up to ₱149 · 10 km" });
-  expect(fareReach(WHO_PRINTS_BANDS, "up_to_149", "pickup")?.label).toBe("A bit farther · 10 km");
-  expect(fareReach(WHO_PRINTS_BANDS, "any", "delivery")).toBeNull();
-  expect(fareReach(WHO_PRINTS_BANDS, null, "delivery")).toBeNull();
-  expect(fareReach([], "nearby", "delivery")).toBeNull();
-});
-
-it("never pins a home printer, and marks the picked shop", () => {
-  const { pins } = printerPins(widenedPrinters(), { supplierId: "shop_b", fareLimit: null, noFit: false });
-  expect(pins.map((pin) => pin.id)).toEqual(["shop_1", "shop_b", "shop_closed"]);
-  expect(pins.find((pin) => pin.id === "shop_b")).toMatchObject({ selected: true, open: true, distance: "1.2 km" });
-  expect(pins.find((pin) => pin.id === "shop_closed")).toMatchObject({ open: false, selected: false });
-  // With Just print it on, nothing is picked.
-  expect(printerPins(widenedPrinters(), { supplierId: "shop_b", fareLimit: "nearby", noFit: false }).pins.some((pin) => pin.selected)).toBe(false);
-});
-
-it("frames and captions the nearest open printers when nothing fits", () => {
-  const cards = [
-    printerCard({ supplierId: "far", distanceMeters: 9000, location: { lat: 7.1, lng: 125.6 } }),
-    printerCard({ supplierId: "near", distanceMeters: 6200, location: { lat: 7.09, lng: 125.6 } }),
-    printerCard({ supplierId: "shut", distanceMeters: 800, selectable: false, isOpenNow: false, openStatus: "closed" }),
-  ];
-  const { pins, frame } = printerPins(cards, { supplierId: null, fareLimit: "nearby", noFit: true });
-  expect(frame).toEqual(["near", "far"]);
-  expect(pins.filter((pin) => pin.flagged).map((pin) => pin.id)).toEqual(["far", "near"]);
-  expect(noFitLine(cards)).toBe(
-    "The nearest open printers are 6.2 km and 9 km away, past your limit. Allow a farther one, or tap a pin to pick it.",
-  );
-  expect(noFitLine([cards[2]])).toMatch(/^No printer is open right now/);
-  expect(nothingFits({ fareLimit: "nearby", draftCode: "express_shop_unavailable" })).toBe(true);
-  expect(nothingFits({ fareLimit: "any", draftCode: "express_shop_unavailable" })).toBe(false);
-  expect(nothingFits({ fareLimit: "nearby", draftCode: "network" })).toBe(false);
-});
-
-it("says a home printer's distance as an upper bound, never as a pin", () => {
-  const home = printerCard({ supplierId: "home", printerType: "home", location: null, barangay: "Brgy. Buhangin", distanceMeters: 6100 });
-  expect(noFitLine([home])).toBe("The nearest open printer is within 6.5 km away, past your limit. Allow a farther one, or tap a pin to pick it.");
-  expect(mapCountLine(widenedPrinters())).toBe("3 shops · 1 home printer");
-  expect(homesOffMapLine(widenedPrinters())).toMatch(/^The home printer isn't pinned/);
-  expect(homesOffMapLine([printerCard()])).toBeNull();
-});
-
-it("says why a pin cannot be picked", () => {
-  expect(unavailableLine(printerCard({ name: "Closed Print", isOpenNow: false }), "delivery")).toBe("Closed Print is closed now. Pick an open printer.");
-  expect(unavailableLine(printerCard({ name: "Late Print", selectable: false }), "delivery")).toMatch(/can't deliver now/);
-});
-
-it("draws printers on the map page and reads a pin tap back", () => {
-  const { pins, frame } = printerPins(widenedPrinters(), { supplierId: null, fareLimit: "nearby", noFit: false });
-  const model = printerMapModel({
-    theme: "light",
-    place: { lat: 7.07, lng: 125.61, label: "Home" },
-    printers: pins,
-    frame,
-    reach: fareReach(WHO_PRINTS_BANDS, "nearby", "delivery"),
-    routeColor: "#FFDE58",
+function priced(totalMinor: number, overrides: Partial<ExpressShop> = {}): ExpressShop {
+  return printerCard({
+    price: { totalMinor, printedPages: 12, perPageMinor: 300, perPageMixed: false },
+    quote: { clientItemSubtotalMinor: totalMinor } as ExpressShop["quote"],
+    ...overrides,
   });
-  expect(model).toMatchObject({ dropoff: { lat: 7.07, lng: 125.61 }, dropoffLabel: "Home" });
+}
+
+const HOME = priced(2900, {
+  supplierId: "home_1",
+  name: "Sample Heights",
+  printerType: "home",
+  location: null,
+  barangay: "Sample Heights",
+  distanceApproximate: true,
+  distanceMeters: 800,
+});
+
+it("reads the five sorts, and an older sort as its nearest match", () => {
+  expect(mapSort("cheapest")).toBe("cheapest");
+  expect(mapSort("fewest_jobs")).toBe("fewest_jobs");
+  expect(mapSort("fastest")).toBe("ready_soonest");
+  expect(mapSort("lowest_price")).toBe("cheapest");
+  expect(mapSort("nearby")).toBe("nearest");
+  expect(mapSort(undefined)).toBe("nearest");
+});
+
+it("puts the quote's own total on a pin, never a sum it made", () => {
+  const pins = printerPins([priced(4350, { supplierId: "a" }), priced(2900, { supplierId: "b" })], {
+    selectedId: "b",
+    areas: {},
+    minimumMinor: null,
+  });
+  expect(pins.map((pin) => [pin.id, pin.label, pin.selected])).toEqual([
+    ["a", "₱43.50", false],
+    ["b", "₱29", true],
+  ]);
+  expect(pinPesos(1_250_00)).toBe("₱1,250");
+});
+
+it("draws a home printer over its barangay only, and only once the barangay is placed", () => {
+  expect(homeArea(HOME)).toBe("Brgy. Sample Heights");
+  expect(homeArea({ ...HOME, barangay: "Barangay Sample Heights" })).toBe("Brgy. Sample Heights");
+  expect(homeAreas([HOME, { ...HOME, supplierId: "home_2" }, priced(100)])).toEqual(["Brgy. Sample Heights"]);
+  // Not placed yet: no pin at all, and never a guess.
+  expect(printerPins([HOME], { selectedId: null, areas: {}, minimumMinor: null })).toEqual([]);
+  const [pin] = printerPins([HOME], { selectedId: null, areas: { "Brgy. Sample Heights": { lat: 7.05, lng: 125.58 } }, minimumMinor: null });
+  expect(pin).toMatchObject({ kind: "home", lat: 7.05, lng: 125.58, area: "Brgy. Sample Heights", label: "₱29" });
+  expect(pin.title).toBe("Home printer in Brgy. Sample Heights, ₱29");
+});
+
+it("says Closed on a closed printer and the minimum on every pin under it", () => {
+  const pins = printerPins(
+    [priced(600, { supplierId: "a" }), priced(600, { supplierId: "shut", isOpenNow: false, selectable: false, openStatus: "closed" })],
+    { selectedId: null, areas: {}, minimumMinor: 5000 },
+  );
+  expect(pins.map((pin) => pin.label)).toEqual(["₱50 min", "Closed"]);
+});
+
+it("filters on the phone and counts every choice before filtering", () => {
+  const cards = [
+    priced(2900, { supplierId: "a", services: ["stapling"], paymentMethods: ["cash", "qr_ph"], topShop: true }),
+    priced(4350, { supplierId: "b", verificationLevel: "starter", services: ["binding"], paymentMethods: ["qr_ph"] }),
+    priced(5800, { supplierId: "c", isOpenNow: false, selectable: false, openStatus: "closed" }),
+    HOME,
+  ];
+  expect(applyFilters(cards, NO_FILTERS)).toHaveLength(4);
+  expect(applyFilters(cards, { ...NO_FILTERS, verified: true }).map((card) => card.supplierId)).toEqual(["a", "c", "home_1"]);
+  expect(applyFilters(cards, { ...NO_FILTERS, openNow: true, printerType: "shop" }).map((card) => card.supplierId)).toEqual(["a", "b"]);
+  expect(applyFilters(cards, { ...NO_FILTERS, printerType: "home" }).map((card) => card.supplierId)).toEqual(["home_1"]);
+  expect(applyFilters(cards, { ...NO_FILTERS, topShops: true, payments: ["cash"] }).map((card) => card.supplierId)).toEqual(["a"]);
+  expect(applyFilters(cards, { ...NO_FILTERS, minMinor: 3000, maxMinor: 5000 }).map((card) => card.supplierId)).toEqual(["b"]);
+  expect(applyFilters(cards, { ...NO_FILTERS, priceBasis: "perPage", maxMinor: 200 })).toEqual([]);
+  expect(activeFilterCount({ ...NO_FILTERS, verified: true, openNow: true })).toBe(2);
+  expect(activeFilterCount({ ...NO_FILTERS, minMinor: 1, services: ["stapling", "rush"] })).toBe(3);
+  expect(filterCounts(cards)).toMatchObject({ verified: 3, openNow: 3, topShops: 1, shop: 3, home: 1, services: { stapling: 1, binding: 1 }, payments: { cash: 1, qr_ph: 2 } });
+});
+
+it("buckets the prices for the Price histogram", () => {
+  const histogram = priceHistogram([priced(2500), priced(2500), priced(6000)], "total");
+  expect(histogram).toMatchObject({ minMinor: 2500, maxMinor: 6000 });
+  expect(histogram?.buckets[0].count).toBe(2);
+  expect(histogram?.buckets[histogram.buckets.length - 1].count).toBe(1);
+  expect(priceHistogram([printerCard()], "total")).toBeNull();
+});
+
+it("keeps home printers off an A3 map", () => {
+  expect(forPaper([priced(100), HOME], true)).toHaveLength(1);
+  expect(forPaper([priced(100), HOME], false)).toHaveLength(2);
+});
+
+it("offers Pick up when every printer quotes under the Deliver minimum", () => {
+  const small = [priced(600, { supplierId: "a" }), priced(700, { supplierId: "b" })];
+  expect(underDeliveryMinimum(small, "delivery", 5000)).toBe(true);
+  expect(underDeliveryMinimum(small, "pickup", 5000)).toBe(false);
+  expect(underDeliveryMinimum([...small, priced(5200)], "delivery", 5000)).toBe(false);
+  expect(underDeliveryMinimum([printerCard()], "delivery", 5000)).toBe(false);
+  expect(minimumPanelLine(small, 2)).toBe("Your order is ₱6 (2 pages). Add pages, or pick it up. Pick up has no minimum.");
+});
+
+it("writes the bottom bar the way the report does", () => {
+  const prints = [{ paper: "a4" as const, colour: "bw" as const }];
+  const cards = [priced(4350)];
+  expect(orderLine(prints, orderPages(cards), false)).toBe("12 pages · A4 · B&W");
+  expect(orderLine([{ paper: "a3", colour: "colour" }], 2, true)).toBe("2 sheets · A3 · colour");
+  expect(mapTitle(7, "pickup", false)).toBe("7 printers near you · prices are your total");
+  expect(mapTitle(6, "delivery", false)).toBe("6 printers deliver to you · totals include delivery");
+  expect(mapTitle(3, "pickup", true)).toBe("3 shops print A3 · prices are your total");
+  expect(mapDetail({ order: "12 pages · A4 · B&W", fulfilment: "pickup", placeLabel: null, shopPrices: false, feeWords: null, revealedOn: "accept" })).toBe(
+    "12 pages · A4 · B&W · Home printers show their barangay. The exact spot appears after they accept.",
+  );
+  expect(mapDetail({ order: "30 pages · A4 · B&W", fulfilment: "delivery", placeLabel: "Sample Gate 2", shopPrices: false, feeWords: null, revealedOn: "accept" })).toBe(
+    "30 pages · A4 · B&W · to Sample Gate 2. Home printers show their barangay only.",
+  );
+  const fee = feeRuleWords([priced(100, { quote: { gridgoFeeRule: { minimumMinor: 500, rateBasisPoints: 2000, applied: "rate" } } as ExpressShop["quote"] })]);
+  expect(fee).toBe("GRIDGO adds 20% (min ₱5)");
+  expect(mapDetail({ order: "2 sheets · A3 · colour", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: fee, revealedOn: "accept" })).toBe(
+    "2 sheets · A3 · colour. Each shop sets its own A3 price; GRIDGO adds 20% (min ₱5). Home printers do documents only.",
+  );
+  // Operations hides the fee: no fee words at all.
+  expect(mapDetail({ order: "2 sheets · A3 · colour", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: null, revealedOn: "accept" })).not.toMatch(/GRIDGO adds/);
+});
+
+it("reads a shop card's facts, and a home's distance only as an approximation", () => {
+  const now = new Date("2026-11-30T05:00:00.000Z");
+  const shop = priced(4350, { distanceMeters: 240, walkingTimeMinutes: 3, jobsAhead: 1, readyAt: "2026-11-30T05:10:00.000Z" });
+  expect(cardFacts(shop, "pickup", now)).toBe("250 m · 3 min walk · 1 in line · ready in ~10 min");
+  expect(cardFacts(shop, "delivery", now)).toBe("250 m · 1 in line · ready in ~10 min");
+  expect(cardFacts({ ...HOME, readyAt: "2026-11-30T05:23:00.000Z" }, "pickup", now)).toBe("Brgy. Sample Heights · about 1 km · ready in ~25 min");
+  expect(readyWords("2026-11-30T05:00:30.000Z", now)).toBe("ready now");
+  expect(cardPriceWords(shop, false)).toEqual({ total: "₱43.50", perPage: "₱3/page" });
+  expect(cardPriceWords(priced(100, { price: { totalMinor: 100, printedPages: 2, perPageMinor: 450, perPageMixed: true } }), true).perPage).toBe("about ₱4.50/sheet");
+  expect(initials("Sample Print Hub")).toBe("SP");
+  expect(initials("Copyshop")).toBe("CO");
+});
+
+it("draws the pins on the map page and reads a tap back", () => {
+  const pins = printerPins([priced(4350, { supplierId: "a" }), HOME], {
+    selectedId: null,
+    areas: { "Brgy. Sample Heights": { lat: 7.05, lng: 125.58 } },
+    minimumMinor: null,
+  });
+  const model = printerMapModel({ theme: "dark", place: { lat: 7.07, lng: 125.61, label: "Home" }, printers: pins, routeColor: "#FFDE58", padBottom: 140, recenterKey: 0 });
+  expect(model).toMatchObject({ dropoff: { lat: 7.07, lng: 125.61 }, selfDot: true, padBottom: 140, frame: ["a", "home_1"] });
   expect(model.pickable).toBeFalsy();
   const html = buildMapHtml(model);
   expect(html).toContain("drawPrinters(m, bounds)");
-  expect(html).toContain("Corner Print");
-  expect(html).not.toContain("Brgy. Buhangin");
-  expect(parseMapMessage(JSON.stringify({ type: "printer", id: "shop_b" }))).toEqual({ type: "printer", id: "shop_b" });
+  expect(html).toContain("₱43.50");
+  expect(html).toContain("Brgy. Sample Heights");
+  expect(parseMapMessage(JSON.stringify({ type: "printer", id: "a" }))).toEqual({ type: "printer", id: "a" });
   expect(parseMapMessage(JSON.stringify({ type: "printer", id: "" }))).toBeNull();
 });
