@@ -8,8 +8,8 @@ import { PrinterCard } from "@/components/express/PrinterCard";
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
 import { Pressable } from "@/components/Pressable";
+import { useRequestPick } from "@/hooks/useRequestPick";
 import { useThemeColors } from "@/hooks/useTheme";
-import { EXPRESS_ACCEPT_FIRST } from "@/lib/express";
 import {
   activeFilterCount,
   applyFilters,
@@ -110,6 +110,9 @@ export function PrinterStep() {
   const sort = mapSort(useExpress((state) => state.printerSort));
   const filters = useExpress((state) => state.printerFilters);
   const settings = usePlatformSettings((state) => state.settings);
+  // Picking the next shop for a waiting request: the order's own choices are fixed.
+  const rerouting = useExpress((state) => state.rerouteFor != null);
+  const pick = useRequestPick();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<"sort" | "filters" | "fulfilment" | "place" | null>(null);
   const [footHeight, setFootHeight] = useState(140);
@@ -122,7 +125,7 @@ export function PrinterStep() {
   const all = ready ? forPaper(shops ?? [], shopPrices) : [];
   const visible = applyFilters(all, filters);
   const minimumMinor = printers?.expressDeliveryMinimumMinor ?? DELIVERY_MINIMUM_MINOR;
-  const underMinimum = !shopPrices && underDeliveryMinimum(visible, fulfilment, minimumMinor);
+  const underMinimum = !shopPrices && !rerouting && underDeliveryMinimum(visible, fulfilment, minimumMinor);
   const pages = orderPages(all);
   const selected = selectedId ? (visible.find((card) => card.supplierId === selectedId) ?? null) : null;
   const feeVisible = serviceFeeVisibleToClient(settings);
@@ -131,6 +134,10 @@ export function PrinterStep() {
 
   const send = () => {
     if (!selected) return;
+    if (rerouting) {
+      void pick.send(selected);
+      return;
+    }
     useExpress.getState().chooseShop(selected.supplierId, selected);
     useExpress.getState().goTo("pay");
   };
@@ -217,7 +224,8 @@ export function PrinterStep() {
       placeLabel: place?.label ?? null,
       shopPrices,
       feeWords: feeVisible ? feeRuleWords(all) : null,
-      revealedOn: EXPRESS_ACCEPT_FIRST ? "accept" : "payment",
+      // Accept-first: a home pickup point unlocks once the printer accepts.
+      revealedOn: "accept",
     });
     foot = (
       <View className="gap-1.5 pb-1" accessibilityLiveRegion="polite">
@@ -251,10 +259,10 @@ export function PrinterStep() {
         </Chip>
         <Chip
           on
-          caret
           label={delivering ? "Deliver" : "Pick up"}
-          accessibilityLabel={`${delivering ? "Deliver" : "Pick up"}. Change how you get it`}
-          onPress={() => setPanel("fulfilment")}
+          caret={!rerouting}
+          accessibilityLabel={rerouting ? (delivering ? "Deliver" : "Pick up") : `${delivering ? "Deliver" : "Pick up"}. Change how you get it`}
+          onPress={() => (rerouting ? undefined : setPanel("fulfilment"))}
         />
         <Chip on={false} caret label={sortChipLabel(sort)} accessibilityLabel={`Sort: ${sortChipLabel(sort)}`} onPress={() => setPanel("sort")} />
         <Chip role="checkbox" on={filters.verified} label="Verified" onPress={() => setFilters({ ...filters, verified: !filters.verified })} />
@@ -281,13 +289,19 @@ export function PrinterStep() {
         </Pressable>
         <View className="absolute bottom-0 left-0 right-0">
           {selected ? (
-            <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
+            <View className="gap-2 px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
+              {rerouting && pick.error ? (
+                <Text className="rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
+                  {pick.error}
+                </Text>
+              ) : null}
               <PrinterCard
                 card={selected}
                 fulfilment={fulfilment}
                 shopPrices={shopPrices}
                 feeVisible={feeVisible}
-                revealedOn={EXPRESS_ACCEPT_FIRST ? "accept" : "payment"}
+                revealedOn="accept"
+                sending={pick.busy}
                 onSend={send}
                 onClose={() => setSelectedId(null)}
               />

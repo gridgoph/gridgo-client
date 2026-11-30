@@ -83,9 +83,21 @@ function Rating({ card }: { card: ExpressShop }) {
   );
 }
 
-function SendButton({ card, fulfilment, onSend, wide }: { card: ExpressShop; fulfilment: ExpressFulfilment; onSend: () => void; wide?: boolean }) {
-  const open = isOpenPrinter(card) && cardTotal(card) != null;
-  const label = isOpenPrinter(card) ? "Send order" : closedWords(card, fulfilment);
+function SendButton({
+  card,
+  fulfilment,
+  onSend,
+  wide,
+  sending,
+}: {
+  card: ExpressShop;
+  fulfilment: ExpressFulfilment;
+  onSend: () => void;
+  wide?: boolean;
+  sending?: boolean;
+}) {
+  const open = isOpenPrinter(card) && cardTotal(card) != null && !sending;
+  const label = sending ? "Sending…" : isOpenPrinter(card) ? "Send order" : closedWords(card, fulfilment);
   return (
     <Pressable
       onPress={onSend}
@@ -104,12 +116,14 @@ export function ShopCard({
   card,
   fulfilment,
   shopPrices,
+  sending,
   onSend,
   onClose,
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
   shopPrices: boolean;
+  sending?: boolean;
   onSend: () => void;
   onClose: () => void;
 }) {
@@ -138,7 +152,7 @@ export function ShopCard({
           {price.total ? " total" : null}
           {price.perPage ? ` · ${price.perPage}` : null}
         </Text>
-        <SendButton card={card} fulfilment={fulfilment} onSend={onSend} />
+        <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} />
       </View>
     </View>
   );
@@ -171,6 +185,7 @@ export function HomeCard({
   fulfilment,
   feeVisible,
   revealedOn,
+  sending,
   onSend,
   onClose,
 }: {
@@ -178,6 +193,7 @@ export function HomeCard({
   fulfilment: ExpressFulfilment;
   feeVisible: boolean;
   revealedOn: "accept" | "payment";
+  sending?: boolean;
   onSend: () => void;
   onClose: () => void;
 }) {
@@ -242,7 +258,7 @@ export function HomeCard({
         <Lock size={15} color={colors.printerHome} strokeWidth={2.25} style={{ marginTop: 2 }} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-secondary">{after}</Text>
       </View>
-      <SendButton card={card} fulfilment={fulfilment} onSend={onSend} wide />
+      <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} wide />
     </View>
   );
 }
@@ -254,6 +270,7 @@ export function PrinterCard(props: {
   shopPrices: boolean;
   feeVisible: boolean;
   revealedOn: "accept" | "payment";
+  sending?: boolean;
   onSend: () => void;
   onClose: () => void;
 }) {

@@ -34,14 +34,6 @@ export type { ExpressShop };
 
 export const EXPRESS_MAX_FILES = 20;
 
-/**
- * Accept-first Express (gridgo-api `docs/EXPRESS_API.md`, "Accept-first"):
- * the shop accepts before the client pays, at the shop's own page price. The
- * map's totals and the draft must be read the same way, or a pin would show a
- * total checkout does not charge — so both follow this one switch, flipped
- * together with the waiting and pay screens.
- */
-export const EXPRESS_ACCEPT_FIRST = false;
 export const EXPRESS_MAX_COPIES = 999;
 export const EXPRESS_NOTE_MAX = 300;
 
