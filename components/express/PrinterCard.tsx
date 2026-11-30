@@ -60,7 +60,7 @@ function TopShopBadge({ card }: { card: ExpressShop }) {
   const label = topShopLabel(card);
   if (!label) return null;
   return (
-    <View className="rounded-sm bg-action-yellow px-2 py-0.5" accessible accessibilityLabel={label.replace("·", ",")}>
+    <View className="rounded-sm bg-action-yellow px-1.5 py-0.5" accessible accessibilityLabel={label.replace("·", ",")}>
       <Text className="text-caption font-bold text-action-yellow-on">{label}</Text>
     </View>
   );
