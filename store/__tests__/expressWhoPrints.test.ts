@@ -227,3 +227,45 @@ describe("re-pick after an A3 decline", () => {
     expect(failure).toBeTruthy();
   });
 });
+
+// DCF1099B: send first, pay after the shop accepts — on every API with the printer choice.
+describe("accept-first", () => {
+  it("drafts and reads printers as accept-first, with the client's sort", () => {
+    seed({ whoPrints: "on", fareLimit: null, supplierId: "shop_1", chosenShop: card(), printerSort: "top_rated" });
+    expect(draftBody(useExpress.getState())).toMatchObject({ supplierId: "shop_1", acceptFirst: true, sort: "top_rated" });
+    expect(printersBody(useExpress.getState())).toMatchObject({ acceptFirst: true });
+  });
+
+  it("keeps paying at checkout on an API without the printer choice", () => {
+    seed({ whoPrints: "off", fareLimit: null, supplierId: "shop_1", shops: [card()] });
+    const body = draftBody(useExpress.getState());
+    expect(body).not.toHaveProperty("acceptFirst");
+    expect(body).not.toHaveProperty("sort");
+  });
+
+  it("Pick a shop myself opens the request's own files on the printer step, with no draft made", async () => {
+    jest.mocked(api.getFile).mockResolvedValue(FILE);
+    const failure = await useExpress.getState().startRequestPick(
+      {
+        id: "order_2",
+        fulfillmentMode: "pickup",
+        expressOrder: {
+          printSettings: [{ fileId: "file_1", pages: null, copies: 2, colour: "bw", paper: "a4", sides: "one", layout: "fit_to_paper", note: "", acceptedWarnings: [] }],
+          request: { requestId: "order_1", attempt: 2, previousOrderId: "order_1", nextOrderId: null, shopInRound: 2, shopsPerRound: 3 },
+        } as unknown as api.ExpressOrder,
+      },
+      HOME,
+    );
+    expect(failure).toBeNull();
+    expect(useExpress.getState()).toMatchObject({
+      step: "printer",
+      fareLimit: null,
+      place: HOME,
+      rerouteFor: { orderId: "order_2", requestId: "order_1" },
+    });
+    expect(useExpress.getState().prints[0]).toMatchObject({ fileId: "file_1", copies: 2 });
+    useExpress.setState({ whoPrints: "on", supplierId: "shop_1", chosenShop: card() });
+    await useExpress.getState().refreshDraft();
+    expect(api.createExpressDraft).not.toHaveBeenCalled();
+  });
+});

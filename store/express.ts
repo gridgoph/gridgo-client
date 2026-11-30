@@ -99,6 +99,12 @@ type ExpressState = {
    * share against the whole group once the files are saved.
    */
   group: { id: string } | null;
+  /**
+   * "Pick a shop myself" on a waiting accept-first request (DCF1099B): the
+   * same files on "Who prints it?", and the chosen shop is sent the request
+   * through the reroute route instead of a new order.
+   */
+  rerouteFor: { orderId: string; requestId: string } | null;
 
   /** Fills the flow with the guide's sample file, shop and price. */
   startSample: () => void;
@@ -125,6 +131,11 @@ type ExpressState = {
   setFilter: (filter: "shopsOnly" | "verifiedOnly", on: boolean) => void;
   /** An A3 shop declined or timed out: the same files, back on "Who prints it?". */
   startRepick: (order: Pick<api.Order, "fulfillmentMode" | "expressOrder">) => Promise<string | null>;
+  /** A waiting accept-first request: the same files, to pick the next shop by hand. */
+  startRequestPick: (
+    order: Pick<api.Order, "id" | "fulfillmentMode" | "expressOrder">,
+    place: ExpressPlace | null,
+  ) => Promise<string | null>;
   refreshDraft: () => Promise<void>;
   /** Opens the flow on a group's files, filled in with what the caller already saved. */
   startGroupFiles: (groupId: string, saved: api.ExpressGroupFile[]) => Promise<string | null>;
@@ -166,6 +177,7 @@ const INITIAL = {
   leaving: false,
   sample: false,
   group: null as { id: string } | null,
+  rerouteFor: null as { orderId: string; requestId: string } | null,
 };
 
 export function expressChoices(
@@ -236,11 +248,27 @@ export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
       ...(state.verifiedOnly ? { verifiedOnly: true } : {}),
       ...where,
       files: draftFiles(state.prints, null),
+      ...acceptFirstBody(state),
     };
   }
   const shop = chosenCard(state);
   if (!shop || shop.selectable === false) return null;
-  return { supplierId: shop.supplierId, ...where, files: draftFiles(state.prints, shop.catalogItemIds[0] ?? null) };
+  return {
+    supplierId: shop.supplierId,
+    ...where,
+    files: draftFiles(state.prints, shop.catalogItemIds[0] ?? null),
+    ...acceptFirstBody(state),
+  };
+}
+
+/**
+ * Accept-first (DCF1099B): every Express request on an API with "Who prints
+ * it?" is sent first and paid once the shop accepts. An older API (no printer
+ * choice) keeps paying at checkout.
+ */
+function acceptFirstBody(state: Pick<ExpressState, "whoPrints" | "printerSort" | "prints">): Pick<api.ExpressDraftBody, "acceptFirst" | "sort"> {
+  if (state.whoPrints !== "on") return {};
+  return { acceptFirst: true, sort: validSort(state.printerSort, usesShopPrices(state.prints)) };
 }
 
 /** The `POST /express/shops` body, or null until files and a place are ready. */
@@ -254,6 +282,8 @@ export function printersBody(state: ExpressState): Parameters<typeof api.readExp
     sort: validSort(state.printerSort, usesShopPrices(state.prints)),
     shopsOnly: state.shopsOnly,
     verifiedOnly: state.verifiedOnly,
+    // Pins show the accept-first total: the shop's own price plus GRIDGO's fee.
+    acceptFirst: true,
   };
 }
 
@@ -532,6 +562,37 @@ export const useExpress = create<ExpressState>((set, get) => ({
     return null;
   },
 
+  startRequestPick: async (order, place) => {
+    get().reset();
+    const settings = order.expressOrder?.printSettings ?? [];
+    const files: api.StoredFile[] = [];
+    try {
+      for (const setting of settings) files.push(await api.getFile(setting.fileId));
+    } catch (error) {
+      return userFacingError(error, "Your files could not be opened. Try again.");
+    }
+    const prints: ExpressPrint[] = settings.map((setting) =>
+      savedPrint(files.find((row) => row.fileId === setting.fileId) as api.StoredFile, {
+        ...setting,
+        pageRange: setting.pages?.range ?? null,
+      }),
+    );
+    set({
+      files,
+      prints,
+      activeFileId: files[0]?.fileId ?? null,
+      fulfilment: order.fulfillmentMode === "delivery" ? "delivery" : "pickup",
+      place,
+      // The client picks this one; GRIDGO's pick is not on offer here.
+      fareLimit: null,
+      // The files were already checked on Preview when the request was sent.
+      tickedKey: previewKey(prints),
+      rerouteFor: { orderId: order.id, requestId: order.expressOrder?.request?.requestId ?? order.id },
+      step: "printer",
+    });
+    return null;
+  },
+
   startGroupFiles: async (groupId, saved) => {
     get().reset();
     const files: api.StoredFile[] = [];
@@ -558,14 +619,17 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   refreshDraft: async () => {
     const state = get();
-    if (state.sample || state.group) return;
+    // Picking for a waiting request sends through the reroute route: no new order, no draft.
+    if (state.sample || state.group || state.rerouteFor) return;
     const body = draftBody(state);
     if (!body) {
       if (state.draft.status !== "idle") set({ draft: { status: "idle" } });
       return;
     }
     const key = choicesKey(expressChoices(state));
-    if (state.draft.status !== "idle" && state.draft.key === key && state.draft.status !== "error") return;
+    // A draft made before the printer read answered pays at checkout; once accept-first is known it is made again.
+    const sameFlow = state.draft.status !== "ready" || Boolean(state.draft.draft.acceptFirst) === Boolean(body.acceptFirst);
+    if (state.draft.status !== "idle" && state.draft.key === key && state.draft.status !== "error" && sameFlow) return;
     const seq = ++draftSeq;
     set({ draft: { status: "loading", key } });
     try {

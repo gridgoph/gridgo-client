@@ -6859,6 +6859,13 @@ export type ExpressDraftBody = {
   fulfillmentMode: "pickup" | "delivery";
   dropoff?: { lat: number; lng: number; label: string };
   files: ExpressDraftFile[];
+  /**
+   * Accept-first (gridgo-api `docs/EXPRESS_API.md#accept-first-express-send-accept-then-pay`,
+   * report DCF1099B): send now, the shop has a minute to accept, the client pays after.
+   */
+  acceptFirst?: boolean;
+  /** With `acceptFirst`: the list order a refused request moves along. */
+  sort?: ExpressPrinterSort;
 };
 
 /** Express quotes carry no fee rate or percentage: amounts only. */
@@ -6871,6 +6878,8 @@ export type ExpressDraft = {
   shop: ExpressShop;
   /** `after_acceptance` for A3: checkout takes no payment; the client pays once the shop accepts. */
   paymentTiming?: ExpressPaymentTiming;
+  /** True when the draft was made with `acceptFirst`. */
+  acceptFirst?: boolean;
 };
 
 export type ExpressStatus =
@@ -6914,7 +6923,146 @@ export type ExpressOrder = {
   /** The A3 shop declined or timed out: the client picks again. */
   repickRequired?: boolean;
   printSettings?: ExpressPrintSetting[];
+  /** `2` on an accept-first request; absent on every older flow. */
+  acceptFlow?: number;
+  acceptWindowSeconds?: number;
+  request?: ExpressRequestLink;
+  reroute?: ExpressReroute | null;
+  money?: ExpressMoney;
+  payment?: ExpressPaymentState;
+  /** A home printer's pickup point: only this client, only from acceptance until pickup. */
+  pickupPoint?: ExpressPickupPoint | null;
 };
+
+/** One shop attempt of an accept-first request; attempts share `requestId`. */
+export type ExpressRequestLink = {
+  requestId: string;
+  attempt: number;
+  previousOrderId: string | null;
+  nextOrderId: string | null;
+  shopInRound: number;
+  shopsPerRound: number;
+};
+
+export type ExpressRerouteStatus =
+  | "searching" | "moved" | "price_check" | "exhausted" | "retrying" | "accepted" | "cancelled" | "expired" | (string & {});
+
+export type ExpressRerouteAction = "accept" | "pick" | "search_away" | "keep_trying" | "cancel";
+
+/** The next shop when it costs more: the client says yes or picks another. */
+export type ExpressRerouteCandidate = {
+  supplierId: string;
+  name: string;
+  printerType: "shop" | "home" | (string & {});
+  verified?: boolean;
+  distanceMeters: number | null;
+  zone?: string | null;
+  readyAt: string | null;
+  printingMinor: number;
+  gridgoFeeMinor: number;
+  deliveryFeeMinor: number;
+  totalMinor: number;
+  previousTotalMinor: number;
+};
+
+export type ExpressReroute = {
+  status: ExpressRerouteStatus;
+  at: string;
+  expiresAt: string | null;
+  reason?: string | null;
+  nextOrderId: string | null;
+  retryUntil: string | null;
+  candidate: ExpressRerouteCandidate | null;
+  searchAway: { available: boolean; deliveryFeeMinor: number | null } | null;
+  options: ExpressRerouteAction[];
+};
+
+/** The client's own breakdown: the shop's price, GRIDGO's fee, delivery, discounts. */
+export type ExpressMoney = {
+  printingMinor: number;
+  extrasMinor?: number;
+  gridgoFeeMinor: number;
+  feeRule: {
+    minimumMinor: number;
+    rateBasisPoints: number;
+    applied: "rate" | "minimum" | null;
+    roundTotalUpToMinor: number;
+  } | null;
+  deliveryFeeMinor: number | null;
+  discountMinor: number;
+  totalMinor: number;
+  printedPages: number;
+};
+
+export type ExpressPayMethod = "cash_at_pickup" | "qr_ph";
+
+export type ExpressPayOption = {
+  method: ExpressPayMethod | (string & {});
+  available: boolean;
+  reason: string | null;
+  confirmation?: "manual" | "gateway" | (string & {});
+  shopStartsOnReceipt?: boolean;
+  reviewMinutes?: number | null;
+  instantMaxMinor?: number | null;
+  reviewHours?: { opens: string; closes: string; timeZone: string };
+};
+
+export type ExpressPaymentState = {
+  method: ExpressPayMethod | null;
+  release: { method: string; kind: string; at: string; receiptRejected?: unknown } | null;
+  review: { requestedAt: string; dueAt: string; overdueAt?: string } | null;
+  status: string | null;
+  /** Only while the payment is due: the choices and the window. */
+  options: {
+    amountMinor: number;
+    payBy: string | null;
+    defaultMethod: ExpressPayMethod | null;
+    methods: ExpressPayOption[];
+  } | null;
+};
+
+export type ExpressPickupPoint = {
+  kind: "gate" | "guardhouse" | "landmark" | (string & {});
+  description: string;
+  lat: number;
+  lng: number;
+  barangay: string | null;
+  distanceMeters: number;
+  walkingTimeMinutes: number;
+  onlyVisibleToYou: true;
+};
+
+export type ExpressActionResult = {
+  orderId: string;
+  state: string;
+  expressOrder: ExpressOrder;
+  /** Set when the action moved the request to a new attempt. */
+  previousOrderId?: string;
+};
+
+/** `POST /orders/:id/express/reroute` — the client's answer while a request waits. */
+export async function rerouteExpress(
+  orderId: string,
+  body:
+    | { action: "accept"; expectedTotalMinor: number }
+    | { action: "pick"; supplierId: string; expectedTotalMinor: number }
+    | { action: "search_away" | "keep_trying" },
+): Promise<ExpressActionResult> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/reroute`, { method: "POST", body: JSON.stringify(body) });
+}
+
+/** `POST /orders/:id/express/cancel` — before paying; nothing is charged. */
+export async function cancelExpressRequest(orderId: string): Promise<ExpressActionResult> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/cancel`, { method: "POST", body: "{}" });
+}
+
+/** `POST /orders/:id/express/pay` — cash at pickup, or the GRIDGO QR with its receipt. */
+export async function payExpress(
+  orderId: string,
+  body: { method: "cash_at_pickup" } | { method: "qr_ph"; reference: string; proofFileId: string },
+): Promise<ExpressActionResult> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/pay`, { method: "POST", body: JSON.stringify(body) });
+}
 
 export type FriendPass = { link: string | null; signups: number; successful: number };
 
@@ -6940,6 +7088,7 @@ export async function readExpressPrinters(
     sort: ExpressPrinterSort;
     shopsOnly: boolean;
     verifiedOnly: boolean;
+    acceptFirst?: boolean;
   },
 ): Promise<ExpressPrintersRead> {
   const result = await request<Partial<ExpressPrintersRead> & { shops: ExpressShop[] }>("/express/shops", {
