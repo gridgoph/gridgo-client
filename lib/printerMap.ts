@@ -17,6 +17,7 @@
 
 import { formatPhp, type ExpressPaymentMethod, type ExpressService, type ExpressShop } from "@/lib/api";
 import { distanceLabel as shopDistance, readyLine, type ExpressFulfilment, type ExpressPrint } from "@/lib/express";
+import { planSizeLabel, planTypeLabel } from "@/lib/expressPreview";
 import { isHomePrinter } from "@/lib/homePrinter";
 import { isGeoPoint, type GeoPoint } from "@/lib/tracking";
 
@@ -287,13 +288,34 @@ export function homeAreas(cards: ExpressShop[]): string[] {
   return [...new Set(cards.filter(isHomePrinter).map(homeArea).filter((name): name is string => Boolean(name)))];
 }
 
-/** "12 pages · A4 · B&W", "2 sheets · A3 · colour". */
-export function orderLine(prints: Pick<ExpressPrint, "paper" | "colour">[], pages: number | null, shopPrices: boolean): string {
-  const papers = [...new Set(prints.map((print) => print.paper))];
-  const paper = papers.length === 1 ? ({ a4: "A4", short: "Short", long: "Long", a3: "A3" } as Record<string, string>)[papers[0]] ?? papers[0] : "Mixed paper";
-  const colours = new Set(prints.map((print) => print.colour));
-  const colour = colours.size > 1 ? "B&W + colour" : colours.has("colour") ? (shopPrices ? "colour" : "Colour") : "B&W";
-  const unit = shopPrices ? "sheet" : "page";
+/** What the shops price themselves on this order: "A3", "plans", or both. */
+export function shopPricedWhat(prints: Pick<ExpressPrint, "paper" | "product">[]): string {
+  const a3 = prints.some((print) => print.product !== "plans" && print.paper === "a3");
+  const plans = prints.some((print) => print.product === "plans");
+  return a3 && plans ? "A3 and plans" : plans ? "plans" : "A3";
+}
+
+/** One file's colour as the map says it: the whole-file choice, or under the per-page flow its colour mode or plan type. */
+function colourWord(print: OrderLinePrint, perPage: boolean, shopPrices: boolean): string {
+  if (perPage && print.product === "plans") return planTypeLabel(print.planType ?? "whiteprint");
+  if (perPage) return print.colourMode === "all_bw" ? "B&W" : "Colour by page";
+  return print.colour === "colour" ? (shopPrices ? "colour" : "Colour") : "B&W";
+}
+
+type OrderLinePrint = Pick<ExpressPrint, "paper" | "colour"> & Partial<Pick<ExpressPrint, "product" | "colourMode" | "planType" | "planSize">>;
+
+/** "12 pages · A4 · B&W", "2 sheets · A3 · colour"; per page, "12 pages · A4 · Colour by page", "1 page · 24×36 in · Blue paper". */
+export function orderLine(prints: OrderLinePrint[], pages: number | null, shopPrices: boolean, perPage = false): string {
+  const paperOf = (print: OrderLinePrint) =>
+    perPage && print.product === "plans" && print.planSize
+      ? planSizeLabel(print.planSize)
+      : ({ a4: "A4", short: "Short", long: "Long", a3: "A3" } as Record<string, string>)[print.paper] ?? print.paper;
+  const papers = [...new Set(prints.map(paperOf))];
+  const paper = papers.length === 1 ? papers[0] : "Mixed paper";
+  const colours = [...new Set(prints.map((print) => colourWord(print, perPage, shopPrices)))];
+  const colour = colours.length === 1 ? colours[0] : "B&W + colour";
+  const plansOnly = perPage && prints.every((print) => print.product === "plans");
+  const unit = shopPrices && !plansOnly ? "sheet" : "page";
   const count = pages ? `${pages} ${unit}${pages === 1 ? "" : "s"}` : null;
   return [count, paper, colour].filter(Boolean).join(" · ");
 }
@@ -305,8 +327,8 @@ export function orderPages(cards: ExpressShop[]): number | null {
 }
 
 /** The bottom bar's headline. */
-export function mapTitle(count: number, fulfilment: ExpressFulfilment, shopPrices: boolean): string {
-  if (shopPrices) return `${count} ${count === 1 ? "shop prints" : "shops print"} A3 · prices are your total`;
+export function mapTitle(count: number, fulfilment: ExpressFulfilment, shopPrices: boolean, what = "A3"): string {
+  if (shopPrices) return `${count} ${count === 1 ? "shop prints" : "shops print"} ${what} · prices are your total`;
   if (fulfilment === "delivery") return `${count} ${count === 1 ? "printer delivers" : "printers deliver"} to you · totals include delivery`;
   return `${count} ${count === 1 ? "printer" : "printers"} near you · prices are your total`;
 }
@@ -329,10 +351,12 @@ export function mapDetail(input: {
   feeWords: string | null;
   /** The home printer's spot is revealed on acceptance (accept-first), else on payment. */
   revealedOn: "accept" | "payment";
+  /** What the shops price themselves: "A3" unless the order has plans. */
+  what?: string;
 }): string {
   if (input.shopPrices) {
     const fee = input.feeWords ? `; ${input.feeWords}` : "";
-    return `${input.order}. Each shop sets its own A3 price${fee}. Home printers do documents only.`;
+    return `${input.order}. Each shop sets its own ${input.what ?? "A3"} price${fee}. Home printers do documents only.`;
   }
   if (input.fulfilment === "delivery") {
     const to = input.placeLabel ? ` · to ${input.placeLabel}` : "";

@@ -13,6 +13,12 @@ type Props = {
   /** The file's own page, in thousandths of a millimetre, when GRIDGO read it. */
   fileSize: { widthMilli: number; heightMilli: number } | null;
   height: number;
+  /** The page turned on its side (Orientation, gridgo-client#480). */
+  landscape?: boolean;
+  /** A plan size's own proportions, width over height, in place of the paper's. */
+  aspect?: number;
+  /** Blue paper's backdrop; white otherwise. */
+  backdrop?: string;
 };
 
 /**
@@ -21,9 +27,10 @@ type Props = {
  * B&W, and a second sheet behind it when both sides print. It answers "what
  * will I get" before the words under it do.
  */
-export function PaperSheet({ paper, layout, colour, sides, uri, fileSize, height }: Props) {
-  const width = Math.round(height * paperAspect(paper));
-  const box = artworkBox(paper, layout, fileSize);
+export function PaperSheet({ paper, layout, colour, sides, uri, fileSize, height, landscape = false, aspect, backdrop }: Props) {
+  const portrait = aspect ?? paperAspect(paper);
+  const width = Math.round(height * (landscape ? 1 / portrait : portrait));
+  const box = aspect != null ? { left: 0.05, top: 0.05, width: 0.9, height: 0.9 } : artworkBox(paper, layout, fileSize, landscape);
   const art = {
     left: box.left * width,
     top: box.top * height,
@@ -47,7 +54,7 @@ export function PaperSheet({ paper, layout, colour, sides, uri, fileSize, height
       ) : null}
       <View
         className="absolute left-0 top-0 overflow-hidden rounded-sm border border-slip-rule bg-slip-paper"
-        style={{ width, height }}
+        style={{ width, height, ...(backdrop ? { backgroundColor: backdrop } : {}) }}
       >
         <View style={{ position: "absolute", ...art, overflow: "hidden" }}>
           {uri ? (

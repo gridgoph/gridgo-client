@@ -121,7 +121,7 @@ export function expressView(
           title: "Checking your order",
           line: after
             ? "Sending it to the shop. You pay once the shop accepts."
-            : "GRIDGO checks your payment and files, then sends it.",
+            : "GRIDGO checks your payment, then sends it. Your files were checked automatically.",
           railIndex: 0,
           cancellable: true,
         };

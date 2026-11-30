@@ -1,0 +1,15 @@
+/** The smallest a header title shrinks to before it is cut: 20pt becomes 14pt. */
+export const HEADER_TITLE_MIN_SCALE = 0.7;
+/** Space between a header title and what sits on its right (the Express pill). */
+export const HEADER_TITLE_GAP = 8;
+
+/**
+ * How far a title shrinks to fit `room` (its box, gap included) when it needs
+ * `natural` at full size. Leaves 2pt of slack, because a scaled face is not
+ * exactly proportional and a fraction over draws an ellipsis.
+ */
+export function headerTitleScale(room: number, natural: number): number {
+  const fits = room - HEADER_TITLE_GAP - 2;
+  if (room <= 0 || natural <= fits) return 1;
+  return Math.max(HEADER_TITLE_MIN_SCALE, fits / natural);
+}

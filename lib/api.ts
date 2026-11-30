@@ -805,6 +805,8 @@ export type ShopRating = { average: number; count: number };
 /** Platform-wide operational settings. The issue window is one of them. */
 export type PlatformSettings = {
   cash?: { enabled: boolean; limitMinor: number; noShowWaitSeconds?: number };
+  /** Express Light colour's upper limit in basis points (CEB14BA0; default 2500). */
+  expressLightColourMaxBps?: number;
   issueWindowHours: number;
   /**
    * The four delivery zones, in order: Nearby, Away, Long Distance, Out of
@@ -6875,15 +6877,55 @@ export type ExpressDraftFile = {
   catalogItemId?: string;
   copies: number;
   pageRange?: string;
-  paper: "a4" | "short" | "long" | "a3";
-  colour: "bw" | "colour";
+  /** Documents: a4 | short | long | a3. Plans (per-page contract): the exact plan size. */
+  paper: "a4" | "short" | "long" | "a3" | "20x30" | "24x36" | "30x40" | "a2" | "a1" | "a0";
+  /**
+   * The released whole-file switch. Under the per-page contract documents omit
+   * it (`colourMode` instead) and plans send their ink, `blue` for the blue types.
+   */
+  colour?: "bw" | "colour" | "blue";
   sides: "one" | "two";
   layout: "fit_to_paper" | "actual_size_centered" | "actual_size_original_position";
   note?: string;
   acceptedWarnings: ("paper_size_mismatch" | "rgb_colour")[];
+  /** Per-page contract (CEB14BA0): opting in. Released apps never send it. */
+  printVersion?: 2;
+  colourMode?: "auto" | "all_bw" | "choose";
+  /** Choose only: original page numbers, "" for none. */
+  colourPages?: string;
+  orientation?: "auto" | "portrait" | "landscape";
+  planType?: "whiteprint" | "blue_ink" | "blue_paper";
+  /** The prepared result's `analysisKey`, pinning it across later edits. */
+  previewKey?: string;
+};
+
+/** One page of a prepared Express print (`POST /express/preview`). */
+export type ExpressPreviewPage = {
+  page: number;
+  outputPage?: number;
+  strongColourBps: number;
+  measuredTier?: "bw" | "light" | "full" | (string & {});
+  tier?: "bw" | "light" | "full" | (string & {});
+  printColour?: "bw" | "colour" | (string & {});
+  youSet?: boolean;
+};
+
+export type ExpressPreviewFile = {
+  fileId: string;
+  analysisKey: string;
+  status: "pending" | "ready" | "failed" | (string & {});
+  /** The private prepared PDF: exactly the selected pages, colour and placement applied. */
+  outputFileId?: string;
+  pages?: ExpressPreviewPage[];
+  counts?: { bw: number; light: number; full: number };
+  print?: { paperColour?: "white" | "blue" | (string & {}) } & Record<string, unknown>;
+  /** Preparation failed: the original prints in one colour mode instead. */
+  fallback?: { originalFile: boolean; reason: string; message: string };
 };
 
 export type ExpressDraftBody = {
+  /** Per-page contract: `plans` for plan printing; documents is the default. */
+  productType?: "documents" | "plans";
   /** A manual pick. Omitted when GRIDGO picks (`selection`). */
   supplierId?: string;
   selection?: "just_print_it";
@@ -6946,13 +6988,20 @@ export type ExpressPrintSetting = {
   fileId: string;
   pages: DocumentPages | null;
   copies: number;
-  colour: "bw" | "colour";
+  colour: "bw" | "colour" | "blue" | (string & {});
   paper: "a4" | "short" | "long" | "a3" | (string & {});
   paperStock?: string | null;
   sides: "one" | "two";
   layout: string;
   note: string;
   acceptedWarnings: string[];
+  /** Per-page contract (CEB14BA0) settings, on orders sent with it. */
+  printVersion?: number;
+  productType?: "documents" | "plans" | (string & {});
+  colourMode?: "auto" | "all_bw" | "choose" | (string & {}) | null;
+  colourPages?: string | null;
+  orientation?: "auto" | "portrait" | "landscape" | (string & {});
+  planType?: "whiteprint" | "blue_ink" | "blue_paper" | (string & {});
 };
 
 export type ExpressOrder = {
@@ -7183,6 +7232,24 @@ export async function readExpressPrinters(
     expressDeliveryMinimumMinor:
       typeof result.expressDeliveryMinimumMinor === "number" ? result.expressDeliveryMinimumMinor : null,
   };
+}
+
+/**
+ * `POST /express/preview` (CEB14BA0) — prepare each file exactly as it will
+ * print and measure every page's colour. `202` while any file is pending:
+ * the same POST again reads the result without queueing more work. An API
+ * from before the per-page contract answers 404/405.
+ */
+export async function prepareExpressPreview(body: {
+  productType: "documents" | "plans";
+  files: ExpressDraftFile[];
+  retry?: boolean;
+}): Promise<ExpressPreviewFile[]> {
+  const result = await request<{ files?: ExpressPreviewFile[] }>("/express/preview", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return result.files ?? [];
 }
 
 /** `POST /express/drafts` — a fresh internal draft for one exact set of choices. */

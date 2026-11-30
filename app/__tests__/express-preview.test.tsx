@@ -1,0 +1,115 @@
+import { screen } from "@testing-library/react-native";
+
+import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
+import { renderScreen } from "@/test/renderScreen";
+import { PLAN_FILE, QUOTE_FILE, seedPreview } from "@/test/expressPreviewFixtures";
+
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
+jest.mock("@/lib/api", () => ({
+  ...jest.requireActual("@/lib/api"),
+  prepareExpressPreview: jest.fn(async () => []),
+  readExpressPrinters: jest.fn(async () => ({ shops: [], sort: "nearby", expanded: false, expandedZones: [], expansionReason: null, fareBands: [] })),
+  getFile: jest.fn(() => new Promise(() => undefined)),
+}));
+
+// gridgo-client#480 (CEB14BA0): the one-screen Express Preview. No presses in this file.
+
+const step = (
+  <>
+    <PreviewStep />
+    <PreviewFooter onContinue={jest.fn()} />
+  </>
+);
+
+it("opens a longer document on every page's colour, with the cheaper B&W price and the total near you", async () => {
+  seedPreview({
+    prices: [
+      { prints: {}, minor: 5400 },
+      { prints: { colourMode: "all_bw" }, minor: 4350 },
+    ],
+  });
+  await renderScreen(step);
+  expect(screen.getByText("12 pages · A4 · one side · 1 copy")).toBeTruthy();
+  expect(screen.getByText("5 · Light")).toBeTruthy();
+  expect(screen.getByText("8 · Full")).toBeTruthy();
+  expect(screen.getByText("GRIDGO checked the colour on every page")).toBeTruthy();
+  expect(screen.getByLabelText("9 B&W")).toBeTruthy();
+  expect(screen.getByLabelText("2 Light colour, up to 25%")).toBeTruthy();
+  expect(screen.getByLabelText("1 Full colour, over 25%")).toBeTruthy();
+  expect(screen.getByText("Cheapest · from ₱43.50 nearby")).toBeTruthy();
+  expect(screen.getByLabelText("Find a shop. From ₱54 at shops near you")).toBeTruthy();
+});
+
+it("in Choose, marks the page the client changed and prices the new mix against Auto", async () => {
+  seedPreview({
+    print: { colourMode: "choose", colourPages: "8, 12" },
+    prices: [
+      { prints: {}, minor: 5200 },
+      { prints: { colourMode: "auto", colourPages: "" }, minor: 5400 },
+    ],
+  });
+  await renderScreen(step);
+  expect(screen.getByText("Tap CLR or B&W under any page. Colour pages are priced by how much colour they have.")).toBeTruthy();
+  expect(screen.getByText("5 · you set")).toBeTruthy();
+  expect(screen.getByDisplayValue("8, 12")).toBeTruthy();
+  expect(screen.getByLabelText("10 B&W")).toBeTruthy();
+  expect(screen.getByLabelText("1 Light colour")).toBeTruthy();
+  expect(screen.getByLabelText("1 Full colour")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Page 8 in colour" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByRole("radio", { name: "Page 5 in black and white" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByLabelText("Find a shop. From ₱52 near you · was ₱54")).toBeTruthy();
+});
+
+it("says what is still being measured instead of guessing", async () => {
+  seedPreview({ pages: null });
+  await renderScreen(step);
+  expect(screen.getByText("GRIDGO is checking the colour on every page…")).toBeTruthy();
+  expect(screen.queryByText(/· B&W$/)).toBeNull();
+});
+
+it("draws a one-page file's settings with its paper warning, and holds Looks right until it is settled", async () => {
+  seedPreview({ file: QUOTE_FILE, pages: [{ page: 1, strongColourBps: 0, measuredTier: "bw" }] });
+  await renderScreen(step);
+  expect(screen.getByText("1 page · Legal")).toBeTruthy();
+  expect(screen.getByText("File is Legal, printing on A4")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Keep: File is Legal, printing on A4" })).toBeTruthy();
+  for (const label of ["Documents", "Plans", "A4, 210×297 mm", "Auto", "All B&W", "Choose", "One", "Two", "Portrait", "Landscape", "Fit to page", "Centred", "Top-left"]) {
+    expect(screen.getAllByLabelText(label).length).toBeGreaterThan(0);
+  }
+  expect(
+    screen.getByText("Auto: GRIDGO reads the colour on every page and prices each one. This page: B&W. Orientation Auto follows the file."),
+  ).toBeTruthy();
+  expect(screen.getByLabelText("Pages: All 1. Change pages")).toBeTruthy();
+  expect(screen.getByText("1 copy")).toBeTruthy();
+  expect(screen.getByText("Fix or keep the warning first")).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Looks right" }).props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByRole("button", { name: "Choose who prints it" }).props.accessibilityState).toMatchObject({ disabled: true });
+});
+
+it("opens a plan-sized drawing as Plans, with the blue types' ink locked and one side only", async () => {
+  seedPreview({
+    file: PLAN_FILE,
+    print: { planType: "blue_paper" },
+    pages: [{ page: 1, strongColourBps: 0 }],
+    prices: [
+      { prints: { planType: "whiteprint" }, minor: 4050 },
+      { prints: { planType: "blue_ink" }, minor: 3375 },
+      { prints: { planType: "blue_paper" }, minor: 4050 },
+    ],
+  });
+  await renderScreen(step);
+  expect(screen.getByText("1 page · 24 × 36 in")).toBeTruthy();
+  expect(screen.getByText("Plan-size file, so we switched to Plans")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Undo: Plan-size file, so we switched to Plans" })).toBeTruthy();
+  expect(screen.getByLabelText("Whiteprint, from ₱40.50")).toBeTruthy();
+  expect(screen.getByLabelText("Blue ink, from ₱33.75")).toBeTruthy();
+  expect(screen.getByLabelText("Blue paper, from ₱40.50")).toBeTruthy();
+  expect(screen.getByText("Each shop prices sizes")).toBeTruthy();
+  expect(screen.getByLabelText("Blue ink only, fixed")).toBeTruthy();
+  expect(screen.getByLabelText("Two, not available").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByText("Plans always print on one side. Every colour in your file prints as blue.")).toBeTruthy();
+  expect(screen.queryByText("ORIENTATION")).toBeNull();
+  expect(screen.getByText("Each shop prices it")).toBeTruthy();
+  // Never the word for a printed page that the public copy avoids.
+  expect(screen.queryByText(/sheet/i)).toBeNull();
+});
