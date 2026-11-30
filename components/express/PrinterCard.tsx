@@ -15,6 +15,7 @@ import {
   initials,
   isOpenPrinter,
   pinPesos,
+  topShopLabel,
 } from "@/lib/printerMap";
 
 /** The small blue tick a verified printer carries, on its logo or house. */
@@ -50,6 +51,17 @@ function ShopMark({ card }: { card: ExpressShop }) {
         </View>
       )}
       {card.verificationLevel === "verified" ? <Tick /> : null}
+    </View>
+  );
+}
+
+/** "TOP SHOP · NOV" on a printer that earned last month's award (862A3564). */
+function TopShopBadge({ card }: { card: ExpressShop }) {
+  const label = topShopLabel(card);
+  if (!label) return null;
+  return (
+    <View className="rounded-sm bg-action-yellow px-2 py-0.5" accessible accessibilityLabel={label.replace("·", ",")}>
+      <Text className="text-caption font-bold text-action-yellow-on">{label}</Text>
     </View>
   );
 }
@@ -143,6 +155,7 @@ export function ShopCard({
 }) {
   const price = cardPriceWords(card, shopPrices);
   const verified = card.verificationLevel === "verified";
+  const topShop = topShopLabel(card) != null;
   return (
     <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${card.name}, shop`}>
       <View className="flex-row items-center gap-3">
@@ -152,8 +165,14 @@ export function ShopCard({
             {card.name}
           </Text>
           <View className="flex-row flex-wrap items-center gap-x-1.5">
-            <Text className="text-body text-text-secondary">{verified ? "Verified shop" : "Shop"}</Text>
-            {card.rating ? <Text className="text-body text-text-secondary">·</Text> : null}
+            {topShop ? (
+              <TopShopBadge card={card} />
+            ) : (
+              <>
+                <Text className="text-body text-text-secondary">{verified ? "Verified shop" : "Shop"}</Text>
+                {card.rating ? <Text className="text-body text-text-secondary">·</Text> : null}
+              </>
+            )}
             <Rating card={card} onPress={onRatings} />
           </View>
         </View>
@@ -240,6 +259,7 @@ export function HomeCard({
         <View className="min-w-0 flex-1 gap-0.5">
           <View className="flex-row flex-wrap items-center gap-x-1.5">
             <Text className="text-h3 text-text-primary">Home printer</Text>
+            <TopShopBadge card={card} />
             <Rating card={card} onPress={onRatings} />
           </View>
           <Text className="text-body text-text-secondary">{cardFacts(card, fulfilment)}</Text>

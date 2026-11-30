@@ -21,6 +21,7 @@ import {
   orderPages,
   pinPesos,
   priceHistogram,
+  topShopLabel,
   printerPins,
   readyWords,
   underDeliveryMinimum,
@@ -193,4 +194,23 @@ it("frames the nearest printers on the map, so one far printer cannot zoom the c
   const model = printerMapModel({ theme: "light", place: null, printers: pins, routeColor: "#FFDE58", padBottom: 0, recenterKey: 0, frame: ["s2", "s1"] });
   expect(model.frame).toEqual(["s1", "s2"]);
   expect(buildMapHtml(model)).toContain("m.frame.indexOf(p.id) !== -1");
+});
+
+// 862A3564: the Top Shop badge carries the month it was earned, nothing else.
+describe("topShopLabel", () => {
+  const badge = { type: "top_shop", month: "2026-11", validFrom: "2026-11-30T16:00:00.000Z", validUntil: "2026-12-31T16:00:00.000Z" };
+  const now = new Date("2026-12-05T02:00:00.000Z");
+
+  it("names the earned month", () => {
+    expect(topShopLabel({ topShopBadge: badge }, now)).toBe("TOP SHOP · NOV");
+    expect(topShopLabel({ topShopBadge: { ...badge, month: "2026-12" } }, now)).toBe("TOP SHOP · DEC");
+  });
+
+  it("draws nothing without an award, with a bad month, or once it has lapsed", () => {
+    expect(topShopLabel({ topShopBadge: null }, now)).toBeNull();
+    expect(topShopLabel({}, now)).toBeNull();
+    expect(topShopLabel({ topShopBadge: { ...badge, month: "2026-13" } }, now)).toBeNull();
+    expect(topShopLabel({ topShopBadge: { ...badge, type: "other" } }, now)).toBeNull();
+    expect(topShopLabel({ topShopBadge: badge }, new Date("2026-12-31T16:00:00.000Z"))).toBeNull();
+  });
 });
