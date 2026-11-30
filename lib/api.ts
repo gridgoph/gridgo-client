@@ -6913,9 +6913,16 @@ export type ExpressPrinterFacts = {
   paymentMethods?: ExpressPaymentMethod[];
   /** Holds this month's Top Shop award. */
   topShop?: boolean;
+  /**
+   * The award itself (862A3564): `month` is the month it was earned, shown
+   * during the next Manila month. Never a rank or a score.
+   */
+  topShopBadge?: TopShopBadge | null;
   /** Whether this printer can deliver right now. */
   deliveryAvailable?: boolean;
 };
+
+export type TopShopBadge = { type: "top_shop" | (string & {}); month: string; validFrom: string; validUntil: string };
 
 export type ExpressService = "stapling" | "binding" | "lamination" | "rush" | (string & {});
 export type ExpressPaymentMethod = "cash" | "qr_ph" | (string & {});

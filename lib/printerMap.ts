@@ -366,6 +366,24 @@ export function mapDetail(input: {
   return `${input.order} · Home printers show their barangay. The exact spot appears ${after}.`;
 }
 
+const BADGE_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+/**
+ * "TOP SHOP · NOV" for a printer holding the Top Shop award (862A3564), else
+ * null. The month is the one it was earned. Clients see only this badge,
+ * never a rank or a score; a badge past its `validUntil` is not drawn.
+ */
+export function topShopLabel(card: Pick<ExpressShop, "topShopBadge">, now: Date = new Date()): string | null {
+  const badge = card.topShopBadge;
+  if (!badge || badge.type !== "top_shop") return null;
+  const month = /^\d{4}-(\d{2})$/.exec(badge.month ?? "");
+  const word = month ? BADGE_MONTHS[Number(month[1]) - 1] : undefined;
+  if (!word) return null;
+  const until = Date.parse(badge.validUntil);
+  if (Number.isFinite(until) && now.getTime() >= until) return null;
+  return `TOP SHOP · ${word}`;
+}
+
 /** Two letters for a shop with no logo: "Sample Print Hub" → "SP". */
 export function initials(name: string): string {
   const words = name.replace(/[^\p{L}\p{N}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
