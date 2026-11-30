@@ -7,8 +7,7 @@ import { ExpressStepBar } from "@/components/express/ExpressChrome";
 import { FilesStep } from "@/components/express/FilesStep";
 import { PayFooter, PayStep } from "@/components/express/PayStep";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
-import { PrinterFooter, PrinterStep } from "@/components/express/PrinterStep";
-import { RequestPickFooter } from "@/components/express/RequestPickFooter";
+import { PrinterStep } from "@/components/express/PrinterStep";
 import { FormScreen } from "@/components/FormScreen";
 import { GuideTarget } from "@/components/GuideTarget";
 import * as api from "@/lib/api";
@@ -195,31 +194,41 @@ export default function ExpressScreen() {
       <GuideTarget step="express.preview">
         <PreviewFooter onContinue={() => useExpress.getState().goTo(withPrinter ? "printer" : "pay")} />
       </GuideTarget>
-    ) : step === "printer" && rerouteFor ? (
-      <RequestPickFooter />
-    ) : step === "printer" ? (
-      <PrinterFooter onContinue={() => useExpress.getState().goTo("pay")} />
     ) : (
       <PayFooter />
     );
 
+  const stepBar = (
+    <ExpressStepBar
+      step={step}
+      canGo={canGo}
+      withPrinter={withPrinter}
+      only={group ? GROUP_STEPS : null}
+      onStep={(target) => useExpress.getState().goTo(target)}
+    />
+  );
+
+  // "Who prints it?" is one full-screen map (1A336F51): nothing scrolls, and
+  // its own panels sit at the foot, so it does not take the form shell.
+  if (step === "printer" && !group) {
+    return (
+      <View className="flex-1 bg-surface">
+        <Stack.Screen options={{ title: TITLES.printer, gestureEnabled: !sample }} />
+        {stepBar}
+        <PrinterStep />
+      </View>
+    );
+  }
+
   return (
     <FormScreen footer={footer} contentContainerStyle={{ paddingBottom: 12 }}>
       <Stack.Screen options={{ title: group && step === "files" ? "Your group files" : TITLES[step], gestureEnabled: !sample }} />
-      <ExpressStepBar
-        step={step}
-        canGo={canGo}
-        withPrinter={withPrinter}
-        only={group ? GROUP_STEPS : null}
-        onStep={(target) => useExpress.getState().goTo(target)}
-      />
+      {stepBar}
       <View className="gg-page pt-1">
         {step === "files" ? (
           <FilesStep />
         ) : step === "preview" ? (
           <PreviewStep />
-        ) : step === "printer" ? (
-          <PrinterStep />
         ) : (
           <PayStep />
         )}

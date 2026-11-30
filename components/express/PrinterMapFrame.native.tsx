@@ -24,7 +24,7 @@ export function PrinterMapFrame({ model, height, onPrinter }: PrinterMapFramePro
   }, [apply]);
 
   return (
-    <View style={{ height }}>
+    <View style={height == null ? { flex: 1 } : { height }}>
       <WebView
         testID="printer-map"
         ref={webRef}
@@ -39,8 +39,6 @@ export function PrinterMapFrame({ model, height, onPrinter }: PrinterMapFramePro
           if (message?.type === "printer") onPrinter(message.id);
         }}
         style={{ flex: 1, backgroundColor: colors.surfaceVariant }}
-        // A card-sized map inside the step's scroll view.
-        nestedScrollEnabled
         scrollEnabled={false}
         overScrollMode="never"
         setSupportMultipleWindows={false}
@@ -48,7 +46,7 @@ export function PrinterMapFrame({ model, height, onPrinter }: PrinterMapFramePro
         domStorageEnabled
         mixedContentMode="compatibility"
         androidLayerType={Platform.OS === "android" ? "hardware" : undefined}
-        accessibilityLabel="Map of the printers near you. The list below has the same printers."
+        accessibilityLabel="Map of the printers near you, each with your total."
       />
     </View>
   );

@@ -58,12 +58,12 @@ beforeEach(() => {
 });
 
 describe("the printer read", () => {
-  it("sends the preview's files without a shop, with the sort and filters", async () => {
+  it("sends the preview's files without a shop, with the map's sort, filtering on the phone", async () => {
     seed({ printerSort: "fastest", verifiedOnly: true });
     jest.mocked(api.readExpressPrinters).mockResolvedValue(read([card()]));
     await useExpress.getState().loadPrinters();
     const body = jest.mocked(api.readExpressPrinters).mock.calls[0][0];
-    expect(body).toMatchObject({ fulfillmentMode: "pickup", sort: "fastest", shopsOnly: false, verifiedOnly: true });
+    expect(body).toMatchObject({ fulfillmentMode: "pickup", sort: "ready_soonest", shopsOnly: false, verifiedOnly: false });
     expect(body.files[0]).not.toHaveProperty("catalogItemId");
     expect(body).not.toHaveProperty("supplierId");
     expect(useExpress.getState()).toMatchObject({ whoPrints: "on", shops: [card()] });
@@ -76,9 +76,12 @@ describe("the printer read", () => {
     expect(printersBody(useExpress.getState())).toMatchObject({ dropoff: { lat: 7.07, lng: 125.61, label: "Home" } });
   });
 
-  it("drops Lowest price once the order no longer has A3", () => {
+  it("reads an older saved sort as the map's nearest match, and starts on Nearest", () => {
     seed({ printerSort: "lowest_price" });
-    expect(printersBody(useExpress.getState())?.sort).toBe("nearby");
+    expect(printersBody(useExpress.getState())?.sort).toBe("cheapest");
+    useExpress.getState().reset();
+    seed({});
+    expect(printersBody(useExpress.getState())?.sort).toBe("nearest");
   });
 
   it("steps aside on an API without the printer choice and keeps today's shop list", async () => {
@@ -153,6 +156,14 @@ describe("drafts", () => {
     expect(useExpress.getState().fareLimit).toBeNull();
     expect(body).toMatchObject({ supplierId: "shop_2" });
     expect(body?.files[0].catalogItemId).toBe("item_2");
+  });
+
+  it("lets GRIDGO choose among a shop's listings, so an A4 file never goes out on its Short listing", () => {
+    seed({ whoPrints: "on" });
+    useExpress.getState().chooseShop("shop_3", card({ supplierId: "shop_3", catalogItemIds: ["short_bw", "a4_bw", "a4_colour"] }));
+    const body = draftBody(useExpress.getState());
+    expect(body).toMatchObject({ supplierId: "shop_3" });
+    expect(body?.files[0]).not.toHaveProperty("catalogItemId");
   });
 
   it("says plainly when no printer fits the fare limit", async () => {

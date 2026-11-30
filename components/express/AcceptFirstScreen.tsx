@@ -29,12 +29,12 @@ import {
   StepList,
   TitleMark,
 } from "@/components/express/AcceptFirstParts";
-import { PrinterMapFrame } from "@/components/express/PrinterMapFrame";
+import { PrinterMap } from "@/components/express/PrinterMap";
 import { TextField } from "@/components/form/TextField";
 import { Pressable } from "@/components/Pressable";
 import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
-import { useThemeColors, useThemeName } from "@/hooks/useTheme";
+import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import {
   acceptFirstStage,
@@ -66,9 +66,7 @@ import {
 } from "@/lib/acceptFirst";
 import { directionsUrl } from "@/lib/expressOrder";
 import { isHomePrinter } from "@/lib/homePrinter";
-import { printerMapModel } from "@/lib/mapHtml";
 import { checkPaymentReference } from "@/lib/payment";
-import { printerPins } from "@/lib/printerMap";
 import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } from "@/lib/savePaymentQr";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { apiErrorCode } from "@/lib/whoPrints";
@@ -170,10 +168,6 @@ function MapBackdrop({
   context: ExpressRequestContext | null;
   pickupPoint: api.ExpressPickupPoint | null;
 }) {
-  const colors = useThemeColors();
-  const theme = useThemeName() === "dark" ? "dark" : "light";
-  // The map's own frame takes a height in points; the backdrop measures the space it has.
-  const [height, setHeight] = useState(0);
   const place = context?.place ?? null;
   if (pickupPoint) {
     return (
@@ -192,12 +186,16 @@ function MapBackdrop({
   }
   if (!place) return <View className="flex-1 bg-surface-variant" />;
   const current = order.supplierId ?? order.expressOrder?.currentSupplierId ?? null;
-  const { pins, frame } = printerPins(context?.cards ?? [], { supplierId: current, fareLimit: null, noFit: false });
-  const model = printerMapModel({ theme, place, printers: pins, frame, reach: null, routeColor: colors.actionYellow });
   return (
-    <View className="flex-1" onLayout={(event) => setHeight(Math.round(event.nativeEvent.layout.height))}>
-      {height > 0 ? <PrinterMapFrame model={model} height={height} onPrinter={() => undefined} /> : null}
-    </View>
+    <PrinterMap
+      place={place}
+      cards={context?.cards ?? []}
+      selectedId={current}
+      minimumMinor={null}
+      padBottom={0}
+      recenterKey={0}
+      onPrinter={() => undefined}
+    />
   );
 }
 

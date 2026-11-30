@@ -33,6 +33,7 @@ export type ExpressPrint = {
 export type { ExpressShop };
 
 export const EXPRESS_MAX_FILES = 20;
+
 export const EXPRESS_MAX_COPIES = 999;
 export const EXPRESS_NOTE_MAX = 300;
 

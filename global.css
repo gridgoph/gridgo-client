@@ -77,6 +77,18 @@
   /* The tour's dim and the edge of its cut-out (components/TourOverlay.tsx) */
   --color-tour-scrim: rgb(0 0 0 / 0.55);
   --color-tour-ring: #ffffff;
+
+  /* Express "Who prints it?" map (1A336F51): green storefront = shop, orange
+     house = home printer, blue tick = verified; the tint and ink of the
+     Deliver-minimum panel. */
+  --color-printer-shop: #1e7f4f;
+  --color-printer-home: #e07b00;
+  --color-printer-home-ink: #b35f00;
+  --color-printer-home-tint: #fff1e0;
+  --color-verified-tick: #2f6fed;
+  --color-printer-mark-ink: #ffffff;
+  --color-notice-tint: #fff4dc;
+  --color-notice-ink: #8a5a00;
   /* The handover claim slip (components/ClaimSlip.tsx). Deliberately the same
      in both themes, so there is no dark override: a QR scans as dark on
      light, and a code read in daylight wants the most contrast there is. */
@@ -190,6 +202,11 @@
     --color-scrim: rgb(0 0 0 / 0.6);
     --color-tour-scrim: rgb(0 0 0 / 0.72);
     --color-tour-ring: #f0f0f0;
+
+    --color-printer-home-ink: #f0a040;
+    --color-printer-home-tint: #3a2a12;
+    --color-notice-tint: #3a2e10;
+    --color-notice-ink: #f0b03c;
   }
 }
 
