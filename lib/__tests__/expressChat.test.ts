@@ -113,6 +113,14 @@ describe("the order bar", () => {
     expect(bar.line).toBe("Class-Report.pdf · 12 pages · A4 · B&W");
   });
 
+  it("never reads Accepted while nobody has taken the job", () => {
+    const order = acceptFirstOrder({ artworkName: "Class-Report.pdf" } as Partial<Order>, {
+      printSettings: print as never,
+      reroute: { status: "exhausted" } as never,
+    });
+    expect(orderBar(order, Date.now())).toMatchObject({ tone: "plain", title: "Finding a shop" });
+  });
+
   it("is ready for pickup with the reference and the agreed extra", () => {
     const order = acceptedOrder([], {
       status: "ready",

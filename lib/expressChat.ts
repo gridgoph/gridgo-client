@@ -133,7 +133,13 @@ export function orderBar(order: Order, now: number): OrderBar {
   if (order.state === "cancelled") {
     return { tone: "plain", title: "This request was closed", line: [order.artworkName, print].filter(Boolean).join(" · ") || null };
   }
-  const waiting = express && isAcceptFirst(express) ? acceptFirstStage(order, now) === "waiting" : !shopAccepted(order);
+  const stage = express && isAcceptFirst(express) ? acceptFirstStage(order, now) : null;
+  // Refused, rerouting or out of shops: nobody has said yes yet, so no clock and no "Accepted".
+  const asking = stage === "waiting" || stage === "rerouted";
+  if (stage && !asking && !shopAccepted(order)) {
+    return { tone: "plain", title: "Finding a shop", line: [order.artworkName, print].filter(Boolean).join(" · ") || null };
+  }
+  const waiting = stage ? asking : !shopAccepted(order);
   if (waiting) {
     const clock = clockLabel(express?.acceptBy ?? null, now);
     return {

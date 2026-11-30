@@ -241,7 +241,7 @@ export function ExpressChat({
               onLayout={keepEndInView}
               onContentSizeChange={keepEndOnGrow}
             >
-              {!accepted ? <SystemPill text={CHAT_OPENS_LINE} /> : null}
+              {!accepted && chat?.status === "open" ? <SystemPill text={CHAT_OPENS_LINE} /> : null}
               {loading && !chat ? (
                 <View className="gap-3">
                   <SkeletonBlock className="h-14 w-2/3 self-end rounded-card" />
