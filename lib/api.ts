@@ -7046,7 +7046,7 @@ export async function rerouteExpress(
   body:
     | { action: "accept"; expectedTotalMinor: number }
     | { action: "pick"; supplierId: string; expectedTotalMinor: number }
-    | { action: "search_away" | "keep_trying" | "cancel" },
+    | { action: "search_away" | "keep_trying" },
 ): Promise<ExpressActionResult> {
   return request(`/orders/${encodeURIComponent(orderId)}/express/reroute`, { method: "POST", body: JSON.stringify(body) });
 }

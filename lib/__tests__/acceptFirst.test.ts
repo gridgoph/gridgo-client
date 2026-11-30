@@ -44,6 +44,9 @@ describe("acceptFirstStage", () => {
     const order = acceptedOrder([CASH, QR_OPTION]);
     expect(acceptFirstStage(order, FIXED_NOW)).toBe("pay");
     expect(acceptFirstStage(order, FIXED_NOW + 6 * 60_000)).toBe("pay_expired");
+    // Once GRIDGO's sweep cancels it, the event still says why.
+    const cancelled = acceptFirstOrder({ state: "cancelled" }, { status: "cancelled", events: [{ state: "accepted", at: "" }, { state: "payment_expired", at: "" }, { state: "cancelled", at: "" }] });
+    expect(acceptFirstStage(cancelled, FIXED_NOW)).toBe("pay_expired");
   });
 
   it("reads GRIDGO's check over the limit, and printing on a receipt under it", () => {
@@ -73,6 +76,7 @@ describe("titles", () => {
     expect(stageTitle("exhausted", { shop: "X", home: false, method: null })).toBe("No shop yet");
     expect(stageTitle("pay", { shop: "X", home: false, method: "cash_at_pickup" })).toBe("Shop accepted");
     expect(stageTitle("pay", { shop: "X", home: false, method: "qr_ph" })).toBe("Pay");
+    expect(stageTitle("pay", { shop: "Home printer", home: true, method: "qr_ph" })).toBe("Printer accepted");
     expect(stageTitle("checking_payment", { shop: "X", home: false, method: null })).toBe("Checking payment");
   });
 });

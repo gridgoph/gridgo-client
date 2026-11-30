@@ -18,6 +18,7 @@ import type {
   Order,
 } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
+import { readyLine } from "@/lib/express";
 
 export type AcceptFirstStage =
   /** The first shop has its minute. */
@@ -59,6 +60,8 @@ export function acceptFirstStage(
   if (express.status === "moved" || (order.state === "cancelled" && express.reroute?.status === "moved")) {
     return express.request?.nextOrderId || express.reroute?.nextOrderId ? "follow" : "later";
   }
+  // The five minutes ran out: GRIDGO cancels the order, and it says so with this event.
+  if (order.state === "cancelled" && (express.events ?? []).some((event) => event.state === "payment_expired")) return "pay_expired";
   if (order.state === "supplier_assigned") {
     const reroute = express.reroute?.status;
     if (reroute === "price_check") return "price_check";
@@ -91,7 +94,8 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
     case "retrying":
       return "No shop yet";
     case "pay":
-      if (input.home) return `${input.shop} accepted`;
+      // A home printer has no shop name worth the header's room.
+      if (input.home) return "Printer accepted";
       return input.method === "qr_ph" ? "Pay" : "Shop accepted";
     case "pay_expired":
       return "Time to pay ran out";
@@ -276,7 +280,9 @@ export function readyInLine(readyAt: string | null | undefined, now: number): st
   if (!readyAt) return null;
   const minutes = Math.ceil((Date.parse(readyAt) - now) / 60_000);
   if (!Number.isFinite(minutes) || minutes <= 0) return null;
-  return `~${minutes} min`;
+  // Minutes only while they read as soon; a later promise is a day and a time.
+  if (minutes <= 90) return `Ready in ~${minutes} min`;
+  return readyLine(readyAt, new Date(now));
 }
 
 export type PayChoice = {

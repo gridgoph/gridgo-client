@@ -273,6 +273,8 @@ function ExpressOrderScreen() {
   // FormScreen, not a ScrollView: an A3 order asks for the payment reference here.
   return (
     <FormScreen contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
+      {/* The accept-first panels title the header per stage; this view takes its own name back. */}
+      {isAcceptFirst(express) ? <Stack.Screen options={{ title: "Express order" }} /> : null}
       {headerEscape}
       <ExpressHero phase={view.phase} title={view.title} line={view.line} countdown={countdown} payCountdown={payLeft} />
       {view.railIndex != null ? <ExpressRail index={view.railIndex} pickup={pickup} /> : null}

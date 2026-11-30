@@ -129,7 +129,10 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder 
   const known = useExpressShops((state) => state.shops);
   const shop = shopOf(order.supplierId ?? express.currentSupplierId, context, known);
   const home = shop.home || Boolean(express.pickupPoint);
-  const [method, setMethod] = useState<"cash_at_pickup" | "qr_ph" | null>(() => defaultPayMethod(express.payment?.options));
+  // Only a tap is held here: the default follows the live options, which arrive only once the shop accepts.
+  const [chosen, setMethod] = useState<"cash_at_pickup" | "qr_ph" | null>(null);
+  const offered = express.payment?.options ?? null;
+  const method = chosen && payChoices(offered?.methods)[chosen === "qr_ph" ? "qr" : "cash"].available ? chosen : defaultPayMethod(offered);
   const title = stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method });
 
   return (
@@ -137,7 +140,7 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder 
       <Stack.Screen options={{ title }} />
       <SentStepLine current={stageStep(stage)} />
       <View className="min-h-0 flex-1">
-        <MapBackdrop order={order} context={context} pickupPoint={stage === "pay" ? (express.pickupPoint ?? null) : null} />
+        <MapBackdrop order={order} context={context} pickupPoint={express.pickupPoint ?? null} />
       </View>
       <BottomPanel>
         <StagePanel
@@ -169,12 +172,14 @@ function MapBackdrop({
 }) {
   const colors = useThemeColors();
   const theme = useThemeName() === "dark" ? "dark" : "light";
+  // The map's own frame takes a height in points; the backdrop measures the space it has.
+  const [height, setHeight] = useState(0);
   const place = context?.place ?? null;
   if (pickupPoint) {
     return (
       <DeliveryMap
         pickup={{ lat: pickupPoint.lat, lng: pickupPoint.lng, label: "Pickup point" }}
-        pickupMark="Pickup"
+        pickupMark="P"
         dropoff={place ? { lat: place.lat, lng: place.lng, label: "You" } : null}
         rider={null}
         stale={false}
@@ -189,7 +194,11 @@ function MapBackdrop({
   const current = order.supplierId ?? order.expressOrder?.currentSupplierId ?? null;
   const { pins, frame } = printerPins(context?.cards ?? [], { supplierId: current, fareLimit: null, noFit: false });
   const model = printerMapModel({ theme, place, printers: pins, frame, reach: null, routeColor: colors.actionYellow });
-  return <PrinterMapFrame model={model} height="100%" onPrinter={() => undefined} />;
+  return (
+    <View className="flex-1" onLayout={(event) => setHeight(Math.round(event.nativeEvent.layout.height))}>
+      {height > 0 ? <PrinterMapFrame model={model} height={height} onPrinter={() => undefined} /> : null}
+    </View>
+  );
 }
 
 type PanelProps = {
@@ -313,7 +322,8 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
   const [asking, setAsking] = useState(false);
   const action = useRequestAction(onResult);
   const facts = shopFactsLine({ zone: shop.card?.zone?.label ?? null, rating: shop.card?.rating ?? null });
-  const short = shop.name.split(" ")[0];
+  // A home printer is named for what it is, so its first word is no name to message.
+  const short = shop.home ? "printer" : shop.name.split(" ")[0];
   return (
     <>
       <View className="flex-row items-center gap-4">
@@ -566,7 +576,7 @@ function ExhaustedPanel({ order, context, onResult }: PanelProps) {
         onClose={() => setAsking(false)}
         onConfirm={() => {
           setAsking(false);
-          void action.run("cancel", () => api.rerouteExpress(order.id, { action: "cancel" }));
+          void action.run("cancel", () => api.cancelExpressRequest(order.id));
         }}
       />
     </>
@@ -627,7 +637,7 @@ function RetryingPanel({ order, now, context, onResult }: PanelProps) {
         onClose={() => setAsking(false)}
         onConfirm={() => {
           setAsking(false);
-          void action.run("cancel", () => api.rerouteExpress(order.id, { action: "cancel" }));
+          void action.run("cancel", () => api.cancelExpressRequest(order.id));
         }}
       />
     </>
@@ -637,8 +647,8 @@ function RetryingPanel({ order, now, context, onResult }: PanelProps) {
 /** "Ready in ~10 min · pick up at the counter". */
 function readyLine(order: api.Order, shop: ShopFacts, now: number): string {
   const ready = readyInLine(shop.card?.readyAt ?? order.promiseBy ?? null, now);
-  const how = order.fulfillmentMode === "delivery" ? "a rider brings it" : "pick up at the counter";
-  return ready ? `Ready in ${ready} · ${how}` : how[0].toUpperCase() + how.slice(1);
+  const how = order.fulfillmentMode === "delivery" ? "a rider brings it" : shop.home ? "pick up at the pickup point" : "pick up at the counter";
+  return ready ? `${ready} · ${how}` : how[0].toUpperCase() + how.slice(1);
 }
 
 function PayClock({ payBy, now, lead, tail }: { payBy: string | null; now: number; lead: string; tail: string }) {
@@ -797,7 +807,11 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
   const stored = proof.state.phase === "stored" && Boolean(proof.state.fileId);
   const referenceOk = checkPaymentReference(reference).ok;
   const readFromReceipt = proof.ocr.status === "filled" && reference === proof.ocr.reference;
+  // A refusal belongs to the receipt and reference it refused; a new one clears it.
+  const attempt = `${proof.state.fileId ?? ""}|${reference.trim()}`;
+  const [sentAttempt, setSentAttempt] = useState<string | null>(null);
   const send = () => {
+    setSentAttempt(attempt);
     if (qrOption) qrTerms.set(order.id, { instantMaxMinor: qrOption.instantMaxMinor, reviewHours: qrOption.reviewHours });
     void action.run("qr", () =>
       api.payExpress(order.id, { method: "qr_ph", reference: reference.trim(), proofFileId: proof.state.fileId as string }),
@@ -828,7 +842,6 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
           <Text className="text-caption text-text-secondary">Pay GRIDGO</Text>
           <Text className="text-h2 font-bold text-text-primary">{api.formatPhp(amount)}</Text>
           <Text className="text-caption text-text-secondary">Any bank or e-wallet app</Text>
-          {qr?.method ? <Text className="text-caption font-medium text-text-secondary">Powered by {qr.method}</Text> : null}
           <Pressable
             onPress={() => void savePaymentQrToPhotos(qr?.imageUrl).then((result) => setSaveNote(saveQrMessage(result)))}
             accessibilityRole="button"
@@ -872,7 +885,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
           invalid={reference.length > 0 && !referenceOk}
         />
       ) : null}
-      <ErrorLine text={action.error} />
+      <ErrorLine text={sentAttempt === attempt ? action.error : null} />
       <PrimaryButton
         label={action.busy ? "Sending…" : "Send receipt"}
         busy={Boolean(action.busy)}
@@ -910,8 +923,6 @@ function HomePayPanel(props: PanelProps) {
 function HomeDeliveryPay({ order, now, onPay }: PanelProps & { onPay: () => void }) {
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
-  const settings = usePlatformSettings((state) => state.settings);
-  const qr = paymentQrFromSettings(settings);
   const amount = express.payment?.options?.amountMinor ?? order.totalMinor ?? 0;
   const rows = useMoneyRows(order, true);
   const drop = order.dropoff?.label ?? null;
@@ -932,7 +943,6 @@ function HomeDeliveryPay({ order, now, onPay }: PanelProps & { onPay: () => void
       <View className="flex-row gap-2">
         <View className="min-h-14 flex-1 items-center justify-center rounded-card border-2 border-action-yellow bg-surface-variant px-3 py-2" accessible accessibilityLabel="QR Ph, selected">
           <Text className="text-button text-text-primary">QR Ph</Text>
-          {qr?.method ? <Text className="text-caption text-text-secondary">Powered by {qr.method}</Text> : null}
         </View>
         <View className="min-h-14 flex-1 items-center justify-center rounded-card border border-dashed border-outline px-3 py-2" accessible accessibilityLabel="Cash. Not for home printers">
           <Text className="text-button text-text-muted line-through">Cash</Text>
@@ -994,7 +1004,7 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
         <Text className="text-body text-text-secondary">
           {["The printer meets you here", point.barangay].filter(Boolean).join(" · ")}
         </Text>
-        <Text className="text-body text-text-secondary">{[walkLine(point), ready ? `ready in ${ready}` : null].filter(Boolean).join(" · ")}</Text>
+        <Text className="text-body text-text-secondary">{[walkLine(point), ready ? ready[0].toLowerCase() + ready.slice(1) : null].filter(Boolean).join(" · ")}</Text>
       </View>
       <View className="flex-row gap-2">
         <SecondaryButton
@@ -1077,7 +1087,7 @@ function PrintingReceiptPanel({ order, now, shop, onShowOrder }: PanelProps) {
       </View>
       <StepList
         steps={[
-          { label: "Shop accepted", state: "done" },
+          { label: shop.home ? "Printer accepted" : "Shop accepted", state: "done" },
           { label: reference ? `Receipt sent · Ref ${reference}` : "Receipt sent", state: "done" },
           { label: "Printing now", state: "current" },
           { label: "GRIDGO confirms your payment", state: "next" },
@@ -1108,7 +1118,7 @@ function PayExpiredPanel() {
           <Text className="text-body text-text-secondary">The 5 minutes to pay ran out. Nothing was charged.</Text>
         </View>
       </View>
-      <PrimaryButton label="Back to home" onPress={() => router.replace("/(tabs)/home")} />
+      <PrimaryButton label="Back to home" onPress={() => router.dismissTo("/(tabs)/home")} />
     </>
   );
 }
