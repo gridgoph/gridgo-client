@@ -254,7 +254,8 @@ function ExpressOrderScreen() {
       ? { barangay: meetAt.barangay, street: pickupPointTitle(meetAt) }
       : homePickupPlace(order.pickup, order.barangay ?? known?.barangay ?? null)
     : null;
-  const printer = home ? { printerType: "home", barangay: homePlace?.barangay ?? null } : known;
+  // The order names its own shop (gridgo-api#484); the remembered map card covers an older API.
+  const printer = home ? { printerType: "home", barangay: homePlace?.barangay ?? null } : order.shopName?.trim() ? { name: order.shopName.trim() } : known;
   const view = expressView(order, printerPhrase(printer) ?? null, now);
   const payLeft = view.phase === "pay_now" ? (payCountdown(express.payBy, now)?.label ?? null) : null;
   const canRepick = view.phase === "repick" || view.phase === "pay_expired";
@@ -434,8 +435,8 @@ function AfterPickupRating({
   const hydrated = useRatingPrompt((state) => state.hydrated);
   const skipped = useRatingPrompt((state) => state.skipped.includes(order.id));
   const [open, setOpen] = useState(true);
-  // The order carries no shop name; it is the one the client chose on the map, when this phone saw it.
-  const shop = { name: facts.name, home: facts.home, logoUrl: facts.card?.logo?.downloadUrl ?? null, named: facts.name !== "the shop" };
+  // The order names its shop and logo (gridgo-api#484); initials only when there is no logo.
+  const shop = { name: facts.name, home: facts.home, logoUrl: facts.logoUrl, named: facts.name !== "the shop" };
   const skip = () => {
     setOpen(false);
     useRatingPrompt.getState().skip(order.id);

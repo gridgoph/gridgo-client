@@ -416,6 +416,7 @@ function OneScreenPreview() {
   const place = useExpress((state) => state.place);
   const fulfilment = useExpress((state) => state.fulfilment);
   const fromPrices = useExpress((state) => state.fromPrices);
+  const sample = useExpress((state) => state.sample);
   const lightMaxBps = usePlatformSettings((state) => state.settings?.expressLightColourMaxBps) ?? LIGHT_MAX_BPS_DEFAULT;
   const { width } = useWindowDimensions();
   const [viewer, setViewer] = useState<{ index: number } | null>(null);
@@ -494,7 +495,8 @@ function OneScreenPreview() {
         file={file}
         print={print}
         views={views}
-        outputFileId={result?.status === "ready" ? (result.outputFileId ?? null) : null}
+        prepared={result}
+        sample={sample}
         startIndex={viewer?.index ?? 0}
       />
     </View>
