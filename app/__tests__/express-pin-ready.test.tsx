@@ -40,10 +40,14 @@ it("tells the shop the client is coming when they tap I'm on my way", async () =
   seedRequest();
   const ready = pinOrder({ status: "ready" }, { state: "ready_for_dispatch", tracker: readyTracker });
   jest.mocked(api.getOrder).mockResolvedValue(ready);
-  jest.mocked(api.expressOnMyWay).mockResolvedValue({
-    orderId: "order_1",
-    state: "ready_for_dispatch",
+  const coming = {
+    ...ready,
     expressOrder: { ...ready.expressOrder!, onMyWay: { at: new Date().toISOString(), walkMinutes: 6 }, pickupPinIssued: true, pickupPin: "482917" },
+  };
+  // GRIDGO answers the tap and every read after it with the PIN, so the re-read the screen makes cannot undo it.
+  jest.mocked(api.expressOnMyWay).mockImplementation(async () => {
+    jest.mocked(api.getOrder).mockResolvedValue(coming);
+    return { orderId: "order_1", state: "ready_for_dispatch", expressOrder: coming.expressOrder };
   });
   await renderScreen(<ExpressOrderRoute />);
   expect(await screen.findByText("Your print is ready!")).toBeTruthy();
