@@ -21,6 +21,7 @@ import { expressChatFrom, expressMessageFrom, type ExpressChatInfo, type Express
 import type { ArtworkColorsEntry, ColorTarget, ColorTargetInput } from "@/lib/colorTargets";
 import { readCall, readCalls, type CallIceConfig, type CallSignal, type OrderCall } from "@/lib/orderCalls";
 import { parseSeasonWindows, type SeasonWindows } from "@/lib/seasonWindows";
+import { parseShopRatings, type ShopRatingSummary } from "@/lib/shopRatings";
 
 /**
  * GRIDGO demo API client.
@@ -4455,12 +4456,20 @@ export async function getSeasonWindows(): Promise<SeasonWindows> {
 
 export async function rateOrder(
   orderId: string,
-  input: { qualityStars: number; speedStars: number; valueStars: number; comment?: string },
+  input: { qualityStars: number; speedStars: number; valueStars: number; tags?: string[]; comment?: string },
 ): Promise<void> {
   await request(`/orders/${encodeURIComponent(orderId)}/review`, {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+/**
+ * `GET /shops/:supplierId/ratings` — a shop's private rating summary for a
+ * signed-in client; null under five reviews (gridgo-api `docs/SHOP_RATINGS_API.md`).
+ */
+export async function getShopRatings(supplierId: string): Promise<ShopRatingSummary | null> {
+  return parseShopRatings(await request<unknown>(`/shops/${encodeURIComponent(supplierId)}/ratings`));
 }
 
 export async function removeCartLine(cartId: string, lineId: string): Promise<Cart> {

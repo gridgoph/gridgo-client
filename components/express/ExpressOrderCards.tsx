@@ -14,7 +14,6 @@ import {
   RotateCcw,
   Send,
   Share2,
-  Star,
   Ticket,
   Wallet,
   type LucideIcon,
@@ -23,18 +22,16 @@ import { useEffect, useState } from "react";
 import { Linking, Pressable, Share, Text, View } from "react-native";
 
 import { DeliveryMap } from "@/components/DeliveryMap";
+import { RatingForm, type RatedShop } from "@/components/express/ShopRating";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { apiErrorCode } from "@/lib/whoPrints";
 import { copyText } from "@/lib/copyText";
 import { HOME_PICKUP_STREET_PENDING, type HomePickupPlace } from "@/lib/homePrinter";
-import { userFacingError } from "@/lib/copy";
+import type { RatingBody } from "@/lib/shopRatings";
 import {
   directionsUrl,
   formatPickupCode,
   RAIL_LABELS,
-  ratingBody,
-  ratingTags,
   type ExpressPhase,
 } from "@/lib/expressOrder";
 
@@ -270,90 +267,38 @@ export function HomePrinterCard({
   );
 }
 
-/** Five stars and a few tags; the review route takes it once the order is complete. */
+/**
+ * The rating after pickup, kept on the order page when the panel was put away
+ * with Not now (report 18CA1296). The same form as the panel.
+ */
 export function RatingCard({
   orderId,
+  shop,
   onRated,
+  onReportProblem,
   rate = null,
-  title = "How was it?",
+  title,
 }: {
   orderId: string;
+  shop?: RatedShop | null;
   onRated: () => void;
+  onReportProblem?: () => void;
   /** Where the stars go; the order's own review unless a group sends private feedback. */
-  rate?: ((body: ReturnType<typeof ratingBody>) => Promise<unknown>) | null;
+  rate?: ((body: RatingBody) => Promise<unknown>) | null;
   title?: string;
 }) {
-  const colors = useThemeColors();
-  const [stars, setStars] = useState(0);
-  const [tags, setTags] = useState<string[]>([]);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const send = async () => {
-    setSending(true);
-    setError(null);
-    try {
-      await (rate ? rate(ratingBody(stars, tags)) : api.rateOrder(orderId, ratingBody(stars, tags)));
-      onRated();
-    } catch (failure) {
-      if ((failure as { code?: string } | null)?.code === "already_rated" || apiErrorCode(failure) === "already_rated") onRated();
-      else setError(userFacingError(failure, "Your rating was not sent. Try again."));
-    } finally {
-      setSending(false);
-    }
-  };
-
   return (
-    <View className="gg-card gap-3">
-      <Text className="text-body-lg font-bold text-text-primary">{title}</Text>
-      <View className="flex-row justify-between" accessibilityRole="radiogroup" accessibilityLabel="Stars">
-        {[1, 2, 3, 4, 5].map((value) => (
-          <Pressable
-            key={value}
-            onPress={() => {
-              setStars(value);
-              setTags([]);
-            }}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: stars === value }}
-            accessibilityLabel={`${value} ${value === 1 ? "star" : "stars"}`}
-            className="gg-touch items-center justify-center"
-          >
-            <Star
-              size={32}
-              color={value <= stars ? colors.brand : colors.textMuted}
-              fill={value <= stars ? colors.brand : "transparent"}
-              strokeWidth={1.75}
-              aria-hidden
-            />
-          </Pressable>
-        ))}
-      </View>
-      {stars ? (
-        <View className="flex-row flex-wrap gap-2">
-          {ratingTags(stars).map((tag) => {
-            const on = tags.includes(tag);
-            return (
-              <Pressable
-                key={tag}
-                onPress={() => setTags(on ? tags.filter((row) => row !== tag) : [...tags, tag])}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                className={on ? "min-h-11 flex-row items-center gap-1 rounded-pill bg-accent px-3" : "min-h-11 flex-row items-center gap-1 rounded-pill border border-outline px-3"}
-              >
-                {on ? <Check size={14} color={colors.accentOn} strokeWidth={2.5} aria-hidden /> : null}
-                <Text className={on ? "text-body text-accent-on" : "text-body text-text-primary"}>{tag}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
-      {error ? <Text className="text-caption text-error">{error}</Text> : null}
-      {stars ? (
-        <Pressable onPress={() => void send()} disabled={sending} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">{sending ? "Sending…" : "Send rating"}</Text>
-        </Pressable>
-      ) : null}
+    <View className="gg-card">
+      <RatingForm
+        shop={shop}
+        orderId={orderId}
+        onRated={onRated}
+        onReportProblem={onReportProblem}
+        rate={rate}
+        title={title}
+        // A group's private feedback route takes no tag list.
+        tagsIn={rate ? "comment" : "list"}
+      />
     </View>
   );
 }

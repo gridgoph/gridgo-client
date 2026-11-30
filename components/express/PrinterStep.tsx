@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PlaceSheet } from "@/components/express/PaySheets";
 import { PrinterCard } from "@/components/express/PrinterCard";
 import { PrinterMap } from "@/components/express/PrinterMap";
+import { ShopRatingsPanel } from "@/components/express/ShopRatingsPanel";
 import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
 import { Pressable } from "@/components/Pressable";
 import { useRequestPick } from "@/hooks/useRequestPick";
@@ -116,6 +117,9 @@ export function PrinterStep() {
   const rerouting = useExpress((state) => state.rerouteFor != null);
   const pick = useRequestPick();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The selected shop's ratings, opened from the stars on its card.
+  const [ratingsOpen, setRatingsOpen] = useState(false);
+  const [mapHeight, setMapHeight] = useState(0);
   const [panel, setPanel] = useState<"sort" | "filters" | "fulfilment" | "place" | null>(null);
   const [footHeight, setFootHeight] = useState(140);
   const [recenterKey, setRecenterKey] = useState(0);
@@ -272,7 +276,7 @@ export function PrinterStep() {
         <Chip role="checkbox" on={filters.openNow} label="Open now" onPress={() => setFilters({ ...filters, openNow: !filters.openNow })} />
       </ScrollView>
 
-      <View className="flex-1">
+      <View className="flex-1" onLayout={(event) => setMapHeight(event.nativeEvent.layout.height)}>
         <PrinterMap
           place={place}
           cards={ready ? visible : []}
@@ -280,7 +284,10 @@ export function PrinterStep() {
           minimumMinor={underMinimum ? minimumMinor : null}
           padBottom={footHeight}
           recenterKey={recenterKey}
-          onPrinter={(id) => setSelectedId(id)}
+          onPrinter={(id) => {
+            setSelectedId(id);
+            setRatingsOpen(false);
+          }}
         />
         <Pressable
           onPress={() => setRecenterKey((key) => key + 1)}
@@ -291,7 +298,24 @@ export function PrinterStep() {
           <Navigation size={22} color={colors.textPrimary} fill={colors.textPrimary} strokeWidth={2} aria-hidden />
         </Pressable>
         <View className="absolute bottom-0 left-0 right-0">
-          {selected ? (
+          {selected && ratingsOpen ? (
+            <View>
+              {rerouting && pick.error ? (
+                <Text className="mx-4 mb-2 rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
+                  {pick.error}
+                </Text>
+              ) : null}
+              <ShopRatingsPanel
+                card={selected}
+                fulfilment={fulfilment}
+                sending={pick.busy}
+                onSend={send}
+                onClose={() => setRatingsOpen(false)}
+                onLayout={setFootHeight}
+                maxHeight={mapHeight || undefined}
+              />
+            </View>
+          ) : selected ? (
             <View className="gap-2 px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
               {rerouting && pick.error ? (
                 <Text className="rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
@@ -307,6 +331,7 @@ export function PrinterStep() {
                 sending={pick.busy}
                 onSend={send}
                 onClose={() => setSelectedId(null)}
+                onRatings={() => setRatingsOpen(true)}
               />
             </View>
           ) : (

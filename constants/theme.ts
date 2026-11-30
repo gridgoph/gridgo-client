@@ -83,6 +83,8 @@ export const colors = {
     /** The Deliver-minimum panel's tint and ink. */
     noticeTint: "#FFF4DC",
     noticeInk: "#8A5A00",
+    /** Shop ratings: a shop's initials and the small stars in its summary. */
+    ratingInk: "#7A5C00",
   },
   dark: {
     canvas: "#000000",
@@ -127,6 +129,7 @@ export const colors = {
     printerMarkInk: "#FFFFFF",
     noticeTint: "#3A2E10",
     noticeInk: "#F0B03C",
+    ratingInk: "#FFDE58",
   },
 } as const;
 

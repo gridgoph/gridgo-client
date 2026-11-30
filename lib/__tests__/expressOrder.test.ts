@@ -4,8 +4,6 @@ import {
   acceptCountdown,
   expressView,
   formatPickupCode,
-  ratingBody,
-  ratingTags,
 } from "@/lib/expressOrder";
 
 function order(express: Partial<ExpressOrder>, fulfillmentMode: "pickup" | "delivery" = "pickup") {
@@ -140,12 +138,6 @@ describe("helpers", () => {
     expect(formatPickupCode("12345")).toBeNull();
   });
 
-  it("rates with one score and carries only matching tags", () => {
-    expect(ratingTags(5)).toContain("Fast");
-    expect(ratingTags(2)).toContain("Slow");
-    expect(ratingBody(5, ["Fast", "Slow"])).toEqual({ qualityStars: 5, speedStars: 5, valueStars: 5, comment: "Tags: Fast" });
-    expect(ratingBody(2, [])).toEqual({ qualityStars: 2, speedStars: 2, valueStars: 2 });
-  });
 });
 
 describe("cancelledAwaitingRefund", () => {
