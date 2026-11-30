@@ -1,12 +1,14 @@
 import { Check, ChevronDown, Zap, type LucideIcon } from "lucide-react-native";
-import type { ReactNode } from "react";
-import { Platform, Text, View } from "react-native";
+import { HeaderTitle } from "expo-router/react-navigation";
+import { useState, type ReactNode } from "react";
+import { Platform, StyleSheet, Text, View, type TextStyle } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { HEADER_TITLE_GAP, headerTitleScale } from "@/lib/headerTitle";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressStep } from "@/store/express";
 
@@ -24,6 +26,57 @@ export function ExpressPill() {
     </View>
   );
 }
+
+/**
+ * The header title, whole beside the Express pill. The JS header (Android, web)
+ * sizes a left-aligned title as if the right side were one 52pt button; the
+ * pill and bell are three times that, so a long title ran under the pill at
+ * 360 wide. The title keeps its face and colour and shrinks only as far as it
+ * must (`headerTitleScale`); past that it ends in an ellipsis as before.
+ */
+export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allowFontScaling }: Parameters<typeof HeaderTitle>[0]) {
+  const [room, setRoom] = useState(0);
+  const [natural, setNatural] = useState(0);
+  const base = StyleSheet.flatten(style as TextStyle | undefined)?.fontSize ?? (Platform.OS === "android" ? 20 : 18);
+  const scale = headerTitleScale(room, natural);
+  return (
+    <View
+      style={{ flex: 1, justifyContent: "center", paddingEnd: HEADER_TITLE_GAP }}
+      onLayout={(event) => setRoom(Math.floor(event.nativeEvent.layout.width))}
+    >
+      <HeaderTitle tintColor={tintColor} allowFontScaling={allowFontScaling} onLayout={onLayout} style={[style, scale < 1 ? { fontSize: base * scale } : null]}>
+        {children}
+      </HeaderTitle>
+      {/* Unconstrained copy, never seen: its width is what the title needs at full size. */}
+      <View pointerEvents="none" aria-hidden style={{ position: "absolute", left: 0, top: 0, width: 2000, opacity: 0, alignItems: "flex-start" }}>
+        <HeaderTitle
+          tintColor={tintColor}
+          allowFontScaling={allowFontScaling}
+          style={style}
+          onLayout={(event) => setNatural(Math.ceil(event.nativeEvent.layout.width))}
+        >
+          {children}
+        </HeaderTitle>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Every Express route's header: the pill and bell on the right at their own
+ * width, and on the JS header a title that takes the rest (`ExpressHeaderTitle`).
+ * iOS keeps its native bar, which truncates rather than overlaps.
+ */
+export const expressHeaderOptions = {
+  headerRight: ExpressHeaderActions,
+  ...(Platform.OS === "ios"
+    ? {}
+    : {
+        headerTitle: ExpressHeaderTitle,
+        headerTitleContainerStyle: { flexGrow: 1, flexShrink: 1 },
+        headerRightContainerStyle: { flexGrow: 0, flexBasis: "auto" as const },
+      }),
+};
 
 /**
  * The Express header's right side: the pill, then the bell every pushed

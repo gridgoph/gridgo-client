@@ -18,6 +18,7 @@ import {
   tierCounts,
   togglePage,
 } from "@/lib/expressPreview";
+import { mapDetail, mapTitle, orderLine, shopPricedWhat } from "@/lib/printerMap";
 import { usesShopPrices } from "@/lib/whoPrints";
 
 function file(detected: Partial<NonNullable<StoredFile["detected"]>> = {}): StoredFile {
@@ -169,5 +170,27 @@ describe("Plans and orientation", () => {
     );
     expect(planHelp({ planType: "blue_paper" })).toBe("Plans always print on one side. Every colour in your file prints as blue.");
     expect(planHelp({ planType: "whiteprint" })).toBe("Plans always print on one side. Colour is checked against your file.");
+  });
+});
+
+describe("the map's order line under the per-page flow", () => {
+  it("says the colour mode, or the plan's size and type, instead of a whole-file colour", () => {
+    expect(orderLine([print()], 12, false, true)).toBe("12 pages · A4 · Colour by page");
+    expect(orderLine([print({ colourMode: "all_bw" })], 12, false, true)).toBe("12 pages · A4 · B&W");
+    const plan = print({ product: "plans", planType: "blue_paper", planSize: "24x36" });
+    expect(orderLine([plan], 1, true, true)).toBe("1 page · 24×36 in · Blue paper");
+    // A released app's whole-file line is unchanged.
+    expect(orderLine([print()], 12, false)).toBe("12 pages · A4 · B&W");
+  });
+
+  it("names plans, not A3, as what each shop prices", () => {
+    const plan = print({ product: "plans" });
+    expect(shopPricedWhat([plan])).toBe("plans");
+    expect(shopPricedWhat([print({ paper: "a3" })])).toBe("A3");
+    expect(shopPricedWhat([plan, print({ paper: "a3" })])).toBe("A3 and plans");
+    expect(mapTitle(3, "pickup", true, "plans")).toBe("3 shops print plans · prices are your total");
+    expect(mapDetail({ order: "1 page · 24×36 in · Whiteprint", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: null, revealedOn: "accept", what: "plans" })).toBe(
+      "1 page · 24×36 in · Whiteprint. Each shop sets its own plans price. Home printers do documents only.",
+    );
   });
 });
