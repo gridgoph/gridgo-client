@@ -38,7 +38,8 @@ const DRAFT_SETTLE_MS = 450;
  * one route, so a half-built order never travels through URL params and the
  * back gesture steps back through the flow before it leaves.
  *
- * Opened from Home's Express tile and the Docs badge (gridgo-client#441).
+ * Opened from Home's Express tile (gridgo-client#441) and the Docs page's
+ * pinned Express Documents row (32D616D3).
  * How to order draws its sample on this same route (`sample`).
  */
 export default function ExpressScreen() {

@@ -10,8 +10,12 @@ import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCatego
 type Props = {
   categories: ProductCategory[];
   onPress: (category: ProductCategory) => void;
-  /** The Docs circle's ⚡ badge: Express documents (gridgo-client#441). */
-  onExpress?: () => void;
+  /**
+   * Draw the ⚡ on the Docs circle (gridgo-client#441). It is part of the
+   * circle, not a second button: Docs opens the Docs page, where the bolt
+   * marks Express (32D616D3).
+   */
+  expressBadge?: boolean;
 };
 
 /** The family whose circle carries the Express badge. */
@@ -29,19 +33,19 @@ export const CATEGORY_CIRCLE = 56;
  * is the family's mark and one word — the catalogue name is still what a
  * screen reader hears, and still the heading on the family's own screen.
  */
-export function HomeCategoryCircles({ categories, onPress, onExpress }: Props) {
+export function HomeCategoryCircles({ categories, onPress, expressBadge = false }: Props) {
   const colors = useThemeColors();
   return (
     <View className="flex-row justify-between">
       {categories.slice(0, 5).map((category) => {
         const Icon = CATEGORY_ICONS[categoryGlyph(category)];
-        const express = onExpress && canonicalCategoryCode(category.code) === EXPRESS_CATEGORY_CODE;
+        const express = expressBadge && canonicalCategoryCode(category.code) === EXPRESS_CATEGORY_CODE;
         return (
           <View key={category.code} className="flex-1 items-center">
             <Pressable
               onPress={() => onPress(category)}
               accessibilityRole="button"
-              accessibilityLabel={category.name}
+              accessibilityLabel={express ? `${category.name}, with Express` : category.name}
               className="w-full items-center gap-1.5"
               style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
             >
@@ -56,13 +60,11 @@ export function HomeCategoryCircles({ categories, onPress, onExpress }: Props) {
               </Text>
             </Pressable>
             {express ? (
-              // Its own button on the circle's shoulder: the circle still opens the family.
-              <Pressable
+              // Drawn on the circle's shoulder; a tap anywhere on Docs opens the Docs page.
+              <View
                 testID="express-badge"
-                onPress={onExpress}
-                accessibilityRole="button"
-                accessibilityLabel="Express documents"
-                hitSlop={12}
+                pointerEvents="none"
+                aria-hidden
                 className="absolute items-center justify-center rounded-pill bg-action-yellow"
                 style={{
                   width: BADGE,
@@ -75,7 +77,7 @@ export function HomeCategoryCircles({ categories, onPress, onExpress }: Props) {
                 }}
               >
                 <Zap size={12} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} />
-              </Pressable>
+              </View>
             ) : null}
           </View>
         );

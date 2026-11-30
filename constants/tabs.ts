@@ -16,6 +16,7 @@ export type TabName =
   | "orders"
   | "organizations"
   | "new-request"
+  | "docs"
   | "notifications"
   | "account";
 
@@ -38,6 +39,7 @@ export const TABS: readonly TabDefinition[] = [
   { name: "notifications", label: "Alerts" },
   { name: "account", label: "Account" },
   { name: "new-request", label: "New request" },
+  { name: "docs", label: "Docs", parent: "home" },
 ];
 
 /**
@@ -58,11 +60,14 @@ export const ACTION_TAB = "new-request" satisfies TabName;
  * approved organization had five tabs and the centre "+" landed third of six.
  * The route stays where it was, so `/(tabs)/organizations`, the inbox and a
  * push still open it; Account is the way in from the screen.
+ *
+ * The Docs page (32D616D3) is Home's Docs circle: a tab route so the bar stays
+ * under it with Home lit, as the report draws it.
  */
-export const OFF_BAR_TABS: readonly TabName[] = [ACTION_TAB, "organizations"];
+export const OFF_BAR_TABS: readonly TabName[] = [ACTION_TAB, "organizations", "docs"];
 
 /** The four destinations the bar draws: Home, Orders, Alerts, Account. */
-export type BarTabName = Exclude<TabName, typeof ACTION_TAB | "organizations">;
+export type BarTabName = Exclude<TabName, typeof ACTION_TAB | "organizations" | "docs">;
 
 export function isBarTab(name: TabName): name is BarTabName {
   return !OFF_BAR_TABS.includes(name);
