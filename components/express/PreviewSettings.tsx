@@ -96,6 +96,17 @@ function PlanGlyph({ type, color }: { type: ExpressPlanType; color: string }) {
   );
 }
 
+/** The line under colour: how it is priced, or the fallback when GRIDGO could not prepare the file. */
+function HelpLine({ fallback, children }: { fallback: string | null; children: string }) {
+  return fallback ? (
+    <Text className="text-caption text-warning" accessibilityRole="alert">
+      {fallback}
+    </Text>
+  ) : (
+    <Text className="text-caption text-text-secondary">{children}</Text>
+  );
+}
+
 /** Paper: the name over its size, four across. */
 function PaperChips({
   options,
@@ -362,6 +373,7 @@ export function PreviewSettings({
   count,
   views,
   planPrices,
+  fallback = null,
   onExpand,
 }: {
   file: StoredFile;
@@ -371,6 +383,8 @@ export function PreviewSettings({
   /** Every printed page's colour, once GRIDGO has measured them. */
   views: PageView[] | null;
   planPrices: Record<ExpressPlanType, FromPrice | undefined>;
+  /** Said in the help line's place when GRIDGO could not prepare the file page by page. */
+  fallback?: string | null;
   onExpand: () => void;
 }) {
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
@@ -465,7 +479,7 @@ export function PreviewSettings({
               />
             </View>
           </View>
-          <Text className="text-caption text-text-secondary">{planHelp(print)}</Text>
+          <HelpLine fallback={fallback}>{planHelp(print)}</HelpLine>
         </>
       ) : (
         <>
@@ -495,7 +509,7 @@ export function PreviewSettings({
               />
             </View>
           </View>
-          <Text className="text-caption text-text-secondary">{colourHelp(print, views)}</Text>
+          <HelpLine fallback={fallback}>{colourHelp(print, views)}</HelpLine>
           {short ? null : (
             <View className="gap-1">
               <Overline>Orientation</Overline>

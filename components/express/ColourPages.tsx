@@ -155,7 +155,7 @@ export function ColourPages({
   const fileLine = `${total} ${total === 1 ? "page" : "pages"} · ${paperLabel(print.paper)} · ${print.sides === "one" ? "one side" : "two sides"} · ${print.copies} ${print.copies === 1 ? "copy" : "copies"}`;
 
   return (
-    <View className="gap-3">
+    <View className="gap-2.5">
       <View className="flex-row items-center gap-3">
         <View className="min-w-0 flex-1">
           <Text className="text-h3 font-bold text-text-primary" numberOfLines={1}>

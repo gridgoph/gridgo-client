@@ -447,6 +447,7 @@ function OneScreenPreview() {
   const result = previewFor({ previews }, print);
   const contentWidth = Math.min(width, 640) - 32;
   const pagesView = view === "pages" && print.product === "documents";
+  const fallback = result?.status === "failed" && result.fallback ? PREVIEW_FALLBACK : null;
 
   return (
     <View className="gap-3">
@@ -468,12 +469,13 @@ function OneScreenPreview() {
           count={files.length}
           views={views}
           planPrices={planPrices}
+          fallback={fallback}
           onExpand={() => setViewer({ index: 0 })}
         />
       )}
-      {result?.status === "failed" && result.fallback ? (
+      {pagesView && fallback ? (
         <Text className="text-caption text-warning" accessibilityRole="alert">
-          GRIDGO could not prepare it page by page. It prints from your original file.
+          {fallback}
         </Text>
       ) : null}
       {previewError ? (
@@ -518,6 +520,9 @@ type FooterProps = {
   busy?: boolean;
   error?: string | null;
 };
+
+/** What a file GRIDGO could not prepare page by page prints from instead. */
+const PREVIEW_FALLBACK = "GRIDGO could not prepare it page by page. It prints from your original file.";
 
 export function PreviewFooter(props: FooterProps) {
   const printVersion = useExpress((state) => state.printVersion);

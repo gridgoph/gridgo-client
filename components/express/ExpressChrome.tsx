@@ -47,16 +47,22 @@ export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allow
       <HeaderTitle tintColor={tintColor} allowFontScaling={allowFontScaling} onLayout={onLayout} style={[style, scale < 1 ? { fontSize: base * scale } : null]}>
         {children}
       </HeaderTitle>
-      {/* Unconstrained copy, never seen: its width is what the title needs at full size. */}
-      <View pointerEvents="none" aria-hidden style={{ position: "absolute", left: 0, top: 0, width: 2000, opacity: 0, alignItems: "flex-start" }}>
-        <HeaderTitle
-          tintColor={tintColor}
-          allowFontScaling={allowFontScaling}
-          style={style}
-          onLayout={(event) => setNatural(Math.ceil(event.nativeEvent.layout.width))}
-        >
-          {children}
-        </HeaderTitle>
+      {/*
+        Unconstrained copy, never seen: its width is what the title needs at
+        full size. The zero-size clip keeps its wide box out of the page width,
+        or a phone browser zooms the whole page out to fit it.
+      */}
+      <View pointerEvents="none" aria-hidden style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "hidden" }}>
+        <View style={{ position: "absolute", left: 0, top: 0, width: 2000, opacity: 0, alignItems: "flex-start" }}>
+          <HeaderTitle
+            tintColor={tintColor}
+            allowFontScaling={allowFontScaling}
+            style={style}
+            onLayout={(event) => setNatural(Math.ceil(event.nativeEvent.layout.width))}
+          >
+            {children}
+          </HeaderTitle>
+        </View>
       </View>
     </View>
   );
