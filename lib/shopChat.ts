@@ -246,10 +246,10 @@ export function firstUnreadId(messages: readonly ShopChatMessage[], unread: numb
 }
 
 /** Appends a newer page, dropping anything already shown. */
-export function mergeMessages(current: readonly ShopChatMessage[], page: readonly ShopChatMessage[]): ShopChatMessage[] {
+export function mergeMessages<T extends { id: string }>(current: readonly T[], page: readonly T[]): T[] {
   const seen = new Set(current.map((message) => message.id));
   const fresh = page.filter((message) => !seen.has(message.id));
-  return fresh.length ? [...current, ...fresh] : (current as ShopChatMessage[]);
+  return fresh.length ? [...current, ...fresh] : (current as T[]);
 }
 
 /**
