@@ -121,3 +121,43 @@ export function seedRequest() {
   });
   useExpressShops.getState().remember([SHOP_A, SHOP_B]);
 }
+
+/**
+ * An "I'm on my way" PIN order (83C6494A) after the client chose cash: the
+ * shop accepted and the tracker is GRIDGO's own (invented names and times).
+ */
+export function pinOrder(express: Partial<ExpressOrder> = {}, overrides: Partial<Order> & { tracker?: unknown } = {}): Order {
+  return acceptFirstOrder(
+    { state: "production", tracker: pinTracker(), ...overrides },
+    {
+      status: "printing",
+      acceptBy: null,
+      pickupHandover: "on_my_way_pin",
+      printSettings: [
+        { fileId: "file_1", pages: { range: null, total: 12, printed: 12 }, copies: 1, colour: "bw", paper: "a4", sides: "one", layout: "fit_to_paper", note: "", acceptedWarnings: [] },
+      ],
+      payment: { method: "cash_at_pickup", release: null, review: null, status: "pending_confirmation", options: null },
+      ...express,
+    },
+  );
+}
+
+export function pinTracker(overrides: Record<string, unknown> = {}) {
+  return {
+    version: 1,
+    status: "printing",
+    readyBy: at(600),
+    steps: [
+      { key: "sent", status: "done", at: at(-1200) },
+      { key: "accepted", status: "done", at: at(-1140), byFirstName: "Joan" },
+      { key: "printing", status: "current", at: at(-600), byFirstName: "Antonette", progress: { done: 60, total: 100, unit: "pages" } },
+      { key: "ready", status: "upcoming", at: null, expectedAt: at(600), byFirstName: null },
+      { key: "picked_up", status: "upcoming", at: null },
+    ],
+    notifiesEveryStep: true,
+    pickup: { handover: "on_my_way_pin", onMyWayAvailable: false, onMyWayAt: null, walkMinutes: null },
+    quickMessages: [],
+    ratingDue: false,
+    ...overrides,
+  };
+}

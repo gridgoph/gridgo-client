@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ErrorState } from "@/components/ErrorState";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
+import { PickupPinScreen } from "@/components/express/PickupPinScreens";
 import { FormScreen } from "@/components/FormScreen";
 import {
   ExpressHero,
@@ -27,6 +28,7 @@ import { userFacingError } from "@/lib/copy";
 import { GUIDE_SAMPLE_ORDER_ID, SAMPLE_PICKUP_CODE, SAMPLE_SHOP } from "@/lib/expressGuide";
 import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptFirst";
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
+import { pinStage, trackerOf } from "@/lib/orderTracker";
 import { homePickupPlace, isHomePrinter, mappablePickup, printerPhrase } from "@/lib/homePrinter";
 import { refundEntry } from "@/lib/refunds";
 import { payCountdown } from "@/lib/whoPrints";
@@ -48,6 +50,8 @@ const previousAttempts = new Map<string, api.Order>();
 /** Accept-first stages that wait on a shop or on GRIDGO: re-read even if a live update is missed. */
 const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment"];
 const POLL_MS = 5000;
+/** The shop's steps after acceptance (printing, ready, handed over) come slower. */
+const PIN_POLL_MS = 15000;
 
 export default function ExpressOrderRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -146,11 +150,13 @@ function ExpressOrderScreen() {
 
   // The shop's minute and GRIDGO's check end on the server; a missed live update must not strand the panel.
   const polled = POLLED_STAGES.includes(stage);
+  const pin = order ? pinStage(order) : "other";
+  const pollEvery = polled ? POLL_MS : pin !== "other" ? PIN_POLL_MS : null;
   useEffect(() => {
-    if (!polled) return;
-    const timer = setInterval(() => void load(), POLL_MS);
+    if (!pollEvery) return;
+    const timer = setInterval(() => void load(), pollEvery);
     return () => clearInterval(timer);
-  }, [polled, load]);
+  }, [pollEvery, load]);
 
   const adopt = useCallback(
     (result: api.ExpressActionResult) => {
@@ -215,6 +221,17 @@ function ExpressOrderScreen() {
     );
   }
 
+  // "I'm on my way" orders (83C6494A): Order received, Ready, then the PIN. A receipt
+  // still being checked keeps its own panel until View order.
+  if (pin !== "other" && (stage === "later" || showOrder)) {
+    return (
+      <>
+        {headerEscape}
+        <PickupPinScreen order={order} stage={pin} now={now} onResult={adopt} />
+      </>
+    );
+  }
+
   if (stage !== "later" && stage !== "follow" && !showOrder) {
     return (
       <>
@@ -244,7 +261,8 @@ function ExpressOrderScreen() {
   const point = mappablePickup(order.pickup ?? known?.location ?? null, home);
   const done = view.phase === "done";
   const windowOpen = order.state === "issue_window_open" || order.state === "delivered";
-  const rateable = ["completed", "payout_released"].includes(order.state) && !order.rated;
+  // Express may be rated as soon as it is picked up (`tracker.ratingDue`); other orders once the window closes.
+  const rateable = !order.rated && (trackerOf(order)?.ratingDue === true || ["completed", "payout_released"].includes(order.state));
 
   // Same files and settings, back on "Who prints it?" (A3 never moves by itself).
   const repick = async () => {

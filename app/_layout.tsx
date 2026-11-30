@@ -467,6 +467,8 @@ function AppNavigation() {
                   name="order/delivery-chat"
                   options={pushedScreenOptions("Messages")}
                 />
+                {/* The live tracker every order carries (83C6494A); the title names the order. */}
+                <Stack.Screen name="order/tracker" options={pushedScreenOptions("Order")} />
                 {/* The client and the print shop, through GRIDGO, while the order is made (#246). */}
                 <Stack.Screen
                   name="order/shop-chat"
