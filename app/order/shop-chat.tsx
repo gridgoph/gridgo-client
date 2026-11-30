@@ -121,6 +121,7 @@ function ChatFor({
         {headerEscape}
         <ExpressChat
           order={order}
+          onBack={onOpenOrder}
           knownName={shop.home ? "Home printer" : shop.name === "the shop" ? null : shop.name}
           openNow={shop.card?.isOpenNow === true}
         />

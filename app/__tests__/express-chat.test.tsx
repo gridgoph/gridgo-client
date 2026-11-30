@@ -1,20 +1,17 @@
 import { screen } from "@testing-library/react-native";
 
 import ShopChatScreen from "@/app/order/shop-chat";
-import type { ReactElement } from "react";
-
 import * as api from "@/lib/api";
 import { expressChatFrom, expressMessageFrom } from "@/lib/expressChat";
 import { CHAT_MESSAGES, OPEN_CHAT, seedRequest, waitingChatOrder } from "@/test/expressChatHarness";
 import { renderScreen } from "@/test/renderScreen";
 
-const mockStackScreen = jest.fn((_props: { options?: Record<string, unknown> }) => null);
 
 jest.mock("expo-router", () => {
   const { useEffect } = jest.requireActual("react");
   const router = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true };
   return {
-    Stack: { Screen: (props: { options?: Record<string, unknown> }) => mockStackScreen(props) },
+    Stack: { Screen: () => null },
     useLocalSearchParams: () => ({ orderId: "order_1" }),
     useRouter: () => router,
     useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
@@ -61,9 +58,7 @@ it("opens on the shop, the order bar, the conversation with a hidden number, qui
   expect(screen.getByPlaceholderText("Message about your order")).toBeTruthy();
 
   // The header names the shop; Call is off until calling is built.
-  const options = mockStackScreen.mock.calls.map(([props]) => props.options).filter(Boolean).at(-1) as Record<string, unknown>;
-  expect(options.title).toBe("Lantaw Prints");
-  await renderScreen((options.headerRight as () => ReactElement)());
+  expect(screen.getByRole("header", { name: "Lantaw Prints" })).toBeTruthy();
   const call = screen.getByRole("button", { name: "Call Lantaw Prints" });
   expect(call.props.accessibilityHint).toBe("Calls come in a later update");
   expect(call.props.accessibilityState).toMatchObject({ disabled: true });

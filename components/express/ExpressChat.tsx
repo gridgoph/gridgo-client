@@ -1,7 +1,6 @@
 import { Stack, useFocusEffect } from "expo-router";
-import { HeaderHeightContext } from "expo-router/react-navigation";
-import { Check, Lock, Phone, SendHorizontal, X } from "lucide-react-native";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, Lock, Phone, SendHorizontal, X } from "lucide-react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
@@ -57,15 +56,17 @@ export function ExpressChat({
   order,
   knownName,
   openNow,
+  onBack,
 }: {
   order: api.Order;
+  /** Back to wherever the chat was opened from. */
+  onBack: () => void;
   /** The shop's name as the client chose it; null when this phone never saw the shop list. */
   knownName: string | null;
   openNow: boolean;
 }) {
   const colors = useThemeColors();
   const now = useServerNow(1000);
-  const headerHeight = useContext(HeaderHeightContext) ?? 0;
   const { listRef, trackEnd, keepEndInView, keepEndOnGrow, followNewMessages, jumpToEnd } = useChatTranscriptEnd();
   const sequence = useRef(0);
   const lastId = useRef<string | null>(null);
@@ -179,27 +180,31 @@ export function ExpressChat({
   const typed = draft.trim();
 
   return (
-    <Screen edges={["bottom"]}>
-      <Stack.Screen
-        options={{
-          title: shopName,
-          headerTitle: () => <ChatTitle name={shopName} openNow={openNow} />,
-          headerRight: () => (
-            <Pressable
-              onPress={() => setCallNote(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Call ${shopName}`}
-              accessibilityHint={callable ? undefined : CALL_LATER}
-              accessibilityState={{ disabled: !callable }}
-              className="h-11 w-11 items-center justify-center rounded-pill bg-surface-variant"
-              style={callable ? undefined : { opacity: 0.45 }}
-            >
-              <Phone size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            </Pressable>
-          ),
-        }}
-      />
-      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={{ flex: 1 }}>
+    <Screen edges={["top", "bottom"]}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View className="flex-row items-center gap-3 border-b border-outline-subtle px-4 py-2">
+        <Pressable
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          className="h-11 w-11 items-center justify-center"
+        >
+          <ArrowLeft size={24} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+        </Pressable>
+        <ChatTitle name={shopName} openNow={openNow} />
+        <Pressable
+          onPress={() => setCallNote(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Call ${shopName}`}
+          accessibilityHint={callable ? undefined : CALL_LATER}
+          accessibilityState={{ disabled: !callable }}
+          className="h-11 w-11 items-center justify-center rounded-pill bg-surface-variant"
+          style={callable ? undefined : { opacity: 0.45 }}
+        >
+          <Phone size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+        </Pressable>
+      </View>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View className="flex-1 gap-2 px-4 pb-3 pt-3">
           <OrderBarCard bar={bar} />
           {callNote ? (
@@ -326,7 +331,7 @@ export function ExpressChat({
 function ChatTitle({ name, openNow }: { name: string; openNow: boolean }) {
   const colors = useThemeColors();
   return (
-    <View className="flex-row items-center gap-3" accessible accessibilityRole="header" accessibilityLabel={name}>
+    <View className="min-w-0 flex-1 flex-row items-center gap-3" accessible accessibilityRole="header" accessibilityLabel={name}>
       <View className="h-11 w-11 items-center justify-center rounded-card bg-surface-variant">
         <Text className="text-body-lg font-bold" style={{ color: colors.brand }}>
           {initialsOf(name)}
