@@ -25,6 +25,7 @@ export const AUTHENTICATED_ROOT_SCREENS = [
   "order/delivery-pin",
   "order/delivery-chat",
   "order/shop-chat",
+  "order/tracker",
   "design-system",
   "settings",
   "whats-new",

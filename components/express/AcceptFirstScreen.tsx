@@ -65,7 +65,7 @@ import {
   type AcceptFirstStage,
 } from "@/lib/acceptFirst";
 import { directionsUrl } from "@/lib/expressOrder";
-import { isHomePrinter } from "@/lib/homePrinter";
+import { isHomePrinter, mappablePickup } from "@/lib/homePrinter";
 import { checkPaymentReference } from "@/lib/payment";
 import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } from "@/lib/savePaymentQr";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
@@ -99,13 +99,13 @@ type Props = {
   onShowOrder: () => void;
 };
 
-type ShopFacts = {
+export type ShopFacts = {
   name: string;
   home: boolean;
   card: api.ExpressShop | null;
 };
 
-function shopOf(supplierId: string | null | undefined, context: ExpressRequestContext | null, known: ReturnType<typeof useExpressShops.getState>["shops"]): ShopFacts {
+export function shopOf(supplierId: string | null | undefined, context: ExpressRequestContext | null, known: ReturnType<typeof useExpressShops.getState>["shops"]): ShopFacts {
   const card = context?.cards.find((row) => row.supplierId === supplierId) ?? null;
   const remembered = supplierId ? known[supplierId] : undefined;
   const home = isHomePrinter(card) || isHomePrinter(remembered);
@@ -159,7 +159,7 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder 
   );
 }
 
-function MapBackdrop({
+export function MapBackdrop({
   order,
   context,
   pickupPoint,
@@ -184,7 +184,25 @@ function MapBackdrop({
       />
     );
   }
-  if (!place) return <View className="flex-1 bg-surface-variant" />;
+  if (!place) {
+    // Reopened without the request's map in memory: the shop's own pin still stands.
+    const shop = mappablePickup(order.pickup ?? null, isHomePrinter(order));
+    if (shop) {
+      return (
+        <DeliveryMap
+          pickup={{ lat: shop.lat, lng: shop.lng, label: "Shop" }}
+          dropoff={null}
+          rider={null}
+          stale={false}
+          route={[]}
+          routed={false}
+          fill
+          hideZoom
+        />
+      );
+    }
+    return <View className="flex-1 bg-surface-variant" />;
+  }
   const current = order.supplierId ?? order.expressOrder?.currentSupplierId ?? null;
   return (
     <PrinterMap

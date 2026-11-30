@@ -595,6 +595,8 @@ export type Order = {
    * window and the server's reminder, never counts. Read it through `shopChatOf`.
    */
   clientShopChat?: unknown;
+  /** The live tracker (report 83C6494A). Read it through `trackerOf` in `lib/orderTracker.ts`. */
+  tracker?: unknown;
   /**
    * The rider's six delivery steps, always in order (gridgo-api#217): sent on
    * every delivery order whether or not a position is shared. Absent on an
@@ -6980,6 +6982,17 @@ export type ExpressOrder = {
   payment?: ExpressPaymentState;
   /** A home printer's pickup point: only this client, only from acceptance until pickup. */
   pickupPoint?: ExpressPickupPoint | null;
+  /** `on_my_way_pin` when this order hands over with the PIN shown after I'm on my way (83C6494A). */
+  pickupHandover?: "on_my_way_pin" | "counter_code" | (string & {});
+  /** The pickup PIN: only the owning client, only after I'm on my way, gone once handed over or locked. */
+  pickupPin?: string | null;
+  pickupPinIssued?: boolean;
+  /** Set when the client tapped I'm on my way; the walk estimate refreshes on a repeat tap. */
+  onMyWay?: { at: string; updatedAt?: string; walkMinutes: number | null; clientLabel?: string | null } | null;
+  /** When and how the shop handed it over. */
+  handedOver?: { at: string; method: string; cashReceived: boolean } | null;
+  /** A home printer's first name, only for this client, only after it accepted and until pickup. */
+  homePrinterFirstName?: string | null;
 };
 
 /** One shop attempt of an accept-first request; attempts share `requestId`. */
@@ -7089,6 +7102,23 @@ export type ExpressActionResult = {
 };
 
 /** `POST /orders/:id/express/reroute` — the client's answer while a request waits. */
+/**
+ * `POST /orders/:id/express/on-my-way`: tells the shop the client is coming
+ * and creates the pickup PIN (returned as `expressOrder.pickupPin`). A repeat
+ * keeps the same PIN.
+ */
+export async function expressOnMyWay(orderId: string): Promise<ExpressActionResult> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/on-my-way`, { method: "POST", body: "{}" });
+}
+
+/** One of the tracker's fixed quick messages, sent through the order's shop chat. */
+export async function sendShopQuickMessage(orderId: string, quickMessage: { code: string; time?: string }): Promise<void> {
+  await request(`/orders/${encodeURIComponent(orderId)}/client-shop-chat/messages`, {
+    method: "POST",
+    body: JSON.stringify({ quickMessage }),
+  });
+}
+
 export async function rerouteExpress(
   orderId: string,
   body:
@@ -7175,7 +7205,8 @@ export async function checkoutExpress(
 ): Promise<{ order: MatchedOrder & { orderType?: string; expressOrder?: ExpressOrder | null }; invoice: Invoice }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
     method: "POST",
-    body: JSON.stringify(expressCheckoutBody(input)),
+    // This build shows "I'm on my way" and the PIN (83C6494A). GRIDGO ignores it on delivery.
+    body: JSON.stringify({ ...expressCheckoutBody(input), expressPickupPin: "on_my_way" }),
   });
 }
 

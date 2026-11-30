@@ -1,0 +1,323 @@
+/**
+ * The live tracker GRIDGO puts on every order (gridgo-api
+ * `docs/ORDER_TRACKING_API.md`, report 83C6494A), and the "I'm on my way"
+ * pickup PIN of an Express pickup (`docs/EXPRESS_API.md#on-my-way-and-pickup-pin`).
+ *
+ * This is the only place `order.tracker` is read, and every field is read
+ * defensively: an older GRIDGO sends no tracker and nothing is drawn. Names
+ * are the first names GRIDGO chose — never a guess made on this phone. The
+ * step words are the shop app's (gridgo-supplier#314), so both sides of the
+ * counter read the same story.
+ */
+
+import type { ExpressOrder, ExpressPrintSetting, Order } from "@/lib/api";
+import { formatPhp } from "@/lib/api";
+import { metresLine } from "@/lib/acceptFirst";
+import { orderLine } from "@/lib/printerMap";
+
+export type TrackerStepKey = "sent" | "accepted" | "printing" | "ready" | "picked_up" | "delivered";
+export type TrackerStepStatus = "done" | "current" | "upcoming" | "cancelled";
+export type ProgressUnit = "pages" | "copies" | "pieces";
+
+export type TrackerProgress = { done: number; total: number; unit: ProgressUnit };
+
+export type TrackerStep = {
+  key: TrackerStepKey;
+  status: TrackerStepStatus;
+  at: string | null;
+  /** Ready's promised time while it has not happened. */
+  expectedAt: string | null;
+  byFirstName: string | null;
+  progress: TrackerProgress | null;
+};
+
+export type TrackerQuickMessage = { code: string; text: string; needsTime: boolean };
+
+export type Tracker = {
+  status: string;
+  readyBy: string | null;
+  steps: TrackerStep[];
+  /** Express pickup only: the hand-over this order uses and the walk estimate once tapped. */
+  pickup: { handover: string | null; onMyWayAvailable: boolean; onMyWayAt: string | null; walkMinutes: number | null } | null;
+  quickMessages: TrackerQuickMessage[];
+  ratingDue: boolean;
+};
+
+type Raw = Record<string, unknown>;
+const obj = (value: unknown): Raw | null =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Raw) : null;
+const str = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
+const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+const KEYS = new Set<TrackerStepKey>(["sent", "accepted", "printing", "ready", "picked_up", "delivered"]);
+const STATUSES = new Set<TrackerStepStatus>(["done", "current", "upcoming", "cancelled"]);
+const UNITS = new Set<ProgressUnit>(["pages", "copies", "pieces"]);
+
+function readProgress(raw: unknown): TrackerProgress | null {
+  const row = obj(raw);
+  if (!row) return null;
+  const { done, total } = row;
+  if (!Number.isSafeInteger(done) || !Number.isSafeInteger(total)) return null;
+  if ((total as number) < 1 || (done as number) < 0 || (done as number) > (total as number)) return null;
+  const unit = UNITS.has(row.unit as ProgressUnit) ? (row.unit as ProgressUnit) : "pieces";
+  return { done: done as number, total: total as number, unit };
+}
+
+function readStep(raw: unknown): TrackerStep | null {
+  const row = obj(raw);
+  if (!row || !KEYS.has(row.key as TrackerStepKey)) return null;
+  return {
+    key: row.key as TrackerStepKey,
+    status: STATUSES.has(row.status as TrackerStepStatus) ? (row.status as TrackerStepStatus) : "upcoming",
+    at: str(row.at),
+    expectedAt: str(row.expectedAt),
+    byFirstName: str(row.byFirstName),
+    progress: readProgress(row.progress),
+  };
+}
+
+/** The tracker, or null when GRIDGO sent none. */
+export function trackerOf(order: { tracker?: unknown } | null | undefined): Tracker | null {
+  const raw = obj(order?.tracker);
+  if (!raw || !Array.isArray(raw.steps)) return null;
+  const steps = raw.steps.map(readStep).filter((step): step is TrackerStep => step != null);
+  if (!steps.length) return null;
+  const pickup = obj(raw.pickup);
+  const quick = Array.isArray(raw.quickMessages) ? raw.quickMessages : [];
+  return {
+    status: str(raw.status) ?? "",
+    readyBy: str(raw.readyBy),
+    steps,
+    pickup: pickup
+      ? {
+          handover: str(pickup.handover),
+          onMyWayAvailable: pickup.onMyWayAvailable === true,
+          onMyWayAt: str(pickup.onMyWayAt),
+          walkMinutes: num(pickup.walkMinutes),
+        }
+      : null,
+    quickMessages: quick.flatMap((entry) => {
+      const row = obj(entry);
+      const code = str(row?.code);
+      const text = str(row?.text);
+      return code && text ? [{ code, text, needsTime: row?.needsTime === true }] : [];
+    }),
+    ratingDue: raw.ratingDue === true,
+  };
+}
+
+/** "2:41 PM" in Davao time. */
+export function clockOf(at: string | null | undefined): string | null {
+  if (!at) return null;
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleTimeString("en-US", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" });
+}
+
+/** "3:30 PM" today, "Tue 3:30 PM" on another day (Davao). */
+export function readyByLabel(at: string | null | undefined, now: number): string | null {
+  const time = clockOf(at);
+  if (!time || !at) return null;
+  const zone = { timeZone: "Asia/Manila" } as const;
+  const day = new Date(at).toLocaleDateString("en-CA", zone);
+  if (day === new Date(now).toLocaleDateString("en-CA", zone)) return time;
+  return `${new Date(at).toLocaleDateString("en-US", { ...zone, weekday: "short", month: "short", day: "numeric" })}, ${time}`;
+}
+
+/**
+ * The step's name. Sent names the shop on Express, where the client chose it;
+ * every other order keeps GRIDGO as the counter and never names a shop.
+ */
+export function stepTitle(step: TrackerStep, input: { delivery: boolean; shop: string | null }): string {
+  switch (step.key) {
+    case "sent":
+      return input.shop ? `Sent to ${input.shop}` : "Sent to the printer";
+    case "accepted":
+      return "Accepted";
+    case "printing":
+      return "Printing";
+    case "ready":
+      return input.delivery ? "Ready for the rider" : "Ready for pickup";
+    case "picked_up":
+      return "Picked up";
+    case "delivered":
+      return "Delivered";
+  }
+}
+
+/**
+ * The line under a step: "2:41 PM · by Joan", "Started 2:50 PM · Antonette",
+ * "about 3:30 PM" for a ready time still to come, and the PIN hint under a
+ * pickup still to come. Null when there is nothing true to say yet.
+ */
+export function stepDetail(step: TrackerStep, input: { pin: boolean; now?: number } = { pin: false }): string | null {
+  const time = clockOf(step.at);
+  if (step.key === "printing") {
+    return [time ? `Started ${time}` : null, step.byFirstName].filter(Boolean).join(" · ") || null;
+  }
+  if (step.status === "upcoming" && step.key === "ready") {
+    // A promise on another day says the day too.
+    const expected = input.now != null ? readyByLabel(step.expectedAt, input.now) : clockOf(step.expectedAt);
+    return expected ? `about ${expected}` : null;
+  }
+  if (step.status === "upcoming" && step.key === "picked_up") {
+    return input.pin ? "Show your PIN at the counter" : null;
+  }
+  const by = step.byFirstName ? `by ${step.byFirstName}` : null;
+  return [time, by].filter(Boolean).join(" · ") || null;
+}
+
+const SINGULAR: Record<ProgressUnit, string> = { pages: "page", copies: "copy", pieces: "piece" };
+
+/** "60 of 100 pages". */
+export function progressLine(progress: TrackerProgress): string {
+  const unit = progress.total === 1 ? SINGULAR[progress.unit] : progress.unit;
+  return `${progress.done} of ${progress.total} ${unit}`;
+}
+
+/** The share of the bar to fill, 0–1. */
+export function progressShare(progress: TrackerProgress): number {
+  return progress.total > 0 ? Math.min(1, Math.max(0, progress.done / progress.total)) : 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Express pickup with the "I'm on my way" PIN                          */
+/* ------------------------------------------------------------------ */
+
+type PinOrder = Pick<Order, "fulfillmentMode" | "expressOrder"> & { tracker?: unknown };
+
+/** This order hands over with the PIN shown after I'm on my way (not the old counter code). */
+export function usesPickupPin(order: PinOrder): boolean {
+  if (order.fulfillmentMode === "delivery") return false;
+  const express = order.expressOrder;
+  return express?.pickupHandover === "on_my_way_pin" || trackerOf(order)?.pickup?.handover === "on_my_way_pin";
+}
+
+export type PinStage =
+  /** Accepted or printing: the order received screen. */
+  | "received"
+  /** Ready, I'm on my way not tapped yet. */
+  | "ready"
+  /** Tapped: the PIN is on screen. */
+  | "on_my_way"
+  /** Handed over, cancelled or anything else: the order screen as before. */
+  | "other";
+
+export function pinStage(order: PinOrder): PinStage {
+  if (!usesPickupPin(order)) return "other";
+  const express = order.expressOrder as ExpressOrder;
+  switch (express.status) {
+    case "accepted":
+    case "printing":
+      return "received";
+    case "ready":
+      return express.onMyWay?.at || express.pickupPinIssued ? "on_my_way" : "ready";
+    default:
+      return "other";
+  }
+}
+
+/** The six digits as two groups of three, leading zeroes kept; null when there is no PIN to show. */
+export function pinGroups(pin: string | null | undefined): [string[], string[]] | null {
+  if (!pin || !/^\d{6}$/.test(pin)) return null;
+  return [pin.slice(0, 3).split(""), pin.slice(3).split("")];
+}
+
+/** "PrintHub Matina knows you're coming · ~6 min walk". */
+export function comingLine(shop: string, walkMinutes: number | null | undefined): string {
+  const walk = walkMinutes != null && walkMinutes > 0 ? ` · ~${Math.round(walkMinutes)} min walk` : "";
+  return `${shop} knows you're coming${walk}`;
+}
+
+export type CounterPay = {
+  /** "Pay at the counter", "Paid" or "Payment sent". */
+  label: string;
+  /** "₱43.50 cash", "₱43.50". */
+  value: string;
+  /** The order received summary's Pay row: "Cash at pickup", "Paid", "GRIDGO is checking". */
+  summary: string;
+  cash: boolean;
+};
+
+/**
+ * What the client still owes at the counter. Cash at pickup is paid there;
+ * a QR payment reads Paid only once GRIDGO confirmed it — a sent receipt is
+ * not a payment yet (honest-state rule).
+ */
+export function counterPay(order: Pick<Order, "totalMinor" | "expressOrder" | "payments">): CounterPay {
+  const express = order.expressOrder;
+  const amount = formatPhp(express?.money?.totalMinor ?? order.totalMinor ?? 0);
+  const record = order.payments?.initial ?? order.payments?.downpayment;
+  const confirmed = record?.status === "confirmed" || express?.payment?.status === "confirmed";
+  if (express?.payment?.method === "cash_at_pickup" && !confirmed) {
+    return { label: "Pay at the counter", value: `${amount} cash`, summary: "Cash at pickup", cash: true };
+  }
+  if (confirmed) return { label: "Paid", value: amount, summary: "Paid", cash: false };
+  return { label: "Payment sent · GRIDGO is checking", value: amount, summary: "GRIDGO is checking", cash: false };
+}
+
+/** "12 pages · A4 · B&W" from the order's own settings and GRIDGO's page count. */
+export function printLine(order: Pick<Order, "expressOrder">): string | null {
+  const express = order.expressOrder;
+  const settings: ExpressPrintSetting[] = express?.printSettings ?? [];
+  if (!settings.length) return null;
+  const pages = express?.money?.printedPages ?? settings.reduce((sum, row) => sum + (row.pages?.printed ?? 0) * (row.copies || 1), 0);
+  return orderLine(settings as Parameters<typeof orderLine>[0], pages || null, false);
+}
+
+/**
+ * The tracker card's product line: "12 pages · A4 · B&W · PrintHub Matina ·
+ * 350 m" on Express; title, size and quantity elsewhere, with no shop named.
+ */
+export function trackerProductLine(
+  order: Pick<Order, "expressOrder" | "title" | "size" | "quantity"> & { unit?: string | null },
+  shop: { name: string | null; distanceMeters: number | null } | null,
+): string {
+  if (order.expressOrder) {
+    return [printLine(order), shop?.name ?? null, metresLine(shop?.distanceMeters ?? null)].filter(Boolean).join(" · ");
+  }
+  const quantity = order.quantity ? `${order.quantity}${order.unit ? ` ${order.unit}` : " pcs"}` : null;
+  return [order.title || null, order.size || null, quantity].filter(Boolean).join(" · ");
+}
+
+/** The report's quick messages, in its order, for where the client stands. */
+const READY_CODES = ["there_in_10", "keep_until"];
+const ON_MY_WAY_CODES = ["im_here", "running_late", "thank_you"];
+
+export function quickMessagesFor(tracker: Tracker | null, stage: PinStage): TrackerQuickMessage[] {
+  const codes = stage === "ready" ? READY_CODES : stage === "on_my_way" ? ON_MY_WAY_CODES : [];
+  const offered = tracker?.quickMessages ?? [];
+  return codes.flatMap((code) => offered.find((entry) => entry.code === code) ?? []);
+}
+
+/**
+ * "Please keep it until 5 PM": the first full hour at least an hour away, in
+ * Davao. Returns the label for the chip and the `HH:MM` GRIDGO takes.
+ */
+export function keepUntil(now: number): { label: string; time: string } {
+  const hour = Number(
+    new Date(now + 60 * 60_000).toLocaleString("en-US", { timeZone: "Asia/Manila", hour: "numeric", hour12: false }),
+  );
+  const minute = Number(new Date(now).toLocaleString("en-US", { timeZone: "Asia/Manila", minute: "numeric" }));
+  const target = (minute === 0 ? hour : hour + 1) % 24;
+  const twelve = target % 12 === 0 ? 12 : target % 12;
+  return { label: `${twelve} ${target < 12 ? "AM" : "PM"}`, time: `${String(target).padStart(2, "0")}:00` };
+}
+
+/** A quick message's text for its chip: the {time} placeholder filled. */
+export function quickMessageText(message: TrackerQuickMessage, now: number): string {
+  return message.text.replace("{time}", keepUntil(now).label);
+}
+
+/** Express pickup errors a client can meet, in plain words. */
+export function onMyWayErrorLine(code: string | null): string {
+  switch (code) {
+    case "express_not_ready":
+      return "Your print is not ready yet. We'll tell you when it is.";
+    case "express_on_my_way_unavailable":
+      return "This order uses the pickup code instead. Show it at the counter.";
+    case "quick_message_unavailable":
+      return "That message can't be sent right now.";
+    default:
+      return "That did not go through. Try again.";
+  }
+}
