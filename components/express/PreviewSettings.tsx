@@ -217,7 +217,7 @@ function CopiesStepper({ print }: { print: ExpressPrint }) {
   const copies = print.copies;
   return (
     <View
-      className="min-h-12 flex-1 flex-row items-center justify-between rounded-card border border-outline bg-surface"
+      className="min-h-12 flex-[1.15] flex-row items-center justify-between rounded-card border border-outline bg-surface"
       accessibilityLabel={`Copies, ${copies}`}
     >
       <Pressable
@@ -225,7 +225,8 @@ function CopiesStepper({ print }: { print: ExpressPrint }) {
         disabled={copies <= 1}
         accessibilityRole="button"
         accessibilityLabel="One copy fewer"
-        className={copies <= 1 ? "gg-touch gg-disabled items-center justify-center" : "gg-touch items-center justify-center"}
+        hitSlop={{ left: 4, right: 4 }}
+        className={copies <= 1 ? "gg-disabled h-11 w-9 items-center justify-center" : "h-11 w-9 items-center justify-center"}
       >
         <Minus size={18} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
       </Pressable>
@@ -237,7 +238,8 @@ function CopiesStepper({ print }: { print: ExpressPrint }) {
         disabled={copies >= EXPRESS_MAX_COPIES}
         accessibilityRole="button"
         accessibilityLabel="One copy more"
-        className="gg-touch items-center justify-center"
+        hitSlop={{ left: 4, right: 4 }}
+        className="h-11 w-9 items-center justify-center"
       >
         <Plus size={18} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
       </Pressable>

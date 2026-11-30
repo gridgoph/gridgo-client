@@ -193,7 +193,7 @@ export function ColourPages({
 
       {views ? (
         <ScrollView
-          style={{ maxHeight: choose ? (thumb * 1.3 + 46) * 2 + GAP : (thumb * 1.3 + 22) * 2 + GAP * 2 }}
+          style={{ maxHeight: choose ? (thumb * 1.3 + 50) * 2 + GAP : (thumb * 1.3 + 22) * 2 + GAP * 2 }}
           nestedScrollEnabled
           showsVerticalScrollIndicator={views.length > COLUMNS * 2}
         >
