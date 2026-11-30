@@ -110,7 +110,7 @@ export default function DocsScreen() {
   return (
     <TabScreen>
       <ScrollView className="gg-screen" contentContainerStyle={{ paddingBottom: tabPad }}>
-        <View className="gg-page gap-3 pt-2">
+        <View className="gg-page gap-2.5 pt-1">
           <View className="flex-row items-center gap-3">
             <Pressable
               onPress={goBack}
@@ -160,12 +160,12 @@ export default function DocsScreen() {
   );
 }
 
-function GlyphTile({ glyph }: { glyph: DocsGlyph }) {
+function GlyphTile({ glyph, raised = false }: { glyph: DocsGlyph; raised?: boolean }) {
   const colors = useThemeColors();
   const Icon = GLYPHS[glyph];
   return (
-    <View className="h-12 w-12 items-center justify-center rounded-field bg-surface-variant">
-      <Icon size={22} color={colors.ratingInk} strokeWidth={1.75} />
+    <View className={`h-11 w-11 items-center justify-center rounded-field ${raised ? "bg-surface-high" : "bg-surface-variant"}`}>
+      <Icon size={20} color={colors.ratingInk} strokeWidth={1.75} />
     </View>
   );
 }
@@ -181,7 +181,7 @@ function PriceColumn({ listing, unit }: { listing: api.CatalogItem; unit: string
         numberOfLines={1}
         waitingWidth="w-16"
       />
-      <Text className="text-right text-body text-text-secondary" numberOfLines={1}>
+      <Text className="text-right text-caption text-text-secondary" numberOfLines={1}>
         {unit}
       </Text>
     </View>
@@ -206,10 +206,10 @@ function ExpressRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={["Documents, Express", EXPRESS_DOCS.line, readyLine].filter(Boolean).join(". ")}
-      className="flex-row items-center gap-3 rounded-card bg-surface-variant px-4 py-3"
+      className="flex-row items-center gap-2.5 rounded-card bg-surface-variant px-3 py-2"
       style={({ pressed }) => ({ borderWidth: 2, borderColor: colors.actionYellow, opacity: pressed ? 0.7 : 1 })}
     >
-      <GlyphTile glyph="document" />
+      <GlyphTile glyph="document" raised />
       <View className="min-w-0 flex-1">
         <View className="flex-row flex-wrap items-center gap-2">
           <Text className="text-body-lg font-bold text-text-primary">{EXPRESS_DOCS.name}</Text>
@@ -244,12 +244,12 @@ function ProductRow({ row, onPress }: { row: DocsRow; onPress: () => void }) {
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={[row.name, row.line, meta].filter(Boolean).join(". ")}
-      className="flex-row items-center gap-3 rounded-card border border-outline bg-surface px-4 py-3"
+      className="flex-row items-center gap-2.5 rounded-card border border-outline bg-surface px-3 py-2"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
       <GlyphTile glyph={row.glyph} />
       <View className="min-w-0 flex-1">
-        <Text className="text-body-lg font-bold text-text-primary" numberOfLines={1}>
+        <Text className="text-body-lg font-bold text-text-primary" numberOfLines={2}>
           {row.name}
         </Text>
         {row.line ? (
@@ -257,7 +257,7 @@ function ProductRow({ row, onPress }: { row: DocsRow; onPress: () => void }) {
             {row.line}
           </Text>
         ) : null}
-        <Text className="text-caption font-bold text-text-secondary" numberOfLines={1}>
+        <Text className="text-caption font-bold text-text-secondary" numberOfLines={2}>
           {meta}
         </Text>
       </View>
