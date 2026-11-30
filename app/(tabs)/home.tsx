@@ -7,7 +7,7 @@ import { useFocusEffect, useRouter, type Href } from "expo-router";
 import { TabScreen } from "@/components/TabScreen";
 import { KEYBOARD_CARET_GAP } from "@/components/FormScreen";
 import { GridgoLogo, logoRoleForClientAccount } from "@/components/GridgoLogo";
-import { HomeCategoryCircles } from "@/components/HomeCategoryCircles";
+import { EXPRESS_CATEGORY_CODE, HomeCategoryCircles } from "@/components/HomeCategoryCircles";
 import { HomeFeaturedPrints } from "@/components/HomeFeaturedPrints";
 import { GuideTarget } from "@/components/GuideTarget";
 import { HomeExpressTile } from "@/components/HomeExpressTile";
@@ -35,7 +35,7 @@ import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/hom
 import { homeJobs } from "@/lib/homeJobs";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
-import { type ProductCategory } from "@/lib/productCategories";
+import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCategories";
 import { type HomePromotion } from "@/lib/homePromos";
 import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useCart } from "@/store/cart";
@@ -346,8 +346,11 @@ export default function HomeScreen() {
                     </Text>
                     <HomeCategoryCircles
                       categories={categories}
-                      onPress={(category) => router.push(`/request/${category.code}`)}
-                      onExpress={() => router.push(EXPRESS_FILES_HREF)}
+                      onPress={(category) =>
+                        // 32D616D3: Docs opens the Docs page; the yellow tile is the Express way in.
+                        router.push(canonicalCategoryCode(category.code) === EXPRESS_CATEGORY_CODE ? "/docs" : `/request/${category.code}`)
+                      }
+                      expressBadge
                     />
                   </View>
                 </TourTarget>
