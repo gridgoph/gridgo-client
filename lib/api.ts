@@ -6797,7 +6797,16 @@ export type ExpressShop = {
 } & Partial<ExpressPrinterFacts>;
 
 export type ExpressFareLimit = "nearby" | "up_to_149" | "any";
-export type ExpressPrinterSort = "nearby" | "all_davao" | "fastest" | "top_rated" | "lowest_price";
+export type ExpressPrinterSort =
+  | "nearest"
+  | "cheapest"
+  | "top_rated"
+  | "fewest_jobs"
+  | "ready_soonest"
+  | "nearby"
+  | "all_davao"
+  | "fastest"
+  | "lowest_price";
 export type ExpressPaymentTiming = "checkout" | "after_acceptance" | (string & {});
 
 /**
@@ -6823,6 +6832,30 @@ export type ExpressPrinterFacts = {
   /** This card's exact checkout quote; only on selectable cards. */
   quote: ExpressQuote | null;
   paymentTiming: ExpressPaymentTiming | null;
+  /**
+   * The client's total for this order at this printer (1A336F51): the quote's
+   * own `totalMinor`, delivery included on Deliver. What a pin shows.
+   */
+  price?: ExpressCardPrice | null;
+  /** The shop's logo, signed like a catalogue photo; always null for a home printer. */
+  logo?: { fileId: string; url?: string; downloadUrl?: string | null; downloadUrlExpiresAt?: string | null } | null;
+  services?: ExpressService[];
+  paymentMethods?: ExpressPaymentMethod[];
+  /** Holds this month's Top Shop award. */
+  topShop?: boolean;
+  /** Whether this printer can deliver right now. */
+  deliveryAvailable?: boolean;
+};
+
+export type ExpressService = "stapling" | "binding" | "lamination" | "rush" | (string & {});
+export type ExpressPaymentMethod = "cash" | "qr_ph" | (string & {});
+
+export type ExpressCardPrice = {
+  totalMinor: number;
+  printedPages: number;
+  /** The shop's own page rate; a rounded-up average when `perPageMixed`. */
+  perPageMinor: number;
+  perPageMixed: boolean;
 };
 
 export type ExpressPrintersRead = {
@@ -6832,6 +6865,8 @@ export type ExpressPrintersRead = {
   expandedZones: string[];
   expansionReason: string | null;
   fareBands: DeliveryFeeBand[];
+  /** Printing GRIDGO needs before it delivers; absent on an API that has no Deliver minimum yet. */
+  expressDeliveryMinimumMinor?: number | null;
 };
 
 /** One file's settings exactly as `POST /express/drafts` takes them. */
@@ -6911,7 +6946,20 @@ export type ExpressDraftBody = {
 };
 
 /** Express quotes carry no fee rate or percentage: amounts only. */
-export type ExpressQuote = Omit<CartQuote, "downpaymentPercent" | "voucherGroups"> & { downpaymentPercent?: number };
+export type ExpressQuote = Omit<CartQuote, "downpaymentPercent" | "voucherGroups"> & {
+  downpaymentPercent?: number;
+  /** Accept-first quotes (gridgo-api `docs/EXPRESS_API.md`, "Price: shop price plus the GRIDGO fee"). */
+  printingMinor?: number;
+  gridgoFeeMinor?: number;
+  gridgoFeeRule?: ExpressFeeRule | null;
+};
+
+export type ExpressFeeRule = {
+  minimumMinor: number;
+  rateBasisPoints: number;
+  applied: "rate" | "minimum" | (string & {});
+  roundTotalUpToMinor?: number;
+};
 
 export type ExpressDraft = {
   cartId: string;
@@ -7151,6 +7199,8 @@ export async function readExpressPrinters(
     expandedZones: result.expandedZones ?? [],
     expansionReason: result.expansionReason ?? null,
     fareBands: result.fareBands ?? [],
+    expressDeliveryMinimumMinor:
+      typeof result.expressDeliveryMinimumMinor === "number" ? result.expressDeliveryMinimumMinor : null,
   };
 }
 

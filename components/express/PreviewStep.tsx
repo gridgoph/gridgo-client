@@ -50,7 +50,8 @@ import {
   readyPages,
   type PageView,
 } from "@/lib/expressPreview";
-import { chipPesos, usesShopPrices } from "@/lib/whoPrints";
+import { pinPesos } from "@/lib/printerMap";
+import { usesShopPrices } from "@/lib/whoPrints";
 import { expressChoices, fromKey, previewFor, useExpress, type FromPrice } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
@@ -558,8 +559,8 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
           ? "Finding prices near you…"
           : "Each shop prices it"
         : beforeMinor != null && beforeMinor !== nowMinor
-          ? `From ${chipPesos(nowMinor)} near you · was ${chipPesos(beforeMinor)}`
-          : `From ${chipPesos(nowMinor)} at shops near you`;
+          ? `From ${pinPesos(nowMinor)} near you · was ${pinPesos(beforeMinor)}`
+          : `From ${pinPesos(nowMinor)} at shops near you`;
     return (
       <View className="border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
         <Pressable

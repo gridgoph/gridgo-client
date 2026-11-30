@@ -1,245 +1,102 @@
-import { BadgeCheck, Bike, Check, Info, MapPin, Star, Store, House, Zap } from "lucide-react-native";
-import { useState } from "react";
+import { ChevronDown, Navigation, SlidersHorizontal } from "lucide-react-native";
+import { useState, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { Pressable } from "@/components/Pressable";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
 import { PlaceSheet } from "@/components/express/PaySheets";
+import { PrinterCard } from "@/components/express/PrinterCard";
 import { PrinterMap } from "@/components/express/PrinterMap";
-import { ErrorState } from "@/components/ErrorState";
-import { SkeletonBlock } from "@/components/Skeleton";
+import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
+import { Pressable } from "@/components/Pressable";
+import { useRequestPick } from "@/hooks/useRequestPick";
 import { useThemeColors } from "@/hooks/useTheme";
-import * as api from "@/lib/api";
-import { readyLine, type ExpressFulfilment } from "@/lib/express";
-import { HOME_PICKUP_BEFORE_PAYMENT, homeBarangay, homeDistanceLine, printerName, printerPhrase } from "@/lib/homePrinter";
 import {
-  A3_PICK_YOURSELF,
-  fareLimitOptions,
-  printerStatus,
-  reachLine,
-  selectableFirst,
-  shopPrintingPrice,
-  sortOptions,
-  usesShopPrices,
-  validSort,
-  widenedLine,
-  zoneLine,
-} from "@/lib/whoPrints";
-import { nothingFits } from "@/lib/printerMap";
-import { expressChoices, useExpress } from "@/store/express";
+  activeFilterCount,
+  applyFilters,
+  DELIVERY_MINIMUM_MINOR,
+  feeRuleWords,
+  forPaper,
+  mapDetail,
+  mapSort,
+  mapTitle,
+  minimumPanelLine,
+  NO_FILTERS,
+  orderLine,
+  orderPages,
+  pinPesos,
+  sortChipLabel,
+  underDeliveryMinimum,
+} from "@/lib/printerMap";
+import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
+import { usesShopPrices } from "@/lib/whoPrints";
+import { useExpress } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
-import { choicesKey } from "@/lib/express";
 
-/** A small toggle pill for sorts and filters: ink when on, never yellow. */
-function Pill({
+/** One chip in the row under the header: ink when on, outlined when off. Never yellow. */
+function Chip({
   label,
-  selected,
+  on,
   onPress,
-  role,
+  role = "button",
+  caret,
+  children,
+  accessibilityLabel,
 }: {
-  label: string;
-  selected: boolean;
+  label?: string;
+  on: boolean;
   onPress: () => void;
-  role: "radio" | "checkbox";
+  role?: "button" | "checkbox";
+  caret?: boolean;
+  children?: ReactNode;
+  accessibilityLabel?: string;
 }) {
   const colors = useThemeColors();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole={role}
-      accessibilityState={role === "radio" ? { selected } : { checked: selected }}
-      accessibilityLabel={label}
+      accessibilityState={role === "checkbox" ? { checked: on } : undefined}
+      accessibilityLabel={accessibilityLabel ?? label}
       className="gg-touch justify-center"
     >
       <View
         className={
-          selected
-            ? "h-9 flex-row items-center gap-1.5 rounded-pill border border-accent bg-accent px-3.5"
-            : "h-9 flex-row items-center gap-1.5 rounded-pill border border-outline bg-surface px-3.5"
+          on
+            ? "h-11 flex-row items-center gap-1.5 rounded-pill border border-accent bg-accent px-4"
+            : "h-11 flex-row items-center gap-1.5 rounded-pill border border-outline bg-surface px-4"
         }
       >
-        {role === "checkbox" && selected ? <Check size={14} color={colors.accentOn} strokeWidth={2.5} aria-hidden /> : null}
-        <Text className={selected ? "text-body font-medium text-accent-on" : "text-body font-medium text-text-primary"}>{label}</Text>
+        {children}
+        {label ? <Text className={on ? "text-body-lg font-medium text-accent-on" : "text-body-lg font-medium text-text-primary"}>{label}</Text> : null}
+        {caret ? <ChevronDown size={16} color={on ? colors.accentOn : colors.textPrimary} strokeWidth={2.25} aria-hidden /> : null}
       </View>
     </Pressable>
   );
 }
 
-/**
- * "Just print it": the choice for a client who does not mind who prints,
- * only how far GRIDGO may go for the fare. Selected by default.
- */
-function JustPrintIt({ bands }: { bands: api.DeliveryFeeBand[] }) {
-  const colors = useThemeColors();
-  const fareLimit = useExpress((state) => state.fareLimit);
-  const fulfilment = useExpress((state) => state.fulfilment);
-  const prints = useExpress((state) => state.prints);
-  const shopPrices = usesShopPrices(prints);
-  const selected = fareLimit != null && !shopPrices;
-  const options = fareLimitOptions(bands, fulfilment);
+/** The panel at the map's foot: always the same surface, whatever it says. */
+function FootPanel({ children, onLayout }: { children: ReactNode; onLayout: (height: number) => void }) {
+  const insets = useSafeAreaInsets();
   return (
     <View
-      className={
-        selected
-          ? "gap-3 rounded-card border-2 border-accent bg-surface-high p-4"
-          : "gap-3 rounded-card border-2 border-outline bg-surface p-4"
-      }
-      style={shopPrices ? { opacity: 0.6 } : undefined}
+      onLayout={(event) => onLayout(event.nativeEvent.layout.height)}
+      className="rounded-t-card border-t border-outline bg-surface px-6 pt-2"
+      style={{ paddingBottom: Math.max(insets.bottom, 16) }}
     >
-      <Pressable
-        onPress={() => useExpress.getState().setFareLimit(fareLimit ?? "nearby")}
-        disabled={shopPrices}
-        accessibilityRole="radio"
-        accessibilityState={{ selected, disabled: shopPrices }}
-        accessibilityLabel={`Just print it. GRIDGO picks the fastest printer.${shopPrices ? ` ${A3_PICK_YOURSELF}` : ""}`}
-        className="flex-row items-center gap-3"
-      >
-        <View className="h-10 w-10 items-center justify-center rounded-pill bg-action-yellow">
-          <Zap size={20} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} aria-hidden />
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text className="text-h3 text-text-primary">Just print it</Text>
-          <Text className="text-body text-text-secondary">
-            {shopPrices ? A3_PICK_YOURSELF : "GRIDGO picks the fastest printer for you."}
-          </Text>
-        </View>
-        {selected ? <Check size={20} color={colors.textPrimary} strokeWidth={2.5} aria-hidden /> : null}
-      </Pressable>
-      {selected ? (
-        <View className="gap-1.5">
-          <Text className="text-caption text-text-muted">
-            {fulfilment === "delivery" ? "Delivery fare up to" : "How far it can be"}
-          </Text>
-          <ChoiceChips
-            label={fulfilment === "delivery" ? "Delivery fare limit" : "How far the printer can be"}
-            options={options}
-            value={fareLimit as api.ExpressFareLimit}
-            onChange={(next) => useExpress.getState().setFareLimit(next)}
-          />
-        </View>
-      ) : null}
+      <View className="items-center pb-3">
+        <View className="h-1 w-10 rounded-pill bg-outline" />
+      </View>
+      {children}
     </View>
   );
 }
 
-function VerificationTag({ level }: { level: string | undefined }) {
-  const colors = useThemeColors();
-  if (level === "verified") {
-    return (
-      <View className="flex-row items-center gap-1" accessible accessibilityLabel="Verified">
-        <BadgeCheck size={14} color={colors.success} strokeWidth={2.25} aria-hidden />
-        <Text className="text-caption font-medium text-success">Verified</Text>
-      </View>
-    );
-  }
-  if (level === "starter") {
-    return (
-      <View className="rounded-pill border border-outline px-2" accessible accessibilityLabel="Starter">
-        <Text className="text-caption font-medium text-text-secondary">Starter</Text>
-      </View>
-    );
-  }
-  return null;
-}
-
-/** One printer: who, how trusted, open or not, when it is ready, and what reaching it costs. */
-export function PrinterCard({
-  card,
-  fulfilment,
-  chosen,
-  onChoose,
-}: {
-  card: api.ExpressShop;
-  fulfilment: ExpressFulfilment;
-  chosen: boolean;
-  onChoose: () => void;
-}) {
-  const colors = useThemeColors();
-  const home = card.printerType === "home";
-  const Glyph = home ? House : Store;
-  const status = printerStatus(card, fulfilment);
-  const enabled = card.selectable !== false;
-  const ready = enabled ? readyLine(card.readyAt) : null;
-  const zone = zoneLine(card);
-  const reach = reachLine(card, fulfilment);
-  const price = shopPrintingPrice(card);
-  const statusColor = status.tone === "success" ? "text-success" : status.tone === "info" ? "text-info" : "text-text-muted";
-  const facts = [zone, reach].filter(Boolean).join(" · ");
-  // A home is named by its barangay and a rounded distance, never a person or a pin.
-  const homePlace = home ? [homeBarangay(card), homeDistanceLine(card.distanceMeters)].filter(Boolean).join(" · ") : null;
-  const title = home ? "Home printer" : card.name;
-  const label = [
-    home ? printerName(card) : `${card.name}, shop`,
-    card.verificationLevel === "verified" ? "Verified" : card.verificationLevel === "starter" ? "Starter" : null,
-    status.label,
-    ready,
-    card.rating ? `rated ${card.rating.average.toFixed(1)}` : null,
-    home ? homeDistanceLine(card.distanceMeters) : null,
-    facts || null,
-    price != null ? `printing ${api.formatPhp(price)}` : null,
-  ]
-    .filter(Boolean)
-    .join(". ");
-  return (
-    <Pressable
-      onPress={onChoose}
-      disabled={!enabled}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: chosen, disabled: !enabled }}
-      accessibilityLabel={label}
-      className={
-        chosen
-          ? "flex-row gap-3 rounded-card border-2 border-accent bg-surface-high p-3"
-          : "flex-row gap-3 rounded-card border-2 border-outline bg-surface p-3"
-      }
-      style={({ pressed }) => (!enabled ? { opacity: 0.45 } : pressed ? { opacity: 0.75 } : undefined)}
-    >
-      <View className="h-10 w-10 items-center justify-center rounded-pill bg-surface-variant">
-        <Glyph size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-      </View>
-      <View className="min-w-0 flex-1 gap-0.5">
-        <View className="flex-row items-center gap-2">
-          <Text className="min-w-0 shrink text-body font-bold text-text-primary" numberOfLines={1}>
-            {title}
-          </Text>
-          <VerificationTag level={card.verificationLevel} />
-        </View>
-        <View className="flex-row flex-wrap items-center gap-x-2">
-          <Text className={`text-caption font-medium ${statusColor}`}>{status.label}</Text>
-          {ready ? <Text className="text-caption text-text-primary">{ready}</Text> : null}
-          {card.rating ? (
-            <View className="flex-row items-center gap-0.5">
-              <Star size={11} color={colors.textSecondary} fill={colors.textSecondary} strokeWidth={2} aria-hidden />
-              <Text className="text-caption text-text-secondary">{card.rating.average.toFixed(1)}</Text>
-            </View>
-          ) : null}
-        </View>
-        {homePlace ? (
-          <Text className="text-caption text-text-primary" numberOfLines={1}>
-            {homePlace}
-          </Text>
-        ) : null}
-        {facts ? (
-          <Text className="text-caption text-text-secondary" numberOfLines={1}>
-            {facts}
-          </Text>
-        ) : null}
-        {chosen && home && fulfilment === "pickup" ? (
-          <Text className="pt-1 text-caption text-text-secondary">{HOME_PICKUP_BEFORE_PAYMENT}</Text>
-        ) : null}
-      </View>
-      <View className="items-end justify-center">
-        {price != null ? <Text className="text-body font-bold text-text-primary">{api.formatPhp(price)}</Text> : null}
-        {chosen ? <Check size={20} color={colors.textPrimary} strokeWidth={2.5} aria-hidden /> : null}
-      </View>
-    </Pressable>
-  );
-}
-
 /**
- * "Who prints it?" (gridgo-client#449, report B26328C8): after Preview and
- * before Pay. "Just print it" leads; below it, the printers that can take
- * these exact files, with each fare shown before anything is chosen.
+ * "Who prints it?" (gridgo-client#478, report 1A336F51): one full-screen map
+ * under the Express header. Chips choose Pick up or Deliver, the sort and the
+ * quick filters; each pin is the client's total for this order; a tap opens
+ * that printer's card, whose Send order takes the order on to Pay. Nothing
+ * scrolls the page: every choice is a panel over the map.
  */
 export function PrinterStep() {
   const colors = useThemeColors();
@@ -250,204 +107,229 @@ export function PrinterStep() {
   const printers = useExpress((state) => state.printers);
   const loading = useExpress((state) => state.printersLoading);
   const error = useExpress((state) => state.shopsError);
-  const printerSort = useExpress((state) => state.printerSort);
-  const shopsOnly = useExpress((state) => state.shopsOnly);
-  const verifiedOnly = useExpress((state) => state.verifiedOnly);
-  const supplierId = useExpress((state) => state.supplierId);
-  const fareLimit = useExpress((state) => state.fareLimit);
-  const draft = useExpress((state) => state.draft);
-  const settingsBands = usePlatformSettings((state) => state.settings?.deliveryFeeBands);
-  const [placeOpen, setPlaceOpen] = useState(false);
-  // "Just print it" found nobody open inside its limit, for these exact choices.
-  const choices = choicesKey(expressChoices({ prints, supplierId, fulfilment, place, fareLimit, shopsOnly, verifiedOnly }));
-  const noFit =
-    draft.status === "error" && draft.key === choices && nothingFits({ fareLimit, draftCode: draft.code });
+  const sort = mapSort(useExpress((state) => state.printerSort));
+  const filters = useExpress((state) => state.printerFilters);
+  const settings = usePlatformSettings((state) => state.settings);
+  // Picking the next shop for a waiting request: the order's own choices are fixed.
+  const rerouting = useExpress((state) => state.rerouteFor != null);
+  const pick = useRequestPick();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [panel, setPanel] = useState<"sort" | "filters" | "fulfilment" | "place" | null>(null);
+  const [footHeight, setFootHeight] = useState(140);
+  const [recenterKey, setRecenterKey] = useState(0);
+
   const shopPrices = usesShopPrices(prints);
-  const sort = validSort(printerSort, shopPrices);
-  const bands = printers?.fareBands.length ? printers.fareBands : (settingsBands ?? []);
-  const cards = selectableFirst(shops ?? []);
-  const widened = printers ? widenedLine(printers, fulfilment) : null;
   const delivering = fulfilment === "delivery";
   const needsSavedPlace = delivering && place != null && !place.addressId;
+  const ready = place != null && !needsSavedPlace;
+  const all = ready ? forPaper(shops ?? [], shopPrices) : [];
+  const visible = applyFilters(all, filters);
+  const minimumMinor = printers?.expressDeliveryMinimumMinor ?? DELIVERY_MINIMUM_MINOR;
+  const underMinimum = !shopPrices && !rerouting && underDeliveryMinimum(visible, fulfilment, minimumMinor);
+  const pages = orderPages(all);
+  const selected = selectedId ? (visible.find((card) => card.supplierId === selectedId) ?? null) : null;
+  const feeVisible = serviceFeeVisibleToClient(settings);
+  const filterCount = activeFilterCount(filters);
+  const setFilters = useExpress.getState().setPrinterFilters;
+
+  const send = () => {
+    if (!selected) return;
+    if (rerouting) {
+      void pick.send(selected);
+      return;
+    }
+    useExpress.getState().chooseShop(selected.supplierId, selected);
+    useExpress.getState().goTo("pay");
+  };
+
+  const chooseFulfilment = (next: typeof fulfilment) => {
+    useExpress.getState().setFulfilment(next);
+    setSelectedId(null);
+    // Delivery goes to a saved place; without one, the place panel follows.
+    setPanel(next === "delivery" && !place?.addressId ? "place" : null);
+  };
+
+  let foot: ReactNode;
+  if (selected) {
+    foot = null;
+  } else if (!ready) {
+    foot = (
+      <View className="gap-3">
+        <Text className="text-center text-h3 text-text-primary">{delivering ? "Where should it go?" : "Where are you?"}</Text>
+        <Text className="text-center text-body text-text-secondary">
+          {delivering ? "Choose a saved place to see printers and totals." : "Set where you are to see printers near you."}
+        </Text>
+        <Pressable onPress={() => setPanel("place")} accessibilityRole="button" className="gg-btn-primary">
+          <Text className="text-button text-action-yellow-on">Choose a place</Text>
+        </Pressable>
+      </View>
+    );
+  } else if (error && !shops?.length) {
+    foot = (
+      <View className="gap-3">
+        <Text className="text-center text-h3 text-text-primary">Printers not loaded</Text>
+        <Text className="text-center text-body text-text-secondary">{error}</Text>
+        <Pressable onPress={() => void useExpress.getState().loadPrinters()} accessibilityRole="button" className="gg-btn-secondary">
+          <Text className="text-button text-text-primary">Try again</Text>
+        </Pressable>
+      </View>
+    );
+  } else if (!printers && loading) {
+    foot = (
+      <Text className="pb-2 text-center text-h3 text-text-primary" accessibilityRole="progressbar">
+        Finding printers…
+      </Text>
+    );
+  } else if (underMinimum) {
+    foot = (
+      <View className="gap-4">
+        <View className="flex-row gap-3 rounded-card bg-notice-tint p-4" accessibilityRole="alert">
+          <View className="h-8 w-8 items-center justify-center rounded-pill bg-notice-ink">
+            <Text className="text-body-lg font-bold text-surface">!</Text>
+          </View>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-body-lg font-bold text-notice-ink">Delivery needs {pinPesos(minimumMinor)} of printing</Text>
+            <Text className="text-body text-notice-ink">{minimumPanelLine(visible, pages)}</Text>
+          </View>
+        </View>
+        <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-primary">
+          <Text className="text-button text-action-yellow-on">Switch to Pick up · no minimum</Text>
+        </Pressable>
+        <Pressable onPress={() => useExpress.getState().goTo("preview")} accessibilityRole="button" className="gg-touch items-center justify-center">
+          <Text className="text-body-lg font-medium text-text-secondary underline">Go back and add pages</Text>
+        </Pressable>
+      </View>
+    );
+  } else if (printers && !visible.length) {
+    foot = (
+      <View className="gap-3">
+        <Text className="text-center text-h3 text-text-primary">
+          {all.length ? "No printer matches your filters" : "No printer can take these files right now"}
+        </Text>
+        {all.length ? (
+          <Pressable onPress={() => setFilters(NO_FILTERS)} accessibilityRole="button" className="gg-btn-secondary">
+            <Text className="text-button text-text-primary">Clear all filters</Text>
+          </Pressable>
+        ) : (
+          <Text className="text-center text-body text-text-secondary">
+            {delivering ? "Try Pick up, or try again in a little while." : "Try again in a little while."}
+          </Text>
+        )}
+      </View>
+    );
+  } else {
+    const detail = mapDetail({
+      order: orderLine(prints, pages, shopPrices),
+      fulfilment,
+      placeLabel: place?.label ?? null,
+      shopPrices,
+      feeWords: feeVisible ? feeRuleWords(all) : null,
+      // Accept-first: a home pickup point unlocks once the printer accepts.
+      revealedOn: "accept",
+    });
+    foot = (
+      <View className="gap-1.5 pb-1" accessibilityLiveRegion="polite">
+        <Text className={delivering && !shopPrices ? "text-h3 text-text-primary" : "text-center text-h3 text-text-primary"}>
+          {mapTitle(visible.length, fulfilment, shopPrices)}
+        </Text>
+        <Text className={delivering && !shopPrices ? "text-body text-text-secondary" : "text-center text-body text-text-secondary"}>{detail}</Text>
+      </View>
+    );
+  }
 
   return (
-    <View className="gap-3">
-      <ChoiceChips
-        label="Pick up or deliver"
-        options={[
-          { value: "pickup", label: "Pick up" },
-          { value: "delivery", label: "Deliver" },
-        ]}
-        value={fulfilment}
-        onChange={(next) => useExpress.getState().setFulfilment(next)}
-      />
-      <View className="gg-card-flush">
-        <ExpressRow
-          icon={delivering ? Bike : MapPin}
-          title={delivering ? "Deliver to" : "Near"}
-          value={place ? (needsSavedPlace ? "Choose a saved place" : place.label) : "Choose"}
-          onToggle={() => setPlaceOpen(true)}
-          divided={false}
-        />
-      </View>
-
-      {place && !needsSavedPlace && !(error && !shops?.length) ? (
-        <PrinterMap
-          place={place}
-          cards={cards}
-          bands={bands}
-          fareLimit={fareLimit}
-          supplierId={supplierId}
-          fulfilment={fulfilment}
-          loading={loading}
-          noFit={noFit}
-          onChoose={(card) => useExpress.getState().chooseShop(card.supplierId, card)}
-        />
-      ) : null}
-
-      <JustPrintIt bands={bands} />
-
-      <View className="gap-2 pt-2">
-        <Text className="text-h3 text-text-primary">Or pick a printer</Text>
-        <Text className="text-caption text-text-secondary">
-          {shopPrices ? "Each shop sets its own A3 price. You pay once it accepts." : "Printing costs the same everywhere. Only delivery changes."}
-        </Text>
-      </View>
+    <View className="flex-1 bg-surface">
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8 }}
-        style={{ marginHorizontal: -16 }}
-        contentInset={{ left: 16, right: 16 }}
-        accessibilityRole="radiogroup"
-        accessibilityLabel="Sort printers"
+        contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}
+        className="flex-grow-0"
       >
-        <View style={{ width: 8 }} />
-        {sortOptions(shopPrices).map((option) => (
-          <Pill
-            key={option.value}
-            role="radio"
-            label={option.label}
-            selected={sort === option.value}
-            onPress={() => useExpress.getState().setPrinterSort(option.value)}
-          />
-        ))}
-        <View style={{ width: 8 }} />
-      </ScrollView>
-      <View className="flex-row gap-2">
-        <Pill role="checkbox" label="Shops only" selected={shopsOnly} onPress={() => useExpress.getState().setFilter("shopsOnly", !shopsOnly)} />
-        <Pill
-          role="checkbox"
-          label="Verified only"
-          selected={verifiedOnly}
-          onPress={() => useExpress.getState().setFilter("verifiedOnly", !verifiedOnly)}
+        <Chip on={false} onPress={() => setPanel("filters")} accessibilityLabel={filterCount ? `Filters, ${filterCount} on` : "Filters"}>
+          <View>
+            <SlidersHorizontal size={20} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+            {filterCount ? (
+              <View className="absolute h-4 min-w-4 items-center justify-center rounded-pill bg-action-yellow px-1" style={{ top: -12, right: -12 }}>
+                <Text className="text-caption font-bold text-action-yellow-on" style={{ fontSize: 10, lineHeight: 14 }}>
+                  {filterCount}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </Chip>
+        <Chip
+          on
+          label={delivering ? "Deliver" : "Pick up"}
+          caret={!rerouting}
+          accessibilityLabel={rerouting ? (delivering ? "Deliver" : "Pick up") : `${delivering ? "Deliver" : "Pick up"}. Change how you get it`}
+          onPress={() => (rerouting ? undefined : setPanel("fulfilment"))}
         />
+        <Chip on={false} caret label={sortChipLabel(sort)} accessibilityLabel={`Sort: ${sortChipLabel(sort)}`} onPress={() => setPanel("sort")} />
+        <Chip role="checkbox" on={filters.verified} label="Verified" onPress={() => setFilters({ ...filters, verified: !filters.verified })} />
+        <Chip role="checkbox" on={filters.openNow} label="Open now" onPress={() => setFilters({ ...filters, openNow: !filters.openNow })} />
+      </ScrollView>
+
+      <View className="flex-1">
+        <PrinterMap
+          place={place}
+          cards={ready ? visible : []}
+          selectedId={selected?.supplierId ?? null}
+          minimumMinor={underMinimum ? minimumMinor : null}
+          padBottom={footHeight}
+          recenterKey={recenterKey}
+          onPrinter={(id) => setSelectedId(id)}
+        />
+        <Pressable
+          onPress={() => setRecenterKey((key) => key + 1)}
+          accessibilityRole="button"
+          accessibilityLabel="Back to where you are"
+          className="absolute right-4 top-4 h-14 w-14 items-center justify-center rounded-pill bg-surface shadow-sheet"
+        >
+          <Navigation size={22} color={colors.textPrimary} fill={colors.textPrimary} strokeWidth={2} aria-hidden />
+        </Pressable>
+        <View className="absolute bottom-0 left-0 right-0">
+          {selected ? (
+            <View className="gap-2 px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
+              {rerouting && pick.error ? (
+                <Text className="rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
+                  {pick.error}
+                </Text>
+              ) : null}
+              <PrinterCard
+                card={selected}
+                fulfilment={fulfilment}
+                shopPrices={shopPrices}
+                feeVisible={feeVisible}
+                revealedOn="accept"
+                sending={pick.busy}
+                onSend={send}
+                onClose={() => setSelectedId(null)}
+              />
+            </View>
+          ) : (
+            <FootPanel onLayout={setFootHeight}>{foot}</FootPanel>
+          )}
+        </View>
       </View>
 
-      {widened ? (
-        <View className="flex-row items-start gap-2 rounded-card bg-surface-variant px-3 py-2.5" accessibilityLiveRegion="polite">
-          <Info size={16} color={colors.info} strokeWidth={2} aria-hidden />
-          <Text className="min-w-0 flex-1 text-caption text-text-primary">{widened}</Text>
-        </View>
-      ) : null}
-
-      {!place || needsSavedPlace ? (
-        <Text className="text-body text-text-secondary">
-          {delivering ? "Choose a saved place to see printers and fares." : "Set where you are to see printers near you."}
-        </Text>
-      ) : error && !shops?.length ? (
-        <ErrorState label="Printers not loaded" body={error} onRetry={() => void useExpress.getState().loadPrinters()} />
-      ) : !printers && loading ? (
-        <View className="gap-2" accessibilityRole="progressbar" accessibilityLabel="Finding printers">
-          <SkeletonBlock className="h-20 w-full rounded-card" />
-          <SkeletonBlock className="h-20 w-full rounded-card" />
-          <SkeletonBlock className="h-20 w-full rounded-card" />
-        </View>
-      ) : printers && !cards.length ? (
-        <Text className="py-4 text-center text-body text-text-secondary">
-          {sort === "nearby" ? "No printer can take these files nearby. Try All Davao." : "No printer can take these files right now."}
-        </Text>
-      ) : (
-        <View className="gap-2" style={loading ? { opacity: 0.6 } : undefined}>
-          {error ? <Text className="text-caption text-error">{error}</Text> : null}
-          {cards.map((card) => (
-            <PrinterCard
-              key={card.supplierId}
-              card={card}
-              fulfilment={fulfilment}
-              chosen={fareLimit == null && card.supplierId === supplierId}
-              onChoose={() => useExpress.getState().chooseShop(card.supplierId, card)}
-            />
-          ))}
-        </View>
-      )}
-
-      <PlaceSheet open={placeOpen} onClose={() => setPlaceOpen(false)} />
-    </View>
-  );
-}
-
-/** What still stops Continue on "Who prints it?", in screen order. */
-export function printerBlocker(input: {
-  place: boolean;
-  savedPlace: boolean;
-  delivery: boolean;
-  justPrintIt: boolean;
-  shopPrices: boolean;
-  chosen: boolean;
-}): string | null {
-  if (!input.place) return "Set where you are first.";
-  if (input.delivery && !input.savedPlace) return "Choose a saved place to deliver to.";
-  if (input.shopPrices && (input.justPrintIt || !input.chosen)) return "Pick a printer for A3.";
-  if (!input.justPrintIt && !input.chosen) return "Pick a printer, or let GRIDGO pick.";
-  return null;
-}
-
-export function PrinterFooter({ onContinue }: { onContinue: () => void }) {
-  const place = useExpress((state) => state.place);
-  const fulfilment = useExpress((state) => state.fulfilment);
-  const prints = useExpress((state) => state.prints);
-  const supplierId = useExpress((state) => state.supplierId);
-  const fareLimit = useExpress((state) => state.fareLimit);
-  const shopsOnly = useExpress((state) => state.shopsOnly);
-  const verifiedOnly = useExpress((state) => state.verifiedOnly);
-  const draft = useExpress((state) => state.draft);
-  const key = choicesKey(expressChoices({ prints, supplierId, fulfilment, place, fareLimit, shopsOnly, verifiedOnly }));
-  const current = draft.status !== "idle" && draft.key === key ? draft : null;
-  const blocker = printerBlocker({
-    place: place != null,
-    savedPlace: Boolean(place?.addressId),
-    delivery: fulfilment === "delivery",
-    justPrintIt: fareLimit != null,
-    shopPrices: usesShopPrices(prints),
-    chosen: supplierId != null,
-  });
-  const failed = current?.status === "error" ? current.message : null;
-  const total = current?.status === "ready" ? current.draft.quote.totalMinor : null;
-  const picked = current?.status === "ready" && fareLimit != null ? printerPhrase(current.draft.shop, "a") : null;
-  const disabled = Boolean(blocker) || Boolean(failed);
-  return (
-    <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-      {failed || blocker ? (
-        <Text className={failed ? "text-caption text-error" : "text-caption text-text-secondary"} accessibilityRole={failed ? "alert" : undefined}>
-          {failed ?? blocker}
-        </Text>
-      ) : picked ? (
-        <Text className="text-caption text-text-secondary" numberOfLines={1}>
-          GRIDGO picked {picked}
-        </Text>
-      ) : null}
-      <Pressable
-        onPress={onContinue}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityState={{ disabled }}
-        className={disabled ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-      >
-        <Text className="text-button text-action-yellow-on">
-          {total != null ? `Continue · ${api.formatPhp(total)}` : current?.status === "loading" ? "Pricing…" : "Continue"}
-        </Text>
-      </Pressable>
+      <SortPanel
+        open={panel === "sort"}
+        onClose={() => setPanel(null)}
+        sort={sort}
+        pages={pages}
+        count={visible.length}
+        onSort={(next) => useExpress.getState().setPrinterSort(next)}
+      />
+      <FiltersPanel open={panel === "filters"} onClose={() => setPanel(null)} cards={all} filters={filters} onApply={setFilters} />
+      <FulfilmentPanel
+        open={panel === "fulfilment"}
+        onClose={() => setPanel(null)}
+        fulfilment={fulfilment}
+        placeLabel={place?.label ?? null}
+        onFulfilment={chooseFulfilment}
+        onChangePlace={() => setPanel("place")}
+      />
+      <PlaceSheet open={panel === "place"} onClose={() => setPanel(null)} />
     </View>
   );
 }

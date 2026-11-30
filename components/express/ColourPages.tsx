@@ -17,7 +17,7 @@ import {
   type PageTier,
   type PageView,
 } from "@/lib/expressPreview";
-import { chipPesos } from "@/lib/whoPrints";
+import { pinPesos } from "@/lib/printerMap";
 import { useExpress, type FromPrice } from "@/store/express";
 
 const COLUMNS = 6;
@@ -116,7 +116,7 @@ function CountBox({ value, label, detail, ring }: { value: number; label: string
 export function priceWords(price: FromPrice | undefined): string | null {
   if (!price || price.status === "loading") return "…";
   if (price.status === "error" || price.minor == null) return null;
-  return chipPesos(price.minor);
+  return pinPesos(price.minor);
 }
 
 /**

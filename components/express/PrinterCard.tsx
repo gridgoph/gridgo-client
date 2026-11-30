@@ -1,0 +1,278 @@
+import { Check, House, Lock, Star, X } from "lucide-react-native";
+import { useState } from "react";
+import { Image, Text, View } from "react-native";
+
+import { Pressable } from "@/components/Pressable";
+import { useThemeColors } from "@/hooks/useTheme";
+import { formatPhp, type ExpressShop } from "@/lib/api";
+import type { ExpressFulfilment } from "@/lib/express";
+import { isHomePrinter } from "@/lib/homePrinter";
+import {
+  cardFacts,
+  cardPriceWords,
+  cardTotal,
+  closedWords,
+  initials,
+  isOpenPrinter,
+  pinPesos,
+} from "@/lib/printerMap";
+
+/** The small blue tick a verified printer carries, on its logo or house. */
+function Tick({ size = 18 }: { size?: number }) {
+  const colors = useThemeColors();
+  return (
+    <View
+      className="absolute items-center justify-center rounded-pill border-2 border-surface bg-verified-tick"
+      style={{ right: -3, bottom: -3, width: size, height: size }}
+    >
+      <Check size={size * 0.55} color={colors.printerMarkInk} strokeWidth={3.5} aria-hidden />
+    </View>
+  );
+}
+
+/** The shop's logo, else its initials on yellow. Never a photo backdrop. */
+function ShopMark({ card }: { card: ExpressShop }) {
+  const url = card.logo?.downloadUrl ?? null;
+  const [failed, setFailed] = useState(false);
+  return (
+    <View className="h-14 w-14">
+      {url && !failed ? (
+        <Image
+          source={{ uri: url }}
+          onError={() => setFailed(true)}
+          accessibilityIgnoresInvertColors
+          className="h-14 w-14 rounded-pill bg-surface-variant"
+          style={{ width: 56, height: 56, borderRadius: 999 }}
+        />
+      ) : (
+        <View className="h-14 w-14 items-center justify-center rounded-pill bg-action-yellow">
+          <Text className="text-h3 text-action-yellow-on">{initials(card.name)}</Text>
+        </View>
+      )}
+      {card.verificationLevel === "verified" ? <Tick /> : null}
+    </View>
+  );
+}
+
+function CloseButton({ onPress }: { onPress: () => void }) {
+  const colors = useThemeColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Close"
+      className="gg-touch items-center justify-center"
+    >
+      <View className="h-9 w-9 items-center justify-center rounded-pill bg-surface-variant">
+        <X size={18} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+      </View>
+    </Pressable>
+  );
+}
+
+function Rating({ card }: { card: ExpressShop }) {
+  const colors = useThemeColors();
+  // GRIDGO sends a rating only from five reviews up: never draw a zero.
+  if (!card.rating) return null;
+  return (
+    <View className="flex-row items-center gap-1">
+      <Star size={13} color={colors.textPrimary} fill={colors.textPrimary} strokeWidth={2} aria-hidden />
+      <Text className="text-body font-bold text-text-primary">{card.rating.average.toFixed(1)}</Text>
+      <Text className="text-body text-text-secondary">({card.rating.count})</Text>
+    </View>
+  );
+}
+
+function SendButton({
+  card,
+  fulfilment,
+  onSend,
+  wide,
+  sending,
+}: {
+  card: ExpressShop;
+  fulfilment: ExpressFulfilment;
+  onSend: () => void;
+  wide?: boolean;
+  sending?: boolean;
+}) {
+  const open = isOpenPrinter(card) && cardTotal(card) != null && !sending;
+  const label = sending ? "Sending…" : isOpenPrinter(card) ? "Send order" : closedWords(card, fulfilment);
+  return (
+    <Pressable
+      onPress={onSend}
+      disabled={!open}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !open }}
+      className={`${open ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}${wide ? "" : " px-6"}`}
+    >
+      <Text className="text-button text-action-yellow-on">{label}</Text>
+    </Pressable>
+  );
+}
+
+/** A shop's card on the map: who, how trusted, how far, how busy, and the total. */
+export function ShopCard({
+  card,
+  fulfilment,
+  shopPrices,
+  sending,
+  onSend,
+  onClose,
+}: {
+  card: ExpressShop;
+  fulfilment: ExpressFulfilment;
+  shopPrices: boolean;
+  sending?: boolean;
+  onSend: () => void;
+  onClose: () => void;
+}) {
+  const price = cardPriceWords(card, shopPrices);
+  const verified = card.verificationLevel === "verified";
+  return (
+    <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${card.name}, shop`}>
+      <View className="flex-row items-center gap-3">
+        <ShopMark card={card} />
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 text-text-primary" numberOfLines={1}>
+            {card.name}
+          </Text>
+          <View className="flex-row flex-wrap items-center gap-x-1.5">
+            <Text className="text-body text-text-secondary">{verified ? "Verified shop" : "Shop"}</Text>
+            {card.rating ? <Text className="text-body text-text-secondary">·</Text> : null}
+            <Rating card={card} />
+          </View>
+        </View>
+        <CloseButton onPress={onClose} />
+      </View>
+      <Text className="text-body text-text-secondary">{cardFacts(card, fulfilment)}</Text>
+      <View className="flex-row items-center gap-3">
+        <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
+          {price.total ? <Text className="text-h3 text-text-primary">{price.total}</Text> : null}
+          {price.total ? " total" : null}
+          {price.perPage ? ` · ${price.perPage}` : null}
+        </Text>
+        <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} />
+      </View>
+    </View>
+  );
+}
+
+function Tag({ label, tone }: { label: string; tone: "home" | "info" }) {
+  return (
+    <View className={tone === "home" ? "rounded-pill bg-printer-home-tint px-3 py-1" : "rounded-pill bg-surface-variant px-3 py-1"}>
+      <Text className={tone === "home" ? "text-body font-bold text-printer-home-ink" : "text-body font-bold text-info"}>{label}</Text>
+    </View>
+  );
+}
+
+function BreakdownRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <View className="flex-row items-center justify-between gap-3">
+      <Text className={strong ? "text-body-lg font-bold text-text-primary" : "text-body text-text-secondary"}>{label}</Text>
+      <Text className={strong ? "text-body-lg font-bold text-text-primary" : "text-body text-text-secondary"}>{value}</Text>
+    </View>
+  );
+}
+
+/**
+ * A home printer's card: its barangay and a rounded distance, never a person,
+ * a street or a pin, and what it costs. The fee lines show only while
+ * Operations shows the fee (`feeVisible`); the total is the quote's own.
+ */
+export function HomeCard({
+  card,
+  fulfilment,
+  feeVisible,
+  revealedOn,
+  sending,
+  onSend,
+  onClose,
+}: {
+  card: ExpressShop;
+  fulfilment: ExpressFulfilment;
+  feeVisible: boolean;
+  revealedOn: "accept" | "payment";
+  sending?: boolean;
+  onSend: () => void;
+  onClose: () => void;
+}) {
+  const colors = useThemeColors();
+  const total = cardTotal(card);
+  const quote = card.quote;
+  const pages = card.price?.printedPages ?? null;
+  const perPage = card.price?.perPageMinor ?? null;
+  const printing = quote?.printingMinor ?? null;
+  const fee = quote?.gridgoFeeMinor ?? null;
+  const delivery = fulfilment === "delivery" ? (quote?.deliveryFeeMinor ?? card.deliveryFeeMinor ?? null) : null;
+  const showLines = feeVisible && printing != null && fee != null;
+  const qrOnly = (card.paymentMethods ?? []).length > 0 && !(card.paymentMethods ?? []).includes("cash");
+  const verified = card.verificationLevel === "verified";
+  const after =
+    revealedOn === "accept"
+      ? "This printer works from home. You see the pickup point only after they accept, and it hides again after pickup."
+      : "This printer works from home. You see the pickup point once your payment is confirmed, and it hides again after pickup.";
+  return (
+    <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel="Home printer">
+      <View className="flex-row items-start gap-3">
+        <View className="h-16 w-16">
+          <View className="h-16 w-16 items-center justify-center rounded-card bg-printer-home">
+            <House size={30} color={colors.printerMarkInk} strokeWidth={2.25} aria-hidden />
+          </View>
+          {verified ? <Tick size={22} /> : null}
+        </View>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <View className="flex-row flex-wrap items-center gap-x-1.5">
+            <Text className="text-h3 text-text-primary">Home printer</Text>
+            <Rating card={card} />
+          </View>
+          <Text className="text-body text-text-secondary">{cardFacts(card, fulfilment)}</Text>
+        </View>
+        <CloseButton onPress={onClose} />
+      </View>
+      <View className="flex-row flex-wrap gap-2">
+        <Tag tone="home" label={card.deliveryAvailable === false ? "Pick up only" : "Pick up or delivery"} />
+        {qrOnly ? <Tag tone="home" label="QR Ph only" /> : null}
+        {verified ? <Tag tone="info" label="Verified home" /> : null}
+      </View>
+      {total != null ? (
+        <View className="gap-1.5 rounded-field bg-surface-variant px-4 py-3">
+          {showLines ? (
+            <>
+              <BreakdownRow
+                label={pages && perPage && !card.price?.perPageMixed ? `${pages} pages × ${pinPesos(perPage)}` : "Printing"}
+                value={pinPesos(printing as number)}
+              />
+              <BreakdownRow
+                label={quote?.gridgoFeeRule?.applied === "minimum" ? "GRIDGO fee · minimum" : "GRIDGO fee"}
+                value={pinPesos(fee as number)}
+              />
+              {delivery != null ? <BreakdownRow label="Delivery" value={formatPhp(delivery)} /> : null}
+              <View className="my-0.5 h-px bg-outline" />
+            </>
+          ) : null}
+          <BreakdownRow strong label={fulfilment === "delivery" ? "Total · delivery" : "Total · pick up"} value={pinPesos(total)} />
+        </View>
+      ) : null}
+      <View className="flex-row items-start gap-2">
+        <Lock size={15} color={colors.printerHome} strokeWidth={2.25} style={{ marginTop: 2 }} aria-hidden />
+        <Text className="min-w-0 flex-1 text-body text-text-secondary">{after}</Text>
+      </View>
+      <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} wide />
+    </View>
+  );
+}
+
+/** The card for whichever kind of printer was tapped. */
+export function PrinterCard(props: {
+  card: ExpressShop;
+  fulfilment: ExpressFulfilment;
+  shopPrices: boolean;
+  feeVisible: boolean;
+  revealedOn: "accept" | "payment";
+  sending?: boolean;
+  onSend: () => void;
+  onClose: () => void;
+}) {
+  return isHomePrinter(props.card) ? <HomeCard {...props} /> : <ShopCard {...props} />;
+}

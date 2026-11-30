@@ -6,12 +6,13 @@ import { buildMapHtml, parseMapMessage, type MapModel } from "@/lib/mapHtml";
 
 export type PrinterMapFrameProps = {
   model: MapModel;
-  height: number;
+  /** Fixed height; omitted, the map fills its parent. */
+  height?: number;
   /** A tap on a printer's pin. */
   onPrinter: (id: string) => void;
 };
 
-const TITLE = "Map of the printers near you. The list below has the same printers.";
+const TITLE = "Map of the printers near you, each with your total.";
 
 /**
  * The printer map on the web build: the same Leaflet document as the phone,
@@ -47,7 +48,7 @@ export function PrinterMapFrame({ model, height, onPrinter }: PrinterMapFramePro
   }, []);
 
   return (
-    <View style={{ height }}>
+    <View style={height == null ? { flex: 1 } : { height }}>
       {createElement("iframe", {
         ref: frame,
         srcDoc: html,

@@ -34,7 +34,7 @@ import {
   previewLayoutLabel,
   type PageView,
 } from "@/lib/expressPreview";
-import { chipPesos } from "@/lib/whoPrints";
+import { pinPesos } from "@/lib/printerMap";
 import { useExpress, type FromPrice } from "@/store/express";
 
 /** Below this window height the settings keep one screen by moving orientation and layout into bottom panels. */
@@ -141,7 +141,7 @@ function PaperChips({
 function fromLine(price: FromPrice | undefined): string {
   if (!price || price.status === "loading") return "from …";
   if (price.status === "error") return "Each shop prices it";
-  return price.minor != null ? `from ${chipPesos(price.minor)}` : "No shop yet";
+  return price.minor != null ? `from ${pinPesos(price.minor)}` : "No shop yet";
 }
 
 function LayoutChoices({ print, onChange }: { print: ExpressPrint; onChange: (layout: ExpressPrint["layout"]) => void }) {
