@@ -272,6 +272,9 @@ export const elevation = {
 export const fileViewer = {
   canvas: "#000000",
   paper: "#FFFFFF",
+  /** Words drawn on the page itself while it loads or fails. */
+  paperInk: "#1A1A1A",
+  paperInkMuted: "#5A5A5A",
   control: "#1E1E1E",
   ink: "#F0F0F0",
   inkMuted: "#9A9A9A",

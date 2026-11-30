@@ -76,10 +76,10 @@ export function useShopFacts(order: api.Order): ShopFacts {
   const requestId = express?.request?.requestId ?? order.id;
   const context = useExpressRequest((state) => state.requests[requestId] ?? null);
   const known = useExpressShops((state) => state.shops);
-  const facts = shopOf(order.supplierId ?? express?.currentSupplierId, context, known);
+  const facts = shopOf(order.supplierId ?? express?.currentSupplierId, context, known, order);
   const home = facts.home || Boolean(express?.pickupPoint) || Boolean(express?.homePrinterFirstName);
   if (!home) return facts;
-  return { ...facts, home, name: express?.homePrinterFirstName ?? "Home printer" };
+  return { ...facts, home, logoUrl: null, name: express?.homePrinterFirstName ?? "Home printer" };
 }
 
 /** "Ready in ~10 min", or "Ready by" a time once it is further off. */
