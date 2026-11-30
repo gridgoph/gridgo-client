@@ -62,13 +62,13 @@ export function hidesSomething(message: Pick<ExpressChatMessage, "body" | "hidde
   return message.hiddenFiles > 0 || bodySegments(message.body).some((segment) => segment.kind === "hidden");
 }
 
-/** "Dara Blueprint accepted your order": the client reads the shop, not who tapped. */
+/** "Sample Print Hub accepted your order": the client reads the shop, not who tapped. */
 export function systemLine(message: Pick<ExpressChatMessage, "systemEvent" | "senderShop">, shopName: string): string {
   const shop = message.senderShop ?? shopName;
   return message.systemEvent === "ready" ? `${shop} marked it ready` : `${shop} accepted your order`;
 }
 
-/** "Joan" bold, then "· Dara Blueprint", over a shop reply. Null when the reply carries no name. */
+/** "Mila" bold, then "· Sample Print Hub", over a shop reply. Null when the reply carries no name. */
 export function senderLine(message: Pick<ExpressChatMessage, "mine" | "senderFirstName" | "senderShop">) {
   if (message.mine || !message.senderFirstName) return null;
   return { name: message.senderFirstName, shop: message.senderShop };
@@ -98,7 +98,7 @@ export function noteAfterId(messages: readonly ExpressChatMessage[]): string | n
   return messages.find(hidesSomething)?.id ?? null;
 }
 
-/** "PM" for PrintHub Matina, "DB" for Dara Blueprint. */
+/** "SP" for Sample Print Hub, "CO" for Corner. */
 export function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "").slice(0, 2);

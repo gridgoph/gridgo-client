@@ -45,7 +45,7 @@ it("says the shop accepted as a line, explains the team note, and sends a quick 
   });
   await renderScreen(<ShopChatScreen />);
 
-  expect(await screen.findByText("Lantaw Prints accepted your order")).toBeTruthy();
+  expect(await screen.findByText("Sample Print Hub accepted your order")).toBeTruthy();
   expect(screen.getByText("Accepted · pay to start printing")).toBeTruthy();
   expect(screen.queryByText("Chat opens once your order is sent")).toBeNull();
   expect(

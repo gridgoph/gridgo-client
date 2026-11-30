@@ -47,11 +47,11 @@ describe("the chat payload", () => {
   it("keeps the staff first name, the shop, the system step and withheld files", () => {
     const row = message({
       senderFirstName: "Mila",
-      senderShop: "Lantaw Prints",
+      senderShop: "Sample Print Hub",
       systemEvent: "accepted",
       hiddenAttachments: [{ marker: "number hidden" }],
     });
-    expect(row).toMatchObject({ senderFirstName: "Mila", senderShop: "Lantaw Prints", systemEvent: "accepted", hiddenFiles: 1 });
+    expect(row).toMatchObject({ senderFirstName: "Mila", senderShop: "Sample Print Hub", systemEvent: "accepted", hiddenFiles: 1 });
     expect(expressMessageFrom({ id: "x", createdAt: "not a date" })).toBeNull();
   });
 });
@@ -79,10 +79,10 @@ describe("hidden numbers", () => {
 
 describe("words", () => {
   it("names who replied, and the shop on its steps", () => {
-    expect(senderLine(message({ senderFirstName: "Mila", senderShop: "Lantaw Prints" }))).toEqual({ name: "Mila", shop: "Lantaw Prints" });
+    expect(senderLine(message({ senderFirstName: "Mila", senderShop: "Sample Print Hub" }))).toEqual({ name: "Mila", shop: "Sample Print Hub" });
     expect(senderLine(message({ mine: true, senderFirstName: "Mila" }))).toBeNull();
-    expect(systemLine(message({ systemEvent: "accepted", senderShop: "Lantaw Prints" }), "x")).toBe("Lantaw Prints accepted your order");
-    expect(systemLine(message({ systemEvent: "ready" }), "Bayabas Copy")).toBe("Bayabas Copy marked it ready");
+    expect(systemLine(message({ systemEvent: "accepted", senderShop: "Sample Print Hub" }), "x")).toBe("Sample Print Hub accepted your order");
+    expect(systemLine(message({ systemEvent: "ready" }), "Corner Copy Shop")).toBe("Corner Copy Shop marked it ready");
   });
 
   it("says what is hidden, and mentions the call button only once calls work", () => {
@@ -97,8 +97,8 @@ describe("words", () => {
   });
 
   it("draws the shop's initials", () => {
-    expect(initialsOf("Lantaw Prints")).toBe("LP");
-    expect(initialsOf("Bayabas")).toBe("BA");
+    expect(initialsOf("Sample Print Hub")).toBe("SP");
+    expect(initialsOf("Corner")).toBe("CO");
   });
 });
 
