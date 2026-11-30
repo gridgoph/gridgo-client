@@ -107,14 +107,31 @@ export type ShopFacts = {
   name: string;
   home: boolean;
   card: api.ExpressShop | null;
+  /** The shop's signed logo: the order's own, else the map card's. Never a home printer's. */
+  logoUrl: string | null;
 };
 
-export function shopOf(supplierId: string | null | undefined, context: ExpressRequestContext | null, known: ReturnType<typeof useExpressShops.getState>["shops"]): ShopFacts {
+/**
+ * Who prints it. The order names its own shop (`shopName`, `logo`,
+ * gridgo-api#484), so a phone that never saw the map still knows it; the map
+ * card or the remembered shop fills in for an older API. A home printer is
+ * never named here and never carries a logo.
+ */
+export function shopOf(
+  supplierId: string | null | undefined,
+  context: ExpressRequestContext | null,
+  known: ReturnType<typeof useExpressShops.getState>["shops"],
+  order?: Pick<api.Order, "supplierId" | "shopName" | "logo"> | null,
+): ShopFacts {
   const card = context?.cards.find((row) => row.supplierId === supplierId) ?? null;
   const remembered = supplierId ? known[supplierId] : undefined;
   const home = isHomePrinter(card) || isHomePrinter(remembered);
-  const name = home ? "Home printer" : (card?.name ?? remembered?.name ?? "the shop");
-  return { name, home, card };
+  // The order's identity belongs to its current shop only, never an earlier attempt's.
+  const own = order && supplierId && order.supplierId === supplierId ? order : null;
+  const ownName = own?.shopName?.trim() || null;
+  const name = home ? "Home printer" : (ownName ?? card?.name ?? remembered?.name ?? "the shop");
+  const logoUrl = home ? null : (own?.logo?.downloadUrl ?? card?.logo?.downloadUrl ?? null);
+  return { name, home, card, logoUrl };
 }
 
 /**
@@ -129,7 +146,7 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder 
   const requestId = express.request?.requestId ?? order.id;
   const context = useExpressRequest((state) => state.requests[requestId] ?? null);
   const known = useExpressShops((state) => state.shops);
-  const shop = shopOf(order.supplierId ?? express.currentSupplierId, context, known);
+  const shop = shopOf(order.supplierId ?? express.currentSupplierId, context, known, order);
   const home = shop.home || Boolean(express.pickupPoint);
   // Only a tap is held here: the default follows the live options, which arrive only once the shop accepts.
   const [chosen, setMethod] = useState<"cash_at_pickup" | "qr_ph" | null>(null);

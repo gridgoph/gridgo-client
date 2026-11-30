@@ -89,6 +89,29 @@ export function artworkPreviewFailure(error: unknown): ArtworkPreviewFailure {
   return { code, message: REASONS[code] ?? GENERIC, retryAfterMs: 0 };
 }
 
+/**
+ * A page of a prepared Express print that did not give a picture (gridgo-api#484),
+ * in the viewer's words. The wait before another Retry is the same as for any
+ * preview: 5 s when GRIDGO is busy, 30 s inside a page's cooldown.
+ */
+export function pagePreviewFailure(error: unknown, page: number): ArtworkPreviewFailure {
+  const base = artworkPreviewFailure(error);
+  const { code } = base;
+  const message =
+    code === "network"
+      ? `Page ${page} did not load. Check your connection and retry.`
+      : code === "preview_busy"
+        ? `GRIDGO is still drawing other pages. Page ${page} will try again in a few seconds.`
+        : base.retryAfterMs >= PREVIEW_COOLDOWN_MS
+          ? `GRIDGO tried page ${page} a moment ago. You can retry in about 30 seconds.`
+          : code === "preview_render_timeout"
+            ? `Drawing page ${page} took too long. Retry.`
+            : code === "image_load_failed"
+              ? `The picture of page ${page} did not load on this phone. Check your connection and retry.`
+              : `GRIDGO could not draw page ${page} just now. Retry.`;
+  return { ...base, message };
+}
+
 /** The Word refusal can still arrive as a `422` (an older file record): it is not a failure. */
 export function isWordPreviewRefusal(error: unknown): boolean {
   return error instanceof ApiError && error.message === "preview_word_not_available";

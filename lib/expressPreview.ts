@@ -268,6 +268,30 @@ export function readyPages(result: ExpressPreviewFile | null | undefined): Expre
   return result?.status === "ready" && Array.isArray(result.pages) ? result.pages : null;
 }
 
+/** Where one printed page's picture is read from: a resolver path and its retry. */
+export type PageImageSource = { page: number; downloadUrlPath: string; retryPath: string | null };
+
+/**
+ * The picture of printed page `index` (0-based, in print order) of a prepared
+ * file (gridgo-api#484): the page's own resolver from `POST /express/preview`.
+ * An API that sends no per-page resolvers still serves page one of the
+ * prepared PDF; every later page then has no picture (null), never page one's.
+ * Null too while the print is still being prepared.
+ */
+export function pageImageSource(result: ExpressPreviewFile | null | undefined, index: number): PageImageSource | null {
+  const pages = readyPages(result);
+  if (!pages || !result) return null;
+  const preview = pages[index]?.preview;
+  if (preview?.downloadUrlPath) {
+    return { page: preview.page ?? index + 1, downloadUrlPath: preview.downloadUrlPath, retryPath: preview.retryPath ?? null };
+  }
+  if (index === 0 && result.outputFileId && !pages.some((row) => row.preview)) {
+    const id = encodeURIComponent(result.outputFileId);
+    return { page: 1, downloadUrlPath: `/files/${id}/preview-url`, retryPath: `/files/${id}/preview` };
+  }
+  return null;
+}
+
 /** Whether the page prints landscape: forced by the choice, else the file's own page. */
 export function printsLandscape(
   orientation: ExpressOrientation,

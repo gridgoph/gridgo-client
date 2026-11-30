@@ -45,6 +45,9 @@ export function ShopInitials({ shop, size = 56 }: { shop: RatedShop; size?: numb
       <Image
         source={{ uri: shop.logoUrl }}
         onError={() => setFailed(true)}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`${shop.name} logo`}
         accessibilityIgnoresInvertColors
         className="bg-surface-variant"
         style={box}

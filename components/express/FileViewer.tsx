@@ -1,16 +1,19 @@
 import { Image } from "expo-image";
-import { ChevronLeft, ChevronRight, RectangleVertical, X } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, RectangleHorizontal, RectangleVertical, X } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Modal, PanResponder, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fileViewer } from "@/constants/theme";
 import { useArtworkImage } from "@/hooks/useArtworkImage";
-import type { StoredFile } from "@/lib/api";
+import { useExpressPageImage } from "@/hooks/useExpressPageImage";
+import type { ExpressPreviewFile, StoredFile } from "@/lib/api";
 import { artworkBox, paperAspect, paperLabel, PLAN_MM, type ExpressPrint } from "@/lib/express";
 import {
+  pageImageSource,
   planInk,
+  readyPages,
   planPaperColour,
   planSizeWords,
   previewLayoutLabel,
@@ -58,8 +61,10 @@ export function asItPrints(print: ExpressPrint): string {
 /**
  * The full-screen viewer (CEB14BA0 screens 4.3 and 4.4): dark in both themes,
  * page N of M, arrows, swipe, pinch to zoom, and chips with the chosen
- * settings. The first page is GRIDGO's own picture of the prepared print —
- * colour, orientation and layout already applied — when it is ready.
+ * settings. Every page is GRIDGO's own picture of the prepared print
+ * (gridgo-api#484) — paper, colour, orientation, layout and a plan's blue
+ * paper already applied — read page by page as the client reaches it, with a
+ * loading state while GRIDGO draws it and a Retry if it could not.
  */
 export function FileViewer({
   open,
@@ -67,7 +72,8 @@ export function FileViewer({
   file,
   print,
   views,
-  outputFileId,
+  prepared,
+  sample = false,
   startIndex = 0,
 }: {
   open: boolean;
@@ -76,7 +82,10 @@ export function FileViewer({
   print: ExpressPrint;
   /** Printed pages in order; null while GRIDGO measures them. */
   views: PageView[] | null;
-  outputFileId: string | null;
+  /** GRIDGO's prepared print for these exact settings (`POST /express/preview`), or null (the guide's sample). */
+  prepared: ExpressPreviewFile | null;
+  /** The guide's sample file: no server, so its pages are drawn stand-ins. */
+  sample?: boolean;
   startIndex?: number;
 }) {
   const insets = useSafeAreaInsets();
@@ -89,9 +98,16 @@ export function FileViewer({
     setIndex(startIndex);
     setScale(1);
   }
-  const image = useArtworkImage(open ? (outputFileId ?? file.fileId) : null);
+  const [aspects, setAspects] = useState<Record<string, number>>({});
   const plans = print.product === "plans";
-  const pages = views?.length ? views.length : 1;
+  // A prepared print draws every page from GRIDGO; one GRIDGO could not
+  // prepare prints the original, of which only page one has a picture.
+  const preparing = !sample && prepared?.status !== "ready" && prepared?.status !== "failed";
+  const original = prepared?.status === "failed";
+  const source = open && prepared?.status === "ready" ? pageImageSource(prepared, index) : null;
+  const pageImage = useExpressPageImage(source);
+  const image = useArtworkImage(open && (original || sample) && index === 0 ? file.fileId : null);
+  const pages = views?.length || readyPages(prepared)?.length || 1;
   const view = views?.[index] ?? null;
   const pageWord = "Page";
 
@@ -145,15 +161,20 @@ export function FileViewer({
   const size = PLAN_MM[print.planSize];
   const portrait = plans ? size.width / size.height : paperAspect(print.paper);
   const landscape = !plans && printsLandscape(print.orientation, fileSizeOf(file));
-  const aspect = landscape ? 1 / portrait : portrait;
+  const drawnAspect = source ? aspects[source.downloadUrlPath] : undefined;
+  // GRIDGO's picture is the whole printed page, so its own shape wins once it loads.
+  const aspect = drawnAspect ?? (landscape ? 1 / portrait : portrait);
   const room = { width: window.width - 48, height: Math.max(200, window.height - insets.top - insets.bottom - 330) };
   const pageWidth = Math.min(room.width, room.height * aspect);
   const pageHeight = pageWidth / aspect;
   const blue = planPaperColour(print) === "blue";
   // A plan is rotated and fitted to its own size, so its picture fills the paper.
   const box = plans ? { left: 0, top: 0, width: 1, height: 1 } : artworkBox(print.paper, print.layout, fileSizeOf(file), landscape);
-  const showsPicture = index === 0 && image.uri != null;
+  const pagePicture = source && pageImage.view.kind === "image" ? pageImage.view.uri : null;
+  const showsPicture = !source && index === 0 && image.uri != null;
   const grey = plans ? planInk(print) === "bw" : view ? view.tier === "bw" : print.colourMode === "all_bw";
+  const waiting = preparing || (source != null && pageImage.view.kind === "loading");
+  const failure = source && pageImage.view.kind === "failed" ? pageImage.view.failure : null;
   const chips = viewerChips(print, view);
 
   return (
@@ -191,7 +212,11 @@ export function FileViewer({
         </View>
 
         <View className="mt-3 flex-row items-center gap-2 self-center rounded-pill px-4 py-1.5" style={{ backgroundColor: fileViewer.control }}>
-          <RectangleVertical size={15} color={fileViewer.ink} strokeWidth={2} aria-hidden />
+          {aspect > 1 ? (
+            <RectangleHorizontal size={15} color={fileViewer.ink} strokeWidth={2} aria-hidden />
+          ) : (
+            <RectangleVertical size={15} color={fileViewer.ink} strokeWidth={2} aria-hidden />
+          )}
           <Text className="text-body" style={{ color: fileViewer.ink }}>
             {asItPrints(print)}
           </Text>
@@ -209,34 +234,56 @@ export function FileViewer({
               transform: [{ scale }],
             }}
           >
-            <View
-              style={{
-                position: "absolute",
-                left: box.left * pageWidth,
-                top: box.top * pageHeight,
-                width: box.width * pageWidth,
-                height: box.height * pageHeight,
-                overflow: "hidden",
-                // Blue paper: the white of the page takes the paper's colour, the ink stays dark.
-                ...(blue ? { mixBlendMode: "multiply" as const } : {}),
-              }}
-            >
-              {showsPicture ? (
-                <Image
-                  source={{ uri: image.uri as string }}
-                  contentFit="contain"
-                  style={{ width: "100%", height: "100%", ...(grey && !outputFileId ? { filter: [{ grayscale: 1 }] } : {}) }}
-                  accessibilityIgnoresInvertColors
-                />
-              ) : (
-                <View style={{ flex: 1, padding: 16, gap: 8 }}>
-                  {view && view.tier !== "bw" && !grey ? <View style={{ height: 10, width: "40%", backgroundColor: fileViewer.blueInk }} /> : null}
-                  {[0.92, 0.7, 0.85, 0.6, 0.8, 0.9, 0.55, 0.75].map((share, row) => (
-                    <View key={row} style={{ height: 3, width: `${share * 100}%`, backgroundColor: blue ? fileViewer.blueInk : fileViewer.inkMuted }} />
-                  ))}
-                </View>
-              )}
-            </View>
+            {pagePicture && source ? (
+              <Image
+                source={{ uri: pagePicture }}
+                contentFit="contain"
+                style={{ width: "100%", height: "100%" }}
+                onLoad={(event) => {
+                  const { width: w, height: h } = event.source;
+                  if (w > 0 && h > 0) setAspects((all) => ({ ...all, [source.downloadUrlPath]: w / h }));
+                }}
+                onError={pageImage.markUnrenderable}
+                testID="viewer-page-image"
+                accessibilityIgnoresInvertColors
+              />
+            ) : waiting || failure ? (
+              <PageStatus
+                page={source?.page ?? index + 1}
+                failure={failure}
+                retryBlocked={pageImage.retryBlocked}
+                onRetry={pageImage.retry}
+              />
+            ) : (
+              <View
+                style={{
+                  position: "absolute",
+                  left: box.left * pageWidth,
+                  top: box.top * pageHeight,
+                  width: box.width * pageWidth,
+                  height: box.height * pageHeight,
+                  overflow: "hidden",
+                  // Blue paper: the white of the page takes the paper's colour, the ink stays dark.
+                  ...(blue ? { mixBlendMode: "multiply" as const } : {}),
+                }}
+              >
+                {showsPicture ? (
+                  <Image
+                    source={{ uri: image.uri as string }}
+                    contentFit="contain"
+                    style={{ width: "100%", height: "100%", ...(grey ? { filter: [{ grayscale: 1 }] } : {}) }}
+                    accessibilityIgnoresInvertColors
+                  />
+                ) : (
+                  <View style={{ flex: 1, padding: 16, gap: 8 }}>
+                    {view && view.tier !== "bw" && !grey ? <View style={{ height: 10, width: "40%", backgroundColor: fileViewer.blueInk }} /> : null}
+                    {[0.92, 0.7, 0.85, 0.6, 0.8, 0.9, 0.55, 0.75].map((share, row) => (
+                      <View key={row} style={{ height: 3, width: `${share * 100}%`, backgroundColor: blue ? fileViewer.blueInk : fileViewer.inkMuted }} />
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
           </View>
         </View>
 
@@ -282,5 +329,57 @@ export function FileViewer({
         </Text>
       </View>
     </Modal>
+  );
+}
+
+/**
+ * A page GRIDGO is still drawing, or could not: drawn on the page itself, so
+ * the sheet keeps its place and the arrows stay where the thumb expects them.
+ */
+function PageStatus({
+  page,
+  failure,
+  retryBlocked,
+  onRetry,
+}: {
+  page: number;
+  failure: { message: string } | null;
+  retryBlocked: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <View
+      className="flex-1 items-center justify-center gap-3 px-5"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={failure ? failure.message : `Drawing page ${page} as it prints`}
+    >
+      {failure ? (
+        <>
+          <Text className="text-center text-body" style={{ color: fileViewer.paperInk }}>
+            {failure.message}
+          </Text>
+          <Pressable
+            onPress={onRetry}
+            disabled={retryBlocked}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: retryBlocked }}
+            accessibilityLabel={`Retry page ${page}`}
+            className="min-h-11 justify-center rounded-pill px-5"
+            style={{ backgroundColor: fileViewer.canvas, opacity: retryBlocked ? 0.45 : 1 }}
+          >
+            <Text className="text-button" style={{ color: fileViewer.ink }}>
+              Retry
+            </Text>
+          </Pressable>
+        </>
+      ) : (
+        <>
+          <ActivityIndicator color={fileViewer.paperInkMuted} />
+          <Text className="text-center text-body" style={{ color: fileViewer.paperInkMuted }}>
+            Drawing page {page} as it prints…
+          </Text>
+        </>
+      )}
+    </View>
   );
 }

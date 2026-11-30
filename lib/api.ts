@@ -513,9 +513,20 @@ export type CashRepaymentBody = {
   proofFileId: string;
 };
 
+/** A shop's logo, signed like a catalogue photo (`downloadUrl`); the stub alone during a signing outage. */
+export type ShopLogo = { fileId: string; url?: string; downloadUrl?: string | null; downloadUrlExpiresAt?: string | null };
+
 export type Order = {
   cash?: OrderCash;
   id: string;
+  /**
+   * The shop's display name on the client's own Express order (gridgo-api#484,
+   * report 18CA1296). Null when the shop set none; never sent for a home
+   * printer, and never a person's name.
+   */
+  shopName?: string | null;
+  /** The shop's logo on the client's own Express order; never sent for a home printer. */
+  logo?: ShopLogo | null;
   /** Whether this order has already been rated, so a client is asked once. */
   rated?: boolean;
   clientId: string;
@@ -5421,6 +5432,19 @@ export async function retryFilePreview(fileId: string, path?: string | null): Pr
 }
 
 /**
+ * One page of a prepared Express print (gridgo-api#484): resolve its
+ * `downloadUrlPath` (`/files/:id/preview-url?page=N`) to a signed image, or
+ * POST its `retryPath` to render it again (30-second cooldown per page).
+ */
+export async function getPagePreviewUrl(path: string): Promise<ArtworkPreviewLink> {
+  return request(path);
+}
+
+export async function retryPagePreview(path: string): Promise<ArtworkPreviewLink> {
+  return request(path, { method: "POST", body: "{}" });
+}
+
+/**
  * Tell GRIDGO the phone could not draw a signed preview: storage reads go
  * straight to MinIO, so the API never sees that failure otherwise. Codes only.
  */
@@ -6884,7 +6908,7 @@ export type ExpressPrinterFacts = {
    */
   price?: ExpressCardPrice | null;
   /** The shop's logo, signed like a catalogue photo; always null for a home printer. */
-  logo?: { fileId: string; url?: string; downloadUrl?: string | null; downloadUrlExpiresAt?: string | null } | null;
+  logo?: ShopLogo | null;
   services?: ExpressService[];
   paymentMethods?: ExpressPaymentMethod[];
   /** Holds this month's Top Shop award. */
@@ -6952,6 +6976,21 @@ export type ExpressPreviewPage = {
   tier?: "bw" | "light" | "full" | (string & {});
   printColour?: "bw" | "colour" | (string & {});
   youSet?: boolean;
+  /**
+   * This page's picture as it prints (gridgo-api#484): resolve
+   * `downloadUrlPath` (`/files/<outputFileId>/preview-url?page=N`) for a
+   * signed image, `retryPath` to render it again. `page` here is the
+   * one-based output position. Absent on an older API.
+   */
+  preview?: ExpressPagePreview | null;
+};
+
+export type ExpressPagePreview = {
+  page: number;
+  status: "pending" | "ready" | "failed" | (string & {});
+  downloadUrlPath: string;
+  retryPath?: string | null;
+  error?: string | null;
 };
 
 export type ExpressPreviewFile = {

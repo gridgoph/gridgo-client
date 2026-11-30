@@ -115,7 +115,7 @@ function ChatFor({
   }
 
   if (order !== "failed" && order.orderType === "express" && order.expressOrder) {
-    const shop = shopOf(order.supplierId ?? order.expressOrder.currentSupplierId, context, known);
+    const shop = shopOf(order.supplierId ?? order.expressOrder.currentSupplierId, context, known, order);
     return (
       <>
         {headerEscape}
