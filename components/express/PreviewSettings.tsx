@@ -265,7 +265,7 @@ function PagesSheet({ file, print, open, onClose }: { file: StoredFile; print: E
   const error = ranged ? pageRangeError(draft, total) : null;
   return (
     <Sheet open={open} onClose={onClose} title="Pages" subtitle={`${file.originalFilename} has ${total} ${total === 1 ? "page" : "pages"}.`}>
-      <View className="gap-3 pb-2">
+      <View className="gap-3 px-4 pb-2 pt-4">
         <ChoiceChips
           label="Pages"
           options={[
@@ -306,7 +306,7 @@ function PagesSheet({ file, print, open, onClose }: { file: StoredFile; print: E
 function NoteSheet({ print, open, onClose }: { print: ExpressPrint; open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Note for the shop">
-      <View className="gap-3 pb-2">
+      <View className="gap-3 px-4 pb-2 pt-4">
         <TextField
           value={print.note}
           onChangeText={(note) => useExpress.getState().changePrint(print.fileId, { note: note.slice(0, EXPRESS_NOTE_MAX) })}
@@ -536,7 +536,7 @@ export function PreviewSettings({
       )}
       <PagesCopiesNote file={file} print={print} />
       <Sheet open={panel === "orientation"} onClose={() => setPanel(null)} title="Orientation" subtitle="Auto follows each page of the file.">
-        <View className="gap-3 pb-2">
+        <View className="gap-3 px-4 pb-2 pt-4">
           {orientationChoices}
           <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
             <Text className="text-button text-text-primary">Done</Text>
@@ -544,7 +544,7 @@ export function PreviewSettings({
         </View>
       </Sheet>
       <Sheet open={panel === "size"} onClose={() => setPanel(null)} title="Size" subtitle="Each shop prices sizes.">
-        <View className="gap-3 pb-2">
+        <View className="gap-3 px-4 pb-2 pt-4">
           {sizeChoices}
           <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
             <Text className="text-button text-text-primary">Done</Text>
@@ -552,7 +552,7 @@ export function PreviewSettings({
         </View>
       </Sheet>
       <Sheet open={panel === "layout"} onClose={() => setPanel(null)} title="Layout">
-        <View className="gap-3 pb-2">
+        <View className="gap-3 px-4 pb-2 pt-4">
           {layoutChoices}
           <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
             <Text className="text-button text-text-primary">Done</Text>
