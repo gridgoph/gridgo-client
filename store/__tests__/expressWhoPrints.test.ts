@@ -1,5 +1,6 @@
 import * as api from "@/lib/api";
-import { choicesKey, defaultPrint } from "@/lib/express";
+import { choicesKey, defaultPrint, defaultPrintV2 } from "@/lib/express";
+import { specKey } from "@/lib/expressPreview";
 import { draftBody, expressChoices, printersBody, useExpress } from "@/store/express";
 
 jest.mock("@/lib/api", () => {
@@ -48,8 +49,9 @@ function read(shops: api.ExpressShop[], expandedZones: string[] = []): api.Expre
   return { shops, sort: "nearby", expanded: expandedZones.length > 0, expandedZones, expansionReason: null, fareBands: [] };
 }
 
+// The whole-file settings that released apps send (printVersion 1); the per-page flow is below.
 function seed(overrides: Partial<ReturnType<typeof useExpress.getState>> = {}) {
-  useExpress.setState({ files: [FILE], prints: [defaultPrint(FILE)], place: HOME, step: "printer", ...overrides });
+  useExpress.setState({ files: [FILE], prints: [defaultPrint(FILE)], place: HOME, step: "printer", printVersion: 1, ...overrides });
 }
 
 beforeEach(() => {
@@ -278,5 +280,20 @@ describe("accept-first", () => {
     useExpress.setState({ whoPrints: "on", supplierId: "shop_1", chosenShop: card() });
     await useExpress.getState().refreshDraft();
     expect(api.createExpressDraft).not.toHaveBeenCalled();
+  });
+});
+
+describe("the per-page preview (CEB14BA0)", () => {
+  it("waits for GRIDGO's prepared print, then sends its key with the per-page settings", () => {
+    const print = { ...defaultPrintV2(FILE), colourMode: "choose" as const, colourPages: "2" };
+    useExpress.setState({ files: [FILE], prints: [print], place: HOME, step: "printer", printVersion: 2 });
+    expect(printersBody(useExpress.getState())).toBeNull();
+    useExpress.setState({
+      previews: { [specKey(print)]: { fileId: "file_1", analysisKey: "k".repeat(64), status: "ready", outputFileId: "file_out", pages: [] } },
+    });
+    const body = printersBody(useExpress.getState());
+    expect(body).toMatchObject({ productType: "documents", acceptFirst: true });
+    expect(body?.files[0]).toMatchObject({ printVersion: 2, colourMode: "choose", colourPages: "2", orientation: "auto", previewKey: "k".repeat(64) });
+    expect(body?.files[0]).not.toHaveProperty("colour");
   });
 });

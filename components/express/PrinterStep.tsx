@@ -22,6 +22,7 @@ import {
   minimumPanelLine,
   NO_FILTERS,
   orderLine,
+  shopPricedWhat,
   orderPages,
   pinPesos,
   sortChipLabel,
@@ -103,6 +104,7 @@ export function PrinterStep() {
   const fulfilment = useExpress((state) => state.fulfilment);
   const place = useExpress((state) => state.place);
   const prints = useExpress((state) => state.prints);
+  const perPage = useExpress((state) => state.printVersion === 2);
   const shops = useExpress((state) => state.shops);
   const printers = useExpress((state) => state.printers);
   const loading = useExpress((state) => state.printersLoading);
@@ -219,7 +221,8 @@ export function PrinterStep() {
     );
   } else {
     const detail = mapDetail({
-      order: orderLine(prints, pages, shopPrices),
+      order: orderLine(prints, pages, shopPrices, perPage),
+      what: shopPricedWhat(prints),
       fulfilment,
       placeLabel: place?.label ?? null,
       shopPrices,
@@ -230,7 +233,7 @@ export function PrinterStep() {
     foot = (
       <View className="gap-1.5 pb-1" accessibilityLiveRegion="polite">
         <Text className={delivering && !shopPrices ? "text-h3 text-text-primary" : "text-center text-h3 text-text-primary"}>
-          {mapTitle(visible.length, fulfilment, shopPrices)}
+          {mapTitle(visible.length, fulfilment, shopPrices, shopPricedWhat(prints))}
         </Text>
         <Text className={delivering && !shopPrices ? "text-body text-text-secondary" : "text-center text-body text-text-secondary"}>{detail}</Text>
       </View>

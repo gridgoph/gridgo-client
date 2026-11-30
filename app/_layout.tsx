@@ -1,4 +1,4 @@
-import { ExpressHeaderActions } from "@/components/express/ExpressChrome";
+import { expressHeaderOptions } from "@/components/express/ExpressChrome";
 import { ReceiptOcrHost } from "@/components/ReceiptOcrHost";
 import { useGridgoCharges } from "@/hooks/useGridgoCharges";
 import { useLiveNotifications } from "@/hooks/useLiveNotifications";
@@ -406,7 +406,7 @@ function AppNavigation() {
                 <Stack.Screen name="checkout" options={pushedScreenOptions("Checkout")} />
                 <Stack.Screen
                   name="express/index"
-                  options={{ ...pushedScreenOptions("Express", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Express", { bell: false }), ...expressHeaderOptions }}
                 />
                 {/*
                   Group Express (gridgo-client#450–#452): start, the invite a
@@ -414,23 +414,23 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="express/group/new"
-                  options={{ ...pushedScreenOptions("Start a group", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Start a group", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/group/join/[token]"
-                  options={{ ...pushedScreenOptions("Group invite", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Group invite", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/group/[id]"
-                  options={{ ...pushedScreenOptions("Group order", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Group order", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/group/checkout"
-                  options={{ ...pushedScreenOptions("Group checkout", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Group checkout", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/order/[id]"
-                  options={{ ...pushedScreenOptions("Express order", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Express order", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen name="order/cash-repayment" options={pushedScreenOptions("Cash repayment")} />
                 <Stack.Screen name="order/[id]" options={pushedScreenOptions("Order")} />
