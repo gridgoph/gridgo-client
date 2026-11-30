@@ -15,6 +15,7 @@ import type {
   ExpressPayOption,
   ExpressPrinterSort,
   ExpressRerouteCandidate,
+  ExpressShopExtras,
   Order,
 } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
@@ -208,7 +209,27 @@ export function feeRuleLabel(rule: ExpressMoney["feeRule"], short = false): stri
   return short ? rate : `${rate} (${minimum})`;
 }
 
-export type MoneyRow = { label: string; value: string; strong?: boolean; note?: string | null };
+export type MoneyRow = {
+  label: string;
+  value: string;
+  strong?: boolean;
+  note?: string | null;
+  /** A small chip after the label: "added by shop" on an extra agreed in chat. */
+  tag?: string | null;
+};
+
+/** The chip on an extra the shop added after agreeing it in chat (2F969819). */
+export const ADDED_BY_SHOP = "added by shop";
+
+/** "Staple by set · 3 ×" rows for extras the shop's acceptance committed. */
+export function extrasRows(extras: ExpressShopExtras | null | undefined): MoneyRow[] {
+  if (!extras?.applied) return [];
+  return extras.items.map((item) => ({
+    label: item.quantity > 1 ? `${item.label} · ${item.quantity} ×` : item.label,
+    value: pesos(item.amountMinor),
+    tag: item.marker || ADDED_BY_SHOP,
+  }));
+}
 
 /**
  * The accepted screen's breakdown: Printing (pages × the shop's price),
@@ -216,24 +237,28 @@ export type MoneyRow = { label: string; value: string; strong?: boolean; note?: 
  */
 export function moneyRows(
   money: ExpressMoney,
-  options: { showFee: boolean; delivery: boolean; home: boolean },
+  options: { showFee: boolean; delivery: boolean; home: boolean; extras?: ExpressShopExtras | null },
 ): MoneyRow[] {
   const pages = money.printedPages;
   const unit = perPageMinor(money.printingMinor, pages);
   const pagesWord = `${pages} ${pages === 1 ? "page" : "pages"}`;
   const rows: MoneyRow[] = [];
+  const extras = extrasRows(options.extras);
   if (options.showFee) {
     const printing = unit != null
       ? `Printing · ${pagesWord} × ${pesos(unit)}${options.home ? "" : " · shop price"}`
       : `Printing · ${pagesWord}`;
     rows.push({ label: printing, value: pesos(money.printingMinor) });
+    rows.push(...extras);
     const rule = feeRuleLabel(money.feeRule, options.home);
     rows.push({ label: rule ? `GRIDGO fee · ${rule}` : "GRIDGO fee", value: pesos(money.gridgoFeeMinor) });
   } else {
     // With the fee switched off it stays inside Printing: no sign of it anywhere.
     rows.push({ label: `Printing · ${pagesWord}`, value: pesos(money.printingMinor + money.gridgoFeeMinor) });
+    rows.push(...extras);
   }
-  if (money.extrasMinor) rows.push({ label: "Extras · added by shop", value: pesos(money.extrasMinor) });
+  // An API that sends the sum without the items still shows it.
+  if (money.extrasMinor && !extras.length) rows.push({ label: "Extras", value: pesos(money.extrasMinor), tag: ADDED_BY_SHOP });
   if (options.delivery && money.deliveryFeeMinor != null) {
     rows.push({ label: "Delivery · rider", value: pesos(money.deliveryFeeMinor) });
   }

@@ -15,7 +15,7 @@ import {
   type TrackerStep,
 } from "@/lib/orderTracker";
 
-export const TRACKER_CALL_SOON = "In-app calls open in the next update. Message the shop for now.";
+export const TRACKER_CALL_SOON = "Calls come in a later update. Message the shop for now.";
 
 type Props = {
   orderId: string;

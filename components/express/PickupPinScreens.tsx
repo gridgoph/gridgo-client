@@ -27,7 +27,7 @@ import { useExpressRequest } from "@/store/expressRequest";
 import { useExpressShops } from "@/store/expressShops";
 
 /** Until in-app calling ships, Call says so instead of doing nothing. */
-export const CALL_SOON = "In-app calls open in the next update. Message the shop for now.";
+export const CALL_SOON = "Calls come in a later update. Message the shop for now.";
 
 type Props = {
   order: api.Order;

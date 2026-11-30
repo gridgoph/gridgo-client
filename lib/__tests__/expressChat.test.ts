@@ -1,0 +1,157 @@
+import type { Order } from "@/lib/api";
+import { extrasRows, moneyRows } from "@/lib/acceptFirst";
+import {
+  CALL_LATER,
+  bodySegments,
+  expressChatFrom,
+  expressMessageFrom,
+  initialsOf,
+  noteAfterId,
+  orderBar,
+  privacyNote,
+  senderLine,
+  systemLine,
+} from "@/lib/expressChat";
+import { MONEY, acceptFirstOrder, acceptedOrder } from "@/test/acceptFirstFixtures";
+
+// Report 2F969819 / gridgo-client#482. Invented sample shops and people only.
+
+const message = (overrides: Record<string, unknown> = {}) =>
+  expressMessageFrom({ id: "m1", body: "Hello", mine: false, createdAt: "2026-11-30T06:41:00.000Z", attachments: [], ...overrides })!;
+
+describe("the chat payload", () => {
+  it("reads the Express chat block, leaving time-picked replies to the tracker", () => {
+    const chat = expressChatFrom({
+      status: "open",
+      unread: 2,
+      quickReplies: [
+        { code: "staple", text: "Can you staple it?" },
+        { code: "keep_until", text: "Please keep it until {time}", needsTime: true },
+      ],
+      calling: { available: false, reason: "calling_service_not_configured" },
+    });
+    expect(chat).toEqual({
+      status: "open",
+      unread: 2,
+      quickReplies: [{ code: "staple", text: "Can you staple it?" }],
+      callingAvailable: false,
+      warning: null,
+    });
+  });
+
+  it("never reads an unknown status as open", () => {
+    expect(expressChatFrom({ status: "paused" }).status).toBe("read_only");
+    expect(expressChatFrom(null).callingAvailable).toBe(false);
+  });
+
+  it("keeps the staff first name, the shop, the system step and withheld files", () => {
+    const row = message({
+      senderFirstName: "Mila",
+      senderShop: "Lantaw Prints",
+      systemEvent: "accepted",
+      hiddenAttachments: [{ marker: "number hidden" }],
+    });
+    expect(row).toMatchObject({ senderFirstName: "Mila", senderShop: "Lantaw Prints", systemEvent: "accepted", hiddenFiles: 1 });
+    expect(expressMessageFrom({ id: "x", createdAt: "not a date" })).toBeNull();
+  });
+});
+
+describe("hidden numbers", () => {
+  it("turns each server marker into a chip between the words", () => {
+    expect(bodySegments("If may problema text me at [number hidden] ha")).toEqual([
+      { kind: "text", text: "If may problema text me at" },
+      { kind: "hidden" },
+      { kind: "text", text: "ha" },
+    ]);
+    // An older regular-order marker reads the same.
+    expect(bodySegments("[contact hidden]")).toEqual([{ kind: "hidden" }]);
+    expect(bodySegments("Ready in 10 mins. 3 sets × ₱1")).toEqual([{ kind: "text", text: "Ready in 10 mins. 3 sets × ₱1" }]);
+  });
+
+  it("puts the lock note after the first message something was hidden from", () => {
+    const plain = message({ id: "a" });
+    const hidden = message({ id: "b", body: "Text me at [number hidden]" });
+    const file = message({ id: "c", hiddenAttachments: [{ marker: "number hidden" }] });
+    expect(noteAfterId([plain, hidden, file])).toBe("b");
+    expect(noteAfterId([plain])).toBeNull();
+  });
+});
+
+describe("words", () => {
+  it("names who replied, and the shop on its steps", () => {
+    expect(senderLine(message({ senderFirstName: "Mila", senderShop: "Lantaw Prints" }))).toEqual({ name: "Mila", shop: "Lantaw Prints" });
+    expect(senderLine(message({ mine: true, senderFirstName: "Mila" }))).toBeNull();
+    expect(systemLine(message({ systemEvent: "accepted", senderShop: "Lantaw Prints" }), "x")).toBe("Lantaw Prints accepted your order");
+    expect(systemLine(message({ systemEvent: "ready" }), "Bayabas Copy")).toBe("Bayabas Copy marked it ready");
+  });
+
+  it("says what is hidden, and mentions the call button only once calls work", () => {
+    expect(privacyNote(false, false)).toBe(
+      "Numbers, wallet numbers and payment QR codes are hidden. Keep the chat about the job.",
+    );
+    expect(privacyNote(false, true)).toMatch(/Call the shop with the call button\.$/);
+    expect(privacyNote(true, false)).toBe(
+      "Anyone on the shop team can reply. You see who answered. Numbers and payment QR codes stay hidden.",
+    );
+    expect(CALL_LATER).toBe("Calls come in a later update");
+  });
+
+  it("draws the shop's initials", () => {
+    expect(initialsOf("Lantaw Prints")).toBe("LP");
+    expect(initialsOf("Bayabas")).toBe("BA");
+  });
+});
+
+describe("the order bar", () => {
+  const print = [{ fileId: "f1", pages: { printed: 12 }, copies: 1, colour: "bw", paper: "a4", sides: "one", layout: "", note: "", acceptedWarnings: [] }];
+
+  it("counts down while the shop decides, with the file and its print", () => {
+    const order = acceptFirstOrder({ artworkName: "Class-Report.pdf" } as Partial<Order>, { printSettings: print as never });
+    const bar = orderBar(order, Date.parse(order.expressOrder!.acceptBy!) - 42_000);
+    expect(bar.tone).toBe("waiting");
+    expect(bar.title).toBe("Waiting for them to accept · 0:42");
+    expect(bar.line).toBe("Class-Report.pdf · 12 pages · A4 · B&W");
+  });
+
+  it("is ready for pickup with the reference and the agreed extra", () => {
+    const order = acceptedOrder([], {
+      status: "ready",
+      printSettings: print as never,
+      shopExtras: { version: 1, applied: true, printingMinor: 3600, extrasMinor: 300, totalMinor: 4800, items: [
+        { label: "Staple by set", quantity: 3, unitPriceMinor: 100, amountMinor: 300, addedBy: "shop" },
+      ] },
+    }, { state: "awaiting_collection" });
+    const bar = orderBar(order, Date.now());
+    expect(bar).toMatchObject({ tone: "done", title: "Ready for pickup" });
+    expect(bar.line).toMatch(/· 12 pages · A4 · B&W · Staple by set$/);
+  });
+});
+
+describe("extras in the total", () => {
+  const extras = {
+    version: 1,
+    applied: true,
+    printingMinor: 10800,
+    extrasMinor: 300,
+    totalMinor: 13350,
+    items: [{ label: "Staple by set", quantity: 3, unitPriceMinor: 100, amountMinor: 300, addedBy: "shop" as const, marker: "added by shop" }],
+  };
+
+  it("lists each extra marked added by shop, between printing and the fee", () => {
+    const rows = moneyRows(
+      { ...MONEY, printingMinor: 10800, extrasMinor: 300, gridgoFeeMinor: 2250, totalMinor: 13350, printedPages: 36 },
+      { showFee: true, delivery: false, home: false, extras },
+    );
+    expect(rows.map((row) => [row.label, row.value, row.tag ?? null])).toEqual([
+      ["Printing · 36 pages × ₱3 · shop price", "₱108", null],
+      ["Staple by set · 3 ×", "₱3", "added by shop"],
+      ["GRIDGO fee · 20% (min ₱5)", "₱22.50", null],
+      ["Total", "₱133.50", null],
+    ]);
+  });
+
+  it("shows nothing for extras the shop has not accepted with", () => {
+    expect(extrasRows({ ...extras, applied: false })).toEqual([]);
+    expect(extrasRows(null)).toEqual([]);
+  });
+});

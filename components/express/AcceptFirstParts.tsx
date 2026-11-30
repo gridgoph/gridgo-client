@@ -128,9 +128,16 @@ export function MoneyBox({ rows }: { rows: MoneyRow[] }) {
           </View>
         ) : (
           <View key={row.label} className="flex-row items-center justify-between gap-3">
-            <Text className="min-w-0 shrink text-body text-text-secondary" numberOfLines={1}>
-              {row.label}
-            </Text>
+            <View className="min-w-0 shrink flex-row items-center gap-1.5">
+              <Text className="min-w-0 shrink text-body text-text-secondary" numberOfLines={1}>
+                {row.label}
+              </Text>
+              {row.tag ? (
+                <View className="rounded-field bg-surface-high px-1.5 py-0.5">
+                  <Text className="text-caption font-bold text-text-secondary">{row.tag}</Text>
+                </View>
+              ) : null}
+            </View>
             <Text className="text-body text-text-primary">{row.value}</Text>
           </View>
         ),
@@ -188,10 +195,12 @@ export function SecondaryButton({
   disabled = false,
   icon,
   filled = false,
+  accessibilityHint,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  accessibilityHint?: string;
   icon?: ReactNode;
   /** Ink fill: the panel's strong secondary (Message on the waiting screen). */
   filled?: boolean;
@@ -202,6 +211,7 @@ export function SecondaryButton({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
+      accessibilityHint={accessibilityHint}
       className={
         filled
           ? "gg-btn flex-1 flex-row items-center justify-center gap-2 bg-accent"

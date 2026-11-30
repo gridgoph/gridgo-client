@@ -64,6 +64,7 @@ import {
   walkLine,
   type AcceptFirstStage,
 } from "@/lib/acceptFirst";
+import { CALL_LATER } from "@/lib/expressChat";
 import { directionsUrl } from "@/lib/expressOrder";
 import { isHomePrinter, mappablePickup } from "@/lib/homePrinter";
 import { checkPaymentReference } from "@/lib/payment";
@@ -85,8 +86,11 @@ const qrTerms = new Map<string, Pick<api.ExpressPayOption, "instantMaxMinor" | "
 /** The accept-first receipt: its own draft, so checkout's and the order screen's are never touched. */
 export const useAcceptFirstPayment = createPaymentDraft();
 
-/** Until in-app chat and calls ship, Message and Call say so instead of doing nothing. */
-export const CHAT_SOON = "Messages and calls with the shop open in the next update.";
+/** Opens the order's chat with its shop (2F969819). */
+function useOpenShopChat(orderId: string) {
+  const router = useRouter();
+  return () => router.push({ pathname: "/order/shop-chat", params: { orderId } });
+}
 
 type Props = {
   order: api.Order;
@@ -334,7 +338,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
   const express = order.expressOrder as api.ExpressOrder;
   const window = express.acceptWindowSeconds ?? 60;
   const clock = clockLabel(express.acceptBy, now) ?? "0:00";
-  const [soon, setSoon] = useState(false);
+  const openChat = useOpenShopChat(order.id);
   const [asking, setAsking] = useState(false);
   const action = useRequestAction(onResult);
   const facts = shopFactsLine({ zone: shop.card?.zone?.label ?? null, rating: shop.card?.rating ?? null });
@@ -368,22 +372,20 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
         <SecondaryButton
           filled
           label={`Message ${short}`}
-          onPress={() => setSoon(true)}
+          onPress={openChat}
           icon={<MessageSquare size={18} color={colors.accentOn} strokeWidth={2} aria-hidden />}
         />
         <View style={{ flexBasis: "34%" }}>
           <SecondaryButton
             label="Call"
-            onPress={() => setSoon(true)}
+            disabled
+            accessibilityHint={CALL_LATER}
+            onPress={() => undefined}
             icon={<Phone size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}
           />
         </View>
       </View>
-      {soon ? (
-        <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
-          {CHAT_SOON}
-        </Text>
-      ) : null}
+      <Text className="-mt-1 text-right text-caption text-text-muted">{CALL_LATER}</Text>
       <PrimaryButton label="Pay · after they accept" onPress={() => undefined} disabled />
       <ErrorLine text={action.error} />
       <Pressable
@@ -663,7 +665,9 @@ function RetryingPanel({ order, now, context, onResult }: PanelProps) {
 /** "Ready in ~10 min · pick up at the counter". */
 function readyLine(order: api.Order, shop: ShopFacts, now: number): string {
   const ready = readyInLine(shop.card?.readyAt ?? order.promiseBy ?? null, now);
-  const how = order.fulfillmentMode === "delivery" ? "a rider brings it" : shop.home ? "pick up at the pickup point" : "pick up at the counter";
+  const how = order.expressOrder?.shopExtras?.applied && order.expressOrder.shopExtras.items.length
+    ? "total updated with your extra"
+    : order.fulfillmentMode === "delivery" ? "a rider brings it" : shop.home ? "pick up at the pickup point" : "pick up at the counter";
   return ready ? `${ready} · ${how}` : how[0].toUpperCase() + how.slice(1);
 }
 
@@ -685,7 +689,12 @@ function useMoneyRows(order: api.Order, home: boolean) {
   const settings = usePlatformSettings((state) => state.settings);
   const money = order.expressOrder?.money;
   if (!money) return [];
-  return moneyRows(money, { showFee: serviceFeeVisibleToClient(settings), delivery: order.fulfillmentMode === "delivery", home });
+  return moneyRows(money, {
+    showFee: serviceFeeVisibleToClient(settings),
+    delivery: order.fulfillmentMode === "delivery",
+    home,
+    extras: order.expressOrder?.shopExtras ?? null,
+  });
 }
 
 function CashPanel({ order, now, shop, method, onMethod, onResult }: PanelProps) {
@@ -996,7 +1005,7 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
   const settings = usePlatformSettings((state) => state.settings);
   const money = express.money;
   const amount = express.payment?.options?.amountMinor ?? order.totalMinor ?? 0;
-  const [soon, setSoon] = useState(false);
+  const openChat = useOpenShopChat(order.id);
   const ready = readyInLine(order.promiseBy ?? null, now);
   const pages = money?.printedPages ?? 0;
   const summary = money
@@ -1030,11 +1039,10 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
         />
         <SecondaryButton
           label="Message"
-          onPress={() => setSoon(true)}
+          onPress={openChat}
           icon={<MessageSquare size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}
         />
       </View>
-      {soon ? <Text className="text-caption text-text-secondary">{CHAT_SOON}</Text> : null}
       <View className="flex-row items-center justify-between gap-3">
         <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
           {summary ? `${summary} · ` : ""}

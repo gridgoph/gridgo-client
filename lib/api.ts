@@ -17,6 +17,7 @@ import {
   type ShopChatMessage,
   type ShopChatReportReason,
 } from "@/lib/shopChat";
+import { expressChatFrom, expressMessageFrom, type ExpressChatInfo, type ExpressChatMessage } from "@/lib/expressChatPayload";
 import type { ArtworkColorsEntry, ColorTarget, ColorTargetInput } from "@/lib/colorTargets";
 import { readCall, readCalls, type CallIceConfig, type CallSignal, type OrderCall } from "@/lib/orderCalls";
 import { parseSeasonWindows, type SeasonWindows } from "@/lib/seasonWindows";
@@ -5947,6 +5948,40 @@ export async function sendShopChatMessage(
   return { chat: { ...chat, warning }, message: shopChatMessageFrom(result.message), warning };
 }
 
+/**
+ * An Express order's chat (`lib/expressChat.ts`): the same route, read with
+ * the fields Express adds — staff names, system lines, hidden-number markers,
+ * quick replies and the calling switch.
+ */
+export async function getExpressShopChat(
+  orderId: string,
+  options?: { after?: string | null },
+): Promise<{ chat: ExpressChatInfo; messages: ExpressChatMessage[]; nextAfter: string | null }> {
+  const query = options?.after ? `?after=${encodeURIComponent(options.after)}` : "";
+  const result = await request<{ chat?: unknown; messages?: unknown[]; nextAfter?: unknown }>(
+    `/orders/${encodeURIComponent(orderId)}/client-shop-chat${query}`,
+  );
+  return {
+    chat: expressChatFrom(result.chat),
+    messages: (result.messages ?? []).flatMap((row) => expressMessageFrom(row) ?? []),
+    nextAfter: typeof result.nextAfter === "string" ? result.nextAfter : null,
+  };
+}
+
+/** A typed message, or one of the chat's quick replies by its code. */
+export async function sendExpressShopChat(
+  orderId: string,
+  payload: { body: string } | { quickMessage: { code: string } },
+): Promise<{ chat: ExpressChatInfo; message: ExpressChatMessage | null }> {
+  const result = await request<{ chat?: unknown; message?: unknown; warning?: unknown }>(
+    `/orders/${encodeURIComponent(orderId)}/client-shop-chat/messages`,
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+  const chat = expressChatFrom(result.chat);
+  const warning = typeof result.warning === "string" && result.warning.trim() ? result.warning.trim() : chat.warning;
+  return { chat: { ...chat, warning }, message: expressMessageFrom(result.message) };
+}
+
 /** Flags the conversation for Operations. Repeating it is harmless: the first reason stands. */
 export async function reportShopChatMessage(
   orderId: string,
@@ -6993,6 +7028,27 @@ export type ExpressOrder = {
   handedOver?: { at: string; method: string; cashReceived: boolean } | null;
   /** A home printer's first name, only for this client, only after it accepted and until pickup. */
   homePrinterFirstName?: string | null;
+  /** Extras the shop added after agreeing them in chat (2F969819); committed when it accepts. */
+  shopExtras?: ExpressShopExtras | null;
+};
+
+export type ExpressShopExtra = {
+  label: string;
+  quantity: number;
+  unitPriceMinor: number;
+  amountMinor: number;
+  addedBy: "shop" | (string & {});
+  marker?: string;
+};
+
+export type ExpressShopExtras = {
+  version: number;
+  /** True once acceptance committed them into the order's total. */
+  applied: boolean;
+  printingMinor: number;
+  extrasMinor: number;
+  totalMinor: number;
+  items: ExpressShopExtra[];
 };
 
 /** One shop attempt of an accept-first request; attempts share `requestId`. */
