@@ -89,6 +89,7 @@
   --color-printer-mark-ink: #ffffff;
   --color-notice-tint: #fff4dc;
   --color-notice-ink: #8a5a00;
+  --color-rating-ink: #7a5c00;
   /* The handover claim slip (components/ClaimSlip.tsx). Deliberately the same
      in both themes, so there is no dark override: a QR scans as dark on
      light, and a code read in daylight wants the most contrast there is. */
@@ -207,6 +208,7 @@
     --color-printer-home-tint: #3a2a12;
     --color-notice-tint: #3a2e10;
     --color-notice-ink: #f0b03c;
+    --color-rating-ink: #ffde58;
   }
 }
 

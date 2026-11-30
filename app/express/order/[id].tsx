@@ -5,7 +5,8 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ErrorState } from "@/components/ErrorState";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
-import { PickupPinScreen } from "@/components/express/PickupPinScreens";
+import { PickupPinScreen, useShopFacts } from "@/components/express/PickupPinScreens";
+import { RatingPrompt } from "@/components/express/ShopRating";
 import { FormScreen } from "@/components/FormScreen";
 import {
   ExpressHero,
@@ -34,6 +35,7 @@ import { refundEntry } from "@/lib/refunds";
 import { payCountdown } from "@/lib/whoPrints";
 import { useExpress } from "@/store/express";
 import { useExpressShops } from "@/store/expressShops";
+import { useRatingPrompt } from "@/store/ratingPrompt";
 
 /**
  * An Express order after Place order (gridgo-client#443): one hero, a
@@ -392,8 +394,9 @@ function ExpressOrderScreen() {
         </View>
       ) : null}
       {done && rateable ? (
-        <RatingCard
-          orderId={order.id}
+        <AfterPickupRating
+          order={order}
+          onReportProblem={details}
           onRated={() => {
             setJustRated(true);
             setOrder({ ...order, rated: true });
@@ -411,5 +414,50 @@ function ExpressOrderScreen() {
         <Text className="text-body text-text-secondary underline">Order details</Text>
       </Pressable>
     </FormScreen>
+  );
+}
+
+/**
+ * Rate the shop (report 18CA1296): the panel pops up once, right after the
+ * PIN hand-over; Not now leaves the same form as a card on this page.
+ */
+function AfterPickupRating({
+  order,
+  onRated,
+  onReportProblem,
+}: {
+  order: api.Order;
+  onRated: () => void;
+  onReportProblem: () => void;
+}) {
+  const facts = useShopFacts(order);
+  const hydrated = useRatingPrompt((state) => state.hydrated);
+  const skipped = useRatingPrompt((state) => state.skipped.includes(order.id));
+  const [open, setOpen] = useState(true);
+  // The order carries no shop name; it is the one the client chose on the map, when this phone saw it.
+  const shop = { name: facts.name, home: facts.home, logoUrl: facts.card?.logo?.downloadUrl ?? null, named: facts.name !== "the shop" };
+  const skip = () => {
+    setOpen(false);
+    useRatingPrompt.getState().skip(order.id);
+  };
+  const rated = () => {
+    setOpen(false);
+    onRated();
+  };
+  return (
+    <>
+      <RatingCard orderId={order.id} shop={shop} onRated={rated} onReportProblem={onReportProblem} />
+      <RatingPrompt
+        open={open && hydrated && !skipped}
+        shop={shop}
+        orderId={order.id}
+        onRated={rated}
+        onSkip={skip}
+        onReportProblem={() => {
+          skip();
+          onReportProblem();
+        }}
+      />
+    </>
   );
 }

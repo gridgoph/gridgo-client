@@ -188,27 +188,3 @@ export function directionsUrl(point: { lat: number; lng: number }): string {
   return `https://www.openstreetmap.org/directions?route=%3B${point.lat}%2C${point.lng}`;
 }
 
-export const GOOD_TAGS = ["Fast", "Clear print", "Friendly", "Good value"];
-export const BAD_TAGS = ["Slow", "Faded print", "Wrong settings", "Hard to find"];
-
-/** Tags the stars invite: praise at four and five, what went wrong below. */
-export function ratingTags(stars: number): string[] {
-  return stars >= 4 ? GOOD_TAGS : BAD_TAGS;
-}
-
-/** The review body: one overall score, with tags carried in the comment. */
-export function ratingBody(stars: number, tags: string[]): {
-  qualityStars: number;
-  speedStars: number;
-  valueStars: number;
-  comment?: string;
-} {
-  const score = Math.min(5, Math.max(1, Math.round(stars)));
-  const picked = tags.filter((tag) => ratingTags(score).includes(tag));
-  return {
-    qualityStars: score,
-    speedStars: score,
-    valueStars: score,
-    ...(picked.length ? { comment: `Tags: ${picked.join(", ")}` } : {}),
-  };
-}

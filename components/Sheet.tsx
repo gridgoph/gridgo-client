@@ -35,9 +35,10 @@ type Props = {
   /**
    * `bar` (default): title, close button and a divider. `plain`: the grabber
    * and a large title only, for a panel whose own button closes it. `none`:
-   * the content draws its own heading (a full-page panel).
+   * the content draws its own heading (a full-page panel). `grabber`: the
+   * grabber alone, for a panel that draws its own heading under it.
    */
-  header?: "bar" | "plain" | "none";
+  header?: "bar" | "plain" | "none" | "grabber";
 };
 
 /**
@@ -213,7 +214,11 @@ export function Sheet({
             },
           ]}
         >
-          {header === "none" ? null : header === "plain" ? (
+          {header === "none" ? null : header === "grabber" ? (
+            <View {...pan.panHandlers} className="items-center pb-1 pt-2">
+              <View className="h-1 w-9 rounded-pill bg-outline" />
+            </View>
+          ) : header === "plain" ? (
             <View {...pan.panHandlers}>
               <View className="items-center pb-1 pt-2">
                 <View className="h-1 w-9 rounded-pill bg-outline" />

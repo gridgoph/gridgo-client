@@ -70,16 +70,28 @@ function CloseButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-function Rating({ card }: { card: ExpressShop }) {
+/** The stars on a card; a tap opens the shop's ratings (report 18CA1296). */
+function Rating({ card, onPress }: { card: ExpressShop; onPress?: () => void }) {
   const colors = useThemeColors();
   // GRIDGO sends a rating only from five reviews up: never draw a zero.
   if (!card.rating) return null;
-  return (
+  const stars = (
     <View className="flex-row items-center gap-1">
       <Star size={13} color={colors.textPrimary} fill={colors.textPrimary} strokeWidth={2} aria-hidden />
       <Text className="text-body font-bold text-text-primary">{card.rating.average.toFixed(1)}</Text>
       <Text className="text-body text-text-secondary">({card.rating.count})</Text>
     </View>
+  );
+  if (!onPress) return stars;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${card.rating.average.toFixed(1)} stars, ${card.rating.count} ratings. See ratings`}
+      hitSlop={10}
+    >
+      {stars}
+    </Pressable>
   );
 }
 
@@ -119,6 +131,7 @@ export function ShopCard({
   sending,
   onSend,
   onClose,
+  onRatings,
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
@@ -126,6 +139,7 @@ export function ShopCard({
   sending?: boolean;
   onSend: () => void;
   onClose: () => void;
+  onRatings?: () => void;
 }) {
   const price = cardPriceWords(card, shopPrices);
   const verified = card.verificationLevel === "verified";
@@ -140,7 +154,7 @@ export function ShopCard({
           <View className="flex-row flex-wrap items-center gap-x-1.5">
             <Text className="text-body text-text-secondary">{verified ? "Verified shop" : "Shop"}</Text>
             {card.rating ? <Text className="text-body text-text-secondary">·</Text> : null}
-            <Rating card={card} />
+            <Rating card={card} onPress={onRatings} />
           </View>
         </View>
         <CloseButton onPress={onClose} />
@@ -188,6 +202,7 @@ export function HomeCard({
   sending,
   onSend,
   onClose,
+  onRatings,
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
@@ -196,6 +211,7 @@ export function HomeCard({
   sending?: boolean;
   onSend: () => void;
   onClose: () => void;
+  onRatings?: () => void;
 }) {
   const colors = useThemeColors();
   const total = cardTotal(card);
@@ -224,7 +240,7 @@ export function HomeCard({
         <View className="min-w-0 flex-1 gap-0.5">
           <View className="flex-row flex-wrap items-center gap-x-1.5">
             <Text className="text-h3 text-text-primary">Home printer</Text>
-            <Rating card={card} />
+            <Rating card={card} onPress={onRatings} />
           </View>
           <Text className="text-body text-text-secondary">{cardFacts(card, fulfilment)}</Text>
         </View>
@@ -273,6 +289,7 @@ export function PrinterCard(props: {
   sending?: boolean;
   onSend: () => void;
   onClose: () => void;
+  onRatings?: () => void;
 }) {
   return isHomePrinter(props.card) ? <HomeCard {...props} /> : <ShopCard {...props} />;
 }
