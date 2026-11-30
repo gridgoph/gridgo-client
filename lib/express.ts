@@ -28,7 +28,56 @@ export type ExpressPrint = {
   layout: ExpressLayout;
   note: string;
   acceptedWarnings: ExpressWarningCode[];
+  /**
+   * The per-page contract (CEB14BA0, gridgo-api `docs/EXPRESS_API.md`
+   * "Per-page preview, orientation and Plans"). `colour` above is the
+   * released whole-file switch; these are read only where the API answers
+   * `POST /express/preview` (`printVersion` 2 in the store).
+   */
+  product: ExpressProduct;
+  colourMode: ExpressColourMode;
+  /** Choose only: the colour pages as typed, e.g. "8, 12". */
+  colourPages: string;
+  orientation: ExpressOrientation;
+  planType: ExpressPlanType;
+  planSize: ExpressPlanSize;
+  /** Whiteprint only; Blue ink and Blue paper always print blue. */
+  planColour: ExpressColour;
+  /** The file was plan-sized, so Preview opened it as Plans (Undo goes back). */
+  switchedToPlans: boolean;
 };
+
+export type ExpressProduct = "documents" | "plans";
+export type ExpressColourMode = "auto" | "all_bw" | "choose";
+export type ExpressOrientation = "auto" | "portrait" | "landscape";
+export type ExpressPlanType = "whiteprint" | "blue_ink" | "blue_paper";
+export type ExpressPlanSize = "20x30" | "24x36" | "30x40" | "a2" | "a1" | "a0";
+
+/** Plan sizes in millimetres, portrait. */
+export const PLAN_MM: Record<ExpressPlanSize, { width: number; height: number }> = {
+  "20x30": { width: 508, height: 762 },
+  "24x36": { width: 609.6, height: 914.4 },
+  "30x40": { width: 762, height: 1016 },
+  a2: { width: 420, height: 594 },
+  a1: { width: 594, height: 841 },
+  a0: { width: 841, height: 1189 },
+};
+
+/**
+ * The plan size a file's own page is, within 3 mm either way, or null. A file
+ * this big is a drawing, so Preview opens it as Plans and says so.
+ */
+export function filePlanSize(detected: DetectedArtwork | null | undefined): ExpressPlanSize | null {
+  const width = detected?.widthMilli;
+  const height = detected?.heightMilli;
+  if (!width || !height || width <= 0 || height <= 0) return null;
+  const short = Math.min(width, height) / 1000;
+  const long = Math.max(width, height) / 1000;
+  const match = (Object.keys(PLAN_MM) as ExpressPlanSize[]).find(
+    (size) => Math.abs(PLAN_MM[size].width - short) <= 3 && Math.abs(PLAN_MM[size].height - long) <= 3,
+  );
+  return match ?? null;
+}
 
 export type { ExpressShop };
 
@@ -120,6 +169,7 @@ export function expressFileProblem(file: StoredFile): string | null {
 }
 
 export function defaultPrint(file: StoredFile): ExpressPrint {
+  const planSize = filePlanSize(file.detected);
   return {
     fileId: file.fileId,
     copies: 1,
@@ -130,7 +180,21 @@ export function defaultPrint(file: StoredFile): ExpressPrint {
     layout: "fit_to_paper",
     note: "",
     acceptedWarnings: [],
+    product: "documents",
+    colourMode: "auto",
+    colourPages: "",
+    orientation: "auto",
+    planType: "whiteprint",
+    planSize: planSize ?? "24x36",
+    planColour: "bw",
+    switchedToPlans: false,
   };
+}
+
+/** The opening print on the per-page Preview: a plan-sized file opens as Plans. */
+export function defaultPrintV2(file: StoredFile): ExpressPrint {
+  const print = defaultPrint(file);
+  return filePlanSize(file.detected) ? { ...print, product: "plans", switchedToPlans: true } : print;
 }
 
 export type ExpressWarning = {
@@ -151,7 +215,8 @@ export function expressWarnings(file: StoredFile, print: ExpressPrint): ExpressW
   const warnings: ExpressWarning[] = [];
   const own = filePaper(file.detected);
   const ownName = filePaperName(file.detected);
-  if (ownName && own !== print.paper) {
+  // Plans rotate and fit to the plan size: the file's own paper is not a mismatch there.
+  if (ownName && own !== print.paper && print.product !== "plans") {
     warnings.push({
       code: "paper_size_mismatch",
       message: `File is ${ownName}, printing on ${paperLabel(print.paper)}`,
@@ -213,6 +278,11 @@ export function choicesKey(choices: ExpressChoices): string {
       print.layout,
       print.note.trim(),
       [...print.acceptedWarnings].sort(),
+      print.product,
+      print.colourMode,
+      print.colourMode === "choose" ? print.colourPages.trim() : "",
+      print.orientation,
+      print.product === "plans" ? [print.planType, print.planSize, print.planColour] : null,
     ]),
     supplierId: choices.fareLimit ? null : choices.supplierId,
     fareLimit: choices.fareLimit ?? null,
@@ -344,8 +414,10 @@ export function artworkBox(
   paper: ExpressPaper,
   layout: ExpressLayout,
   fileSize: { widthMilli: number; heightMilli: number } | null,
+  landscape = false,
 ): { left: number; top: number; width: number; height: number } {
-  const sheet = PAPER_MM[paper];
+  const portrait = PAPER_MM[paper];
+  const sheet = landscape ? { width: portrait.height, height: portrait.width } : portrait;
   const file = fileSize && fileSize.widthMilli > 0 && fileSize.heightMilli > 0
     ? { width: fileSize.widthMilli / 1000, height: fileSize.heightMilli / 1000 }
     : sheet;

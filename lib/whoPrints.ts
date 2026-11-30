@@ -41,9 +41,9 @@ export function printerChoiceMissing(error: unknown): boolean {
   return error.status === 404 && ["not_found", "HTTP 404"].includes(error.message);
 }
 
-/** A3 is priced by each shop and paid after the shop accepts. */
-export function usesShopPrices(prints: Pick<ExpressPrint, "paper">[]): boolean {
-  return prints.some((print) => print.paper === "a3");
+/** A3 and Plans are priced by each shop, picked by the client and paid after the shop accepts. */
+export function usesShopPrices(prints: (Pick<ExpressPrint, "paper"> & Partial<Pick<ExpressPrint, "product">>)[]): boolean {
+  return prints.some((print) => print.paper === "a3" || print.product === "plans");
 }
 
 export function sortOptions(shopPrices: boolean): { value: ExpressPrinterSort; label: string }[] {

@@ -237,3 +237,18 @@ export const elevation = {
     elevation: 8,
   },
 } as const;
+
+/**
+ * The full-screen file viewer (gridgo-client#480): dark in both themes, so a
+ * page reads the way it prints, against black. Blue paper is drawn with the
+ * plan's own paper colour behind it (gridgo-api `paperColour: "blue"`).
+ */
+export const fileViewer = {
+  canvas: "#000000",
+  paper: "#FFFFFF",
+  control: "#1E1E1E",
+  ink: "#F0F0F0",
+  inkMuted: "#9A9A9A",
+  bluePaper: "#7FB2E5",
+  blueInk: "#1D4FA3",
+} as const;

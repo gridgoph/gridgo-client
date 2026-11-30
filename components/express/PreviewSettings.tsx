@@ -1,0 +1,548 @@
+import { ChevronDown, MessageSquareText, Minus, Plus, RectangleHorizontal, RectangleVertical, RotateCw } from "lucide-react-native";
+import { useState } from "react";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
+
+import { ChoiceChips } from "@/components/express/ExpressChrome";
+import { LockedChoice, Overline, PanelButton, PreviewFileCard, Segmented, type SegmentOption } from "@/components/express/PreviewParts";
+import { TextField } from "@/components/form/TextField";
+import { Sheet } from "@/components/Sheet";
+import { fileViewer } from "@/constants/theme";
+import { useThemeColors } from "@/hooks/useTheme";
+import type { StoredFile } from "@/lib/api";
+import { pageRangeError } from "@/lib/documentPages";
+import {
+  EXPRESS_MAX_COPIES,
+  EXPRESS_NOTE_MAX,
+  filePageCount,
+  type ExpressColourMode,
+  type ExpressOrientation,
+  type ExpressPlanType,
+  type ExpressPrint,
+  type ExpressProduct,
+} from "@/lib/express";
+import {
+  colourHelp,
+  COLOUR_MODE_OPTIONS,
+  DOCUMENT_PAPERS,
+  measuredColourPages,
+  ORIENTATION_OPTIONS,
+  planHelp,
+  PLAN_SIZES,
+  planSizeLabel,
+  PLAN_TYPES,
+  PREVIEW_LAYOUTS,
+  previewLayoutLabel,
+  type PageView,
+} from "@/lib/expressPreview";
+import { chipPesos } from "@/lib/whoPrints";
+import { useExpress, type FromPrice } from "@/store/express";
+
+/** Below this window height the settings keep one screen by moving orientation and layout into bottom panels. */
+export const SHORT_SCREEN = 800;
+/** Plans carry two rows of sizes: their layout moves to a panel on a phone shorter than this. */
+export const PLANS_SHORT_SCREEN = 900;
+
+function orientationLabel(orientation: ExpressOrientation): string {
+  return ORIENTATION_OPTIONS.find((option) => option.value === orientation)?.label ?? orientation;
+}
+
+const PRODUCTS: SegmentOption<ExpressProduct>[] = [
+  { value: "documents", label: "Documents" },
+  { value: "plans", label: "Plans" },
+];
+
+const ORIENTATION_ICONS: Record<ExpressOrientation, (color: string) => React.ReactNode> = {
+  auto: (color) => <RotateCw size={15} color={color} strokeWidth={2.25} aria-hidden />,
+  portrait: (color) => <RectangleVertical size={17} color={color} strokeWidth={2} aria-hidden />,
+  landscape: (color) => <RectangleHorizontal size={17} color={color} strokeWidth={2} aria-hidden />,
+};
+
+/** A page with its picture placed the way the layout places it. */
+function LayoutGlyph({ layout, color }: { layout: ExpressPrint["layout"]; color: string }) {
+  const inner =
+    layout === "fit_to_paper"
+      ? { left: 2, top: 2, width: 10, height: 16 }
+      : layout === "actual_size_centered"
+        ? { left: 3.5, top: 6, width: 7, height: 8 }
+        : { left: 1.5, top: 1.5, width: 7, height: 8 };
+  return (
+    <View style={{ width: 16, height: 22, borderWidth: 1.5, borderColor: color, borderRadius: 2 }}>
+      <View style={{ position: "absolute", ...inner, backgroundColor: color, opacity: 0.55, borderRadius: 1 }} />
+    </View>
+  );
+}
+
+/** A plan's page: white with ink lines, ink lines in blue, or blue paper. */
+function PlanGlyph({ type, color }: { type: ExpressPlanType; color: string }) {
+  const blue = type !== "whiteprint";
+  return (
+    <View
+      style={{
+        width: 16,
+        height: 21,
+        borderWidth: 1.5,
+        borderColor: blue ? fileViewer.blueInk : color,
+        borderRadius: 2,
+        backgroundColor: type === "blue_paper" ? fileViewer.bluePaper : "transparent",
+        padding: 2.5,
+        gap: 2,
+        justifyContent: "center",
+      }}
+    >
+      {[1, 0.8, 1].map((share, index) => (
+        <View key={index} style={{ height: 1.5, width: `${share * 100}%`, backgroundColor: blue ? fileViewer.blueInk : color }} />
+      ))}
+    </View>
+  );
+}
+
+/** Paper: the name over its size, four across. */
+function PaperChips({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: ExpressPrint["paper"]; label: string; detail: string }[];
+  value: ExpressPrint["paper"];
+  onChange: (paper: ExpressPrint["paper"]) => void;
+}) {
+  return (
+    <View className="flex-row gap-2" accessibilityRole="radiogroup" accessibilityLabel="Paper">
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => onChange(option.value)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            accessibilityLabel={`${option.label}, ${option.detail}`}
+            className={
+              selected
+                ? "min-h-[50px] flex-1 items-center justify-center rounded-card border border-accent bg-accent px-0.5"
+                : "min-h-[50px] flex-1 items-center justify-center rounded-card border border-outline bg-surface px-0.5"
+            }
+          >
+            <Text className={selected ? "text-body-lg font-bold text-accent-on" : "text-body-lg font-bold text-text-primary"}>{option.label}</Text>
+            <Text
+              className={selected ? "text-accent-on" : "text-text-secondary"}
+              style={{ fontSize: 11, lineHeight: 14 }}
+              numberOfLines={1}
+            >
+              {option.detail}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function fromLine(price: FromPrice | undefined): string {
+  if (!price || price.status === "loading") return "from …";
+  if (price.status === "error") return "Each shop prices it";
+  return price.minor != null ? `from ${chipPesos(price.minor)}` : "No shop yet";
+}
+
+function LayoutChoices({ print, onChange }: { print: ExpressPrint; onChange: (layout: ExpressPrint["layout"]) => void }) {
+  const colors = useThemeColors();
+  return (
+    <View className="flex-row gap-2" accessibilityRole="radiogroup" accessibilityLabel="Layout">
+      {PREVIEW_LAYOUTS.map((option) => {
+        const selected = option.value === print.layout;
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => onChange(option.value)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            accessibilityLabel={option.label}
+            className={
+              selected
+                ? "min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-card border-2 border-text-primary bg-surface px-2"
+                : "min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-card border border-outline bg-surface px-2"
+            }
+          >
+            <LayoutGlyph layout={option.value} color={colors.textPrimary} />
+            <Text className="shrink text-body text-text-primary" numberOfLines={1}>
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function PlanTypeCards({ print, prices, onChange }: { print: ExpressPrint; prices: Record<ExpressPlanType, FromPrice | undefined>; onChange: (type: ExpressPlanType) => void }) {
+  const colors = useThemeColors();
+  return (
+    <View className="flex-row gap-2" accessibilityRole="radiogroup" accessibilityLabel="Type">
+      {PLAN_TYPES.map((option) => {
+        const selected = option.value === print.planType;
+        const from = fromLine(prices[option.value]);
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => onChange(option.value)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            accessibilityLabel={`${option.label}, ${from}`}
+            className={
+              selected
+                ? "min-h-[52px] flex-1 flex-row items-center gap-1.5 rounded-card border border-accent bg-accent px-1.5"
+                : "min-h-[52px] flex-1 flex-row items-center gap-1.5 rounded-card border border-outline bg-surface px-1.5"
+            }
+          >
+            <PlanGlyph type={option.value} color={selected ? colors.accentOn : colors.textPrimary} />
+            <View className="min-w-0 flex-1">
+              <Text className={selected ? "text-body font-bold text-accent-on" : "text-body font-bold text-text-primary"} numberOfLines={1}>
+                {option.label}
+              </Text>
+              <Text className={selected ? "text-caption text-accent-on" : "text-caption text-text-secondary"} numberOfLines={1}>
+                {from}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function CopiesStepper({ print }: { print: ExpressPrint }) {
+  const colors = useThemeColors();
+  const set = (next: number) =>
+    useExpress.getState().changePrint(print.fileId, { copies: Math.min(EXPRESS_MAX_COPIES, Math.max(1, next)) });
+  const copies = print.copies;
+  return (
+    <View
+      className="min-h-12 flex-1 flex-row items-center justify-between rounded-card border border-outline bg-surface"
+      accessibilityLabel={`Copies, ${copies}`}
+    >
+      <Pressable
+        onPress={() => set(copies - 1)}
+        disabled={copies <= 1}
+        accessibilityRole="button"
+        accessibilityLabel="One copy fewer"
+        className={copies <= 1 ? "gg-touch gg-disabled items-center justify-center" : "gg-touch items-center justify-center"}
+      >
+        <Minus size={18} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+      </Pressable>
+      <Text className="min-w-0 flex-shrink text-body font-medium text-text-primary" numberOfLines={1}>
+        {copies} {copies === 1 ? "copy" : "copies"}
+      </Text>
+      <Pressable
+        onPress={() => set(copies + 1)}
+        disabled={copies >= EXPRESS_MAX_COPIES}
+        accessibilityRole="button"
+        accessibilityLabel="One copy more"
+        className="gg-touch items-center justify-center"
+      >
+        <Plus size={18} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+      </Pressable>
+    </View>
+  );
+}
+
+function PagesSheet({ file, print, open, onClose }: { file: StoredFile; print: ExpressPrint; open: boolean; onClose: () => void }) {
+  const total = filePageCount(file) ?? 1;
+  const [draft, setDraft] = useState(print.pageRange ?? "");
+  const [ranged, setRanged] = useState(print.pageRange != null);
+  const error = ranged ? pageRangeError(draft, total) : null;
+  return (
+    <Sheet open={open} onClose={onClose} title="Pages" subtitle={`${file.originalFilename} has ${total} ${total === 1 ? "page" : "pages"}.`}>
+      <View className="gap-3 pb-2">
+        <ChoiceChips
+          label="Pages"
+          options={[
+            { value: "all", label: `All ${total}` },
+            { value: "range", label: "Choose pages" },
+          ]}
+          value={ranged ? "range" : "all"}
+          onChange={(value) => {
+            setRanged(value === "range");
+            if (value === "all") useExpress.getState().changePrint(file.fileId, { pageRange: null });
+          }}
+        />
+        {ranged ? (
+          <View className="gap-1">
+            <TextField
+              value={draft}
+              onChangeText={(text) => {
+                setDraft(text);
+                const ok = text.trim() && !pageRangeError(text, total);
+                useExpress.getState().changePrint(file.fileId, { pageRange: ok ? text.trim() : null });
+              }}
+              placeholder="e.g. 1-3, 5"
+              accessibilityLabel="Pages to print"
+              keyboardType="numbers-and-punctuation"
+              invalid={Boolean(error)}
+            />
+            {error ? <Text className="text-caption text-error">{error}</Text> : null}
+          </View>
+        ) : null}
+        <Pressable onPress={onClose} accessibilityRole="button" className="gg-btn-secondary">
+          <Text className="text-button text-text-primary">Done</Text>
+        </Pressable>
+      </View>
+    </Sheet>
+  );
+}
+
+function NoteSheet({ print, open, onClose }: { print: ExpressPrint; open: boolean; onClose: () => void }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Note for the shop">
+      <View className="gap-3 pb-2">
+        <TextField
+          value={print.note}
+          onChangeText={(note) => useExpress.getState().changePrint(print.fileId, { note: note.slice(0, EXPRESS_NOTE_MAX) })}
+          placeholder="For the shop, e.g. keep each copy together"
+          accessibilityLabel="Note for the shop"
+          maxLength={EXPRESS_NOTE_MAX}
+        />
+        <Pressable onPress={onClose} accessibilityRole="button" className="gg-btn-secondary">
+          <Text className="text-button text-text-primary">Done</Text>
+        </Pressable>
+      </View>
+    </Sheet>
+  );
+}
+
+/** Pages, copies and the note on one row; pages and the note open bottom panels. */
+function PagesCopiesNote({ file, print }: { file: StoredFile; print: ExpressPrint }) {
+  const colors = useThemeColors();
+  const [panel, setPanel] = useState<"pages" | "note" | null>(null);
+  const total = filePageCount(file) ?? 1;
+  const pagesLabel = print.pageRange ? `Pages: ${print.pageRange}` : `Pages: All ${total}`;
+  const noted = print.note.trim().length > 0;
+  return (
+    <View className="flex-row gap-2">
+      <Pressable
+        onPress={() => setPanel("pages")}
+        accessibilityRole="button"
+        accessibilityLabel={`${pagesLabel}. Change pages`}
+        className="min-h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-card border border-outline bg-surface px-2"
+      >
+        <Text className="shrink text-body-lg font-medium text-text-primary" numberOfLines={1}>
+          {pagesLabel}
+        </Text>
+        <ChevronDown size={16} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+      </Pressable>
+      <CopiesStepper print={print} />
+      <Pressable
+        onPress={() => setPanel("note")}
+        accessibilityRole="button"
+        accessibilityLabel={noted ? `Note for the shop: ${print.note.trim()}` : "Add a note for the shop"}
+        className={
+          noted
+            ? "min-h-12 w-12 items-center justify-center rounded-card border-2 border-text-primary bg-surface"
+            : "min-h-12 w-12 items-center justify-center rounded-card border border-outline bg-surface"
+        }
+      >
+        <MessageSquareText size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+      </Pressable>
+      <PagesSheet key={`${print.fileId}:${panel === "pages"}`} file={file} print={print} open={panel === "pages"} onClose={() => setPanel(null)} />
+      <NoteSheet print={print} open={panel === "note"} onClose={() => setPanel(null)} />
+    </View>
+  );
+}
+
+/**
+ * Preview's settings (CEB14BA0 screens 4, 4.1, 4.2): one screen, top to
+ * bottom — file card, Documents or Plans, then the choices for that product,
+ * layout, and pages · copies · note.
+ */
+export function PreviewSettings({
+  file,
+  print,
+  index,
+  count,
+  views,
+  planPrices,
+  onExpand,
+}: {
+  file: StoredFile;
+  print: ExpressPrint;
+  index: number;
+  count: number;
+  /** Every printed page's colour, once GRIDGO has measured them. */
+  views: PageView[] | null;
+  planPrices: Record<ExpressPlanType, FromPrice | undefined>;
+  onExpand: () => void;
+}) {
+  const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
+  const { height } = useWindowDimensions();
+  const plansShort = height < PLANS_SHORT_SCREEN;
+  const short = height < SHORT_SCREEN;
+  const [panel, setPanel] = useState<"orientation" | "layout" | "size" | null>(null);
+  const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
+  const plans = print.product === "plans";
+  const orientationChoices = (
+    <Segmented
+      label="Orientation"
+      options={ORIENTATION_OPTIONS.map((option) => ({ ...option, icon: ORIENTATION_ICONS[option.value] }))}
+      value={print.orientation}
+      onChange={(orientation) => change({ orientation })}
+    />
+  );
+  const layoutChoices = <LayoutChoices print={print} onChange={(layout) => change({ layout })} />;
+  const sizeChoices = (
+    <View className="gap-1.5">
+      {[PLAN_SIZES.slice(0, 3), PLAN_SIZES.slice(3)].map((row, rowIndex) => (
+        <ChoiceChips
+          key={rowIndex}
+          label={rowIndex === 0 ? "Size in inches" : "Size in A sizes"}
+          options={row}
+          value={print.planSize}
+          onChange={(planSize) => change({ planSize })}
+        />
+      ))}
+    </View>
+  );
+  const pages = filePageCount(file) ?? 1;
+  const setColourMode = (colourMode: ExpressColourMode) => {
+    const next: Partial<ExpressPrint> = { colourMode };
+    // Choose starts where Auto is: the pages GRIDGO found colour on.
+    if (colourMode === "choose" && print.colourMode !== "choose" && views) {
+      next.colourPages = measuredColourPages(views);
+    }
+    change(next);
+    // A longer file's colour is chosen page by page on the colour view.
+    if (colourMode !== "all_bw" && pages > 1) useExpress.getState().setPreviewView("pages");
+  };
+
+  return (
+    <View className={plans ? "gap-1.5" : "gap-2"}>
+      <PreviewFileCard file={file} print={print} index={index} count={count} onExpand={onExpand} />
+      <Segmented label="Product" options={PRODUCTS} value={print.product} onChange={(product) => useExpress.getState().setProduct(product)} />
+      {plans ? (
+        <>
+          <View className="gap-1">
+            <Overline>Type</Overline>
+            <PlanTypeCards
+              print={print}
+              prices={planPrices}
+              onChange={(planType) => change({ planType, ...(planType !== "whiteprint" ? { planColour: "bw" } : {}) })}
+            />
+          </View>
+          {short ? null : (
+            <View className="gap-1">
+              <Overline right="Each shop prices sizes">Size</Overline>
+              {sizeChoices}
+            </View>
+          )}
+          <View className="flex-row gap-3">
+            <View className="flex-[1.15] gap-1">
+              <Overline>Colour</Overline>
+              {print.planType === "whiteprint" ? (
+                <Segmented
+                  label="Colour"
+                  compact
+                  options={[
+                    { value: "bw", label: "B&W lines" },
+                    { value: "colour", label: "Colour" },
+                  ]}
+                  value={print.planColour}
+                  onChange={(planColour) => change({ planColour })}
+                />
+              ) : (
+                <LockedChoice label="Blue ink only" />
+              )}
+            </View>
+            <View className="flex-1 gap-1">
+              <Overline>Sides</Overline>
+              <Segmented
+                label="Sides"
+                options={[
+                  { value: "one", label: "One" },
+                  { value: "two", label: "Two", locked: true },
+                ]}
+                value="one"
+                onChange={() => undefined}
+              />
+            </View>
+          </View>
+          <Text className="text-caption text-text-secondary">{planHelp(print)}</Text>
+        </>
+      ) : (
+        <>
+          <View className="gap-1">
+            <Overline>Paper</Overline>
+            <PaperChips
+              options={choosesPrinter ? DOCUMENT_PAPERS : DOCUMENT_PAPERS.filter((option) => option.value !== "a3")}
+              value={print.paper}
+              onChange={(paper) => change({ paper })}
+            />
+          </View>
+          <View className="flex-row gap-3">
+            <View className="flex-[1.7] gap-1">
+              <Overline>Colour</Overline>
+              <Segmented label="Colour" compact options={COLOUR_MODE_OPTIONS} value={print.colourMode} onChange={setColourMode} />
+            </View>
+            <View className="flex-1 gap-1">
+              <Overline>Sides</Overline>
+              <Segmented
+                label="Sides"
+                options={[
+                  { value: "one", label: "One" },
+                  { value: "two", label: "Two" },
+                ]}
+                value={print.sides}
+                onChange={(sides) => change({ sides })}
+              />
+            </View>
+          </View>
+          <Text className="text-caption text-text-secondary">{colourHelp(print, views)}</Text>
+          {short ? null : (
+            <View className="gap-1">
+              <Overline>Orientation</Overline>
+              {orientationChoices}
+            </View>
+          )}
+        </>
+      )}
+      {short || (plans && plansShort) ? (
+        // A short phone keeps one screen: orientation and layout open as bottom panels.
+        <View className="flex-row gap-2">
+          {plans ? (
+            short ? <PanelButton label="Size" value={planSizeLabel(print.planSize)} onPress={() => setPanel("size")} /> : null
+          ) : (
+            <PanelButton label="Orientation" value={orientationLabel(print.orientation)} onPress={() => setPanel("orientation")} />
+          )}
+          <PanelButton label="Layout" value={previewLayoutLabel(print.layout)} onPress={() => setPanel("layout")} />
+        </View>
+      ) : (
+        <View className="gap-1">
+          <Overline>Layout</Overline>
+          {layoutChoices}
+        </View>
+      )}
+      <PagesCopiesNote file={file} print={print} />
+      <Sheet open={panel === "orientation"} onClose={() => setPanel(null)} title="Orientation" subtitle="Auto follows each page of the file.">
+        <View className="gap-3 pb-2">
+          {orientationChoices}
+          <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
+            <Text className="text-button text-text-primary">Done</Text>
+          </Pressable>
+        </View>
+      </Sheet>
+      <Sheet open={panel === "size"} onClose={() => setPanel(null)} title="Size" subtitle="Each shop prices sizes.">
+        <View className="gap-3 pb-2">
+          {sizeChoices}
+          <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
+            <Text className="text-button text-text-primary">Done</Text>
+          </Pressable>
+        </View>
+      </Sheet>
+      <Sheet open={panel === "layout"} onClose={() => setPanel(null)} title="Layout">
+        <View className="gap-3 pb-2">
+          {layoutChoices}
+          <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
+            <Text className="text-button text-text-primary">Done</Text>
+          </Pressable>
+        </View>
+      </Sheet>
+    </View>
+  );
+}

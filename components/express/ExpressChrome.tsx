@@ -56,6 +56,7 @@ export function ExpressStepBar({
   onStep,
   withPrinter = true,
   only = null,
+  rules = false,
 }: {
   step: ExpressStep;
   canGo: (step: ExpressStep) => boolean;
@@ -63,10 +64,48 @@ export function ExpressStepBar({
   withPrinter?: boolean;
   /** A group member's own files: Files and Preview only. */
   only?: ExpressStep[] | null;
+  /**
+   * Thin rules with a label under each, as the one-screen Preview draws them
+   * (CEB14BA0): the current rule half lit, its label the one yellow word.
+   */
+  rules?: boolean;
 }) {
   const colors = useThemeColors();
   const steps = STEPS.filter((entry) => (only ? only.includes(entry.key) : withPrinter || entry.key !== "printer"));
   const currentIndex = steps.findIndex((entry) => entry.key === step);
+  if (rules) {
+    return (
+      <View className="flex-row gap-2 px-4 pb-2 pt-1" accessibilityRole="tablist">
+        {steps.map((entry, index) => {
+          const current = entry.key === step;
+          const done = index < currentIndex;
+          const enabled = !current && canGo(entry.key);
+          return (
+            <Pressable
+              key={entry.key}
+              onPress={() => enabled && onStep(entry.key)}
+              disabled={!enabled}
+              accessibilityRole="tab"
+              accessibilityLabel={entry.label}
+              accessibilityState={{ selected: current, disabled: !enabled && !current }}
+              hitSlop={{ top: 12, bottom: 12 }}
+              className="flex-1 gap-1"
+            >
+              <View className="h-1 flex-row overflow-hidden rounded-pill bg-outline">
+                <View className="bg-action-yellow" style={{ flex: done ? 1 : current ? 0.5 : 0 }} />
+              </View>
+              <Text
+                className={current ? "text-caption font-bold text-brand" : "text-caption text-text-muted"}
+                numberOfLines={1}
+              >
+                {entry.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
   return (
     <View className="flex-row items-center gap-1.5 px-4 pb-2 pt-1" accessibilityRole="tablist">
       {steps.map((entry, index) => {

@@ -64,6 +64,9 @@ export default function ExpressScreen() {
   const group = useExpress((state) => state.group);
   // Picking the next shop for a waiting request: the printer step only.
   const rerouteFor = useExpress((state) => state.rerouteFor);
+  // Per-page Preview (CEB14BA0): each prepared result lets the draft and the map quote.
+  const printVersion = useExpress((state) => state.printVersion);
+  const previews = useExpress((state) => state.previews);
   const groupBusy = useExpressGroup((state) => state.busy === "files");
   const groupError = useExpressGroup((state) => state.error);
   const router = useRouter();
@@ -125,13 +128,21 @@ export default function ExpressScreen() {
   // A leftover flow is dropped when the route goes.
   useEffect(() => () => useExpress.getState().reset(), []);
 
+  // GRIDGO prepares every file exactly as it will print and measures each
+  // page's colour; the same call polls until it is ready.
+  useEffect(() => {
+    if (step === "files" || !filesReady || group || sample || printVersion !== 2) return;
+    const timer = setTimeout(() => void useExpress.getState().preparePreview(), DRAFT_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [step, filesReady, group, sample, printVersion, prints]);
+
   // Every change makes a fresh draft once the settings settle: that is what
   // prices the order, and what the server's preview fingerprint checks.
   useEffect(() => {
     if (step === "files" || !filesReady || group) return;
     const timer = setTimeout(() => void useExpress.getState().refreshDraft(), DRAFT_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [step, filesReady, group, prints, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly]);
+  }, [step, filesReady, group, prints, previews, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly]);
 
   // "Who prints it?" reads who can print these exact files. On Preview it asks
   // once, so an API without the printer choice is known before Continue.
@@ -140,7 +151,7 @@ export default function ExpressScreen() {
     if (!readsPrinters || sample) return;
     const timer = setTimeout(() => void useExpress.getState().loadPrinters(), DRAFT_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [readsPrinters, sample, prints, fulfilment, place, printerSort, shopsOnly, verifiedOnly]);
+  }, [readsPrinters, sample, prints, previews, fulfilment, place, printerSort, shopsOnly, verifiedOnly]);
 
   // Saved to the group, then back to the group screen that opened this.
   const saveToGroup = async (empty = false) => {
@@ -211,6 +222,7 @@ export default function ExpressScreen() {
         canGo={canGo}
         withPrinter={withPrinter}
         only={group ? GROUP_STEPS : null}
+        rules={step === "preview" && printVersion === 2 && !group}
         onStep={(target) => useExpress.getState().goTo(target)}
       />
       <View className="gg-page pt-1">

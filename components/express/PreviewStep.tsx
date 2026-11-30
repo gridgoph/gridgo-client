@@ -1,4 +1,5 @@
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -11,10 +12,13 @@ import {
   RectangleVertical,
   TriangleAlert,
 } from "lucide-react-native";
-import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
+import { ColourPages } from "@/components/express/ColourPages";
 import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
+import { FileViewer } from "@/components/express/FileViewer";
+import { PreviewSettings } from "@/components/express/PreviewSettings";
 import { PaperSheet } from "@/components/express/PaperSheet";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
 import { TextField } from "@/components/form/TextField";
@@ -38,8 +42,17 @@ import {
   type ExpressLayout,
   type ExpressPrint,
 } from "@/lib/express";
-import { usesShopPrices } from "@/lib/whoPrints";
-import { expressChoices, useExpress } from "@/store/express";
+import {
+  geometryKey,
+  LIGHT_MAX_BPS_DEFAULT,
+  pageViews,
+  PLAN_TYPES,
+  readyPages,
+  type PageView,
+} from "@/lib/expressPreview";
+import { chipPesos, usesShopPrices } from "@/lib/whoPrints";
+import { expressChoices, fromKey, previewFor, useExpress, type FromPrice } from "@/store/express";
+import { usePlatformSettings } from "@/store/platformSettings";
 
 type RowKey = "pages" | "paper" | "printAs" | "layout" | "note";
 
@@ -248,8 +261,12 @@ function CopiesStepper({ fileId, copies }: { fileId: string; copies: number }) {
   );
 }
 
-/** Step two: how each file prints. One accordion row open at a time. */
-export function PreviewStep() {
+/**
+ * Step two, released form: how each file prints, one accordion row open at a
+ * time, with the whole-file colour switch. Kept for group files and for an
+ * API without the per-page contract.
+ */
+function ClassicPreview() {
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
   const activeFileId = useExpress((state) => state.activeFileId);
@@ -333,6 +350,154 @@ export function PreviewStep() {
   );
 }
 
+/** How long the settings rest before the "from" prices for other choices are read. */
+const FROM_SETTLE_MS = 600;
+
+/**
+ * Every printed page's colour for this print, or null while GRIDGO measures:
+ * the exact result, else the last one with the same page geometry (the
+ * colour mode does not change what was measured). The guide's sample has no
+ * server, so its pages read as B&W.
+ */
+function usePageViews(file: StoredFile | undefined, print: ExpressPrint | undefined): PageView[] | null {
+  const previews = useExpress((state) => state.previews);
+  const measures = useExpress((state) => state.measures);
+  const sample = useExpress((state) => state.sample);
+  const lightMaxBps = usePlatformSettings((state) => state.settings?.expressLightColourMaxBps) ?? LIGHT_MAX_BPS_DEFAULT;
+  if (!file || !print) return null;
+  const pages =
+    readyPages(previewFor({ previews }, print)) ??
+    measures[geometryKey(print)] ??
+    (sample ? Array.from({ length: filePageCount(file) ?? 1 }, (_, index) => ({ page: index + 1, strongColourBps: 0 })) : null);
+  return pages ? pageViews(pages, print, lightMaxBps) : null;
+}
+
+/** The variants whose "from" totals the screen shows beside the current one. */
+function priceVariants(prints: ExpressPrint[], fileId: string) {
+  const swap = (change: Partial<ExpressPrint>) => prints.map((row) => (row.fileId === fileId ? { ...row, ...change } : row));
+  const print = prints.find((row) => row.fileId === fileId);
+  if (!print) return { allBw: null, auto: null, plans: null };
+  if (print.product === "plans") {
+    return {
+      allBw: null,
+      auto: null,
+      plans: Object.fromEntries(
+        PLAN_TYPES.map((type) => [type.value, swap({ planType: type.value, ...(type.value !== "whiteprint" ? { planColour: "bw" as const } : {}) })]),
+      ) as Record<ExpressPrint["planType"], ExpressPrint[]>,
+    };
+  }
+  return {
+    allBw: print.colourMode === "all_bw" ? null : swap({ colourMode: "all_bw" }),
+    auto: print.colourMode === "choose" ? swap({ colourMode: "auto", colourPages: "" }) : null,
+    plans: null,
+  };
+}
+
+/**
+ * Step two (gridgo-client#480, report CEB14BA0): one screen. The settings
+ * view — file card, Documents or Plans, paper, colour and sides, orientation,
+ * layout, pages · copies · note — or, for a longer document, colour on every
+ * page. The expand mark opens the full-screen viewer.
+ */
+export function PreviewStep() {
+  const printVersion = useExpress((state) => state.printVersion);
+  if (printVersion !== 2) return <ClassicPreview />;
+  return <OneScreenPreview />;
+}
+
+function OneScreenPreview() {
+  const files = useExpress((state) => state.files);
+  const prints = useExpress((state) => state.prints);
+  const activeFileId = useExpress((state) => state.activeFileId);
+  const view = useExpress((state) => state.previewView);
+  const previews = useExpress((state) => state.previews);
+  const previewError = useExpress((state) => state.previewError);
+  const place = useExpress((state) => state.place);
+  const fulfilment = useExpress((state) => state.fulfilment);
+  const fromPrices = useExpress((state) => state.fromPrices);
+  const lightMaxBps = usePlatformSettings((state) => state.settings?.expressLightColourMaxBps) ?? LIGHT_MAX_BPS_DEFAULT;
+  const { width } = useWindowDimensions();
+  const [viewer, setViewer] = useState<{ index: number } | null>(null);
+  const index = Math.max(0, files.findIndex((row) => row.fileId === activeFileId));
+  const file = files[index];
+  const print = prints.find((row) => row.fileId === file?.fileId);
+  const views = usePageViews(file, print);
+
+  // The cheaper and other-type totals, for the exact settings beside these.
+  useEffect(() => {
+    if (!file) return;
+    const timer = setTimeout(() => {
+      const variants = priceVariants(prints, file.fileId);
+      const store = useExpress.getState();
+      void store.loadFromPrice(prints);
+      if (variants.allBw) void store.loadFromPrice(variants.allBw);
+      if (variants.auto) void store.loadFromPrice(variants.auto);
+      for (const rows of Object.values(variants.plans ?? {})) void store.loadFromPrice(rows);
+    }, FROM_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [prints, file, place, fulfilment]);
+
+  if (!file || !print) return null;
+  const variants = priceVariants(prints, file.fileId);
+  const where = { place, fulfilment };
+  const planPrices = Object.fromEntries(
+    PLAN_TYPES.map((type) => [type.value, variants.plans ? fromPrices[fromKey(variants.plans[type.value], where)] : undefined]),
+  ) as Record<ExpressPrint["planType"], FromPrice | undefined>;
+  const result = previewFor({ previews }, print);
+  const contentWidth = Math.min(width, 640) - 32;
+  const pagesView = view === "pages" && print.product === "documents";
+
+  return (
+    <View className="gap-3">
+      {pagesView ? (
+        <ColourPages
+          file={file}
+          print={print}
+          views={views}
+          lightMaxBps={lightMaxBps}
+          allBwPrice={variants.allBw ? fromPrices[fromKey(variants.allBw, where)] : fromPrices[fromKey(prints, where)]}
+          width={contentWidth}
+          onOpenPage={(page) => setViewer({ index: Math.max(0, views?.findIndex((row) => row.page === page) ?? 0) })}
+        />
+      ) : (
+        <PreviewSettings
+          file={file}
+          print={print}
+          index={index}
+          count={files.length}
+          views={views}
+          planPrices={planPrices}
+          onExpand={() => setViewer({ index: 0 })}
+        />
+      )}
+      {result?.status === "failed" && result.fallback ? (
+        <Text className="text-caption text-warning" accessibilityRole="alert">
+          GRIDGO could not prepare it page by page. It prints from your original file.
+        </Text>
+      ) : null}
+      {previewError ? (
+        <View className="flex-row items-center gap-2">
+          <Text className="min-w-0 flex-1 text-caption text-error" accessibilityRole="alert">
+            {previewError}
+          </Text>
+          <Pressable onPress={() => void useExpress.getState().preparePreview()} accessibilityRole="button" className="min-h-11 justify-center px-2">
+            <Text className="text-caption font-bold text-text-primary underline">Try again</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <FileViewer
+        open={viewer != null}
+        onClose={() => setViewer(null)}
+        file={file}
+        print={print}
+        views={views}
+        outputFileId={result?.status === "ready" ? (result.outputFileId ?? null) : null}
+        startIndex={viewer?.index ?? 0}
+      />
+    </View>
+  );
+}
+
 /** Printed pages across every file, for the footer while there is no price yet. */
 function pagesLine(files: StoredFile[], prints: ExpressPrint[]): string {
   const count = prints.reduce((sum, print) => {
@@ -343,7 +508,126 @@ function pagesLine(files: StoredFile[], prints: ExpressPrint[]): string {
   return `${count} ${count === 1 ? "page" : "pages"}`;
 }
 
-export function PreviewFooter({
+type FooterProps = {
+  onContinue: () => void;
+  /** A group member saves instead of choosing a printer. */
+  continueLabel?: string | null;
+  /** Said where the price would be, when nothing is priced on this screen. */
+  priceNote?: string | null;
+  busy?: boolean;
+  error?: string | null;
+};
+
+export function PreviewFooter(props: FooterProps) {
+  const printVersion = useExpress((state) => state.printVersion);
+  const group = useExpress((state) => state.group);
+  return printVersion === 2 && !group ? <OneScreenFooter onContinue={props.onContinue} /> : <ClassicFooter {...props} />;
+}
+
+/**
+ * The one-screen Preview's bottom bar. On the settings: "Looks right" with
+ * what happens next, the pages and where the price comes from, and "Choose
+ * who prints it". On every page's colour: "Find a shop" with the cheapest
+ * near-you total for exactly these pages.
+ */
+function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
+  const colors = useThemeColors();
+  const files = useExpress((state) => state.files);
+  const prints = useExpress((state) => state.prints);
+  const tickedKey = useExpress((state) => state.tickedKey);
+  const view = useExpress((state) => state.previewView);
+  const activeFileId = useExpress((state) => state.activeFileId);
+  const fromPrices = useExpress((state) => state.fromPrices);
+  const place = useExpress((state) => state.place);
+  const fulfilment = useExpress((state) => state.fulfilment);
+  const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
+  const ticked = looksRightHolds(tickedKey, { prints });
+  const tickable = canTickLooksRight(files, prints);
+  const active = prints.find((row) => row.fileId === activeFileId) ?? prints[0];
+  const plans = prints.some((print) => print.product === "plans");
+  const where = { place, fulfilment };
+
+  if (view === "pages" && active?.product === "documents") {
+    const now = fromPrices[fromKey(prints, where)];
+    const before = active.colourMode === "choose" ? fromPrices[fromKey(prints.map((row) => (row.fileId === active.fileId ? { ...row, colourMode: "auto" as const, colourPages: "" } : row)), where)] : undefined;
+    const nowMinor = now?.status === "ready" ? now.minor : null;
+    const beforeMinor = before?.status === "ready" ? before.minor : null;
+    const line =
+      nowMinor == null
+        ? now?.status === "loading" || !now
+          ? "Finding prices near you…"
+          : "Each shop prices it"
+        : beforeMinor != null && beforeMinor !== nowMinor
+          ? `From ${chipPesos(nowMinor)} near you · was ${chipPesos(beforeMinor)}`
+          : `From ${chipPesos(nowMinor)} at shops near you`;
+    return (
+      <View className="border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
+        <Pressable
+          onPress={() => {
+            if (!tickable) {
+              useExpress.getState().setPreviewView("settings");
+              return;
+            }
+            useExpress.getState().setTicked(true);
+            onContinue();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Find a shop. ${line}`}
+          className="gg-btn-primary h-auto min-h-[60px] flex-col gap-0.5 py-2"
+        >
+          <Text className="text-body-lg font-bold text-action-yellow-on">Find a shop</Text>
+          <Text className="text-body text-action-yellow-on">{line}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
+      <View className="flex-row items-center gap-3">
+        <Pressable
+          onPress={() => useExpress.getState().setTicked(!ticked)}
+          disabled={!tickable}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: ticked, disabled: !tickable }}
+          accessibilityLabel="Looks right"
+          className={tickable ? "min-h-11 min-w-0 flex-1 flex-row items-center gap-3" : "gg-disabled min-h-11 min-w-0 flex-1 flex-row items-center gap-3"}
+        >
+          <View
+            className={
+              ticked
+                ? "h-7 w-7 items-center justify-center rounded-field bg-action-yellow"
+                : "h-7 w-7 items-center justify-center rounded-field border-2 border-outline bg-surface"
+            }
+          >
+            {ticked ? <Check size={18} color={colors.actionYellowOn} strokeWidth={3} aria-hidden /> : null}
+          </View>
+          <View className="min-w-0 flex-1">
+            <Text className="text-body-lg font-bold text-text-primary">Looks right</Text>
+            <Text className="text-caption text-text-secondary" numberOfLines={1}>
+              {tickable ? (choosesPrinter ? "Shops accept or decline in 60 s" : "Your files print as set here") : "Fix or keep the warning first"}
+            </Text>
+          </View>
+        </Pressable>
+        <View className="items-end">
+          <Text className="text-caption text-text-secondary">{pagesLine(files, prints)}</Text>
+          <Text className="text-caption text-text-secondary">{plans ? "Each shop prices it" : "Priced next"}</Text>
+        </View>
+      </View>
+      <Pressable
+        onPress={onContinue}
+        disabled={!ticked}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !ticked }}
+        className={ticked ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
+      >
+        <Text className="text-button text-action-yellow-on">{choosesPrinter ? "Choose who prints it" : "Continue to pay"}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function ClassicFooter({
   onContinue,
   continueLabel = null,
   priceNote = null,

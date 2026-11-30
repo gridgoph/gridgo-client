@@ -293,7 +293,7 @@ export function trackingLine(index: number | null, mode: string, host: boolean, 
   const delivery = mode === "delivery";
   switch (index) {
     case 0:
-      return "GRIDGO is checking the payment and files, then sends it to the shop.";
+      return "GRIDGO is checking the payment, then sends it to the shop. Files are checked automatically.";
     case 1:
       return "The shop accepted. Printing starts soon.";
     case 2:
