@@ -413,3 +413,21 @@ export function closedWords(card: ExpressShop, fulfilment: ExpressFulfilment): s
   if (card.openStatus === "closed" || card.isOpenNow === false) return "Closed now";
   return fulfilment === "delivery" ? "Can't deliver now" : "Too busy now";
 }
+
+/** How many printers the map's first view frames round the client. */
+export const FRAMED_PRINTERS = 6;
+
+/**
+ * The printers the map frames when it opens: the nearest few that are on the
+ * map. One far printer must not zoom the whole city out and pile the nearby
+ * chips on top of each other; it is still there, a pan away.
+ */
+export function framedPrinterIds(cards: ExpressShop[], pins: PrinterPin[], limit = FRAMED_PRINTERS): string[] {
+  const pinned = new Set(pins.map((pin) => pin.id));
+  return cards
+    .filter((card) => pinned.has(card.supplierId))
+    .slice()
+    .sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity))
+    .slice(0, limit)
+    .map((card) => card.supplierId);
+}

@@ -8,6 +8,7 @@ import {
   feeRuleWords,
   filterCounts,
   forPaper,
+  framedPrinterIds,
   homeArea,
   homeAreas,
   initials,
@@ -179,4 +180,17 @@ it("draws the pins on the map page and reads a tap back", () => {
   expect(html).toContain("Brgy. Sample Heights");
   expect(parseMapMessage(JSON.stringify({ type: "printer", id: "a" }))).toEqual({ type: "printer", id: "a" });
   expect(parseMapMessage(JSON.stringify({ type: "printer", id: "" }))).toBeNull();
+});
+
+it("frames the nearest printers on the map, so one far printer cannot zoom the city out", () => {
+  const cards = Array.from({ length: 8 }, (_, index) =>
+    priced(1000, { supplierId: `s${index}`, distanceMeters: index === 0 ? 12_000 : 300 * index }),
+  );
+  const pins = printerPins(cards, { selectedId: null, areas: {}, minimumMinor: null });
+  expect(framedPrinterIds(cards, pins)).toEqual(["s1", "s2", "s3", "s4", "s5", "s6"]);
+  // A home printer not yet placed has no pin, so it is never framed.
+  expect(framedPrinterIds([HOME, ...cards.slice(1, 3)], pins)).toEqual(["s1", "s2"]);
+  const model = printerMapModel({ theme: "light", place: null, printers: pins, routeColor: "#FFDE58", padBottom: 0, recenterKey: 0, frame: ["s2", "s1"] });
+  expect(model.frame).toEqual(["s1", "s2"]);
+  expect(buildMapHtml(model)).toContain("m.frame.indexOf(p.id) !== -1");
 });

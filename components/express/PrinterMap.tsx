@@ -4,7 +4,7 @@ import { PrinterMapFrame } from "@/components/express/PrinterMapFrame";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import type { ExpressShop } from "@/lib/api";
 import { printerMapModel } from "@/lib/mapHtml";
-import { homeAreas, printerPins } from "@/lib/printerMap";
+import { framedPrinterIds, homeAreas, printerPins } from "@/lib/printerMap";
 import { useBarangayAreas } from "@/store/barangayAreas";
 import type { ExpressPlace } from "@/store/express";
 
@@ -46,6 +46,7 @@ export function PrinterMap({
     () => printerPins(cards, { selectedId, areas, minimumMinor }),
     [cards, selectedId, areas, minimumMinor],
   );
-  const model = printerMapModel({ theme, place, printers: pins, routeColor: colors.actionYellow, padBottom, recenterKey });
+  const frame = useMemo(() => framedPrinterIds(cards, pins), [cards, pins]);
+  const model = printerMapModel({ theme, place, printers: pins, routeColor: colors.actionYellow, padBottom, recenterKey, frame });
   return <PrinterMapFrame model={model} onPrinter={onPrinter} />;
 }

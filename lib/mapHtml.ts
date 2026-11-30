@@ -478,7 +478,8 @@ export function buildMapHtml(model: MapModel): string {
         }).addTo(map);
         marker.on('click', function () { notify({ type: 'printer', id: p.id }); });
         markers.push(marker);
-        bounds.push([p.lat, p.lng]);
+        // The first view frames the nearest printers; the rest are a pan away.
+        if (!m.frame || m.frame.indexOf(p.id) !== -1) bounds.push([p.lat, p.lng]);
       });
       if (reachLayer) map.removeLayer(reachLayer);
       reachLayer = null;
@@ -812,6 +813,8 @@ export function printerMapModel(input: {
   routeColor: string;
   padBottom: number;
   recenterKey: number;
+  /** The printers the first view frames: the nearest few (see `framedPrinterIds`). Default: all. */
+  frame?: string[];
 }): MapModel {
   return {
     theme: input.theme,
@@ -825,8 +828,8 @@ export function printerMapModel(input: {
     riderStale: false,
     routeUnavailable: false,
     printers: input.printers,
-    // Refit when the set of printers changes, not when one is tapped.
-    frame: input.printers.map((pin) => pin.id).sort(),
+    // Refit when the framed set changes, not when one is tapped.
+    frame: (input.frame ?? input.printers.map((pin) => pin.id)).slice().sort(),
     selfDot: true,
     padBottom: input.padBottom,
     controlsBottom: input.padBottom,
