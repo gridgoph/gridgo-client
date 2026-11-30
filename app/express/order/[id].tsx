@@ -1,9 +1,10 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ErrorState } from "@/components/ErrorState";
+import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import { FormScreen } from "@/components/FormScreen";
 import {
   ExpressHero,
@@ -24,6 +25,7 @@ import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import { GUIDE_SAMPLE_ORDER_ID, SAMPLE_PICKUP_CODE, SAMPLE_SHOP } from "@/lib/expressGuide";
+import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptFirst";
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
 import { homePickupPlace, isHomePrinter, mappablePickup, printerPhrase } from "@/lib/homePrinter";
 import { refundEntry } from "@/lib/refunds";
@@ -37,6 +39,16 @@ import { useExpressShops } from "@/store/expressShops";
  * no shop has accepted, the counter code once ready, the rating and Friend
  * Pass when it is done. Everything else stays on the full order screen.
  */
+/**
+ * The attempt a request moved away from, by the order it moved to: the next
+ * panel names who refused and compares the price without reading it again.
+ */
+const previousAttempts = new Map<string, api.Order>();
+
+/** Accept-first stages that wait on a shop or on GRIDGO: re-read even if a live update is missed. */
+const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment"];
+const POLL_MS = 5000;
+
 export default function ExpressOrderRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   return id === GUIDE_SAMPLE_ORDER_ID ? <SampleExpressOrder /> : <ExpressOrderScreen />;
@@ -79,6 +91,9 @@ function ExpressOrderScreen() {
   const [justRated, setJustRated] = useState(false);
   const [repicking, setRepicking] = useState(false);
   const [repickError, setRepickError] = useState<string | null>(null);
+  const [previous, setPrevious] = useState<api.Order | null>(() => (id ? (previousAttempts.get(id) ?? null) : null));
+  // "View order" leaves the accept-first panels for this screen's usual view.
+  const [showOrder, setShowOrder] = useState(false);
   const now = useServerNow(1000);
   const shops = useExpressShops((state) => state.shops);
   const colors = useThemeColors();
@@ -104,6 +119,52 @@ function ExpressOrderScreen() {
   }, [id, router]);
 
   useLiveRefresh(["orders", "dispatch"], load, { refreshOnFocus: false });
+
+  const stage = order?.expressOrder && isAcceptFirst(order.expressOrder) ? acceptFirstStage(order, now) : "later";
+  const nextId = order?.expressOrder?.request?.nextOrderId ?? order?.expressOrder?.reroute?.nextOrderId ?? null;
+
+  // A moved attempt hands over to the live one: same request, the next shop.
+  useEffect(() => {
+    if (stage !== "follow" || !order || !nextId) return;
+    previousAttempts.set(nextId, order);
+    router.replace({ pathname: "/express/order/[id]", params: { id: nextId } });
+  }, [stage, order, nextId, router]);
+
+  // Opened on a later attempt without the one before it in memory: read it once.
+  const previousId = order?.expressOrder?.request?.previousOrderId ?? null;
+  useEffect(() => {
+    if (!previousId || previous?.id === previousId) return;
+    let alive = true;
+    api
+      .getOrder(previousId)
+      .then((value) => alive && setPrevious(value))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [previousId, previous?.id]);
+
+  // The shop's minute and GRIDGO's check end on the server; a missed live update must not strand the panel.
+  const polled = POLLED_STAGES.includes(stage);
+  useEffect(() => {
+    if (!polled) return;
+    const timer = setInterval(() => void load(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [polled, load]);
+
+  const adopt = useCallback(
+    (result: api.ExpressActionResult) => {
+      if (!order) return;
+      if (result.orderId !== order.id) {
+        previousAttempts.set(result.orderId, order);
+        router.replace({ pathname: "/express/order/[id]", params: { id: result.orderId } });
+        return;
+      }
+      setOrder({ ...order, state: result.state, expressOrder: result.expressOrder });
+      void load();
+    },
+    [order, router, load],
+  );
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -154,12 +215,26 @@ function ExpressOrderScreen() {
     );
   }
 
+  if (stage !== "later" && stage !== "follow" && !showOrder) {
+    return (
+      <>
+        {headerEscape}
+        <AcceptFirstScreen order={order} previous={previous} now={now} onResult={adopt} onShowOrder={() => setShowOrder(true)} />
+      </>
+    );
+  }
+
   const express = order.expressOrder;
   const pickup = order.fulfillmentMode !== "delivery";
   const known = express.currentSupplierId ? shops[express.currentSupplierId] : undefined;
   // A home printer is named by its barangay; its pin never reaches the client.
   const home = isHomePrinter(order) || isHomePrinter(known);
-  const homePlace = home ? homePickupPlace(order.pickup, order.barangay ?? known?.barangay ?? null) : null;
+  const meetAt = express.pickupPoint ?? null;
+  const homePlace = home || meetAt
+    ? meetAt
+      ? { barangay: meetAt.barangay, street: pickupPointTitle(meetAt) }
+      : homePickupPlace(order.pickup, order.barangay ?? known?.barangay ?? null)
+    : null;
   const printer = home ? { printerType: "home", barangay: homePlace?.barangay ?? null } : known;
   const view = expressView(order, printerPhrase(printer) ?? null, now);
   const payLeft = view.phase === "pay_now" ? (payCountdown(express.payBy, now)?.label ?? null) : null;

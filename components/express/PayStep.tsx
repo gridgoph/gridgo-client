@@ -33,6 +33,7 @@ import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
 import { expressChoices, useExpress } from "@/store/express";
+import { useExpressRequest } from "@/store/expressRequest";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useSession } from "@/store/session";
 
@@ -507,6 +508,15 @@ export function PayFooter() {
       });
       useExpressPayment.getState().reset();
       useArtworkRights.getState().setAgreed(EXPRESS_RIGHTS_SCOPE, false);
+      if (draft.acceptFirst) {
+        // The waiting screens draw the map and say "Next nearest" from what the client chose from.
+        const state = useExpress.getState();
+        useExpressRequest.getState().remember(order.id, {
+          place: state.place,
+          cards: state.shops ?? [],
+          sort: state.printerSort,
+        });
+      }
       // Lift the back guard first; the replace runs once that render landed.
       useExpress.getState().leave();
       requestAnimationFrame(() => router.replace({ pathname: "/express/order/[id]", params: { id: order.id } }));
@@ -531,6 +541,8 @@ export function PayFooter() {
           void state.loadShops();
           setError("That shop just closed. Choose another shop.");
         }
+      } else if (code === "express_payment_unavailable") {
+        setError("No way to pay for this right now. Try another printer, or fewer pages.");
       } else if (code && code.startsWith("cash_")) {
         useExpressPayment.getState().chooseMethod("qr_manual");
         setError(cashErrorMessage(code));
@@ -573,7 +585,9 @@ export function PayFooter() {
         </Text>
       ) : payLater ? (
         <Text className="text-caption text-text-secondary">
-          GRIDGO checks your files, then the shop accepts. You then have 5 minutes to pay.
+          {draft?.acceptFirst
+            ? "No payment yet. The shop has 1 minute to accept, then you pay."
+            : "You pay once the shop accepts. You then have 5 minutes to pay."}
         </Text>
       ) : null}
       <Pressable
@@ -583,7 +597,9 @@ export function PayFooter() {
         accessibilityState={{ disabled: busy || Boolean(blocker) }}
         className={blocker || busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
       >
-        <Text className="text-button text-action-yellow-on">{busy ? "Placing order…" : `Place order${amount}`}</Text>
+        <Text className="text-button text-action-yellow-on">{busy
+            ? draft?.acceptFirst ? "Sending…" : "Placing order…"
+            : draft?.acceptFirst ? `Send order${amount}` : `Place order${amount}`}</Text>
       </Pressable>
     </View>
   );

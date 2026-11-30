@@ -120,7 +120,7 @@ export function expressView(
           phase: "checking",
           title: "Checking your order",
           line: after
-            ? "GRIDGO checks your files, then sends it. You pay once the shop accepts."
+            ? "Sending it to the shop. You pay once the shop accepts."
             : "GRIDGO checks your payment and files, then sends it.",
           railIndex: 0,
           cancellable: true,
@@ -146,6 +146,10 @@ export function expressView(
         cancellable: false,
       };
     case "cancelled":
+      if (express.acceptFlow === 2 && !express.refundRequired) {
+        // Accept-first is paid only after a shop accepts: a cancelled request cost nothing.
+        return { phase: "cancelled", title: "Cancelled", line: "Nothing was charged.", railIndex: null, cancellable: false };
+      }
       return {
         phase: "cancelled",
         title: "Cancelled",

@@ -8,6 +8,7 @@ import { FilesStep } from "@/components/express/FilesStep";
 import { PayFooter, PayStep } from "@/components/express/PayStep";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
 import { PrinterFooter, PrinterStep } from "@/components/express/PrinterStep";
+import { RequestPickFooter } from "@/components/express/RequestPickFooter";
 import { FormScreen } from "@/components/FormScreen";
 import { GuideTarget } from "@/components/GuideTarget";
 import * as api from "@/lib/api";
@@ -61,6 +62,8 @@ export default function ExpressScreen() {
   const sample = useExpress((state) => state.sample);
   // Editing one person's files for a group order (gridgo-client#451).
   const group = useExpress((state) => state.group);
+  // Picking the next shop for a waiting request: the printer step only.
+  const rerouteFor = useExpress((state) => state.rerouteFor);
   const groupBusy = useExpressGroup((state) => state.busy === "files");
   const groupError = useExpressGroup((state) => state.error);
   const router = useRouter();
@@ -70,14 +73,16 @@ export default function ExpressScreen() {
   const withPrinter = whoPrints !== "off";
   const printerChosen = fareLimit != null || supplierId != null;
   const canGo = (target: ExpressStep) =>
-    target === "files"
+    rerouteFor
+      ? target === "printer"
+      : target === "files"
     || (target === "preview"
       ? filesReady
       : target === "printer"
         ? filesReady && ticked
         : filesReady && ticked && (!withPrinter || printerChosen));
 
-  usePreventRemove(step !== "files" && !leaving && !sample, () => {
+  usePreventRemove(step !== "files" && !leaving && !sample && !rerouteFor, () => {
     if (useExpress.getState().group) {
       useExpress.getState().goTo("files");
       return;
@@ -190,6 +195,8 @@ export default function ExpressScreen() {
       <GuideTarget step="express.preview">
         <PreviewFooter onContinue={() => useExpress.getState().goTo(withPrinter ? "printer" : "pay")} />
       </GuideTarget>
+    ) : step === "printer" && rerouteFor ? (
+      <RequestPickFooter />
     ) : step === "printer" ? (
       <PrinterFooter onContinue={() => useExpress.getState().goTo("pay")} />
     ) : (

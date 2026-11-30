@@ -1,12 +1,13 @@
 import { createElement, useEffect, useMemo, useRef } from "react";
-import { View } from "react-native";
+import { View, type DimensionValue } from "react-native";
 
 import { useThemeColors } from "@/hooks/useTheme";
 import { buildMapHtml, parseMapMessage, type MapModel } from "@/lib/mapHtml";
 
 export type PrinterMapFrameProps = {
   model: MapModel;
-  height: number;
+  /** A number, or "100%" to fill a sized parent. */
+  height: DimensionValue;
   /** A tap on a printer's pin. */
   onPrinter: (id: string) => void;
 };
