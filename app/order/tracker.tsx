@@ -1,0 +1,113 @@
+import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { View } from "react-native";
+
+import { ErrorState } from "@/components/ErrorState";
+import { useShopFacts } from "@/components/express/PickupPinScreens";
+import { OrderTrackerView } from "@/components/OrderTrackerView";
+import { Screen } from "@/components/Screen";
+import { SkeletonLine, SkeletonPill } from "@/components/Skeleton";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { useServerNow } from "@/hooks/useVoucherClock";
+import * as api from "@/lib/api";
+import { userFacingError } from "@/lib/copy";
+import { orderReference } from "@/lib/orderReference";
+import { trackerOf, trackerProductLine, usesPickupPin } from "@/lib/orderTracker";
+
+const POLL_MS = 15000;
+
+/**
+ * The live tracker for any order (report 83C6494A, screen 2.8), opened from
+ * Track order. GRIDGO's realtime invalidations refresh it; a slow poll covers
+ * a missed one while the shop is still working.
+ */
+export default function OrderTrackerRoute() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [order, setOrder] = useState<api.Order | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const now = useServerNow(30_000);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      setOrder(await api.getOrder(id));
+      setError(null);
+    } catch (failure) {
+      setError(userFacingError(failure, "This order did not load. Try again."));
+    }
+  }, [id]);
+
+  useLiveRefresh(["orders", "dispatch"], load, { refreshOnFocus: false });
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+  const tracker = trackerOf(order);
+  const finished = !tracker || ["picked_up", "delivered", "cancelled"].includes(tracker.status);
+  useEffect(() => {
+    if (finished) return;
+    const timer = setInterval(() => void load(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [finished, load]);
+
+  const title = id ? `Order ${orderReference(id) ?? ""}`.trim() : "Order";
+  if (error && !order) {
+    return (
+      <Screen edges={["bottom"]}>
+        <Stack.Screen options={{ title }} />
+        <View className="gg-page pt-6">
+          <ErrorState label="Order not loaded" body={error} onRetry={() => void load()} />
+        </View>
+      </Screen>
+    );
+  }
+  if (!order) {
+    return (
+      <Screen edges={["bottom"]}>
+        <Stack.Screen options={{ title }} />
+        <View className="gg-page gap-3 pt-6" accessibilityRole="progressbar" accessibilityLabel="Loading the tracker">
+          <SkeletonPill width="w-32" />
+          <SkeletonLine width="w-1/2" height="h-10" />
+          <SkeletonLine width="w-3/4" height="h-5" />
+        </View>
+      </Screen>
+    );
+  }
+  return (
+    <Screen edges={["bottom"]}>
+      <Stack.Screen options={{ title }} />
+      <TrackerBody order={order} now={now} onRetry={() => void load()} />
+    </Screen>
+  );
+}
+
+function TrackerBody({ order, now, onRetry }: { order: api.Order; now: number; onRetry: () => void }) {
+  const shop = useShopFacts(order);
+  const tracker = trackerOf(order);
+  if (!tracker) {
+    return (
+      <View className="gg-page pt-6">
+        <ErrorState
+          label="No tracker yet"
+          body="The tracker starts once a shop has your order."
+          onRetry={onRetry}
+        />
+      </View>
+    );
+  }
+  const express = Boolean(order.expressOrder);
+  const shopName = express && shop.name !== "the shop" ? shop.name : null;
+  const distance = express && !shop.home ? (shop.card?.distanceMeters ?? null) : null;
+  return (
+    <OrderTrackerView
+      orderId={order.id}
+      tracker={tracker}
+      productLine={trackerProductLine(order, express ? { name: shopName, distanceMeters: distance } : null)}
+      delivery={order.fulfillmentMode === "delivery"}
+      shop={shopName}
+      pin={usesPickupPin(order)}
+      now={now}
+    />
+  );
+}

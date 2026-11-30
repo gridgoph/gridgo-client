@@ -15,13 +15,14 @@ const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
  * nothing to tap back to. Done and current rules are yellow, the current
  * label is the one bold word.
  */
-export function SentStepLine({ current }: { current: "printer" | "pay" }) {
-  const index = current === "printer" ? 2 : 3;
+export function SentStepLine({ current }: { current: "printer" | "pay" | "done" }) {
+  // "done": every rule yellow and no label singled out — the order is in (83C6494A, 2.4).
+  const index = current === "printer" ? 2 : current === "pay" ? 3 : 4;
   return (
     <View
       className="flex-row gap-2 border-b border-outline-subtle bg-surface px-4 pb-2.5 pt-1"
       accessible
-      accessibilityLabel={`Step ${index + 1} of 4: ${STEP_LABELS[index]}`}
+      accessibilityLabel={index > 3 ? "All 4 steps done" : `Step ${index + 1} of 4: ${STEP_LABELS[index as 0 | 1 | 2 | 3]}`}
     >
       {STEP_LABELS.map((label, stop) => (
         <View key={label} className="flex-1 gap-1">

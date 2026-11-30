@@ -122,6 +122,7 @@ import { EMPTY_TAXONOMY, taxonomyLabel, type Taxonomy } from "@/lib/taxonomy";
 import { zoneName, type Zone } from "@/lib/zones";
 import { readsAcknowledgementReceipt } from "@/lib/acknowledgementReceipt";
 import { sampleBatchHref } from "@/lib/sampleFirst";
+import { trackerOf } from "@/lib/orderTracker";
 
 /**
  * One print job, end to end.
@@ -558,15 +559,29 @@ export default function OrderDetailScreen() {
     instruction, and so does the card explaining a payment being checked. A
     closed job tells its own story in the card under this.
   */
+  // The live tracker (83C6494A): who took each step, the press count and the ready time.
+  const liveTracker = trackerOf(order);
+  const trackable = liveTracker && !["picked_up", "delivered", "cancelled"].includes(liveTracker.status);
   const latestProgress = (
-    <LatestProgressCard
-      order={order}
-      note={
-        !nextAction && !underReview && !finished && !shopDecision && !groupStopped && !reviewWait && !changeView
-          ? (waitingOn ?? "This job is in progress.")
-          : null
-      }
-    />
+    <>
+      <LatestProgressCard
+        order={order}
+        note={
+          !nextAction && !underReview && !finished && !shopDecision && !groupStopped && !reviewWait && !changeView
+            ? (waitingOn ?? "This job is in progress.")
+            : null
+        }
+      />
+      {trackable ? (
+        <Pressable
+          onPress={() => router.push({ pathname: "/order/tracker", params: { id: order.id } })}
+          accessibilityRole="button"
+          className="gg-btn-secondary"
+        >
+          <Text className="text-button text-text-primary">Track order</Text>
+        </Pressable>
+      ) : null}
+    </>
   );
 
   /* A settled, refused or withdrawn refund stays on the job's record. */
