@@ -158,6 +158,14 @@ describe("drafts", () => {
     expect(body?.files[0].catalogItemId).toBe("item_2");
   });
 
+  it("lets GRIDGO choose among a shop's listings, so an A4 file never goes out on its Short listing", () => {
+    seed({ whoPrints: "on" });
+    useExpress.getState().chooseShop("shop_3", card({ supplierId: "shop_3", catalogItemIds: ["short_bw", "a4_bw", "a4_colour"] }));
+    const body = draftBody(useExpress.getState());
+    expect(body).toMatchObject({ supplierId: "shop_3" });
+    expect(body?.files[0]).not.toHaveProperty("catalogItemId");
+  });
+
   it("says plainly when no printer fits the fare limit", async () => {
     seed({ whoPrints: "on", fareLimit: "nearby" });
     jest.mocked(api.createExpressDraft).mockRejectedValue(new api.ApiError(409, { error: "express_shop_unavailable" }));

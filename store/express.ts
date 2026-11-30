@@ -260,9 +260,19 @@ export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
   return {
     supplierId: shop.supplierId,
     ...where,
-    files: draftFiles(state.prints, shop.catalogItemIds[0] ?? null),
+    files: draftFiles(state.prints, onlyListing(shop.catalogItemIds)),
     ...acceptFirstBody(state),
   };
+}
+
+/**
+ * A shop's listing id goes on the draft only when it has one. A shop set up
+ * through the guided sign-up has one listing per paper and colour, so its
+ * first listing is usually the wrong one; without an id GRIDGO picks the
+ * listing that prints each file's paper and colour.
+ */
+export function onlyListing(ids: string[] | undefined): string | null {
+  return ids?.length === 1 ? ids[0] : null;
 }
 
 /**
