@@ -1,6 +1,6 @@
 import { Check, ChevronLeft, ChevronRight, Clock, House, MapPin, Search, Store, Trophy, X, type LucideIcon } from "lucide-react-native";
 import { useState } from "react";
-import { Text, TextInput, useWindowDimensions, View } from "react-native";
+import { ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Pressable } from "@/components/Pressable";
@@ -225,7 +225,18 @@ function Segment<T extends string>({
 }
 
 /** The Price filter: GRIDGO's prices as a histogram; a tap on a bar moves the nearer edge to it. */
-function PriceRange({ cards, filters, onChange }: { cards: ExpressShop[]; filters: MapFilters; onChange: (next: MapFilters) => void }) {
+function PriceRange({
+  cards,
+  filters,
+  onChange,
+  short,
+}: {
+  cards: ExpressShop[];
+  filters: MapFilters;
+  onChange: (next: MapFilters) => void;
+  /** A short phone draws the bars lower so the panel fits without scrolling. */
+  short?: boolean;
+}) {
   const colors = useThemeColors();
   const histogram = priceHistogram(cards, filters.priceBasis);
   if (!histogram) return <Text className="text-body text-text-secondary">No prices yet for this order.</Text>;
@@ -241,7 +252,7 @@ function PriceRange({ cards, filters, onChange }: { cards: ExpressShop[]; filter
   };
   return (
     <View className="gap-1">
-      <View className="h-20 flex-row items-end gap-1">
+      <View className={short ? "h-12 flex-row items-end gap-1" : "h-20 flex-row items-end gap-1"}>
         {histogram.buckets.map((bucket) => {
           const inside = bucket.toMinor >= low && bucket.fromMinor <= high;
           return (
@@ -400,6 +411,7 @@ export function FiltersPanel({
   const dark = useThemeName() === "dark";
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const short = height < 800;
   const [draft, setDraft] = useState(filters);
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<"services" | "payments" | null>(null);
@@ -428,12 +440,18 @@ export function FiltersPanel({
   return (
     <Sheet open={open} onClose={onClose} title="Filters" header="none" maxHeightRatio={1}>
       <View style={{ height: height - insets.top, paddingBottom: Math.max(insets.bottom, 12) }}>
-        <View className="flex-1 gap-4 px-6 pt-3">
-          <View className="flex-row items-center justify-end">
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close filters" className="gg-touch items-center justify-center">
-              <X size={26} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
-            </Pressable>
-          </View>
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName={short ? "gap-3 px-6 pb-3 pt-2" : "gap-4 px-6 pb-4 pt-3"}
+          keyboardShouldPersistTaps="handled"
+        >
+          {short && !group ? null : (
+            <View className="flex-row items-center justify-end">
+              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close filters" className="gg-touch items-center justify-center">
+                <X size={26} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+              </Pressable>
+            </View>
+          )}
           {group ? (
             <>
               <Pressable onPress={() => setGroup(null)} accessibilityRole="button" accessibilityLabel="Back to filters" className="flex-row items-center gap-1">
@@ -466,9 +484,21 @@ export function FiltersPanel({
             </>
           ) : (
             <>
-              <Text accessibilityRole="header" className="text-h1 text-text-primary">
-                Filters
-              </Text>
+              {short ? (
+                // A short phone: the X shares the title's row, so the panel still fits without scrolling.
+                <View className="flex-row items-center justify-between">
+                  <Text accessibilityRole="header" className="text-h1 text-text-primary">
+                    Filters
+                  </Text>
+                  <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close filters" className="gg-touch items-center justify-center">
+                    <X size={26} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+                  </Pressable>
+                </View>
+              ) : (
+                <Text accessibilityRole="header" className="text-h1 text-text-primary">
+                  Filters
+                </Text>
+              )}
               <View className="h-14 flex-row items-center justify-center gap-2 rounded-pill bg-surface-variant px-5">
                 <Search size={20} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
                 <TextInput
@@ -529,7 +559,7 @@ export function FiltersPanel({
                       ]}
                     />
                   </View>
-                  <PriceRange cards={cards} filters={draft} onChange={setDraft} />
+                  <PriceRange cards={cards} filters={draft} onChange={setDraft} short={short} />
                   <View>
                     <GroupRow title="Services" value={servicesValue} onPress={() => setGroup("services")} />
                     <View className="border-b border-outline-subtle">
@@ -540,8 +570,8 @@ export function FiltersPanel({
               )}
             </>
           )}
-        </View>
-        <View className="flex-row items-center justify-between gap-4 border-t border-outline-subtle px-6 pt-3">
+        </ScrollView>
+        <View className="flex-row items-center justify-between gap-4 border-t border-outline-subtle bg-surface px-6 pt-3">
           <Pressable onPress={() => setDraft(NO_FILTERS)} accessibilityRole="button" className="gg-touch justify-center">
             <Text className="text-body-lg font-bold text-text-primary underline">Clear all</Text>
           </Pressable>
