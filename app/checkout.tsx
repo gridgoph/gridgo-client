@@ -723,11 +723,12 @@ export default function CheckoutScreen() {
         setPlaceStatus("placed");
         placedOrder.current = true;
         void api.recordFunnel({ kind: "paid", orderId: outcome.orderId });
-        resetPayment();
-        if (approvalScope) useApproval.getState().withdraw(approvalScope);
         useBasketGroupTarget.getState().clear();
         // The receipt reads its own invoice: nothing is held from a reply the phone never heard.
+        // The form stays as the client filled it until the receipt covers it.
         setTimeout(() => {
+          resetPayment();
+          if (approvalScope) useApproval.getState().withdraw(approvalScope);
           clearCart();
           clearOrderFlow();
           openReceiptAfterCheckout(router, outcome.orderId);
