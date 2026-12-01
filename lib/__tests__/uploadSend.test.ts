@@ -1,7 +1,7 @@
 import * as api from "@/lib/api";
 import { forgetPreparedPhotos } from "@/lib/upload/compress";
 import { forgetUploads, uploadAll } from "@/lib/upload/batch";
-import { startUpload } from "@/lib/upload/send";
+import { newUploadKey, startUpload } from "@/lib/upload/send";
 
 jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), uploadFile: jest.fn() }));
 
@@ -130,4 +130,14 @@ describe("uploadAll", () => {
     // The same request again: a GRIDGO that replays keys answers with the stored file.
     expect(uploadFile.mock.calls[0][3]).toMatchObject({ idempotencyKey: firstKeyForB });
   });
+});
+
+it("makes keys from a secure random source only, never Math.random", () => {
+  const random = jest.spyOn(Math, "random");
+  const a = newUploadKey();
+  const b = newUploadKey();
+  expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  expect(b).not.toBe(a);
+  expect(random).not.toHaveBeenCalled();
+  random.mockRestore();
 });

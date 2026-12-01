@@ -30,19 +30,30 @@ function errorCode(error: unknown): string | null {
 }
 
 /**
- * A fresh idempotency key for one picked file: the platform's UUID where it
- * has one, else the same v4 shape from `Math.random`. It only has to be
- * unique to this phone's attempts, and this module must load without any
- * native module (upload screens are imported on every launch).
+ * A fresh idempotency key: a v4 UUID from a secure random source only. A
+ * guessable key is a way into someone else's stored answer, so with no secure
+ * source this returns "" and the request goes without a key (GRIDGO then
+ * treats it as a plain first try, which is safe).
+ *
+ * `expo-crypto` is required here rather than imported: upload screens load
+ * on launch, and a static native import throws in a binary without it
+ * (see lib/__tests__/nativeModules.importIsolation.test.ts).
  */
 export function newUploadKey(): string {
-  const uuid = globalThis.crypto?.randomUUID?.();
-  if (uuid) return uuid;
-  const hex = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16));
-  hex[12] = "4";
-  hex[16] = "89ab"[Math.floor(Math.random() * 4)];
-  const s = hex.join("");
-  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const made = (require("expo-crypto") as { randomUUID?: () => string }).randomUUID?.();
+    if (made) return made.toLowerCase();
+  } catch {
+    // No native crypto module in this runtime: try the platform's own.
+  }
+  try {
+    const made = globalThis.crypto?.randomUUID?.();
+    if (made) return made.toLowerCase();
+  } catch {
+    // Not a secure context.
+  }
+  return "";
 }
 
 export function startUpload(
