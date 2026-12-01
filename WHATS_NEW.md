@@ -21,6 +21,20 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.702 (New feature)
+
+- Join your org in Account > My orgs. Members of partner orgs get money off at checkout.
+- Partner organizations can invite, approve and renew members, and see their results, from Account.
+- Express: send first, the shop accepts in a minute, then pay by cash at pickup or QR. No charge if no shop takes it.
+- Express shows every printer on one map with your total, plus filters, sorting and a shop card to send your order.
+- Track every step of your print, tap "I'm on my way" when it is ready, and show your pickup PIN at the counter.
+- Express Preview fits one screen: colour by page (Auto, All B&W or Choose), orientation, Plans and a full-screen viewer.
+- Message the shop about your Express order right after you send it, and see the extras it adds in your total.
+- Rate the shop right after pickup, and tap a shop's stars on the map to see its ratings before you send.
+- Docs on Home now opens every document product, with Express Documents first; the yellow card goes straight to Express.
+- Shops that earned last month's Top Shop award show a TOP SHOP badge with the month on their card on the Express map.
+- The Express viewer shows every page as it will print, and your rating shows the shop's name and logo.
+
 ## 1.0.678 (New feature)
 
 - Express: see the print shops on a map when choosing who prints, and tap one to pick it.
