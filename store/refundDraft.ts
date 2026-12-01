@@ -3,7 +3,7 @@ import { create } from "zustand";
 import * as api from "@/lib/api";
 import type { CancellationQuote, RefundKind, RefundProvider } from "@/lib/api";
 import { refundErrorMessage } from "@/lib/copy";
-import { failedUpload, uploadImage, writeSlot, type ImageUpload, type SlotWrite } from "@/lib/imageUpload";
+import { failedUpload, retryImage, uploadImage, writeSlot, type ImageUpload, type SlotWrite } from "@/lib/imageUpload";
 import { pickImage as pickAnyImage } from "@/lib/pickImage";
 import {
   MAX_REFUND_EVIDENCE,
@@ -61,6 +61,9 @@ type Actions = {
   pickQr: () => Promise<void>;
   addEvidence: () => Promise<void>;
   removeEvidence: (key: string) => void;
+  /** Send a failed QR or photo again: same file, no picker. */
+  retryQr: () => void;
+  retryEvidence: (key: string) => void;
   /** The key to send with the current body, minted on first use. */
   keyForSend: () => string;
   setBusy: (busy: boolean) => void;
@@ -173,6 +176,38 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
           return { evidence: writeSlot(state.evidence, key, next), idempotencyKey: null };
         }),
       );
+    },
+    retryQr: () => {
+      const slot = get().qr;
+      if (!slot) return;
+      const scope = get().scope;
+      set(edited);
+      const handle = retryImage({
+        slot,
+        purpose: "refund_qr",
+        write: (next) =>
+          set((state) => {
+            const qr = typeof next === "function" ? (state.qr ? next(state.qr) : null) : next;
+            return { qr, idempotencyKey: null };
+          }),
+        stillCurrent: () => get().scope === scope,
+        onSettled: (settled) => handles.delete(settled),
+      });
+      if (handle) handles.set(slot.key, handle);
+    },
+    retryEvidence: (key) => {
+      const slot = get().evidence.find((row) => row.key === key);
+      if (!slot) return;
+      const scope = get().scope;
+      set(edited);
+      const handle = retryImage({
+        slot,
+        purpose: "refund_evidence",
+        write: (next) => set((state) => ({ evidence: writeSlot(state.evidence, key, next), idempotencyKey: null })),
+        stillCurrent: () => get().scope === scope,
+        onSettled: (settled) => handles.delete(settled),
+      });
+      if (handle) handles.set(key, handle);
     },
     removeEvidence: (key) => {
       handles.get(key)?.cancel();

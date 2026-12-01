@@ -94,6 +94,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
   const photos = useProblemReport((state) => (state.orderId === order.id ? state.photos : NO_PHOTOS));
   const addPhoto = useProblemReport((state) => state.addPhoto);
   const removePhoto = useProblemReport((state) => state.removePhoto);
+  const retryPhoto = useProblemReport((state) => state.retryPhoto);
 
   const load = useCallback(async () => {
     try {
@@ -329,6 +330,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
               disabled={busy}
               onAdd={() => void addPhoto(order.id)}
               onRemove={removePhoto}
+              onRetry={retryPhoto}
             />
           </FormField>
 

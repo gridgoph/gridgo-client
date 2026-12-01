@@ -1,11 +1,13 @@
 import { Check, QrCode } from "lucide-react-native";
-import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 
 import { FormField } from "@/components/form/FormField";
 import { OptionPicker } from "@/components/form/OptionPicker";
 import { TextField } from "@/components/form/TextField";
 import { SecondaryButton } from "@/components/SecondaryButton";
+import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
 import { useThemeColors } from "@/hooks/useTheme";
+import { uploadStage, uploadStageLine } from "@/lib/upload/policy";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
 import { MAX_ACCOUNT_NAME, REFUND_PROVIDERS, REFUND_QR_MAX_MIB } from "@/lib/refunds";
 import type { RefundProvider } from "@/lib/api";
@@ -30,7 +32,10 @@ export function RefundAccountFields({ disabled = false }: { disabled?: boolean }
   const setAccountName = useRefundDraft((state) => state.setAccountName);
   const setOwned = useRefundDraft((state) => state.setOwnershipConfirmed);
 
+  const retryQr = useRefundDraft((state) => state.retryQr);
   const sending = qr?.phase === "sending";
+  const qrStage = uploadStage(qr?.progress);
+  const qrSlow = useSlowCheck(sending && qrStage === "checking");
 
   return (
     <View className="gap-5">
@@ -38,12 +43,9 @@ export function RefundAccountFields({ disabled = false }: { disabled?: boolean }
         <View className="flex-row items-center justify-between gap-3">
           <Text className="min-w-0 flex-1 text-body-lg font-medium text-text-primary">Receiving QR</Text>
           {sending ? (
-            <View className="flex-row items-center gap-2">
-              <ActivityIndicator size="small" color={colors.textMuted} />
-              <Text className="text-caption text-text-muted">
-                {qr.progress == null ? "Sending…" : `${Math.round(qr.progress * 100)}%`}
-              </Text>
-            </View>
+            <Text className="text-caption text-text-muted" accessibilityLiveRegion="polite">
+              {uploadStageLine(qrStage, qr.progress, { slow: qrSlow, noun: "QR" })}
+            </Text>
           ) : qr?.phase === "stored" ? (
             <View className="gg-chip">
               <Check size={13} color={colors.success} strokeWidth={2.5} />
@@ -68,6 +70,7 @@ export function RefundAccountFields({ disabled = false }: { disabled?: boolean }
             </Text>
           </View>
         )}
+        {sending ? <UploadBar stage={qrStage} progress={qr.progress} /> : null}
         <Text className={qr?.phase === "failed" ? "text-caption text-error" : "text-caption text-text-muted"}>
           {qr?.phase === "failed" && qr.error
             ? qr.error
@@ -79,6 +82,9 @@ export function RefundAccountFields({ disabled = false }: { disabled?: boolean }
           disabled={disabled || sending}
           onPress={() => void pickQr()}
         />
+        {qr?.phase === "failed" && qr.localUri ? (
+          <SecondaryButton label="Send the same QR again" disabled={disabled} onPress={retryQr} />
+        ) : null}
       </View>
 
       <FormField label="Wallet">
