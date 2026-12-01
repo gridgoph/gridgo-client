@@ -6,7 +6,9 @@ import {
   changePrint,
   choicesKey,
   defaultPrint,
+  defaultPrintV2,
   EXPRESS_MAX_FILES,
+  filePageCount,
   previewKey,
   expressFileProblem,
   sortExpressShops,
@@ -18,6 +20,16 @@ import {
   type ExpressWarningCode,
 } from "@/lib/express";
 import { userFacingError } from "@/lib/copy";
+import {
+  COLOUR_MODE_OPTIONS,
+  geometryKey,
+  ORIENTATION_OPTIONS,
+  orderProduct,
+  PLAN_SIZES,
+  PLAN_TYPES,
+  previewFile,
+  specKey,
+} from "@/lib/expressPreview";
 import { SAMPLE_FILE, SAMPLE_PLACE, SAMPLE_SHOP, sampleDraft } from "@/lib/expressGuide";
 import { useExpressGuide } from "@/store/expressGuide";
 import { useExpressShops } from "@/store/expressShops";
@@ -27,8 +39,8 @@ import {
   NO_PRINTER_WITHIN_LIMIT,
   printerChoiceMissing,
   usesShopPrices,
-  validSort,
 } from "@/lib/whoPrints";
+import { mapSort, NO_FILTERS, type MapFilters } from "@/lib/printerMap";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -75,6 +87,8 @@ type ExpressState = {
   /** "Just print it" and how far GRIDGO may go for the fare. Null when the client picks the printer. */
   fareLimit: api.ExpressFareLimit | null;
   printerSort: api.ExpressPrinterSort;
+  /** The map's Filters panel and its Verified / Open now chips; applied to the read on the phone. */
+  printerFilters: MapFilters;
   shopsOnly: boolean;
   verifiedOnly: boolean;
   /** The last `POST /express/shops` answer, for the widening line and the fare bands. */
@@ -99,6 +113,30 @@ type ExpressState = {
    * share against the whole group once the files are saved.
    */
   group: { id: string } | null;
+  /**
+   * "Pick a shop myself" on a waiting accept-first request (DCF1099B): the
+   * same files on "Who prints it?", and the chosen shop is sent the request
+   * through the reroute route instead of a new order.
+   */
+  rerouteFor: { orderId: string; requestId: string } | null;
+  /**
+   * 2 is the one-screen Preview (CEB14BA0): every file prepared by
+   * `POST /express/preview` and priced per page. 1 is the released whole-file
+   * colour switch, kept for group files and for an API without the route.
+   */
+  printVersion: 1 | 2;
+  /** Prepared results by `specKey`: a change of settings reads its own. */
+  previews: Record<string, api.ExpressPreviewFile>;
+  /**
+   * Measured pages by `geometryKey`: a page's colour does not depend on the
+   * colour mode, so Choose redraws from these while its own result is prepared.
+   */
+  measures: Record<string, api.ExpressPreviewPage[]>;
+  previewError: string | null;
+  /** The settings view, or every page's colour (a longer document opens here). */
+  previewView: "settings" | "pages";
+  /** "From" totals by `fromKey`: the cheapest near-you checkout total for those exact settings. */
+  fromPrices: Record<string, FromPrice>;
 
   /** Fills the flow with the guide's sample file, shop and price. */
   startSample: () => void;
@@ -123,17 +161,36 @@ type ExpressState = {
   setFareLimit: (fareLimit: api.ExpressFareLimit) => void;
   setPrinterSort: (sort: api.ExpressPrinterSort) => void;
   setFilter: (filter: "shopsOnly" | "verifiedOnly", on: boolean) => void;
+  setPrinterFilters: (filters: MapFilters) => void;
   /** An A3 shop declined or timed out: the same files, back on "Who prints it?". */
   startRepick: (order: Pick<api.Order, "fulfillmentMode" | "expressOrder">) => Promise<string | null>;
+  /** A waiting accept-first request: the same files, to pick the next shop by hand. */
+  startRequestPick: (
+    order: Pick<api.Order, "id" | "fulfillmentMode" | "expressOrder">,
+    place: ExpressPlace | null,
+  ) => Promise<string | null>;
   refreshDraft: () => Promise<void>;
   /** Opens the flow on a group's files, filled in with what the caller already saved. */
   startGroupFiles: (groupId: string, saved: api.ExpressGroupFile[]) => Promise<string | null>;
   adoptQuote: (cartId: string, quote: api.ExpressQuote) => void;
+  /** Prepares the current prints (and polls while GRIDGO works). */
+  preparePreview: () => Promise<void>;
+  /** The cheapest near-you total for these exact prints, read once per settings. */
+  loadFromPrice: (prints: ExpressPrint[]) => Promise<void>;
+  setPreviewView: (view: "settings" | "pages") => void;
+  /** Documents or Plans, for every file in the order. */
+  setProduct: (product: ExpressPrint["product"]) => void;
   chooseVoucher: (voucherId: string | null) => void;
   reset: () => void;
 };
 
+export type FromPrice = { status: "loading" } | { status: "ready"; minor: number | null } | { status: "error" };
+
 const handles = new Map<string, api.UploadHandle>();
+let previewSeq = 0;
+/** How often a pending preparation is read again, and for how long. */
+const PREVIEW_POLL_MS = 1500;
+const PREVIEW_POLL_LIMIT = 80;
 let uploadSeq = 0;
 let draftSeq = 0;
 let printersSeq = 0;
@@ -152,9 +209,10 @@ const INITIAL = {
   supplierId: null,
   chosenShop: null as ExpressShop | null,
   whoPrints: "unknown" as WhoPrints,
-  // The easy default: GRIDGO picks the fastest nearby printer.
-  fareLimit: "nearby" as api.ExpressFareLimit | null,
-  printerSort: "nearby" as api.ExpressPrinterSort,
+  // The client picks on the map (1A336F51); "Just print it" is gone from the screen.
+  fareLimit: null as api.ExpressFareLimit | null,
+  printerSort: "nearest" as api.ExpressPrinterSort,
+  printerFilters: NO_FILTERS as MapFilters,
   shopsOnly: false,
   verifiedOnly: false,
   printers: null as api.ExpressPrintersRead | null,
@@ -166,7 +224,59 @@ const INITIAL = {
   leaving: false,
   sample: false,
   group: null as { id: string } | null,
+  rerouteFor: null as { orderId: string; requestId: string } | null,
+  printVersion: 2 as 1 | 2,
+  previews: {} as Record<string, api.ExpressPreviewFile>,
+  measures: {} as Record<string, api.ExpressPreviewPage[]>,
+  previewError: null as string | null,
+  previewView: "settings" as "settings" | "pages",
+  fromPrices: {} as Record<string, FromPrice>,
 };
+
+/** A prepared result for this print's exact settings, if GRIDGO has answered. */
+export function previewFor(state: Pick<ExpressState, "previews">, print: ExpressPrint): api.ExpressPreviewFile | null {
+  return state.previews[specKey(print)] ?? null;
+}
+
+/** Every file prepared (or failed to the original-file fallback): the map and draft can quote. */
+export function previewsSettled(state: Pick<ExpressState, "previews" | "printVersion">, prints: ExpressPrint[]): boolean {
+  if (state.printVersion !== 2) return true;
+  return prints.every((print) => {
+    const status = previewFor(state, print)?.status;
+    return status === "ready" || status === "failed";
+  });
+}
+
+/** What a "from" total is bound to: the files' settings, where, and how it is collected. */
+export function fromKey(prints: ExpressPrint[], state: Pick<ExpressState, "place" | "fulfilment">): string {
+  return JSON.stringify([prints.map((print) => [specKey(print), print.copies]), state.place ? [state.place.lat, state.place.lng] : null, state.fulfilment]);
+}
+
+/** Polls `POST /express/preview` until every file is ready or failed. Null when the seq moved on. */
+async function prepareUntilSettled(
+  prints: ExpressPrint[],
+  store: { get: () => ExpressState; set: (partial: Partial<ExpressState>) => void },
+  alive: () => boolean,
+): Promise<api.ExpressPreviewFile[] | null> {
+  const body = { productType: orderProduct(prints), files: prints.map((print) => previewFile(print)) };
+  for (let attempt = 0; attempt < PREVIEW_POLL_LIMIT; attempt++) {
+    const files = await api.prepareExpressPreview(body);
+    if (!alive()) return null;
+    const previews = { ...store.get().previews };
+    const measures = { ...store.get().measures };
+    prints.forEach((print) => {
+      const result = files.find((row) => row.fileId === print.fileId);
+      if (!result) return;
+      previews[specKey(print)] = result;
+      if (result.status === "ready" && result.pages?.length) measures[geometryKey(print)] = result.pages;
+    });
+    store.set({ previews, measures });
+    if (!files.some((row) => row.status === "pending")) return files;
+    await new Promise((resolve) => setTimeout(resolve, PREVIEW_POLL_MS));
+    if (!alive()) return null;
+  }
+  return null;
+}
 
 export function expressChoices(
   state: Pick<ExpressState, "prints" | "supplierId" | "fulfilment" | "place"> & {
@@ -185,7 +295,17 @@ export function expressChoices(
   };
 }
 
-function draftFiles(prints: ExpressPrint[], catalogItemId: string | null): api.ExpressDraftFile[] {
+function draftFiles(
+  prints: ExpressPrint[],
+  catalogItemId: string | null,
+  v2: Pick<ExpressState, "printVersion" | "previews"> | null = null,
+): api.ExpressDraftFile[] {
+  if (v2?.printVersion === 2) {
+    return prints.map((print) => {
+      const prepared = previewFor(v2, print);
+      return { ...previewFile(print, prepared?.status === "ready" ? prepared.analysisKey : null), ...(catalogItemId ? { catalogItemId } : {}) };
+    });
+  }
   return prints.map((print) => ({
     fileId: print.fileId,
     ...(catalogItemId ? { catalogItemId } : {}),
@@ -223,6 +343,9 @@ function chosenCard(state: Pick<ExpressState, "supplierId" | "chosenShop" | "sho
 /** The draft body for the current choices, or null while something is missing. */
 export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
   if (!state.prints.length) return null;
+  // GRIDGO quotes the per-page print only once it is prepared (`409 express_preview_pending`).
+  if (!previewsSettled(state, state.prints)) return null;
+  const product = state.printVersion === 2 ? { productType: orderProduct(state.prints) } : {};
   const where = placeBody(state);
   if (!where) return null;
   if (state.fareLimit && state.whoPrints !== "off") {
@@ -235,25 +358,58 @@ export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
       ...(state.shopsOnly ? { shopsOnly: true } : {}),
       ...(state.verifiedOnly ? { verifiedOnly: true } : {}),
       ...where,
-      files: draftFiles(state.prints, null),
+      ...product,
+      files: draftFiles(state.prints, null, state),
+      ...acceptFirstBody(state),
     };
   }
   const shop = chosenCard(state);
   if (!shop || shop.selectable === false) return null;
-  return { supplierId: shop.supplierId, ...where, files: draftFiles(state.prints, shop.catalogItemIds[0] ?? null) };
+  return {
+    supplierId: shop.supplierId,
+    ...where,
+    ...product,
+    files: draftFiles(state.prints, onlyListing(shop.catalogItemIds), state),
+    ...acceptFirstBody(state),
+  };
+}
+
+/**
+ * A shop's listing id goes on the draft only when it has one. A shop set up
+ * through the guided sign-up has one listing per paper and colour, so its
+ * first listing is usually the wrong one; without an id GRIDGO picks the
+ * listing that prints each file's paper and colour.
+ */
+export function onlyListing(ids: string[] | undefined): string | null {
+  return ids?.length === 1 ? ids[0] : null;
+}
+
+/**
+ * Accept-first (DCF1099B): every Express request on an API with "Who prints
+ * it?" is sent first and paid once the shop accepts. An older API (no printer
+ * choice) keeps paying at checkout.
+ */
+function acceptFirstBody(state: Pick<ExpressState, "whoPrints" | "printerSort" | "prints">): Pick<api.ExpressDraftBody, "acceptFirst" | "sort"> {
+  if (state.whoPrints !== "on") return {};
+  return { acceptFirst: true, sort: mapSort(state.printerSort) };
 }
 
 /** The `POST /express/shops` body, or null until files and a place are ready. */
 export function printersBody(state: ExpressState): Parameters<typeof api.readExpressPrinters>[0] | null {
   if (!state.prints.length || state.files.some((file) => expressFileProblem(file))) return null;
+  if (!previewsSettled(state, state.prints)) return null;
   const where = placeBody(state);
   if (!where) return null;
   return {
     ...where,
-    files: draftFiles(state.prints, null),
-    sort: validSort(state.printerSort, usesShopPrices(state.prints)),
-    shopsOnly: state.shopsOnly,
-    verifiedOnly: state.verifiedOnly,
+    ...(state.printVersion === 2 ? { productType: orderProduct(state.prints) } : {}),
+    files: draftFiles(state.prints, null, state),
+    sort: mapSort(state.printerSort),
+    // The map filters on the phone, so the Filters panel can count every choice live.
+    shopsOnly: false,
+    verifiedOnly: false,
+    // Pins show the accept-first total: the shop's own price plus GRIDGO's fee.
+    acceptFirst: true,
   };
 }
 
@@ -266,26 +422,46 @@ function savedPrint(
     copies: number;
     pageRange?: string | null;
     paper: string;
-    colour: ExpressPrint["colour"];
+    colour?: string | null;
     sides: ExpressPrint["sides"];
     layout: string;
     note?: string | null;
     acceptedWarnings: string[];
+    printVersion?: number;
+    productType?: string;
+    colourMode?: string | null;
+    colourPages?: string | null;
+    orientation?: string;
+    planType?: string;
   },
 ): ExpressPrint {
-  const paper = (["a4", "short", "long", "a3"] as const).find((value) => value === setting.paper) ?? defaultPrint(file).paper;
+  const base = defaultPrint(file);
+  const paper = (["a4", "short", "long", "a3"] as const).find((value) => value === setting.paper) ?? base.paper;
+  const plans = setting.productType === "plans";
+  const planSize = PLAN_SIZES.find((row) => row.value === setting.paper)?.value ?? base.planSize;
+  const planType = PLAN_TYPES.find((row) => row.value === setting.planType)?.value ?? base.planType;
+  const colourMode = COLOUR_MODE_OPTIONS.find((row) => row.value === setting.colourMode)?.value ?? base.colourMode;
+  const orientation = ORIENTATION_OPTIONS.find((row) => row.value === setting.orientation)?.value ?? base.orientation;
   return {
-    ...defaultPrint(file),
+    ...base,
     copies: setting.copies,
     pageRange: setting.pageRange ?? null,
     paper,
-    colour: setting.colour,
+    colour: setting.colour === "colour" ? "colour" : "bw",
     sides: setting.sides,
     layout: (setting.layout as ExpressPrint["layout"]) ?? "fit_to_paper",
     note: setting.note ?? "",
     acceptedWarnings: setting.acceptedWarnings.filter(
       (code): code is ExpressWarningCode => code === "paper_size_mismatch" || code === "rgb_colour",
     ),
+    product: plans ? "plans" : "documents",
+    colourMode,
+    colourPages: setting.colourPages ?? "",
+    orientation,
+    planType,
+    planSize: plans ? planSize : base.planSize,
+    planColour: plans && setting.colour === "colour" ? "colour" : "bw",
+    switchedToPlans: false,
   };
 }
 
@@ -297,7 +473,18 @@ function savedPrint(
 export const useExpress = create<ExpressState>((set, get) => ({
   ...INITIAL,
 
-  goTo: (step) => set({ step }),
+  goTo: (step) => {
+    if (step !== "preview" || get().printVersion !== 2) {
+      set({ step });
+      return;
+    }
+    // A longer document opens on every page's colour; one page, or Plans, on its settings.
+    const state = get();
+    const print = state.prints.find((row) => row.fileId === state.activeFileId) ?? state.prints[0];
+    const file = state.files.find((row) => row.fileId === print?.fileId);
+    const pages = file ? filePageCount(file) : null;
+    set({ step, previewView: print?.product === "documents" && (pages ?? 1) > 1 ? "pages" : "settings" });
+  },
 
   leave: () => set({ leaving: true }),
 
@@ -355,9 +542,14 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const state = get();
     if (state.files.some((row) => row.fileId === file.fileId)) return;
     if (state.files.length >= EXPRESS_MAX_FILES) return;
+    // The per-page Preview opens a plan-sized drawing as Plans; a group keeps today's rows.
+    const opening = state.printVersion === 2 && !state.group ? defaultPrintV2(file) : defaultPrint(file);
+    // One order is one product: a later file follows the first one's.
+    const product = state.prints[0]?.product ?? opening.product;
+    const print = product === opening.product ? opening : { ...opening, product, switchedToPlans: false };
     set({
       files: [...state.files, file],
-      prints: [...state.prints, defaultPrint(file)],
+      prints: [...state.prints, print],
       activeFileId: state.activeFileId ?? file.fileId,
     });
     // A file in Express is the Founding Tester's step one ("Start an order").
@@ -463,6 +655,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   setFilter: (filter, on) => set(filter === "shopsOnly" ? { shopsOnly: on } : { verifiedOnly: on }),
 
+  setPrinterFilters: (printerFilters) => set({ printerFilters }),
+
   loadPrinters: async () => {
     const state = get();
     if (state.sample || state.group || state.whoPrints === "off") return;
@@ -532,6 +726,37 @@ export const useExpress = create<ExpressState>((set, get) => ({
     return null;
   },
 
+  startRequestPick: async (order, place) => {
+    get().reset();
+    const settings = order.expressOrder?.printSettings ?? [];
+    const files: api.StoredFile[] = [];
+    try {
+      for (const setting of settings) files.push(await api.getFile(setting.fileId));
+    } catch (error) {
+      return userFacingError(error, "Your files could not be opened. Try again.");
+    }
+    const prints: ExpressPrint[] = settings.map((setting) =>
+      savedPrint(files.find((row) => row.fileId === setting.fileId) as api.StoredFile, {
+        ...setting,
+        pageRange: setting.pages?.range ?? null,
+      }),
+    );
+    set({
+      files,
+      prints,
+      activeFileId: files[0]?.fileId ?? null,
+      fulfilment: order.fulfillmentMode === "delivery" ? "delivery" : "pickup",
+      place,
+      // The client picks this one; GRIDGO's pick is not on offer here.
+      fareLimit: null,
+      // The files were already checked on Preview when the request was sent.
+      tickedKey: previewKey(prints),
+      rerouteFor: { orderId: order.id, requestId: order.expressOrder?.request?.requestId ?? order.id },
+      step: "printer",
+    });
+    return null;
+  },
+
   startGroupFiles: async (groupId, saved) => {
     get().reset();
     const files: api.StoredFile[] = [];
@@ -545,6 +770,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
     );
     set({
       group: { id: groupId },
+      // Group files keep the released whole-file colour switch.
+      printVersion: 1,
       // A group takes A4, Short and Long; there is no printer to choose.
       whoPrints: "off",
       fareLimit: null,
@@ -558,14 +785,17 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   refreshDraft: async () => {
     const state = get();
-    if (state.sample || state.group) return;
+    // Picking for a waiting request sends through the reroute route: no new order, no draft.
+    if (state.sample || state.group || state.rerouteFor) return;
     const body = draftBody(state);
     if (!body) {
       if (state.draft.status !== "idle") set({ draft: { status: "idle" } });
       return;
     }
     const key = choicesKey(expressChoices(state));
-    if (state.draft.status !== "idle" && state.draft.key === key && state.draft.status !== "error") return;
+    // A draft made before the printer read answered pays at checkout; once accept-first is known it is made again.
+    const sameFlow = state.draft.status !== "ready" || Boolean(state.draft.draft.acceptFirst) === Boolean(body.acceptFirst);
+    if (state.draft.status !== "idle" && state.draft.key === key && state.draft.status !== "error" && sameFlow) return;
     const seq = ++draftSeq;
     set({ draft: { status: "loading", key } });
     try {
@@ -613,11 +843,88 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   chooseVoucher: (voucherId) => set({ voucherId, voucherOff: voucherId == null }),
 
+  setPreviewView: (previewView) => set({ previewView }),
+
+  setProduct: (product) => {
+    const state = get();
+    set({
+      prints: state.prints.map((print) => {
+        const file = state.files.find((row) => row.fileId === print.fileId);
+        const next = { ...print, product, switchedToPlans: false };
+        return file ? changePrint(file, print, next) : next;
+      }),
+      // Plans have no every-page colour view: the settings are the whole step.
+      previewView: product === "plans" ? "settings" : state.previewView,
+    });
+  },
+
+  preparePreview: async () => {
+    const state = get();
+    if (state.sample || state.group || state.printVersion !== 2 || !state.prints.length) return;
+    if (state.files.some((file) => expressFileProblem(file))) return;
+    const prints = state.prints;
+    if (previewsSettled(state, prints)) return;
+    const seq = ++previewSeq;
+    set({ previewError: null });
+    try {
+      await prepareUntilSettled(prints, { get, set }, () => seq === previewSeq);
+    } catch (error) {
+      if (seq !== previewSeq) return;
+      if (printerChoiceMissing(error)) {
+        // An API from before the per-page contract: today's whole-file colour switch.
+        set({
+          printVersion: 1,
+          previewView: "settings",
+          prints: get().prints.map((print) => ({ ...print, product: "documents", switchedToPlans: false })),
+        });
+        return;
+      }
+      set({ previewError: userFacingError(error, "GRIDGO could not check your pages. Try again.") });
+    }
+  },
+
+  loadFromPrice: async (prints) => {
+    const state = get();
+    if (state.sample || state.group || state.printVersion !== 2 || state.whoPrints === "off" || !prints.length) return;
+    const where = placeBody(state);
+    if (!where) return;
+    const key = fromKey(prints, state);
+    const known = state.fromPrices[key];
+    if (known && known.status !== "error") return;
+    const mark = (price: FromPrice) => set({ fromPrices: { ...get().fromPrices, [key]: price } });
+    mark({ status: "loading" });
+    try {
+      if (!previewsSettled(get(), prints)) {
+        const settled = await prepareUntilSettled(prints, { get, set }, () => true);
+        if (!settled) {
+          mark({ status: "error" });
+          return;
+        }
+      }
+      const read = await api.readExpressPrinters({
+        ...where,
+        productType: orderProduct(prints),
+        files: draftFiles(prints, null, get()),
+        sort: "nearby",
+        shopsOnly: get().shopsOnly,
+        verifiedOnly: get().verifiedOnly,
+        acceptFirst: true,
+      });
+      const totals = read.shops
+        .filter((shop) => shop.selectable !== false && typeof shop.quote?.totalMinor === "number")
+        .map((shop) => shop.quote!.totalMinor as number);
+      mark({ status: "ready", minor: totals.length ? Math.min(...totals) : null });
+    } catch {
+      mark({ status: "error" });
+    }
+  },
+
   reset: () => {
     for (const handle of handles.values()) handle.cancel();
     handles.clear();
     draftSeq++;
     printersSeq++;
+    previewSeq++;
     set({ ...INITIAL });
   },
 }));

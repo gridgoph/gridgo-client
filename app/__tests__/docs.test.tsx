@@ -1,0 +1,44 @@
+import { fireEvent, screen, within } from "@testing-library/react-native";
+
+import DocsScreen from "@/app/(tabs)/docs";
+import { renderScreen } from "@/test/renderScreen";
+
+const mockPush = jest.fn();
+
+jest.mock("expo-router", () => jest.requireActual("@/test/docsScreenHarness").docsRouter((href: unknown) => mockPush(href)));
+jest.mock("@/lib/api", () => jest.requireActual("@/test/docsScreenHarness").docsApiMock());
+jest.mock("@/lib/shopBoards", () => jest.requireActual("@/test/docsScreenHarness").docsBoardsMock());
+
+// 32D616D3: the header and line, Express Documents pinned with the bolt, the
+// other document products after it with no bolt.
+it("draws Express Documents first with the bolt, and the other products without it", async () => {
+  await renderScreen(<DocsScreen />);
+
+  expect(screen.getByText("Docs")).toBeTruthy();
+  expect(screen.getByText("Everything for documents. The bolt means ready in minutes.")).toBeTruthy();
+  expect(await screen.findByText("Ready in ~10 min · 2 shops near you")).toBeTruthy();
+
+  const express = screen.getByTestId("docs-express");
+  expect(within(express).getByText("Documents")).toBeTruthy();
+  expect(within(express).getByText("EXPRESS")).toBeTruthy();
+  expect(within(express).getByText("from ₱2.90")).toBeTruthy();
+  expect(within(express).getByText("per page")).toBeTruthy();
+
+  const booklets = await screen.findByTestId("docs-row-booklets");
+  expect(within(booklets).getByText("Booklets & soft binding")).toBeTruthy();
+  expect(within(booklets).getByText("Prints in 2 working days · 2 shops")).toBeTruthy();
+  expect(within(booklets).getByText("from ₱33.00")).toBeTruthy();
+  expect(within(booklets).queryByText("EXPRESS")).toBeNull();
+  expect(screen.getByTestId("docs-row-binding_hardbound")).toBeTruthy();
+  expect(screen.getByTestId("docs-row-id_photos")).toBeTruthy();
+  // Listed by nobody: left off rather than drawn empty.
+  expect(screen.queryByTestId("docs-row-risograph")).toBeNull();
+  expect(screen.getAllByText("EXPRESS")).toHaveLength(1);
+});
+
+it("opens the Express upload from the pinned row", async () => {
+  await renderScreen(<DocsScreen />);
+
+  fireEvent.press(await screen.findByTestId("docs-express"));
+  expect(mockPush).toHaveBeenCalledWith("/express");
+});

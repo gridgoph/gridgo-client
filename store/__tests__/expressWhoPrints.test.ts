@@ -1,5 +1,6 @@
 import * as api from "@/lib/api";
-import { choicesKey, defaultPrint } from "@/lib/express";
+import { choicesKey, defaultPrint, defaultPrintV2 } from "@/lib/express";
+import { specKey } from "@/lib/expressPreview";
 import { draftBody, expressChoices, printersBody, useExpress } from "@/store/express";
 
 jest.mock("@/lib/api", () => {
@@ -48,8 +49,9 @@ function read(shops: api.ExpressShop[], expandedZones: string[] = []): api.Expre
   return { shops, sort: "nearby", expanded: expandedZones.length > 0, expandedZones, expansionReason: null, fareBands: [] };
 }
 
+// The whole-file settings that released apps send (printVersion 1); the per-page flow is below.
 function seed(overrides: Partial<ReturnType<typeof useExpress.getState>> = {}) {
-  useExpress.setState({ files: [FILE], prints: [defaultPrint(FILE)], place: HOME, step: "printer", ...overrides });
+  useExpress.setState({ files: [FILE], prints: [defaultPrint(FILE)], place: HOME, step: "printer", printVersion: 1, ...overrides });
 }
 
 beforeEach(() => {
@@ -58,12 +60,12 @@ beforeEach(() => {
 });
 
 describe("the printer read", () => {
-  it("sends the preview's files without a shop, with the sort and filters", async () => {
+  it("sends the preview's files without a shop, with the map's sort, filtering on the phone", async () => {
     seed({ printerSort: "fastest", verifiedOnly: true });
     jest.mocked(api.readExpressPrinters).mockResolvedValue(read([card()]));
     await useExpress.getState().loadPrinters();
     const body = jest.mocked(api.readExpressPrinters).mock.calls[0][0];
-    expect(body).toMatchObject({ fulfillmentMode: "pickup", sort: "fastest", shopsOnly: false, verifiedOnly: true });
+    expect(body).toMatchObject({ fulfillmentMode: "pickup", sort: "ready_soonest", shopsOnly: false, verifiedOnly: false });
     expect(body.files[0]).not.toHaveProperty("catalogItemId");
     expect(body).not.toHaveProperty("supplierId");
     expect(useExpress.getState()).toMatchObject({ whoPrints: "on", shops: [card()] });
@@ -76,9 +78,12 @@ describe("the printer read", () => {
     expect(printersBody(useExpress.getState())).toMatchObject({ dropoff: { lat: 7.07, lng: 125.61, label: "Home" } });
   });
 
-  it("drops Lowest price once the order no longer has A3", () => {
+  it("reads an older saved sort as the map's nearest match, and starts on Nearest", () => {
     seed({ printerSort: "lowest_price" });
-    expect(printersBody(useExpress.getState())?.sort).toBe("nearby");
+    expect(printersBody(useExpress.getState())?.sort).toBe("cheapest");
+    useExpress.getState().reset();
+    seed({});
+    expect(printersBody(useExpress.getState())?.sort).toBe("nearest");
   });
 
   it("steps aside on an API without the printer choice and keeps today's shop list", async () => {
@@ -155,6 +160,14 @@ describe("drafts", () => {
     expect(body?.files[0].catalogItemId).toBe("item_2");
   });
 
+  it("lets GRIDGO choose among a shop's listings, so an A4 file never goes out on its Short listing", () => {
+    seed({ whoPrints: "on" });
+    useExpress.getState().chooseShop("shop_3", card({ supplierId: "shop_3", catalogItemIds: ["short_bw", "a4_bw", "a4_colour"] }));
+    const body = draftBody(useExpress.getState());
+    expect(body).toMatchObject({ supplierId: "shop_3" });
+    expect(body?.files[0]).not.toHaveProperty("catalogItemId");
+  });
+
   it("says plainly when no printer fits the fare limit", async () => {
     seed({ whoPrints: "on", fareLimit: "nearby" });
     jest.mocked(api.createExpressDraft).mockRejectedValue(new api.ApiError(409, { error: "express_shop_unavailable" }));
@@ -225,5 +238,62 @@ describe("re-pick after an A3 decline", () => {
       },
     });
     expect(failure).toBeTruthy();
+  });
+});
+
+// DCF1099B: send first, pay after the shop accepts — on every API with the printer choice.
+describe("accept-first", () => {
+  it("drafts and reads printers as accept-first, with the client's sort", () => {
+    seed({ whoPrints: "on", fareLimit: null, supplierId: "shop_1", chosenShop: card(), printerSort: "top_rated" });
+    expect(draftBody(useExpress.getState())).toMatchObject({ supplierId: "shop_1", acceptFirst: true, sort: "top_rated" });
+    expect(printersBody(useExpress.getState())).toMatchObject({ acceptFirst: true });
+  });
+
+  it("keeps paying at checkout on an API without the printer choice", () => {
+    seed({ whoPrints: "off", fareLimit: null, supplierId: "shop_1", shops: [card()] });
+    const body = draftBody(useExpress.getState());
+    expect(body).not.toHaveProperty("acceptFirst");
+    expect(body).not.toHaveProperty("sort");
+  });
+
+  it("Pick a shop myself opens the request's own files on the printer step, with no draft made", async () => {
+    jest.mocked(api.getFile).mockResolvedValue(FILE);
+    const failure = await useExpress.getState().startRequestPick(
+      {
+        id: "order_2",
+        fulfillmentMode: "pickup",
+        expressOrder: {
+          printSettings: [{ fileId: "file_1", pages: null, copies: 2, colour: "bw", paper: "a4", sides: "one", layout: "fit_to_paper", note: "", acceptedWarnings: [] }],
+          request: { requestId: "order_1", attempt: 2, previousOrderId: "order_1", nextOrderId: null, shopInRound: 2, shopsPerRound: 3 },
+        } as unknown as api.ExpressOrder,
+      },
+      HOME,
+    );
+    expect(failure).toBeNull();
+    expect(useExpress.getState()).toMatchObject({
+      step: "printer",
+      fareLimit: null,
+      place: HOME,
+      rerouteFor: { orderId: "order_2", requestId: "order_1" },
+    });
+    expect(useExpress.getState().prints[0]).toMatchObject({ fileId: "file_1", copies: 2 });
+    useExpress.setState({ whoPrints: "on", supplierId: "shop_1", chosenShop: card() });
+    await useExpress.getState().refreshDraft();
+    expect(api.createExpressDraft).not.toHaveBeenCalled();
+  });
+});
+
+describe("the per-page preview (CEB14BA0)", () => {
+  it("waits for GRIDGO's prepared print, then sends its key with the per-page settings", () => {
+    const print = { ...defaultPrintV2(FILE), colourMode: "choose" as const, colourPages: "2" };
+    useExpress.setState({ files: [FILE], prints: [print], place: HOME, step: "printer", printVersion: 2 });
+    expect(printersBody(useExpress.getState())).toBeNull();
+    useExpress.setState({
+      previews: { [specKey(print)]: { fileId: "file_1", analysisKey: "k".repeat(64), status: "ready", outputFileId: "file_out", pages: [] } },
+    });
+    const body = printersBody(useExpress.getState());
+    expect(body).toMatchObject({ productType: "documents", acceptFirst: true });
+    expect(body?.files[0]).toMatchObject({ printVersion: 2, colourMode: "choose", colourPages: "2", orientation: "auto", previewKey: "k".repeat(64) });
+    expect(body?.files[0]).not.toHaveProperty("colour");
   });
 });

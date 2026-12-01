@@ -1,0 +1,420 @@
+/**
+ * Accept-first Express (report DCF1099B, gridgo-client#479; gridgo-api
+ * `docs/EXPRESS_API.md#accept-first-express-send-accept-then-pay`).
+ *
+ * The client sends, the shop has a minute to accept, and only then does the
+ * client pay. A refused request moves to the next shop on its own when the
+ * price is the same or lower, and asks first when it is higher. This module
+ * turns the order's projection into the one panel the client sees and the
+ * words on it. The server decides every state; nothing here guesses one.
+ */
+
+import type {
+  ExpressMoney,
+  ExpressOrder,
+  ExpressPayOption,
+  ExpressPrinterSort,
+  ExpressRerouteCandidate,
+  ExpressShopExtras,
+  Order,
+} from "@/lib/api";
+import { formatPhp } from "@/lib/api";
+import { readyLine } from "@/lib/express";
+
+export type AcceptFirstStage =
+  /** The first shop has its minute. */
+  | "waiting"
+  /** A refused request moved on its own, same price or cheaper (2.2). */
+  | "rerouted"
+  /** The next shop costs more: the client says yes or picks another (2.2.2). */
+  | "price_check"
+  /** Three shops asked; the client chooses what next (2.3). */
+  | "exhausted"
+  /** "Keep trying Nearby": GRIDGO checks again for five minutes. */
+  | "retrying"
+  /** The shop accepted; the client has five minutes to choose how to pay (2.1). */
+  | "pay"
+  /** The payment window closed with nothing chosen. */
+  | "pay_expired"
+  /** A QR receipt over the limit, with GRIDGO (2.1.3). */
+  | "checking_payment"
+  /** A QR receipt under the limit: the shop prints while GRIDGO confirms (2.1.2). */
+  | "printing_receipt"
+  /** This attempt moved; the live one is `nextOrderId`. */
+  | "follow"
+  /** Anything later (printing, ready, picked up, cancelled): the order screen as before. */
+  | "later";
+
+const PAY_STATES = ["awaiting_initial_payment"];
+
+export function isAcceptFirst(express: Pick<ExpressOrder, "acceptFlow"> | null | undefined): boolean {
+  return express?.acceptFlow === 2;
+}
+
+/** Which panel an accept-first order is on right now. */
+export function acceptFirstStage(
+  order: Pick<Order, "state" | "expressOrder">,
+  now: number,
+): AcceptFirstStage {
+  const express = order.expressOrder;
+  if (!express || !isAcceptFirst(express)) return "later";
+  if (express.status === "moved" || (order.state === "cancelled" && express.reroute?.status === "moved")) {
+    return express.request?.nextOrderId || express.reroute?.nextOrderId ? "follow" : "later";
+  }
+  // The five minutes ran out: GRIDGO cancels the order, and it says so with this event.
+  if (order.state === "cancelled" && (express.events ?? []).some((event) => event.state === "payment_expired")) return "pay_expired";
+  if (order.state === "supplier_assigned") {
+    const reroute = express.reroute?.status;
+    if (reroute === "price_check") return "price_check";
+    if (reroute === "exhausted") return "exhausted";
+    if (reroute === "retrying") return "retrying";
+    return (express.request?.attempt ?? 1) > 1 ? "rerouted" : "waiting";
+  }
+  if (PAY_STATES.includes(order.state) && express.payment?.status === "not_submitted") {
+    const payBy = express.payBy ?? express.payment?.options?.payBy ?? null;
+    if (payBy && Date.parse(payBy) <= now) return "pay_expired";
+    return express.payment?.options ? "pay" : "later";
+  }
+  if (order.state === "initial_payment_review") return "checking_payment";
+  const receipt = express.payment?.release?.kind === "receipt_under_limit";
+  if (receipt && express.payment?.status === "pending_confirmation" && ["accepted", "printing"].includes(express.status)) {
+    return "printing_receipt";
+  }
+  return "later";
+}
+
+/** The header's title for a stage, exactly as the report's screens say it. */
+export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home: boolean; method: "cash_at_pickup" | "qr_ph" | null }): string {
+  switch (stage) {
+    case "waiting":
+      return "Waiting for the shop";
+    case "rerouted":
+    case "price_check":
+      return "Finding a shop";
+    case "exhausted":
+    case "retrying":
+      return "No shop yet";
+    case "pay":
+      // A home printer has no shop name worth the header's room.
+      if (input.home) return "Printer accepted";
+      return input.method === "qr_ph" ? "Pay" : "Shop accepted";
+    case "pay_expired":
+      return "Time to pay ran out";
+    case "checking_payment":
+      return "Checking payment";
+    case "printing_receipt":
+      return "Printing";
+    default:
+      return "Express order";
+  }
+}
+
+/** Where the step line stands: Printer until the shop accepts, then Pay. */
+export function stageStep(stage: AcceptFirstStage): "printer" | "pay" {
+  return ["waiting", "rerouted", "price_check", "exhausted", "retrying"].includes(stage) ? "printer" : "pay";
+}
+
+/** "0:42": minutes and seconds left, never below zero. */
+export function clockLabel(until: string | null | undefined, now: number): string | null {
+  if (!until) return null;
+  const left = Date.parse(until) - now;
+  if (!Number.isFinite(left)) return null;
+  const seconds = Math.max(0, Math.ceil(left / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** How much of the window is left, 0 to 1, for the countdown ring. */
+export function clockFraction(until: string | null | undefined, windowSeconds: number, now: number): number {
+  if (!until || windowSeconds <= 0) return 0;
+  const left = (Date.parse(until) - now) / 1000;
+  if (!Number.isFinite(left)) return 0;
+  return Math.min(1, Math.max(0, left / windowSeconds));
+}
+
+/** The shop's own word for distance, then its stars: "Nearby · ★ 4.8". */
+export function shopFactsLine(facts: {
+  zone?: string | null;
+  rating?: { average: number; count: number } | null;
+  extra?: string | null;
+}): string {
+  const stars = facts.rating && facts.rating.count >= 5 ? `★ ${facts.rating.average.toFixed(1)}` : null;
+  return [facts.zone ?? null, stars, facts.extra ?? null].filter(Boolean).join(" · ");
+}
+
+/** "NEXT NEAREST" for the order the client sorted the map by. */
+export function nextInSortLabel(sort: ExpressPrinterSort | string | null | undefined): string {
+  switch (sort) {
+    case "fastest":
+    case "ready_soonest":
+      return "Next soonest";
+    case "top_rated":
+      return "Next top rated";
+    case "lowest_price":
+    case "cheapest":
+      return "Next cheapest";
+    case "fewest_jobs":
+      return "Next shortest line";
+    default:
+      return "Next nearest";
+  }
+}
+
+/** "Shop 2 of 3". */
+export function shopOfRound(express: Pick<ExpressOrder, "request">): string {
+  const request = express.request;
+  return `Shop ${request?.shopInRound ?? 1} of ${request?.shopsPerRound ?? 3}`;
+}
+
+/** Same price, cheaper or (never automatic) dearer than the attempt before. */
+export function priceAgainst(totalMinor: number, previousMinor: number | null | undefined): string | null {
+  if (previousMinor == null) return null;
+  if (totalMinor === previousMinor) return "same price";
+  return totalMinor < previousMinor ? `${formatPhp(previousMinor - totalMinor)} cheaper` : null;
+}
+
+/** What happened at the shop before: a decline, or a minute with no answer. */
+export function refusalLine(shop: string, outcome: "declined" | "timed_out" | null): string {
+  return outcome === "timed_out"
+    ? `${shop} did not answer in time. No charge was made.`
+    : `${shop} is busy right now. No charge was made.`;
+}
+
+/** The refusal recorded on an earlier attempt's events. */
+export function refusalOf(express: Pick<ExpressOrder, "events"> | null | undefined): "declined" | "timed_out" | null {
+  const events = express?.events ?? [];
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const state = events[index].state;
+    if (state === "declined") return "declined";
+    if (state === "timed_out") return "timed_out";
+  }
+  return null;
+}
+
+/** "₱3" a page, when every page cost the same; null when it cannot be said exactly. */
+export function perPageMinor(printingMinor: number, pages: number): number | null {
+  if (!pages || pages <= 0 || printingMinor % pages !== 0) return null;
+  return printingMinor / pages;
+}
+
+function pesos(minor: number): string {
+  return formatPhp(minor).replace(/\.00$/, "");
+}
+
+/** "20% (min ₱5)", or "min ₱5" when the minimum is what applied. */
+export function feeRuleLabel(rule: ExpressMoney["feeRule"], short = false): string | null {
+  if (!rule) return null;
+  const rate = `${Math.round(rule.rateBasisPoints / 100)}%`;
+  const minimum = `min ${pesos(rule.minimumMinor)}`;
+  if (rule.applied === "minimum") return minimum;
+  return short ? rate : `${rate} (${minimum})`;
+}
+
+export type MoneyRow = {
+  label: string;
+  value: string;
+  strong?: boolean;
+  note?: string | null;
+  /** A small chip after the label: "added by shop" on an extra agreed in chat. */
+  tag?: string | null;
+};
+
+/** The chip on an extra the shop added after agreeing it in chat (2F969819). */
+export const ADDED_BY_SHOP = "added by shop";
+
+/** "Staple by set · 3 ×" rows for extras the shop's acceptance committed. */
+export function extrasRows(extras: ExpressShopExtras | null | undefined): MoneyRow[] {
+  if (!extras?.applied) return [];
+  return extras.items.map((item) => ({
+    label: item.quantity > 1 ? `${item.label} · ${item.quantity} ×` : item.label,
+    value: pesos(item.amountMinor),
+    tag: item.marker || ADDED_BY_SHOP,
+  }));
+}
+
+/**
+ * The accepted screen's breakdown: Printing (pages × the shop's price),
+ * GRIDGO's fee and its rule, delivery when there is a rider, then the total.
+ */
+export function moneyRows(
+  money: ExpressMoney,
+  options: { showFee: boolean; delivery: boolean; home: boolean; extras?: ExpressShopExtras | null },
+): MoneyRow[] {
+  const pages = money.printedPages;
+  const unit = perPageMinor(money.printingMinor, pages);
+  const pagesWord = `${pages} ${pages === 1 ? "page" : "pages"}`;
+  const rows: MoneyRow[] = [];
+  const extras = extrasRows(options.extras);
+  if (options.showFee) {
+    const printing = unit != null
+      ? `Printing · ${pagesWord} × ${pesos(unit)}${options.home ? "" : " · shop price"}`
+      : `Printing · ${pagesWord}`;
+    rows.push({ label: printing, value: pesos(money.printingMinor) });
+    rows.push(...extras);
+    const rule = feeRuleLabel(money.feeRule, options.home);
+    rows.push({ label: rule ? `GRIDGO fee · ${rule}` : "GRIDGO fee", value: pesos(money.gridgoFeeMinor) });
+  } else {
+    // With the fee switched off it stays inside Printing: no sign of it anywhere.
+    rows.push({ label: `Printing · ${pagesWord}`, value: pesos(money.printingMinor + money.gridgoFeeMinor) });
+    rows.push(...extras);
+  }
+  // An API that sends the sum without the items still shows it.
+  if (money.extrasMinor && !extras.length) rows.push({ label: "Extras", value: pesos(money.extrasMinor), tag: ADDED_BY_SHOP });
+  if (options.delivery && money.deliveryFeeMinor != null) {
+    rows.push({ label: "Delivery · rider", value: pesos(money.deliveryFeeMinor) });
+  }
+  if (money.discountMinor > 0) rows.push({ label: "Discount", value: `−${pesos(money.discountMinor)}` });
+  rows.push({ label: "Total", value: pesos(money.totalMinor), strong: true });
+  return rows;
+}
+
+/** The pricier shop's breakdown on "The next shop costs more". */
+export function candidateRows(
+  candidate: ExpressRerouteCandidate,
+  options: { pages: number; showFee: boolean; feeRate: string | null },
+): MoneyRow[] {
+  const unit = perPageMinor(candidate.printingMinor, options.pages);
+  const pagesWord = `${options.pages} ${options.pages === 1 ? "page" : "pages"}`;
+  const rows: MoneyRow[] = [];
+  if (options.showFee) {
+    rows.push({ label: unit != null ? `${pagesWord} × ${pesos(unit)}` : pagesWord, value: pesos(candidate.printingMinor) });
+    rows.push({ label: options.feeRate ? `GRIDGO fee · ${options.feeRate}` : "GRIDGO fee", value: pesos(candidate.gridgoFeeMinor) });
+  } else {
+    rows.push({ label: pagesWord, value: pesos(candidate.printingMinor + candidate.gridgoFeeMinor) });
+  }
+  if (candidate.deliveryFeeMinor > 0) rows.push({ label: "Delivery · rider", value: pesos(candidate.deliveryFeeMinor) });
+  rows.push({
+    label: "New total",
+    value: pesos(candidate.totalMinor),
+    strong: true,
+    note: `was ${formatPhp(candidate.previousTotalMinor)}`,
+  });
+  return rows;
+}
+
+export { pesos as shortPesos };
+
+/** "450 m" or "1.2 km". */
+export function metresLine(meters: number | null | undefined): string | null {
+  if (meters == null || !Number.isFinite(meters)) return null;
+  if (meters < 1000) return `${Math.round(meters / 10) * 10} m`;
+  return `${(meters / 1000).toFixed(1).replace(/\.0$/, "")} km`;
+}
+
+/** "~10 min" until a time; null once it passed or there is none. */
+export function readyInLine(readyAt: string | null | undefined, now: number): string | null {
+  if (!readyAt) return null;
+  const minutes = Math.ceil((Date.parse(readyAt) - now) / 60_000);
+  if (!Number.isFinite(minutes) || minutes <= 0) return null;
+  // Minutes only while they read as soon; a later promise is a day and a time.
+  if (minutes <= 90) return `Ready in ~${minutes} min`;
+  return readyLine(readyAt, new Date(now));
+}
+
+export type PayChoice = {
+  method: "cash_at_pickup" | "qr_ph";
+  available: boolean;
+  /** Why it is not offered, said on the crossed-out choice. */
+  reason: string | null;
+};
+
+const CASH_REASONS: Record<string, string> = {
+  home_printer_qr_only: "Not for home printers",
+  cash_disabled: "Not available right now",
+  shop_cash_disabled: "This shop takes QR only",
+  cash_pickup_only: "Pick up only",
+  cash_individual_only: "Personal accounts only",
+  cash_limit_exceeded: "Over the cash limit",
+};
+
+/** Cash at pickup first, QR Ph second — whatever the API offers, as it offers it. */
+export function payChoices(methods: ExpressPayOption[] | null | undefined): { cash: PayChoice; qr: PayChoice } {
+  const cash = methods?.find((row) => row.method === "cash_at_pickup");
+  const qr = methods?.find((row) => row.method === "qr_ph");
+  return {
+    cash: {
+      method: "cash_at_pickup",
+      available: cash?.available === true,
+      reason: cash?.available ? null : (CASH_REASONS[cash?.reason ?? ""] ?? "Not available"),
+    },
+    qr: { method: "qr_ph", available: qr?.available === true, reason: qr?.available ? null : (qr?.reason ?? null) },
+  };
+}
+
+/** The choice selected when the accepted screen opens: the API's default, else what is left. */
+export function defaultPayMethod(
+  options: { defaultMethod: "cash_at_pickup" | "qr_ph" | null; methods: ExpressPayOption[] } | null | undefined,
+): "cash_at_pickup" | "qr_ph" | null {
+  if (!options) return null;
+  const { cash, qr } = payChoices(options.methods);
+  if (options.defaultMethod === "cash_at_pickup" && cash.available) return "cash_at_pickup";
+  if (options.defaultMethod === "qr_ph" && qr.available) return "qr_ph";
+  return cash.available ? "cash_at_pickup" : qr.available ? "qr_ph" : null;
+}
+
+/** The line under Send receipt: when the shop starts, for this amount. */
+export function qrReleaseLine(qr: ExpressPayOption | undefined, amountMinor: number): string {
+  const limit = qr?.instantMaxMinor;
+  if (qr?.confirmation === "gateway") return "The shop starts printing as soon as you pay.";
+  if (limit != null && amountMinor <= limit) {
+    return `Under ${pesos(limit)}, the shop starts printing as soon as you send it.`;
+  }
+  const minutes = qr?.reviewMinutes ?? 3;
+  return `Over ${limit != null ? pesos(limit) : "the limit"}, GRIDGO checks it within ${minutes} min before printing.`;
+}
+
+/** "8 AM – 5 PM" from the review hours. */
+export function reviewHoursLine(hours: { opens: string; closes: string } | null | undefined): string {
+  if (!hours) return "8 AM – 5 PM";
+  return `${clock12(hours.opens)} – ${clock12(hours.closes)}`;
+}
+
+function clock12(value: string): string {
+  const [h, m] = value.split(":").map((part) => Number(part));
+  if (!Number.isFinite(h)) return value;
+  const suffix = h >= 12 ? "PM" : "AM";
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return m ? `${hour}:${String(m).padStart(2, "0")} ${suffix}` : `${hour} ${suffix}`;
+}
+
+/** Where a home printer meets the client: "Guardhouse · Green gate by the chapel". */
+export function pickupPointTitle(point: { kind: string; description: string }): string {
+  const kind = point.kind === "gate" ? "Gate" : point.kind === "guardhouse" ? "Guardhouse" : point.kind === "landmark" ? "Landmark" : null;
+  return kind ? `${kind} · ${point.description}` : point.description;
+}
+
+/** "450 m · 6 min walk". */
+export function walkLine(point: { distanceMeters: number; walkingTimeMinutes: number }): string {
+  return [metresLine(point.distanceMeters), `${point.walkingTimeMinutes} min walk`].filter(Boolean).join(" · ");
+}
+
+/** The reroute errors a client can meet, in plain words. */
+export function rerouteErrorLine(code: string | null): string {
+  switch (code) {
+    case "express_price_changed":
+      return "That price just changed. Check the new total and try again.";
+    case "express_shop_already_asked":
+      return "That shop already said no. Pick another one.";
+    case "express_shop_unavailable":
+      return "That shop can't take it right now. Pick another one.";
+    case "express_reroute_not_waiting":
+      return "Your request already moved on. Here is where it is now.";
+    case "express_cancel_unavailable":
+      return "It can't be cancelled now: the payment is already in.";
+    case "express_payment_expired":
+      return "The 5 minutes to pay ran out. Nothing was charged.";
+    case "express_payment_not_due":
+      return "This payment is already in.";
+    case "express_cash_unavailable":
+      return "Cash isn't available for this order. Pay with QR Ph.";
+    case "express_qr_unavailable":
+      return "QR Ph isn't available for this order right now.";
+    case "payment_reference_required":
+      return "Add the reference number from your receipt.";
+    case "payment_proof_already_used":
+      return "That receipt was already used on another order.";
+    case "payment_reference_already_used":
+      return "That reference was already used on another order.";
+    default:
+      return "That did not go through. Try again.";
+  }
+}

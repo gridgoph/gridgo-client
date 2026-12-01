@@ -14,7 +14,7 @@ import {
   tabBarTopGap,
   tabScreenContentPadding,
 } from "@/components/GridgoTabBar";
-import { ACTION_TAB, TABS } from "@/constants/tabs";
+import { isBarTab, TABS } from "@/constants/tabs";
 import { useNotifications } from "@/store/notifications";
 import { useOrganization } from "@/store/organization";
 import { useSession } from "@/store/session";
@@ -252,7 +252,7 @@ describe("GridgoTabBar", () => {
   it("labels every destination, so none is an icon alone", async () => {
     await renderInSafeArea(<GridgoTabBar {...tabBarProps(0)} />);
 
-    for (const tab of TABS.filter((entry) => entry.name !== ACTION_TAB && entry.name !== "organizations")) {
+    for (const tab of TABS.filter((entry) => isBarTab(entry.name))) {
       expect(screen.getByText(tab.label)).toBeTruthy();
     }
   });

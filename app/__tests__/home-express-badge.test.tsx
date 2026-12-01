@@ -14,12 +14,14 @@ beforeEach(() => {
   resetExpressHome({ showPopup: false });
 });
 
-// client#441: the ⚡ badge sits on Docs only, and opens Express; the circle still opens the family.
-it("opens Express Files from the Docs badge", async () => {
+// 32D616D3: the ⚡ still sits on Docs only, but Docs (bolt included) opens the
+// Docs page; the yellow tile is the one way straight into Express.
+it("opens the Docs page from the Docs circle, and the bolt is not its own button", async () => {
   await renderScreen(<HomeScreen />);
 
-  const badges = await screen.findAllByTestId("express-badge");
+  const badges = await screen.findAllByTestId("express-badge", { includeHiddenElements: true });
   expect(badges).toHaveLength(1);
-  fireEvent.press(screen.getByLabelText("Express documents"));
-  expect(mockPush).toHaveBeenCalledWith("/express");
+  expect(screen.queryByLabelText("Express documents")).toBeNull();
+  fireEvent.press(screen.getByLabelText("Document & publication printing, with Express"));
+  expect(mockPush).toHaveBeenCalledWith("/docs");
 });

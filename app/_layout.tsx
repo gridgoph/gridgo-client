@@ -1,4 +1,4 @@
-import { ExpressHeaderActions } from "@/components/express/ExpressChrome";
+import { expressHeaderOptions } from "@/components/express/ExpressChrome";
 import { ReceiptOcrHost } from "@/components/ReceiptOcrHost";
 import { useGridgoCharges } from "@/hooks/useGridgoCharges";
 import { useLiveNotifications } from "@/hooks/useLiveNotifications";
@@ -406,7 +406,7 @@ function AppNavigation() {
                 <Stack.Screen name="checkout" options={pushedScreenOptions("Checkout")} />
                 <Stack.Screen
                   name="express/index"
-                  options={{ ...pushedScreenOptions("Express", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Express", { bell: false }), ...expressHeaderOptions }}
                 />
                 {/*
                   Group Express (gridgo-client#450–#452): start, the invite a
@@ -414,23 +414,23 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="express/group/new"
-                  options={{ ...pushedScreenOptions("Start a group", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Start a group", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/group/join/[token]"
-                  options={{ ...pushedScreenOptions("Group invite", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Group invite", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/group/[id]"
-                  options={{ ...pushedScreenOptions("Group order", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Group order", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/group/checkout"
-                  options={{ ...pushedScreenOptions("Group checkout", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Group checkout", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/order/[id]"
-                  options={{ ...pushedScreenOptions("Express order", { bell: false }), headerRight: ExpressHeaderActions }}
+                  options={{ ...pushedScreenOptions("Express order", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen name="order/cash-repayment" options={pushedScreenOptions("Cash repayment")} />
                 <Stack.Screen name="order/[id]" options={pushedScreenOptions("Order")} />
@@ -467,6 +467,8 @@ function AppNavigation() {
                   name="order/delivery-chat"
                   options={pushedScreenOptions("Messages")}
                 />
+                {/* The live tracker every order carries (83C6494A); the title names the order. */}
+                <Stack.Screen name="order/tracker" options={pushedScreenOptions("Order")} />
                 {/* The client and the print shop, through GRIDGO, while the order is made (#246). */}
                 <Stack.Screen
                   name="order/shop-chat"
@@ -597,6 +599,10 @@ function AppNavigation() {
                 <Stack.Screen name="samples/[id]" options={pushedScreenOptions("Sample")} />
                 {/* The voucher wallet (gridgo-api#204), from Account. */}
                 <Stack.Screen name="vouchers" options={pushedScreenOptions("Vouchers")} />
+                {/* Organization members, the member's side (#475). */}
+                <Stack.Screen name="my-orgs/index" options={pushedScreenOptions("My orgs")} />
+                <Stack.Screen name="my-orgs/join" options={pushedScreenOptions("Join an org")} />
+                <Stack.Screen name="join/[token]" options={pushedScreenOptions("Join an org")} />
                 {/* Founding Tester invites (client#323), from the path card and Account. */}
                 <Stack.Screen name="invite" options={pushedScreenOptions("Invite a friend")} />
                 {/* The five mission steps and the voucher (client#335), from Home and the "+" sheet. */}
@@ -634,6 +640,19 @@ function AppNavigation() {
                   name="officer-handover"
                   options={pushedScreenOptions("Change of officer")}
                 />
+                {/* An officer's members and partnership (client#474), from Account. */}
+                <Stack.Screen name="organization/members" options={pushedScreenOptions("Members")} />
+                <Stack.Screen name="organization/approve/[id]" options={pushedScreenOptions("Approve request")} />
+                <Stack.Screen name="organization/member/[id]" options={pushedScreenOptions("Member")} />
+                <Stack.Screen name="organization/renew" options={pushedScreenOptions("Renew members")} />
+                <Stack.Screen name="organization/invite" options={pushedScreenOptions("Invite")} />
+                <Stack.Screen name="organization/member-list" options={pushedScreenOptions("Upload member list")} />
+                <Stack.Screen name="organization/member-list-row" options={pushedScreenOptions("Member list")} />
+                <Stack.Screen name="organization/waiting" options={pushedScreenOptions("Waiting to confirm")} />
+                <Stack.Screen name="organization/partnership" options={pushedScreenOptions("Partnership")} />
+                <Stack.Screen name="organization/events" options={pushedScreenOptions("Events")} />
+                <Stack.Screen name="organization/event/[id]" options={pushedScreenOptions("Event")} />
+                <Stack.Screen name="organization/event-edit" options={pushedScreenOptions("Event orders")} />
                 <Stack.Screen
                   name="statement-period"
                   options={pushedScreenOptions("Statement period")}

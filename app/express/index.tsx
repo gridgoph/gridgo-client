@@ -7,7 +7,7 @@ import { ExpressStepBar } from "@/components/express/ExpressChrome";
 import { FilesStep } from "@/components/express/FilesStep";
 import { PayFooter, PayStep } from "@/components/express/PayStep";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
-import { PrinterFooter, PrinterStep } from "@/components/express/PrinterStep";
+import { PrinterStep } from "@/components/express/PrinterStep";
 import { FormScreen } from "@/components/FormScreen";
 import { GuideTarget } from "@/components/GuideTarget";
 import * as api from "@/lib/api";
@@ -38,7 +38,8 @@ const DRAFT_SETTLE_MS = 450;
  * one route, so a half-built order never travels through URL params and the
  * back gesture steps back through the flow before it leaves.
  *
- * Opened from Home's Express tile and the Docs badge (gridgo-client#441).
+ * Opened from Home's Express tile (gridgo-client#441) and the Docs page's
+ * pinned Express Documents row (32D616D3).
  * How to order draws its sample on this same route (`sample`).
  */
 export default function ExpressScreen() {
@@ -61,6 +62,11 @@ export default function ExpressScreen() {
   const sample = useExpress((state) => state.sample);
   // Editing one person's files for a group order (gridgo-client#451).
   const group = useExpress((state) => state.group);
+  // Picking the next shop for a waiting request: the printer step only.
+  const rerouteFor = useExpress((state) => state.rerouteFor);
+  // Per-page Preview (CEB14BA0): each prepared result lets the draft and the map quote.
+  const printVersion = useExpress((state) => state.printVersion);
+  const previews = useExpress((state) => state.previews);
   const groupBusy = useExpressGroup((state) => state.busy === "files");
   const groupError = useExpressGroup((state) => state.error);
   const router = useRouter();
@@ -70,14 +76,16 @@ export default function ExpressScreen() {
   const withPrinter = whoPrints !== "off";
   const printerChosen = fareLimit != null || supplierId != null;
   const canGo = (target: ExpressStep) =>
-    target === "files"
+    rerouteFor
+      ? target === "printer"
+      : target === "files"
     || (target === "preview"
       ? filesReady
       : target === "printer"
         ? filesReady && ticked
         : filesReady && ticked && (!withPrinter || printerChosen));
 
-  usePreventRemove(step !== "files" && !leaving && !sample, () => {
+  usePreventRemove(step !== "files" && !leaving && !sample && !rerouteFor, () => {
     if (useExpress.getState().group) {
       useExpress.getState().goTo("files");
       return;
@@ -120,13 +128,21 @@ export default function ExpressScreen() {
   // A leftover flow is dropped when the route goes.
   useEffect(() => () => useExpress.getState().reset(), []);
 
+  // GRIDGO prepares every file exactly as it will print and measures each
+  // page's colour; the same call polls until it is ready.
+  useEffect(() => {
+    if (step === "files" || !filesReady || group || sample || printVersion !== 2) return;
+    const timer = setTimeout(() => void useExpress.getState().preparePreview(), DRAFT_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [step, filesReady, group, sample, printVersion, prints]);
+
   // Every change makes a fresh draft once the settings settle: that is what
   // prices the order, and what the server's preview fingerprint checks.
   useEffect(() => {
     if (step === "files" || !filesReady || group) return;
     const timer = setTimeout(() => void useExpress.getState().refreshDraft(), DRAFT_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [step, filesReady, group, prints, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly]);
+  }, [step, filesReady, group, prints, previews, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly]);
 
   // "Who prints it?" reads who can print these exact files. On Preview it asks
   // once, so an API without the printer choice is known before Continue.
@@ -135,7 +151,7 @@ export default function ExpressScreen() {
     if (!readsPrinters || sample) return;
     const timer = setTimeout(() => void useExpress.getState().loadPrinters(), DRAFT_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [readsPrinters, sample, prints, fulfilment, place, printerSort, shopsOnly, verifiedOnly]);
+  }, [readsPrinters, sample, prints, previews, fulfilment, place, printerSort, shopsOnly, verifiedOnly]);
 
   // Saved to the group, then back to the group screen that opened this.
   const saveToGroup = async (empty = false) => {
@@ -190,29 +206,42 @@ export default function ExpressScreen() {
       <GuideTarget step="express.preview">
         <PreviewFooter onContinue={() => useExpress.getState().goTo(withPrinter ? "printer" : "pay")} />
       </GuideTarget>
-    ) : step === "printer" ? (
-      <PrinterFooter onContinue={() => useExpress.getState().goTo("pay")} />
     ) : (
       <PayFooter />
     );
 
+  const stepBar = (
+    <ExpressStepBar
+      step={step}
+      canGo={canGo}
+      withPrinter={withPrinter}
+      only={group ? GROUP_STEPS : null}
+      rules={step === "preview" && printVersion === 2 && !group}
+      onStep={(target) => useExpress.getState().goTo(target)}
+    />
+  );
+
+  // "Who prints it?" is one full-screen map (1A336F51): nothing scrolls, and
+  // its own panels sit at the foot, so it does not take the form shell.
+  if (step === "printer" && !group) {
+    return (
+      <View className="flex-1 bg-surface">
+        <Stack.Screen options={{ title: TITLES.printer, gestureEnabled: !sample }} />
+        {stepBar}
+        <PrinterStep />
+      </View>
+    );
+  }
+
   return (
     <FormScreen footer={footer} contentContainerStyle={{ paddingBottom: 12 }}>
       <Stack.Screen options={{ title: group && step === "files" ? "Your group files" : TITLES[step], gestureEnabled: !sample }} />
-      <ExpressStepBar
-        step={step}
-        canGo={canGo}
-        withPrinter={withPrinter}
-        only={group ? GROUP_STEPS : null}
-        onStep={(target) => useExpress.getState().goTo(target)}
-      />
+      {stepBar}
       <View className="gg-page pt-1">
         {step === "files" ? (
           <FilesStep />
         ) : step === "preview" ? (
           <PreviewStep />
-        ) : step === "printer" ? (
-          <PrinterStep />
         ) : (
           <PayStep />
         )}

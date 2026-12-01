@@ -32,6 +32,13 @@ type Props = {
   children: ReactNode;
   /** Share of the screen the sheet may grow to. It is content-sized below this. */
   maxHeightRatio?: number;
+  /**
+   * `bar` (default): title, close button and a divider. `plain`: the grabber
+   * and a large title only, for a panel whose own button closes it. `none`:
+   * the content draws its own heading (a full-page panel). `grabber`: the
+   * grabber alone, for a panel that draws its own heading under it.
+   */
+  header?: "bar" | "plain" | "none" | "grabber";
 };
 
 /**
@@ -59,6 +66,7 @@ export function Sheet({
   subtitle,
   children,
   maxHeightRatio = 0.75,
+  header = "bar",
 }: Props) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -202,32 +210,50 @@ export function Sheet({
             sheetStyle,
             {
               maxHeight: screenHeight * maxHeightRatio,
-              paddingBottom: Math.max(insets.bottom, 12),
+              paddingBottom: header === "none" ? 0 : Math.max(insets.bottom, 12),
             },
           ]}
         >
-          <View {...pan.panHandlers}>
-            {/* Grabber: the affordance that says this can be dragged. */}
-            <View className="items-center pb-1 pt-2">
+          {header === "none" ? null : header === "grabber" ? (
+            <View {...pan.panHandlers} className="items-center pb-1 pt-2">
               <View className="h-1 w-9 rounded-pill bg-outline" />
             </View>
-            <View className="flex-row items-start justify-between gap-4 border-b border-outline-subtle px-4 pb-3">
-              <View className="flex-1">
-                <Text className="text-h3 text-text-primary">{title}</Text>
-                {subtitle ? (
-                  <Text className="mt-1 text-caption text-text-muted">{subtitle}</Text>
-                ) : null}
+          ) : header === "plain" ? (
+            <View {...pan.panHandlers}>
+              <View className="items-center pb-1 pt-2">
+                <View className="h-1 w-9 rounded-pill bg-outline" />
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                onPress={close}
-                className="gg-touch items-center justify-center"
-              >
-                <X size={20} color={colors.textSecondary} strokeWidth={2} />
-              </Pressable>
+              <View className="px-6 pb-1 pt-3">
+                <Text accessibilityRole="header" className="text-h2 text-text-primary">
+                  {title}
+                </Text>
+                {subtitle ? <Text className="mt-1 text-caption text-text-muted">{subtitle}</Text> : null}
+              </View>
             </View>
-          </View>
+          ) : (
+            <View {...pan.panHandlers}>
+              {/* Grabber: the affordance that says this can be dragged. */}
+              <View className="items-center pb-1 pt-2">
+                <View className="h-1 w-9 rounded-pill bg-outline" />
+              </View>
+              <View className="flex-row items-start justify-between gap-4 border-b border-outline-subtle px-4 pb-3">
+                <View className="flex-1">
+                  <Text className="text-h3 text-text-primary">{title}</Text>
+                  {subtitle ? (
+                    <Text className="mt-1 text-caption text-text-muted">{subtitle}</Text>
+                  ) : null}
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                  onPress={close}
+                  className="gg-touch items-center justify-center"
+                >
+                  <X size={20} color={colors.textSecondary} strokeWidth={2} />
+                </Pressable>
+              </View>
+            </View>
+          )}
 
           {children}
         </Animated.View>

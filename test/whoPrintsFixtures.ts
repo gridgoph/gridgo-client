@@ -74,6 +74,8 @@ export function seedWhoPrints(overrides: Partial<ReturnType<typeof useExpress.ge
   useExpress.getState().reset();
   useExpress.setState({
     step: "printer",
+    // Whole-file settings, as released apps send them (the per-page flow is printVersion 2).
+    printVersion: 1,
     files: [WHO_PRINTS_FILE],
     prints: [defaultPrint(WHO_PRINTS_FILE)],
     place: { lat: 7.07, lng: 125.61, label: "Home", addressId: "addr_1" },

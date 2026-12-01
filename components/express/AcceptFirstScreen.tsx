@@ -1,0 +1,1165 @@
+import { Stack, useRouter } from "expo-router";
+import {
+  AlertCircle,
+  Check,
+  CircleAlert,
+  Info,
+  MessageSquare,
+  Navigation,
+  Phone,
+  Printer,
+  Radio,
+  Receipt,
+  RotateCw,
+  Search,
+  TimerOff,
+} from "lucide-react-native";
+import { useState } from "react";
+import { Image, Linking, Text, View } from "react-native";
+
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DeliveryMap } from "@/components/DeliveryMap";
+import {
+  BottomPanel,
+  CountdownRing,
+  MoneyBox,
+  PrimaryButton,
+  SecondaryButton,
+  SentStepLine,
+  StepList,
+  TitleMark,
+} from "@/components/express/AcceptFirstParts";
+import { PrinterMap } from "@/components/express/PrinterMap";
+import { TextField } from "@/components/form/TextField";
+import { Pressable } from "@/components/Pressable";
+import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
+import { usePaymentProof } from "@/hooks/usePaymentProof";
+import { useThemeColors } from "@/hooks/useTheme";
+import * as api from "@/lib/api";
+import {
+  acceptFirstStage,
+  candidateRows,
+  clockFraction,
+  clockLabel,
+  defaultPayMethod,
+  feeRuleLabel,
+  metresLine,
+  moneyRows,
+  nextInSortLabel,
+  payChoices,
+  perPageMinor,
+  pickupPointTitle,
+  priceAgainst,
+  qrReleaseLine,
+  readyInLine,
+  refusalLine,
+  refusalOf,
+  rerouteErrorLine,
+  reviewHoursLine,
+  shopFactsLine,
+  shopOfRound,
+  shortPesos,
+  stageStep,
+  stageTitle,
+  walkLine,
+  type AcceptFirstStage,
+} from "@/lib/acceptFirst";
+import { CALL_LATER } from "@/lib/expressChat";
+import { directionsUrl } from "@/lib/expressOrder";
+import { isHomePrinter, mappablePickup } from "@/lib/homePrinter";
+import { checkPaymentReference } from "@/lib/payment";
+import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } from "@/lib/savePaymentQr";
+import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
+import { apiErrorCode } from "@/lib/whoPrints";
+import { createPaymentDraft } from "@/store/checkoutPayment";
+import { useExpress } from "@/store/express";
+import { useExpressRequest, type ExpressRequestContext } from "@/store/expressRequest";
+import { useExpressShops } from "@/store/expressShops";
+import { usePlatformSettings } from "@/store/platformSettings";
+
+/**
+ * The QR terms the client paid under. They leave the projection once the
+ * receipt is in, and the checking panel still says them.
+ */
+const qrTerms = new Map<string, Pick<api.ExpressPayOption, "instantMaxMinor" | "reviewHours">>();
+
+/** The accept-first receipt: its own draft, so checkout's and the order screen's are never touched. */
+export const useAcceptFirstPayment = createPaymentDraft();
+
+/** Opens the order's chat with its shop (2F969819). */
+function useOpenShopChat(orderId: string) {
+  const router = useRouter();
+  return () => router.push({ pathname: "/order/shop-chat", params: { orderId } });
+}
+
+type Props = {
+  order: api.Order;
+  /** The attempt before this one, when the request moved: who refused, and the price it had. */
+  previous: api.Order | null;
+  now: number;
+  /** A route answer: the same order changed, or the request moved to a new one. */
+  onResult: (result: api.ExpressActionResult) => void;
+  /** Leave the panels for the order screen (View order). */
+  onShowOrder: () => void;
+};
+
+export type ShopFacts = {
+  name: string;
+  home: boolean;
+  card: api.ExpressShop | null;
+  /** The shop's signed logo: the order's own, else the map card's. Never a home printer's. */
+  logoUrl: string | null;
+};
+
+/**
+ * Who prints it. The order names its own shop (`shopName`, `logo`,
+ * gridgo-api#484), so a phone that never saw the map still knows it; the map
+ * card or the remembered shop fills in for an older API. A home printer is
+ * never named here and never carries a logo.
+ */
+export function shopOf(
+  supplierId: string | null | undefined,
+  context: ExpressRequestContext | null,
+  known: ReturnType<typeof useExpressShops.getState>["shops"],
+  order?: Pick<api.Order, "supplierId" | "shopName" | "logo"> | null,
+): ShopFacts {
+  const card = context?.cards.find((row) => row.supplierId === supplierId) ?? null;
+  const remembered = supplierId ? known[supplierId] : undefined;
+  const home = isHomePrinter(card) || isHomePrinter(remembered);
+  // The order's identity belongs to its current shop only, never an earlier attempt's.
+  const own = order && supplierId && order.supplierId === supplierId ? order : null;
+  const ownName = own?.shopName?.trim() || null;
+  const name = home ? "Home printer" : (ownName ?? card?.name ?? remembered?.name ?? "the shop");
+  const logoUrl = home ? null : (own?.logo?.downloadUrl ?? card?.logo?.downloadUrl ?? null);
+  return { name, home, card, logoUrl };
+}
+
+/**
+ * Accept-first Express after Send (report DCF1099B): the map stays behind
+ * and one bottom panel says where the request is — waiting for the shop,
+ * moving on, asking about a higher price, three shops tried, accepted and
+ * paying, or GRIDGO checking the receipt. The screen never scrolls.
+ */
+export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder }: Props) {
+  const express = order.expressOrder as api.ExpressOrder;
+  const stage = acceptFirstStage(order, now);
+  const requestId = express.request?.requestId ?? order.id;
+  const context = useExpressRequest((state) => state.requests[requestId] ?? null);
+  const known = useExpressShops((state) => state.shops);
+  const shop = shopOf(order.supplierId ?? express.currentSupplierId, context, known, order);
+  const home = shop.home || Boolean(express.pickupPoint);
+  // Only a tap is held here: the default follows the live options, which arrive only once the shop accepts.
+  const [chosen, setMethod] = useState<"cash_at_pickup" | "qr_ph" | null>(null);
+  const offered = express.payment?.options ?? null;
+  const method = chosen && payChoices(offered?.methods)[chosen === "qr_ph" ? "qr" : "cash"].available ? chosen : defaultPayMethod(offered);
+  const title = stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method });
+
+  return (
+    <View className="flex-1 bg-canvas">
+      <Stack.Screen options={{ title }} />
+      <SentStepLine current={stageStep(stage)} />
+      <View className="min-h-0 flex-1">
+        <MapBackdrop order={order} context={context} pickupPoint={express.pickupPoint ?? null} />
+      </View>
+      <BottomPanel>
+        <StagePanel
+          stage={stage}
+          order={order}
+          previous={previous}
+          now={now}
+          shop={shop}
+          home={home}
+          context={context}
+          method={method}
+          onMethod={setMethod}
+          onResult={onResult}
+          onShowOrder={onShowOrder}
+        />
+      </BottomPanel>
+    </View>
+  );
+}
+
+export function MapBackdrop({
+  order,
+  context,
+  pickupPoint,
+}: {
+  order: api.Order;
+  context: ExpressRequestContext | null;
+  pickupPoint: api.ExpressPickupPoint | null;
+}) {
+  const place = context?.place ?? null;
+  if (pickupPoint) {
+    return (
+      <DeliveryMap
+        pickup={{ lat: pickupPoint.lat, lng: pickupPoint.lng, label: "Pickup point" }}
+        pickupMark="P"
+        dropoff={place ? { lat: place.lat, lng: place.lng, label: "You" } : null}
+        rider={null}
+        stale={false}
+        route={[]}
+        routed={false}
+        fill
+        hideZoom
+      />
+    );
+  }
+  if (!place) {
+    // Reopened without the request's map in memory: the shop's own pin still stands.
+    const shop = mappablePickup(order.pickup ?? null, isHomePrinter(order));
+    if (shop) {
+      return (
+        <DeliveryMap
+          pickup={{ lat: shop.lat, lng: shop.lng, label: "Shop" }}
+          dropoff={null}
+          rider={null}
+          stale={false}
+          route={[]}
+          routed={false}
+          fill
+          hideZoom
+        />
+      );
+    }
+    return <View className="flex-1 bg-surface-variant" />;
+  }
+  const current = order.supplierId ?? order.expressOrder?.currentSupplierId ?? null;
+  return (
+    <PrinterMap
+      place={place}
+      cards={context?.cards ?? []}
+      selectedId={current}
+      minimumMinor={null}
+      padBottom={0}
+      recenterKey={0}
+      onPrinter={() => undefined}
+    />
+  );
+}
+
+type PanelProps = {
+  stage: AcceptFirstStage;
+  order: api.Order;
+  previous: api.Order | null;
+  now: number;
+  shop: ShopFacts;
+  home: boolean;
+  context: ExpressRequestContext | null;
+  method: "cash_at_pickup" | "qr_ph" | null;
+  onMethod: (method: "cash_at_pickup" | "qr_ph") => void;
+  onResult: (result: api.ExpressActionResult) => void;
+  onShowOrder: () => void;
+};
+
+function StagePanel(props: PanelProps) {
+  switch (props.stage) {
+    case "waiting":
+      return <WaitingPanel {...props} />;
+    case "rerouted":
+      return <ReroutedPanel {...props} />;
+    case "price_check":
+      return <PriceCheckPanel {...props} />;
+    case "exhausted":
+      return <ExhaustedPanel {...props} />;
+    case "retrying":
+      return <RetryingPanel {...props} />;
+    case "pay":
+      return props.home ? <HomePayPanel {...props} /> : props.method === "qr_ph" ? <QrPanel {...props} /> : <CashPanel {...props} />;
+    case "checking_payment":
+      return <CheckingPaymentPanel {...props} />;
+    case "printing_receipt":
+      return <PrintingReceiptPanel {...props} />;
+    case "pay_expired":
+      return <PayExpiredPanel />;
+    default:
+      return null;
+  }
+}
+
+/** One request action at a time, with its error said in the panel. */
+function useRequestAction(onResult: (result: api.ExpressActionResult) => void) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (key: string, action: () => Promise<api.ExpressActionResult>) => {
+    if (busy) return;
+    setBusy(key);
+    setError(null);
+    try {
+      onResult(await action());
+    } catch (failure) {
+      setError(rerouteErrorLine(apiErrorCode(failure)));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return { busy, error, run };
+}
+
+function ErrorLine({ text }: { text: string | null }) {
+  return text ? (
+    <Text className="text-caption text-error" accessibilityRole="alert">
+      {text}
+    </Text>
+  ) : null;
+}
+
+/** Cancel request: asked first, because it ends the request for every shop. */
+function CancelDialog({
+  open,
+  busy,
+  onConfirm,
+  onClose,
+}: {
+  open: boolean;
+  busy: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      visible={open}
+      question="Cancel this request?"
+      body="The shop stops checking it. Nothing was charged."
+      confirmLabel="Cancel request"
+      cancelLabel="Keep waiting"
+      tone="destructive"
+      busy={busy}
+      onConfirm={onConfirm}
+      onCancel={onClose}
+    />
+  );
+}
+
+/** "Pick a shop myself": the same files on the map, the request kept. */
+function usePickMyself(order: api.Order, context: ExpressRequestContext | null) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pick = async () => {
+    setBusy(true);
+    setError(null);
+    const failure = await useExpress.getState().startRequestPick(order, context?.place ?? null);
+    setBusy(false);
+    if (failure) {
+      setError(failure);
+      return;
+    }
+    router.push("/express");
+  };
+  return { busy, error, pick };
+}
+
+function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
+  const colors = useThemeColors();
+  const express = order.expressOrder as api.ExpressOrder;
+  const window = express.acceptWindowSeconds ?? 60;
+  const clock = clockLabel(express.acceptBy, now) ?? "0:00";
+  const openChat = useOpenShopChat(order.id);
+  const [asking, setAsking] = useState(false);
+  const action = useRequestAction(onResult);
+  const facts = shopFactsLine({ zone: shop.card?.zone?.label ?? null, rating: shop.card?.rating ?? null });
+  // A home printer is named for what it is, so its first word is no name to message.
+  const short = shop.home ? "printer" : shop.name.split(" ")[0];
+  return (
+    <>
+      <View className="flex-row items-center gap-4">
+        <CountdownRing label={clock} fraction={clockFraction(express.acceptBy, window, now)} />
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
+            Asking {shop.name}
+          </Text>
+          {facts ? <Text className="text-body text-text-secondary">{facts}</Text> : null}
+        </View>
+      </View>
+      <StepList
+        steps={[
+          { label: "Sent to the shop", state: "done" },
+          { label: "Shop is checking your files", state: "current" },
+          { label: "You pay once they accept", state: "next" },
+        ]}
+      />
+      <View className="flex-row gap-2">
+        <RotateCw size={16} color={colors.brand} strokeWidth={2} aria-hidden />
+        <Text className="min-w-0 flex-1 text-caption text-text-secondary">
+          No answer in 1 minute, or they say no? We send it to the next nearest open shop automatically. Nothing is charged.
+        </Text>
+      </View>
+      <View className="flex-row gap-2">
+        <SecondaryButton
+          filled
+          label={`Message ${short}`}
+          onPress={openChat}
+          icon={<MessageSquare size={18} color={colors.accentOn} strokeWidth={2} aria-hidden />}
+        />
+        <View style={{ flexBasis: "34%" }}>
+          <SecondaryButton
+            label="Call"
+            disabled
+            accessibilityHint={CALL_LATER}
+            onPress={() => undefined}
+            icon={<Phone size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}
+          />
+        </View>
+      </View>
+      <Text className="-mt-1 text-right text-caption text-text-muted">{CALL_LATER}</Text>
+      <PrimaryButton label="Pay · after they accept" onPress={() => undefined} disabled />
+      <ErrorLine text={action.error} />
+      <Pressable
+        onPress={() => setAsking(true)}
+        accessibilityRole="button"
+        className="min-h-11 items-center justify-center"
+      >
+        <Text className="text-body font-medium text-text-primary underline">Cancel request</Text>
+      </Pressable>
+      <CancelDialog
+        open={asking}
+        busy={action.busy === "cancel"}
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          void action.run("cancel", () => api.cancelExpressRequest(order.id));
+        }}
+      />
+    </>
+  );
+}
+
+function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelProps) {
+  const colors = useThemeColors();
+  const express = order.expressOrder as api.ExpressOrder;
+  const known = useExpressShops((state) => state.shops);
+  const before = previous ? shopOf(previous.supplierId, context, known).name : "The first shop";
+  const action = useRequestAction(onResult);
+  const mine = usePickMyself(order, context);
+  const [asking, setAsking] = useState(false);
+  const facts = shopFactsLine({
+    zone: shop.card?.zone?.label ?? null,
+    rating: shop.card?.rating ?? null,
+    extra: priceAgainst(order.totalMinor ?? 0, previous?.totalMinor ?? null),
+  });
+  return (
+    <>
+      <View className="flex-row gap-2 rounded-card px-3 py-2.5" style={{ backgroundColor: `${colors.warning}26` }} accessibilityLiveRegion="polite">
+        <AlertCircle size={18} color={colors.warning} strokeWidth={2} aria-hidden />
+        <Text className="min-w-0 flex-1 text-body text-text-primary">{refusalLine(before, refusalOf(previous?.expressOrder))}</Text>
+      </View>
+      <View className="flex-row items-center gap-4">
+        <CountdownRing
+          label={clockLabel(express.acceptBy, now) ?? "0:00"}
+          fraction={clockFraction(express.acceptBy, express.acceptWindowSeconds ?? 60, now)}
+        />
+        <View className="min-w-0 flex-1">
+          <Text className="text-caption font-bold uppercase text-brand">
+            {nextInSortLabel(context?.sort)} · {shopOfRound(express)}
+          </Text>
+          <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
+            Asking {shop.name}
+          </Text>
+          {facts ? <Text className="text-body text-text-secondary">{facts}</Text> : null}
+        </View>
+      </View>
+      <View
+        className="flex-row items-center justify-between gap-3 rounded-card bg-surface-variant px-4 py-3"
+        accessible
+        accessibilityLabel="Try up to 3 shops, then ask me. Always on."
+      >
+        <Text className="min-w-0 flex-1 text-body text-text-primary">Try up to 3 shops, then ask me</Text>
+        <View className="h-7 w-12 justify-center rounded-pill bg-action-yellow px-1">
+          <View className="h-5 w-5 self-end rounded-pill bg-accent" />
+        </View>
+      </View>
+      <ErrorLine text={action.error ?? mine.error} />
+      <View className="flex-row gap-2">
+        <SecondaryButton label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+      </View>
+      <CancelDialog
+        open={asking}
+        busy={action.busy === "cancel"}
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          void action.run("cancel", () => api.cancelExpressRequest(order.id));
+        }}
+      />
+    </>
+  );
+}
+
+function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProps) {
+  const colors = useThemeColors();
+  const express = order.expressOrder as api.ExpressOrder;
+  const candidate = express.reroute?.candidate ?? null;
+  const known = useExpressShops((state) => state.shops);
+  const action = useRequestAction(onResult);
+  const mine = usePickMyself(order, context);
+  const settings = usePlatformSettings((state) => state.settings);
+  if (!candidate) return null;
+  const pages = express.money?.printedPages ?? 0;
+  const declined = [shop.name, previous ? shopOf(previous.supplierId, context, known).name : null].filter(Boolean).join(" and ");
+  const oldUnit = express.money ? perPageMinor(express.money.printingMinor, pages) : null;
+  const newUnit = perPageMinor(candidate.printingMinor, pages);
+  const rows = candidateRows(candidate, {
+    pages,
+    showFee: serviceFeeVisibleToClient(settings),
+    feeRate: feeRuleLabel(express.money?.feeRule ?? null, true),
+  });
+  const candidateFacts = [nextInSortLabel(context?.sort), metresLine(candidate.distanceMeters)].filter(Boolean).join(" · ");
+  return (
+    <>
+      <View className="flex-row items-start gap-3">
+        <TitleMark tone="warning">
+          <Text className="text-h3 font-bold" style={{ color: colors.warning }}>
+            !
+          </Text>
+        </TitleMark>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary">The next shop costs more</Text>
+          <Text className="text-body text-text-secondary">
+            {declined} declined. We only move you to a pricier shop if you say yes.
+          </Text>
+        </View>
+      </View>
+      <View className="flex-row items-center justify-between gap-3 rounded-card border border-outline px-4 py-2.5" accessible accessibilityLabel={`${shop.name}, declined`}>
+        <View className="min-w-0 flex-1">
+          <Text className="text-body font-bold text-text-muted line-through" numberOfLines={1}>
+            {shop.name}
+          </Text>
+          <Text className="text-caption text-text-muted">
+            {["Declined", metresLine(shop.card?.distanceMeters)].filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+        {oldUnit != null ? <Text className="text-body-lg font-bold text-text-muted line-through">{shortPesos(oldUnit)}/page</Text> : null}
+      </View>
+      <View className="flex-row items-center justify-between gap-3 rounded-card border-2 border-action-yellow px-4 py-2.5" accessible accessibilityLabel={`${candidate.name}, ${candidateFacts}`}>
+        <View className="min-w-0 flex-1">
+          <Text className="text-body font-bold text-text-primary" numberOfLines={1}>
+            {candidate.name}
+          </Text>
+          <Text className="text-caption text-text-secondary">{candidateFacts}</Text>
+        </View>
+        {newUnit != null ? <Text className="text-body-lg font-bold text-text-primary">{shortPesos(newUnit)}/page</Text> : null}
+      </View>
+      <MoneyBox rows={rows} />
+      <ErrorLine text={action.error ?? mine.error} />
+      <PrimaryButton
+        label={action.busy === "accept" ? "Sending…" : `Send to ${candidate.name} · ${shortPesos(candidate.totalMinor)}`}
+        busy={action.busy === "accept"}
+        onPress={() =>
+          void action.run("accept", () => api.rerouteExpress(order.id, { action: "accept", expectedTotalMinor: candidate.totalMinor }))
+        }
+      />
+      <View className="flex-row">
+        <SecondaryButton label={mine.busy ? "Opening…" : "Pick another shop on the map"} onPress={() => void mine.pick()} disabled={mine.busy} />
+      </View>
+      <Text className="text-center text-caption text-text-secondary">Same price or cheaper? We send it on our own, no tap needed.</Text>
+    </>
+  );
+}
+
+function ExhaustedPanel({ order, context, onResult }: PanelProps) {
+  const colors = useThemeColors();
+  const express = order.expressOrder as api.ExpressOrder;
+  const away = express.reroute?.searchAway ?? null;
+  const awayOpen = away?.available === true;
+  const delivery = order.fulfillmentMode === "delivery";
+  const [choice, setChoice] = useState<"search_away" | "keep_trying">(awayOpen ? "search_away" : "keep_trying");
+  const [asking, setAsking] = useState(false);
+  const action = useRequestAction(onResult);
+  const mine = usePickMyself(order, context);
+  const fee = order.deliveryFeeMinor ?? express.money?.deliveryFeeMinor ?? null;
+  const awayLine = delivery && fee != null && away?.deliveryFeeMinor != null
+    ? `More open shops farther away · delivery ${shortPesos(fee)} → ${shortPesos(away.deliveryFeeMinor)}`
+    : "More open shops farther away · same printing price";
+  const keepLine = delivery && fee != null ? `Delivery stays ${shortPesos(fee)} · we retry 5 min` : "We retry for 5 min and notify you";
+  const primary = choice === "search_away"
+    ? delivery && away?.deliveryFeeMinor != null
+      ? `Search Away · ${shortPesos(away.deliveryFeeMinor)} delivery`
+      : "Search Away shops"
+    : "Keep trying Nearby";
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        <TitleMark tone="plain">
+          <Radio size={22} color={colors.brand} strokeWidth={2} aria-hidden />
+        </TitleMark>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary">No Nearby shop took it</Text>
+          <Text className="text-body text-text-secondary">We asked 3 shops. Nothing was charged.</Text>
+        </View>
+      </View>
+      <View className="gap-2" accessibilityRole="radiogroup">
+        {awayOpen ? (
+          <OptionCard selected={choice === "search_away"} title="Search Away shops too" line={awayLine} onPress={() => setChoice("search_away")} />
+        ) : null}
+        <OptionCard selected={choice === "keep_trying"} title="Keep trying Nearby" line={keepLine} onPress={() => setChoice("keep_trying")} />
+      </View>
+      <ErrorLine text={action.error ?? mine.error} />
+      <PrimaryButton
+        label={action.busy === choice ? "Sending…" : primary}
+        busy={action.busy === choice}
+        onPress={() => void action.run(choice, () => api.rerouteExpress(order.id, { action: choice }))}
+      />
+      <View className="flex-row gap-2">
+        <SecondaryButton label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+      </View>
+      <CancelDialog
+        open={asking}
+        busy={action.busy === "cancel"}
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          void action.run("cancel", () => api.cancelExpressRequest(order.id));
+        }}
+      />
+    </>
+  );
+}
+
+function OptionCard({ selected, title, line, onPress }: { selected: boolean; title: string; line: string; onPress: () => void }) {
+  const colors = useThemeColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      className={
+        selected
+          ? "min-h-14 flex-row items-center gap-3 rounded-card border-2 border-action-yellow px-4 py-2.5"
+          : "min-h-14 flex-row items-center gap-3 rounded-card border border-outline px-4 py-2.5"
+      }
+    >
+      <View className="min-w-0 flex-1">
+        <Text className="text-body-lg font-bold text-text-primary">{title}</Text>
+        <Text className="text-body text-text-secondary">{line}</Text>
+      </View>
+      {selected ? (
+        <View className="h-7 w-7 items-center justify-center rounded-pill bg-action-yellow">
+          <Check size={16} color={colors.actionYellowOn} strokeWidth={3} aria-hidden />
+        </View>
+      ) : (
+        <View className="h-7 w-7 rounded-pill border-2 border-outline" />
+      )}
+    </Pressable>
+  );
+}
+
+function RetryingPanel({ order, now, context, onResult }: PanelProps) {
+  const express = order.expressOrder as api.ExpressOrder;
+  const until = express.reroute?.retryUntil ?? null;
+  const [asking, setAsking] = useState(false);
+  const action = useRequestAction(onResult);
+  const mine = usePickMyself(order, context);
+  return (
+    <>
+      <View className="flex-row items-center gap-4">
+        <CountdownRing label={clockLabel(until, now) ?? "0:00"} fraction={clockFraction(until, 300, now)} />
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary">Keep trying Nearby</Text>
+          <Text className="text-body text-text-secondary">We retry for 5 min and notify you. Nothing was charged.</Text>
+        </View>
+      </View>
+      <ErrorLine text={action.error ?? mine.error} />
+      <View className="flex-row gap-2">
+        <SecondaryButton label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+      </View>
+      <CancelDialog
+        open={asking}
+        busy={action.busy === "cancel"}
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          void action.run("cancel", () => api.cancelExpressRequest(order.id));
+        }}
+      />
+    </>
+  );
+}
+
+/** "Ready in ~10 min · pick up at the counter". */
+function readyLine(order: api.Order, shop: ShopFacts, now: number): string {
+  const ready = readyInLine(shop.card?.readyAt ?? order.promiseBy ?? null, now);
+  const how = order.expressOrder?.shopExtras?.applied && order.expressOrder.shopExtras.items.length
+    ? "total updated with your extra"
+    : order.fulfillmentMode === "delivery" ? "a rider brings it" : shop.home ? "pick up at the pickup point" : "pick up at the counter";
+  return ready ? `${ready} · ${how}` : how[0].toUpperCase() + how.slice(1);
+}
+
+function PayClock({ payBy, now, lead, tail }: { payBy: string | null; now: number; lead: string; tail: string }) {
+  const clock = clockLabel(payBy, now);
+  if (!clock) return null;
+  return (
+    <Text className="text-center text-caption text-text-secondary" accessibilityLiveRegion="polite">
+      {lead} <Text className="font-bold text-brand">{clock}</Text> {tail}
+    </Text>
+  );
+}
+
+function payByOf(express: api.ExpressOrder): string | null {
+  return express.payBy ?? express.payment?.options?.payBy ?? null;
+}
+
+function useMoneyRows(order: api.Order, home: boolean) {
+  const settings = usePlatformSettings((state) => state.settings);
+  const money = order.expressOrder?.money;
+  if (!money) return [];
+  return moneyRows(money, {
+    showFee: serviceFeeVisibleToClient(settings),
+    delivery: order.fulfillmentMode === "delivery",
+    home,
+    extras: order.expressOrder?.shopExtras ?? null,
+  });
+}
+
+function CashPanel({ order, now, shop, method, onMethod, onResult }: PanelProps) {
+  const colors = useThemeColors();
+  const express = order.expressOrder as api.ExpressOrder;
+  const options = express.payment?.options ?? null;
+  const { cash, qr } = payChoices(options?.methods);
+  const amount = options?.amountMinor ?? order.totalMinor ?? 0;
+  const rows = useMoneyRows(order, false);
+  const action = useRequestAction(onResult);
+  const minimumApplied = express.money?.feeRule?.applied === "minimum" && order.fulfillmentMode !== "delivery";
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        <TitleMark tone="success">
+          <Check size={24} color={colors.surface} strokeWidth={3} aria-hidden />
+        </TitleMark>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
+            {shop.name} accepted
+          </Text>
+          <Text className="text-body text-text-secondary">{readyLine(order, shop, now)}</Text>
+        </View>
+      </View>
+      <MoneyBox rows={rows} />
+      {minimumApplied ? (
+        <View className="flex-row items-center gap-1.5">
+          <Check size={14} color={colors.success} strokeWidth={2.5} aria-hidden />
+          <Text className="text-caption text-success">No minimum order for pick up</Text>
+        </View>
+      ) : null}
+      <View className="flex-row gap-2" accessibilityRole="radiogroup">
+        <MethodTile
+          label={cash.available ? "Cash at pickup" : "Cash"}
+          line={cash.available ? null : cash.reason}
+          selected={method === "cash_at_pickup"}
+          available={cash.available}
+          onPress={() => onMethod("cash_at_pickup")}
+        />
+        {qr.available ? (
+          <MethodTile label="QR Ph" line={null} selected={method === "qr_ph"} available onPress={() => onMethod("qr_ph")} />
+        ) : null}
+      </View>
+      <ErrorLine text={action.error} />
+      <PrimaryButton
+        label={action.busy ? "Confirming…" : `Confirm · pay ${shortPesos(amount)} at pickup`}
+        busy={Boolean(action.busy)}
+        disabled={!cash.available}
+        onPress={() => void action.run("cash", () => api.payExpress(order.id, { method: "cash_at_pickup" }))}
+      />
+      <PayClock payBy={payByOf(express)} now={now} lead="Confirm within" tail="to keep your slot in line." />
+    </>
+  );
+}
+
+function MethodTile({
+  label,
+  line,
+  selected,
+  available,
+  onPress,
+}: {
+  label: string;
+  line: string | null;
+  selected: boolean;
+  available: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!available}
+      accessibilityRole="radio"
+      accessibilityState={{ selected, disabled: !available }}
+      accessibilityLabel={line ? `${label}. ${line}` : label}
+      className={
+        !available
+          ? "min-h-14 flex-1 items-center justify-center rounded-card border border-dashed border-outline px-3 py-2"
+          : selected
+            ? "min-h-14 flex-1 items-center justify-center rounded-card border-2 border-action-yellow bg-surface-variant px-3 py-2"
+            : "min-h-14 flex-1 items-center justify-center rounded-card border border-outline px-3 py-2"
+      }
+    >
+      <Text className={available ? "text-button text-text-primary" : "text-button text-text-muted line-through"}>{label}</Text>
+      {line ? <Text className="text-caption text-text-muted">{line}</Text> : null}
+    </Pressable>
+  );
+}
+
+/** Cash at pickup | QR Ph, as one switch on the QR screen. */
+function MethodSwitch({ method, cashOpen, onMethod }: { method: "cash_at_pickup" | "qr_ph" | null; cashOpen: boolean; onMethod: (method: "cash_at_pickup" | "qr_ph") => void }) {
+  if (!cashOpen) return null;
+  return (
+    <View className="flex-row rounded-card bg-surface-variant p-1" accessibilityRole="tablist">
+      {(["cash_at_pickup", "qr_ph"] as const).map((value) => {
+        const on = method === value;
+        return (
+          <Pressable
+            key={value}
+            onPress={() => onMethod(value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            className={on ? "min-h-11 flex-1 items-center justify-center rounded-field bg-accent" : "min-h-11 flex-1 items-center justify-center rounded-field"}
+          >
+            <Text className={on ? "text-button text-accent-on" : "text-body text-text-secondary"}>
+              {value === "qr_ph" ? "QR Ph" : "Cash at pickup"}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * QR Ph while payments are checked by hand: GRIDGO's QR and the amount, Save
+ * QR, then the receipt with its reference read off the screenshot.
+ */
+function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelProps) {
+  const colors = useThemeColors();
+  const express = order.expressOrder as api.ExpressOrder;
+  const options = express.payment?.options ?? null;
+  const { cash } = payChoices(options?.methods);
+  const qrOption = options?.methods.find((row) => row.method === "qr_ph");
+  const amount = options?.amountMinor ?? order.totalMinor ?? 0;
+  const settings = usePlatformSettings((state) => state.settings);
+  const qr = paymentQrFromSettings(settings);
+  const proof = usePaymentProof(order.id, useAcceptFirstPayment);
+  const reference = useAcceptFirstPayment((state) => state.reference);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+  const action = useRequestAction((result) => {
+    useAcceptFirstPayment.getState().reset();
+    onResult(result);
+  });
+  const stored = proof.state.phase === "stored" && Boolean(proof.state.fileId);
+  const referenceOk = checkPaymentReference(reference).ok;
+  const readFromReceipt = proof.ocr.status === "filled" && reference === proof.ocr.reference;
+  // A refusal belongs to the receipt and reference it refused; a new one clears it.
+  const attempt = `${proof.state.fileId ?? ""}|${reference.trim()}`;
+  const [sentAttempt, setSentAttempt] = useState<string | null>(null);
+  const send = () => {
+    setSentAttempt(attempt);
+    if (qrOption) qrTerms.set(order.id, { instantMaxMinor: qrOption.instantMaxMinor, reviewHours: qrOption.reviewHours });
+    void action.run("qr", () =>
+      api.payExpress(order.id, { method: "qr_ph", reference: reference.trim(), proofFileId: proof.state.fileId as string }),
+    );
+  };
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        <View className="h-8 w-8 items-center justify-center rounded-pill bg-success">
+          <Check size={16} color={colors.surface} strokeWidth={3} aria-hidden />
+        </View>
+        <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary" numberOfLines={1}>
+          {home ? "Home printer accepted" : `${shop.name} accepted`}
+        </Text>
+        <PayWithin payBy={payByOf(express)} now={now} />
+      </View>
+      {home ? null : <MethodSwitch method={method} cashOpen={cash.available} onMethod={onMethod} />}
+      <View className="flex-row gap-3 rounded-card bg-surface-variant p-3">
+        <View className="items-center justify-center rounded-field bg-white p-1" style={{ width: 104, height: 120 }}>
+          <Image
+            source={paymentQrImageSource(qr?.imageUrl)}
+            style={{ width: 96, height: 112 }}
+            resizeMode="contain"
+            accessibilityLabel="GRIDGO payment QR"
+          />
+        </View>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text className="text-caption text-text-secondary">Pay GRIDGO</Text>
+          <Text className="text-h2 font-bold text-text-primary">{api.formatPhp(amount)}</Text>
+          <Text className="text-caption text-text-secondary">Any bank or e-wallet app</Text>
+          <Pressable
+            onPress={() => void savePaymentQrToPhotos(qr?.imageUrl).then((result) => setSaveNote(saveQrMessage(result)))}
+            accessibilityRole="button"
+            accessibilityLabel={SAVE_QR_A11Y}
+            className="mt-1 min-h-11 self-start justify-center rounded-pill border border-outline px-4"
+          >
+            <Text className="text-button text-text-primary">{SAVE_QR_LABEL}</Text>
+          </Pressable>
+        </View>
+      </View>
+      {saveNote ? <Text className="text-caption text-text-secondary">{saveNote}</Text> : null}
+      <View className="flex-row items-center gap-3 rounded-card bg-surface-variant p-3">
+        {proof.state.localUri ? (
+          <Image source={{ uri: proof.state.localUri }} style={{ width: 40, height: 56, borderRadius: 6 }} accessibilityIgnoresInvertColors />
+        ) : (
+          <View className="h-14 w-10 items-center justify-center rounded-field bg-surface">
+            <Receipt size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
+          </View>
+        )}
+        <View className="min-w-0 flex-1">
+          <Text className="text-body font-bold text-text-primary">
+            {stored ? "Receipt added" : proof.state.phase === "sending" ? "Adding receipt…" : "Add your receipt"}
+          </Text>
+          <Text className="text-caption text-text-secondary">
+            {stored && referenceOk
+              ? `Ref ${reference.trim()}${readFromReceipt ? " · read from your receipt" : ""}`
+              : proof.state.error ?? "A screenshot from your bank or e-wallet app"}
+          </Text>
+        </View>
+        <Pressable onPress={() => void proof.pick()} accessibilityRole="button" className="min-h-11 justify-center px-1">
+          <Text className="text-body font-medium text-text-primary underline">{stored ? "Change" : "Add"}</Text>
+        </Pressable>
+      </View>
+      {stored && !readFromReceipt && proof.ocr.status !== "reading" ? (
+        <TextField
+          value={reference}
+          onChangeText={(next) => useAcceptFirstPayment.getState().setReference(next)}
+          placeholder="Reference number"
+          accessibilityLabel="Reference number from your receipt"
+          keyboardType="number-pad"
+          invalid={reference.length > 0 && !referenceOk}
+        />
+      ) : null}
+      <ErrorLine text={sentAttempt === attempt ? action.error : null} />
+      <PrimaryButton
+        label={action.busy ? "Sending…" : "Send receipt"}
+        busy={Boolean(action.busy)}
+        disabled={!stored || !referenceOk}
+        onPress={send}
+      />
+      <Text className="text-center text-caption text-text-secondary">{qrReleaseLine(qrOption, amount)}</Text>
+    </>
+  );
+}
+
+function PayWithin({ payBy, now }: { payBy: string | null; now: number }) {
+  const clock = clockLabel(payBy, now);
+  if (!clock) return null;
+  return (
+    <Text className="text-body text-text-secondary" accessibilityLiveRegion="polite">
+      Pay within <Text className="font-bold text-brand">{clock}</Text>
+    </Text>
+  );
+}
+
+/**
+ * A home printer takes QR only. Pick up: the pickup point is unlocked for
+ * this client alone. Delivery: the breakdown with the rider, and the four
+ * steps from paying to the door.
+ */
+function HomePayPanel(props: PanelProps) {
+  const [paying, setPaying] = useState(false);
+  if (paying) return <QrPanel {...props} />;
+  return props.order.fulfillmentMode === "delivery" || !props.order.expressOrder?.pickupPoint
+    ? <HomeDeliveryPay {...props} onPay={() => setPaying(true)} />
+    : <PickupPointPanel {...props} onPay={() => setPaying(true)} />;
+}
+
+function HomeDeliveryPay({ order, now, onPay }: PanelProps & { onPay: () => void }) {
+  const colors = useThemeColors();
+  const express = order.expressOrder as api.ExpressOrder;
+  const amount = express.payment?.options?.amountMinor ?? order.totalMinor ?? 0;
+  const rows = useMoneyRows(order, true);
+  const drop = order.dropoff?.label ?? null;
+  const ready = readyInLine(order.promiseBy ?? null, now);
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        <TitleMark tone="success">
+          <Check size={24} color={colors.surface} strokeWidth={3} aria-hidden />
+        </TitleMark>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary">Home printer accepted</Text>
+          <Text className="text-body text-text-secondary">Pay now so printing can start</Text>
+        </View>
+      </View>
+      <MoneyBox rows={rows} />
+      <Text className="text-caption font-bold uppercase text-text-secondary">Pay with</Text>
+      <View className="flex-row gap-2">
+        <View className="min-h-14 flex-1 items-center justify-center rounded-card border-2 border-action-yellow bg-surface-variant px-3 py-2" accessible accessibilityLabel="QR Ph, selected">
+          <Text className="text-button text-text-primary">QR Ph</Text>
+        </View>
+        <View className="min-h-14 flex-1 items-center justify-center rounded-card border border-dashed border-outline px-3 py-2" accessible accessibilityLabel="Cash. Not for home printers">
+          <Text className="text-button text-text-muted line-through">Cash</Text>
+          <Text className="text-caption text-text-muted">Not for home printers</Text>
+        </View>
+      </View>
+      <View className="gap-2">
+        {[
+          { title: "Pay with QR Ph", line: `Now · ${shortPesos(amount)}` },
+          { title: "The home printer prints it", line: ready ?? "Once your payment is in" },
+          { title: "Rider picks it up", line: "The rider gets the pickup point only" },
+          { title: "Delivered to you", line: [drop, "show your PIN"].filter(Boolean).join(" · ") },
+        ].map((step, index) => (
+          <View key={step.title} className="flex-row items-start gap-3">
+            <View className={index === 0 ? "h-6 w-6 items-center justify-center rounded-pill bg-action-yellow" : "h-6 w-6 items-center justify-center rounded-pill bg-surface-variant"}>
+              <Text className={index === 0 ? "text-caption font-bold text-action-yellow-on" : "text-caption font-bold text-text-secondary"}>{index + 1}</Text>
+            </View>
+            <View className="min-w-0 flex-1">
+              <Text className="text-body font-bold text-text-primary">{step.title}</Text>
+              <Text className="text-caption text-text-secondary">{step.line}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
+      <PrimaryButton label={`Pay ${shortPesos(amount)} with QR Ph`} onPress={onPay} />
+      <PayClock payBy={payByOf(express)} now={now} lead="Pay within" tail="to keep your slot." />
+    </>
+  );
+}
+
+function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => void }) {
+  const colors = useThemeColors();
+  const express = order.expressOrder as api.ExpressOrder;
+  const point = express.pickupPoint as api.ExpressPickupPoint;
+  const settings = usePlatformSettings((state) => state.settings);
+  const money = express.money;
+  const amount = express.payment?.options?.amountMinor ?? order.totalMinor ?? 0;
+  const openChat = useOpenShopChat(order.id);
+  const ready = readyInLine(order.promiseBy ?? null, now);
+  const pages = money?.printedPages ?? 0;
+  const summary = money
+    ? serviceFeeVisibleToClient(settings)
+      ? `${pages} ${pages === 1 ? "page" : "pages"} ${shortPesos(money.printingMinor)} + fee ${shortPesos(money.gridgoFeeMinor)}`
+      : `${pages} ${pages === 1 ? "page" : "pages"}`
+    : null;
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        <TitleMark tone="success">
+          <Check size={24} color={colors.surface} strokeWidth={3} aria-hidden />
+        </TitleMark>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary">Pickup point unlocked</Text>
+          <Text className="text-body text-text-secondary">Only you can see this · hides after pickup</Text>
+        </View>
+      </View>
+      <View className="gap-0.5 rounded-card bg-surface-variant px-4 py-3">
+        <Text className="text-body-lg font-bold text-text-primary">{pickupPointTitle(point)}</Text>
+        <Text className="text-body text-text-secondary">
+          {["The printer meets you here", point.barangay].filter(Boolean).join(" · ")}
+        </Text>
+        <Text className="text-body text-text-secondary">{[walkLine(point), ready ? ready[0].toLowerCase() + ready.slice(1) : null].filter(Boolean).join(" · ")}</Text>
+      </View>
+      <View className="flex-row gap-2">
+        <SecondaryButton
+          label="Directions"
+          onPress={() => void Linking.openURL(directionsUrl(point))}
+          icon={<Navigation size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}
+        />
+        <SecondaryButton
+          label="Message"
+          onPress={openChat}
+          icon={<MessageSquare size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}
+        />
+      </View>
+      <View className="flex-row items-center justify-between gap-3">
+        <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
+          {summary ? `${summary} · ` : ""}
+          <Text className="font-bold text-text-primary">QR Ph only</Text>
+        </Text>
+        <Text className="text-body-lg font-bold text-text-primary">{shortPesos(amount)}</Text>
+      </View>
+      <PrimaryButton label={`Pay ${shortPesos(amount)} with QR Ph`} onPress={onPay} />
+      <PayClock payBy={payByOf(express)} now={now} lead="Pay within" tail="to keep your slot." />
+    </>
+  );
+}
+
+function CheckingPaymentPanel({ order, shop }: PanelProps) {
+  const colors = useThemeColors();
+  const express = order.expressOrder as api.ExpressOrder;
+  const terms = qrTerms.get(order.id) ?? null;
+  const minutes = express.payment?.review?.dueAt && express.payment.review.requestedAt
+    ? Math.max(1, Math.round((Date.parse(express.payment.review.dueAt) - Date.parse(express.payment.review.requestedAt)) / 60_000))
+    : 3;
+  const pages = express.money?.printedPages ?? 0;
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        <View className="h-14 w-14 items-center justify-center rounded-pill border-4 border-action-yellow">
+          <Search size={20} color={colors.brand} strokeWidth={2.25} aria-hidden />
+        </View>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary">GRIDGO is checking your payment</Text>
+          <Text className="text-body text-text-secondary">Usually within {minutes} min, {reviewHoursLine(terms?.reviewHours)}</Text>
+        </View>
+      </View>
+      <View className="flex-row gap-2 rounded-card px-3 py-2.5" style={{ backgroundColor: `${colors.warning}26` }}>
+        <CircleAlert size={18} color={colors.warning} strokeWidth={2} aria-hidden />
+        <Text className="min-w-0 flex-1 text-body text-text-primary">
+          {terms?.instantMaxMinor != null ? `Orders over ${shortPesos(terms.instantMaxMinor)}` : "Larger orders"} are checked before
+          printing. Your slot at {shop.name} is held for {minutes} min.
+        </Text>
+      </View>
+      <StepList
+        steps={[
+          { label: `Receipt sent · ${pages} ${pages === 1 ? "page" : "pages"}`, state: "done" },
+          { label: "GRIDGO checks payment", state: "current" },
+          { label: "Shop prints", state: "next" },
+        ]}
+      />
+    </>
+  );
+}
+
+function PrintingReceiptPanel({ order, now, shop, onShowOrder }: PanelProps) {
+  const colors = useThemeColors();
+  const reference = (order.payments?.initial as { reference?: string } | undefined)?.reference ?? null;
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        <TitleMark tone="success">
+          <Printer size={22} color={colors.surface} strokeWidth={2} aria-hidden />
+        </TitleMark>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
+            {shop.name} is printing
+          </Text>
+          <Text className="text-body text-text-secondary">{readyLine(order, shop, now)}</Text>
+        </View>
+      </View>
+      <StepList
+        steps={[
+          { label: shop.home ? "Printer accepted" : "Shop accepted", state: "done" },
+          { label: reference ? `Receipt sent · Ref ${reference}` : "Receipt sent", state: "done" },
+          { label: "Printing now", state: "current" },
+          { label: "GRIDGO confirms your payment", state: "next" },
+        ]}
+      />
+      <View className="flex-row gap-2">
+        <Info size={16} color={colors.info} strokeWidth={2} aria-hidden />
+        <Text className="min-w-0 flex-1 text-caption text-text-secondary">
+          You don&apos;t need to wait. If GRIDGO can&apos;t find your payment, we&apos;ll message you before pickup.
+        </Text>
+      </View>
+      <PrimaryButton label="View order" onPress={onShowOrder} />
+    </>
+  );
+}
+
+function PayExpiredPanel() {
+  const colors = useThemeColors();
+  const router = useRouter();
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        <TitleMark tone="plain">
+          <TimerOff size={22} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+        </TitleMark>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary">Time to pay ran out</Text>
+          <Text className="text-body text-text-secondary">The 5 minutes to pay ran out. Nothing was charged.</Text>
+        </View>
+      </View>
+      <PrimaryButton label="Back to home" onPress={() => router.dismissTo("/(tabs)/home")} />
+    </>
+  );
+}

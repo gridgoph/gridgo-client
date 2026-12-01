@@ -1,9 +1,12 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ErrorState } from "@/components/ErrorState";
+import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
+import { PickupPinScreen, useShopFacts } from "@/components/express/PickupPinScreens";
+import { RatingPrompt } from "@/components/express/ShopRating";
 import { FormScreen } from "@/components/FormScreen";
 import {
   ExpressHero,
@@ -24,12 +27,15 @@ import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import { GUIDE_SAMPLE_ORDER_ID, SAMPLE_PICKUP_CODE, SAMPLE_SHOP } from "@/lib/expressGuide";
+import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptFirst";
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
+import { pinStage, trackerOf } from "@/lib/orderTracker";
 import { homePickupPlace, isHomePrinter, mappablePickup, printerPhrase } from "@/lib/homePrinter";
 import { refundEntry } from "@/lib/refunds";
 import { payCountdown } from "@/lib/whoPrints";
 import { useExpress } from "@/store/express";
 import { useExpressShops } from "@/store/expressShops";
+import { useRatingPrompt } from "@/store/ratingPrompt";
 
 /**
  * An Express order after Place order (gridgo-client#443): one hero, a
@@ -37,6 +43,18 @@ import { useExpressShops } from "@/store/expressShops";
  * no shop has accepted, the counter code once ready, the rating and Friend
  * Pass when it is done. Everything else stays on the full order screen.
  */
+/**
+ * The attempt a request moved away from, by the order it moved to: the next
+ * panel names who refused and compares the price without reading it again.
+ */
+const previousAttempts = new Map<string, api.Order>();
+
+/** Accept-first stages that wait on a shop or on GRIDGO: re-read even if a live update is missed. */
+const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment"];
+const POLL_MS = 5000;
+/** The shop's steps after acceptance (printing, ready, handed over) come slower. */
+const PIN_POLL_MS = 15000;
+
 export default function ExpressOrderRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   return id === GUIDE_SAMPLE_ORDER_ID ? <SampleExpressOrder /> : <ExpressOrderScreen />;
@@ -79,6 +97,9 @@ function ExpressOrderScreen() {
   const [justRated, setJustRated] = useState(false);
   const [repicking, setRepicking] = useState(false);
   const [repickError, setRepickError] = useState<string | null>(null);
+  const [previous, setPrevious] = useState<api.Order | null>(() => (id ? (previousAttempts.get(id) ?? null) : null));
+  // "View order" leaves the accept-first panels for this screen's usual view.
+  const [showOrder, setShowOrder] = useState(false);
   const now = useServerNow(1000);
   const shops = useExpressShops((state) => state.shops);
   const colors = useThemeColors();
@@ -104,6 +125,54 @@ function ExpressOrderScreen() {
   }, [id, router]);
 
   useLiveRefresh(["orders", "dispatch"], load, { refreshOnFocus: false });
+
+  const stage = order?.expressOrder && isAcceptFirst(order.expressOrder) ? acceptFirstStage(order, now) : "later";
+  const nextId = order?.expressOrder?.request?.nextOrderId ?? order?.expressOrder?.reroute?.nextOrderId ?? null;
+
+  // A moved attempt hands over to the live one: same request, the next shop.
+  useEffect(() => {
+    if (stage !== "follow" || !order || !nextId) return;
+    previousAttempts.set(nextId, order);
+    router.replace({ pathname: "/express/order/[id]", params: { id: nextId } });
+  }, [stage, order, nextId, router]);
+
+  // Opened on a later attempt without the one before it in memory: read it once.
+  const previousId = order?.expressOrder?.request?.previousOrderId ?? null;
+  useEffect(() => {
+    if (!previousId || previous?.id === previousId) return;
+    let alive = true;
+    api
+      .getOrder(previousId)
+      .then((value) => alive && setPrevious(value))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [previousId, previous?.id]);
+
+  // The shop's minute and GRIDGO's check end on the server; a missed live update must not strand the panel.
+  const polled = POLLED_STAGES.includes(stage);
+  const pin = order ? pinStage(order) : "other";
+  const pollEvery = polled ? POLL_MS : pin !== "other" ? PIN_POLL_MS : null;
+  useEffect(() => {
+    if (!pollEvery) return;
+    const timer = setInterval(() => void load(), pollEvery);
+    return () => clearInterval(timer);
+  }, [pollEvery, load]);
+
+  const adopt = useCallback(
+    (result: api.ExpressActionResult) => {
+      if (!order) return;
+      if (result.orderId !== order.id) {
+        previousAttempts.set(result.orderId, order);
+        router.replace({ pathname: "/express/order/[id]", params: { id: result.orderId } });
+        return;
+      }
+      setOrder({ ...order, state: result.state, expressOrder: result.expressOrder });
+      void load();
+    },
+    [order, router, load],
+  );
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -154,13 +223,39 @@ function ExpressOrderScreen() {
     );
   }
 
+  // "I'm on my way" orders (83C6494A): Order received, Ready, then the PIN. A receipt
+  // still being checked keeps its own panel until View order.
+  if (pin !== "other" && (stage === "later" || showOrder)) {
+    return (
+      <>
+        {headerEscape}
+        <PickupPinScreen order={order} stage={pin} now={now} onResult={adopt} />
+      </>
+    );
+  }
+
+  if (stage !== "later" && stage !== "follow" && !showOrder) {
+    return (
+      <>
+        {headerEscape}
+        <AcceptFirstScreen order={order} previous={previous} now={now} onResult={adopt} onShowOrder={() => setShowOrder(true)} />
+      </>
+    );
+  }
+
   const express = order.expressOrder;
   const pickup = order.fulfillmentMode !== "delivery";
   const known = express.currentSupplierId ? shops[express.currentSupplierId] : undefined;
   // A home printer is named by its barangay; its pin never reaches the client.
   const home = isHomePrinter(order) || isHomePrinter(known);
-  const homePlace = home ? homePickupPlace(order.pickup, order.barangay ?? known?.barangay ?? null) : null;
-  const printer = home ? { printerType: "home", barangay: homePlace?.barangay ?? null } : known;
+  const meetAt = express.pickupPoint ?? null;
+  const homePlace = home || meetAt
+    ? meetAt
+      ? { barangay: meetAt.barangay, street: pickupPointTitle(meetAt) }
+      : homePickupPlace(order.pickup, order.barangay ?? known?.barangay ?? null)
+    : null;
+  // The order names its own shop (gridgo-api#484); the remembered map card covers an older API.
+  const printer = home ? { printerType: "home", barangay: homePlace?.barangay ?? null } : order.shopName?.trim() ? { name: order.shopName.trim() } : known;
   const view = expressView(order, printerPhrase(printer) ?? null, now);
   const payLeft = view.phase === "pay_now" ? (payCountdown(express.payBy, now)?.label ?? null) : null;
   const canRepick = view.phase === "repick" || view.phase === "pay_expired";
@@ -169,7 +264,8 @@ function ExpressOrderScreen() {
   const point = mappablePickup(order.pickup ?? known?.location ?? null, home);
   const done = view.phase === "done";
   const windowOpen = order.state === "issue_window_open" || order.state === "delivered";
-  const rateable = ["completed", "payout_released"].includes(order.state) && !order.rated;
+  // Express may be rated as soon as it is picked up (`tracker.ratingDue`); other orders once the window closes.
+  const rateable = !order.rated && (trackerOf(order)?.ratingDue === true || ["completed", "payout_released"].includes(order.state));
 
   // Same files and settings, back on "Who prints it?" (A3 never moves by itself).
   const repick = async () => {
@@ -198,6 +294,8 @@ function ExpressOrderScreen() {
   // FormScreen, not a ScrollView: an A3 order asks for the payment reference here.
   return (
     <FormScreen contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
+      {/* The accept-first panels title the header per stage; this view takes its own name back. */}
+      {isAcceptFirst(express) ? <Stack.Screen options={{ title: "Express order" }} /> : null}
       {headerEscape}
       <ExpressHero phase={view.phase} title={view.title} line={view.line} countdown={countdown} payCountdown={payLeft} />
       {view.railIndex != null ? <ExpressRail index={view.railIndex} pickup={pickup} /> : null}
@@ -297,8 +395,9 @@ function ExpressOrderScreen() {
         </View>
       ) : null}
       {done && rateable ? (
-        <RatingCard
-          orderId={order.id}
+        <AfterPickupRating
+          order={order}
+          onReportProblem={details}
           onRated={() => {
             setJustRated(true);
             setOrder({ ...order, rated: true });
@@ -316,5 +415,50 @@ function ExpressOrderScreen() {
         <Text className="text-body text-text-secondary underline">Order details</Text>
       </Pressable>
     </FormScreen>
+  );
+}
+
+/**
+ * Rate the shop (report 18CA1296): the panel pops up once, right after the
+ * PIN hand-over; Not now leaves the same form as a card on this page.
+ */
+function AfterPickupRating({
+  order,
+  onRated,
+  onReportProblem,
+}: {
+  order: api.Order;
+  onRated: () => void;
+  onReportProblem: () => void;
+}) {
+  const facts = useShopFacts(order);
+  const hydrated = useRatingPrompt((state) => state.hydrated);
+  const skipped = useRatingPrompt((state) => state.skipped.includes(order.id));
+  const [open, setOpen] = useState(true);
+  // The order names its shop and logo (gridgo-api#484); initials only when there is no logo.
+  const shop = { name: facts.name, home: facts.home, logoUrl: facts.logoUrl, named: facts.name !== "the shop" };
+  const skip = () => {
+    setOpen(false);
+    useRatingPrompt.getState().skip(order.id);
+  };
+  const rated = () => {
+    setOpen(false);
+    onRated();
+  };
+  return (
+    <>
+      <RatingCard orderId={order.id} shop={shop} onRated={rated} onReportProblem={onReportProblem} />
+      <RatingPrompt
+        open={open && hydrated && !skipped}
+        shop={shop}
+        orderId={order.id}
+        onRated={rated}
+        onSkip={skip}
+        onReportProblem={() => {
+          skip();
+          onReportProblem();
+        }}
+      />
+    </>
   );
 }

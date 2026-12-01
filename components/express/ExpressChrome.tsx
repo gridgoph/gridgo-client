@@ -1,12 +1,14 @@
 import { Check, ChevronDown, Zap, type LucideIcon } from "lucide-react-native";
-import type { ReactNode } from "react";
-import { Platform, Text, View } from "react-native";
+import { HeaderTitle } from "expo-router/react-navigation";
+import { useState, type ReactNode } from "react";
+import { Platform, StyleSheet, Text, View, type TextStyle } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { HEADER_TITLE_GAP, headerTitleScale } from "@/lib/headerTitle";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressStep } from "@/store/express";
 
@@ -24,6 +26,63 @@ export function ExpressPill() {
     </View>
   );
 }
+
+/**
+ * The header title, whole beside the Express pill. The JS header (Android, web)
+ * sizes a left-aligned title as if the right side were one 52pt button; the
+ * pill and bell are three times that, so a long title ran under the pill at
+ * 360 wide. The title keeps its face and colour and shrinks only as far as it
+ * must (`headerTitleScale`); past that it ends in an ellipsis as before.
+ */
+export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allowFontScaling }: Parameters<typeof HeaderTitle>[0]) {
+  const [room, setRoom] = useState(0);
+  const [natural, setNatural] = useState(0);
+  const base = StyleSheet.flatten(style as TextStyle | undefined)?.fontSize ?? (Platform.OS === "android" ? 20 : 18);
+  const scale = headerTitleScale(room, natural);
+  return (
+    <View
+      style={{ flex: 1, justifyContent: "center", paddingEnd: HEADER_TITLE_GAP }}
+      onLayout={(event) => setRoom(Math.floor(event.nativeEvent.layout.width))}
+    >
+      <HeaderTitle tintColor={tintColor} allowFontScaling={allowFontScaling} onLayout={onLayout} style={[style, scale < 1 ? { fontSize: base * scale } : null]}>
+        {children}
+      </HeaderTitle>
+      {/*
+        Unconstrained copy, never seen: its width is what the title needs at
+        full size. The zero-size clip keeps its wide box out of the page width,
+        or a phone browser zooms the whole page out to fit it.
+      */}
+      <View pointerEvents="none" aria-hidden style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "hidden" }}>
+        <View style={{ position: "absolute", left: 0, top: 0, width: 2000, opacity: 0, alignItems: "flex-start" }}>
+          <HeaderTitle
+            tintColor={tintColor}
+            allowFontScaling={allowFontScaling}
+            style={style}
+            onLayout={(event) => setNatural(Math.ceil(event.nativeEvent.layout.width))}
+          >
+            {children}
+          </HeaderTitle>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Every Express route's header: the pill and bell on the right at their own
+ * width, and on the JS header a title that takes the rest (`ExpressHeaderTitle`).
+ * iOS keeps its native bar, which truncates rather than overlaps.
+ */
+export const expressHeaderOptions = {
+  headerRight: ExpressHeaderActions,
+  ...(Platform.OS === "ios"
+    ? {}
+    : {
+        headerTitle: ExpressHeaderTitle,
+        headerTitleContainerStyle: { flexGrow: 1, flexShrink: 1 },
+        headerRightContainerStyle: { flexGrow: 0, flexBasis: "auto" as const },
+      }),
+};
 
 /**
  * The Express header's right side: the pill, then the bell every pushed
@@ -56,6 +115,7 @@ export function ExpressStepBar({
   onStep,
   withPrinter = true,
   only = null,
+  rules = false,
 }: {
   step: ExpressStep;
   canGo: (step: ExpressStep) => boolean;
@@ -63,10 +123,48 @@ export function ExpressStepBar({
   withPrinter?: boolean;
   /** A group member's own files: Files and Preview only. */
   only?: ExpressStep[] | null;
+  /**
+   * Thin rules with a label under each, as the one-screen Preview draws them
+   * (CEB14BA0): the current rule half lit, its label the one yellow word.
+   */
+  rules?: boolean;
 }) {
   const colors = useThemeColors();
   const steps = STEPS.filter((entry) => (only ? only.includes(entry.key) : withPrinter || entry.key !== "printer"));
   const currentIndex = steps.findIndex((entry) => entry.key === step);
+  if (rules) {
+    return (
+      <View className="flex-row gap-2 px-4 pb-2 pt-1" accessibilityRole="tablist">
+        {steps.map((entry, index) => {
+          const current = entry.key === step;
+          const done = index < currentIndex;
+          const enabled = !current && canGo(entry.key);
+          return (
+            <Pressable
+              key={entry.key}
+              onPress={() => enabled && onStep(entry.key)}
+              disabled={!enabled}
+              accessibilityRole="tab"
+              accessibilityLabel={entry.label}
+              accessibilityState={{ selected: current, disabled: !enabled && !current }}
+              hitSlop={{ top: 12, bottom: 12 }}
+              className="flex-1 gap-1"
+            >
+              <View className="h-1 flex-row overflow-hidden rounded-pill bg-outline">
+                <View className="bg-action-yellow" style={{ flex: done ? 1 : current ? 0.5 : 0 }} />
+              </View>
+              <Text
+                className={current ? "text-caption font-bold text-brand" : "text-caption text-text-muted"}
+                numberOfLines={1}
+              >
+                {entry.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
   return (
     <View className="flex-row items-center gap-1.5 px-4 pb-2 pt-1" accessibilityRole="tablist">
       {steps.map((entry, index) => {

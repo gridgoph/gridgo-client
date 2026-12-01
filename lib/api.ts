@@ -17,9 +17,11 @@ import {
   type ShopChatMessage,
   type ShopChatReportReason,
 } from "@/lib/shopChat";
+import { expressChatFrom, expressMessageFrom, type ExpressChatInfo, type ExpressChatMessage } from "@/lib/expressChatPayload";
 import type { ArtworkColorsEntry, ColorTarget, ColorTargetInput } from "@/lib/colorTargets";
 import { readCall, readCalls, type CallIceConfig, type CallSignal, type OrderCall } from "@/lib/orderCalls";
 import { parseSeasonWindows, type SeasonWindows } from "@/lib/seasonWindows";
+import { parseShopRatings, type ShopRatingSummary } from "@/lib/shopRatings";
 
 /**
  * GRIDGO demo API client.
@@ -511,9 +513,20 @@ export type CashRepaymentBody = {
   proofFileId: string;
 };
 
+/** A shop's logo, signed like a catalogue photo (`downloadUrl`); the stub alone during a signing outage. */
+export type ShopLogo = { fileId: string; url?: string; downloadUrl?: string | null; downloadUrlExpiresAt?: string | null };
+
 export type Order = {
   cash?: OrderCash;
   id: string;
+  /**
+   * The shop's display name on the client's own Express order (gridgo-api#484,
+   * report 18CA1296). Null when the shop set none; never sent for a home
+   * printer, and never a person's name.
+   */
+  shopName?: string | null;
+  /** The shop's logo on the client's own Express order; never sent for a home printer. */
+  logo?: ShopLogo | null;
   /** Whether this order has already been rated, so a client is asked once. */
   rated?: boolean;
   clientId: string;
@@ -556,6 +569,9 @@ export type Order = {
   /** The GRIDGO-funded voucher this order used, already inside `totalMinor` (gridgo-api#204). */
   voucher?: VoucherLine | null;
   voucherDiscountMinor?: number;
+  /** A member perk taken out of GRIDGO's fee, already out of `totalMinor`. */
+  memberPerkMinor?: number | null;
+  memberPerk?: MemberPerkLine | null;
   /** The officer of record when the order was placed. Never today's officer. */
   organizationOfficer?: OrganizationOfficerSnapshot | null;
   /** A printed-invoice request this client filed, when there is one. */
@@ -592,6 +608,8 @@ export type Order = {
    * window and the server's reminder, never counts. Read it through `shopChatOf`.
    */
   clientShopChat?: unknown;
+  /** The live tracker (report 83C6494A). Read it through `trackerOf` in `lib/orderTracker.ts`. */
+  tracker?: unknown;
   /**
    * The rider's six delivery steps, always in order (gridgo-api#217): sent on
    * every delivery order whether or not a position is shared. Absent on an
@@ -800,6 +818,8 @@ export type ShopRating = { average: number; count: number };
 /** Platform-wide operational settings. The issue window is one of them. */
 export type PlatformSettings = {
   cash?: { enabled: boolean; limitMinor: number; noShowWaitSeconds?: number };
+  /** Express Light colour's upper limit in basis points (CEB14BA0; default 2500). */
+  expressLightColourMaxBps?: number;
   issueWindowHours: number;
   /**
    * The four delivery zones, in order: Nearby, Away, Long Distance, Out of
@@ -1616,7 +1636,8 @@ export type RequestOptions = {
   deferUnauthorized?: boolean;
 };
 
-async function request<T>(
+/** Shared with the per-feature API files beside this one. */
+export async function request<T>(
   path: string,
   init: RequestInit = {},
   options: RequestOptions = {},
@@ -3045,6 +3066,21 @@ export type CartQuoteDeliveryLine = {
 };
 
 /**
+ * The member perk GRIDGO picked for this checkout (gridgo-api
+ * `docs/ORGANIZATION_MEMBERS_API.md`). On a quote it is the use this order
+ * would take; on a placed order it is that order's snapshot.
+ */
+export type MemberPerkLine = {
+  membershipId?: string;
+  /** "Sample Guild member", as GRIDGO writes it. */
+  label: string;
+  amountMinor: number;
+  useNumber: number;
+  maxOrdersPerTerm: number;
+  fundedBy?: string;
+};
+
+/**
  * GRIDGO's own figures for a draft basket (gridgo-api#146): every amount is
  * already the client's, fee inside. Read these rather than adding anything up
  * on the phone.
@@ -3076,9 +3112,12 @@ export type CartQuote = {
   /** What the voucher takes off, already out of `totalMinor`. Zero when none. */
   voucherDiscountMinor?: number;
   /** Which discount won: a voucher and the organization discount never stack. */
-  discountKind?: "voucher" | "organization" | null;
+  discountKind?: "voucher" | "organization" | "member_perk" | null;
+  /** GRIDGO's member perk, already out of `totalMinor`. Draw it, never subtract it. */
+  memberPerkMinor?: number | null;
+  memberPerk?: MemberPerkLine | null;
   /** Each group's share of the voucher, keyed by the group's id. */
-  voucherGroups?: { groupId: string; voucherDiscountMinor: number; totalMinor: number }[];
+  voucherGroups?: { groupId: string; voucherDiscountMinor: number; memberPerkMinor?: number; totalMinor: number }[];
 };
 
 export type CartLineRecord = {
@@ -3191,6 +3230,9 @@ export type CartGroup = {
   organizationDiscountMinor?: number;
   /** This group's share of the voucher, already out of `totalMinor` (gridgo-api#204). */
   voucherDiscountMinor?: number;
+  /** A member perk taken out of GRIDGO's fee, already out of `totalMinor`. */
+  memberPerkMinor?: number | null;
+  memberPerk?: MemberPerkLine | null;
   /** The group's client promise; null when GRIDGO cannot estimate it yet. */
   readyBy?: string | null;
   /** Tight, Secured or Rush for this group (gridgo-api#292). */
@@ -3267,6 +3309,9 @@ export type BasketGroup = {
   totalMinor: number;
   pickupFeeMinor?: number;
   organizationDiscountMinor?: number;
+  /** This group's share of the member perk, already out of its total. */
+  memberPerkMinor?: number | null;
+  memberPerk?: MemberPerkLine | null;
   /**
    * Which of this shop's deliveries this is, and how many it has, once the
    * client split one shop into separate deliveries (gridgo-api#275,
@@ -3372,6 +3417,9 @@ export type InvoiceGroup = {
   organizationDiscountMinor?: number;
   /** This group's share of the voucher, already out of `totalMinor` (gridgo-api#204). */
   voucherDiscountMinor?: number;
+  /** A member perk taken out of GRIDGO's fee, already out of `totalMinor`. */
+  memberPerkMinor?: number | null;
+  memberPerk?: MemberPerkLine | null;
   /**
    * Which of this shop's deliveries this is, and how many it has, once the
    * client split one shop into separate deliveries (gridgo-api#275,
@@ -3415,6 +3463,9 @@ export type Invoice = {
   /** The voucher line, already inside `totalMinor` (gridgo-api#204). */
   voucher?: VoucherLine | null;
   voucherDiscountMinor?: number;
+  /** A member perk taken out of GRIDGO's fee, already out of `totalMinor`. */
+  memberPerkMinor?: number | null;
+  memberPerk?: MemberPerkLine | null;
   /** The officer of record when the order was placed (gridgo-client#164). */
   organizationOfficer?: OrganizationOfficerSnapshot | null;
 };
@@ -4416,12 +4467,20 @@ export async function getSeasonWindows(): Promise<SeasonWindows> {
 
 export async function rateOrder(
   orderId: string,
-  input: { qualityStars: number; speedStars: number; valueStars: number; comment?: string },
+  input: { qualityStars: number; speedStars: number; valueStars: number; tags?: string[]; comment?: string },
 ): Promise<void> {
   await request(`/orders/${encodeURIComponent(orderId)}/review`, {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+/**
+ * `GET /shops/:supplierId/ratings` — a shop's private rating summary for a
+ * signed-in client; null under five reviews (gridgo-api `docs/SHOP_RATINGS_API.md`).
+ */
+export async function getShopRatings(supplierId: string): Promise<ShopRatingSummary | null> {
+  return parseShopRatings(await request<unknown>(`/shops/${encodeURIComponent(supplierId)}/ratings`));
 }
 
 export async function removeCartLine(cartId: string, lineId: string): Promise<Cart> {
@@ -4479,6 +4538,8 @@ export async function checkoutCart(
   payment: { reference: string; proofFileId: string } | { method: "cash" } | null,
   artworkRights?: ArtworkRightsBody | null,
   approval?: ApprovalBody | null,
+  /** The member perk on screen; GRIDGO refuses with `member_perk_changed` if it moved. */
+  expectedMemberPerkMinor?: number,
 ): Promise<{ order: MatchedOrder; invoice: Invoice; basket?: Basket }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
     method: "POST",
@@ -4491,6 +4552,7 @@ export async function checkoutCart(
         : {}),
       // One approval for the whole basket; GRIDGO keeps a record per order.
       ...(approval ? { approval } : {}),
+      ...(expectedMemberPerkMinor === undefined ? {} : { expectedMemberPerkMinor }),
     }),
   });
 }
@@ -5130,6 +5192,8 @@ export type AcknowledgementReceipt = {
   deliveryFeeMinor: number;
   organizationDiscountMinor: number;
   voucherDiscountMinor: number;
+  memberPerkMinor?: number | null;
+  memberPerkLabel?: string | null;
   /** Signed; returned even when zero. */
   roundingAdjustmentMinor: number;
   grandTotalMinor: number;
@@ -5365,6 +5429,19 @@ export async function getFilePreviewUrl(fileId: string, path?: string | null): P
  */
 export async function retryFilePreview(fileId: string, path?: string | null): Promise<ArtworkPreviewLink> {
   return request(path || `/files/${encodeURIComponent(fileId)}/preview`, { method: "POST", body: "{}" });
+}
+
+/**
+ * One page of a prepared Express print (gridgo-api#484): resolve its
+ * `downloadUrlPath` (`/files/:id/preview-url?page=N`) to a signed image, or
+ * POST its `retryPath` to render it again (30-second cooldown per page).
+ */
+export async function getPagePreviewUrl(path: string): Promise<ArtworkPreviewLink> {
+  return request(path);
+}
+
+export async function retryPagePreview(path: string): Promise<ArtworkPreviewLink> {
+  return request(path, { method: "POST", body: "{}" });
 }
 
 /**
@@ -5904,6 +5981,40 @@ export async function sendShopChatMessage(
   const chat = shopChatFrom(result.chat);
   const warning = typeof result.warning === "string" && result.warning.trim() ? result.warning.trim() : chat.warning;
   return { chat: { ...chat, warning }, message: shopChatMessageFrom(result.message), warning };
+}
+
+/**
+ * An Express order's chat (`lib/expressChat.ts`): the same route, read with
+ * the fields Express adds — staff names, system lines, hidden-number markers,
+ * quick replies and the calling switch.
+ */
+export async function getExpressShopChat(
+  orderId: string,
+  options?: { after?: string | null },
+): Promise<{ chat: ExpressChatInfo; messages: ExpressChatMessage[]; nextAfter: string | null }> {
+  const query = options?.after ? `?after=${encodeURIComponent(options.after)}` : "";
+  const result = await request<{ chat?: unknown; messages?: unknown[]; nextAfter?: unknown }>(
+    `/orders/${encodeURIComponent(orderId)}/client-shop-chat${query}`,
+  );
+  return {
+    chat: expressChatFrom(result.chat),
+    messages: (result.messages ?? []).flatMap((row) => expressMessageFrom(row) ?? []),
+    nextAfter: typeof result.nextAfter === "string" ? result.nextAfter : null,
+  };
+}
+
+/** A typed message, or one of the chat's quick replies by its code. */
+export async function sendExpressShopChat(
+  orderId: string,
+  payload: { body: string } | { quickMessage: { code: string } },
+): Promise<{ chat: ExpressChatInfo; message: ExpressChatMessage | null }> {
+  const result = await request<{ chat?: unknown; message?: unknown; warning?: unknown }>(
+    `/orders/${encodeURIComponent(orderId)}/client-shop-chat/messages`,
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+  const chat = expressChatFrom(result.chat);
+  const warning = typeof result.warning === "string" && result.warning.trim() ? result.warning.trim() : chat.warning;
+  return { chat: { ...chat, warning }, message: expressMessageFrom(result.message) };
 }
 
 /** Flags the conversation for Operations. Repeating it is harmless: the first reason stands. */
@@ -6756,7 +6867,16 @@ export type ExpressShop = {
 } & Partial<ExpressPrinterFacts>;
 
 export type ExpressFareLimit = "nearby" | "up_to_149" | "any";
-export type ExpressPrinterSort = "nearby" | "all_davao" | "fastest" | "top_rated" | "lowest_price";
+export type ExpressPrinterSort =
+  | "nearest"
+  | "cheapest"
+  | "top_rated"
+  | "fewest_jobs"
+  | "ready_soonest"
+  | "nearby"
+  | "all_davao"
+  | "fastest"
+  | "lowest_price";
 export type ExpressPaymentTiming = "checkout" | "after_acceptance" | (string & {});
 
 /**
@@ -6782,6 +6902,37 @@ export type ExpressPrinterFacts = {
   /** This card's exact checkout quote; only on selectable cards. */
   quote: ExpressQuote | null;
   paymentTiming: ExpressPaymentTiming | null;
+  /**
+   * The client's total for this order at this printer (1A336F51): the quote's
+   * own `totalMinor`, delivery included on Deliver. What a pin shows.
+   */
+  price?: ExpressCardPrice | null;
+  /** The shop's logo, signed like a catalogue photo; always null for a home printer. */
+  logo?: ShopLogo | null;
+  services?: ExpressService[];
+  paymentMethods?: ExpressPaymentMethod[];
+  /** Holds this month's Top Shop award. */
+  topShop?: boolean;
+  /**
+   * The award itself (862A3564): `month` is the month it was earned, shown
+   * during the next Manila month. Never a rank or a score.
+   */
+  topShopBadge?: TopShopBadge | null;
+  /** Whether this printer can deliver right now. */
+  deliveryAvailable?: boolean;
+};
+
+export type TopShopBadge = { type: "top_shop" | (string & {}); month: string; validFrom: string; validUntil: string };
+
+export type ExpressService = "stapling" | "binding" | "lamination" | "rush" | (string & {});
+export type ExpressPaymentMethod = "cash" | "qr_ph" | (string & {});
+
+export type ExpressCardPrice = {
+  totalMinor: number;
+  printedPages: number;
+  /** The shop's own page rate; a rounded-up average when `perPageMixed`. */
+  perPageMinor: number;
+  perPageMixed: boolean;
 };
 
 export type ExpressPrintersRead = {
@@ -6791,6 +6942,8 @@ export type ExpressPrintersRead = {
   expandedZones: string[];
   expansionReason: string | null;
   fareBands: DeliveryFeeBand[];
+  /** Printing GRIDGO needs before it delivers; absent on an API that has no Deliver minimum yet. */
+  expressDeliveryMinimumMinor?: number | null;
 };
 
 /** One file's settings exactly as `POST /express/drafts` takes them. */
@@ -6799,15 +6952,70 @@ export type ExpressDraftFile = {
   catalogItemId?: string;
   copies: number;
   pageRange?: string;
-  paper: "a4" | "short" | "long" | "a3";
-  colour: "bw" | "colour";
+  /** Documents: a4 | short | long | a3. Plans (per-page contract): the exact plan size. */
+  paper: "a4" | "short" | "long" | "a3" | "20x30" | "24x36" | "30x40" | "a2" | "a1" | "a0";
+  /**
+   * The released whole-file switch. Under the per-page contract documents omit
+   * it (`colourMode` instead) and plans send their ink, `blue` for the blue types.
+   */
+  colour?: "bw" | "colour" | "blue";
   sides: "one" | "two";
   layout: "fit_to_paper" | "actual_size_centered" | "actual_size_original_position";
   note?: string;
   acceptedWarnings: ("paper_size_mismatch" | "rgb_colour")[];
+  /** Per-page contract (CEB14BA0): opting in. Released apps never send it. */
+  printVersion?: 2;
+  colourMode?: "auto" | "all_bw" | "choose";
+  /** Choose only: original page numbers, "" for none. */
+  colourPages?: string;
+  orientation?: "auto" | "portrait" | "landscape";
+  planType?: "whiteprint" | "blue_ink" | "blue_paper";
+  /** The prepared result's `analysisKey`, pinning it across later edits. */
+  previewKey?: string;
+};
+
+/** One page of a prepared Express print (`POST /express/preview`). */
+export type ExpressPreviewPage = {
+  page: number;
+  outputPage?: number;
+  strongColourBps: number;
+  measuredTier?: "bw" | "light" | "full" | (string & {});
+  tier?: "bw" | "light" | "full" | (string & {});
+  printColour?: "bw" | "colour" | (string & {});
+  youSet?: boolean;
+  /**
+   * This page's picture as it prints (gridgo-api#484): resolve
+   * `downloadUrlPath` (`/files/<outputFileId>/preview-url?page=N`) for a
+   * signed image, `retryPath` to render it again. `page` here is the
+   * one-based output position. Absent on an older API.
+   */
+  preview?: ExpressPagePreview | null;
+};
+
+export type ExpressPagePreview = {
+  page: number;
+  status: "pending" | "ready" | "failed" | (string & {});
+  downloadUrlPath: string;
+  retryPath?: string | null;
+  error?: string | null;
+};
+
+export type ExpressPreviewFile = {
+  fileId: string;
+  analysisKey: string;
+  status: "pending" | "ready" | "failed" | (string & {});
+  /** The private prepared PDF: exactly the selected pages, colour and placement applied. */
+  outputFileId?: string;
+  pages?: ExpressPreviewPage[];
+  counts?: { bw: number; light: number; full: number };
+  print?: { paperColour?: "white" | "blue" | (string & {}) } & Record<string, unknown>;
+  /** Preparation failed: the original prints in one colour mode instead. */
+  fallback?: { originalFile: boolean; reason: string; message: string };
 };
 
 export type ExpressDraftBody = {
+  /** Per-page contract: `plans` for plan printing; documents is the default. */
+  productType?: "documents" | "plans";
   /** A manual pick. Omitted when GRIDGO picks (`selection`). */
   supplierId?: string;
   selection?: "just_print_it";
@@ -6820,10 +7028,30 @@ export type ExpressDraftBody = {
   fulfillmentMode: "pickup" | "delivery";
   dropoff?: { lat: number; lng: number; label: string };
   files: ExpressDraftFile[];
+  /**
+   * Accept-first (gridgo-api `docs/EXPRESS_API.md#accept-first-express-send-accept-then-pay`,
+   * report DCF1099B): send now, the shop has a minute to accept, the client pays after.
+   */
+  acceptFirst?: boolean;
+  /** With `acceptFirst`: the list order a refused request moves along. */
+  sort?: ExpressPrinterSort;
 };
 
 /** Express quotes carry no fee rate or percentage: amounts only. */
-export type ExpressQuote = Omit<CartQuote, "downpaymentPercent" | "voucherGroups"> & { downpaymentPercent?: number };
+export type ExpressQuote = Omit<CartQuote, "downpaymentPercent" | "voucherGroups"> & {
+  downpaymentPercent?: number;
+  /** Accept-first quotes (gridgo-api `docs/EXPRESS_API.md`, "Price: shop price plus the GRIDGO fee"). */
+  printingMinor?: number;
+  gridgoFeeMinor?: number;
+  gridgoFeeRule?: ExpressFeeRule | null;
+};
+
+export type ExpressFeeRule = {
+  minimumMinor: number;
+  rateBasisPoints: number;
+  applied: "rate" | "minimum" | (string & {});
+  roundTotalUpToMinor?: number;
+};
 
 export type ExpressDraft = {
   cartId: string;
@@ -6832,6 +7060,8 @@ export type ExpressDraft = {
   shop: ExpressShop;
   /** `after_acceptance` for A3: checkout takes no payment; the client pays once the shop accepts. */
   paymentTiming?: ExpressPaymentTiming;
+  /** True when the draft was made with `acceptFirst`. */
+  acceptFirst?: boolean;
 };
 
 export type ExpressStatus =
@@ -6848,13 +7078,20 @@ export type ExpressPrintSetting = {
   fileId: string;
   pages: DocumentPages | null;
   copies: number;
-  colour: "bw" | "colour";
+  colour: "bw" | "colour" | "blue" | (string & {});
   paper: "a4" | "short" | "long" | "a3" | (string & {});
   paperStock?: string | null;
   sides: "one" | "two";
   layout: string;
   note: string;
   acceptedWarnings: string[];
+  /** Per-page contract (CEB14BA0) settings, on orders sent with it. */
+  printVersion?: number;
+  productType?: "documents" | "plans" | (string & {});
+  colourMode?: "auto" | "all_bw" | "choose" | (string & {}) | null;
+  colourPages?: string | null;
+  orientation?: "auto" | "portrait" | "landscape" | (string & {});
+  planType?: "whiteprint" | "blue_ink" | "blue_paper" | (string & {});
 };
 
 export type ExpressOrder = {
@@ -6875,7 +7112,195 @@ export type ExpressOrder = {
   /** The A3 shop declined or timed out: the client picks again. */
   repickRequired?: boolean;
   printSettings?: ExpressPrintSetting[];
+  /** `2` on an accept-first request; absent on every older flow. */
+  acceptFlow?: number;
+  acceptWindowSeconds?: number;
+  request?: ExpressRequestLink;
+  reroute?: ExpressReroute | null;
+  money?: ExpressMoney;
+  payment?: ExpressPaymentState;
+  /** A home printer's pickup point: only this client, only from acceptance until pickup. */
+  pickupPoint?: ExpressPickupPoint | null;
+  /** `on_my_way_pin` when this order hands over with the PIN shown after I'm on my way (83C6494A). */
+  pickupHandover?: "on_my_way_pin" | "counter_code" | (string & {});
+  /** The pickup PIN: only the owning client, only after I'm on my way, gone once handed over or locked. */
+  pickupPin?: string | null;
+  pickupPinIssued?: boolean;
+  /** Set when the client tapped I'm on my way; the walk estimate refreshes on a repeat tap. */
+  onMyWay?: { at: string; updatedAt?: string; walkMinutes: number | null; clientLabel?: string | null } | null;
+  /** When and how the shop handed it over. */
+  handedOver?: { at: string; method: string; cashReceived: boolean } | null;
+  /** A home printer's first name, only for this client, only after it accepted and until pickup. */
+  homePrinterFirstName?: string | null;
+  /** Extras the shop added after agreeing them in chat (2F969819); committed when it accepts. */
+  shopExtras?: ExpressShopExtras | null;
 };
+
+export type ExpressShopExtra = {
+  label: string;
+  quantity: number;
+  unitPriceMinor: number;
+  amountMinor: number;
+  addedBy: "shop" | (string & {});
+  marker?: string;
+};
+
+export type ExpressShopExtras = {
+  version: number;
+  /** True once acceptance committed them into the order's total. */
+  applied: boolean;
+  printingMinor: number;
+  extrasMinor: number;
+  totalMinor: number;
+  items: ExpressShopExtra[];
+};
+
+/** One shop attempt of an accept-first request; attempts share `requestId`. */
+export type ExpressRequestLink = {
+  requestId: string;
+  attempt: number;
+  previousOrderId: string | null;
+  nextOrderId: string | null;
+  shopInRound: number;
+  shopsPerRound: number;
+};
+
+export type ExpressRerouteStatus =
+  | "searching" | "moved" | "price_check" | "exhausted" | "retrying" | "accepted" | "cancelled" | "expired" | (string & {});
+
+export type ExpressRerouteAction = "accept" | "pick" | "search_away" | "keep_trying" | "cancel";
+
+/** The next shop when it costs more: the client says yes or picks another. */
+export type ExpressRerouteCandidate = {
+  supplierId: string;
+  name: string;
+  printerType: "shop" | "home" | (string & {});
+  verified?: boolean;
+  distanceMeters: number | null;
+  zone?: string | null;
+  readyAt: string | null;
+  printingMinor: number;
+  gridgoFeeMinor: number;
+  deliveryFeeMinor: number;
+  totalMinor: number;
+  previousTotalMinor: number;
+};
+
+export type ExpressReroute = {
+  status: ExpressRerouteStatus;
+  at: string;
+  expiresAt: string | null;
+  reason?: string | null;
+  nextOrderId: string | null;
+  retryUntil: string | null;
+  candidate: ExpressRerouteCandidate | null;
+  searchAway: { available: boolean; deliveryFeeMinor: number | null } | null;
+  options: ExpressRerouteAction[];
+};
+
+/** The client's own breakdown: the shop's price, GRIDGO's fee, delivery, discounts. */
+export type ExpressMoney = {
+  printingMinor: number;
+  extrasMinor?: number;
+  gridgoFeeMinor: number;
+  feeRule: {
+    minimumMinor: number;
+    rateBasisPoints: number;
+    applied: "rate" | "minimum" | null;
+    roundTotalUpToMinor: number;
+  } | null;
+  deliveryFeeMinor: number | null;
+  discountMinor: number;
+  totalMinor: number;
+  printedPages: number;
+};
+
+export type ExpressPayMethod = "cash_at_pickup" | "qr_ph";
+
+export type ExpressPayOption = {
+  method: ExpressPayMethod | (string & {});
+  available: boolean;
+  reason: string | null;
+  confirmation?: "manual" | "gateway" | (string & {});
+  shopStartsOnReceipt?: boolean;
+  reviewMinutes?: number | null;
+  instantMaxMinor?: number | null;
+  reviewHours?: { opens: string; closes: string; timeZone: string };
+};
+
+export type ExpressPaymentState = {
+  method: ExpressPayMethod | null;
+  release: { method: string; kind: string; at: string; receiptRejected?: unknown } | null;
+  review: { requestedAt: string; dueAt: string; overdueAt?: string } | null;
+  status: string | null;
+  /** Only while the payment is due: the choices and the window. */
+  options: {
+    amountMinor: number;
+    payBy: string | null;
+    defaultMethod: ExpressPayMethod | null;
+    methods: ExpressPayOption[];
+  } | null;
+};
+
+export type ExpressPickupPoint = {
+  kind: "gate" | "guardhouse" | "landmark" | (string & {});
+  description: string;
+  lat: number;
+  lng: number;
+  barangay: string | null;
+  distanceMeters: number;
+  walkingTimeMinutes: number;
+  onlyVisibleToYou: true;
+};
+
+export type ExpressActionResult = {
+  orderId: string;
+  state: string;
+  expressOrder: ExpressOrder;
+  /** Set when the action moved the request to a new attempt. */
+  previousOrderId?: string;
+};
+
+/** `POST /orders/:id/express/reroute` — the client's answer while a request waits. */
+/**
+ * `POST /orders/:id/express/on-my-way`: tells the shop the client is coming
+ * and creates the pickup PIN (returned as `expressOrder.pickupPin`). A repeat
+ * keeps the same PIN.
+ */
+export async function expressOnMyWay(orderId: string): Promise<ExpressActionResult> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/on-my-way`, { method: "POST", body: "{}" });
+}
+
+/** One of the tracker's fixed quick messages, sent through the order's shop chat. */
+export async function sendShopQuickMessage(orderId: string, quickMessage: { code: string; time?: string }): Promise<void> {
+  await request(`/orders/${encodeURIComponent(orderId)}/client-shop-chat/messages`, {
+    method: "POST",
+    body: JSON.stringify({ quickMessage }),
+  });
+}
+
+export async function rerouteExpress(
+  orderId: string,
+  body:
+    | { action: "accept"; expectedTotalMinor: number }
+    | { action: "pick"; supplierId: string; expectedTotalMinor: number }
+    | { action: "search_away" | "keep_trying" },
+): Promise<ExpressActionResult> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/reroute`, { method: "POST", body: JSON.stringify(body) });
+}
+
+/** `POST /orders/:id/express/cancel` — before paying; nothing is charged. */
+export async function cancelExpressRequest(orderId: string): Promise<ExpressActionResult> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/cancel`, { method: "POST", body: "{}" });
+}
+
+/** `POST /orders/:id/express/pay` — cash at pickup, or the GRIDGO QR with its receipt. */
+export async function payExpress(
+  orderId: string,
+  body: { method: "cash_at_pickup" } | { method: "qr_ph"; reference: string; proofFileId: string },
+): Promise<ExpressActionResult> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/pay`, { method: "POST", body: JSON.stringify(body) });
+}
 
 export type FriendPass = { link: string | null; signups: number; successful: number };
 
@@ -6901,6 +7326,7 @@ export async function readExpressPrinters(
     sort: ExpressPrinterSort;
     shopsOnly: boolean;
     verifiedOnly: boolean;
+    acceptFirst?: boolean;
   },
 ): Promise<ExpressPrintersRead> {
   const result = await request<Partial<ExpressPrintersRead> & { shops: ExpressShop[] }>("/express/shops", {
@@ -6914,7 +7340,27 @@ export async function readExpressPrinters(
     expandedZones: result.expandedZones ?? [],
     expansionReason: result.expansionReason ?? null,
     fareBands: result.fareBands ?? [],
+    expressDeliveryMinimumMinor:
+      typeof result.expressDeliveryMinimumMinor === "number" ? result.expressDeliveryMinimumMinor : null,
   };
+}
+
+/**
+ * `POST /express/preview` (CEB14BA0) — prepare each file exactly as it will
+ * print and measure every page's colour. `202` while any file is pending:
+ * the same POST again reads the result without queueing more work. An API
+ * from before the per-page contract answers 404/405.
+ */
+export async function prepareExpressPreview(body: {
+  productType: "documents" | "plans";
+  files: ExpressDraftFile[];
+  retry?: boolean;
+}): Promise<ExpressPreviewFile[]> {
+  const result = await request<{ files?: ExpressPreviewFile[] }>("/express/preview", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return result.files ?? [];
 }
 
 /** `POST /express/drafts` — a fresh internal draft for one exact set of choices. */
@@ -6932,11 +7378,13 @@ export async function checkoutExpress(
     confirmation: string;
     payment: { reference: string; proofFileId: string } | { method: "cash" } | null;
     artworkRights: ArtworkRightsBody | null;
+    expectedMemberPerkMinor?: number;
   },
 ): Promise<{ order: MatchedOrder & { orderType?: string; expressOrder?: ExpressOrder | null }; invoice: Invoice }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
     method: "POST",
-    body: JSON.stringify(expressCheckoutBody(input)),
+    // This build shows "I'm on my way" and the PIN (83C6494A). GRIDGO ignores it on delivery.
+    body: JSON.stringify({ ...expressCheckoutBody(input), expressPickupPin: "on_my_way" }),
   });
 }
 
@@ -6945,6 +7393,7 @@ function expressCheckoutBody(input: {
   confirmation: string;
   payment: { reference: string; proofFileId: string } | { method: "cash" } | null;
   artworkRights: ArtworkRightsBody | null;
+  expectedMemberPerkMinor?: number;
 }) {
   return {
     looksRight: true,
@@ -6953,6 +7402,9 @@ function expressCheckoutBody(input: {
     ...(input.artworkRights
       ? { legalConsentVersion: LEGAL_CONSENT_VERSION, artworkRights: input.artworkRights }
       : {}),
+    ...(input.expectedMemberPerkMinor === undefined
+      ? {}
+      : { expectedMemberPerkMinor: input.expectedMemberPerkMinor }),
   };
 }
 
@@ -7209,6 +7661,7 @@ export async function checkoutExpressGroup(
     confirmation: string;
     payment: { reference: string; proofFileId: string } | { method: "cash" } | null;
     artworkRights: ArtworkRightsBody | null;
+    expectedMemberPerkMinor?: number;
   },
 ): Promise<{ group: ExpressGroup; orderId: string }> {
   return request(groupPath(id, "/checkout"), {

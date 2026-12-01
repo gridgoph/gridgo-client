@@ -1,0 +1,239 @@
+import { Check } from "lucide-react-native";
+import type { ReactNode } from "react";
+import { Text, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import Svg, { Circle } from "react-native-svg";
+
+import { Pressable } from "@/components/Pressable";
+import { useThemeColors } from "@/hooks/useTheme";
+import type { MoneyRow } from "@/lib/acceptFirst";
+
+const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
+
+/**
+ * Files · Preview · Printer · Pay as four rules, once the request is sent:
+ * nothing to tap back to. Done and current rules are yellow, the current
+ * label is the one bold word.
+ */
+export function SentStepLine({ current }: { current: "printer" | "pay" | "done" }) {
+  // "done": every rule yellow and no label singled out — the order is in (83C6494A, 2.4).
+  const index = current === "printer" ? 2 : current === "pay" ? 3 : 4;
+  return (
+    <View
+      className="flex-row gap-2 border-b border-outline-subtle bg-surface px-4 pb-2.5 pt-1"
+      accessible
+      accessibilityLabel={index > 3 ? "All 4 steps done" : `Step ${index + 1} of 4: ${STEP_LABELS[index as 0 | 1 | 2 | 3]}`}
+    >
+      {STEP_LABELS.map((label, stop) => (
+        <View key={label} className="flex-1 gap-1">
+          <View className={stop <= index ? "h-1 rounded-pill bg-action-yellow" : "h-1 rounded-pill bg-outline"} />
+          <Text
+            className={stop === index ? "text-caption font-bold text-brand" : "text-caption text-text-muted"}
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** The minute left for the shop, as a draining yellow ring round the clock. */
+export function CountdownRing({ label, fraction, size = 72 }: { label: string; fraction: number; size?: number }) {
+  const colors = useThemeColors();
+  const stroke = 6;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <View
+      style={{ width: size, height: size }}
+      className="items-center justify-center"
+      accessible
+      accessibilityRole="timer"
+      accessibilityLabel={`${label} left`}
+    >
+      <Svg width={size} height={size} style={{ position: "absolute" }}>
+        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={colors.outline} strokeWidth={stroke} fill="none" />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={colors.actionYellow}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={circumference * (1 - fraction)}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+      <Text className="text-body-lg font-bold text-text-primary" accessibilityLiveRegion="polite">
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+export type StepState = "done" | "current" | "next";
+
+/** Done, now and next, each with its own mark so the list reads in grayscale. */
+export function StepList({ steps }: { steps: { label: string; state: StepState }[] }) {
+  const colors = useThemeColors();
+  return (
+    <View className="gap-3 rounded-card bg-surface-variant px-4 py-3">
+      {steps.map((step) => (
+        <View key={step.label} className="flex-row items-center gap-3" accessible accessibilityLabel={`${step.label}${step.state === "done" ? ", done" : step.state === "current" ? ", now" : ", next"}`}>
+          {step.state === "done" ? (
+            <View className="h-6 w-6 items-center justify-center rounded-pill bg-success">
+              <Check size={14} color={colors.surface} strokeWidth={3} aria-hidden />
+            </View>
+          ) : step.state === "current" ? (
+            <View className="h-6 w-6 items-center justify-center rounded-pill border-2 border-action-yellow">
+              <View className="h-2.5 w-2.5 rounded-pill bg-action-yellow" />
+            </View>
+          ) : (
+            <View className="h-6 w-6 rounded-pill border border-outline" />
+          )}
+          <Text
+            className={
+              step.state === "current"
+                ? "min-w-0 flex-1 text-body font-bold text-text-primary"
+                : step.state === "done"
+                  ? "min-w-0 flex-1 text-body text-text-primary"
+                  : "min-w-0 flex-1 text-body text-text-muted"
+            }
+            numberOfLines={1}
+          >
+            {step.label}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Printing, fee, delivery and the total, in one quiet box. */
+export function MoneyBox({ rows }: { rows: MoneyRow[] }) {
+  return (
+    <View className="gap-1.5 rounded-card bg-surface-variant px-4 py-3">
+      {rows.map((row) =>
+        row.strong ? (
+          <View key={row.label} className="mt-1 flex-row items-baseline justify-between gap-3 border-t border-outline pt-2">
+            <Text className="text-body-lg font-bold text-text-primary">{row.label}</Text>
+            <Text className="text-body-lg font-bold text-text-primary">
+              {row.value}
+              {row.note ? <Text className="text-caption font-medium text-text-muted">{`  ${row.note}`}</Text> : null}
+            </Text>
+          </View>
+        ) : (
+          <View key={row.label} className="flex-row items-center justify-between gap-3">
+            <View className="min-w-0 shrink flex-row items-center gap-1.5">
+              <Text className="min-w-0 shrink text-body text-text-secondary" numberOfLines={1}>
+                {row.label}
+              </Text>
+              {row.tag ? (
+                <View className="rounded-field bg-surface-high px-1.5 py-0.5">
+                  <Text className="text-caption font-bold text-text-secondary">{row.tag}</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text className="text-body text-text-primary">{row.value}</Text>
+          </View>
+        ),
+      )}
+    </View>
+  );
+}
+
+/**
+ * The bottom panel over the map. It holds the whole state, so the screen
+ * never scrolls; the keyboard lifts it when a receipt reference is typed.
+ */
+export function BottomPanel({ children }: { children: ReactNode }) {
+  return (
+    <KeyboardAvoidingView behavior="padding">
+      <View className="-mt-4 gap-3 bg-surface px-4 pb-3 pt-2" style={{ borderTopLeftRadius: 20, borderTopRightRadius: 20 }}>
+        <View className="items-center pb-1">
+          <View className="h-1 w-10 rounded-pill bg-outline" />
+        </View>
+        {children}
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+/** One full-width primary action; yellow is this panel's one call to act. */
+export function PrimaryButton({
+  label,
+  onPress,
+  disabled = false,
+  busy = false,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+}) {
+  const off = disabled || busy;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={off}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: off, busy }}
+      className={off ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
+    >
+      <Text className="text-button text-action-yellow-on">{label}</Text>
+    </Pressable>
+  );
+}
+
+export function SecondaryButton({
+  label,
+  onPress,
+  disabled = false,
+  icon,
+  filled = false,
+  accessibilityHint,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  accessibilityHint?: string;
+  icon?: ReactNode;
+  /** Ink fill: the panel's strong secondary (Message on the waiting screen). */
+  filled?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      accessibilityHint={accessibilityHint}
+      className={
+        filled
+          ? "gg-btn flex-1 flex-row items-center justify-center gap-2 bg-accent"
+          : "gg-btn-secondary flex-1 flex-row items-center justify-center gap-2"
+      }
+      style={disabled ? { opacity: 0.5 } : undefined}
+    >
+      {icon}
+      <Text className={filled ? "text-button text-accent-on" : "text-button text-text-primary"} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A round mark beside a panel's title: success, warning or plain. */
+export function TitleMark({ tone, children }: { tone: "success" | "warning" | "plain"; children: ReactNode }) {
+  const colors = useThemeColors();
+  const fill = tone === "success" ? colors.success : tone === "warning" ? `${colors.warning}33` : colors.surfaceVariant;
+  return (
+    <View className="h-12 w-12 items-center justify-center rounded-pill" style={{ backgroundColor: fill }}>
+      {children}
+    </View>
+  );
+}

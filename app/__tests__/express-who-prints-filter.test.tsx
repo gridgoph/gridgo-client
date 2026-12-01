@@ -19,9 +19,11 @@ it("keeps today's three steps where the API has no printer choice", async () => 
 });
 
 // The one press in this file goes last.
-it("Verified only filters the list", async () => {
+it("the Verified chip filters the map on the phone", async () => {
   seedWhoPrints();
   await renderScreen(<PrinterStep />);
-  fireEvent.press(screen.getByLabelText("Verified only"));
-  await waitFor(() => expect(useExpress.getState().verifiedOnly).toBe(true));
+  fireEvent.press(screen.getByLabelText("Verified"));
+  await waitFor(() => expect(useExpress.getState().printerFilters.verified).toBe(true));
+  // The read is not asked again with a server filter.
+  expect(useExpress.getState().verifiedOnly).toBe(false);
 });

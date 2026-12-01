@@ -120,8 +120,8 @@ export function expressView(
           phase: "checking",
           title: "Checking your order",
           line: after
-            ? "GRIDGO checks your files, then sends it. You pay once the shop accepts."
-            : "GRIDGO checks your payment and files, then sends it.",
+            ? "Sending it to the shop. You pay once the shop accepts."
+            : "GRIDGO checks your payment, then sends it. Your files were checked automatically.",
           railIndex: 0,
           cancellable: true,
         };
@@ -146,6 +146,10 @@ export function expressView(
         cancellable: false,
       };
     case "cancelled":
+      if (express.acceptFlow === 2 && !express.refundRequired) {
+        // Accept-first is paid only after a shop accepts: a cancelled request cost nothing.
+        return { phase: "cancelled", title: "Cancelled", line: "Nothing was charged.", railIndex: null, cancellable: false };
+      }
       return {
         phase: "cancelled",
         title: "Cancelled",
@@ -184,27 +188,3 @@ export function directionsUrl(point: { lat: number; lng: number }): string {
   return `https://www.openstreetmap.org/directions?route=%3B${point.lat}%2C${point.lng}`;
 }
 
-export const GOOD_TAGS = ["Fast", "Clear print", "Friendly", "Good value"];
-export const BAD_TAGS = ["Slow", "Faded print", "Wrong settings", "Hard to find"];
-
-/** Tags the stars invite: praise at four and five, what went wrong below. */
-export function ratingTags(stars: number): string[] {
-  return stars >= 4 ? GOOD_TAGS : BAD_TAGS;
-}
-
-/** The review body: one overall score, with tags carried in the comment. */
-export function ratingBody(stars: number, tags: string[]): {
-  qualityStars: number;
-  speedStars: number;
-  valueStars: number;
-  comment?: string;
-} {
-  const score = Math.min(5, Math.max(1, Math.round(stars)));
-  const picked = tags.filter((tag) => ratingTags(score).includes(tag));
-  return {
-    qualityStars: score,
-    speedStars: score,
-    valueStars: score,
-    ...(picked.length ? { comment: `Tags: ${picked.join(", ")}` } : {}),
-  };
-}
