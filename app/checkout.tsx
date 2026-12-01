@@ -872,6 +872,25 @@ export default function CheckoutScreen() {
     }
   };
 
+  // An order on its way: another screen's refresh can find the basket
+  // already checked out and drop it while this tap is still waiting for
+  // GRIDGO. That is the order being placed, never "Nothing to print yet".
+  if (lines.length === 0 && (placing || placeStatus)) {
+    return (
+      <FormScreen>
+        <View className="gg-page pt-16" accessibilityLiveRegion="polite">
+          <Text className={placeStatus === "placed" ? "text-body text-success" : "text-body text-text-muted"}>
+            {placeStatus === "placed"
+              ? CHECKOUT_PLACED_LATE
+              : placeStatus === "checking"
+                ? "Checking whether your order went through…"
+                : "Placing your order…"}
+          </Text>
+        </View>
+      </FormScreen>
+    );
+  }
+
   // Held until the phone has said whether it is carrying a basket at all.
   // A loading empty basket must not paint the Pay sheet: that sheet is what
   // "select cart and it shows then vanishes" was — chrome for an order that
