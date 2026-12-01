@@ -24,7 +24,9 @@ import { Pressable } from "@/components/Pressable";
 
 import { ArtworkFileGuidance } from "@/components/ArtworkFileGuidance";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
-import { AcceptedFiles, ProgressBar } from "@/components/ArtworkUploadCard";
+import { AcceptedFiles } from "@/components/ArtworkUploadCard";
+import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
+import { uploadStageLine } from "@/lib/upload/policy";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { AcceptedFormat, ArtworkAttachment, ArtworkGuidance, StoredFile } from "@/lib/api";
 import {
@@ -729,15 +731,13 @@ function UploadRow({
   onDismiss: () => void;
 }) {
   const failed = upload.phase === "failed";
-  const percent = upload.progress == null ? null : Math.round(upload.progress * 100);
+  // Every byte sent is not stored: GRIDGO is checking it, never "100%".
+  const stage = upload.phase === "saving" ? "checking" : "sending";
+  const slow = useSlowCheck(upload.phase === "saving");
   const line =
-    upload.phase === "sending"
-      ? percent == null
-        ? "Uploading…"
-        : `Uploading — ${percent}%`
-      : upload.phase === "saving"
-        ? "Sent. GRIDGO is still saving it — keep this screen open."
-        : upload.phase === "attaching"
+    upload.phase === "sending" || upload.phase === "saving"
+      ? uploadStageLine(stage, upload.progress, { slow })
+      : upload.phase === "attaching"
           ? "Saved. Adding it to this item…"
           : null;
   // The same bytes would meet the same refusal: only a different file helps.
@@ -757,7 +757,9 @@ function UploadRow({
           ) : null}
         </View>
       </View>
-      {upload.phase === "sending" ? <ProgressBar fraction={upload.progress} /> : null}
+      {upload.phase === "sending" || upload.phase === "saving" ? (
+        <UploadBar stage={stage} progress={upload.progress} height="h-1.5" />
+      ) : null}
       {failed ? <Status tone="error" title="Not added to this item" body={upload.error} /> : null}
       <View className="flex-row items-center justify-end gap-2">
         {retryable ? (

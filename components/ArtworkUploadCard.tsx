@@ -4,6 +4,7 @@ import { Pressable } from "@/components/Pressable";
 
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
+import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { AcceptedFormat } from "@/lib/api";
 import {
@@ -101,6 +102,7 @@ export function ArtworkUploadCard({
   // meaning. Once a file is on it the card is a report with its own controls,
   // and mid-transfer the only sensible action is Cancel.
   const pickable = !readOnly && !busy && state.phase === "empty";
+  const slowCheck = useSlowCheck(state.phase === "saving");
 
   const body = (
     <>
@@ -133,12 +135,14 @@ export function ArtworkUploadCard({
           <Text
             className={state.phase === "failed" ? "text-body text-error" : "text-body text-text-secondary"}
           >
-            {artworkStatusLine(state)}
+            {slowCheck ? "Still checking… this can take a moment" : artworkStatusLine(state)}
           </Text>
         </View>
       )}
 
-      {state.phase === "sending" ? <ProgressBar fraction={state.progress} /> : null}
+      {state.phase === "sending" || state.phase === "saving" ? (
+        <UploadBar stage={state.phase === "saving" ? "checking" : "sending"} progress={state.progress} height="h-1.5" />
+      ) : null}
 
       {pdfSteps ? <WordToPdfSteps /> : null}
 
@@ -282,28 +286,6 @@ function WordToPdfSteps() {
           <Text className="min-w-0 flex-1 text-caption text-text-secondary">{step}</Text>
         </View>
       ))}
-    </View>
-  );
-}
-
-/**
- * Transfer progress only. Monochrome on purpose — yellow is reserved for the
- * action the client can take, and a progress bar is not one.
- */
-export function ProgressBar({ fraction }: { fraction: number | null }) {
-  const percent = fraction == null ? null : Math.round(Math.min(1, Math.max(0, fraction)) * 100);
-
-  return (
-    <View
-      className="h-1.5 w-full overflow-hidden rounded-pill bg-surface-variant"
-      accessibilityRole="progressbar"
-      accessibilityValue={percent == null ? { text: "Sending" } : { now: percent, min: 0, max: 100 }}
-    >
-      <View
-        className="h-full rounded-pill bg-accent"
-        // Width is a runtime value, so it cannot be a class.
-        style={{ width: `${percent ?? 15}%` }}
-      />
     </View>
   );
 }
