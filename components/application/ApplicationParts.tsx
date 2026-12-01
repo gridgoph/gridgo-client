@@ -12,6 +12,7 @@ import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { StatusChip } from "@/components/StatusChip";
+import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
 import { useThemeColors } from "@/hooks/useTheme";
 import {
   DOCUMENTS,
@@ -21,6 +22,7 @@ import {
   type SentBackDocument,
   type UploadedDocument,
 } from "@/lib/clientApplication";
+import { uploadStage, uploadStageLine } from "@/lib/upload/policy";
 import type { DocumentUpload } from "@/store/clientApplication";
 
 /** One step: what it is asking, why, then the controls that answer it. */
@@ -248,6 +250,7 @@ export function DocumentRow({
   sentBack = null,
   onAdd,
   onRemove,
+  onRetry,
 }: {
   item: ChecklistItem;
   uploaded: UploadedDocument | undefined;
@@ -258,16 +261,19 @@ export function DocumentRow({
   sentBack?: SentBackDocument | null;
   onAdd: () => void;
   onRemove: () => void;
+  /** Send a failed file again without the picker. */
+  onRetry?: () => void;
 }) {
   const colors = useThemeColors();
   const sending = upload?.phase === "sending";
   const failed = upload?.phase === "failed";
+  const retryable = failed && Boolean(upload.retryable) && Boolean(onRetry);
+  const stage = uploadStage(sending ? upload.progress : null);
+  const slow = useSlowCheck(sending && stage === "checking");
   // Sent back and not yet replaced: the one row on the list that needs the client.
   const redo = Boolean(sentBack) && !uploaded && !sending;
   const status = sending
-    ? upload.progress != null && upload.progress > 0
-      ? `Uploading ${Math.round(upload.progress * 100)}%`
-      : "Uploading…"
+    ? uploadStageLine(stage, upload.progress, { slow })
     : uploaded
       ? uploaded.kept
         ? "Kept"
@@ -336,9 +342,21 @@ export function DocumentRow({
             </Text>
           ) : null}
           {failed ? <Text className="text-caption text-error">{upload.error}</Text> : null}
+          {sending ? <UploadBar stage={stage} progress={upload.progress} /> : null}
         </View>
       </View>
       <View className="flex-row gap-2">
+        {retryable ? (
+          <Pressable
+            onPress={onRetry}
+            accessibilityRole="button"
+            accessibilityLabel={`Send ${item.label} again`}
+            className="gg-btn-secondary min-h-11 flex-1"
+            style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
+          >
+            <Text className="text-button text-text-primary">Try again</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           onPress={onAdd}
           disabled={sending}
@@ -350,7 +368,7 @@ export function DocumentRow({
           style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
         >
           <Text className="text-button text-text-primary">
-            {uploaded ? "Replace" : failed ? "Try again" : redo ? "Upload again" : "Add file"}
+            {uploaded ? "Replace" : retryable ? "Choose another" : failed ? "Try again" : redo ? "Upload again" : "Add file"}
           </Text>
         </Pressable>
         {uploaded || sending ? (
