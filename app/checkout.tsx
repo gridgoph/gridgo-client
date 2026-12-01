@@ -109,6 +109,16 @@ import {
 import { lineLayoutSummary, lineNeedsLayout, printLayoutRefusalOf } from "@/lib/printLayout";
 import { coverSpineLineSummary, coverSpineRefusalOf, lineMissingCoverSpine } from "@/lib/coverSpine";
 import { useCoverSpine } from "@/store/coverSpine";
+import {
+  CHECKOUT_PLACED_LATE,
+  CHECKOUT_UNCONFIRMED,
+  checkoutKey,
+  checkoutStartedAt,
+  isUncertainCheckout,
+  PLACED_NOTE_MS,
+  reconcileCheckout,
+  settleCheckoutKey,
+} from "@/lib/checkoutReconcile";
 import { userFacingError } from "@/lib/copy";
 import { SHOP_PAUSED_LINE, shopHoursView, shopPaused } from "@/lib/shopHours";
 import {
@@ -212,6 +222,8 @@ export default function CheckoutScreen() {
   const [referenceTouched, setReferenceTouched] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [placing, setPlacing] = useState(false);
+  /** An answer the phone never heard: being looked up, or found placed. */
+  const [placeStatus, setPlaceStatus] = useState<"checking" | "placed" | null>(null);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
@@ -679,15 +691,51 @@ export default function CheckoutScreen() {
           : null;
       // The order's own notices land while its receipt prints: no chime over the print.
       useNotificationNudge.getState().hush(PLACE_HUSH_MS);
-      const { order, invoice, basket } = await api.checkoutCart(
-        cartId,
-        cashSelected ? { method: "cash" } : noCash || !proofFileId ? null : { reference: reference.trim(), proofFileId },
-        // Recorded by GRIDGO against every order this basket becomes.
-        await artworkRightsPayload(),
-        approval,
-        // Only a GRIDGO that quotes member perks is asked to hold one.
-        ...(expectedMemberPerk(cart?.clientQuote) === undefined ? [] : [expectedMemberPerk(cart?.clientQuote)]),
-      );
+      const artworkRights = await artworkRightsPayload();
+      const startedAt = checkoutStartedAt();
+      let placedResult: Awaited<ReturnType<typeof api.checkoutCart>>;
+      try {
+        placedResult = await api.checkoutCart(
+          cartId,
+          cashSelected ? { method: "cash" } : noCash || !proofFileId ? null : { reference: reference.trim(), proofFileId },
+          // Recorded by GRIDGO against every order this basket becomes.
+          artworkRights,
+          approval,
+          // Only a GRIDGO that quotes member perks is asked to hold one.
+          expectedMemberPerk(cart?.clientQuote),
+          checkoutKey(cartId),
+        );
+      } catch (failure) {
+        if (!isUncertainCheckout(failure)) {
+          settleCheckoutKey(cartId);
+          throw failure;
+        }
+        // The phone stopped waiting; GRIDGO may still have placed it. Look
+        // before saying anything, so nobody orders the same thing twice.
+        setPlaceStatus("checking");
+        const outcome = await reconcileCheckout(cartId, startedAt);
+        if (!outcome.placed) {
+          setPlaceStatus(null);
+          setPlaceError(CHECKOUT_UNCONFIRMED);
+          return;
+        }
+        settleCheckoutKey(cartId);
+        setPlaceStatus("placed");
+        placedOrder.current = true;
+        void api.recordFunnel({ kind: "paid", orderId: outcome.orderId });
+        resetPayment();
+        if (approvalScope) useApproval.getState().withdraw(approvalScope);
+        useBasketGroupTarget.getState().clear();
+        // The receipt reads its own invoice: nothing is held from a reply the phone never heard.
+        setTimeout(() => {
+          clearCart();
+          clearOrderFlow();
+          openReceiptAfterCheckout(router, outcome.orderId);
+        }, PLACED_NOTE_MS);
+        return;
+      }
+      settleCheckoutKey(cartId);
+      const { order, invoice, basket } = placedResult;
       placedOrder.current = true;
       void api.recordFunnel({ kind: "paid", orderId: order.id });
       // A multi-shop basket answers with one combined receipt; its order is
@@ -857,7 +905,7 @@ export default function CheckoutScreen() {
 
   // A shop closed for now is refused whatever else is filled in, so the button
   // is off rather than a tap that only scrolls; the line under it says why.
-  const placeLocked = ocrReading || placing || busy || shopClosed.length > 0;
+  const placeLocked = ocrReading || placing || busy || placeStatus === "placed" || shopClosed.length > 0;
 
   const lineRow = (line: CartLineRecord) => (
     <LineRow
@@ -947,17 +995,30 @@ export default function CheckoutScreen() {
               }
             >
               <Text className="text-button text-action-yellow-on">
-                {placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : "Place order"}
+                {placeStatus === "placed"
+                  ? "Opening your order…"
+                  : placeStatus === "checking"
+                    ? "Checking your order…"
+                    : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : "Place order"}
               </Text>
             </Pressable>
           </View>
 
           <Text
-            className={placeError || (missingShown && blockers.length) || shopClosed.length
-              ? "text-center text-caption text-error"
-              : "text-center text-caption text-text-muted"}
+            className={placeStatus === "placed"
+              ? "text-center text-caption text-success"
+              : placeStatus === "checking"
+                ? "text-center text-caption text-text-secondary"
+                : placeError || (missingShown && blockers.length) || shopClosed.length
+                  ? "text-center text-caption text-error"
+                  : "text-center text-caption text-text-muted"}
+            accessibilityLiveRegion="polite"
           >
-            {placeError || (ocrReading
+            {placeStatus === "placed"
+              ? CHECKOUT_PLACED_LATE
+              : placeStatus === "checking"
+                ? "GRIDGO is taking longer than usual. Checking whether your order went through…"
+                : placeError || (ocrReading
               ? OCR_READING
               : blockers.length
                 ? blockers[0] === "reference" && proof.ocr.status === "unreadable"

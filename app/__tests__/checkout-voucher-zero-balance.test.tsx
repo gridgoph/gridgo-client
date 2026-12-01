@@ -56,7 +56,7 @@ it("sends nothing now and still says the balance is owed before delivery", async
   await fireEvent.press(screen.getByLabelText("Place this order"));
 
   await waitFor(() =>
-    expect(api.checkoutCart).toHaveBeenCalledWith("cart_1", null, expect.objectContaining({ accepted: true }), null),
+    expect(api.checkoutCart).toHaveBeenCalledWith("cart_1", null, expect.objectContaining({ accepted: true }), null, undefined, expect.any(String)),
   );
   const slip = placedReceiptFor("ord_1");
   expect(slip?.paymentStatus).toBe("voucher");

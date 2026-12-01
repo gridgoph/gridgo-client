@@ -5,12 +5,13 @@ import { Pressable, Text, View } from "react-native";
 
 import { GroupOrderCard } from "@/components/express/GroupOrderCard";
 import { GuideTarget } from "@/components/GuideTarget";
+import { UploadRow } from "@/components/upload/UploadRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
 import { EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } from "@/lib/express";
 import { formatStorage } from "@/lib/myFiles";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
-import { useExpress, type ExpressUpload } from "@/store/express";
+import { useExpress } from "@/store/express";
 
 const DOCUMENT_TYPES = [
   "application/pdf",
@@ -50,40 +51,6 @@ function FileRow({ file, divided }: { file: StoredFile; divided: boolean }) {
         onPress={() => useExpress.getState().removeFile(file.fileId)}
         accessibilityRole="button"
         accessibilityLabel={`Remove ${file.originalFilename}`}
-        className="gg-touch items-center justify-center"
-      >
-        <X size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
-      </Pressable>
-    </View>
-  );
-}
-
-function UploadRow({ upload, divided }: { upload: ExpressUpload; divided: boolean }) {
-  const colors = useThemeColors();
-  const percent = upload.progress == null ? null : Math.round(upload.progress * 100);
-  return (
-    <View className={divided ? "flex-row items-center gap-3 border-t border-outline-subtle py-2 pl-4" : "flex-row items-center gap-3 py-2 pl-4"}>
-      <View className="h-10 w-10 items-center justify-center rounded-md bg-surface-variant">
-        <FileText size={20} color={colors.textMuted} strokeWidth={2} aria-hidden />
-      </View>
-      <View className="min-w-0 flex-1 gap-1">
-        <Text className="text-body font-medium text-text-primary" numberOfLines={1}>
-          {upload.name}
-        </Text>
-        {upload.error ? (
-          <Text className="text-caption text-error" numberOfLines={2} accessibilityRole="alert">
-            {upload.error}
-          </Text>
-        ) : (
-          <View className="h-1 overflow-hidden rounded-pill bg-surface-variant" accessibilityRole="progressbar" accessibilityLabel={`Uploading ${percent ?? 0}%`}>
-            <View className="h-1 bg-accent" style={{ width: `${percent ?? 5}%` }} />
-          </View>
-        )}
-      </View>
-      <Pressable
-        onPress={() => useExpress.getState().dismissUpload(upload.key)}
-        accessibilityRole="button"
-        accessibilityLabel={upload.error ? `Dismiss ${upload.name}` : `Stop uploading ${upload.name}`}
         className="gg-touch items-center justify-center"
       >
         <X size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
@@ -170,7 +137,16 @@ export function FilesStep() {
             <FileRow key={file.fileId} file={file} divided={index > 0} />
           ))}
           {uploads.map((upload, index) => (
-            <UploadRow key={upload.key} upload={upload} divided={files.length + index > 0} />
+            <UploadRow
+              key={upload.key}
+              name={upload.name}
+              progress={upload.progress}
+              error={upload.error}
+              image={/\.(jpe?g|png)$/i.test(upload.name)}
+              divided={files.length + index > 0}
+              onRetry={() => useExpress.getState().retryUpload(upload.key)}
+              onRemove={() => useExpress.getState().dismissUpload(upload.key)}
+            />
           ))}
         </View>
       )}

@@ -18,6 +18,7 @@ type FileSystemLegacyNative = typeof import("expo-file-system/legacy");
 type MediaLibraryNative = typeof import("expo-media-library/legacy");
 type LocationNative = typeof import("expo-location");
 type SharingNative = typeof import("expo-sharing");
+type ImageManipulatorNative = typeof import("expo-image-manipulator");
 
 let documentPickerNative: DocumentPickerNative | null | undefined;
 let dateTimePickerNative: DateTimePickerNative | null | undefined;
@@ -25,6 +26,7 @@ let fileSystemLegacyNative: FileSystemLegacyNative | null | undefined;
 let mediaLibraryNative: MediaLibraryNative | null | undefined;
 let locationNative: LocationNative | null | undefined;
 let sharingNative: SharingNative | null | undefined;
+let imageManipulatorNative: ImageManipulatorNative | null | undefined;
 
 export const FILE_PICKER_NEEDS_REBUILD =
   "Choosing a file needs a rebuilt GRIDGO app on this phone. Everything else on this screen still works.";
@@ -194,6 +196,27 @@ export function getSharingNative(): SharingNative | null {
     return sharingNative;
   } catch {
     sharingNative = null;
+    return null;
+  }
+}
+
+/**
+ * expo-image-manipulator: makes a big photo smaller before it is sent
+ * (`lib/upload/compress.ts`). Without it a photo is simply sent as picked.
+ * The web build sends as picked too: a browser upload is not the slow path.
+ */
+export function getImageManipulatorNative(): ImageManipulatorNative | null {
+  if (imageManipulatorNative !== undefined) return imageManipulatorNative;
+  if (canPickOnWeb() || (!inJest() && !optionalNative("ExpoImageManipulator"))) {
+    imageManipulatorNative = null;
+    return null;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    imageManipulatorNative = require("expo-image-manipulator") as ImageManipulatorNative;
+    return imageManipulatorNative;
+  } catch {
+    imageManipulatorNative = null;
     return null;
   }
 }
