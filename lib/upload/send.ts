@@ -15,7 +15,6 @@
  */
 
 import * as api from "@/lib/api";
-import { newUuidV4 } from "@/lib/installationId";
 import { preparePhoto, type PreparedAsset } from "@/lib/upload/compress";
 import { UPLOAD_STALL_MS, uploadTotalTimeoutMs } from "@/lib/upload/policy";
 
@@ -30,9 +29,20 @@ function errorCode(error: unknown): string | null {
   return typeof body?.error === "string" ? body.error : null;
 }
 
-/** A fresh idempotency key for one picked file. */
+/**
+ * A fresh idempotency key for one picked file: the platform's UUID where it
+ * has one, else the same v4 shape from `Math.random`. It only has to be
+ * unique to this phone's attempts, and this module must load without any
+ * native module (upload screens are imported on every launch).
+ */
 export function newUploadKey(): string {
-  return newUuidV4();
+  const uuid = globalThis.crypto?.randomUUID?.();
+  if (uuid) return uuid;
+  const hex = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16));
+  hex[12] = "4";
+  hex[16] = "89ab"[Math.floor(Math.random() * 4)];
+  const s = hex.join("");
+  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
 }
 
 export function startUpload(
