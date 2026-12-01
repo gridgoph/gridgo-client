@@ -1437,6 +1437,7 @@ export default function CheckoutScreen() {
                 onPick={() => void proof.pick()}
                 onView={() => setViewingProof(true)}
                 onReset={proof.reset}
+                onRetry={() => void proof.retry()}
               />
             </View>
 

@@ -15,6 +15,7 @@
  */
 
 import * as api from "@/lib/api";
+import { newUuidV4 } from "@/lib/installationId";
 import { preparePhoto, type PreparedAsset } from "@/lib/upload/compress";
 import { UPLOAD_STALL_MS, uploadTotalTimeoutMs } from "@/lib/upload/policy";
 
@@ -23,10 +24,15 @@ export type StartedUpload = api.UploadHandle & {
   key: string;
 };
 
+/** The storage code on a failed upload, read by shape so it never depends on a class identity. */
 function errorCode(error: unknown): string | null {
-  if (!(error instanceof api.ApiError)) return null;
-  const body = error.body as { error?: unknown } | null;
+  const body = (error as { body?: { error?: unknown } | null } | null)?.body;
   return typeof body?.error === "string" ? body.error : null;
+}
+
+/** A fresh idempotency key for one picked file. */
+export function newUploadKey(): string {
+  return newUuidV4();
 }
 
 export function startUpload(
@@ -35,7 +41,7 @@ export function startUpload(
   onProgress?: (fraction: number | null) => void,
   { idempotencyKey }: { idempotencyKey?: string | null } = {},
 ): StartedUpload {
-  const key = idempotencyKey || api.newIdempotencyKey();
+  const key = idempotencyKey || newUploadKey();
   let cancelled = false;
   let current: api.UploadHandle | null = null;
 

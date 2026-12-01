@@ -18,6 +18,7 @@
 
 import * as api from "@/lib/api";
 import { isConnectionFailure } from "@/lib/connectionError";
+import { newUuidV4 } from "@/lib/installationId";
 
 export type CheckoutOutcome =
   | { placed: true; orderId: string; basketId: string | null }
@@ -64,7 +65,7 @@ const keys = new Map<string, string>();
 export function checkoutKey(cartId: string): string {
   const existing = keys.get(cartId);
   if (existing) return existing;
-  const made = api.newIdempotencyKey();
+  const made = newUuidV4();
   keys.set(cartId, made);
   return made;
 }
