@@ -52,7 +52,7 @@ export function UploadRow({
     >
       <View className="h-10 w-10 items-center justify-center rounded-md bg-surface-variant">
         {error ? (
-          <CircleAlert size={20} color={colors.error} strokeWidth={2} accessibilityLabel="Not sent" />
+          <CircleAlert size={20} color={colors.error} strokeWidth={2} accessibilityLabel="Not added" />
         ) : (
           <Icon size={20} color={colors.textMuted} strokeWidth={2} aria-hidden />
         )}
@@ -63,7 +63,7 @@ export function UploadRow({
         </Text>
         {error ? (
           <Text className="text-caption text-error" numberOfLines={3} accessibilityRole="alert">
-            {`Not sent — ${error}`}
+            {error}
           </Text>
         ) : (
           <>

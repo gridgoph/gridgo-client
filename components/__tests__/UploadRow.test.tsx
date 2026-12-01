@@ -24,7 +24,7 @@ it("keeps a failed file and sends it again from Try again", async () => {
   await renderScreen(
     <UploadRow name="flyer.pdf" progress={null} error="GRIDGO took too long to answer. Your file is kept — try again." onRetry={retry} onRemove={jest.fn()} />,
   );
-  expect(screen.getByText("Not sent — GRIDGO took too long to answer. Your file is kept — try again.")).toBeTruthy();
+  expect(screen.getByText("GRIDGO took too long to answer. Your file is kept — try again.")).toBeTruthy();
   fireEvent.press(screen.getByLabelText("Try sending flyer.pdf again"));
   expect(retry).toHaveBeenCalledTimes(1);
 });
