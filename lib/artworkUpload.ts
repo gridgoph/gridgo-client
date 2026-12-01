@@ -208,6 +208,8 @@ export function artworkErrorMessage(error: unknown): string {
         return "The connection stopped while sending. Your file is kept — try again when you have signal.";
       case "upload_timeout":
         return "GRIDGO took too long to answer. Your file is kept — try again.";
+      case "upload_unconfirmed":
+        return "The file was sent, but GRIDGO's answer did not come back. Your file is kept — try again.";
       case "minio_unavailable":
         return "File storage is offline right now. Your job details are safe — try the upload again in a moment.";
       case "storage_object_missing":

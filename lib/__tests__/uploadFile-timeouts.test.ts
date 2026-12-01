@@ -1,5 +1,6 @@
 import * as api from "@/lib/api";
 import { setLiveOwner } from "@/lib/live";
+import { ConnectionError } from "@/lib/connectionError";
 
 // Two clocks on `POST /files`: a line that goes quiet while sending is
 // stalled; GRIDGO taking its time once every byte is out is checking, not a
@@ -93,4 +94,18 @@ it("clears both clocks once GRIDGO answers", async () => {
   await expect(upload.done).resolves.toMatchObject({ fileId: "file_2" });
   jest.advanceTimersByTime(200_000);
   expect(Xhr.all[0].abort).not.toHaveBeenCalled();
+});
+
+it("tells a line lost after every byte went from one lost while sending", async () => {
+  const sent = api.uploadFile(asset, "artwork", undefined, { stallMs: 30_000, totalMs: 90_000 });
+  await settle();
+  Xhr.all[0].progress(100, 100);
+  (Xhr.all[0] as unknown as { onerror: () => void }).onerror();
+  await expect(sent.done).rejects.toMatchObject({ status: 0, body: { error: "upload_unconfirmed" } });
+
+  const sending = api.uploadFile(asset, "artwork", undefined, { stallMs: 30_000, totalMs: 90_000 });
+  await settle();
+  Xhr.all[1].progress(40, 100);
+  (Xhr.all[1] as unknown as { onerror: () => void }).onerror();
+  await expect(sending.done).rejects.toBeInstanceOf(ConnectionError);
 });

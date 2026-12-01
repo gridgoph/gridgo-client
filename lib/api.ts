@@ -5335,6 +5335,9 @@ export function uploadFile(
       // sent: GRIDGO checking a file is not a stall). The total clock covers
       // the whole request.
       let ended: "stalled" | "timeout" | null = null;
+      // Every byte went out: a dropped line after this is GRIDGO's answer
+      // going missing, not a file that never arrived.
+      let sentAll = false;
       let stallTimer: ReturnType<typeof setTimeout> | null = null;
       const stopStall = () => {
         if (stallTimer) clearTimeout(stallTimer);
@@ -5364,8 +5367,10 @@ export function uploadFile(
         request.upload.onprogress = (event: ProgressEvent) => {
           const fraction =
             event.lengthComputable && event.total > 0 ? event.loaded / event.total : null;
-          if (fraction != null && fraction >= 1) stopStall();
-          else armStall();
+          if (fraction != null && fraction >= 1) {
+            sentAll = true;
+            stopStall();
+          } else armStall();
           if (owner !== liveGeneration() || !onProgress) return;
           onProgress(fraction);
         };
@@ -5393,7 +5398,7 @@ export function uploadFile(
 
       request.onerror = () => {
         settle();
-        reject(new ConnectionError("upload: network error"));
+        reject(sentAll ? new ApiError(0, { error: "upload_unconfirmed" }) : new ConnectionError("upload: network error"));
       };
       request.ontimeout = () => {
         settle();
