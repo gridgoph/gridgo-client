@@ -1,6 +1,6 @@
 import { useRouter, type Href } from "expo-router";
 import { Bike, ChevronDown, House, MapPin, Receipt, RotateCw, Store, Wallet, X } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
@@ -487,6 +487,22 @@ export function PayFooter() {
   const [error, setError] = useState<string | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const [placedNote, setPlacedNote] = useState<string | null>(null);
+  // Set once GRIDGO has the order: the screen is on its way out.
+  const leaving = useExpress((state) => state.leaving);
+  const placed = useRef(false);
+
+  // The tick and the receipt belong to the order just sent. They are cleared
+  // once this screen has gone, never while it is still drawn: cleared first,
+  // the footer read the empty box as a blocker and flashed "Tick that you may
+  // print these files" over an order that had gone through (gridgo-client#479).
+  useEffect(
+    () => () => {
+      if (!placed.current) return;
+      useExpressPayment.getState().reset();
+      useArtworkRights.getState().setAgreed(EXPRESS_RIGHTS_SCOPE, false);
+    },
+    [],
+  );
 
   const paid = noCash || payLater || cashSelected || (proof.phase === "stored" && Boolean(proof.fileId) && checkPaymentReference(reference).ok);
   const blocker = payBlocker?.line ?? blockerLine({
@@ -510,8 +526,7 @@ export function PayFooter() {
     const startedAt = checkoutStartedAt();
     // The order screen, once GRIDGO has the order however the phone heard of it.
     const openOrder = (orderId: string) => {
-      useExpressPayment.getState().reset();
-      useArtworkRights.getState().setAgreed(EXPRESS_RIGHTS_SCOPE, false);
+      placed.current = true;
       if (draft.acceptFirst) {
         // The waiting screens draw the map and say "Next nearest" from what the client chose from.
         const state = useExpress.getState();
@@ -602,7 +617,9 @@ export function PayFooter() {
       : payBlocker?.kind === "no_shop"
         ? "Place order opens once a shop can take it."
         : null;
-  const message = error ?? (attempted ? blocker : null);
+  // A blocker is news only while the client can act on it: not while the order
+  // is being sent, and never once it has gone through.
+  const message = leaving ? null : (error ?? (attempted && !busy ? blocker : null));
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
       {!ticked ? (
@@ -613,7 +630,7 @@ export function PayFooter() {
           hint="Your files print as set on Preview"
         />
       ) : null}
-      {placedNote ? (
+      {leaving ? null : placedNote ? (
         <Text className="text-caption text-success" accessibilityRole="alert">
           {placedNote}
         </Text>
@@ -636,12 +653,12 @@ export function PayFooter() {
       ) : null}
       <Pressable
         onPress={() => void placeOrder()}
-        disabled={busy || shut || Boolean(placedNote)}
+        disabled={busy || shut || leaving || Boolean(placedNote)}
         accessibilityRole="button"
-        accessibilityState={{ disabled: busy || Boolean(blocker) }}
-        className={blocker || busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
+        accessibilityState={{ disabled: busy || leaving || Boolean(blocker) }}
+        className={blocker || busy || leaving ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
       >
-        <Text className="text-button text-action-yellow-on">{placedNote
+        <Text className="text-button text-action-yellow-on">{placedNote || leaving
             ? "Opening your order…"
             : reconciling
             ? "Checking your order…"
