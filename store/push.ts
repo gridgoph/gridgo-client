@@ -209,12 +209,18 @@ async function ensureChannel(): Promise<boolean> {
  * expo-notifications token: FCM on Android, the native APNs token on iOS.
  */
 async function fetchToken(): Promise<{ token: string; provider: PushTokenProvider } | null> {
+  const Notifications = getNotificationsNative();
   const firebase = getFirebaseMessaging();
   if (firebase) {
-    const token = await firebase.getToken();
+    // Firebase needs this launch's APNs token before it can issue an FCM one;
+    // Expo's call waits for Apple's answer and reports Apple's own refusal.
+    const token = await firebase.getToken(async () => {
+      if (!Notifications) return null;
+      const { data } = await Notifications.getDevicePushTokenAsync();
+      return typeof data === "string" && data ? data : null;
+    });
     return token ? { token, provider: "fcm" } : null;
   }
-  const Notifications = getNotificationsNative();
   if (!Notifications) return null;
   const { type, data } = await Notifications.getDevicePushTokenAsync();
   return typeof data === "string" && data ? { token: data, provider: pushTokenProvider(type) } : null;
@@ -311,7 +317,9 @@ export const usePush = create<PushState>((set, get) => ({
     const signedIn = Boolean(await api.getAuthToken().catch(() => null));
     if (generation !== liveGeneration() || useSession.getState().signingOut) return;
 
-    set({ busy: true, error: null });
+    // The last failure stays until this attempt has an answer, so "Try again"
+    // keeps its card (and says it is trying) instead of blinking away.
+    set({ busy: true });
     try {
       const issued = await fetchToken();
       if (!issued) {

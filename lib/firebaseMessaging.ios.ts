@@ -27,6 +27,18 @@ type FirebaseMessagingNative = typeof import("@react-native-firebase/messaging")
 
 let cached: FirebaseMessaging | null | undefined;
 
+/** Firebase's copy of the APNs token, or null when Apple has not answered (or it cannot be read). */
+async function readApnsToken(
+  native: FirebaseMessagingNative,
+  messaging: ReturnType<FirebaseMessagingNative["getMessaging"]>,
+): Promise<string | null> {
+  try {
+    return (await native.getAPNSToken(messaging)) || null;
+  } catch {
+    return null;
+  }
+}
+
 export function getFirebaseMessaging(): FirebaseMessaging | null {
   if (cached !== undefined) return cached;
   cached = null;
@@ -39,11 +51,21 @@ export function getFirebaseMessaging(): FirebaseMessaging | null {
     const native = require("@react-native-firebase/messaging") as FirebaseMessagingNative;
     const messaging = native.getMessaging();
     cached = {
-      getToken: async () => {
+      getToken: async (apnsToken) => {
         // Firebase registers with APNs by itself at launch; asking again is
         // harmless and covers a launch where that had not finished yet.
         if (!native.isDeviceRegisteredForRemoteMessages(messaging)) {
           await native.registerDeviceForRemoteMessages(messaging);
+        }
+        // "Registered" is UIKit's memory of an earlier launch, not this
+        // launch's APNs token. Asked before Apple has answered, Firebase fails
+        // with "No APNS token specified before fetching FCM Token" — which is
+        // what showed iPhones the "not registered for notifications" card
+        // on every cold start. So wait for the token, and if Firebase's own
+        // hook has not passed it on, hand it over directly.
+        if (!(await readApnsToken(native, messaging))) {
+          const token = await apnsToken();
+          if (token) await native.setAPNSToken(messaging, token);
         }
         return native.getToken(messaging);
       },

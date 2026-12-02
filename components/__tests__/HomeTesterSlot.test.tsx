@@ -5,7 +5,7 @@ import type { TesterProgramState } from "@/lib/api";
 import { useSession } from "@/store/session";
 import { useTesterProgram } from "@/store/testerProgram";
 
-/** Home's tester line: nothing for a non-tester, Day N and the streak for a tester. */
+/** Home's tester line: never a "Day N of 14" card; only GRIDGO's feedback ask when one is due. */
 
 jest.mock("@/lib/api", () => {
   const actual = jest.requireActual("@/lib/api");
@@ -34,7 +34,7 @@ function signedInWith(program: TesterProgramState | null, extra: object = {}) {
 }
 
 afterEach(() => {
-  useTesterProgram.setState({ owner: null, program: null, held: null, checkingIn: false, checkInFailed: false });
+  useTesterProgram.setState({ owner: null, program: null, held: null });
 });
 
 it("draws nothing for an account that is not enrolled", async () => {
@@ -43,41 +43,35 @@ it("draws nothing for an account that is not enrolled", async () => {
   expect(screen.toJSON()).toBeNull();
 });
 
-it("shows Day N of 14, the streak and the done state once today is in", async () => {
-  signedInWith(enrolled());
+it.each([
+  ["today in", enrolled()],
+  ["today not in yet", enrolled({ day: 4, checkedInToday: false })],
+  ["a completed run", enrolled({ day: 14, streak: 14, runComplete: true, stopped: true })],
+])("draws no Day N of 14 card for a tester with %s", async (_, program) => {
+  signedInWith(program);
   await render(<HomeTesterSlot onOpenPlayOptin={jest.fn()} />);
-  expect(screen.getByText("Day 3 of 14")).toBeTruthy();
-  expect(screen.getByText("3-day streak")).toBeTruthy();
-  expect(screen.getByText("Done for today")).toBeTruthy();
+  expect(screen.toJSON()).toBeNull();
+  expect(screen.queryByText(/of 14/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Check in" })).toBeNull();
-  expect(screen.getAllByTestId("tester-cell-done")).toHaveLength(3);
 });
 
-it("offers Check in with today's square open when the open could not check in", async () => {
-  signedInWith(enrolled({ day: 4, checkedInToday: false }));
-  await render(<HomeTesterSlot onOpenPlayOptin={jest.fn()} />);
-  expect(screen.getByText("Day 4 of 14")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Check in" })).toBeTruthy();
-  expect(screen.getAllByTestId("tester-cell-today")).toHaveLength(1);
-});
-
-it("puts GRIDGO's feedback ask in the card's place and reports it shown", async () => {
+it("shows GRIDGO's feedback ask and reports it shown", async () => {
   signedInWith(enrolled({ nudge: { trigger: "streak_3" } }));
   await render(<HomeTesterSlot onOpenPlayOptin={jest.fn()} />);
   expect(screen.getByText("Help us launch")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Dismiss the feedback request" })).toBeTruthy();
-  expect(screen.queryByText("Day 3 of 14")).toBeNull();
+  expect(screen.queryByText(/of 14/)).toBeNull();
   expect(api.reportTesterFeedback).toHaveBeenCalledWith("shown", "streak_3");
 });
 
-it("keeps a dismissed card closed and shows the check-in again", async () => {
+it("keeps a dismissed card closed, leaving the line empty", async () => {
   const shownAt = Date.parse("2026-11-07T10:00:00Z");
   signedInWith(enrolled({ nudge: { trigger: "completed_order" } }), {
     held: { userId: "u1", trigger: "streak_3", shownAt, closed: true },
   });
   await render(<HomeTesterSlot onOpenPlayOptin={jest.fn()} />);
   expect(screen.queryByText("Help us launch")).toBeNull();
-  expect(screen.getByText("Day 3 of 14")).toBeTruthy();
+  expect(screen.toJSON()).toBeNull();
 });
 
 it("hides a held feedback card once the app is production approved", async () => {

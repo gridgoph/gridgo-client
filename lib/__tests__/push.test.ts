@@ -343,6 +343,8 @@ describe("pushOfferCopy", () => {
     // Refusal and failure must both leave the app readable as working, because
     // it is: the list is the source of truth and push only supplements it.
     expect(pushOfferCopy("retry").body).toMatch(/still arrive in the app/i);
+    // A step left to finish, with one tap — not a verdict on the phone.
+    expect(pushOfferCopy("retry")).toMatchObject({ title: "Finish setting up notifications", action: "Try again" });
     expect(pushOfferCopy("settings").body).toMatch(/while the app is open/i);
   });
 });
