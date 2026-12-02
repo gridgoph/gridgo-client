@@ -41,7 +41,7 @@ import {
   printerChoiceMissing,
   usesShopPrices,
 } from "@/lib/whoPrints";
-import { mapSort, NO_FILTERS, type MapFilters } from "@/lib/printerMap";
+import { isExpressUnavailable, mapSort, NO_FILTERS, type MapFilters } from "@/lib/printerMap";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -415,6 +415,8 @@ export function printersBody(state: ExpressState): Parameters<typeof api.readExp
     verifiedOnly: false,
     // Pins show the accept-first total: the shop's own price plus GRIDGO's fee.
     acceptFirst: true,
+    // Shops that cannot take this job come back greyed, after the rest (gridgo-client#498).
+    includeUnavailable: true,
   };
 }
 
@@ -696,18 +698,23 @@ export const useExpress = create<ExpressState>((set, get) => ({
     try {
       const read = await api.readExpressPrinters(body);
       if (seq !== printersSeq) return;
-      useExpressShops.getState().remember(read.shops);
+      // Only printers that can take the job are anyone's choice; the map
+      // reads the greyed ones from `printers` itself (gridgo-client#498).
+      const available = read.shops.filter((card) => !isExpressUnavailable(card));
+      useExpressShops.getState().remember(available);
       const current = get();
-      const fresh = current.supplierId ? read.shops.find((row) => row.supplierId === current.supplierId) : undefined;
-      // A picked printer that closed since is let go; one this sort hides is kept.
-      const lost = fresh?.selectable === false;
+      const fresh = current.supplierId ? available.find((row) => row.supplierId === current.supplierId) : undefined;
+      // A picked printer that closed, or can no longer take this job, is let
+      // go; one this sort hides is kept.
+      const greyed = read.shops.some((row) => row.supplierId === current.supplierId && isExpressUnavailable(row));
+      const lost = fresh?.selectable === false || greyed;
       set({
         whoPrints: "on",
         printers: read,
-        shops: read.shops,
+        shops: available,
         printersLoading: false,
         ...(fresh ? { chosenShop: lost ? null : fresh } : {}),
-        ...(lost ? { supplierId: null } : {}),
+        ...(lost ? { supplierId: null, chosenShop: null } : {}),
       });
     } catch (error) {
       if (seq !== printersSeq) return;

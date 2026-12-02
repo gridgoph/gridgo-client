@@ -6990,7 +6990,22 @@ export type ExpressPrinterFacts = {
   topShopBadge?: TopShopBadge | null;
   /** Whether this printer can deliver right now. */
   deliveryAvailable?: boolean;
+  /**
+   * `false` on an approved, live shop that cannot take this Express job,
+   * listed after the ones that can so the map is never empty while shops
+   * exist (gridgo-client#498). Never priced or selectable. Absent: available.
+   */
+  expressAvailable?: boolean;
+  /** Why `expressAvailable` is false. Open: an unknown reason reads generically. */
+  unavailableReason?: ExpressUnavailableReason | null;
 };
+
+export type ExpressUnavailableReason =
+  | "express_off"
+  | "product_not_offered"
+  | "closed_now"
+  | "too_far_for_delivery"
+  | (string & {});
 
 export type TopShopBadge = { type: "top_shop" | (string & {}); month: string; validFrom: string; validUntil: string };
 
@@ -7397,6 +7412,8 @@ export async function readExpressPrinters(
     shopsOnly: boolean;
     verifiedOnly: boolean;
     acceptFirst?: boolean;
+    /** Also list approved shops that cannot take this job, marked `expressAvailable: false`. */
+    includeUnavailable?: boolean;
   },
 ): Promise<ExpressPrintersRead> {
   const result = await request<Partial<ExpressPrintersRead> & { shops: ExpressShop[] }>("/express/shops", {
