@@ -9,6 +9,7 @@ import { UploadRow } from "@/components/upload/UploadRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
 import { EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } from "@/lib/express";
+import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { useExpress } from "@/store/express";
@@ -122,14 +123,17 @@ export function FilesStep() {
   };
 
   const empty = files.length === 0 && uploads.length === 0;
+  const plan = useExpress((state) => state.planPreset);
 
   return (
     <View className="gap-3">
       {empty ? (
         <View className="items-center gap-2 rounded-card border border-dashed border-outline bg-surface px-6 py-10">
           <FileText size={36} color={colors.textMuted} strokeWidth={1.5} aria-hidden />
-          <Text className="text-h3 font-bold text-text-primary">Add your documents</Text>
-          <Text className="text-center text-body text-text-secondary">PDF, Word or photos. We count the pages.</Text>
+          <Text className="text-h3 font-bold text-text-primary">{plan ? "Add your plans" : "Add your documents"}</Text>
+          <Text className="text-center text-body text-text-secondary">
+            {plan ? planFilesLine(plan) : "PDF, Word or photos. We count the pages."}
+          </Text>
         </View>
       ) : (
         <View className="gg-card-flush">
@@ -171,7 +175,8 @@ export function FilesStep() {
           {full ? `Up to ${EXPRESS_MAX_FILES} files per order.` : "From Drive or Canva? Download it first, then add it here."}
         </Text>
       )}
-      <GroupOrderCard />
+      {/* A group order prints documents; a plan card's order is the client's own. */}
+      {plan ? null : <GroupOrderCard />}
     </View>
   );
 }

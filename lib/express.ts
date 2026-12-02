@@ -192,6 +192,15 @@ export function defaultPrint(file: StoredFile): ExpressPrint {
   };
 }
 
+/**
+ * A file added after a Whiteprint or Digital Blueprint card opened Express
+ * (gridgo-client#505): Plans of that type, the size still read from the file.
+ * The client chose Plans, so there is no "we switched" note to undo.
+ */
+export function planPrint(file: StoredFile, planType: ExpressPlanType): ExpressPrint {
+  return { ...defaultPrint(file), product: "plans", planType };
+}
+
 /** The opening print on the per-page Preview: a plan-sized file opens as Plans. */
 export function defaultPrintV2(file: StoredFile): ExpressPrint {
   const print = defaultPrint(file);

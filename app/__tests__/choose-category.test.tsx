@@ -235,14 +235,24 @@ describe("CategoryScreen", () => {
   it("drops the group labels when there is only one group to label", async () => {
     // No shop lists anything in this category, so "QUOTED BY OPERATIONS" would
     // head the only list on the screen and tell the client nothing the sentence
-    // under it does not already say in words.
-    mockOpenCategory = "specialized_prototyping";
+    // under it does not already say in words. (Specialized & Prototyping hides
+    // its quotes for now, gridgo-client#505, so another category stands in.)
+    mockOpenCategory = "recognition_awards_signage";
     api.listCatalogShops.mockResolvedValue([]);
     await renderInSafeArea(<CategoryScreen />);
 
     expect(await screen.findByText(/None of them is on a press today/)).toBeTruthy();
     expect(screen.queryByText("QUOTED BY OPERATIONS")).toBeNull();
     expect(screen.queryByText("GRIDGO PRINTS THESE NOW")).toBeNull();
+  });
+
+  it("says so when Specialized & Prototyping has nothing on a press and its quotes are hidden", async () => {
+    mockOpenCategory = "specialized_prototyping";
+    api.listCatalogShops.mockResolvedValue([]);
+    await renderInSafeArea(<CategoryScreen />);
+
+    expect(await screen.findByText(/Nothing here is on a press right now/)).toBeTruthy();
+    expect(screen.queryByText(/None of them is on a press today/)).toBeNull();
   });
 
   it("makes only the subcategory GRIDGO can really print a control", async () => {
