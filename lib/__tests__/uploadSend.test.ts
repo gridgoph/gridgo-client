@@ -21,6 +21,9 @@ jest.mock("expo-image-manipulator", () => ({
   },
 }));
 
+const mockGetInfo = jest.fn();
+jest.mock("expo-file-system/legacy", () => ({ getInfoAsync: (...args: unknown[]) => mockGetInfo(...args) }));
+
 const uploadFile = jest.mocked(api.uploadFile);
 
 function answers(...results: (api.StoredFile | Error)[]) {
@@ -40,11 +43,13 @@ beforeEach(() => {
   mockResize.mockReset();
   mockSave.mockReset();
   forgetPreparedPhotos();
+  mockGetInfo.mockReset();
+  mockGetInfo.mockResolvedValue({ exists: false, isDirectory: false });
   mockRender.mockResolvedValue({ width: 4000, height: 3000, saveAsync: (options: unknown) => mockSave(options) });
   mockSave.mockResolvedValue({ uri: "file:///cache/small.jpg", width: 2048, height: 1536 });
 });
 
-it("sends with an idempotency key and both clocks", async () => {
+it("sends with an idempotency key and all three clocks", async () => {
   answers(stored("file_1"));
   const handle = startUpload({ uri: "file://a.pdf", name: "a.pdf", mimeType: "application/pdf" }, "artwork");
   await expect(handle.done).resolves.toMatchObject({ fileId: "file_1" });
@@ -52,7 +57,9 @@ it("sends with an idempotency key and both clocks", async () => {
     expect.objectContaining({ uri: "file://a.pdf" }),
     "artwork",
     undefined,
-    { idempotencyKey: handle.key, stallMs: 30_000, totalMs: 90_000 },
+    // No size from the picker or the file system: the transfer gets the
+    // budget of the largest artwork, never a floor that cuts a big file off.
+    { idempotencyKey: handle.key, stallMs: 45_000, totalMs: 9_600_000, checkMs: 150_000 },
   );
 });
 
@@ -95,6 +102,19 @@ it("shrinks a big receipt photo to a 2048 px JPEG before sending it", async () =
   expect(mockResize).toHaveBeenCalledWith({ width: 2048 });
   expect(mockSave).toHaveBeenCalledWith({ compress: 0.8, format: "jpeg" });
   expect(uploadFile.mock.calls[0][0]).toMatchObject({ uri: "file:///cache/small.jpg", name: "IMG_1.jpg", mimeType: "image/jpeg" });
+});
+
+it("weighs the smaller photo, not the one picked, against the purpose's limit", async () => {
+  answers(stored("file_small"));
+  mockGetInfo.mockResolvedValueOnce({ exists: true, isDirectory: false, size: 520_000 });
+  // 16 MB as picked is over a receipt's 15 MB; the 2048 px JPEG that goes is not.
+  const handle = startUpload(
+    { uri: "file:///cache/IMG_2.png", name: "IMG_2.png", mimeType: "image/png", size: 16 * 1024 * 1024 },
+    "payment_proof",
+  );
+  await expect(handle.done).resolves.toMatchObject({ fileId: "file_small" });
+  expect(mockGetInfo).toHaveBeenCalledWith("file:///cache/small.jpg");
+  expect(uploadFile.mock.calls[0][0]).toMatchObject({ uri: "file:///cache/small.jpg", size: 520_000 });
 });
 
 it("never shrinks artwork, and sends a photo as picked when shrinking fails", async () => {

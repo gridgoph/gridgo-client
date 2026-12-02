@@ -7,7 +7,7 @@ import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { useArtworkImage } from "@/hooks/useArtworkImage";
 import { useThemeColors } from "@/hooks/useTheme";
-import { previewPageLine } from "@/lib/artworkPreview";
+import { PREVIEW_TOO_LARGE, previewPageLine, previewTooLarge } from "@/lib/artworkPreview";
 import { isWordDocument } from "@/lib/artworkUpload";
 import {
   MOCKUP_LABEL,
@@ -102,7 +102,11 @@ export function ProductPreview({
           <PreviewProblem message={view.failure.message} onRetry={retry} retryBlocked={retryBlocked} />
         ) : null}
         {artworkFileId && view.kind === "word" ? <WordNotice message={view.message} /> : null}
-        {view.kind === "document" ? <Text className="text-center text-caption text-text-muted">This attachment is a document. Open the original to inspect it.</Text> : null}
+        {view.kind === "document" ? (
+          <Text className="text-center text-caption text-text-muted">
+            {file && previewTooLarge(file) ? PREVIEW_TOO_LARGE : "This attachment is a document. Open the original to inspect it."}
+          </Text>
+        ) : null}
         {artworkFileId ? (
           <View className="w-full">
             <SecondaryButton label={opening ? "Opening…" : "Open original file"} onPress={() => void openFile()} disabled={opening} />

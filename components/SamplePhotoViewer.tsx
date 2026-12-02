@@ -37,6 +37,7 @@ import {
   viewerTopInset,
 } from "@/lib/gallery";
 
+const noop = () => {};
 const MIN_SCALE = 1;
 const MAX_SCALE = 4;
 
@@ -326,7 +327,7 @@ function ViewerStage({
  * is zoomed, so a swipe never leaves one zoomed into a corner; stepping from
  * the screen reader's counter remounts the pages for the same reason.
  */
-function ZoomablePhoto({
+export function ZoomablePhoto({
   uri,
   alt,
   width,
@@ -342,7 +343,8 @@ function ZoomablePhoto({
   /** Only the page in view can be zoomed, so this is the viewer's flag. */
   zoomed: boolean;
   onZoomChange: (zoomed: boolean) => void;
-  onTap: () => void;
+  /** A single tap at rest; the plan viewer leaves it out so a tap never closes it. */
+  onTap?: () => void;
 }) {
   const scale = useSharedValue(1);
   const startScale = useSharedValue(1);
@@ -397,8 +399,10 @@ function ZoomablePhoto({
       runOnJS(onZoomChange)(true);
     });
 
+  const tapCloses = onTap !== undefined;
+  const tap = onTap ?? noop;
   const singleTap = Gesture.Tap().onEnd(() => {
-    if (scale.value <= 1.05) runOnJS(onTap)();
+    if (tapCloses && scale.value <= 1.05) runOnJS(tap)();
   });
 
   const gesture = Gesture.Simultaneous(

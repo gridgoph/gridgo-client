@@ -43,6 +43,11 @@ type Props = {
    * gallery opens every photo, starting on this one, rather than one alone.
    */
   onOpen?: () => void;
+  /**
+   * `plain` drops the crop marks for a rounded photo on a highlighted card
+   * (the Express plan cards, gridgo-client#505), where the card is the frame.
+   */
+  frame?: "crop" | "plain";
 };
 
 /**
@@ -80,6 +85,7 @@ export function SamplePhoto({
   emptyLabel,
   interactive = true,
   onOpen,
+  frame = "crop",
 }: Props) {
   const colors = useThemeColors();
   // Everything below is remembered against the url it happened to, so a new
@@ -127,90 +133,97 @@ export function SamplePhoto({
   // a silent no-op in this pipeline before, and a frame with no ratio collapses.
   const aspectRatio = ratio === "banner" ? 5 / 2 : ratio === "wide" ? 4 / 3 : 1;
 
-  return (
-    <CropMarkFrame gutter={gutter}>
-      <View className="w-full" style={{ aspectRatio }}>
-        {url && !failedHere ? (
-          <View collapsable={false} style={{ width: "100%", height: "100%" }}>
-            {/* The sweep sits under the photo until it has painted, so a slow
-                photo on mobile data reads as arriving rather than missing. */}
-            {loadedUrl !== url ? (
-              <View pointerEvents="none" className="absolute inset-0">
-                <SkeletonBlock className="h-full w-full" />
-              </View>
-            ) : null}
-            {interactive ? (
-              <Pressable
-                onPress={onOpen ?? (() => setOpen(true))}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${alt} larger`}
-                accessibilityHint={
-                  onOpen
-                    ? "Opens the samples full screen so you can swipe between them and pinch to zoom"
-                    : "Opens the sample full screen so you can pinch to zoom"
-                }
-                style={{ width: "100%", height: "100%" }}
-              >
-                <Image
-                  testID="sample-photo-image"
-                  source={{ uri: url }}
-                  accessibilityLabel={alt}
-                  resizeMode="cover"
-                  // Decoded at the size drawn, not the upload's: Android otherwise decodes
-                  // a remote photo whole, and a board of them is a lot of memory.
-                  resizeMethod="resize"
-                  style={{ width: "100%", height: "100%" }}
-                  onLoad={() => setLoadedUrl(url)}
-                  onError={onImageError}
-                />
-              </Pressable>
-            ) : (
+  const photo = (
+    <View className="w-full" style={{ aspectRatio }}>
+      {url && !failedHere ? (
+        <View collapsable={false} style={{ width: "100%", height: "100%" }}>
+          {/* The sweep sits under the photo until it has painted, so a slow
+              photo on mobile data reads as arriving rather than missing. */}
+          {loadedUrl !== url ? (
+            <View pointerEvents="none" className="absolute inset-0">
+              <SkeletonBlock className="h-full w-full" />
+            </View>
+          ) : null}
+          {interactive ? (
+            <Pressable
+              onPress={onOpen ?? (() => setOpen(true))}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${alt} larger`}
+              accessibilityHint={
+                onOpen
+                  ? "Opens the samples full screen so you can swipe between them and pinch to zoom"
+                  : "Opens the sample full screen so you can pinch to zoom"
+              }
+              style={{ width: "100%", height: "100%" }}
+            >
               <Image
-                testID="sample-photo-thumbnail"
+                testID="sample-photo-image"
                 source={{ uri: url }}
                 accessibilityLabel={alt}
                 resizeMode="cover"
+                // Decoded at the size drawn, not the upload's: Android otherwise decodes
+                // a remote photo whole, and a board of them is a lot of memory.
                 resizeMethod="resize"
                 style={{ width: "100%", height: "100%" }}
                 onLoad={() => setLoadedUrl(url)}
                 onError={onImageError}
               />
-            )}
-            {canOpen && !onOpen ? (
-              <SamplePhotoViewer
-                photos={[{ uri: url, alt }]}
-                open={open}
-                onClose={() => setOpen(false)}
-              />
-            ) : null}
-          </View>
-        ) : refreshing ? (
-          <View
-            testID="sample-photo-refreshing"
-            accessible
-            accessibilityLabel={`${alt}, loading`}
-            className="h-full w-full"
-          >
-            <SkeletonBlock className="h-full w-full" />
-          </View>
-        ) : failed ? (
-          <View className="flex-1 items-center justify-center gap-1 p-3">
-            <ImageOff size={18} color={colors.textMuted} strokeWidth={2} />
-            <Text className="text-center text-caption text-text-muted">
-              This photo will not load
-            </Text>
-          </View>
-        ) : url === undefined ? (
+            </Pressable>
+          ) : (
+            <Image
+              testID="sample-photo-thumbnail"
+              source={{ uri: url }}
+              accessibilityLabel={alt}
+              resizeMode="cover"
+              resizeMethod="resize"
+              style={{ width: "100%", height: "100%" }}
+              onLoad={() => setLoadedUrl(url)}
+              onError={onImageError}
+            />
+          )}
+          {canOpen && !onOpen ? (
+            <SamplePhotoViewer
+              photos={[{ uri: url, alt }]}
+              open={open}
+              onClose={() => setOpen(false)}
+            />
+          ) : null}
+        </View>
+      ) : refreshing ? (
+        <View
+          testID="sample-photo-refreshing"
+          accessible
+          accessibilityLabel={`${alt}, loading`}
+          className="h-full w-full"
+        >
           <SkeletonBlock className="h-full w-full" />
-        ) : (
-          <View className="flex-1 items-center justify-center gap-1 p-3">
-            <ImageIcon size={18} color={colors.textMuted} strokeWidth={2} />
-            <Text className="text-center text-caption text-text-muted">
-              {emptyLabel ?? "No sample"}
-            </Text>
-          </View>
-        )}
-      </View>
-    </CropMarkFrame>
+        </View>
+      ) : failed ? (
+        <View className="flex-1 items-center justify-center gap-1 p-3">
+          <ImageOff size={18} color={colors.textMuted} strokeWidth={2} />
+          <Text className="text-center text-caption text-text-muted">
+            This photo will not load
+          </Text>
+        </View>
+      ) : url === undefined ? (
+        <SkeletonBlock className="h-full w-full" />
+      ) : (
+        <View className="flex-1 items-center justify-center gap-1 p-3">
+          <ImageIcon size={18} color={colors.textMuted} strokeWidth={2} />
+          <Text className="text-center text-caption text-text-muted">
+            {emptyLabel ?? "No sample"}
+          </Text>
+        </View>
+      )}
+    </View>
   );
+
+  if (frame === "plain") {
+    return (
+      <View collapsable={false} className="overflow-hidden rounded-field border border-outline bg-surface">
+        {photo}
+      </View>
+    );
+  }
+  return <CropMarkFrame gutter={gutter}>{photo}</CropMarkFrame>;
 }

@@ -1,7 +1,9 @@
 import { create } from "zustand";
 
 import * as api from "@/lib/api";
-import { startUpload } from "@/lib/upload/send";
+import type { PreparedAsset } from "@/lib/upload/compress";
+import { measureFileSize } from "@/lib/upload/fileSize";
+import { isLocalRefusal, startUpload, uploadErrorCode } from "@/lib/upload/send";
 import type { ArtworkAttachment, CartLineRecord, StoredFile } from "@/lib/api";
 import {
   MAX_ARTWORK_ATTACHMENTS,
@@ -62,8 +64,11 @@ export type PendingUpload = {
    * connection dropped. Trying again adds it; the bytes do not move twice.
    */
   fileId: string | null;
-  /** Refused on this phone for its type: only a different file helps. */
-  refusal: "format" | "check" | null;
+  /**
+   * Only a different file helps: refused on this phone for its type
+   * (`format`) or its size (`size`), or GRIDGO could not read it (`check`).
+   */
+  refusal: "format" | "size" | "check" | null;
   /** The file this upload takes the place of, keeping its place and label. */
   replaces?: string;
   /** The label it goes onto the item with: a separate cover page is "Cover". */
@@ -100,6 +105,11 @@ type AttachmentState = {
    */
   acceptWarning: (lineId: string, fileId: string, code: string, accept: boolean) => Promise<void>;
   retry: (lineId: string, key: string) => Promise<void>;
+  /**
+   * Put away a file that did not make it and pick another in its place — the
+   * answer to "this file is too big", beside the file it is about.
+   */
+  swap: (lineId: string, key: string, guard?: ArtworkFormatCheck & { accept: string[] }) => Promise<void>;
   /** Stop an upload in flight, or put away one that failed. */
   dismiss: (lineId: string, key: string) => void;
   remove: (lineId: string, entryKey: string) => Promise<void>;
@@ -124,7 +134,7 @@ const initial = { uploads: {}, saving: {}, saveError: {}, notice: {}, files: {},
 const PICKER_TYPES = ["application/pdf", DOCX_CONTENT_TYPE, "image/*"];
 
 const handles = new Map<string, api.UploadHandle>();
-const assets = new Map<string, api.UploadAsset>();
+const assets = new Map<string, PreparedAsset>();
 /** Each picked file's idempotency key, so Try again sends the same request. */
 const uploadKeys = new Map<string, string>();
 const chains = new Map<string, Promise<unknown>>();
@@ -288,7 +298,10 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
         patchUpload(lineId, key, null);
         return null;
       }
-      patchUpload(lineId, key, { phase: "failed", error: artworkErrorMessage(error), refusal: null });
+      // The same bytes meet the same limit: only another file helps.
+      const code = uploadErrorCode(error);
+      const tooBig = isLocalRefusal(error) || code === "file_too_large" || code === api.UPLOAD_PROXY_TOO_LARGE;
+      patchUpload(lineId, key, { phase: "failed", error: artworkErrorMessage(error), refusal: tooBig ? "size" : null });
       return null;
     } finally {
       handles.delete(key);
@@ -301,6 +314,8 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
     guard: (ArtworkFormatCheck & { accept: string[] }) | undefined,
     replaces: string | null,
     label?: string,
+    /** One file, to take the place of a failed one; `onPicked` puts the failed row away. */
+    swap?: { onPicked: () => void },
   ): Promise<string[]> {
     patch("notice", lineId, null);
     const picker = getDocumentPickerNative();
@@ -313,7 +328,7 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
       result = await picker.getDocumentAsync({
         type: guard?.accept.length ? guard.accept : PICKER_TYPES,
         // A replacement is one file for one file, and a cover is one page.
-        multiple: replaces == null && label == null,
+        multiple: replaces == null && label == null && !swap,
         // A URI the uploader streams from; the bytes never enter JavaScript.
         copyToCacheDirectory: true,
       });
@@ -327,16 +342,26 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
       patch("notice", lineId, "That file could not be read. Pick it again, or copy it into Files first.");
       return [];
     }
+    // A cancelled picker leaves the failed row, and its reason, where it was.
+    swap?.onPicked();
     const busy = (get().uploads[lineId] ?? []).filter((upload) => upload.phase !== "failed").length;
-    const room = replaces ? 1 : Math.min(label ? 1 : Infinity, slotsLeft(lineAttachments(lineOf(lineId)).length + busy));
+    const room = replaces ? 1 : Math.min(label || swap ? 1 : Infinity, slotsLeft(lineAttachments(lineOf(lineId)).length + busy));
     const taken = picked.slice(0, room);
     patch("notice", lineId, overflowNote(picked.length, taken.length));
 
+    // Weighed before anything is sent: a picker that leaves the size out is
+    // asked the file system, so a file over the limit is said at once.
+    const sizes = await Promise.all(
+      taken.map((asset) =>
+        measureFileSize({ uri: asset.uri, size: asset.size, file: "file" in asset ? (asset as { file?: Blob }).file : undefined }),
+      ),
+    );
     const started: string[] = [];
-    for (const asset of taken) {
+    for (const [index, asset] of taken.entries()) {
       const key = `upload-${++sequence}`;
       const name = normalizeFileName(asset.name);
-      const refused = artworkPickRefusal({ name, mimeType: asset.mimeType ?? null, size: asset.size }, guard);
+      const size = sizes[index];
+      const refused = artworkPickRefusal({ name, mimeType: asset.mimeType ?? null, size }, guard);
       const upload: PendingUpload = {
         key,
         phase: refused ? "failed" : "sending",
@@ -354,6 +379,7 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
         uri: asset.uri,
         name,
         mimeType: asset.mimeType ?? null,
+        size,
         file: "file" in asset ? (asset as { file?: Blob }).file : undefined,
       });
       started.push(key);
@@ -413,6 +439,17 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
       if (!upload || upload.phase !== "failed") return;
       if (upload.fileId) await attach(lineId, key, upload.fileId);
       else await send(lineId, key);
+    },
+    swap: async (lineId, key, guard) => {
+      const upload = get().uploads[lineId]?.find((entry) => entry.key === key);
+      if (!upload || upload.phase !== "failed") return;
+      await choose(lineId, guard, upload.replaces ?? null, upload.label, {
+        onPicked: () => {
+          assets.delete(key);
+          uploadKeys.delete(key);
+          patchUpload(lineId, key, null);
+        },
+      });
     },
     dismiss: (lineId, key) => {
       const handle = handles.get(key);

@@ -1,26 +1,31 @@
 import { create } from "zustand";
 
 import * as api from "@/lib/api";
-import { artworkErrorMessage, normalizeFileName } from "@/lib/artworkUpload";
+import { artworkErrorMessage, artworkPickRefusal, normalizeFileName } from "@/lib/artworkUpload";
 import {
   changePrint,
   choicesKey,
   defaultPrint,
   defaultPrintV2,
   EXPRESS_MAX_FILES,
+  planPrint,
   filePageCount,
   previewKey,
   expressFileProblem,
+  expressLimitProblem,
   sortExpressShops,
   type ExpressChoices,
   type ExpressFulfilment,
+  type ExpressPlanType,
   type ExpressPrint,
   type ExpressShop,
   type ExpressShopSort,
   type ExpressWarningCode,
 } from "@/lib/express";
 import { userFacingError } from "@/lib/copy";
-import { startUpload } from "@/lib/upload/send";
+import type { PreparedAsset } from "@/lib/upload/compress";
+import { EXPRESS_LIMIT_BYTES } from "@/lib/upload/limits";
+import { isLocalRefusal, startUpload, uploadErrorCode } from "@/lib/upload/send";
 import {
   COLOUR_MODE_OPTIONS,
   geometryKey,
@@ -58,6 +63,12 @@ export type ExpressUpload = {
   name: string;
   progress: number | null;
   error: string | null;
+  /**
+   * Refused for its size (over Express's 64 MB, or empty) before or as it was
+   * sent: the same file would meet the same answer, so the row offers another
+   * file rather than Try again.
+   */
+  refused?: boolean;
 };
 
 /** Where the client is: the point shops are measured from, and the drop-off when delivering. */
@@ -126,6 +137,11 @@ type ExpressState = {
    * colour switch, kept for group files and for an API without the route.
    */
   printVersion: 1 | 2;
+  /**
+   * Opened from a Whiteprint or Digital Blueprint card (gridgo-client#505):
+   * every file added opens as Plans of this type. Null opens as today.
+   */
+  planPreset: ExpressPlanType | null;
   /** Prepared results by `specKey`: a change of settings reads its own. */
   previews: Record<string, api.ExpressPreviewFile>;
   /**
@@ -144,7 +160,8 @@ type ExpressState = {
 
   leave: () => void;
   goTo: (step: ExpressStep) => void;
-  upload: (asset: api.UploadAsset) => void;
+  /** Send one picked file. `size` is the picker's (or the file system's) byte count, when known. */
+  upload: (asset: PreparedAsset) => void;
   /** Send a failed row's file again: the same file, the same idempotency key. */
   retryUpload: (key: string) => void;
   addFile: (file: api.StoredFile) => void;
@@ -181,6 +198,8 @@ type ExpressState = {
   /** The cheapest near-you total for these exact prints, read once per settings. */
   loadFromPrice: (prints: ExpressPrint[]) => Promise<void>;
   setPreviewView: (view: "settings" | "pages") => void;
+  /** Opens the files the client adds next as Plans of this type (gridgo-client#505). */
+  presetPlan: (planType: ExpressPlanType | null) => void;
   /** Documents or Plans, for every file in the order. */
   setProduct: (product: ExpressPrint["product"]) => void;
   chooseVoucher: (voucherId: string | null) => void;
@@ -191,7 +210,7 @@ export type FromPrice = { status: "loading" } | { status: "ready"; minor: number
 
 const handles = new Map<string, api.UploadHandle>();
 /** Each row's picked file and idempotency key, kept so Try again never asks to pick it again. */
-const pickedFiles = new Map<string, { asset: api.UploadAsset; idempotencyKey: string | null }>();
+const pickedFiles = new Map<string, { asset: PreparedAsset; idempotencyKey: string | null }>();
 let previewSeq = 0;
 /** How often a pending preparation is read again, and for how long. */
 const PREVIEW_POLL_MS = 1500;
@@ -231,6 +250,7 @@ const INITIAL = {
   group: null as { id: string } | null,
   rerouteFor: null as { orderId: string; requestId: string } | null,
   printVersion: 2 as 1 | 2,
+  planPreset: null as ExpressPlanType | null,
   previews: {} as Record<string, api.ExpressPreviewFile>,
   measures: {} as Record<string, api.ExpressPreviewPage[]>,
   previewError: null as string | null,
@@ -490,7 +510,7 @@ function sendExpressUpload(key: string) {
     store.setState({
       uploads: store.getState().uploads.map((row) => (row.key === key ? { ...row, progress: fraction } : row)),
     });
-  }, { idempotencyKey: picked.idempotencyKey });
+  }, { idempotencyKey: picked.idempotencyKey, maxBytes: EXPRESS_LIMIT_BYTES });
   picked.idempotencyKey = handle.key;
   handles.set(key, handle);
   handle.done
@@ -504,9 +524,11 @@ function sendExpressUpload(key: string) {
     .catch((error: unknown) => {
       if (handles.get(key) !== handle) return;
       handles.delete(key);
+      const code = uploadErrorCode(error);
+      const refused = isLocalRefusal(error) || code === "file_too_large" || code === api.UPLOAD_PROXY_TOO_LARGE;
       store.setState({
         uploads: store.getState().uploads.map((row) =>
-          row.key === key ? { ...row, progress: null, error: artworkErrorMessage(error) } : row,
+          row.key === key ? { ...row, progress: null, error: artworkErrorMessage(error), refused } : row,
         ),
       });
     });
@@ -529,6 +551,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
   },
 
   leave: () => set({ leaving: true }),
+
+  presetPlan: (planType) => set({ planPreset: planType }),
 
   startSample: () => {
     get().reset();
@@ -557,6 +581,12 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (get().files.length + get().uploads.length >= EXPRESS_MAX_FILES) return;
     const key = `upload_${++uploadSeq}`;
     const name = normalizeFileName(asset.name);
+    // Over 64 MB is said on the row at once, with both sizes; nothing is sent.
+    const refusal = artworkPickRefusal({ name, mimeType: asset.mimeType, size: asset.size }, undefined, EXPRESS_LIMIT_BYTES);
+    if (refusal?.error) {
+      set({ uploads: [...get().uploads, { key, name, progress: null, error: refusal.error, refused: true }] });
+      return;
+    }
     pickedFiles.set(key, { asset: { ...asset, name }, idempotencyKey: null });
     set({ uploads: [...get().uploads, { key, name, progress: 0, error: null }] });
     sendExpressUpload(key);
@@ -564,6 +594,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   retryUpload: (key) => {
     if (!pickedFiles.has(key) || handles.has(key)) return;
+    if (get().uploads.find((row) => row.key === key)?.refused) return;
     set({ uploads: get().uploads.map((row) => (row.key === key ? { ...row, progress: 0, error: null } : row)) });
     sendExpressUpload(key);
   },
@@ -573,7 +604,9 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (state.files.some((row) => row.fileId === file.fileId)) return;
     if (state.files.length >= EXPRESS_MAX_FILES) return;
     // The per-page Preview opens a plan-sized drawing as Plans; a group keeps today's rows.
-    const opening = state.printVersion === 2 && !state.group ? defaultPrintV2(file) : defaultPrint(file);
+    const perPage = state.printVersion === 2 && !state.group;
+    // A plan card chose Plans and its type; the size is still the file's.
+    const opening = perPage && state.planPreset ? planPrint(file, state.planPreset) : perPage ? defaultPrintV2(file) : defaultPrint(file);
     // One order is one product: a later file follows the first one's.
     const product = state.prints[0]?.product ?? opening.product;
     const print = product === opening.product ? opening : { ...opening, product, switchedToPlans: false };
@@ -590,6 +623,9 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (get().sample) return null;
     try {
       const file = await api.getFile(fileId);
+      // My files holds artwork up to 200 MB; Express prepares at most 64 MB and 200 pages.
+      const bounds = expressLimitProblem(file);
+      if (bounds) return bounds;
       get().addFile(file);
       return null;
     } catch (error) {

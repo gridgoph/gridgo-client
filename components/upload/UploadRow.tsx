@@ -1,9 +1,9 @@
 import { CircleAlert, FileText, Image as ImageIcon, RotateCw, X } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 
-import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
+import { UploadBar, useAnnouncePhase, useSlowCheck } from "@/components/upload/UploadBar";
 import { useThemeColors } from "@/hooks/useTheme";
-import { uploadStage, uploadStageLine } from "@/lib/upload/policy";
+import { uploadPhaseWords, uploadStage, uploadStageLine } from "@/lib/upload/policy";
 
 /**
  * A file on its way to GRIDGO, as one row of a list.
@@ -11,7 +11,8 @@ import { uploadStage, uploadStageLine } from "@/lib/upload/policy";
  * Three honest states: sending with a percentage, checking once every byte is
  * out (GRIDGO is storing and reading it; never "100%"), or not sent with the
  * reason. A failed row keeps the file, so Try again sends the same file
- * without picking it again. Ready files are drawn by the list's own row, which
+ * without picking it again; a file refused for its size offers another file
+ * instead, right beside the reason. Ready files are drawn by the list's own row, which
  * knows what GRIDGO read from them.
  */
 export function UploadRow({
@@ -22,6 +23,7 @@ export function UploadRow({
   preparing = false,
   divided = false,
   onRetry,
+  onReplace,
   onRemove,
 }: {
   name: string;
@@ -33,8 +35,10 @@ export function UploadRow({
   image?: boolean;
   preparing?: boolean;
   divided?: boolean;
-  /** Send the same file again. Omitted where the file was not kept. */
+  /** Send the same file again. Omitted where the file was not kept, or sending it again cannot help. */
   onRetry?: () => void;
+  /** Pick another file in this one's place: offered where Try again is not. */
+  onReplace?: () => void;
   /** Stop sending, or drop a failed row. */
   onRemove: () => void;
 }) {
@@ -42,6 +46,8 @@ export function UploadRow({
   const stage = uploadStage(progress, preparing);
   const slow = useSlowCheck(!error && stage === "checking");
   const Icon = image ? ImageIcon : FileText;
+  // Said aloud when the phase changes, never on every percent; the error is an alert of its own.
+  useAnnouncePhase(error ? null : stage === "sending" ? uploadPhaseWords("sending") : uploadStageLine(stage, progress, { slow }));
   return (
     <View
       className={
@@ -62,12 +68,25 @@ export function UploadRow({
           {name}
         </Text>
         {error ? (
-          <Text className="text-caption text-error" numberOfLines={3} accessibilityRole="alert">
-            {error}
-          </Text>
+          <>
+            {/* The whole reason, never cut off: it carries the two sizes. */}
+            <Text className="text-caption text-error" accessibilityRole="alert">
+              {error}
+            </Text>
+            {onReplace ? (
+              <Pressable
+                onPress={onReplace}
+                accessibilityRole="button"
+                accessibilityLabel={`Choose another file instead of ${name}`}
+                className="min-h-11 justify-center self-start"
+              >
+                <Text className="text-caption font-medium text-text-primary underline">Choose another file</Text>
+              </Pressable>
+            ) : null}
+          </>
         ) : (
           <>
-            <Text className="text-caption text-text-muted" numberOfLines={1} accessibilityLiveRegion="polite">
+            <Text className="text-caption text-text-muted" numberOfLines={1}>
               {uploadStageLine(stage, progress, { slow })}
             </Text>
             <UploadBar stage={stage} progress={progress} />

@@ -10,6 +10,7 @@ import { CategorySampleCard, CategorySampleRow } from "@/components/CategorySamp
 import { CategoryViewToggle } from "@/components/CategoryViewToggle";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
+import { PlanExpressRow, PlanExpressTile } from "@/components/PlanExpressCard";
 import { QuoteInvite } from "@/components/QuoteInvite";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock } from "@/components/Skeleton";
@@ -24,6 +25,7 @@ import { isHunting, subcategoryMatchesHunt } from "@/lib/categoryBrowse";
 import { boardListings } from "@/lib/photoLinks";
 import { userFacingError } from "@/lib/copy";
 import { findCategory, type ProductCategory, type ProductSubcategory } from "@/lib/productCategories";
+import { expressPlanHref, planExpressFor, showsOperationsQuotes } from "@/lib/planExpress";
 import { isQuotedProduct, newQuoteHref } from "@/lib/quoteRequests";
 import {
   loadCategoryBoards,
@@ -46,6 +48,10 @@ export { OrderFlowErrorBoundary as ErrorBoundary } from "@/components/OrderFlowE
  *
  * The split is still what a shop is printing today versus what only Operations
  * can quote, read from the shops' own boards.
+ *
+ * On Specialized & Prototyping, Whiteprint and Digital Blueprint print in
+ * minutes, so their cards open Express Plans instead of the scheduling flow,
+ * and the quotes are switched off for now (gridgo-client#505).
  */
 export default function CategoryScreen() {
   const { category: categoryCode } = useLocalSearchParams<{ category: string }>();
@@ -103,6 +109,12 @@ export default function CategoryScreen() {
 
   const category = findCategory(categories, categoryCode);
 
+  // Whiteprint and Digital Blueprint: Express "Your files" with the plan chosen.
+  const openPlan = (subcategory: ProductSubcategory) => {
+    const plan = category ? planExpressFor(category.code, subcategory) : null;
+    if (plan) router.push(expressPlanHref(plan.planType));
+  };
+
   const listed = useMemo(
     () => (boards ? orderableSubcategories(boards) : null),
     [boards],
@@ -122,10 +134,14 @@ export default function CategoryScreen() {
     subcategoryMatchesHunt(entry, null, hunt),
   );
   const hunting = isHunting(hunt);
+  const quotesShown = showsOperationsQuotes(categoryCode);
   // A listed signage or 3D job can still be one-off work: it can be quoted (gridgo-api#226).
-  const customOnBoards = huntedOnBoards.find((subcategory) => isQuotedProduct(subcategory.code)) ?? null;
+  const customOnBoards = quotesShown
+    ? huntedOnBoards.find((subcategory) => isQuotedProduct(subcategory.code)) ?? null
+    : null;
   const split = huntedOnBoards.length > 0 && huntedQuoted.length > 0 && !hunting;
-  const huntMissed = hunting && huntedOnBoards.length === 0 && huntedQuoted.length === 0;
+  const shownQuoted = quotesShown ? huntedQuoted : [];
+  const huntMissed = hunting && huntedOnBoards.length === 0 && shownQuoted.length === 0;
 
   if (!category) {
     return (
@@ -204,12 +220,32 @@ export default function CategoryScreen() {
           <View className="mt-3">
             {view === "wall" ? (
               <View className="-mx-1.5 flex-row flex-wrap">
-                {huntedOnBoards.map((subcategory, index) => (
-                  <View key={subcategory.code} className="w-1/2 px-1.5 pb-3">
-                    {/* The tour lights the first sample: one tile says "tap a
-                        photo" without pointing at the whole wall. */}
-                    {index === 0 ? (
-                      <TourTarget step="pick">
+                {huntedOnBoards.map((subcategory, index) => {
+                  const plan = planExpressFor(category.code, subcategory);
+                  return (
+                    <View key={subcategory.code} className="w-1/2 px-1.5 pb-3">
+                      {/* The tour lights the first sample: one tile says "tap a
+                          photo" without pointing at the whole wall. */}
+                      {plan ? (
+                        <PlanExpressTile
+                          name={subcategory.name}
+                          plan={plan}
+                          listing={pickListingFor(boards, subcategory.code)}
+                          hours={subcategoryHoursView(boards, subcategory.code)}
+                          onPress={() => openPlan(subcategory)}
+                          onStalePhoto={onStalePhoto}
+                        />
+                      ) : index === 0 ? (
+                        <TourTarget step="pick">
+                          <CategorySampleCard
+                            subcategory={subcategory}
+                            listing={pickListingFor(boards, subcategory.code)}
+                            hours={subcategoryHoursView(boards, subcategory.code)}
+                            onPress={() => startJob(category.code, subcategory.code)}
+                            onStalePhoto={onStalePhoto}
+                          />
+                        </TourTarget>
+                      ) : (
                         <CategorySampleCard
                           subcategory={subcategory}
                           listing={pickListingFor(boards, subcategory.code)}
@@ -217,22 +253,28 @@ export default function CategoryScreen() {
                           onPress={() => startJob(category.code, subcategory.code)}
                           onStalePhoto={onStalePhoto}
                         />
-                      </TourTarget>
-                    ) : (
-                      <CategorySampleCard
-                        subcategory={subcategory}
-                        listing={pickListingFor(boards, subcategory.code)}
-                        hours={subcategoryHoursView(boards, subcategory.code)}
-                        onPress={() => startJob(category.code, subcategory.code)}
-                        onStalePhoto={onStalePhoto}
-                      />
-                    )}
-                  </View>
-                ))}
+                      )}
+                    </View>
+                  );
+                })}
               </View>
             ) : (
               <View className="gap-3">
                 {huntedOnBoards.map((subcategory, index) => {
+                  const plan = planExpressFor(category.code, subcategory);
+                  if (plan) {
+                    return (
+                      <PlanExpressRow
+                        key={subcategory.code}
+                        name={subcategory.name}
+                        plan={plan}
+                        listing={pickListingFor(boards, subcategory.code)}
+                        hours={subcategoryHoursView(boards, subcategory.code)}
+                        onPress={() => openPlan(subcategory)}
+                        onStalePhoto={onStalePhoto}
+                      />
+                    );
+                  }
                   const row = (
                     <CategorySampleRow
                       key={subcategory.code}
@@ -262,9 +304,17 @@ export default function CategoryScreen() {
           </View>
         ) : null}
 
-        {huntedQuoted.length ? (
+        {boards && !hunting && huntedOnBoards.length === 0 && shownQuoted.length === 0 ? (
+          <View className="mt-3 rounded-card border border-outline bg-surface p-4">
+            <Text className="text-body text-text-secondary">
+              Nothing here is on a press right now. Check back soon.
+            </Text>
+          </View>
+        ) : null}
+
+        {shownQuoted.length ? (
           <QuotedPanel
-            items={huntedQuoted}
+            items={shownQuoted}
             split={split}
             onRequestQuote={(code) => router.push(newQuoteHref(code) as Href)}
           />

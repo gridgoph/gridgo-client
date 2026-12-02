@@ -762,6 +762,7 @@ export default function ArtworkScreen() {
               onRecheck={(link) => void verifyLink(link, { force: true })}
               onRetryUpload={(key) => void attachments.retry(line.id, key)}
               onDismissUpload={(key) => attachments.dismiss(line.id, key)}
+              onSwapUpload={(key) => void attachments.swap(line.id, key, guard)}
               guidance={lineGuidance}
               accepting={accepting}
               acceptError={acceptError}
