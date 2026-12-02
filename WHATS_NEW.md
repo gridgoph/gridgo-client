@@ -21,6 +21,11 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.715 (Fix)
+
+- A slow checkout now opens your placed order. Uploads say when GRIDGO is checking and keep your file to retry.
+- Express map: every shop that can print shows, others are greyed with why, and long-press moves your spot.
+
 ## 1.0.702 (New feature)
 
 - Join your org in Account > My orgs. Members of partner orgs get money off at checkout.
