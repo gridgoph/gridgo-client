@@ -1,21 +1,24 @@
-import { Check, House, Lock, Star, X } from "lucide-react-native";
+import { Check, CircleSlash, House, Lock, Star, X } from "lucide-react-native";
 import { useState } from "react";
 import { Image, Text, View } from "react-native";
 
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp, type ExpressShop } from "@/lib/api";
-import type { ExpressFulfilment } from "@/lib/express";
+import { distanceLabel, type ExpressFulfilment } from "@/lib/express";
 import { isHomePrinter } from "@/lib/homePrinter";
 import {
   cardFacts,
   cardPriceWords,
   cardTotal,
   closedWords,
+  homeArea,
+  homeDistanceWords,
   initials,
   isOpenPrinter,
   pinPesos,
   topShopLabel,
+  unavailableWords,
 } from "@/lib/printerMap";
 
 /** The small blue tick a verified printer carries, on its logo or house. */
@@ -32,7 +35,7 @@ function Tick({ size = 18 }: { size?: number }) {
 }
 
 /** The shop's logo, else its initials on yellow. Never a photo backdrop. */
-function ShopMark({ card }: { card: ExpressShop }) {
+function ShopMark({ card, muted = false }: { card: ExpressShop; muted?: boolean }) {
   const url = card.logo?.downloadUrl ?? null;
   const [failed, setFailed] = useState(false);
   return (
@@ -46,8 +49,9 @@ function ShopMark({ card }: { card: ExpressShop }) {
           style={{ width: 56, height: 56, borderRadius: 999 }}
         />
       ) : (
-        <View className="h-14 w-14 items-center justify-center rounded-pill bg-action-yellow">
-          <Text className="text-h3 text-action-yellow-on">{initials(card.name)}</Text>
+        // A shop that cannot take the job is never drawn in the yellow a pick wears.
+        <View className={muted ? "h-14 w-14 items-center justify-center rounded-pill bg-surface-variant" : "h-14 w-14 items-center justify-center rounded-pill bg-action-yellow"}>
+          <Text className={muted ? "text-h3 text-text-muted" : "text-h3 text-action-yellow-on"}>{initials(card.name)}</Text>
         </View>
       )}
       {card.verificationLevel === "verified" ? <Tick /> : null}
@@ -312,4 +316,51 @@ export function PrinterCard(props: {
   onRatings?: () => void;
 }) {
   return isHomePrinter(props.card) ? <HomeCard {...props} /> : <ShopCard {...props} />;
+}
+
+/**
+ * A greyed shop (gridgo-client#498): approved and live, but it cannot take
+ * this Express order. It says why in one plain line and offers the regular
+ * way to order. It is never priced and has no Send.
+ */
+export function UnavailableCard({ card, onRegular, onClose }: { card: ExpressShop; onRegular: () => void; onClose: () => void }) {
+  const colors = useThemeColors();
+  const home = isHomePrinter(card);
+  const name = home ? "Home printer" : card.name;
+  const where = home
+    ? [homeArea(card), homeDistanceWords(card.distanceMeters)]
+    : ["Shop", distanceLabel(card.distanceMeters)];
+  const why = unavailableWords(card);
+  return (
+    <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${name}, can't take this Express order`}>
+      <View className="flex-row items-center gap-3">
+        {/* Muted, so it never reads as a printer to pick. */}
+        {home ? (
+          <View className="h-14 w-14 items-center justify-center rounded-card bg-surface-variant">
+            <House size={26} color={colors.textMuted} strokeWidth={2.25} aria-hidden />
+          </View>
+        ) : (
+          <View style={card.logo?.downloadUrl ? { opacity: 0.45 } : undefined}>
+            <ShopMark card={{ ...card, verificationLevel: "starter" }} muted />
+          </View>
+        )}
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 text-text-secondary" numberOfLines={1}>
+            {name}
+          </Text>
+          <Text className="text-body text-text-muted" numberOfLines={1}>
+            {where.filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+        <CloseButton onPress={onClose} />
+      </View>
+      <View className="flex-row items-center gap-2 rounded-field bg-surface-variant px-3 py-2.5" accessible accessibilityLabel={`Unavailable for Express. ${why}`}>
+        <CircleSlash size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />
+        <Text className="min-w-0 flex-1 text-body text-text-primary">{why}</Text>
+      </View>
+      <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
+        <Text className="text-button text-text-primary">Order the regular way</Text>
+      </Pressable>
+    </View>
+  );
 }

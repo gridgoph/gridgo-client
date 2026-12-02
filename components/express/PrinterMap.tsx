@@ -4,7 +4,7 @@ import { PrinterMapFrame } from "@/components/express/PrinterMapFrame";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import type { ExpressShop } from "@/lib/api";
 import { printerMapModel } from "@/lib/mapHtml";
-import { framedPrinterIds, homeAreas, printerPins } from "@/lib/printerMap";
+import { framedPrinterIds, homeAreas, isExpressUnavailable, printerPins } from "@/lib/printerMap";
 import { useBarangayAreas } from "@/store/barangayAreas";
 import type { ExpressPlace } from "@/store/express";
 
@@ -22,6 +22,8 @@ export function PrinterMap({
   padBottom,
   recenterKey,
   onPrinter,
+  pending = null,
+  onLongPress,
 }: {
   place: ExpressPlace | null;
   cards: ExpressShop[];
@@ -32,6 +34,10 @@ export function PrinterMap({
   padBottom: number;
   recenterKey: number;
   onPrinter: (id: string) => void;
+  /** The long-pressed spot waiting for "Use this spot?". */
+  pending?: { lat: number; lng: number } | null;
+  /** A long press on the map moves where the printers are found from (gridgo-client#499). */
+  onLongPress?: (point: { lat: number; lng: number }) => void;
 }) {
   const colors = useThemeColors();
   const theme = useThemeName() === "dark" ? "dark" : "light";
@@ -46,7 +52,22 @@ export function PrinterMap({
     () => printerPins(cards, { selectedId, areas, minimumMinor }),
     [cards, selectedId, areas, minimumMinor],
   );
-  const frame = useMemo(() => framedPrinterIds(cards, pins), [cards, pins]);
-  const model = printerMapModel({ theme, place, printers: pins, routeColor: colors.actionYellow, padBottom, recenterKey, frame });
-  return <PrinterMapFrame model={model} onPrinter={onPrinter} />;
+  // The first view frames printers that can take the job; greyed shops are
+  // framed only when they are all the map has (gridgo-client#498).
+  const frame = useMemo(() => {
+    const able = cards.filter((card) => !isExpressUnavailable(card));
+    return framedPrinterIds(able.length ? able : cards, pins);
+  }, [cards, pins]);
+  const model = printerMapModel({
+    theme,
+    place,
+    printers: pins,
+    routeColor: colors.actionYellow,
+    padBottom,
+    recenterKey,
+    frame,
+    longPress: onLongPress != null,
+    pending,
+  });
+  return <PrinterMapFrame model={model} onPrinter={onPrinter} onLongPress={onLongPress} />;
 }

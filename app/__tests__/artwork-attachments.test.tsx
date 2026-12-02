@@ -93,8 +93,9 @@ describe("ArtworkScreen with several files and links", () => {
     });
     await renderInSafeArea(<ArtworkScreen />);
 
-    expect(screen.getByText("Uploading — 40%")).toBeTruthy();
-    expect(screen.getByText("Sent. GRIDGO is still saving it — keep this screen open.")).toBeTruthy();
+    expect(screen.getByText("Sending · 40%")).toBeTruthy();
+    // Every byte sent: GRIDGO is checking it, never "100%".
+    expect(screen.getByText("Checking file…")).toBeTruthy();
     expect(screen.getByLabelText("Cancel uploading sleeve.png")).toBeTruthy();
     expect(screen.getByLabelText("3 of 10 files and links used")).toBeTruthy();
     expect(screen.getByLabelText("Go to checkout").props.accessibilityState).toMatchObject({ disabled: true });

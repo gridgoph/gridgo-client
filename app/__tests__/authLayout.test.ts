@@ -14,7 +14,9 @@ describe("public Clerk auth layout", () => {
   it("starts with the branded welcome actions and supplied illustration", () => {
     expect(welcome).toContain("welcome.png");
     expect(welcome).toContain("contentFit=\"contain\"");
-    expect(welcome).toContain("aspectRatio: 1");
+    // The picture gives way on a small phone (360x740): it fills what is left, never a fixed square.
+    expect(welcome).toContain("WELCOME_ILLUSTRATION = { flex: 1");
+    expect(welcome).not.toContain("aspectRatio");
     expect(welcome).toContain('label="Sign Up"');
     expect(welcome).toContain('label="Already have an account"');
   });

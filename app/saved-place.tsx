@@ -11,6 +11,8 @@ import * as api from "@/lib/api";
 import { parseAddress } from "@/lib/address";
 import { userFacingError } from "@/lib/copy";
 import { HOME_LABEL, isHomeLabel, isWorkLabel, WORK_LABEL } from "@/lib/savedPlaces";
+import { isGeoPoint } from "@/lib/tracking";
+import { useExpress } from "@/store/express";
 
 /**
  * Add or confirm a saved place. Same editor as Where is it going?, without
@@ -18,17 +20,31 @@ import { HOME_LABEL, isHomeLabel, isWorkLabel, WORK_LABEL } from "@/lib/savedPla
  */
 export default function SavedPlaceScreen() {
   const router = useRouter();
-  const { preset, addressId } = useLocalSearchParams<{
+  const { preset, addressId, lat, lng, for: forFlow } = useLocalSearchParams<{
     preset?: string;
     addressId?: string;
+    /** A spot pressed on the Express map (gridgo-client#499), pinned here to be named. */
+    lat?: string;
+    lng?: string;
+    /** `express`: the saved place becomes the Express order's place. */
+    for?: string;
   }>();
+  const pressed = { lat: Number(lat), lng: Number(lng) };
+  const spot = lat && lng && isGeoPoint(pressed) ? pressed : null;
 
   const lockedLabel =
     preset === "home" ? HOME_LABEL : preset === "work" ? WORK_LABEL : "";
   const editor = useDropoffEditor({
     initialLabel: lockedLabel,
-    skipPrePin: Boolean(addressId),
+    skipPrePin: Boolean(addressId) || spot != null,
   });
+
+  // The spot pressed on the map is the pin; the street is read from it.
+  useEffect(() => {
+    if (spot) editor.pickPin(spot);
+    // Once, for the spot this screen was opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lat, lng]);
 
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -78,12 +94,20 @@ export default function SavedPlaceScreen() {
         existing.point.lng === editor.point.lng &&
         existing.label === label;
       if (!unchanged) {
-        await api.saveAddress({
+        const saved = await api.saveAddress({
           label,
           addressLine: editor.addressLine,
           point: { ...editor.point, label: editor.addressLine },
           isDefault: false,
         });
+        if (forFlow === "express") {
+          useExpress.getState().setPlace({
+            lat: saved.point.lat,
+            lng: saved.point.lng,
+            label: saved.addressLine || saved.label,
+            addressId: saved.id,
+          });
+        }
       }
       router.back();
     } catch (error) {
@@ -92,7 +116,7 @@ export default function SavedPlaceScreen() {
       );
       setBusy(false);
     }
-  }, [busy, editor, loadedId, lockedLabel, router]);
+  }, [busy, editor, forFlow, loadedId, lockedLabel, router]);
 
   const labelLocked = Boolean(lockedLabel) || (loadedId ? isHomeLabel(editor.label) || isWorkLabel(editor.label) : false);
 

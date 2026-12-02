@@ -23,6 +23,7 @@ import { Screen } from "@/components/Screen";
 import { TextField } from "@/components/form/TextField";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
+import { forgetUploads, uploadAll } from "@/lib/upload/batch";
 import { isAtChatEnd, shouldRepinOnResize } from "@/lib/chatScroll";
 import { SUPPORT_CHAT_IMAGE_PURPOSE, addChatPhotos } from "@/lib/chatImages";
 import { userFacingError } from "@/lib/copy";
@@ -183,14 +184,12 @@ export function SupportChatConversation({
     setSending(true);
     setError(null);
     try {
-      const fileIds: string[] = [];
-      for (const asset of pending) {
-        const stored = await api.uploadFile(asset, SUPPORT_CHAT_IMAGE_PURPOSE).done;
-        fileIds.push(stored.fileId);
-      }
+      // Two at a time; a photo already stored is not sent again on a retry.
+      const fileIds = await uploadAll(pending, SUPPORT_CHAT_IMAGE_PURPOSE);
       const posted = fileIds.length
         ? await api.sendSupportChatMessage(body, activeId, { attachmentFileIds: fileIds })
         : await api.sendSupportChatMessage(body, activeId);
+      forgetUploads(pending, SUPPORT_CHAT_IMAGE_PURPOSE);
       setActiveId(posted.thread.id);
       setDraft("");
       setPending([]);

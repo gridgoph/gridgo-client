@@ -1,6 +1,6 @@
 import { useRouter, type Href } from "expo-router";
 import { Bike, ChevronDown, House, MapPin, Receipt, RotateCw, Store, Wallet, X } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
@@ -16,6 +16,16 @@ import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { cashCheckoutChoice, cashErrorMessage } from "@/lib/cash";
+import {
+  CHECKOUT_PLACED_LATE,
+  CHECKOUT_UNCONFIRMED,
+  checkoutKey,
+  checkoutStartedAt,
+  PLACED_NOTE_MS,
+  isUncertainCheckout,
+  reconcileCheckout,
+  settleCheckoutKey,
+} from "@/lib/checkoutReconcile";
 import { userFacingError } from "@/lib/copy";
 import { choicesKey, expressPayBlocker, looksRightHolds, noExpressShopLine, payableMinor } from "@/lib/express";
 import { HOME_PICKUP_BEFORE_PAYMENT, isHomePrinter, printerName, printerPhrase } from "@/lib/homePrinter";
@@ -475,6 +485,24 @@ export function PayFooter() {
   const [busy, setBusy] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reconciling, setReconciling] = useState(false);
+  const [placedNote, setPlacedNote] = useState<string | null>(null);
+  // Set once GRIDGO has the order: the screen is on its way out.
+  const leaving = useExpress((state) => state.leaving);
+  const placed = useRef(false);
+
+  // The tick and the receipt belong to the order just sent. They are cleared
+  // once this screen has gone, never while it is still drawn: cleared first,
+  // the footer read the empty box as a blocker and flashed "Tick that you may
+  // print these files" over an order that had gone through (gridgo-client#479).
+  useEffect(
+    () => () => {
+      if (!placed.current) return;
+      useExpressPayment.getState().reset();
+      useArtworkRights.getState().setAgreed(EXPRESS_RIGHTS_SCOPE, false);
+    },
+    [],
+  );
 
   const paid = noCash || payLater || cashSelected || (proof.phase === "stored" && Boolean(proof.fileId) && checkPaymentReference(reference).ok);
   const blocker = payBlocker?.line ?? blockerLine({
@@ -493,25 +521,16 @@ export function PayFooter() {
     if (blocker || !draft || busy) return;
     setBusy(true);
     setError(null);
-    try {
-      const artworkRights = await artworkRightsPayload();
-      const payment = noCash || payLater
-        ? null
-        : cashSelected
-          ? ({ method: "cash" } as const)
-          : { reference: reference.trim(), proofFileId: proof.fileId as string };
-      const { order } = await api.checkoutExpress(draft.cartId, {
-        confirmation: draft.confirmation,
-        payment,
-        artworkRights,
-        expectedMemberPerkMinor: expectedMemberPerk(quote),
-      });
-      useExpressPayment.getState().reset();
-      useArtworkRights.getState().setAgreed(EXPRESS_RIGHTS_SCOPE, false);
+    setPlacedNote(null);
+    const cartId = draft.cartId;
+    const startedAt = checkoutStartedAt();
+    // The order screen, once GRIDGO has the order however the phone heard of it.
+    const openOrder = (orderId: string) => {
+      placed.current = true;
       if (draft.acceptFirst) {
         // The waiting screens draw the map and say "Next nearest" from what the client chose from.
         const state = useExpress.getState();
-        useExpressRequest.getState().remember(order.id, {
+        useExpressRequest.getState().remember(orderId, {
           place: state.place,
           cards: state.shops ?? [],
           sort: state.printerSort,
@@ -519,8 +538,40 @@ export function PayFooter() {
       }
       // Lift the back guard first; the replace runs once that render landed.
       useExpress.getState().leave();
-      requestAnimationFrame(() => router.replace({ pathname: "/express/order/[id]", params: { id: order.id } }));
+      requestAnimationFrame(() => router.replace({ pathname: "/express/order/[id]", params: { id: orderId } }));
+    };
+    try {
+      const artworkRights = await artworkRightsPayload();
+      const payment = noCash || payLater
+        ? null
+        : cashSelected
+          ? ({ method: "cash" } as const)
+          : { reference: reference.trim(), proofFileId: proof.fileId as string };
+      const { order } = await api.checkoutExpress(cartId, {
+        confirmation: draft.confirmation,
+        payment,
+        artworkRights,
+        expectedMemberPerkMinor: expectedMemberPerk(quote),
+        idempotencyKey: checkoutKey(cartId),
+      });
+      settleCheckoutKey(cartId);
+      openOrder(order.id);
     } catch (failure) {
+      if (isUncertainCheckout(failure)) {
+        // The phone stopped waiting; GRIDGO may still have placed it. Never say "not placed" before looking.
+        setReconciling(true);
+        const outcome = await reconcileCheckout(cartId, startedAt);
+        setReconciling(false);
+        if (outcome.placed) {
+          settleCheckoutKey(cartId);
+          setPlacedNote(CHECKOUT_PLACED_LATE);
+          setTimeout(() => openOrder(outcome.orderId), PLACED_NOTE_MS);
+          return;
+        }
+        setError(CHECKOUT_UNCONFIRMED);
+        return;
+      }
+      settleCheckoutKey(cartId);
       const code = apiErrorCode(failure);
       if (code === "express_preview_required") {
         useExpress.getState().setTicked(false);
@@ -528,8 +579,8 @@ export function PayFooter() {
         setError("Something changed. Check the preview and tick Looks right again.");
       } else if (code === MEMBER_PERK_CHANGED) {
         // Nothing was placed: the same cart, priced again by GRIDGO.
-        const fresh = (await api.getCart(draft.cartId).catch(() => null))?.clientQuote ?? null;
-        if (fresh) useExpress.getState().adoptQuote(draft.cartId, fresh);
+        const fresh = (await api.getCart(cartId).catch(() => null))?.clientQuote ?? null;
+        if (fresh) useExpress.getState().adoptQuote(cartId, fresh);
         setError(memberPerkChangedMessage(fresh, !noCash && !payLater && !cashSelected));
       } else if (code === "express_shop_unavailable") {
         const state = useExpress.getState();
@@ -566,7 +617,9 @@ export function PayFooter() {
       : payBlocker?.kind === "no_shop"
         ? "Place order opens once a shop can take it."
         : null;
-  const message = error ?? (attempted ? blocker : null);
+  // A blocker is news only while the client can act on it: not while the order
+  // is being sent, and never once it has gone through.
+  const message = leaving ? null : (error ?? (attempted && !busy ? blocker : null));
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
       {!ticked ? (
@@ -577,7 +630,15 @@ export function PayFooter() {
           hint="Your files print as set on Preview"
         />
       ) : null}
-      {stopped ? (
+      {leaving ? null : placedNote ? (
+        <Text className="text-caption text-success" accessibilityRole="alert">
+          {placedNote}
+        </Text>
+      ) : reconciling ? (
+        <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
+          GRIDGO is taking longer than usual. Checking whether your order went through…
+        </Text>
+      ) : stopped ? (
         <Text className="text-caption text-text-secondary">{stopped}</Text>
       ) : message ? (
         <Text className="text-caption text-error" accessibilityRole="alert">
@@ -592,12 +653,16 @@ export function PayFooter() {
       ) : null}
       <Pressable
         onPress={() => void placeOrder()}
-        disabled={busy || shut}
+        disabled={busy || shut || leaving || Boolean(placedNote)}
         accessibilityRole="button"
-        accessibilityState={{ disabled: busy || Boolean(blocker) }}
-        className={blocker || busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
+        accessibilityState={{ disabled: busy || leaving || Boolean(blocker) }}
+        className={blocker || busy || leaving ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
       >
-        <Text className="text-button text-action-yellow-on">{busy
+        <Text className="text-button text-action-yellow-on">{placedNote || leaving
+            ? "Opening your order…"
+            : reconciling
+            ? "Checking your order…"
+            : busy
             ? draft?.acceptFirst ? "Sending…" : "Placing order…"
             : draft?.acceptFirst ? `Send order${amount}` : `Place order${amount}`}</Text>
       </Pressable>

@@ -86,6 +86,7 @@ export function ApplicationFlow({
     goTo,
     pickDocument,
     removeDocument,
+    retryDocument,
     sendCode,
     setCode,
     verifyCode,
@@ -501,6 +502,7 @@ export function ApplicationFlow({
                   sentBack={sentBack?.documents[item.key] ?? null}
                   onAdd={() => void pickDocument(item.key)}
                   onRemove={() => removeDocument(item.key)}
+                  onRetry={() => void retryDocument(item.key)}
                 />
               ))}
             </View>

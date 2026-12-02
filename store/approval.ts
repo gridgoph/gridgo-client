@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import * as api from "@/lib/api";
+import { startUpload } from "@/lib/upload/send";
 import type { ApprovalMethod } from "@/lib/api";
 import { artworkErrorMessage } from "@/lib/artworkUpload";
 import { pickImage } from "@/lib/pickImage";
@@ -92,7 +92,7 @@ export const useApproval = create<ApprovalState>((set, get) => ({
     }
     write({ ...base, phase: "sending", error: null });
     try {
-      const file = await api.uploadFile(asset, "approval_sample_photo").done;
+      const file = await startUpload(asset, "approval_sample_photo").done;
       // A newer pick replaced this one while it was sending.
       if (get().samplePhotos[scope]?.localUri !== asset.uri) return;
       write({ ...base, phase: "stored", fileId: file.fileId, error: null });

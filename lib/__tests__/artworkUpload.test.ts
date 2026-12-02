@@ -20,7 +20,7 @@ describe("artworkStatusLine", () => {
     const sending = artworkStatusLine(state({ phase: "sending", progress: 1 }));
     const saving = artworkStatusLine(state({ phase: "saving" }));
     expect(sending).toMatch(/sending/i);
-    expect(saving).toMatch(/still saving/i);
+    expect(saving).toMatch(/checking file/i);
     expect(saving).not.toMatch(/uploaded|done|complete/i);
   });
 

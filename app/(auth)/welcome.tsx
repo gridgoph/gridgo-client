@@ -12,6 +12,12 @@ import { useSession } from "@/store/session";
 
 const login = "/(auth)/login" as const;
 
+/**
+ * Square at most, never taller than the room left over, and never so small it
+ * stops reading as a picture. Below this floor the page scrolls instead.
+ */
+const WELCOME_ILLUSTRATION = { flex: 1, width: "100%", maxWidth: 480, maxHeight: 480, minHeight: 140, alignSelf: "center" } as const;
+
 export default function WelcomeScreen() {
   const router = useRouter();
   const landing = useAuthLanding();
@@ -31,11 +37,14 @@ export default function WelcomeScreen() {
         <View className="gg-page min-h-full justify-between gap-8 py-6">
           <GridgoLogo size={30} />
 
-          <View className="flex-1 items-center justify-center">
+          {/* The picture takes the height the words and buttons leave: on a
+              360x740 phone a fixed square pushed Sign Up off the screen. */}
+          <View className="min-h-0 flex-1 items-center justify-center">
             <Image
+              testID="welcome-illustration"
               source={require("@/assets/illustrations/welcome.png")}
               contentFit="contain"
-              style={{ width: "100%", maxWidth: 480, aspectRatio: 1, alignSelf: "center" }}
+              style={WELCOME_ILLUSTRATION}
               accessibilityLabel="A GRIDGO operator checking a printed invoice against the job on screen"
             />
           </View>

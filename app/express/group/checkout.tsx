@@ -35,6 +35,13 @@ import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
 import { groupError, useExpressGroup } from "@/store/expressGroup";
+import {
+  CHECKOUT_UNCONFIRMED,
+  checkoutKey,
+  isUncertainCheckout,
+  reconcileGroupCheckout,
+  settleCheckoutKey,
+} from "@/lib/checkoutReconcile";
 import { useGroupCheckout } from "@/store/groupCheckout";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useSession } from "@/store/session";
@@ -140,6 +147,7 @@ export default function GroupCheckoutScreen() {
   const [ticked, setTicked] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [placing, setPlacing] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -226,13 +234,33 @@ export default function GroupCheckoutScreen() {
         payment,
         artworkRights,
         expectedMemberPerkMinor: expectedMemberPerk(quote),
+        idempotencyKey: checkoutKey(`group:${group.id}`),
       });
+      settleCheckoutKey(`group:${group.id}`);
       useExpressGroup.getState().adopt(result.group);
       useExpressPayment.getState().reset();
       useArtworkRights.getState().setAgreed(GROUP_RIGHTS_SCOPE, false);
       useGroupCheckout.getState().reset();
       router.replace({ pathname: "/express/group/[id]", params: { id: group.id } });
     } catch (failure) {
+      if (isUncertainCheckout(failure)) {
+        // The phone stopped waiting; the group may already be an order. Look first.
+        setReconciling(true);
+        const ordered = await reconcileGroupCheckout(group.id);
+        setReconciling(false);
+        if (ordered) {
+          settleCheckoutKey(`group:${group.id}`);
+          useExpressGroup.getState().adopt(ordered);
+          useExpressPayment.getState().reset();
+          useArtworkRights.getState().setAgreed(GROUP_RIGHTS_SCOPE, false);
+          useGroupCheckout.getState().reset();
+          router.replace({ pathname: "/express/group/[id]", params: { id: group.id } });
+          return;
+        }
+        setPlaceError(CHECKOUT_UNCONFIRMED);
+        return;
+      }
+      settleCheckoutKey(`group:${group.id}`);
       const code = apiErrorCode(failure);
       if (code === "express_preview_required" || code === "group_preview_required" || code === "express_shop_unavailable") {
         void useGroupCheckout.getState().prepare();
@@ -284,7 +312,7 @@ export default function GroupCheckoutScreen() {
         className={placing || blocker ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
       >
         <Text className="text-button text-action-yellow-on">
-          {placing ? "Placing order…" : `Pay for the group${quote?.totalMinor != null ? ` · ${api.formatPhp(quote.totalMinor)}` : ""}`}
+          {reconciling ? "Checking your order…" : placing ? "Placing order…" : `Pay for the group${quote?.totalMinor != null ? ` · ${api.formatPhp(quote.totalMinor)}` : ""}`}
         </Text>
       </Pressable>
     </View>

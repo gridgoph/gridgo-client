@@ -119,7 +119,7 @@ function PaymentForm({ order, installment, basket, onSubmitted }: Props) {
 
       <PaymentProofRow state={proof.state} reading={ocrReading} disabled={frozen}
         error={touched && !proof.state.fileId ? "Add the receipt screenshot from your wallet to continue." : null}
-        onPick={() => void proof.pick()} onView={() => setViewingProof(true)} onReset={proof.reset} />
+        onPick={() => void proof.pick()} onView={() => setViewingProof(true)} onReset={proof.reset} onRetry={() => void proof.retry()} />
       <FormField label="Payment reference" error={touched && !check.ok && !ocrReading ? check.reason : null}
         helper={ocrReading ? OCR_READING : proof.ocr.status === "unreadable" ? OCR_UNREADABLE : "Check this number against your receipt. You can correct any digit before sending."}>
         <TextField value={reference} onChangeText={setReference} onBlur={() => setTouched(true)}

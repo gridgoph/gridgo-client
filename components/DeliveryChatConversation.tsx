@@ -17,6 +17,7 @@ import { useChatTranscriptEnd } from "@/hooks/useChatTranscriptEnd";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
+import { forgetUploads, uploadAll } from "@/lib/upload/batch";
 import { addChatPhotos } from "@/lib/chatImages";
 import {
   DELIVERY_CHAT_IMAGE_PURPOSE,
@@ -137,14 +138,12 @@ export function DeliveryChatConversation({
     setSending(true);
     setSendError(null);
     try {
-      const fileIds: string[] = [];
-      for (const asset of pending) {
-        const stored = await api.uploadFile(asset, DELIVERY_CHAT_IMAGE_PURPOSE).done;
-        fileIds.push(stored.fileId);
-      }
+      // Two at a time; a photo already stored is not sent again on a retry.
+      const fileIds = await uploadAll(pending, DELIVERY_CHAT_IMAGE_PURPOSE);
       const posted = fileIds.length
         ? await api.sendDeliveryMessage(orderId, body, { attachmentFileIds: fileIds })
         : await api.sendDeliveryMessage(orderId, body);
+      forgetUploads(pending, DELIVERY_CHAT_IMAGE_PURPOSE);
       setDraft("");
       setPending([]);
       setChat(posted.chat);

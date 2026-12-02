@@ -8,11 +8,13 @@ import {
   artworkCheckFailure,
   artworkPickRefusal,
   artworkErrorMessage,
+  attachErrorMessage,
   artworkStateFromStoredFile,
   normalizeFileName,
   type ArtworkUploadState,
 } from "@/lib/artworkUpload";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
+import { startUpload } from "@/lib/upload/send";
 
 /**
  * Owns one artwork upload, from picking a file to the server confirming it.
@@ -78,6 +80,10 @@ export function useArtworkUpload(
 
   const handleRef = useRef<api.UploadHandle | null>(null);
   const lastAssetRef = useRef<api.UploadAsset | null>(null);
+  /** The idempotency key of the file in `lastAssetRef`, so Try again is the same request. */
+  const uploadKeyRef = useRef<string | null>(null);
+  /** Stored on GRIDGO but not attached: Try again attaches, it never sends the bytes again. */
+  const attachFailedRef = useRef<{ fileId: string; fileName: string } | null>(null);
   const aliveRef = useRef(true);
 
   useEffect(() => {
@@ -112,7 +118,9 @@ export function useArtworkUpload(
   }, [initial?.fileId]);
 
   const send = useCallback(async (asset: api.UploadAsset) => {
+    if (lastAssetRef.current !== asset) uploadKeyRef.current = null;
     lastAssetRef.current = asset;
+    attachFailedRef.current = null;
     setState({
       ...EMPTY_ARTWORK,
       phase: "sending",
@@ -120,7 +128,7 @@ export function useArtworkUpload(
       progress: 0,
     });
 
-    const handle = api.uploadFile(asset, "artwork", (fraction) => {
+    const handle = startUpload(asset, "artwork", (fraction) => {
       if (!aliveRef.current) return;
       setState((prev) => {
         if (prev.phase !== "sending") return prev;
@@ -131,7 +139,8 @@ export function useArtworkUpload(
         }
         return { ...prev, progress: fraction };
       });
-    });
+    }, { idempotencyKey: uploadKeyRef.current });
+    uploadKeyRef.current = handle.key;
     handleRef.current = handle;
 
     try {
@@ -241,6 +250,14 @@ export function useArtworkUpload(
   }, [send, guard]);
 
   const retry = useCallback(async () => {
+    const stored = attachFailedRef.current;
+    if (stored) {
+      // The bytes are already on GRIDGO: back to stored, and the job's own
+      // button attaches it again. Sending the file twice helps nobody.
+      attachFailedRef.current = null;
+      setState((prev) => ({ ...prev, phase: "stored", fileId: stored.fileId, fileName: stored.fileName, error: null }));
+      return;
+    }
     const asset = lastAssetRef.current;
     if (!asset) {
       await pick();
@@ -279,27 +296,31 @@ export function useArtworkUpload(
         return order;
       } catch (error) {
         if (aliveRef.current) {
+          attachFailedRef.current = { fileId, fileName: state.fileName };
           setState((prev) => ({
             ...prev,
             phase: "failed",
-            error: artworkErrorMessage(error),
+            error: attachErrorMessage(error),
           }));
         }
         throw error;
       }
     },
-    [state.fileId],
+    [state.fileId, state.fileName],
   );
 
   const reset = useCallback(() => {
     handleRef.current?.cancel();
     handleRef.current = null;
     lastAssetRef.current = null;
+    uploadKeyRef.current = null;
+    attachFailedRef.current = null;
     setState(EMPTY_ARTWORK);
   }, []);
 
   const adopt = useCallback((fileId: string, fileName: string) => {
     lastAssetRef.current = null;
+    attachFailedRef.current = null;
     setState({
       ...EMPTY_ARTWORK,
       phase: "stored",
