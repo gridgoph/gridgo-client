@@ -65,7 +65,7 @@ describe("isArtworkBusy", () => {
 describe("artworkErrorMessage", () => {
   const cases: [string, number, RegExp][] = [
     ["heic_not_supported", 415, /Most Compatible|JPEG/],
-    ["file_too_large", 413, /under 200 MB/],
+    ["file_too_large", 413, /over the 200 MB limit/],
     ["file_type_mismatch", 415, /JPEG, PNG, WebP, PDF or Word document/],
     ["minio_unavailable", 503, /storage is offline/i],
     ["file_empty", 400, /empty/i],

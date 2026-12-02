@@ -14,7 +14,9 @@ import {
   type ArtworkUploadState,
 } from "@/lib/artworkUpload";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
-import { startUpload } from "@/lib/upload/send";
+import type { PreparedAsset } from "@/lib/upload/compress";
+import { measureFileSize } from "@/lib/upload/fileSize";
+import { isLocalRefusal, startUpload, uploadErrorCode } from "@/lib/upload/send";
 
 /**
  * Owns one artwork upload, from picking a file to the server confirming it.
@@ -79,7 +81,7 @@ export function useArtworkUpload(
   );
 
   const handleRef = useRef<api.UploadHandle | null>(null);
-  const lastAssetRef = useRef<api.UploadAsset | null>(null);
+  const lastAssetRef = useRef<PreparedAsset | null>(null);
   /** The idempotency key of the file in `lastAssetRef`, so Try again is the same request. */
   const uploadKeyRef = useRef<string | null>(null);
   /** Stored on GRIDGO but not attached: Try again attaches, it never sends the bytes again. */
@@ -117,7 +119,7 @@ export function useArtworkUpload(
     };
   }, [initial?.fileId]);
 
-  const send = useCallback(async (asset: api.UploadAsset) => {
+  const send = useCallback(async (asset: PreparedAsset) => {
     if (lastAssetRef.current !== asset) uploadKeyRef.current = null;
     lastAssetRef.current = asset;
     attachFailedRef.current = null;
@@ -179,11 +181,15 @@ export function useArtworkUpload(
         setState(EMPTY_ARTWORK);
         return;
       }
+      // Too big here or at GRIDGO: the same file would meet the same limit.
+      const code = uploadErrorCode(error);
+      const tooBig = isLocalRefusal(error) || code === "file_too_large" || code === api.UPLOAD_PROXY_TOO_LARGE;
       setState({
         ...EMPTY_ARTWORK,
         phase: "failed",
         fileName: asset.name,
         error: artworkErrorMessage(error),
+        refusal: tooBig ? "size" : null,
       });
     } finally {
       handleRef.current = null;
@@ -232,21 +238,16 @@ export function useArtworkUpload(
     }
 
     const chosenName = normalizeFileName(asset.name);
-    const refused = artworkPickRefusal(
-      { name: chosenName, mimeType: asset.mimeType ?? null, size: asset.size },
-      guard,
-    );
+    const file = "file" in asset ? (asset as { file?: Blob }).file : undefined;
+    // Weighed before sending: a picker that leaves the size out is asked the file system.
+    const size = await measureFileSize({ uri: asset.uri, size: asset.size, file });
+    const refused = artworkPickRefusal({ name: chosenName, mimeType: asset.mimeType ?? null, size }, guard);
     if (refused) {
       setState({ ...EMPTY_ARTWORK, phase: "failed", fileName: chosenName, ...refused });
       return;
     }
 
-    await send({
-      uri: asset.uri,
-      name: chosenName,
-      mimeType: asset.mimeType ?? null,
-      file: "file" in asset ? (asset as { file?: Blob }).file : undefined,
-    });
+    await send({ uri: asset.uri, name: chosenName, mimeType: asset.mimeType ?? null, file, size });
   }, [send, guard]);
 
   const retry = useCallback(async () => {

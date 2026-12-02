@@ -35,8 +35,9 @@ export async function preparePhoto(asset: PreparedAsset, purpose: string): Promi
       uri: saved.uri,
       name: jpegName(asset.name),
       mimeType: "image/jpeg",
-      // Unknown until sent; the timeout budget falls back to the picked size.
-      size: asset.size ?? null,
+      // The picked size is the big photo's, not this one's: left unknown, so
+      // the send weighs the smaller copy itself before checking its limit.
+      size: null,
     };
     prepared.set(cacheKey, result);
     return result;

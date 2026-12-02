@@ -9,26 +9,63 @@
  * GRIDGO. See gridgo-api `docs/STORAGE_API.md`.
  */
 
-/** No progress for this long while bytes are still going: the line is dead. */
-export const UPLOAD_STALL_MS = 30_000;
+/**
+ * No progress for this long while bytes are still going: the line is dead.
+ *
+ * A phone's uplink pauses — a lift, a handover between towers — and a 30 MB
+ * file on a busy mobile network can sit for longer than a small one ever
+ * would. 45 s rides out those pauses; a line that is really gone still ends
+ * well before a client gives up on it.
+ */
+export const UPLOAD_STALL_MS = 45_000;
+
+/**
+ * Every byte is out and GRIDGO is storing and reading the file. The network
+ * in front of GRIDGO gives up on an answer after 125 s and says so with a
+ * 524 (gridgo-api#520), so the app waits a little longer than that to hear
+ * it, then says it did not get a confirmation — the file may well be stored,
+ * and Try again with the same key returns it without storing it twice.
+ */
+export const UPLOAD_CHECK_MS = 150_000;
 
 /** Checking this long earns a calmer line ("Still checking…"), never a failure. */
 export const UPLOAD_SLOW_CHECK_MS = 45_000;
 
-/** The shortest whole-request budget, however small the file. */
+/** The shortest transfer budget, however small the file. */
 const UPLOAD_MIN_TOTAL_MS = 90_000;
 /** A slow mobile uplink, in bytes a second. */
 const UPLOAD_SLOW_LINK_BYTES_PER_SECOND = 32 * 1024;
 
 /**
- * How long one upload may take from send to answer: at least 90 s, longer for
- * a big file on a slow line. A file with no known size gets the floor.
+ * How long the bytes may take to leave the phone: at least 90 s, longer for a
+ * big file on a slow line (a 200 MB artwork gets hours, not minutes — the
+ * stall clock is what ends a dead line). A file whose size nobody could tell
+ * gets the budget of the largest file the upload allows, so a big file is
+ * never cut off for the picker not saying how big it was.
  */
-export function uploadTotalTimeoutMs(bytes: number | null | undefined): number {
-  if (!bytes || bytes <= 0) return UPLOAD_MIN_TOTAL_MS;
-  const transfer = Math.ceil((bytes / UPLOAD_SLOW_LINK_BYTES_PER_SECOND) * 1000 * 1.5);
+export function uploadTotalTimeoutMs(bytes: number | null | undefined, limitBytes?: number | null): number {
+  const size = bytes && bytes > 0 ? bytes : limitBytes && limitBytes > 0 ? limitBytes : 0;
+  if (!size) return UPLOAD_MIN_TOTAL_MS;
+  const transfer = Math.ceil((size / UPLOAD_SLOW_LINK_BYTES_PER_SECOND) * 1000 * 1.5);
   return Math.max(UPLOAD_MIN_TOTAL_MS, transfer);
 }
+
+/**
+ * How long to wait before asking again about an upload GRIDGO is still
+ * finishing (`409 upload_in_progress`). Its `Retry-After` is the floor; each
+ * ask sends the file again, so the wait grows rather than hammering.
+ */
+export function uploadInProgressWaitMs(retryAfterSeconds: number | null | undefined, attempt: number): number {
+  const floor = retryAfterSeconds && retryAfterSeconds > 0 ? Math.min(retryAfterSeconds, 60) * 1000 : 1000;
+  const backoff = [2_000, 5_000, 10_000][attempt] ?? 10_000;
+  return Math.max(floor, backoff);
+}
+
+/** At most this many asks while GRIDGO finishes an earlier try of the same file. */
+export const UPLOAD_IN_PROGRESS_TRIES = 3;
+
+/** Said once checking passes {@link UPLOAD_SLOW_CHECK_MS}: a big file takes GRIDGO up to two minutes. */
+export const SLOW_CHECK_LINE = "Still checking… big files can take up to 2 minutes";
 
 export type UploadStage = "preparing" | "sending" | "checking";
 
@@ -55,7 +92,7 @@ export function uploadStageLine(
     case "preparing":
       return `Preparing ${noun}…`;
     case "checking":
-      return slow ? "Still checking… this can take a moment" : `Checking ${noun}…`;
+      return slow ? SLOW_CHECK_LINE : `Checking ${noun}…`;
     case "sending": {
       if (progress == null) return "Sending…";
       // Rounding can reach 100 before the last byte is out; hold it at 99.
@@ -63,6 +100,18 @@ export function uploadStageLine(
       return `Sending · ${percent}%`;
     }
   }
+}
+
+/**
+ * The words a screen reader hears when an upload changes phase: the stage,
+ * never its percentage (the line on screen carries that).
+ */
+export function uploadPhaseWords(
+  stage: UploadStage,
+  { slow = false, noun = "file" }: { slow?: boolean; noun?: string } = {},
+): string {
+  if (stage === "sending") return `Sending ${noun}`;
+  return uploadStageLine(stage, null, { slow, noun });
 }
 
 /**

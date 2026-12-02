@@ -112,7 +112,7 @@ it("says Word's 16 MB limit before spending data on a larger file", async () => 
   });
 
   expect(mockUploadFile).not.toHaveBeenCalled();
-  expect(result.current.state.error).toMatch(/Word documents have to be under 16 MB/);
+  expect(result.current.state.error).toMatch(/^This file is 20 MB\. The limit for this upload is 16 MB\. Save it as a PDF/);
 });
 
 it("still lets a PDF of the same size through", async () => {

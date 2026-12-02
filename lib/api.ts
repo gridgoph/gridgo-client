@@ -5255,7 +5255,11 @@ export type UploadAsset = {
 };
 
 export type UploadHandle = {
-  /** Resolves only when the server returns `201` with a ready file record. */
+  /**
+   * Resolves only when the server returns a ready file record: `201` for a new
+   * upload, or `200` replaying the one an earlier try with the same
+   * idempotency key already stored.
+   */
   done: Promise<StoredFile>;
   /** Abandon the transfer (client left the screen, or chose another file). */
   cancel: () => void;
@@ -5272,9 +5276,61 @@ export type UploadOptions = {
   idempotencyKey?: string;
   /** No progress event for this long while bytes are still going: `upload_stalled`. */
   stallMs?: number;
-  /** The whole request, from send to answer: `upload_timeout`. */
+  /**
+   * How long the bytes may take to leave: `upload_timeout`. Without
+   * `checkMs` it is the whole request's budget, answer included.
+   */
   totalMs?: number;
+  /**
+   * Once every byte is out, how long GRIDGO may take to store and check the
+   * file before the app stops waiting: `upload_unconfirmed`. Its own clock,
+   * because time spent checking is not a slow line.
+   */
+  checkMs?: number;
 };
+
+/**
+ * The network in front of GRIDGO, not GRIDGO, refused the request for its size:
+ * a `413` with no JSON from the API (gridgo-api#520).
+ */
+export const UPLOAD_PROXY_TOO_LARGE = "upload_proxy_too_large";
+
+/** `Retry-After` in seconds, or null when absent or unreadable. */
+function retryAfterSeconds(value: string | null | undefined): number | null {
+  const seconds = Number(value);
+  return value != null && value !== "" && Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
+}
+
+/**
+ * What one `POST /files` answer means, before the caller decides what to do.
+ *
+ * - `201`, or a `200` replay of the same idempotency key, with a file id is
+ *   the stored file. Either without an id is never success.
+ * - A `413` with GRIDGO's JSON keeps `maxBytes`; one without it came from the
+ *   network in front of GRIDGO and is named as that.
+ * - A `524` is the network giving up while GRIDGO was still checking: every
+ *   byte arrived and the file may be stored, so it is unconfirmed, not failed.
+ * - `409 upload_in_progress` carries its `Retry-After`.
+ */
+export function readUploadReply(
+  status: number,
+  data: unknown,
+  retryAfter?: string | null,
+): { file: StoredFile } | { error: ApiError } {
+  if (status === 201 || status === 200) {
+    const file = (data as { file?: StoredFile } | null)?.file;
+    if (file?.fileId) return { file };
+    return { error: new ApiError(status, { error: "file_metadata_invalid" }) };
+  }
+  const body = data && typeof data === "object" ? (data as { error?: unknown }) : null;
+  const code = typeof body?.error === "string" ? body.error : null;
+  if (status === 413 && !code) return { error: new ApiError(413, { error: UPLOAD_PROXY_TOO_LARGE }) };
+  if (status === 524) return { error: new ApiError(524, { error: "upload_unconfirmed" }) };
+  if (status === 409 && code === "upload_in_progress") {
+    return { error: new ApiError(409, { ...body, retryAfterSeconds: retryAfterSeconds(retryAfter) }) };
+  }
+  return { error: new ApiError(status, data) };
+}
 
 async function uploadFilePart(asset: UploadAsset): Promise<Blob> {
   if (asset.file) return asset.file;
@@ -5315,7 +5371,7 @@ export function uploadFile(
   let cancelled = false;
 
   const transfer = (request: XMLHttpRequest, auth: ResolvedToken, filePart: Blob) =>
-    new Promise<{ status: number; data: unknown }>((resolve, reject) => {
+    new Promise<{ status: number; data: unknown; retryAfter: string | null }>((resolve, reject) => {
       const form = new FormData();
       form.append("purpose", purpose);
       form.append("file", filePart);
@@ -5329,12 +5385,13 @@ export function uploadFile(
       // Content-Type is left unset on purpose: the platform supplies the
       // multipart boundary, and overriding it corrupts the request body.
 
-      // Two clocks, because a slow answer and a dead line are different
-      // things. The stall clock runs only while bytes are still going (it is
-      // armed by the first progress event and stopped once everything is
-      // sent: GRIDGO checking a file is not a stall). The total clock covers
-      // the whole request.
-      let ended: "stalled" | "timeout" | null = null;
+      // Three clocks, because a dead line, a slow line and a slow answer are
+      // different things. The stall clock runs only while bytes are still
+      // going (armed by the first progress event, stopped once everything is
+      // sent: GRIDGO checking a file is not a stall). The total clock is the
+      // transfer's budget. The check clock starts when the last byte leaves
+      // and ends the wait for GRIDGO's answer.
+      let ended: "stalled" | "timeout" | "unconfirmed" | null = null;
       // Every byte went out: a dropped line after this is GRIDGO's answer
       // going missing, not a file that never arrived.
       let sentAll = false;
@@ -5351,16 +5408,27 @@ export function uploadFile(
           request.abort();
         }, options.stallMs);
       };
-      const totalTimer = options.totalMs
+      let totalTimer: ReturnType<typeof setTimeout> | null = options.totalMs
         ? setTimeout(() => {
             ended = "timeout";
             stopStall();
             request.abort();
           }, options.totalMs)
         : null;
+      let checkTimer: ReturnType<typeof setTimeout> | null = null;
+      const startCheck = () => {
+        if (!options.checkMs || checkTimer) return;
+        if (totalTimer) clearTimeout(totalTimer);
+        totalTimer = null;
+        checkTimer = setTimeout(() => {
+          ended = "unconfirmed";
+          request.abort();
+        }, options.checkMs);
+      };
       const settle = () => {
         stopStall();
         if (totalTimer) clearTimeout(totalTimer);
+        if (checkTimer) clearTimeout(checkTimer);
       };
 
       if (request.upload) {
@@ -5370,6 +5438,7 @@ export function uploadFile(
           if (fraction != null && fraction >= 1) {
             sentAll = true;
             stopStall();
+            startCheck();
           } else armStall();
           if (owner !== liveGeneration() || !onProgress) return;
           onProgress(fraction);
@@ -5393,7 +5462,13 @@ export function uploadFile(
             data = text;
           }
         }
-        resolve({ status: request.status, data });
+        let retryAfter: string | null = null;
+        try {
+          retryAfter = request.getResponseHeader?.("Retry-After") ?? null;
+        } catch {
+          retryAfter = null;
+        }
+        resolve({ status: request.status, data, retryAfter });
       };
 
       request.onerror = () => {
@@ -5408,7 +5483,14 @@ export function uploadFile(
         settle();
         reject(
           new ApiError(0, {
-            error: ended === "stalled" ? "upload_stalled" : ended === "timeout" ? "upload_timeout" : "upload_cancelled",
+            error:
+              ended === "stalled"
+                ? "upload_stalled"
+                : ended === "timeout"
+                  ? "upload_timeout"
+                  : ended === "unconfirmed"
+                    ? "upload_unconfirmed"
+                    : "upload_cancelled",
           }),
         );
       };
@@ -5434,17 +5516,14 @@ export function uploadFile(
       xhr = new XMLHttpRequest();
       reply = await transfer(xhr, auth, filePart);
     }
-    if (reply.status === 201) {
-      const file = (reply.data as { file?: StoredFile } | null)?.file;
-      if (file?.fileId) return file;
-      // A 201 without an id is not success; never invent one.
-      throw new ApiError(reply.status, { error: "file_metadata_invalid" });
-    }
     if (reply.status === 401 && auth.token) {
       if (auth.source === "legacy") setToken(null);
       notifyUnauthorized();
     }
-    throw new ApiError(reply.status, reply.data);
+    // An answer without an id is not success; never invent one.
+    const read = readUploadReply(reply.status, reply.data, reply.retryAfter);
+    if ("file" in read) return read.file;
+    throw read.error;
   })();
 
   return {

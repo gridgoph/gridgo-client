@@ -10,6 +10,15 @@
 
 import { ApiError, type ArtworkFileCheck, type DetectedArtwork, type StoredFile } from "@/lib/api";
 import { isConnectionFailure } from "@/lib/connectionError";
+import {
+  DOCX_LIMIT_BYTES,
+  EXPRESS_LIMIT_BYTES,
+  NETWORK_SAFE_MIB,
+  UPLOAD_LIMIT_BYTES,
+  isOverLimit,
+  tooLargeLine,
+  uploadLimitBytes,
+} from "@/lib/upload/limits";
 import { uploadStageLine } from "@/lib/upload/policy";
 
 export type ArtworkPhase =
@@ -54,10 +63,11 @@ export type ArtworkUploadState = {
    */
   fileCheck?: ArtworkFileCheck | null;
   /**
-   * `format` when the file was refused on this phone for not being a type the
-   * listing takes. Nothing was sent, so sending it again cannot help.
+   * Why the file was refused on this phone: `format` for a type the listing
+   * does not take, `size` for a file over its limit (or empty). Nothing was
+   * sent, so sending it again cannot help; only another file does.
    */
-  refusal?: "format" | null;
+  refusal?: "format" | "size" | null;
   /** The picker's type for that refused file, so the card can tell a Word file. */
   refusedMimeType?: string | null;
 };
@@ -158,17 +168,17 @@ export function artworkChip(state: ArtworkUploadState): ArtworkChip {
   }
 }
 
-/** Purpose limits, mirrored from the contract so the app can say them first. */
-export const ARTWORK_MAX_BYTES = 209_715_200;
-export const ARTWORK_MAX_MIB = 200;
+/** Purpose limits, mirrored from the contract so the app can say them first (`lib/upload/limits.ts`). */
+export const ARTWORK_MAX_BYTES = UPLOAD_LIMIT_BYTES.artwork;
+export const ARTWORK_MAX_MIB = ARTWORK_MAX_BYTES / 1024 / 1024;
 export const ARTWORK_ACCEPTED = "JPEG, PNG, WebP, PDF or Word document";
 
 /** A Word file, as GRIDGO's storage API detects it (gridgo-api#198). */
 export const DOCX_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 /** Word files have their own, smaller limit: the whole package is checked before storage. */
-export const DOCX_MAX_BYTES = 16_777_216;
-export const DOCX_MAX_MIB = 16;
+export const DOCX_MAX_BYTES = DOCX_LIMIT_BYTES;
+export const DOCX_MAX_MIB = DOCX_LIMIT_BYTES / 1024 / 1024;
 
 /** A Word file, by detected type or, before the server has answered, by its name. */
 export function isWordDocument(contentType?: string | null, fileName?: string | null): boolean {
@@ -182,7 +192,13 @@ export function isWordDocument(contentType?: string | null, fileName?: string | 
  */
 export function artworkErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    const body = error.body as { error?: string; maxMiB?: number } | null;
+    const body = error.body as {
+      error?: string;
+      maxMiB?: number;
+      maxBytes?: number;
+      size?: number;
+      purpose?: string;
+    } | null;
     const code = typeof body?.error === "string" ? body.error : "";
 
     switch (code) {
@@ -190,10 +206,12 @@ export function artworkErrorMessage(error: unknown): string {
         return "That file is empty. Export it again and pick the new file.";
       case "filename_required":
         return "That file arrived without a name. Rename it in Files, then pick it again.";
-      case "file_too_large": {
-        const limit = body?.maxMiB ?? ARTWORK_MAX_MIB;
-        return `Artwork has to be under ${limit} MB. Flatten the layers or export at a lower resolution, then pick it again.`;
-      }
+      case "file_too_large":
+        return fileTooLargeMessage(body ?? {});
+      case "upload_proxy_too_large":
+        return `GRIDGO's network turned this file away for its size before it arrived. Send a file under ${NETWORK_SAFE_MIB} MB, or share it as a design link instead.`;
+      case "upload_in_progress":
+        return "GRIDGO is still saving this file from your last try. Wait a moment, then try again — it will not be saved twice.";
       case "heic_not_supported":
         return "iPhone HEIC photos cannot be printed from. In Settings › Camera, choose Most Compatible, or export the image as JPEG first.";
       case "content_type_not_allowed":
@@ -209,7 +227,7 @@ export function artworkErrorMessage(error: unknown): string {
       case "upload_timeout":
         return "GRIDGO took too long to answer. Your file is kept — try again.";
       case "upload_unconfirmed":
-        return "Sent, but GRIDGO did not confirm it. Your file is kept — try again.";
+        return "Sent, but GRIDGO did not confirm it in time. Your file is kept — try again and it will not be saved twice.";
       case "minio_unavailable":
         return "File storage is offline right now. Your job details are safe — try the upload again in a moment.";
       case "storage_object_missing":
@@ -238,6 +256,35 @@ export function artworkErrorMessage(error: unknown): string {
   }
 
   return "The upload did not finish. Pick the file and try again.";
+}
+
+/**
+ * "This file is 42 MB. The limit for this upload is 20 MB." and what to do,
+ * from a refusal made on this phone or GRIDGO's JSON `413` (its `maxBytes`
+ * wins; `maxMiB` is the older field).
+ */
+export function fileTooLargeMessage(body: {
+  maxBytes?: number;
+  maxMiB?: number;
+  size?: number;
+  purpose?: string;
+}): string {
+  const limit =
+    typeof body.maxBytes === "number" && body.maxBytes > 0
+      ? body.maxBytes
+      : typeof body.maxMiB === "number" && body.maxMiB > 0
+        ? body.maxMiB * 1024 * 1024
+        : ARTWORK_MAX_BYTES;
+  const purpose = body.purpose ?? "artwork";
+  const fix =
+    purpose !== "artwork"
+      ? "Choose a smaller photo, or take a screenshot of it, then try again."
+      : limit <= DOCX_MAX_BYTES
+        ? "Save it as a PDF, or make the pictures in it smaller, then choose it again."
+        : limit <= EXPRESS_LIMIT_BYTES
+          ? "Save a smaller copy, or split it into parts, then choose it again."
+          : "Flatten the layers or export at a lower resolution, then choose it again.";
+  return `${tooLargeLine(body.size, limit)} ${fix}`;
 }
 
 /**
@@ -447,6 +494,8 @@ export type ArtworkFormatCheck = {
 export function artworkPickRefusal(
   picked: PickedArtwork,
   guard?: ArtworkFormatCheck,
+  /** A stricter limit than artwork's own (Express takes 64 MB). */
+  ceiling?: number | null,
 ): Pick<ArtworkUploadState, "error" | "refusal" | "refusedMimeType"> | null {
   const name = normalizeFileName(picked.name);
   if (guard && !guard.check(name, picked.mimeType ?? null)) {
@@ -456,15 +505,14 @@ export function artworkPickRefusal(
       refusedMimeType: picked.mimeType ?? null,
     };
   }
-  if (typeof picked.size === "number" && picked.size > ARTWORK_MAX_BYTES) {
-    return {
-      error: `Artwork has to be under ${ARTWORK_MAX_MIB} MB, and this file is larger. Flatten the layers or export at a lower resolution, then pick it again.`,
-    };
+  if (picked.size === 0) {
+    return { error: "That file is empty. Export it again and choose the new file.", refusal: "size" };
   }
-  const docx = name.toLowerCase().endsWith(".docx") || picked.mimeType === DOCX_CONTENT_TYPE;
-  if (docx && typeof picked.size === "number" && picked.size > DOCX_MAX_BYTES) {
+  const limit = uploadLimitBytes("artwork", { name, mimeType: picked.mimeType }, ceiling);
+  if (isOverLimit(picked.size, limit) && limit != null) {
     return {
-      error: `Word documents have to be under ${DOCX_MAX_MIB} MB, and this file is larger. Save it as a PDF, or make the pictures in it smaller, then pick it again.`,
+      error: fileTooLargeMessage({ maxBytes: limit, size: picked.size ?? undefined, purpose: "artwork" }),
+      refusal: "size",
     };
   }
   return null;

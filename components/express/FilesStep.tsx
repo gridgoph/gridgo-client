@@ -12,6 +12,7 @@ import { EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } f
 import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
+import { measureFileSize } from "@/lib/upload/fileSize";
 import { useExpress } from "@/store/express";
 
 const DOCUMENT_TYPES = [
@@ -110,12 +111,10 @@ export function FilesStep() {
       if (result.canceled) return;
       for (const asset of result.assets ?? []) {
         if (!asset?.uri) continue;
-        useExpress.getState().upload({
-          uri: asset.uri,
-          name: asset.name,
-          mimeType: asset.mimeType ?? null,
-          file: "file" in asset ? (asset as { file?: Blob }).file : undefined,
-        });
+        const file = "file" in asset ? (asset as { file?: Blob }).file : undefined;
+        // Weighed before sending, so a file over Express's limit is said at once.
+        const size = await measureFileSize({ uri: asset.uri, size: asset.size, file });
+        useExpress.getState().upload({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType ?? null, file, size });
       }
     } catch {
       setPickError("The picker did not open. Try again.");
@@ -148,7 +147,15 @@ export function FilesStep() {
               error={upload.error}
               image={/\.(jpe?g|png)$/i.test(upload.name)}
               divided={files.length + index > 0}
-              onRetry={() => useExpress.getState().retryUpload(upload.key)}
+              onRetry={upload.refused ? undefined : () => useExpress.getState().retryUpload(upload.key)}
+              onReplace={
+                upload.refused
+                  ? () => {
+                      useExpress.getState().dismissUpload(upload.key);
+                      void pickFromPhone();
+                    }
+                  : undefined
+              }
               onRemove={() => useExpress.getState().dismissUpload(upload.key)}
             />
           ))}

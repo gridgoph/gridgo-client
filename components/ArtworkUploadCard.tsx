@@ -4,7 +4,7 @@ import { Pressable } from "@/components/Pressable";
 
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
-import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
+import { UploadBar, useAnnouncePhase, useSlowCheck } from "@/components/upload/UploadBar";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { AcceptedFormat } from "@/lib/api";
 import {
@@ -15,6 +15,7 @@ import {
   wordFormatNote,
 } from "@/lib/artworkFormats";
 import { uploadLimitLine } from "@/lib/listing";
+import { SLOW_CHECK_LINE, uploadPhaseWords } from "@/lib/upload/policy";
 import {
   ARTWORK_ACCEPTED,
   ARTWORK_MAX_MIB,
@@ -103,6 +104,9 @@ export function ArtworkUploadCard({
   // and mid-transfer the only sensible action is Cancel.
   const pickable = !readOnly && !busy && state.phase === "empty";
   const slowCheck = useSlowCheck(state.phase === "saving");
+  const statusLine = slowCheck ? SLOW_CHECK_LINE : artworkStatusLine(state);
+  // Said aloud when the phase changes, never on every percent.
+  useAnnouncePhase(state.phase === "empty" ? null : state.phase === "sending" ? uploadPhaseWords("sending") : statusLine);
 
   const body = (
     <>
@@ -135,7 +139,7 @@ export function ArtworkUploadCard({
           <Text
             className={state.phase === "failed" ? "text-body text-error" : "text-body text-text-secondary"}
           >
-            {slowCheck ? "Still checking… this can take a moment" : artworkStatusLine(state)}
+            {statusLine}
           </Text>
         </View>
       )}
@@ -202,8 +206,8 @@ export function ArtworkUploadCard({
         <View className="gap-3">
           {busy ? (
             <SecondaryButton label="Cancel upload" onPress={onCancel} />
-          ) : refused || (state.phase === "failed" && state.fileCheck?.status === "failed") ? (
-            // The same bytes would fail the same check: only a new export helps.
+          ) : refused || (state.phase === "failed" && (state.refusal === "size" || state.fileCheck?.status === "failed")) ? (
+            // The same bytes would meet the same refusal: only a new export helps.
             <SecondaryButton label="Choose a different file" onPress={onPick} />
           ) : state.phase === "failed" ? (
             <>

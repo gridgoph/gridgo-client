@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -108,4 +108,19 @@ export function useSlowCheck(checking: boolean): boolean {
     };
   }, [checking]);
   return checking && slow;
+}
+
+/**
+ * Say an upload's phase aloud when it changes — "Sending file", "Checking
+ * file…", the failure — and nothing in between. A live region on the visible
+ * line read every percent of a 200 MB upload, one after another, which is
+ * noise rather than news; the line itself stays readable on demand.
+ */
+export function useAnnouncePhase(words: string | null | undefined): void {
+  const said = useRef<string | null>(null);
+  useEffect(() => {
+    if (!words || words === said.current) return;
+    said.current = words;
+    AccessibilityInfo.announceForAccessibility(words);
+  }, [words]);
 }
