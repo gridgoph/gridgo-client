@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.721 (Fix)
+
+- No more "Day 1 of 14" card or daily tester reminders, and iPhone notifications now finish setting up.
+
 ## 1.0.715 (Fix)
 
 - A slow checkout now opens your placed order. Uploads say when GRIDGO is checking and keep your file to retry.
