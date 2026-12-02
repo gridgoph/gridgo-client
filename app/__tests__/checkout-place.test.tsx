@@ -226,6 +226,9 @@ describe("placing the order", () => {
         }),
         // A basket from an API that names no approval method sends none.
         null,
+        undefined,
+        // The idempotency key, kept for the basket until GRIDGO answers for sure.
+        expect.any(String),
       ),
     );
     expect(api.setCartFulfilment).not.toHaveBeenCalled();

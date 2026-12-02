@@ -7,6 +7,8 @@ import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/native
 import { liveGeneration } from "@/lib/live";
 import { OCR_IDLE, referenceFromOcr } from "@/lib/receiptOcr";
 import { recognizeReceiptFromUri } from "@/lib/receiptOcrRecognize";
+import type { PreparedAsset } from "@/lib/upload/compress";
+import { startUpload } from "@/lib/upload/send";
 import {
   EMPTY_PROOF,
   useCheckoutPayment,
@@ -35,6 +37,8 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
   const setProof = paymentStore((state) => state.setProof);
   const setOcr = paymentStore((state) => state.setOcr);
   const handleRef = useRef<api.UploadHandle | null>(null);
+  /** The picked screenshot and its idempotency key: Try again sends the same file. */
+  const lastRef = useRef<{ asset: PreparedAsset; key: string | null } | null>(null);
 
   useEffect(() => {
     bind(cartId);
@@ -63,6 +67,73 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
     [paymentStore, setOcr],
   );
 
+  /** Send the kept screenshot; a retry reuses its idempotency key. */
+  const sendProof = useCallback(
+    async (isCurrent: () => boolean) => {
+      const last = lastRef.current;
+      if (!last) return;
+      const { asset } = last;
+      setProof({
+        phase: "sending",
+        fileName: asset.name,
+        fileId: null,
+        localUri: asset.uri,
+        progress: 0,
+        error: null,
+      });
+      const handle = startUpload(
+        asset,
+        purpose,
+        (fraction) => {
+          if (isCurrent()) setProof((prev) => (prev.phase === "sending" ? { ...prev, progress: fraction } : prev));
+        },
+        { idempotencyKey: last.key },
+      );
+      last.key = handle.key;
+      handleRef.current = handle;
+
+      try {
+        const file = await handle.done;
+        if (!isCurrent()) return;
+        setProof({
+          phase: "stored",
+          fileName: file.originalFilename || asset.name,
+          fileId: file.fileId,
+          localUri: asset.uri,
+          progress: 1,
+          error: null,
+        });
+      } catch (error) {
+        if (!isCurrent()) return;
+        setProof({
+          ...EMPTY_PROOF,
+          phase: "failed",
+          fileName: asset.name,
+          localUri: asset.uri,
+          error: `${artworkErrorMessage(error)} GRIDGO takes ${PROOF_ACCEPTED} for a receipt.`,
+        });
+      } finally {
+        if (handleRef.current === handle) handleRef.current = null;
+      }
+    },
+    [purpose, setProof],
+  );
+
+  /**
+   * Send the same screenshot again after it failed: no picker, the reference
+   * and what was read from the picture stay as they are.
+   */
+  const retry = useCallback(async () => {
+    const owner = liveGeneration();
+    const generation = paymentStore.getState().generation;
+    const isCurrent = () => {
+      const state = paymentStore.getState();
+      return state.cartId === cartId && state.generation === generation && liveGeneration() === owner;
+    };
+    if (!cartId || !lastRef.current || paymentStore.getState().proof.phase !== "failed") return;
+    await sendProof(isCurrent);
+  }, [cartId, paymentStore, sendProof]);
+
   const pick = useCallback(async () => {
     const owner = liveGeneration();
     let generation = paymentStore.getState().generation;
@@ -75,6 +146,7 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
       generation = paymentStore.getState().beginProof();
       handleRef.current?.cancel();
       handleRef.current = null;
+      lastRef.current = null;
     };
     const DocumentPicker = getDocumentPickerNative();
     if (!DocumentPicker) {
@@ -127,53 +199,19 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
       return;
     }
 
-    setProof({
-      phase: "sending",
-      fileName,
-      fileId: null,
-      localUri: asset.uri,
-      progress: 0,
-      error: null,
-    });
     readReference(asset.uri, isCurrent);
-    const handle = api.uploadFile(
-      {
+    lastRef.current = {
+      asset: {
         uri: asset.uri,
         name: fileName,
         mimeType: asset.mimeType ?? null,
         file: "file" in asset ? (asset as { file?: Blob }).file : undefined,
+        size: typeof asset.size === "number" ? asset.size : null,
       },
-      purpose,
-      (fraction) => {
-        if (isCurrent()) setProof((prev) => (prev.phase === "sending" ? { ...prev, progress: fraction } : prev));
-      },
-    );
-    handleRef.current = handle;
-
-    try {
-      const file = await handle.done;
-      if (!isCurrent()) return;
-      setProof({
-        phase: "stored",
-        fileName: file.originalFilename || fileName,
-        fileId: file.fileId,
-        localUri: asset.uri,
-        progress: 1,
-        error: null,
-      });
-    } catch (error) {
-      if (!isCurrent()) return;
-      setProof({
-        ...EMPTY_PROOF,
-        phase: "failed",
-        fileName,
-        localUri: asset.uri,
-        error: `${artworkErrorMessage(error)} GRIDGO takes ${PROOF_ACCEPTED} for a receipt.`,
-      });
-    } finally {
-      if (handleRef.current === handle) handleRef.current = null;
-    }
-  }, [cartId, purpose, paymentStore, readReference, setProof]);
+      key: null,
+    };
+    await sendProof(isCurrent);
+  }, [cartId, paymentStore, readReference, setProof, sendProof]);
 
   const reset = useCallback(() => {
     const state = paymentStore.getState();
@@ -182,7 +220,8 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
     state.setReference("");
     handleRef.current?.cancel();
     handleRef.current = null;
+    lastRef.current = null;
   }, [cartId, paymentStore]);
 
-  return { state: bound ? proof : EMPTY_PROOF, ocr: bound ? ocr : OCR_IDLE, pick, reset };
+  return { state: bound ? proof : EMPTY_PROOF, ocr: bound ? ocr : OCR_IDLE, pick, retry, reset };
 }

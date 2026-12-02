@@ -10,6 +10,7 @@
 
 import { ApiError, type ArtworkFileCheck, type DetectedArtwork, type StoredFile } from "@/lib/api";
 import { isConnectionFailure } from "@/lib/connectionError";
+import { uploadStageLine } from "@/lib/upload/policy";
 
 export type ArtworkPhase =
   | "empty"
@@ -116,11 +117,10 @@ export function artworkStatusLine(state: ArtworkUploadState): string {
     case "empty":
       return "No artwork chosen yet.";
     case "sending":
-      return state.progress == null
-        ? "Sending your file…"
-        : `Sending your file — ${Math.round(state.progress * 100)}%.`;
+      return uploadStageLine("sending", state.progress);
     case "saving":
-      return "Sent. The server is still saving it — keep this screen open.";
+      // Every byte is out; GRIDGO is storing and reading it. Never "100%".
+      return "Checking file… keep this screen open.";
     case "stored":
       return "Saved on the server. It goes onto the job when you send this request.";
     case "attaching":
@@ -146,7 +146,7 @@ export function artworkChip(state: ArtworkUploadState): ArtworkChip {
     case "sending":
       return { tone: "info", label: "Sending", icon: "clock" };
     case "saving":
-      return { tone: "info", label: "Saving on server", icon: "clock" };
+      return { tone: "info", label: "Checking", icon: "clock" };
     case "stored":
       return { tone: "success", label: "Uploaded", icon: "circle-check" };
     case "attaching":
@@ -204,6 +204,12 @@ export function artworkErrorMessage(error: unknown): string {
       case "invalid_multipart":
       case "file_required":
         return "The file did not arrive intact. Pick it again.";
+      case "upload_stalled":
+        return "The connection stopped while sending. Your file is kept — try again.";
+      case "upload_timeout":
+        return "GRIDGO took too long to answer. Your file is kept — try again.";
+      case "upload_unconfirmed":
+        return "Sent, but GRIDGO did not confirm it. Your file is kept — try again.";
       case "minio_unavailable":
         return "File storage is offline right now. Your job details are safe — try the upload again in a moment.";
       case "storage_object_missing":
@@ -232,6 +238,16 @@ export function artworkErrorMessage(error: unknown): string {
   }
 
   return "The upload did not finish. Pick the file and try again.";
+}
+
+/**
+ * The file is stored on GRIDGO but binding it to the job failed. Never the
+ * upload's "connection dropped before the file finished sending": every byte
+ * arrived, and Try again only attaches.
+ */
+export function attachErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status > 0 && error.status < 500) return artworkErrorMessage(error);
+  return "Your file is saved on GRIDGO but did not go onto this job yet. Check your signal and try again — it will not be sent twice.";
 }
 
 /**

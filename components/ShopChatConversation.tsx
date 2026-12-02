@@ -20,6 +20,7 @@ import { useChatTranscriptEnd } from "@/hooks/useChatTranscriptEnd";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
+import { forgetUploads, uploadAll } from "@/lib/upload/batch";
 import { getDocumentPickerNative } from "@/lib/nativeModules";
 import {
   SHOP_CHAT_ATTACHMENT_PURPOSE,
@@ -184,12 +185,10 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
     setSending(true);
     setSendError(null);
     try {
-      const fileIds: string[] = [];
-      for (const asset of pending) {
-        const stored = await api.uploadFile(asset, SHOP_CHAT_ATTACHMENT_PURPOSE).done;
-        fileIds.push(stored.fileId);
-      }
+      // Two at a time; a file already stored is not sent again on a retry.
+      const fileIds = await uploadAll(pending, SHOP_CHAT_ATTACHMENT_PURPOSE);
       const posted = await api.sendShopChatMessage(orderId, body, fileIds);
+      forgetUploads(pending, SHOP_CHAT_ATTACHMENT_PURPOSE);
       setDraft("");
       setPending([]);
       setChat(posted.chat);

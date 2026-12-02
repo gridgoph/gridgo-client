@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import * as api from "@/lib/api";
+import { startUpload } from "@/lib/upload/send";
 import type { ArtworkAttachment, CartLineRecord, StoredFile } from "@/lib/api";
 import {
   MAX_ARTWORK_ATTACHMENTS,
@@ -124,6 +125,8 @@ const PICKER_TYPES = ["application/pdf", DOCX_CONTENT_TYPE, "image/*"];
 
 const handles = new Map<string, api.UploadHandle>();
 const assets = new Map<string, api.UploadAsset>();
+/** Each picked file's idempotency key, so Try again sends the same request. */
+const uploadKeys = new Map<string, string>();
 const chains = new Map<string, Promise<unknown>>();
 const reading = new Set<string>();
 /**
@@ -253,12 +256,13 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
     if (!asset) return null;
     const owner = generation;
     patchUpload(lineId, key, { phase: "sending", progress: 0, error: null, refusal: null });
-    const handle = api.uploadFile(asset, "artwork", (fraction) => {
+    const handle = startUpload(asset, "artwork", (fraction) => {
       const upload = get().uploads[lineId]?.find((entry) => entry.key === key);
       if (!upload || upload.phase !== "sending") return;
       // Bytes delivered is not storage confirmed: "saving" until GRIDGO answers.
       patchUpload(lineId, key, fraction != null && fraction >= 1 ? { phase: "saving", progress: 1 } : { progress: fraction });
-    });
+    }, { idempotencyKey: uploadKeys.get(key) });
+    uploadKeys.set(key, handle.key);
     handles.set(key, handle);
     try {
       const file = await handle.done;
@@ -271,6 +275,7 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
         return null;
       }
       assets.delete(key);
+      uploadKeys.delete(key);
       return (await attach(lineId, key, file.fileId)) ? file.fileId : null;
     } catch (error) {
       if (owner !== generation) return null;
@@ -279,6 +284,7 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
         (error.body as { error?: string } | null)?.error === "upload_cancelled";
       if (cancelled) {
         assets.delete(key);
+        uploadKeys.delete(key);
         patchUpload(lineId, key, null);
         return null;
       }

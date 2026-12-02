@@ -87,6 +87,7 @@ export default function RefundRequestScreen() {
   const setReason = useRefundDraft((state) => state.setReason);
   const addEvidence = useRefundDraft((state) => state.addEvidence);
   const removeEvidence = useRefundDraft((state) => state.removeEvidence);
+  const retryEvidence = useRefundDraft((state) => state.retryEvidence);
 
   useEffect(() => {
     if (orderId) bind(`request:${orderId}`);
@@ -390,6 +391,7 @@ export default function RefundRequestScreen() {
                 disabled={busy}
                 onAdd={() => void addEvidence()}
                 onRemove={removeEvidence}
+                onRetry={retryEvidence}
               />
               <WhyWeAsk>These photos show Operations what went wrong, so they can decide your refund.</WhyWeAsk>
             </View>

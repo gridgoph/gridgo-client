@@ -263,6 +263,7 @@ export function PayWithSheet({
               onPick={() => void proof.pick()}
               onView={() => undefined}
               onReset={proof.reset}
+              onRetry={() => void proof.retry()}
             />
             <FormField
               label="Payment reference"

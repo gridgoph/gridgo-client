@@ -52,6 +52,6 @@ it("places an all-zero basket with no transfer", async () => {
   await fireEvent.press(screen.getByLabelText("Place this order"));
 
   await waitFor(() =>
-    expect(api.checkoutCart).toHaveBeenCalledWith(cart.id, null, expect.objectContaining({ accepted: true }), null),
+    expect(api.checkoutCart).toHaveBeenCalledWith(cart.id, null, expect.objectContaining({ accepted: true }), null, undefined, expect.any(String)),
   );
 });

@@ -83,6 +83,8 @@ it("uploads a picked photo as a delivery chat image and sends it as the message"
   expect(mockUploadFile).toHaveBeenCalledWith(
     expect.objectContaining({ uri: "file:///cache/gate.jpg", name: "gate.jpg" }),
     "delivery_chat_image",
+    undefined,
+    expect.objectContaining({ idempotencyKey: expect.any(String) }),
   );
   expect(await screen.findByLabelText("gate.jpg")).toBeTruthy();
 });

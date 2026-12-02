@@ -129,6 +129,7 @@ function QrTopUpFields({ draftKey: owner, draft, amountMinor: amount, rejectionR
         onPick={() => void proof.pick()}
         onView={() => setViewingProof(true)}
         onReset={proof.reset}
+        onRetry={() => void proof.retry()}
       />
       <FormField
         label="Payment reference"

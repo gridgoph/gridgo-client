@@ -68,6 +68,9 @@ it("still sends the QR reference and screenshot when cash is owed", async () => 
       { reference: "1234567890123", proofFileId: "file_proof" },
       expect.objectContaining({ accepted: true }),
       null,
+      undefined,
+      // Kept for the basket until GRIDGO answers for sure.
+      expect.any(String),
     ),
   );
 });

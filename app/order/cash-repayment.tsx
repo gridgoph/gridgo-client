@@ -68,7 +68,7 @@ export default function CashRepaymentScreen() {
             <SecondaryButton label="Show the GRIDGO QR to scan" disabled={frozen || Boolean(state.loadError)} onPress={() => setShowQr(true)} />
             <PaymentProofRow state={proof.state} reading={reading} disabled={frozen}
               error={touched && !proof.state.fileId ? "Add your transfer receipt to continue." : null}
-              onPick={() => void proof.pick()} onView={() => setViewingProof(true)} onReset={proof.reset} />
+              onPick={() => void proof.pick()} onView={() => setViewingProof(true)} onReset={proof.reset} onRetry={() => void proof.retry()} />
             <FormField label="Payment reference" error={touched && !check.ok && !reading ? check.reason : null}
               helper={reading ? OCR_READING : proof.ocr.status === "unreadable" ? OCR_UNREADABLE : "Check the reference against your transfer receipt. Do not pay twice."}>
               <TextField accessibilityLabel="Payment reference" value={reference} onChangeText={setReference}

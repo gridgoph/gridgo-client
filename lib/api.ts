@@ -4540,9 +4540,12 @@ export async function checkoutCart(
   approval?: ApprovalBody | null,
   /** The member perk on screen; GRIDGO refuses with `member_perk_changed` if it moved. */
   expectedMemberPerkMinor?: number,
+  /** Kept for the basket until GRIDGO answers for sure (`lib/checkoutReconcile.ts`). */
+  idempotencyKey?: string,
 ): Promise<{ order: MatchedOrder; invoice: Invoice; basket?: Basket }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
     method: "POST",
+    ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
     body: JSON.stringify({
       ...(payment ? { payment: { method: "qr_manual", ...payment } } : {}),
       // GRIDGO records the rights statement against every order the basket
@@ -5258,6 +5261,21 @@ export type UploadHandle = {
   cancel: () => void;
 };
 
+/** Transport options for one `POST /files` (see `lib/upload/`). */
+export type UploadOptions = {
+  /**
+   * Sent as `Idempotency-Key`. A retry of the same file sends the same key, so
+   * a GRIDGO that replays keys answers with the file it already stored. One
+   * without replay ignores the header and stores the bytes again, which is
+   * harmless: the screen only ever holds the newest id.
+   */
+  idempotencyKey?: string;
+  /** No progress event for this long while bytes are still going: `upload_stalled`. */
+  stallMs?: number;
+  /** The whole request, from send to answer: `upload_timeout`. */
+  totalMs?: number;
+};
+
 async function uploadFilePart(asset: UploadAsset): Promise<Blob> {
   if (asset.file) return asset.file;
   if (Platform.OS === "web") {
@@ -5290,6 +5308,7 @@ export function uploadFile(
   asset: UploadAsset,
   purpose: string,
   onProgress?: (fraction: number | null) => void,
+  options: UploadOptions = {},
 ): UploadHandle {
   const owner = liveGeneration();
   let xhr = new XMLHttpRequest();
@@ -5306,21 +5325,59 @@ export function uploadFile(
       request.setRequestHeader("Accept", "application/json");
       if (auth.token) request.setRequestHeader("Authorization", `Bearer ${auth.token}`);
       request.setRequestHeader("X-GRIDGO-Role", "client");
+      if (options.idempotencyKey) request.setRequestHeader("Idempotency-Key", options.idempotencyKey);
       // Content-Type is left unset on purpose: the platform supplies the
       // multipart boundary, and overriding it corrupts the request body.
 
-      if (request.upload && onProgress) {
+      // Two clocks, because a slow answer and a dead line are different
+      // things. The stall clock runs only while bytes are still going (it is
+      // armed by the first progress event and stopped once everything is
+      // sent: GRIDGO checking a file is not a stall). The total clock covers
+      // the whole request.
+      let ended: "stalled" | "timeout" | null = null;
+      // Every byte went out: a dropped line after this is GRIDGO's answer
+      // going missing, not a file that never arrived.
+      let sentAll = false;
+      let stallTimer: ReturnType<typeof setTimeout> | null = null;
+      const stopStall = () => {
+        if (stallTimer) clearTimeout(stallTimer);
+        stallTimer = null;
+      };
+      const armStall = () => {
+        stopStall();
+        if (!options.stallMs) return;
+        stallTimer = setTimeout(() => {
+          ended = "stalled";
+          request.abort();
+        }, options.stallMs);
+      };
+      const totalTimer = options.totalMs
+        ? setTimeout(() => {
+            ended = "timeout";
+            stopStall();
+            request.abort();
+          }, options.totalMs)
+        : null;
+      const settle = () => {
+        stopStall();
+        if (totalTimer) clearTimeout(totalTimer);
+      };
+
+      if (request.upload) {
         request.upload.onprogress = (event: ProgressEvent) => {
-          if (owner !== liveGeneration()) return;
-          onProgress(
-            event.lengthComputable && event.total > 0
-              ? event.loaded / event.total
-              : null,
-          );
+          const fraction =
+            event.lengthComputable && event.total > 0 ? event.loaded / event.total : null;
+          if (fraction != null && fraction >= 1) {
+            sentAll = true;
+            stopStall();
+          } else armStall();
+          if (owner !== liveGeneration() || !onProgress) return;
+          onProgress(fraction);
         };
       }
 
       request.onload = () => {
+        settle();
         try {
           assertLiveGeneration(owner);
         } catch (error) {
@@ -5339,9 +5396,22 @@ export function uploadFile(
         resolve({ status: request.status, data });
       };
 
-      request.onerror = () => reject(new ConnectionError("upload: network error"));
-      request.ontimeout = () => reject(new ConnectionError("upload: timeout"));
-      request.onabort = () => reject(new ApiError(0, { error: "upload_cancelled" }));
+      request.onerror = () => {
+        settle();
+        reject(sentAll ? new ApiError(0, { error: "upload_unconfirmed" }) : new ConnectionError("upload: network error"));
+      };
+      request.ontimeout = () => {
+        settle();
+        reject(new ApiError(0, { error: "upload_timeout" }));
+      };
+      request.onabort = () => {
+        settle();
+        reject(
+          new ApiError(0, {
+            error: ended === "stalled" ? "upload_stalled" : ended === "timeout" ? "upload_timeout" : "upload_cancelled",
+          }),
+        );
+      };
 
       request.send(form);
     });
@@ -7379,10 +7449,13 @@ export async function checkoutExpress(
     payment: { reference: string; proofFileId: string } | { method: "cash" } | null;
     artworkRights: ArtworkRightsBody | null;
     expectedMemberPerkMinor?: number;
+    /** Kept for the basket until GRIDGO answers for sure (`lib/checkoutReconcile.ts`). */
+    idempotencyKey?: string;
   },
 ): Promise<{ order: MatchedOrder & { orderType?: string; expressOrder?: ExpressOrder | null }; invoice: Invoice }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
     method: "POST",
+    ...(input.idempotencyKey ? { headers: { "Idempotency-Key": input.idempotencyKey } } : {}),
     // This build shows "I'm on my way" and the PIN (83C6494A). GRIDGO ignores it on delivery.
     body: JSON.stringify({ ...expressCheckoutBody(input), expressPickupPin: "on_my_way" }),
   });
@@ -7662,10 +7735,12 @@ export async function checkoutExpressGroup(
     payment: { reference: string; proofFileId: string } | { method: "cash" } | null;
     artworkRights: ArtworkRightsBody | null;
     expectedMemberPerkMinor?: number;
+    idempotencyKey?: string;
   },
 ): Promise<{ group: ExpressGroup; orderId: string }> {
   return request(groupPath(id, "/checkout"), {
     method: "POST",
+    ...(input.idempotencyKey ? { headers: { "Idempotency-Key": input.idempotencyKey } } : {}),
     body: JSON.stringify(expressCheckoutBody(input)),
   });
 }

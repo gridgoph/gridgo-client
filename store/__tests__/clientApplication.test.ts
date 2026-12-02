@@ -95,6 +95,7 @@ describe("an organization application", () => {
       expect.objectContaining({ uri: "file:///id.jpg" }),
       "client_verification_document",
       expect.any(Function),
+      expect.objectContaining({ idempotencyKey: expect.any(String) }),
     );
     expect(store().draft.documents.government_id).toEqual({ fileId: "file_gov", name: "id.jpg" });
     expect(store().uploads.government_id).toBeUndefined();

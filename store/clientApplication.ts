@@ -1,6 +1,8 @@
 import { create } from "zustand";
 
 import * as api from "@/lib/api";
+import type { PreparedAsset } from "@/lib/upload/compress";
+import { startUpload } from "@/lib/upload/send";
 import type { ClientOrganization, User } from "@/lib/api";
 import { normalizeFileName } from "@/lib/artworkUpload";
 import {
@@ -54,7 +56,8 @@ const DOCUMENT_MAX_MIB = 20;
 
 export type DocumentUpload =
   | { phase: "sending"; name: string; progress: number | null }
-  | { phase: "failed"; name: string | null; error: string };
+  /** `retryable`: the file is kept, so Try again sends it without the picker. */
+  | { phase: "failed"; name: string | null; error: string; retryable?: boolean };
 
 export type EmailPhase = "idle" | "sending" | "sent" | "verifying" | "verified";
 
@@ -106,6 +109,8 @@ export type ClientApplicationState = {
   goTo: (step: ApplicationStep["id"]) => void;
   pickDocument: (key: DocumentKey) => Promise<void>;
   removeDocument: (key: DocumentKey) => void;
+  /** Send a failed document again: the same file, no picker. */
+  retryDocument: (key: DocumentKey) => Promise<void>;
   sendCode: () => Promise<void>;
   setCode: (code: string) => void;
   verifyCode: () => Promise<void>;
@@ -136,10 +141,70 @@ const EMPTY = {
 /** Each start gets a scope; an upload from an abandoned form never lands in a new one. */
 let scope = 0;
 const handles = new Map<DocumentKey, api.UploadHandle>();
+/** Each picked document and its idempotency key, kept until GRIDGO has it. */
+const pickedDocuments = new Map<DocumentKey, { asset: PreparedAsset; uploadKey: string | null }>();
+
+/**
+ * Send one picked document. A photo of a paper is made smaller first
+ * (`lib/upload`); a failed one keeps its file so Try again needs no picker.
+ */
+async function sendDocument(key: DocumentKey): Promise<void> {
+  const picked = pickedDocuments.get(key);
+  if (!picked) return;
+  const { asset } = picked;
+  const name = asset.name;
+  const store = useClientApplication;
+  const mine = scope;
+  handles.get(key)?.cancel();
+  // A file already on the draft stays the answer if its replacement fails.
+  const previous = store.getState().draft.documents[key];
+  const handle = startUpload(
+    asset,
+    "client_verification_document",
+    (progress) => {
+      if (mine !== scope || handles.get(key) !== handle) return;
+      store.setState((state) => ({ uploads: { ...state.uploads, [key]: { phase: "sending", name, progress } } }));
+    },
+    { idempotencyKey: picked.uploadKey },
+  );
+  picked.uploadKey = handle.key;
+  handles.set(key, handle);
+  store.setState((state) => ({
+    uploads: { ...state.uploads, [key]: { phase: "sending", name, progress: 0 } },
+    // A replaced file is not the one on the draft any more.
+    draft: { ...state.draft, documents: { ...state.draft.documents, [key]: undefined } },
+    notice: null,
+  }));
+
+  try {
+    const file = await handle.done;
+    if (mine !== scope || handles.get(key) !== handle) return;
+    handles.delete(key);
+    pickedDocuments.delete(key);
+    store.setState((state) => {
+      const uploads = { ...state.uploads };
+      delete uploads[key];
+      return {
+        uploads,
+        draft: { ...state.draft, documents: { ...state.draft.documents, [key]: { fileId: file.fileId, name } } },
+      };
+    });
+  } catch (error) {
+    if (mine !== scope || handles.get(key) !== handle) return;
+    handles.delete(key);
+    store.setState((state) => ({
+      uploads: { ...state.uploads, [key]: { phase: "failed", name, error: uploadError(error), retryable: true } },
+      ...(previous && !state.draft.documents[key]
+        ? { draft: { ...state.draft, documents: { ...state.draft.documents, [key]: previous } } }
+        : {}),
+    }));
+  }
+}
 
 function cancelUploads() {
   for (const handle of handles.values()) handle.cancel();
   handles.clear();
+  pickedDocuments.clear();
 }
 
 /** The checklist for what is on screen now. */
@@ -367,58 +432,28 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
       return;
     }
 
-    const mine = scope;
-    handles.get(key)?.cancel();
-    // A file already on the draft stays the answer if its replacement fails.
-    const previous = get().draft.documents[key];
-    const handle = api.uploadFile(
-      {
+    pickedDocuments.set(key, {
+      asset: {
         uri: picked.uri,
         name,
         mimeType: picked.mimeType ?? null,
         file: "file" in picked ? (picked as { file?: Blob }).file : undefined,
+        size: typeof picked.size === "number" ? picked.size : null,
       },
-      "client_verification_document",
-      (progress) => {
-        if (mine !== scope || handles.get(key) !== handle) return;
-        set((state) => ({ uploads: { ...state.uploads, [key]: { phase: "sending", name, progress } } }));
-      },
-    );
-    handles.set(key, handle);
-    set((state) => ({
-      uploads: { ...state.uploads, [key]: { phase: "sending", name, progress: 0 } },
-      // A replaced file is not the one on the draft any more.
-      draft: { ...state.draft, documents: { ...state.draft.documents, [key]: undefined } },
-      notice: null,
-    }));
+      uploadKey: null,
+    });
+    await sendDocument(key);
+  },
 
-    try {
-      const file = await handle.done;
-      if (mine !== scope || handles.get(key) !== handle) return;
-      handles.delete(key);
-      set((state) => {
-        const uploads = { ...state.uploads };
-        delete uploads[key];
-        return {
-          uploads,
-          draft: { ...state.draft, documents: { ...state.draft.documents, [key]: { fileId: file.fileId, name } } },
-        };
-      });
-    } catch (error) {
-      if (mine !== scope || handles.get(key) !== handle) return;
-      handles.delete(key);
-      set((state) => ({
-        uploads: { ...state.uploads, [key]: { phase: "failed", name, error: uploadError(error) } },
-        ...(previous && !state.draft.documents[key]
-          ? { draft: { ...state.draft, documents: { ...state.draft.documents, [key]: previous } } }
-          : {}),
-      }));
-    }
+  retryDocument: async (key) => {
+    if (!pickedDocuments.has(key) || handles.has(key)) return;
+    await sendDocument(key);
   },
 
   removeDocument: (key) => {
     handles.get(key)?.cancel();
     handles.delete(key);
+    pickedDocuments.delete(key);
     set((state) => {
       const uploads = { ...state.uploads };
       delete uploads[key];

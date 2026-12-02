@@ -10,6 +10,7 @@
 import { Platform } from "react-native";
 
 import * as api from "@/lib/api";
+import { startUpload } from "@/lib/upload/send";
 import { getFileSystemLegacyNative } from "@/lib/nativeModules";
 import { bytesToBase64, signaturePng, type Signature } from "@/lib/signature";
 
@@ -38,6 +39,6 @@ async function signatureAsset(png: Uint8Array): Promise<api.UploadAsset> {
 /** Uploads the signature and resolves with GRIDGO's file id once it is stored. */
 export async function uploadSignature(signature: Signature): Promise<string> {
   const asset = await signatureAsset(signaturePng(signature));
-  const file = await api.uploadFile(asset, SIGNATURE_PURPOSE).done;
+  const file = await startUpload(asset, SIGNATURE_PURPOSE).done;
   return file.fileId;
 }

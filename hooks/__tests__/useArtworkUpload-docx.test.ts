@@ -85,6 +85,7 @@ it("uploads a picked Word file and keeps what GRIDGO read from it", async () => 
     expect.objectContaining({ name: "thesis.docx", mimeType: DOCX_TYPE }),
     "artwork",
     expect.any(Function),
+    expect.objectContaining({ idempotencyKey: expect.any(String) }),
   );
   expect(result.current.state.phase).toBe("stored");
   expect(result.current.state.contentType).toBe(DOCX_TYPE);
@@ -125,5 +126,6 @@ it("still lets a PDF of the same size through", async () => {
     expect.objectContaining({ name: "thesis.pdf" }),
     "artwork",
     expect.any(Function),
+    expect.objectContaining({ idempotencyKey: expect.any(String) }),
   );
 });

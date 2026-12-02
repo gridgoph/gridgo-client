@@ -1,16 +1,20 @@
-import { Check, Trash2 } from "lucide-react-native";
+import { Check, RotateCw, Trash2 } from "lucide-react-native";
 import { ActivityIndicator, Image, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
+import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { usePaymentProof } from "@/hooks/usePaymentProof";
+import { uploadStage, uploadStageLine } from "@/lib/upload/policy";
 
 /**
  * The receipt screenshot.
  *
  * Checkout will not take the order without it, so it is asked for here rather
  * than after the button refuses. Progress is honest: the bar filling means the
- * bytes left the phone, and only a file id back from GRIDGO is a tick.
+ * bytes left the phone, then "Checking" while GRIDGO stores it, and only a
+ * file id back from GRIDGO is a tick. A failed screenshot is kept: Try again
+ * sends the same picture without the picker.
  */
 export function PaymentProofRow({
   state,
@@ -20,6 +24,7 @@ export function PaymentProofRow({
   onPick,
   onView,
   onReset,
+  onRetry,
 }: {
   state: ReturnType<typeof usePaymentProof>["state"];
   reading: boolean;
@@ -28,10 +33,15 @@ export function PaymentProofRow({
   onPick: () => void;
   onView: () => void;
   onReset: () => void;
+  /** Send the same screenshot again after it failed. */
+  onRetry?: () => void;
 }) {
   const colors = useThemeColors();
   const sending = state.phase === "sending";
   const stored = state.phase === "stored";
+  const stage = uploadStage(state.progress);
+  const slow = useSlowCheck(sending && stage === "checking");
+  const retryable = state.phase === "failed" && Boolean(onRetry) && Boolean(state.localUri);
 
   return (
     <View className={error ? "gg-card gap-3 border-error" : "gg-card gap-3"}>
@@ -77,17 +87,31 @@ export function PaymentProofRow({
           : state.phase === "empty"
           ? "The screenshot of your QR transfer, so Operations can match it."
           : state.phase === "sending"
-            ? state.progress == null
-              ? "Sending your screenshot…"
-              : `Sending your screenshot — ${Math.round(state.progress * 100)}%.`
+            ? uploadStageLine(stage, state.progress, { slow, noun: "screenshot" })
             : stored
               ? "Tap the picture to view it."
               : (state.error ?? "That screenshot did not reach GRIDGO.")}
       </Text>
 
+      {sending ? <UploadBar stage={stage} progress={state.progress} /> : null}
+
       <WhyWeAsk>GRIDGO uses this screenshot only to match your payment to your order.</WhyWeAsk>
 
       <View className="flex-row gap-2">
+        {retryable ? (
+          <Pressable
+            onPress={onRetry}
+            disabled={disabled}
+            accessibilityRole="button"
+            accessibilityLabel="Send the same screenshot again"
+            accessibilityState={{ disabled }}
+            className={disabled ? "gg-btn-secondary gg-disabled flex-1" : "gg-btn-secondary flex-1"}
+            style={({ pressed }) => (pressed && !disabled ? { opacity: 0.85 } : undefined)}
+          >
+            <RotateCw size={16} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+            <Text className="text-button text-text-primary">Try again</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           onPress={onPick}
           disabled={sending || disabled}
@@ -100,7 +124,7 @@ export function PaymentProofRow({
           style={({ pressed }) => (pressed && !sending && !disabled ? { opacity: 0.85 } : undefined)}
         >
           <Text className="text-button text-text-primary">
-            {state.phase === "stored" ? "Choose another" : "Add screenshot"}
+            {state.phase === "stored" || retryable ? "Choose another" : "Add screenshot"}
           </Text>
         </Pressable>
         {stored && state.localUri ? (

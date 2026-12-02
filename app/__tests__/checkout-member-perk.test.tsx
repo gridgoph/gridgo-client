@@ -65,6 +65,7 @@ it("draws the perk by its label, says the use, and sends back exactly what it sh
       expect.objectContaining({ accepted: true }),
       null,
       400,
+      expect.any(String),
     ),
   );
 });

@@ -60,6 +60,8 @@ it("places a ₱0.00 order with no transfer, and the slip says the voucher settl
       null,
       expect.objectContaining({ accepted: true }),
       null,
+      undefined,
+      expect.any(String),
     ),
   );
   const slip = placedReceiptFor("ord_1");

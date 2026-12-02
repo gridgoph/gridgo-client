@@ -1,6 +1,6 @@
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -14,6 +14,7 @@ import { FormField } from "@/components/form/FormField";
 import { OptionPicker, type PickerOption } from "@/components/form/OptionPicker";
 import { TextField } from "@/components/form/TextField";
 import * as api from "@/lib/api";
+import { forgetUploads, uploadAll } from "@/lib/upload/batch";
 import {
   EXPECTED_MAX,
   HAPPENED_MAX,
@@ -63,7 +64,6 @@ export default function ReportProblemScreen() {
   const [screenshots, setScreenshots] = useState<api.UploadAsset[]>([]);
   const [screenshotError, setScreenshotError] = useState<string | null>(null);
   // A retry after a failed send must not upload the same screenshot twice.
-  const uploaded = useRef(new Map<string, string>());
 
   // The order list is a convenience. A failed read hides the field rather than
   // standing between a client and a report about, quite possibly, that failure.
@@ -143,15 +143,8 @@ export default function ReportProblemScreen() {
     setError(null);
     let fileIds: string[];
     try {
-      fileIds = [];
-      for (const shot of screenshots) {
-        let fileId = uploaded.current.get(shot.uri);
-        if (!fileId) {
-          fileId = (await api.uploadFile(shot, SUPPORT_CHAT_IMAGE_PURPOSE).done).fileId;
-          uploaded.current.set(shot.uri, fileId);
-        }
-        fileIds.push(fileId);
-      }
+      // Two at a time; a screenshot already stored is not sent again on a retry.
+      fileIds = await uploadAll(screenshots, SUPPORT_CHAT_IMAGE_PURPOSE);
     } catch {
       // Said as an upload, whatever the cause: a bare "cannot reach the server"
       // would not tell the client the screenshots are what to drop if it persists.
@@ -168,6 +161,7 @@ export default function ReportProblemScreen() {
         undefined,
         fileIds.length ? { newThread: true, attachmentFileIds: fileIds } : { newThread: true },
       );
+      forgetUploads(screenshots, SUPPORT_CHAT_IMAGE_PURPOSE);
       // The same report, filed with the client's session as an issue report,
       // is what GRIDGO's staff confirm as a real bug — and the only way a
       // tester's one-time bug voucher can be earned (gridgo-api

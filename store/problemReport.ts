@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import type * as api from "@/lib/api";
-import { failedUpload, uploadImage, writeSlot, type ImageUpload } from "@/lib/imageUpload";
+import { failedUpload, retryImage, uploadImage, writeSlot, type ImageUpload } from "@/lib/imageUpload";
 import { MAX_PROBLEM_PHOTOS, PROBLEM_PHOTO_MAX_MIB } from "@/lib/issueWindow";
 import { pickImage } from "@/lib/pickImage";
 
@@ -22,6 +22,8 @@ type Actions = {
   /** Pick and upload one photo for this order's report. Another order's photos are dropped first. */
   addPhoto: (orderId: string) => Promise<void>;
   removePhoto: (key: string) => void;
+  /** Send a failed photo again: same file, no picker. */
+  retryPhoto: (key: string) => void;
 };
 
 const UNREADABLE = "That photo could not be read. Take it again, or pick it from Photos.";
@@ -66,6 +68,19 @@ export const useProblemReport = create<State & Actions>((set, get) => ({
       onSettled: (settled) => handles.delete(settled),
     });
     if (started.handle) handles.set(started.key, started.handle);
+  },
+  retryPhoto: (key) => {
+    const slot = get().photos.find((photo) => photo.key === key);
+    const orderId = get().orderId;
+    if (!slot) return;
+    const handle = retryImage({
+      slot,
+      purpose: "refund_evidence",
+      write: (next) => set((state) => ({ photos: writeSlot(state.photos, key, next) })),
+      stillCurrent: () => get().orderId === orderId,
+      onSettled: (settled) => handles.delete(settled),
+    });
+    if (handle) handles.set(key, handle);
   },
   removePhoto: (key) => {
     handles.get(key)?.cancel();

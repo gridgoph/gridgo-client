@@ -20,6 +20,7 @@ import {
   type ExpressWarningCode,
 } from "@/lib/express";
 import { userFacingError } from "@/lib/copy";
+import { startUpload } from "@/lib/upload/send";
 import {
   COLOUR_MODE_OPTIONS,
   geometryKey,
@@ -144,6 +145,8 @@ type ExpressState = {
   leave: () => void;
   goTo: (step: ExpressStep) => void;
   upload: (asset: api.UploadAsset) => void;
+  /** Send a failed row's file again: the same file, the same idempotency key. */
+  retryUpload: (key: string) => void;
   addFile: (file: api.StoredFile) => void;
   addSavedFile: (fileId: string) => Promise<string | null>;
   removeFile: (fileId: string) => void;
@@ -187,6 +190,8 @@ type ExpressState = {
 export type FromPrice = { status: "loading" } | { status: "ready"; minor: number | null } | { status: "error" };
 
 const handles = new Map<string, api.UploadHandle>();
+/** Each row's picked file and idempotency key, kept so Try again never asks to pick it again. */
+const pickedFiles = new Map<string, { asset: api.UploadAsset; idempotencyKey: string | null }>();
 let previewSeq = 0;
 /** How often a pending preparation is read again, and for how long. */
 const PREVIEW_POLL_MS = 1500;
@@ -470,6 +475,41 @@ function savedPrint(
  * which shop, and the internal draft gridgo-api priced. Nothing here is
  * persisted: a half-built Express order is minutes old and cheap to redo.
  */
+/**
+ * Send (or send again) one picked file for the Files step. A failed row keeps
+ * its file and key in `pickedFiles`, so Try again is the same file and, on a
+ * GRIDGO that replays keys, the same stored record.
+ */
+function sendExpressUpload(key: string) {
+  const picked = pickedFiles.get(key);
+  if (!picked) return;
+  const store = useExpress;
+  const handle = startUpload(picked.asset, "artwork", (fraction) => {
+    store.setState({
+      uploads: store.getState().uploads.map((row) => (row.key === key ? { ...row, progress: fraction } : row)),
+    });
+  }, { idempotencyKey: picked.idempotencyKey });
+  picked.idempotencyKey = handle.key;
+  handles.set(key, handle);
+  handle.done
+    .then((file) => {
+      if (handles.get(key) !== handle) return;
+      handles.delete(key);
+      pickedFiles.delete(key);
+      store.setState({ uploads: store.getState().uploads.filter((row) => row.key !== key) });
+      store.getState().addFile(file);
+    })
+    .catch((error: unknown) => {
+      if (handles.get(key) !== handle) return;
+      handles.delete(key);
+      store.setState({
+        uploads: store.getState().uploads.map((row) =>
+          row.key === key ? { ...row, progress: null, error: artworkErrorMessage(error) } : row,
+        ),
+      });
+    });
+}
+
 export const useExpress = create<ExpressState>((set, get) => ({
   ...INITIAL,
 
@@ -515,27 +555,15 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (get().files.length + get().uploads.length >= EXPRESS_MAX_FILES) return;
     const key = `upload_${++uploadSeq}`;
     const name = normalizeFileName(asset.name);
+    pickedFiles.set(key, { asset: { ...asset, name }, idempotencyKey: null });
     set({ uploads: [...get().uploads, { key, name, progress: 0, error: null }] });
-    const handle = api.uploadFile({ ...asset, name }, "artwork", (fraction) => {
-      set({ uploads: get().uploads.map((row) => (row.key === key ? { ...row, progress: fraction } : row)) });
-    });
-    handles.set(key, handle);
-    handle.done
-      .then((file) => {
-        if (!handles.has(key)) return;
-        handles.delete(key);
-        set({ uploads: get().uploads.filter((row) => row.key !== key) });
-        get().addFile(file);
-      })
-      .catch((error: unknown) => {
-        if (!handles.has(key)) return;
-        handles.delete(key);
-        set({
-          uploads: get().uploads.map((row) =>
-            row.key === key ? { ...row, progress: null, error: artworkErrorMessage(error) } : row,
-          ),
-        });
-      });
+    sendExpressUpload(key);
+  },
+
+  retryUpload: (key) => {
+    if (!pickedFiles.has(key) || handles.has(key)) return;
+    set({ uploads: get().uploads.map((row) => (row.key === key ? { ...row, progress: 0, error: null } : row)) });
+    sendExpressUpload(key);
   },
 
   addFile: (file) => {
@@ -580,6 +608,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
   dismissUpload: (key) => {
     handles.get(key)?.cancel();
     handles.delete(key);
+    pickedFiles.delete(key);
     set({ uploads: get().uploads.filter((row) => row.key !== key) });
   },
 
@@ -922,6 +951,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
   reset: () => {
     for (const handle of handles.values()) handle.cancel();
     handles.clear();
+    pickedFiles.clear();
     draftSeq++;
     printersSeq++;
     previewSeq++;

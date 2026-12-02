@@ -189,15 +189,15 @@ describe("unread", () => {
 
 describe("attachment limits", () => {
   const asset = (name: string, mimeType: string, size = 2048) => ({ uri: `file:///cache/${name}`, name, mimeType, size });
-  const toPending = (picked: { uri: string; name: string; mimeType: string }) => picked;
+  const toPending = (picked: { uri: string; name: string; mimeType: string; size?: number | null }) => picked;
 
   it("takes photos and PDFs", () => {
     const added = addShopChatFiles([], [asset("proof.pdf", "application/pdf"), asset("door.webp", "image/webp")], toPending);
     expect(added).toEqual({
       ok: true,
       pending: [
-        { uri: "file:///cache/proof.pdf", name: "proof.pdf", mimeType: "application/pdf" },
-        { uri: "file:///cache/door.webp", name: "door.webp", mimeType: "image/webp" },
+        { uri: "file:///cache/proof.pdf", name: "proof.pdf", mimeType: "application/pdf", size: 2048 },
+        { uri: "file:///cache/door.webp", name: "door.webp", mimeType: "image/webp", size: 2048 },
       ],
     });
   });
