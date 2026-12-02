@@ -6,6 +6,7 @@
  */
 
 import type { DetectedArtwork, ExpressFareLimit, ExpressShop, StoredFile } from "@/lib/api";
+import { EXPRESS_LIMIT_BYTES, EXPRESS_MAX_PAGES, isOverLimit, tooLargeLine } from "@/lib/upload/limits";
 
 /** A3 is priced by each shop and paid after the shop accepts (B26328C8). */
 export type ExpressPaper = "a4" | "short" | "long" | "a3";
@@ -161,10 +162,28 @@ export function filePageCount(file: Pick<StoredFile, "detected" | "detectedConte
   return typeof count === "number" && Number.isSafeInteger(count) && count > 0 ? count : null;
 }
 
-/** A file Express can take: uploaded, ready, and with a page count the server read. */
+/**
+ * Over Express's own bounds — GRIDGO prepares every page itself, from at most
+ * 64 MB and 200 PDF pages (`lib/upload/limits.ts`). Checked for a file from
+ * My files too, which may be any artwork up to 200 MB.
+ */
+export function expressLimitProblem(file: Pick<StoredFile, "size" | "detected" | "detectedContentType">): string | null {
+  if (isOverLimit(file.size, EXPRESS_LIMIT_BYTES)) {
+    return `${tooLargeLine(file.size, EXPRESS_LIMIT_BYTES).replace("this upload", "Express")} Save a smaller copy, or split it into parts.`;
+  }
+  const pages = filePageCount(file);
+  if (pages != null && pages > EXPRESS_MAX_PAGES) {
+    return `This file has ${pages} pages. Express takes up to ${EXPRESS_MAX_PAGES} pages per file. Split it into smaller files.`;
+  }
+  return null;
+}
+
+/** A file Express can take: uploaded, ready, within its bounds, and with a page count the server read. */
 export function expressFileProblem(file: StoredFile): string | null {
   if (file.state !== "ready") return "Still uploading";
   if (file.artworkCheck?.status === "failed") return "This file could not be read";
+  const bounds = expressLimitProblem(file);
+  if (bounds) return bounds;
   if (filePageCount(file) == null) return "Pages could not be counted. Save it as a PDF and upload again.";
   return null;
 }

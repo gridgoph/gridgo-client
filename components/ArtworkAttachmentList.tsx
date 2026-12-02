@@ -25,8 +25,8 @@ import { Pressable } from "@/components/Pressable";
 import { ArtworkFileGuidance } from "@/components/ArtworkFileGuidance";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
 import { AcceptedFiles } from "@/components/ArtworkUploadCard";
-import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
-import { uploadStageLine } from "@/lib/upload/policy";
+import { UploadBar, useAnnouncePhase, useSlowCheck } from "@/components/upload/UploadBar";
+import { uploadPhaseWords, uploadStageLine } from "@/lib/upload/policy";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { AcceptedFormat, ArtworkAttachment, ArtworkGuidance, StoredFile } from "@/lib/api";
 import {
@@ -87,6 +87,8 @@ type Props = {
   onRecheck: (entry: Extract<ArtworkAttachment, { kind: "link" }>) => void;
   onRetryUpload: (uploadKey: string) => void;
   onDismissUpload: (uploadKey: string) => void;
+  /** Pick another file in place of one that did not make it (too big, wrong type). */
+  onSwapUpload?: (uploadKey: string) => void;
   /** GRIDGO's resolution and colour check of each file, at the size ordered. */
   guidance?: ArtworkGuidance | null;
   /** `fileId:code` of the warning whose answer is being saved. */
@@ -143,6 +145,7 @@ export function ArtworkAttachmentList({
   onRecheck,
   onRetryUpload,
   onDismissUpload,
+  onSwapUpload,
   guidance = null,
   accepting = null,
   acceptError = null,
@@ -214,6 +217,7 @@ export function ArtworkAttachmentList({
           upload={upload}
           onRetry={() => onRetryUpload(upload.key)}
           onDismiss={() => onDismissUpload(upload.key)}
+          onSwap={onSwapUpload && takesFiles ? () => onSwapUpload(upload.key) : undefined}
         />
       ))}
 
@@ -725,10 +729,12 @@ function UploadRow({
   upload,
   onRetry,
   onDismiss,
+  onSwap,
 }: {
   upload: PendingUpload;
   onRetry: () => void;
   onDismiss: () => void;
+  onSwap?: () => void;
 }) {
   const failed = upload.phase === "failed";
   // Every byte sent is not stored: GRIDGO is checking it, never "100%".
@@ -740,6 +746,9 @@ function UploadRow({
       : upload.phase === "attaching"
           ? "Saved. Adding it to this item…"
           : null;
+  // Read aloud when the phase changes, never on every percent. A failure is
+  // the Status below's own announcement.
+  useAnnouncePhase(upload.phase === "sending" ? uploadPhaseWords("sending") : line);
   // The same bytes would meet the same refusal: only a different file helps.
   const retryable = failed && !upload.refusal;
   return (
@@ -750,11 +759,7 @@ function UploadRow({
           <Text className="text-body-lg text-text-primary" numberOfLines={2}>
             {upload.fileName || "Your file"}
           </Text>
-          {line ? (
-            <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
-              {line}
-            </Text>
-          ) : null}
+          {line ? <Text className="text-caption text-text-secondary">{line}</Text> : null}
         </View>
       </View>
       {upload.phase === "sending" || upload.phase === "saving" ? (
@@ -771,6 +776,16 @@ function UploadRow({
             style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
           >
             <Text className="text-body font-medium text-text-primary underline">Try again</Text>
+          </Pressable>
+        ) : failed && onSwap ? (
+          <Pressable
+            onPress={onSwap}
+            accessibilityRole="button"
+            accessibilityLabel={`Choose another file instead of ${upload.fileName}`}
+            className="min-h-11 justify-center px-2"
+            style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+          >
+            <Text className="text-body font-medium text-text-primary underline">Choose another file</Text>
           </Pressable>
         ) : null}
         {failed ? (

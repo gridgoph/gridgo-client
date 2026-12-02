@@ -1,6 +1,7 @@
 import { ApiError, type StoredFile } from "@/lib/api";
 import { isWordDocument } from "@/lib/artworkUpload";
 import { isArtworkImage } from "@/lib/orderArtwork";
+import { PREVIEW_SOURCE_LIMIT_BYTES, isOverLimit } from "@/lib/upload/limits";
 
 /**
  * The artwork's picture on the visual proof (gridgo-api
@@ -29,13 +30,26 @@ export const WORD_PREVIEW_UNAVAILABLE = "Preview not available for Word files ye
  */
 export type ArtworkPreviewPlan = "preview" | "original" | "word" | "document";
 
-export function artworkPreviewPlan(file: Pick<StoredFile, "detectedContentType" | "originalFilename" | "preview">): ArtworkPreviewPlan {
+export function artworkPreviewPlan(
+  file: Pick<StoredFile, "detectedContentType" | "originalFilename" | "preview"> & { size?: number | null },
+): ArtworkPreviewPlan {
   const preview = file.preview;
   if (isWordDocument(file.detectedContentType, file.originalFilename) || preview?.error === "preview_word_not_available") return "word";
+  // GRIDGO never draws page 1 of a PDF over its 64 MB source cap: go straight
+  // to the original rather than through a render that can only fail.
+  if (previewTooLarge(file)) return "document";
   // `pending` is not "unsupported": the read renders it on the spot.
   if (preview && preview.status !== "unsupported") return "preview";
   return isArtworkImage(file) ? "original" : "document";
 }
+
+/** A PDF too big for GRIDGO to draw page 1 of (`PREVIEW_SOURCE_LIMIT_BYTES`). */
+export function previewTooLarge(file: { detectedContentType?: string | null; size?: number | null }): boolean {
+  return file.detectedContentType === "application/pdf" && isOverLimit(file.size, PREVIEW_SOURCE_LIMIT_BYTES);
+}
+
+/** What the preview says instead of a picture for {@link previewTooLarge}. */
+export const PREVIEW_TOO_LARGE = "This file is too large to preview. Open the original to check it.";
 
 /** A preview read that did not give a picture, in words, with how long to wait before another try. */
 export type ArtworkPreviewFailure = {
@@ -56,7 +70,7 @@ const REASONS: Record<string, string> = {
   preview_output_invalid: "GRIDGO could not make a picture of page 1. Open the original to check it, or retry.",
   preview_render_timeout: "Making the picture of page 1 took too long. Retry, or open the original to check it.",
   preview_renderer_unavailable: "GRIDGO's preview maker is not running right now. Retry in a moment, or open the original.",
-  preview_source_too_large: "This file is too large to preview. Open the original to check it.",
+  preview_source_too_large: PREVIEW_TOO_LARGE,
   preview_not_supported: "GRIDGO cannot preview this type of file. Open the original to check it.",
   storage_object_missing: "GRIDGO could not find its saved picture of this file. Retry to make it again, or open the original.",
   image_load_failed: "The preview picture did not load on this phone. Check your connection and retry.",
