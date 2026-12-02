@@ -37,7 +37,9 @@ const MESSAGE_LIMIT: PhotoLimit = {
 export function addChatPhotos<T extends { uri: string; name: string; mimeType?: string | null }>(
   pending: T[],
   assets: PickedPhoto[],
-  toPending: (asset: { uri: string; name: string; mimeType: string }) => T,
+  // `size` travels with the photo: without it a big photo is sent as picked
+  // rather than made smaller first (`photoPlan` in `lib/upload/policy.ts`).
+  toPending: (asset: { uri: string; name: string; mimeType: string; size: number | null }) => T,
   limit: PhotoLimit = MESSAGE_LIMIT,
 ): { ok: true; pending: T[] } | { ok: false; error: string } {
   const next = [...pending];
@@ -47,7 +49,14 @@ export function addChatPhotos<T extends { uri: string; name: string; mimeType?: 
     if (next.length >= limit.max) {
       return { ok: false, error: limit.error };
     }
-    next.push(toPending({ uri: asset.uri, name: asset.name || "photo.jpg", mimeType: asset.mimeType || "image/jpeg" }));
+    next.push(
+      toPending({
+        uri: asset.uri,
+        name: asset.name || "photo.jpg",
+        mimeType: asset.mimeType || "image/jpeg",
+        size: asset.size ?? null,
+      }),
+    );
   }
   return { ok: true, pending: next };
 }

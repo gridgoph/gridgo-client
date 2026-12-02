@@ -7,12 +7,17 @@ const photo = (name: string, extra: Record<string, unknown> = {}) => ({
   size: 1024,
   ...extra,
 });
-const keep = (asset: { uri: string; name: string; mimeType: string }) => asset;
+const keep = (asset: { uri: string; name: string; mimeType: string; size?: number | null }) => asset;
 
 describe("addChatPhotos", () => {
   it("adds picked photos after the ones already waiting", () => {
     const result = addChatPhotos([photo("a.jpg")], [photo("b.jpg")], keep);
-    expect(result).toEqual({ ok: true, pending: [photo("a.jpg"), { uri: "file:///cache/b.jpg", name: "b.jpg", mimeType: "image/jpeg" }] });
+    expect(result).toEqual({ ok: true, pending: [photo("a.jpg"), { uri: "file:///cache/b.jpg", name: "b.jpg", mimeType: "image/jpeg", size: 1024 }] });
+  });
+
+  it("keeps the picked size, which decides whether a big photo is made smaller before sending", () => {
+    const result = addChatPhotos([], [photo("counter.jpg", { size: 10_390_447 })], keep);
+    expect(result).toEqual({ ok: true, pending: [expect.objectContaining({ size: 10_390_447 })] });
   });
 
   it("stops at a caller's own limit", () => {

@@ -301,7 +301,8 @@ export function shopChatFileProblem(asset: ShopChatPickedFile): string | null {
 export function addShopChatFiles<T extends { uri: string; name: string; mimeType?: string | null }>(
   pending: T[],
   assets: ShopChatPickedFile[],
-  toPending: (asset: { uri: string; name: string; mimeType: string }) => T,
+  // `size` travels with the file so a big photo is made smaller before sending.
+  toPending: (asset: { uri: string; name: string; mimeType: string; size: number | null }) => T,
 ): { ok: true; pending: T[] } | { ok: false; error: string } {
   const next = [...pending];
   for (const asset of assets) {
@@ -316,6 +317,7 @@ export function addShopChatFiles<T extends { uri: string; name: string; mimeType
         uri: asset.uri,
         name: asset.name || (pdf ? "document.pdf" : "photo.jpg"),
         mimeType: asset.mimeType || (pdf ? "application/pdf" : "image/jpeg"),
+        size: asset.size ?? null,
       }),
     );
   }
