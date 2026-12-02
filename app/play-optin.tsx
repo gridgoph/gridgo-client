@@ -103,7 +103,7 @@ function Hero({ done }: { done: boolean }) {
       <View className="min-w-0 flex-1">
         <Text className="text-h2 text-text-primary">{done ? "You're a tester" : "Help us launch on Play"}</Text>
         <Text className="text-caption text-text-secondary">
-          {done ? "Thank you. Check in daily from Home." : "Become a tester in 4 steps"}
+          {done ? "Thank you. Just keep using GRIDGO as usual." : "Become a tester in 4 steps"}
         </Text>
       </View>
     </View>

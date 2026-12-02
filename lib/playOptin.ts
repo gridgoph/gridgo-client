@@ -8,8 +8,9 @@ import type { PlayOptinInstall, PlayOptinState } from "@/lib/api";
  * tester on Play and installs the Play build — the only install Play counts.
  *
  * GRIDGO decides who is asked (`show`) and where they stand (`step`). This
- * module only words it and orders it. Once the Play build reports itself, the
- * tester check-in (`lib/testerProgram.ts`) takes over.
+ * module only words it and orders it. Once the Play build reports itself,
+ * GRIDGO counts its opens quietly (`store/testerProgram.ts`); nothing on Home
+ * counts days.
  */
 
 /** The broadcast's push and inbox type. */

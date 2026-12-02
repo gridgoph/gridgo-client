@@ -8,8 +8,14 @@
  */
 
 export type FirebaseMessaging = {
-  /** The FCM registration token for this installation. */
-  getToken: () => Promise<string>;
+  /**
+   * The FCM registration token for this installation.
+   *
+   * `apnsToken` reads this launch's APNs device token another way (Expo's
+   * `getDevicePushTokenAsync`): Firebase cannot issue an FCM token on iPhone
+   * until it has the APNs token, and it is handed one only when Apple answers.
+   */
+  getToken: (apnsToken: () => Promise<string | null>) => Promise<string>;
   /** Firebase reissued the token; returns the unsubscribe. */
   onTokenRefresh: (listener: (token: string) => void) => () => void;
 };

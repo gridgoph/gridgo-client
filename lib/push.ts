@@ -35,7 +35,6 @@ import {
 import { opensVoucherWallet, VOUCHERS_ROUTE } from "@/lib/vouchers";
 import { isQuoteNotification, QUOTES_ROUTE } from "@/lib/quoteRequests";
 import { PLAY_OPTIN_PUSH_TYPE, PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
-import { TESTER_REMINDER_TYPE } from "@/lib/testerProgram";
 
 /**
  * The Android channel the server names in every message.
@@ -237,8 +236,6 @@ export function pushTargetRoute(data: PushData): string {
   // A season heads-up names no job and no window (`season_window`, gridgo-api
   // `docs/SEASON_WINDOWS_API.md`). Home is where its banner lives.
   if (data.type === SEASON_PUSH_TYPE) return "/(tabs)/home";
-  // A tester's daily reminder is local; Home holds the check-in card.
-  if (data.type === TESTER_REMINDER_TYPE) return "/(tabs)/home";
   // The Play tester broadcast opens its own steps (gridgo-api `docs/PLAY_OPTIN_API.md`).
   if (data.type === PLAY_OPTIN_PUSH_TYPE) return PLAY_OPTIN_ROUTE;
   // The officer check and Operations' notices belong to the organization,
@@ -409,8 +406,10 @@ export function pushOfferCopy(
   }
   if (offer === "retry") {
     return {
-      title: "This phone is not registered for notifications",
-      body: "Permission is on, but we could not register this phone, so nothing will reach it while GRIDGO is closed. Your updates still arrive in the app.",
+      // Said only after a real attempt failed (`store/push.ts`). Framed as a
+      // step left to finish, not a fault: permission is on, one tap remains.
+      title: "Finish setting up notifications",
+      body: "Notifications are allowed, but this phone has not finished connecting to GRIDGO, so nothing reaches it while the app is closed. Your updates still arrive in the app.",
       action: "Try again",
     };
   }

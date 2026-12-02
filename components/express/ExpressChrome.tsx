@@ -19,7 +19,7 @@ export function ExpressPill() {
     <View
       accessible
       accessibilityLabel="Express"
-      className="mr-2 flex-row items-center gap-1 rounded-pill bg-action-yellow px-2.5 py-1"
+      className="flex-row items-center gap-1 rounded-pill bg-action-yellow px-2.5 py-1"
     >
       <Zap size={12} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} aria-hidden />
       <Text className="text-caption font-bold text-action-yellow-on">EXPRESS</Text>
@@ -69,14 +69,34 @@ export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allow
 }
 
 /**
+ * iPhone: the pill and the bell as two bar items, not one.
+ *
+ * UIKit gives a custom right view one bar button, and on iOS 26 that button
+ * sits in a Liquid Glass capsule — so the yellow pill and the bell were
+ * drawn together inside one grey bubble, the pill pressed against the
+ * capsule's edge: the odd-looking Express header. Split, the pill stands on
+ * the bar by itself (`hidesSharedBackground`, a flat label, never a button)
+ * and the bell keeps the same glass button it has on every other pushed
+ * iPhone screen. Before iOS 26 the two are plain items with UIKit's own gap.
+ * Listed left to right; expo-router reverses them for UIKit.
+ */
+export function expressHeaderRightItemsIOS() {
+  return [
+    { type: "custom" as const, element: <ExpressPill />, hidesSharedBackground: true },
+    { type: "custom" as const, element: <HeaderNotificationBell /> },
+  ];
+}
+
+/**
  * Every Express route's header: the pill and bell on the right at their own
  * width, and on the JS header a title that takes the rest (`ExpressHeaderTitle`).
- * iOS keeps its native bar, which truncates rather than overlaps.
+ * iOS keeps its native bar, which truncates rather than overlaps, and draws
+ * the pill and bell as separate bar items (`expressHeaderRightItemsIOS`).
  */
 export const expressHeaderOptions = {
   headerRight: ExpressHeaderActions,
   ...(Platform.OS === "ios"
-    ? {}
+    ? { unstable_headerRightItems: expressHeaderRightItemsIOS }
     : {
         headerTitle: ExpressHeaderTitle,
         headerTitleContainerStyle: { flexGrow: 1, flexShrink: 1 },
@@ -90,7 +110,7 @@ export const expressHeaderOptions = {
  */
 export function ExpressHeaderActions() {
   return (
-    <View className="flex-row items-center">
+    <View className="flex-row items-center gap-2">
       <ExpressPill />
       {Platform.OS === "android" ? <PushedHeaderActions /> : <HeaderNotificationBell />}
     </View>

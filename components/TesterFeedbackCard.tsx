@@ -5,7 +5,7 @@ import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
 
 /**
- * The Play feedback ask, in the tester card's place for a while.
+ * The Play feedback ask, on Home for a while.
  *
  * Optional and unrewarded: the card opens the store listing as a link and
  * closes with the cross. It never starts Google's in-app review — Google
