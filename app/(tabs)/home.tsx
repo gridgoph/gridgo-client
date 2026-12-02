@@ -140,8 +140,8 @@ export default function HomeScreen() {
       // Partner promos re-read on every focus, so an edit needs no release.
       useHomePromos.getState().load(userId),
       // The Play opt-in read reports this install first: a Play build's report
-      // is what enrolls it, so the tester read after it already sees Day 1.
-      // A Google Play tester's open is the day's check-in (nothing for anyone else).
+      // is what enrolls it, so the tester read after it already sees it.
+      // A Google Play tester's open counts quietly (nothing for anyone else).
       usePlayOptin
         .getState()
         .load(userId)

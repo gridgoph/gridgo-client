@@ -94,7 +94,7 @@ export function PushEnableCard({ spacing }: Props) {
       </View>
       <Text className="text-body text-text-secondary">{copy.body}</Text>
       <SecondaryButton
-        label={busy ? "Asking…" : copy.action}
+        label={busy ? (offer === "retry" ? "Trying again…" : "Asking…") : copy.action}
         disabled={busy}
         onPress={() => {
           if (offer === "sound") {

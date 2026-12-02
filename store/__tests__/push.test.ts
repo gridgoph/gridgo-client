@@ -362,6 +362,70 @@ describe("the notification channel (gridgo-client#231)", () => {
     expect(usePush.getState().token).toBe("fcm-ios-token-9b1e");
     register.mockRestore();
   });
+
+  it("gives Firebase this launch's APNs token to wait on, from Expo", async () => {
+    // Firebase cannot issue an FCM token before it has the APNs token. The
+    // reader it is handed is Expo's own call, which waits for Apple.
+    mocked.getPermissionsAsync.mockResolvedValue(granted as never);
+    mocked.getDevicePushTokenAsync.mockResolvedValue({ type: "ios", data: "b".repeat(64) } as never);
+    let handed: string | null = null;
+    mockFirebase = {
+      getToken: jest.fn(async (apnsToken: () => Promise<string | null>) => {
+        handed = await apnsToken();
+        return "fcm-ios-token-after-apns";
+      }),
+      onTokenRefresh: jest.fn(() => () => undefined),
+    };
+    const register = jest.spyOn(api, "registerDevice").mockResolvedValue({} as never);
+    Object.defineProperty(Platform, "OS", { value: "ios", configurable: true });
+    try {
+      await usePush.getState().registerIfGranted();
+    } finally {
+      Object.defineProperty(Platform, "OS", { value: "android", configurable: true });
+      mockFirebase = null;
+    }
+
+    expect(handed).toBe("b".repeat(64));
+    expect(register).toHaveBeenCalledWith("fcm-ios-token-after-apns", "ios", expect.any(AbortSignal), "fcm", "ios");
+    expect(usePush.getState().error).toBeNull();
+    register.mockRestore();
+  });
+
+  it("reports a failure only once the attempt has failed, and keeps it showing while Try again runs", async () => {
+    mocked.getPermissionsAsync.mockResolvedValue(granted as never);
+    let fail: (error: Error) => void = () => undefined;
+    mockFirebase = {
+      getToken: jest.fn(() => new Promise<string>((_, reject) => (fail = reject))),
+      onTokenRefresh: jest.fn(() => () => undefined),
+    };
+    const register = jest.spyOn(api, "registerDevice").mockResolvedValue({} as never);
+    Object.defineProperty(Platform, "OS", { value: "ios", configurable: true });
+    try {
+      const first = usePush.getState().registerIfGranted();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      // Still trying: nothing has failed yet, so nothing is said.
+      expect(usePush.getState()).toMatchObject({ busy: true, error: null });
+      fail(new Error("No APNS token specified before fetching FCM Token"));
+      await first;
+      expect(usePush.getState().busy).toBe(false);
+      expect(usePush.getState().error).toBeTruthy();
+
+      // Try again: the card keeps its failure while the new attempt runs…
+      let land: (token: string) => void = () => undefined;
+      (mockFirebase.getToken as jest.Mock).mockReturnValue(new Promise<string>((resolve) => (land = resolve)));
+      const retry = usePush.getState().registerIfGranted();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(usePush.getState()).toMatchObject({ busy: true, error: expect.any(String) });
+      land("fcm-ios-token-retry");
+      await retry;
+      // …and a registration that lands clears it.
+      expect(usePush.getState()).toMatchObject({ busy: false, error: null, token: "fcm-ios-token-retry" });
+    } finally {
+      Object.defineProperty(Platform, "OS", { value: "android", configurable: true });
+      mockFirebase = null;
+    }
+    register.mockRestore();
+  });
 });
 
 describe("subscribePushTokenRotation", () => {

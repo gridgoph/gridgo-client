@@ -5,15 +5,7 @@ import { persist } from "zustand/middleware";
 
 import * as api from "@/lib/api";
 import { createPersistStorage } from "@/lib/persistStorage";
-import { PUSH_CHANNEL_ID } from "@/lib/push";
-import {
-  PLAY_FEEDBACK_URL,
-  reminderPlan,
-  TESTER_REMINDER_PREFIX,
-  TESTER_REMINDER_TYPE,
-  type HeldFeedback,
-  type TesterReminder,
-} from "@/lib/testerProgram";
+import { PLAY_FEEDBACK_URL, TESTER_REMINDER_PREFIX, type HeldFeedback } from "@/lib/testerProgram";
 import { getNotificationsNative } from "@/store/push";
 
 const STORAGE_KEY = "gridgo.client.testerProgram.v1";
@@ -25,30 +17,18 @@ type TesterProgramStore = {
   program: api.TesterProgramState | null;
   /** When `program` was read: the clock the feedback cooldown is judged by. */
   readAt: number;
-  /** The Check in button's own call is running. */
-  checkingIn: boolean;
-  /** The Check in button's call failed; said on the card. */
-  checkInFailed: boolean;
   /** The feedback card on screen, per account. Persisted, so a closed card stays closed. */
   held: HeldFeedback | null;
-  /** Read the program; an open on a day not yet in checks it in. */
+  /** Read the program; an open on a day not yet in checks it in, silently. */
   load: (userId: string | null) => Promise<void>;
-  checkIn: () => Promise<void>;
   feedbackShown: (trigger: api.TesterFeedbackTrigger, now?: number) => void;
   feedbackTapped: () => Promise<void>;
   feedbackDismissed: () => void;
-  /** Another account: forget the answer. Its reminders are re-planned by the next read. */
+  /** Another account, or a sign-out: forget the answer. */
   reset: () => void;
-  /** Sign-out: forget the answer and cancel this phone's reminders. */
-  forget: () => void;
 };
 
 let sequence = 0;
-let checkInAttempt = 0;
-/** Counts every answer a read has applied, so a pending button answer can tell it is older. */
-let applied = 0;
-/** The read generation an accepted Check in answer moved to; reads older than it are stale. */
-let buttonGeneration = 0;
 
 /** GRIDGO's check-in answer for an account that is no longer a tester (`404 not_enrolled`). */
 function notEnrolled(error: unknown): boolean {
@@ -62,150 +42,77 @@ export function testerAppVersion(): string {
 }
 
 /**
- * The tester program for the signed-in client. In memory, except the held
- * feedback card. Every read is silent on failure: an account that is not a
- * tester — or a GRIDGO without the routes — sees nothing at all.
+ * The Google Play tester program for the signed-in client — what is left of it
+ * on this phone: GRIDGO's feedback ask (`TesterFeedbackCard`).
+ *
+ * The "Day N of 14" card and its daily reminders are gone. Opening the app
+ * still counts as the day's check-in, quietly, because GRIDGO's feedback ask
+ * follows the run and Operations still reads it; nothing on screen counts days.
+ * Every read is silent on failure: an account that is not a tester — or a
+ * GRIDGO without the routes — sees nothing at all.
  */
 export const useTesterProgram = create<TesterProgramStore>()(
   persist(
-    (set, get) => {
-      /**
-       * A read made stale only by an accepted Check in answer (no newer read
-       * since) may still know something newer than that answer, so ask GRIDGO
-       * again rather than trust either snapshot. A newer read or another
-       * account owns the answer otherwise.
-       */
-      const reconcile = (userId: string) => {
-        if (sequence === buttonGeneration && get().owner === userId) void get().load(userId);
-      };
-      return {
-        owner: null,
-        program: null,
-        readAt: 0,
-        checkingIn: false,
-        checkInFailed: false,
-        held: null,
-        load: async (userId) => {
-          if (!userId) {
-            get().reset();
-            return;
-          }
-          const mine = ++sequence;
-          if (get().owner !== userId) set({ owner: userId, program: null, checkInFailed: false });
-          let program: api.TesterProgramState;
-          try {
-            program = await api.getTesterProgram();
-          } catch {
-            return;
-          }
-          if (mine !== sequence) return reconcile(userId);
-          applied++;
-          set({ program, readAt: Date.now() });
-          // Opening the app is the check-in; the button is only the way back
-          // when this call could not land.
-          if (program.enrolled && !program.checkedInToday && !program.stopped) {
-            try {
-              program = await api.testerCheckIn(testerAppVersion(), "open");
-            } catch (error) {
-              // No longer enrolled: the run is over, whatever the read said.
-              // Anything else: the card offers Check in; the reminders still
-              // follow the read.
-              if (notEnrolled(error)) program = { enrolled: false };
-            }
-            if (mine !== sequence) return reconcile(userId);
-            applied++;
-            set({ program, readAt: Date.now() });
-          }
-          // Every read reconciles this phone's reminders with GRIDGO: replanned
-          // while the run is open, cancelled once it stops or the account is
-          // not (or no longer) enrolled.
-          void syncTesterReminders(reminderPlan(program, Date.now()));
-        },
-        checkIn: async () => {
-          if (get().checkingIn) return;
-          // The button's own attempt, apart from the read generation: a refresh
-          // that overtakes it must not leave it spinning (`finally`).
-          const attempt = ++checkInAttempt;
-          const owner = get().owner;
-          // The state this tap was made against. A read that starts after the
-          // tap, or one already pending that lands before this answer, may carry
-          // production approval or the end of enrolment — newer than anything
-          // this call can say — so this answer then yields and GRIDGO is re-read.
-          const readGeneration = sequence;
-          const appliedAtTap = applied;
-          const stillMine = () => attempt === checkInAttempt && get().owner === owner;
-          const overtaken = () => readGeneration !== sequence || appliedAtTap !== applied;
-          // Accepted: any read or automatic check-in still in flight is older
-          // than this answer and must not be drawn or scheduled over it.
-          const accept = (program: api.TesterProgramState) => {
-            buttonGeneration = ++sequence;
-            applied++;
-            set({ program, readAt: Date.now() });
-            void syncTesterReminders(reminderPlan(program, Date.now()));
-          };
-          set({ checkingIn: true, checkInFailed: false });
-          try {
-            const program = await api.testerCheckIn(testerAppVersion(), "button");
-            if (!stillMine()) return;
-            if (overtaken()) {
-              // Ask GRIDGO again rather than trust either snapshot.
-              void get().load(owner);
-              return;
-            }
-            accept(program);
-          } catch (error) {
-            if (!stillMine()) return;
-            if (!notEnrolled(error)) {
-              set({ checkInFailed: true });
-              return;
-            }
-            // GRIDGO's own word that the run is over: as authoritative as a
-            // successful answer, so it is accepted (or reconciled) the same way.
-            if (overtaken()) {
-              void get().load(owner);
-              return;
-            }
-            accept({ enrolled: false });
-          } finally {
-            // Requests time out after 20 s, so this always runs.
-            if (attempt === checkInAttempt) set({ checkingIn: false });
-          }
-        },
-        feedbackShown: (trigger, now = Date.now()) => {
-          const owner = get().owner;
-          if (!owner) return;
-          set({ held: { userId: owner, trigger, shownAt: now, closed: false } });
-          void api.reportTesterFeedback("shown", trigger).catch(() => undefined);
-        },
-        feedbackTapped: async () => {
-          const held = get().held;
-          if (!held) return;
-          set({ held: { ...held, closed: true } });
-          void api.reportTesterFeedback("tapped", held.trigger).catch(() => undefined);
-          try {
-            await Linking.openURL(PLAY_FEEDBACK_URL);
-          } catch {
-            // Nothing to open it with; the card has done what it can.
-          }
-        },
-        feedbackDismissed: () => {
-          const held = get().held;
-          if (!held) return;
-          set({ held: { ...held, closed: true } });
-          void api.reportTesterFeedback("dismissed", held.trigger).catch(() => undefined);
-        },
-        reset: () => {
-          sequence++;
-          checkInAttempt++;
-          applied++;
-          set({ owner: null, program: null, checkingIn: false, checkInFailed: false });
-        },
-        forget: () => {
+    (set, get) => ({
+      owner: null,
+      program: null,
+      readAt: 0,
+      held: null,
+      load: async (userId) => {
+        if (!userId) {
           get().reset();
-          void syncTesterReminders([]);
-        },
-      };
-    },
+          return;
+        }
+        const mine = ++sequence;
+        if (get().owner !== userId) set({ owner: userId, program: null });
+        let program: api.TesterProgramState;
+        try {
+          program = await api.getTesterProgram();
+        } catch {
+          return;
+        }
+        if (mine !== sequence) return;
+        set({ program, readAt: Date.now() });
+        if (!program.enrolled || program.checkedInToday || program.stopped) return;
+        try {
+          program = await api.testerCheckIn(testerAppVersion(), "open");
+        } catch (error) {
+          // No longer enrolled: the run is over, whatever the read said.
+          // Anything else: today simply is not in; nothing is shown either way.
+          if (!notEnrolled(error)) return;
+          program = { enrolled: false };
+        }
+        if (mine !== sequence) return;
+        set({ program, readAt: Date.now() });
+      },
+      feedbackShown: (trigger, now = Date.now()) => {
+        const owner = get().owner;
+        if (!owner) return;
+        set({ held: { userId: owner, trigger, shownAt: now, closed: false } });
+        void api.reportTesterFeedback("shown", trigger).catch(() => undefined);
+      },
+      feedbackTapped: async () => {
+        const held = get().held;
+        if (!held) return;
+        set({ held: { ...held, closed: true } });
+        void api.reportTesterFeedback("tapped", held.trigger).catch(() => undefined);
+        try {
+          await Linking.openURL(PLAY_FEEDBACK_URL);
+        } catch {
+          // Nothing to open it with; the card has done what it can.
+        }
+      },
+      feedbackDismissed: () => {
+        const held = get().held;
+        if (!held) return;
+        set({ held: { ...held, closed: true } });
+        void api.reportTesterFeedback("dismissed", held.trigger).catch(() => undefined);
+      },
+      reset: () => {
+        sequence++;
+        set({ owner: null, program: null });
+      },
+    }),
     {
       name: STORAGE_KEY,
       storage: createPersistStorage(),
@@ -215,52 +122,38 @@ export const useTesterProgram = create<TesterProgramStore>()(
 );
 
 /**
- * Replace this phone's tester reminders with `plan`. Local notifications only
- * — GRIDGO sends no tester push. Never asks for permission: without it,
- * nothing is scheduled. Web and Expo Go have no scheduler, so nothing happens.
+ * Take back every "Day N of 14" reminder an older build left on this phone.
+ *
+ * Builds before this one scheduled up to thirty evenings of local reminders
+ * ahead (`gridgo-tester-…`). Those live in the OS, not in the app, so they
+ * would keep firing after the update unless something cancels them; this runs
+ * once per launch. Delivered ones still sitting in the tray go too, so a tap
+ * cannot land on a card that no longer exists. Never asks for permission, and
+ * a phone with nothing scheduled (web, Expo Go, a new install) does nothing.
  */
-export function syncTesterReminders(plan: TesterReminder[]): Promise<void> {
-  // The newest call wins: it is numbered now, synchronously, and every native
-  // mutation runs one after another, so a cancellation (sign-out, stop) can
-  // never be overtaken by an older plan still waiting on the OS.
-  const generation = ++reminderGeneration;
-  const run = reminderQueue.then(() => replaceReminders(plan, generation));
-  reminderQueue = run.catch(() => undefined);
-  return run;
-}
-
-let reminderGeneration = 0;
-let reminderQueue: Promise<void> = Promise.resolve();
-
-async function replaceReminders(plan: TesterReminder[], generation: number): Promise<void> {
-  if (generation !== reminderGeneration) return; // A newer plan follows in the queue.
+export async function cancelLegacyTesterReminders(): Promise<void> {
   if (Platform.OS === "web") return;
   const Notifications = getNotificationsNative();
   if (!Notifications) return;
+  const ours = (identifier: string) => identifier.startsWith(TESTER_REMINDER_PREFIX);
   try {
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     await Promise.all(
       scheduled
-        .filter((entry) => entry.identifier.startsWith(TESTER_REMINDER_PREFIX))
+        .filter((entry) => ours(entry.identifier))
         .map((entry) => Notifications.cancelScheduledNotificationAsync(entry.identifier)),
     );
-    if (!plan.length) return;
-    const permission = await Notifications.getPermissionsAsync();
-    if (!permission.granted) return;
-    for (const reminder of plan) {
-      // Superseded mid-way: stop; the newer call cancels whatever landed.
-      if (generation !== reminderGeneration) return;
-      await Notifications.scheduleNotificationAsync({
-        identifier: reminder.id,
-        content: { title: reminder.title, body: reminder.body, data: { type: TESTER_REMINDER_TYPE } },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: new Date(reminder.at),
-          channelId: PUSH_CHANNEL_ID,
-        },
-      });
-    }
   } catch {
-    // A reminder is a courtesy; failing to set one costs nothing else.
+    // Nothing scheduled, or no scheduler: nothing to take back.
+  }
+  try {
+    const presented = await Notifications.getPresentedNotificationsAsync();
+    await Promise.all(
+      presented
+        .filter((entry) => ours(entry.request.identifier))
+        .map((entry) => Notifications.dismissNotificationAsync(entry.request.identifier)),
+    );
+  } catch {
+    // The tray could not be read; a stale reminder there opens the inbox.
   }
 }

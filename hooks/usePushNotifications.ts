@@ -30,6 +30,7 @@ import { useCall } from "@/store/call";
 import { useNotifications } from "@/store/notifications";
 import { useSeasonWindows } from "@/store/seasonWindows";
 import { getNotificationsNative, pushSupported, subscribePushTokenRotation, usePush } from "@/store/push";
+import { cancelLegacyTesterReminders } from "@/store/testerProgram";
 import { useSession } from "@/store/session";
 
 /**
@@ -154,6 +155,12 @@ export function usePushNotifications(): void {
   }, []);
   /** Taps already routed (`pushTapKey`), so a tap opens its screen once. */
   const routed = useRef(new Set<string>());
+
+  useEffect(() => {
+    // Older builds scheduled "Day N of 14" tester reminders weeks ahead; they
+    // live in the OS and would keep firing after the update. Once per launch.
+    void cancelLegacyTesterReminders();
+  }, []);
 
   useEffect(() => {
     // Register on **every launch**, signed in or not, and again whenever the
