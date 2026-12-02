@@ -1,5 +1,5 @@
 import { usePreventRemove } from "expo-router/react-navigation";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -14,6 +14,7 @@ import * as api from "@/lib/api";
 import { peekCurrentLocation } from "@/lib/deviceLocation";
 import { expressFileProblem, looksRightHolds } from "@/lib/express";
 import { groupFiles } from "@/lib/expressGroup";
+import { planTypeParam } from "@/lib/planExpress";
 import { useExpressGroup } from "@/store/expressGroup";
 import { useExpress, type ExpressStep } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
@@ -38,8 +39,10 @@ const DRAFT_SETTLE_MS = 450;
  * one route, so a half-built order never travels through URL params and the
  * back gesture steps back through the flow before it leaves.
  *
- * Opened from Home's Express tile (gridgo-client#441) and the Docs page's
- * pinned Express Documents row (32D616D3).
+ * Opened from Home's Express tile (gridgo-client#441), the Docs page's
+ * pinned Express Documents row (32D616D3), and the Whiteprint and Digital
+ * Blueprint cards (`plan`, gridgo-client#505), which open every file as Plans
+ * of that type.
  * How to order draws its sample on this same route (`sample`).
  */
 export default function ExpressScreen() {
@@ -70,6 +73,7 @@ export default function ExpressScreen() {
   const groupBusy = useExpressGroup((state) => state.busy === "files");
   const groupError = useExpressGroup((state) => state.error);
   const router = useRouter();
+  const planPreset = planTypeParam(useLocalSearchParams<{ plan?: string }>().plan);
 
   const filesReady = files.length > 0 && uploads.length === 0 && files.every((file) => !expressFileProblem(file));
   const ticked = looksRightHolds(tickedKey, { prints });
@@ -124,6 +128,11 @@ export default function ExpressScreen() {
       alive = false;
     };
   }, [sample]);
+
+  // A plan card opened this: the files added here open as that plan.
+  useEffect(() => {
+    if (planPreset) useExpress.getState().presetPlan(planPreset);
+  }, [planPreset]);
 
   // A leftover flow is dropped when the route goes.
   useEffect(() => () => useExpress.getState().reset(), []);

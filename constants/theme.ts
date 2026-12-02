@@ -278,6 +278,8 @@ export const fileViewer = {
   control: "#1E1E1E",
   ink: "#F0F0F0",
   inkMuted: "#9A9A9A",
+  /** The enlarged plan sample's backdrop: the page stays faintly in view. */
+  scrim: "rgba(0, 0, 0, 0.9)",
   bluePaper: "#7FB2E5",
   blueInk: "#1D4FA3",
 } as const;

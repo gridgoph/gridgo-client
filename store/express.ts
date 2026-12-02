@@ -8,12 +8,14 @@ import {
   defaultPrint,
   defaultPrintV2,
   EXPRESS_MAX_FILES,
+  planPrint,
   filePageCount,
   previewKey,
   expressFileProblem,
   sortExpressShops,
   type ExpressChoices,
   type ExpressFulfilment,
+  type ExpressPlanType,
   type ExpressPrint,
   type ExpressShop,
   type ExpressShopSort,
@@ -126,6 +128,11 @@ type ExpressState = {
    * colour switch, kept for group files and for an API without the route.
    */
   printVersion: 1 | 2;
+  /**
+   * Opened from a Whiteprint or Digital Blueprint card (gridgo-client#505):
+   * every file added opens as Plans of this type. Null opens as today.
+   */
+  planPreset: ExpressPlanType | null;
   /** Prepared results by `specKey`: a change of settings reads its own. */
   previews: Record<string, api.ExpressPreviewFile>;
   /**
@@ -181,6 +188,8 @@ type ExpressState = {
   /** The cheapest near-you total for these exact prints, read once per settings. */
   loadFromPrice: (prints: ExpressPrint[]) => Promise<void>;
   setPreviewView: (view: "settings" | "pages") => void;
+  /** Opens the files the client adds next as Plans of this type (gridgo-client#505). */
+  presetPlan: (planType: ExpressPlanType | null) => void;
   /** Documents or Plans, for every file in the order. */
   setProduct: (product: ExpressPrint["product"]) => void;
   chooseVoucher: (voucherId: string | null) => void;
@@ -231,6 +240,7 @@ const INITIAL = {
   group: null as { id: string } | null,
   rerouteFor: null as { orderId: string; requestId: string } | null,
   printVersion: 2 as 1 | 2,
+  planPreset: null as ExpressPlanType | null,
   previews: {} as Record<string, api.ExpressPreviewFile>,
   measures: {} as Record<string, api.ExpressPreviewPage[]>,
   previewError: null as string | null,
@@ -530,6 +540,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   leave: () => set({ leaving: true }),
 
+  presetPlan: (planType) => set({ planPreset: planType }),
+
   startSample: () => {
     get().reset();
     const prints = [defaultPrint(SAMPLE_FILE)];
@@ -573,7 +585,9 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (state.files.some((row) => row.fileId === file.fileId)) return;
     if (state.files.length >= EXPRESS_MAX_FILES) return;
     // The per-page Preview opens a plan-sized drawing as Plans; a group keeps today's rows.
-    const opening = state.printVersion === 2 && !state.group ? defaultPrintV2(file) : defaultPrint(file);
+    const perPage = state.printVersion === 2 && !state.group;
+    // A plan card chose Plans and its type; the size is still the file's.
+    const opening = perPage && state.planPreset ? planPrint(file, state.planPreset) : perPage ? defaultPrintV2(file) : defaultPrint(file);
     // One order is one product: a later file follows the first one's.
     const product = state.prints[0]?.product ?? opening.product;
     const print = product === opening.product ? opening : { ...opening, product, switchedToPlans: false };
