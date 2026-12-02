@@ -106,6 +106,25 @@ describe("the printer read", () => {
     expect(useExpress.getState().shopsError).toBeTruthy();
   });
 
+  // gridgo-client#498: approved shops that cannot take this job come back
+  // greyed, after the rest. Asked for, kept on the read, never a choice.
+  it("asks for greyed shops and keeps them out of the printers anyone can pick", async () => {
+    seed();
+    const greyed = card({ supplierId: "shop_off", expressAvailable: false, unavailableReason: "express_off", selectable: false });
+    jest.mocked(api.readExpressPrinters).mockResolvedValue(read([card(), greyed]));
+    await useExpress.getState().loadPrinters();
+    expect(jest.mocked(api.readExpressPrinters).mock.calls[0][0]).toMatchObject({ includeUnavailable: true });
+    expect(useExpress.getState().shops).toEqual([card()]);
+    expect(useExpress.getState().printers?.shops).toEqual([card(), greyed]);
+  });
+
+  it("lets a picked printer go once it can no longer take the job", async () => {
+    seed({ whoPrints: "on", fareLimit: null, supplierId: "shop_1", chosenShop: card() });
+    jest.mocked(api.readExpressPrinters).mockResolvedValue(read([card({ expressAvailable: false, unavailableReason: "express_off" })]));
+    await useExpress.getState().loadPrinters();
+    expect(useExpress.getState()).toMatchObject({ supplierId: null, chosenShop: null, shops: [] });
+  });
+
   it("lets a picked printer go once it closed", async () => {
     seed({ whoPrints: "on", fareLimit: null, supplierId: "shop_1", chosenShop: card() });
     jest.mocked(api.readExpressPrinters).mockResolvedValue(read([card({ selectable: false, openStatus: "closed" })]));

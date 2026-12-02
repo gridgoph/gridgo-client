@@ -89,6 +89,28 @@ export const PAYMENT_OPTIONS: { value: ExpressPaymentMethod; label: string }[] =
   { value: "qr_ph", label: "QR Ph" },
 ];
 
+/** "Verified", "Open now", "Stapling": each filter the client turned on, as its chip or panel says it. */
+export function activeFilterNames(filters: MapFilters): string[] {
+  const names: string[] = [];
+  if (filters.verified) names.push("Verified");
+  if (filters.openNow) names.push("Open now");
+  if (filters.topShops) names.push("Top shops");
+  if (filters.printerType === "shop") names.push("Shops only");
+  if (filters.printerType === "home") names.push("Home printers only");
+  if (filters.minMinor != null || filters.maxMinor != null) names.push("Price");
+  for (const service of filters.services) names.push(SERVICE_OPTIONS.find((option) => option.value === service)?.label ?? service);
+  for (const method of filters.payments) names.push(PAYMENT_OPTIONS.find((option) => option.value === method)?.label ?? method);
+  return names;
+}
+
+/** "Verified hides every printer." / "Verified and Open now hide every printer." */
+export function filtersHideAllLine(filters: MapFilters): string {
+  const names = activeFilterNames(filters);
+  if (!names.length) return "";
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${list} ${names.length === 1 ? "hides" : "hide"} every printer that can take this.`;
+}
+
 /** The number on the Filters button: one per thing the client narrowed. */
 export function activeFilterCount(filters: MapFilters): number {
   return (
@@ -122,6 +144,50 @@ export function isOpenPrinter(card: ExpressShop): boolean {
 }
 
 const isVerified = (card: ExpressShop) => card.verificationLevel === "verified";
+
+/**
+ * A shop GRIDGO lists only so the map is never empty: approved and live, but
+ * unable to take this Express job (gridgo-client#498). It is greyed, never
+ * priced or picked, and offers the regular way to order instead.
+ */
+export function isExpressUnavailable(card: Pick<ExpressShop, "expressAvailable">): boolean {
+  return card.expressAvailable === false;
+}
+
+/** The one plain line a greyed shop's card says. */
+export function unavailableWords(card: Pick<ExpressShop, "unavailableReason">): string {
+  switch (card.unavailableReason) {
+    case "express_off":
+      return "Not taking Express orders right now";
+    case "product_not_offered":
+      return "Doesn't print this through Express";
+    case "closed_now":
+      return "Closed now";
+    case "too_far_for_delivery":
+      return "Too far to deliver to you";
+    default:
+      return "Can't take this Express order right now";
+  }
+}
+
+/** What a greyed shop's pin says instead of a total. */
+export function unavailablePinLabel(card: Pick<ExpressShop, "unavailableReason">): string {
+  switch (card.unavailableReason) {
+    case "closed_now":
+      return "Closed";
+    case "too_far_for_delivery":
+      return "Too far";
+    default:
+      return "No Express";
+  }
+}
+
+/** The bottom bar when no printer can take the job but greyed shops are on the map. */
+export function unavailableFootLine(count: number): string {
+  return count === 1
+    ? "1 shop near you is on the map, but can't take this Express order. Tap it to see why."
+    : `${count} shops near you are on the map, but can't take this Express order. Tap one to see why.`;
+}
 
 /** A3 and Plans are shops only: home printers do documents. */
 export function forPaper(cards: ExpressShop[], shopPrices: boolean): ExpressShop[] {
@@ -234,6 +300,8 @@ export type PrinterPin = {
   area: string | null;
   /** Spoken by a screen reader and the pin's tooltip. */
   title: string;
+  /** A greyed shop that cannot take this Express job (gridgo-client#498). */
+  unavailable?: boolean;
 };
 
 /** The pins: shops at their own place, homes over their barangay (when it could be placed). */
@@ -251,6 +319,23 @@ export function printerPins(
     const area = home ? homeArea(card) : null;
     const point = home ? (area ? input.areas[area] : null) : card.location;
     if (!isGeoPoint(point)) continue;
+    if (isExpressUnavailable(card)) {
+      const why = unavailablePinLabel(card);
+      pins.push({
+        id: card.supplierId,
+        kind: home ? "home" : "shop",
+        lat: point.lat,
+        lng: point.lng,
+        label: why,
+        open: false,
+        verified: false,
+        selected: card.supplierId === input.selectedId,
+        area,
+        title: `${home ? `Home printer in ${area}` : card.name}, can't take this Express order. ${unavailableWords(card)}.`,
+        unavailable: true,
+      });
+      continue;
+    }
     const open = isOpenPrinter(card);
     const total = cardTotal(card);
     const label = !open

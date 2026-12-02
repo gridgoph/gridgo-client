@@ -281,6 +281,12 @@ export function buildMapHtml(model: MapModel): string {
     .pchip.is-closed .pchip-icon { background: #A0A0A0; }
     .pchip.is-closed { color: #7A7A7A; }
     .dark-attr .pchip.is-closed { color: #9A9A9A; }
+    /* A shop that cannot take this Express order (gridgo-client#498): greyed and quieter still. */
+    .pchip.is-unavailable { opacity: 0.85; box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
+    /* Tapped, it is outlined in ink: yellow is for a printer that can be picked. */
+    .pchip.is-unavailable.is-selected { opacity: 1; background: #ffffff; color: #1a1a1a; border: 2px solid #1a1a1a; transform: translate(-50%, -50%); }
+    .pchip.is-unavailable.is-selected .pchip-icon { background: #A0A0A0; }
+    .dark-attr .pchip.is-unavailable.is-selected { background: #1E1E1E; color: #F0F0F0; border-color: #F0F0F0; }
     .pchip-icon svg { width: 16px; height: 16px; display: block; }
     .pchip-tick {
       position: absolute; right: -4px; top: -4px; width: 15px; height: 15px; border-radius: 999px;
@@ -505,7 +511,8 @@ export function buildMapHtml(model: MapModel): string {
 
     function printerIcon(p) {
       var home = p.kind === 'home';
-      var cls = 'pchip' + (home ? ' is-home' : '') + (p.open ? '' : ' is-closed') + (p.selected ? ' is-selected' : '');
+      var cls = 'pchip' + (home ? ' is-home' : '') + (p.open ? '' : ' is-closed') + (p.unavailable ? ' is-unavailable' : '')
+        + (p.selected ? ' is-selected' : '');
       return L.divIcon({
         className: '',
         html: (home ? '<div class="pring"></div>' : '')
