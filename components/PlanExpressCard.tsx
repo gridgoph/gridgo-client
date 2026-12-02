@@ -77,16 +77,16 @@ export function PlanExpressRow({ name, plan, listing, hours, onPress, onStalePho
         </View>
         <View className="min-w-0 flex-1 gap-1.5">
           <View className="flex-row items-start gap-2">
-            <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary" numberOfLines={2}>
+            <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary" numberOfLines={3}>
               {name}
             </Text>
             {listing ? (
-              <View className="max-w-[42%] shrink-0 items-end">
+              <View className="shrink-0 items-end">
                 <GridgoPrice
                   clientMinor={listing.clientFromPriceMinor ?? null}
                   supplierMinor={listing.fromPriceMinor}
                   prefix="from "
-                  className="text-body-lg font-bold text-text-primary"
+                  className="text-body font-bold text-text-primary"
                   numberOfLines={1}
                   waitingWidth="w-16"
                 />
