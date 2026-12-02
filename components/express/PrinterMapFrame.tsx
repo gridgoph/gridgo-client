@@ -10,6 +10,8 @@ export type PrinterMapFrameProps = {
   height?: number;
   /** A tap on a printer's pin. */
   onPrinter: (id: string) => void;
+  /** A long press on the map itself (gridgo-client#499). */
+  onLongPress?: (point: { lat: number; lng: number }) => void;
 };
 
 const TITLE = "Map of the printers near you, each with your total.";
@@ -18,7 +20,7 @@ const TITLE = "Map of the printers near you, each with your total.";
  * The printer map on the web build: the same Leaflet document as the phone,
  * in a sandboxed iframe, the way `components/DeliveryMap.tsx` draws its map.
  */
-export function PrinterMapFrame({ model, height, onPrinter }: PrinterMapFrameProps) {
+export function PrinterMapFrame({ model, height, onPrinter, onLongPress }: PrinterMapFrameProps) {
   const colors = useThemeColors();
   const frame = useRef<HTMLIFrameElement | null>(null);
   const ready = useRef(false);
@@ -33,15 +35,18 @@ export function PrinterMapFrame({ model, height, onPrinter }: PrinterMapFramePro
   }, [message]);
 
   const picked = useRef(onPrinter);
+  const pressed = useRef(onLongPress);
   useEffect(() => {
     picked.current = onPrinter;
-  }, [onPrinter]);
+    pressed.current = onLongPress;
+  }, [onPrinter, onLongPress]);
   useEffect(() => {
     if (typeof window === "undefined") return;
     const listen = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow) return;
       const message = parseMapMessage(event.data);
       if (message?.type === "printer") picked.current(message.id);
+      else if (message?.type === "longpress") pressed.current?.({ lat: message.lat, lng: message.lng });
     };
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);

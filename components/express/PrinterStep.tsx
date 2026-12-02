@@ -1,5 +1,6 @@
+import { useRouter } from "expo-router";
 import { ChevronDown, Navigation, SlidersHorizontal } from "lucide-react-native";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -11,6 +12,7 @@ import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/P
 import { Pressable } from "@/components/Pressable";
 import { useRequestPick } from "@/hooks/useRequestPick";
 import { useThemeColors } from "@/hooks/useTheme";
+import { OUTSIDE_DAVAO, READING_PLACE } from "@/lib/geocode";
 import {
   activeFilterCount,
   applyFilters,
@@ -32,6 +34,7 @@ import {
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { usesShopPrices } from "@/lib/whoPrints";
 import { useExpress } from "@/store/express";
+import { PINNED_SPOT_LABEL, useExpressSpot, type ExpressSpot } from "@/store/expressSpot";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 /** One chip in the row under the header: ink when on, outlined when off. Never yellow. */
@@ -94,6 +97,58 @@ function FootPanel({ children, onLayout }: { children: ReactNode; onLayout: (hei
 }
 
 /**
+ * "Use this spot?" (gridgo-client#499): the spot a long press dropped, named
+ * by its street, before the map looks from there. Delivery goes to a saved
+ * place, so there the spot is saved first.
+ */
+function SpotPanel({
+  spot,
+  delivering,
+  onUse,
+  onCancel,
+}: {
+  spot: ExpressSpot;
+  delivering: boolean;
+  onUse: () => void;
+  onCancel: () => void;
+}) {
+  const outside = spot.status === "outside";
+  const line =
+    spot.status === "reading"
+      ? READING_PLACE
+      : outside
+        ? OUTSIDE_DAVAO
+        : (spot.address ?? "No street name here. GRIDGO looks from the pin.");
+  return (
+    <View className="gap-3" accessibilityLiveRegion="polite">
+      <View className="gap-1">
+        <Text className="text-center text-h3 text-text-primary" accessibilityRole="header">
+          Use this spot?
+        </Text>
+        <Text className={outside ? "text-center text-body text-error" : "text-center text-body text-text-secondary"} numberOfLines={3}>
+          {line}
+        </Text>
+        {delivering && !outside ? (
+          <Text className="text-center text-caption text-text-muted">Deliveries go to a saved place. You name this one next.</Text>
+        ) : null}
+      </View>
+      <Pressable
+        onPress={onUse}
+        disabled={outside}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: outside }}
+        className={outside ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
+      >
+        <Text className="text-button text-action-yellow-on">{delivering ? "Save this spot" : "Use this spot"}</Text>
+      </Pressable>
+      <Pressable onPress={onCancel} accessibilityRole="button" className="gg-btn-secondary">
+        <Text className="text-button text-text-primary">Cancel</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/**
  * "Who prints it?" (gridgo-client#478, report 1A336F51): one full-screen map
  * under the Express header. Chips choose Pick up or Deliver, the sort and the
  * quick filters; each pin is the client's total for this order; a tap opens
@@ -102,6 +157,8 @@ function FootPanel({ children, onLayout }: { children: ReactNode; onLayout: (hei
  */
 export function PrinterStep() {
   const colors = useThemeColors();
+  const router = useRouter();
+  const spot = useExpressSpot((state) => state.spot);
   const fulfilment = useExpress((state) => state.fulfilment);
   const place = useExpress((state) => state.place);
   const prints = useExpress((state) => state.prints);
@@ -137,6 +194,32 @@ export function PrinterStep() {
   const feeVisible = serviceFeeVisibleToClient(settings);
   const filterCount = activeFilterCount(filters);
   const setFilters = useExpress.getState().setPrinterFilters;
+  // A panel's own close only closes that panel: one panel handing over to
+  // another (Change → the place list) must not be shut by the first one's
+  // slide-out finishing (gridgo-client#499).
+  // A pressed spot belongs to this map; leaving the step lets it go.
+  useEffect(() => () => useExpressSpot.getState().clear(), []);
+  const closePanel = (own: NonNullable<typeof panel>) => () => setPanel((open) => (open === own ? null : open));
+
+  // A long press drops a pin; the map looks from there once the client says so.
+  const pressSpot = (point: { lat: number; lng: number }) => {
+    setSelectedId(null);
+    setRatingsOpen(false);
+    setPanel(null);
+    void useExpressSpot.getState().press(point);
+  };
+  const confirmSpot = () => {
+    if (!spot || spot.status === "outside") return;
+    useExpressSpot.getState().clear();
+    if (delivering) {
+      // A rider needs a saved place: name it, and it comes back here chosen.
+      router.push({ pathname: "/saved-place", params: { lat: String(spot.point.lat), lng: String(spot.point.lng), for: "express" } });
+      return;
+    }
+    useExpress.getState().setPlace({ lat: spot.point.lat, lng: spot.point.lng, label: spot.label ?? PINNED_SPOT_LABEL, addressId: null });
+    // Frame the new place even if the client had panned the map.
+    setRecenterKey((key) => key + 1);
+  };
 
   const send = () => {
     if (!selected) return;
@@ -156,7 +239,9 @@ export function PrinterStep() {
   };
 
   let foot: ReactNode;
-  if (selected) {
+  if (spot && !rerouting) {
+    foot = <SpotPanel spot={spot} delivering={delivering} onUse={confirmSpot} onCancel={() => useExpressSpot.getState().clear()} />;
+  } else if (selected) {
     foot = null;
   } else if (!ready) {
     foot = (
@@ -284,7 +369,11 @@ export function PrinterStep() {
           minimumMinor={underMinimum ? minimumMinor : null}
           padBottom={footHeight}
           recenterKey={recenterKey}
+          pending={rerouting ? null : (spot?.point ?? null)}
+          // Rerouting keeps the order's own place: no new spot there.
+          onLongPress={rerouting ? undefined : pressSpot}
           onPrinter={(id) => {
+            useExpressSpot.getState().clear();
             setSelectedId(id);
             setRatingsOpen(false);
           }}
@@ -298,7 +387,9 @@ export function PrinterStep() {
           <Navigation size={22} color={colors.textPrimary} fill={colors.textPrimary} strokeWidth={2} aria-hidden />
         </Pressable>
         <View className="absolute bottom-0 left-0 right-0">
-          {selected && ratingsOpen ? (
+          {spot && !rerouting ? (
+            <FootPanel onLayout={setFootHeight}>{foot}</FootPanel>
+          ) : selected && ratingsOpen ? (
             <View>
               {rerouting && pick.error ? (
                 <Text className="mx-4 mb-2 rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
@@ -342,22 +433,22 @@ export function PrinterStep() {
 
       <SortPanel
         open={panel === "sort"}
-        onClose={() => setPanel(null)}
+        onClose={closePanel("sort")}
         sort={sort}
         pages={pages}
         count={visible.length}
         onSort={(next) => useExpress.getState().setPrinterSort(next)}
       />
-      <FiltersPanel open={panel === "filters"} onClose={() => setPanel(null)} cards={all} filters={filters} onApply={setFilters} />
+      <FiltersPanel open={panel === "filters"} onClose={closePanel("filters")} cards={all} filters={filters} onApply={setFilters} />
       <FulfilmentPanel
         open={panel === "fulfilment"}
-        onClose={() => setPanel(null)}
+        onClose={closePanel("fulfilment")}
         fulfilment={fulfilment}
         placeLabel={place?.label ?? null}
         onFulfilment={chooseFulfilment}
         onChangePlace={() => setPanel("place")}
       />
-      <PlaceSheet open={panel === "place"} onClose={() => setPanel(null)} />
+      <PlaceSheet open={panel === "place"} onClose={closePanel("place")} />
     </View>
   );
 }

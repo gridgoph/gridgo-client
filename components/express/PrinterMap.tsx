@@ -22,6 +22,8 @@ export function PrinterMap({
   padBottom,
   recenterKey,
   onPrinter,
+  pending = null,
+  onLongPress,
 }: {
   place: ExpressPlace | null;
   cards: ExpressShop[];
@@ -32,6 +34,10 @@ export function PrinterMap({
   padBottom: number;
   recenterKey: number;
   onPrinter: (id: string) => void;
+  /** The long-pressed spot waiting for "Use this spot?". */
+  pending?: { lat: number; lng: number } | null;
+  /** A long press on the map moves where the printers are found from (gridgo-client#499). */
+  onLongPress?: (point: { lat: number; lng: number }) => void;
 }) {
   const colors = useThemeColors();
   const theme = useThemeName() === "dark" ? "dark" : "light";
@@ -47,6 +53,16 @@ export function PrinterMap({
     [cards, selectedId, areas, minimumMinor],
   );
   const frame = useMemo(() => framedPrinterIds(cards, pins), [cards, pins]);
-  const model = printerMapModel({ theme, place, printers: pins, routeColor: colors.actionYellow, padBottom, recenterKey, frame });
-  return <PrinterMapFrame model={model} onPrinter={onPrinter} />;
+  const model = printerMapModel({
+    theme,
+    place,
+    printers: pins,
+    routeColor: colors.actionYellow,
+    padBottom,
+    recenterKey,
+    frame,
+    longPress: onLongPress != null,
+    pending,
+  });
+  return <PrinterMapFrame model={model} onPrinter={onPrinter} onLongPress={onLongPress} />;
 }

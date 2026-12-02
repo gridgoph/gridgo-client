@@ -96,6 +96,14 @@ export type MapModel = {
   frame?: string[];
   /** The client's place as the blue "you are here" dot instead of the drop-off teardrop. */
   selfDot?: boolean;
+  /**
+   * Express "Who prints it?" (gridgo-client#499): a long press on the map
+   * posts `{ type: "longpress", lat, lng }`. A press on a printer chip is a
+   * tap on that printer, never a long press.
+   */
+  longPress?: boolean;
+  /** A spot the client long-pressed and has not confirmed yet, drawn as a teardrop. */
+  pending?: GeoPoint | null;
 };
 
 const LIGHT_TILES = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -153,6 +161,8 @@ export function buildMapHtml(model: MapModel): string {
   ></script>
   <style>
     html, body, #map { margin: 0; padding: 0; height: 100%; width: 100%; background: #f0f0f0; }
+    /* A long press drops a pin; it must not select text or open a callout. */
+    body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     body.dark-attr, body.dark-attr #map { background: #1e1e1e; }
     .leaflet-control-attribution {
       font-size: 10px !important;
@@ -361,6 +371,49 @@ export function buildMapHtml(model: MapModel): string {
       notify({ type: 'pin', lat: lat, lng: lng });
     }
 
+    // A finger held still on the map (not on a chip) for LONG_PRESS_MS drops
+    // a pin. Moving, a second finger, or the map moving cancels it, so a pan
+    // or a pinch never drops one by accident.
+    var LONG_PRESS_MS = 550;
+    var press = null;
+    function cancelPress() {
+      if (!press) return;
+      clearTimeout(press.timer);
+      press = null;
+    }
+    function bindLongPress(surface) {
+      surface.addEventListener('pointerdown', function (e) {
+        cancelPress();
+        if (!MODEL.longPress || e.isPrimary === false) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.target && e.target.closest && e.target.closest('.leaflet-marker-icon, .leaflet-control')) return;
+        var x = e.clientX, y = e.clientY;
+        press = {
+          x: x, y: y,
+          timer: setTimeout(function () {
+            press = null;
+            var box = surface.getBoundingClientRect();
+            var at = map.containerPointToLatLng([x - box.left, y - box.top]);
+            try { if (navigator.vibrate) navigator.vibrate(15); } catch (err) {}
+            notify({ type: 'longpress', lat: at.lat, lng: at.lng });
+          }, LONG_PRESS_MS)
+        };
+      }, { passive: true });
+      surface.addEventListener('pointermove', function (e) {
+        if (press && Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > 10) cancelPress();
+      }, { passive: true });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) {
+        surface.addEventListener(name, cancelPress, { passive: true });
+      });
+      surface.addEventListener('touchstart', function (e) {
+        if (e.touches && e.touches.length > 1) cancelPress();
+      }, { passive: true });
+      surface.addEventListener('contextmenu', function (e) {
+        if (MODEL.longPress) e.preventDefault();
+      });
+      map.on('movestart zoomstart', cancelPress);
+    }
+
     function clearMarkers() {
       markers.forEach(function (m) { map.removeLayer(m); });
       markers = [];
@@ -508,6 +561,7 @@ export function buildMapHtml(model: MapModel): string {
         }, { passive: true });
         var zoomButtons = surface.querySelectorAll('.leaflet-control-zoom a');
         for (var i = 0; i < zoomButtons.length; i++) zoomButtons[i].addEventListener('click', userMove);
+        bindLongPress(surface);
       }
       if (m.recenterKey != null && m.recenterKey !== recenterKey) {
         if (recenterKey !== null) userMoved = false;
@@ -603,6 +657,16 @@ export function buildMapHtml(model: MapModel): string {
 
       if (m.printers) {
         drawPrinters(m, bounds);
+        // The long-pressed spot waits for "Use this spot?". It is where the
+        // finger was, so the view does not move to it.
+        if (m.pending) {
+          markers.push(L.marker([m.pending.lat, m.pending.lng], {
+            icon: pinIcon('dropoff', '', false, ''),
+            title: 'The spot you pressed',
+            interactive: false,
+            zIndexOffset: 2000
+          }).addTo(map));
+        }
         // Refit only when the place or the framed printers change: a tap that
         // picks a printer must not slide the map out from under the finger.
         var key = JSON.stringify([m.dropoff && [m.dropoff.lat, m.dropoff.lng], m.frame || [], m.recenterKey || 0]);
@@ -782,7 +846,8 @@ export type MapMessage =
   | { type: "pin"; lat: number; lng: number }
   | { type: "moved" }
   | { type: "grab" }
-  | { type: "printer"; id: string };
+  | { type: "printer"; id: string }
+  | { type: "longpress"; lat: number; lng: number };
 
 export function parseMapMessage(data: unknown): MapMessage | null {
   if (typeof data !== "string") return null;
@@ -793,6 +858,9 @@ export function parseMapMessage(data: unknown): MapMessage | null {
     if (value.type === "grab") return { type: "grab" };
     if (value.type === "pin" && typeof value.lat === "number" && typeof value.lng === "number") {
       return { type: "pin", lat: value.lat, lng: value.lng };
+    }
+    if (value.type === "longpress" && Number.isFinite(value.lat) && Number.isFinite(value.lng)) {
+      return { type: "longpress", lat: value.lat as number, lng: value.lng as number };
     }
   } catch {
     // Anything else on the channel is not ours.
@@ -815,6 +883,10 @@ export function printerMapModel(input: {
   recenterKey: number;
   /** The printers the first view frames: the nearest few (see `framedPrinterIds`). Default: all. */
   frame?: string[];
+  /** A long press posts its spot (gridgo-client#499). */
+  longPress?: boolean;
+  /** The long-pressed spot, until the client confirms or cancels it. */
+  pending?: GeoPoint | null;
 }): MapModel {
   return {
     theme: input.theme,
@@ -835,5 +907,7 @@ export function printerMapModel(input: {
     controlsBottom: input.padBottom,
     recenterKey: input.recenterKey,
     hideZoom: true,
+    longPress: input.longPress ?? false,
+    pending: input.pending ?? null,
   };
 }
