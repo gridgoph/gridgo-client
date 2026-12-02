@@ -103,8 +103,8 @@ describe("artworkPickRefusal", () => {
   });
 
   it("holds Express to 64 MB", () => {
-    expect(artworkPickRefusal({ name: "menu.pdf", size: 70 * MIB }, undefined, EXPRESS_LIMIT_BYTES)?.error).toMatch(
-      /^This file is 70 MB\. The limit for this upload is 64 MB\./,
+    expect(artworkPickRefusal({ name: "menu.pdf", size: 70 * MIB }, undefined, EXPRESS_LIMIT_BYTES)?.error).toBe(
+      "This file is 70 MB. The limit for this upload is 64 MB. Save a smaller copy, or split it into parts, then choose it again.",
     );
   });
 });

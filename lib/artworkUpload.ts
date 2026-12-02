@@ -12,6 +12,7 @@ import { ApiError, type ArtworkFileCheck, type DetectedArtwork, type StoredFile 
 import { isConnectionFailure } from "@/lib/connectionError";
 import {
   DOCX_LIMIT_BYTES,
+  EXPRESS_LIMIT_BYTES,
   NETWORK_SAFE_MIB,
   UPLOAD_LIMIT_BYTES,
   isOverLimit,
@@ -280,7 +281,9 @@ export function fileTooLargeMessage(body: {
       ? "Choose a smaller photo, or take a screenshot of it, then try again."
       : limit <= DOCX_MAX_BYTES
         ? "Save it as a PDF, or make the pictures in it smaller, then choose it again."
-        : "Flatten the layers or export at a lower resolution, then choose it again.";
+        : limit <= EXPRESS_LIMIT_BYTES
+          ? "Save a smaller copy, or split it into parts, then choose it again."
+          : "Flatten the layers or export at a lower resolution, then choose it again.";
   return `${tooLargeLine(body.size, limit)} ${fix}`;
 }
 

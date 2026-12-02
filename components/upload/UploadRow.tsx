@@ -68,9 +68,22 @@ export function UploadRow({
           {name}
         </Text>
         {error ? (
-          <Text className="text-caption text-error" numberOfLines={3} accessibilityRole="alert">
-            {error}
-          </Text>
+          <>
+            {/* The whole reason, never cut off: it carries the two sizes. */}
+            <Text className="text-caption text-error" accessibilityRole="alert">
+              {error}
+            </Text>
+            {onReplace ? (
+              <Pressable
+                onPress={onReplace}
+                accessibilityRole="button"
+                accessibilityLabel={`Choose another file instead of ${name}`}
+                className="min-h-11 justify-center self-start"
+              >
+                <Text className="text-caption font-medium text-text-primary underline">Choose another file</Text>
+              </Pressable>
+            ) : null}
+          </>
         ) : (
           <>
             <Text className="text-caption text-text-muted" numberOfLines={1}>
@@ -89,15 +102,6 @@ export function UploadRow({
         >
           <RotateCw size={16} color={colors.textPrimary} strokeWidth={2} aria-hidden />
           <Text className="text-caption font-medium text-text-primary">Try again</Text>
-        </Pressable>
-      ) : error && onReplace ? (
-        <Pressable
-          onPress={onReplace}
-          accessibilityRole="button"
-          accessibilityLabel={`Choose another file instead of ${name}`}
-          className="gg-touch items-center justify-center px-1"
-        >
-          <Text className="text-caption font-medium text-text-primary underline">Choose another</Text>
         </Pressable>
       ) : null}
       <Pressable
