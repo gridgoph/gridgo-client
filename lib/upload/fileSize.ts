@@ -3,7 +3,7 @@
  *
  * The picker usually says. When it does not, a browser `File` knows its own
  * size, and on a phone the file system can be asked (`getInfoAsync` is a
- * stat, not a read, so a 200 MB artwork costs nothing here). Anything that
+ * stat, not a read, so a 100 MB artwork costs nothing here). Anything that
  * goes wrong answers null: GRIDGO still checks the size when the file lands.
  */
 

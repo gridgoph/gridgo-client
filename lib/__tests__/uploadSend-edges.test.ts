@@ -15,7 +15,7 @@ jest.mock("expo-file-system/legacy", () => ({ getInfoAsync: (...args: unknown[])
 
 const uploadFile = jest.mocked(api.uploadFile);
 const MIB = 1024 * 1024;
-const LIMIT = 200 * MIB;
+const LIMIT = 99_000_000;
 const pdf = (size?: number | null, name = "poster.pdf") => ({ uri: `file:///${name}`, name, mimeType: "application/pdf", size });
 const stored = (fileId: string) => ({ fileId }) as api.StoredFile;
 
@@ -46,7 +46,7 @@ describe("the limit", () => {
     expect(uploadFile).not.toHaveBeenCalled();
     expect(isLocalRefusal(error)).toBe(true);
     expect(artworkErrorMessage(error)).toBe(
-      "This file is just over 200 MB. The limit for this upload is 200 MB. Flatten the layers or export at a lower resolution, then choose it again.",
+      "This file is just over 100 MB. The limit for this upload is 100 MB. Flatten the layers or export at a lower resolution, then choose it again.",
     );
   });
 
@@ -65,17 +65,17 @@ describe("the limit", () => {
   });
 
   it("weighs a file the picker gave no size for, and refuses it when it is over", async () => {
-    mockGetInfo.mockResolvedValueOnce({ exists: true, isDirectory: false, size: 250 * MIB });
+    mockGetInfo.mockResolvedValueOnce({ exists: true, isDirectory: false, size: 150_000_000 });
     const error = await startUpload(pdf(null), "artwork").done.catch((caught: unknown) => caught);
     expect(mockGetInfo).toHaveBeenCalledWith("file:///poster.pdf");
     expect(uploadFile).not.toHaveBeenCalled();
-    expect(artworkErrorMessage(error)).toMatch(/^This file is 250 MB\. The limit for this upload is 200 MB\./);
+    expect(artworkErrorMessage(error)).toMatch(/^This file is 150 MB\. The limit for this upload is 100 MB\./);
   });
 
   it("sends a file nobody could weigh, with a transfer budget fit for the largest one", async () => {
     answers(stored("file_unknown"));
     await startUpload(pdf(null), "artwork").done;
-    expect(uploadFile.mock.calls[0][3]).toMatchObject({ totalMs: 9_600_000, checkMs: 150_000, stallMs: 45_000 });
+    expect(uploadFile.mock.calls[0][3]).toMatchObject({ totalMs: 4_531_861, checkMs: 150_000, stallMs: 45_000 });
   });
 
   it("budgets a weighed 30 MB file by its own size, not the 90 s floor", async () => {

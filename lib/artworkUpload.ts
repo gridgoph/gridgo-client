@@ -170,7 +170,6 @@ export function artworkChip(state: ArtworkUploadState): ArtworkChip {
 
 /** Purpose limits, mirrored from the contract so the app can say them first (`lib/upload/limits.ts`). */
 export const ARTWORK_MAX_BYTES = UPLOAD_LIMIT_BYTES.artwork;
-export const ARTWORK_MAX_MIB = ARTWORK_MAX_BYTES / 1024 / 1024;
 export const ARTWORK_ACCEPTED = "JPEG, PNG, WebP, PDF or Word document";
 
 /** A Word file, as GRIDGO's storage API detects it (gridgo-api#198). */

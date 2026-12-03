@@ -12,13 +12,16 @@ import {
 import type { StoredFile } from "@/lib/api";
 
 const MIB = 1024 * 1024;
-const ARTWORK = 200 * MIB;
+const ARTWORK = 99_000_000;
 
 describe("each purpose's limit, as GRIDGO's PURPOSE_POLICIES has it", () => {
   it("mirrors the API for the purposes this app sends", () => {
     expect(UPLOAD_LIMIT_BYTES).toMatchObject({
-      artwork: 200 * MIB,
+      artwork: 99_000_000,
+      mockup: 20 * MIB,
       payment_proof: 15 * MIB,
+      cash_repayment_proof: 15 * MIB,
+      cash_remedy_qr: 5 * MIB,
       refund_qr: 5 * MIB,
       refund_evidence: 15 * MIB,
       approval_signature: 2 * MIB,
@@ -60,8 +63,8 @@ describe("the size sentence", () => {
     expect(tooLargeLine(42 * MIB, 20 * MIB)).toBe("This file is 42 MB. The limit for this upload is 20 MB.");
   });
 
-  it("calls a file one byte over 'just over', never '200 MB, limit 200 MB'", () => {
-    expect(tooLargeLine(ARTWORK + 1, ARTWORK)).toBe("This file is just over 200 MB. The limit for this upload is 200 MB.");
+  it("calls a file one byte over 'just over', never '100 MB, limit 100 MB'", () => {
+    expect(tooLargeLine(ARTWORK + 1, ARTWORK)).toBe("This file is just over 100 MB. The limit for this upload is 100 MB.");
   });
 
   it("says only the limit when nobody could tell the size", () => {
@@ -76,6 +79,9 @@ describe("the size sentence", () => {
   });
 
   it("takes GRIDGO's maxBytes from a 413, and its older maxMiB", () => {
+    expect(fileTooLargeMessage({ maxBytes: ARTWORK, size: 150_000_000 })).toMatch(
+      /^This file is 150 MB\. The limit for this upload is 100 MB\./,
+    );
     expect(fileTooLargeMessage({ maxBytes: 20 * MIB, size: 42 * MIB })).toMatch(
       /^This file is 42 MB\. The limit for this upload is 20 MB\./,
     );
@@ -88,7 +94,7 @@ describe("the size sentence", () => {
 describe("artworkPickRefusal", () => {
   it("refuses before sending, as a size refusal only another file can answer", () => {
     expect(artworkPickRefusal({ name: "poster.pdf", size: ARTWORK + 1 })).toEqual({
-      error: "This file is just over 200 MB. The limit for this upload is 200 MB. Flatten the layers or export at a lower resolution, then choose it again.",
+      error: "This file is just over 100 MB. The limit for this upload is 100 MB. Flatten the layers or export at a lower resolution, then choose it again.",
       refusal: "size",
     });
     expect(artworkPickRefusal({ name: "poster.pdf", size: ARTWORK })).toBeNull();

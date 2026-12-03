@@ -165,7 +165,7 @@ export function filePageCount(file: Pick<StoredFile, "detected" | "detectedConte
 /**
  * Over Express's own bounds — GRIDGO prepares every page itself, from at most
  * 64 MB and 200 PDF pages (`lib/upload/limits.ts`). Checked for a file from
- * My files too, which may be any artwork up to 200 MB.
+ * My files too, which can hold artwork larger than Express allows.
  */
 export function expressLimitProblem(file: Pick<StoredFile, "size" | "detected" | "detectedContentType">): string | null {
   if (isOverLimit(file.size, EXPRESS_LIMIT_BYTES)) {
