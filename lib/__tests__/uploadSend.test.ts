@@ -59,7 +59,7 @@ it("sends with an idempotency key and all three clocks", async () => {
     undefined,
     // No size from the picker or the file system: the transfer gets the
     // budget of the largest artwork, never a floor that cuts a big file off.
-    { idempotencyKey: handle.key, stallMs: 45_000, totalMs: 9_600_000, checkMs: 150_000 },
+    { idempotencyKey: handle.key, stallMs: 45_000, totalMs: 4_531_861, checkMs: 150_000 },
   );
 });
 

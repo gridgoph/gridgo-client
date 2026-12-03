@@ -5354,7 +5354,7 @@ async function uploadFilePart(asset: UploadAsset): Promise<Blob> {
  *
  * XMLHttpRequest rather than fetch for two reasons: it reports upload
  * progress, and React Native's implementation streams the multipart file part
- * straight from the URI. Reading a 200 MB artwork into a JS string or base64
+ * straight from the URI. Reading a 100 MB artwork into a JS string or base64
  * would put a mid-range Android device out of memory.
  *
  * `onProgress` reaching 1 means the bytes left the phone — not that the file

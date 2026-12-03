@@ -388,16 +388,22 @@ export function PreviewSettings({
   onExpand: () => void;
 }) {
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
+  const planOrientation = useExpress((state) => state.planOrientation);
   const { height } = useWindowDimensions();
   const plansShort = height < PLANS_SHORT_SCREEN;
   const short = height < SHORT_SCREEN;
   const [panel, setPanel] = useState<"orientation" | "layout" | "size" | null>(null);
   const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
   const plans = print.product === "plans";
+  // A GRIDGO that cannot turn a plan yet keeps Auto, which still follows each page.
+  const orientationLocked = plans && !planOrientation;
   const orientationChoices = (
     <Segmented
       label="Orientation"
-      options={ORIENTATION_OPTIONS.map((option) => ({ ...option, icon: ORIENTATION_ICONS[option.value] }))}
+      options={ORIENTATION_OPTIONS.map((option) => {
+        const locked = orientationLocked && option.value !== "auto";
+        return { ...option, locked, icon: locked ? undefined : ORIENTATION_ICONS[option.value] };
+      })}
       value={print.orientation}
       onChange={(orientation) => change({ orientation })}
     />
@@ -442,7 +448,12 @@ export function PreviewSettings({
               onChange={(planType) => change({ planType, ...(planType !== "whiteprint" ? { planColour: "bw" } : {}) })}
             />
           </View>
-          {short ? null : (
+          {short ? (
+            // A short phone keeps one screen: the sizes open as a bottom panel, in their own place.
+            <View className="flex-row">
+              <PanelButton label="Size" value={planSizeLabel(print.planSize)} onPress={() => setPanel("size")} />
+            </View>
+          ) : (
             <View className="gap-1">
               <Overline right="Each shop prices sizes">Size</Overline>
               {sizeChoices}
@@ -480,6 +491,12 @@ export function PreviewSettings({
             </View>
           </View>
           <HelpLine fallback={fallback}>{planHelp(print)}</HelpLine>
+          {plansShort ? null : (
+            <View className="gap-1">
+              <Overline>Orientation</Overline>
+              {orientationChoices}
+            </View>
+          )}
         </>
       ) : (
         <>
@@ -521,11 +538,7 @@ export function PreviewSettings({
       {short || (plans && plansShort) ? (
         // A short phone keeps one screen: orientation and layout open as bottom panels.
         <View className="flex-row gap-2">
-          {plans ? (
-            short ? <PanelButton label="Size" value={planSizeLabel(print.planSize)} onPress={() => setPanel("size")} /> : null
-          ) : (
-            <PanelButton label="Orientation" value={orientationLabel(print.orientation)} onPress={() => setPanel("orientation")} />
-          )}
+          <PanelButton label="Orientation" value={orientationLabel(print.orientation)} onPress={() => setPanel("orientation")} />
           <PanelButton label="Layout" value={previewLayoutLabel(print.layout)} onPress={() => setPanel("layout")} />
         </View>
       ) : (
@@ -535,7 +548,12 @@ export function PreviewSettings({
         </View>
       )}
       <PagesCopiesNote file={file} print={print} />
-      <Sheet open={panel === "orientation"} onClose={() => setPanel(null)} title="Orientation" subtitle="Auto follows each page of the file.">
+      <Sheet
+        open={panel === "orientation"}
+        onClose={() => setPanel(null)}
+        title="Orientation"
+        subtitle={orientationLocked ? "Auto follows each page of the file. Plans print Auto for now." : "Auto follows each page of the file."}
+      >
         <View className="gap-3 px-4 pb-2 pt-4">
           {orientationChoices}
           <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">

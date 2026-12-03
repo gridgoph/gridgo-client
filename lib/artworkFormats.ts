@@ -10,8 +10,9 @@
  */
 
 import type { AcceptedFormat } from "@/lib/api";
-import { ARTWORK_MAX_MIB, DOCX_CONTENT_TYPE, DOCX_MAX_MIB } from "@/lib/artworkUpload";
+import { DOCX_CONTENT_TYPE, DOCX_MAX_MIB } from "@/lib/artworkUpload";
 import { formatSentence, isWordFormat } from "@/lib/listing";
+import { ARTWORK_LIMIT_LABEL } from "@/lib/upload/limits";
 
 /** The format names, once each, in the shop's order: what the card lists. */
 export function acceptedFormatNames(formats: AcceptedFormat[]): string[] {
@@ -22,12 +23,12 @@ function takesPdf(formats: AcceptedFormat[]): boolean {
   return formats.some((format) => format.code === "pdf" || format.mimeTypes.includes("application/pdf"));
 }
 
-/** "Up to 200 MB. Word documents up to 16 MB." — the limits under the list. */
+/** "Up to 100 MB. Word documents up to 16 MB." — the limits under the list. */
 export function uploadSizeLine(formats: AcceptedFormat[]): string {
   if (!formats.length) return "";
-  if (!formats.some(isWordFormat)) return `Up to ${ARTWORK_MAX_MIB} MB.`;
+  if (!formats.some(isWordFormat)) return `Up to ${ARTWORK_LIMIT_LABEL}.`;
   if (formats.every(isWordFormat)) return `Up to ${DOCX_MAX_MIB} MB.`;
-  return `Up to ${ARTWORK_MAX_MIB} MB. Word documents up to ${DOCX_MAX_MIB} MB.`;
+  return `Up to ${ARTWORK_LIMIT_LABEL}. Word documents up to ${DOCX_MAX_MIB} MB.`;
 }
 
 type WordFile = "docx" | "doc" | null;

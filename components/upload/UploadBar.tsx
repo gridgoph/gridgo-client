@@ -113,7 +113,7 @@ export function useSlowCheck(checking: boolean): boolean {
 /**
  * Say an upload's phase aloud when it changes — "Sending file", "Checking
  * file…", the failure — and nothing in between. A live region on the visible
- * line read every percent of a 200 MB upload, one after another, which is
+ * line read every percent of a 100 MB upload, one after another, which is
  * noise rather than news; the line itself stays readable on demand.
  */
 export function useAnnouncePhase(words: string | null | undefined): void {

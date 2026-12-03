@@ -16,9 +16,9 @@ import {
 } from "@/lib/artworkFormats";
 import { uploadLimitLine } from "@/lib/listing";
 import { SLOW_CHECK_LINE, uploadPhaseWords } from "@/lib/upload/policy";
+import { ARTWORK_LIMIT_LABEL } from "@/lib/upload/limits";
 import {
   ARTWORK_ACCEPTED,
-  ARTWORK_MAX_MIB,
   artworkChip,
   artworkStatusLine,
   isArtworkBusy,
@@ -85,7 +85,7 @@ export function ArtworkUploadCard({
   const busy = isArtworkBusy(state);
   const listed = formats?.length ? formats : null;
   const wordNote = listed ? wordFormatNote(productName, listed) : null;
-  const acceptLine = listed ? uploadLimitLine(listed) : `${ARTWORK_ACCEPTED}, up to ${ARTWORK_MAX_MIB} MB`;
+  const acceptLine = listed ? uploadLimitLine(listed) : `${ARTWORK_ACCEPTED}, up to ${ARTWORK_LIMIT_LABEL}`;
   // Refused on this phone for its type: nothing was sent, so only another file helps.
   const refused = state.phase === "failed" && state.refusal === "format";
   const pdfSteps = refused && listed != null && showsWordToPdfSteps(listed, state.fileName, state.refusedMimeType);

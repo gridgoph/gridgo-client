@@ -133,7 +133,7 @@ export function ExpandableThumb({ file, print, onExpand, height = 54 }: { file: 
         uri={image.uri}
         fileSize={fileSizeOf(file)}
         height={height}
-        landscape={!plans && printsLandscape(print.orientation, fileSizeOf(file))}
+        landscape={printsLandscape(print.orientation, fileSizeOf(file))}
         aspect={plans ? size.width / size.height : undefined}
         backdrop={blue ? fileViewer.bluePaper : undefined}
       />

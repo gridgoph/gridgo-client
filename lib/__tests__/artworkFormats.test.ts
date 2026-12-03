@@ -22,8 +22,8 @@ describe("the accepted list", () => {
   });
 
   it("states Word's own, smaller limit only where Word is taken", () => {
-    expect(uploadSizeLine([JPEG, PDF])).toBe("Up to 200 MB.");
-    expect(uploadSizeLine([PDF, WORD])).toBe("Up to 200 MB. Word documents up to 16 MB.");
+    expect(uploadSizeLine([JPEG, PDF])).toBe("Up to 100 MB.");
+    expect(uploadSizeLine([PDF, WORD])).toBe("Up to 100 MB. Word documents up to 16 MB.");
     expect(uploadSizeLine([WORD])).toBe("Up to 16 MB.");
     expect(uploadSizeLine([])).toBe("");
   });
