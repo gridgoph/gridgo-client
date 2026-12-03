@@ -87,11 +87,16 @@ export function activeOrderDetail(order: Pick<HomeActiveOrder, "awaitingPayment"
   return null;
 }
 
-/** Whether the promised day has gone by: the end of that Davao day is behind `now`. */
+/**
+ * Whether the promise has gone by on the server's clock (`now`). A timed
+ * promise is overdue the moment it passes, even earlier the same Davao day
+ * (review of C-24); a bare date is overdue once that Davao day has ended.
+ */
 export function promiseOverdue(order: Pick<HomeActiveOrder, "awaitingPayment" | "time">, now: number): boolean {
   if (order.awaitingPayment || order.time?.kind !== "promised" || !order.time.at) return false;
   const at = new Date(order.time.at).getTime();
   if (Number.isNaN(at)) return false;
+  if (order.time.at.includes("T")) return now > at;
   const davaoDay = (ms: number) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);
   return davaoDay(now) > davaoDay(at);
 }

@@ -5,6 +5,7 @@ import {
   bugRewardTag,
   daysLeftLine,
   lastOrder,
+  promiseOverdue,
   smartTileView,
 } from "@/lib/homeSummary";
 
@@ -92,8 +93,18 @@ describe("smartTileView — the four states GRIDGO picks", () => {
     const view = smartTileView(summary({ tile: "active_order", activeOrder: activeOrder() }), null, late);
     expect(view).toMatchObject({ kind: "active_order", overdue: true, needsAction: false });
     expect(view.kind === "active_order" && view.detail).toMatch(/^Was due Wed/);
-    // On the promised day itself it still holds.
-    expect(activeOrderDetail(activeOrder(), Date.parse("2026-11-04T15:00:00Z"))).toMatch(/^Ready by Wed/);
+    // Before the promised time it still holds.
+    expect(activeOrderDetail(activeOrder(), Date.parse("2026-11-04T08:00:00Z"))).toMatch(/^Ready by Wed/);
+  });
+
+  // Review of #517: a time missed earlier the same Davao day still read "Ready by".
+  it("says a timed promise was due as soon as it passes on the server clock, the same day", () => {
+    expect(activeOrderDetail(activeOrder(), Date.parse("2026-11-04T09:01:00Z"))).toMatch(/^Was due Wed/);
+    expect(promiseOverdue(activeOrder(), Date.parse("2026-11-04T09:00:00Z"))).toBe(false);
+    // A bare date holds until that Davao day ends.
+    const dated = activeOrder({ time: { kind: "promised", at: "2026-11-04" } } as Partial<HomeActiveOrder>);
+    expect(promiseOverdue(dated, Date.parse("2026-11-04T15:00:00Z"))).toBe(false);
+    expect(promiseOverdue(dated, Date.parse("2026-11-04T16:30:00Z"))).toBe(true);
   });
 
   it("shows an unused tester voucher with its days left", () => {
