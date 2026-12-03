@@ -76,7 +76,7 @@ import { useTesterProgram } from "@/store/testerProgram";
  */
 
 /** How long surplus notice room takes to ease away once the notice is known. */
-const NOTICE_EASE_MS = 240;
+const NOTICE_EASE_MS = 250;
 export default function HomeScreen() {
   const user = useSession((s) => s.user);
   const router = useRouter();
@@ -287,49 +287,70 @@ export default function HomeScreen() {
       if (height > 0) setReservedNotice((held) => Math.max(held, Math.round(height)));
     });
   }, [holdingFallback]);
-  // Once the notice is known, room it does not need eases away (240 ms,
-  // ease-out; at once under reduce motion) rather than sitting empty under a
-  // smaller card, where it pushed the Express tile under the tab bar.
-  // React Native's own Animated, not Reanimated: on web Reanimated's first
-  // timing frame can land before its start time, which threw the room past its
-  // held height for a frame and then raced it shut, a jump rather than an ease.
+  // Once the notice is known, the room it does not need eases away rather than
+  // sitting empty under a smaller card, where it pushed the Express tile under
+  // the tab bar. Only the surplus moves: the floor eases from the held room
+  // down to the card's own measured height (250 ms, ease-out; at once under
+  // reduce motion), then lets go. Easing on down to zero spent the visible
+  // part in the curve's first few frames, which still read as a jump. React
+  // Native's own Animated, not Reanimated: on web Reanimated's first timing
+  // frame can land before its start time and overshoot the held room.
   const reducedMotion = useReducedMotion();
   const [noticeFloor] = useState(() => new Animated.Value(0));
+  const [floorReleased, setFloorReleased] = useState(false);
+  const [settledHeight, setSettledHeight] = useState<number | null>(null);
   const noticeSettled = orders !== null || Boolean(retiredDraft);
+  const noticeSettledEmpty = orders !== null && !retiredDraft && !settledNotice;
+  const noticeShown = orders !== null && !retiredDraft && settledNotice !== null;
+  const floorTarget = noticeShown ? settledHeight : 0;
   useEffect(() => {
     if (!noticeSettled) {
       noticeFloor.setValue(reservedNotice);
       return;
     }
-    if (reducedMotion) {
+    if (floorReleased || floorTarget === null) return;
+    if (reducedMotion || reservedNotice <= floorTarget) {
       noticeFloor.setValue(0);
       return;
     }
     const ease = Animated.timing(noticeFloor, {
-      toValue: 0,
+      toValue: floorTarget,
       duration: NOTICE_EASE_MS,
-      easing: Easing.out(Easing.cubic),
+      easing: Easing.out(Easing.quad),
       useNativeDriver: false,
     });
-    ease.start();
-    return () => ease.stop();
-  }, [noticeSettled, reservedNotice, reducedMotion, noticeFloor]);
-  const noticeSettledEmpty = orders !== null && !retiredDraft && !settledNotice;
+    // Started on the next frame, so the render that brought the notice in
+    // does not eat the first part of the ease.
+    const frame = requestAnimationFrame(() =>
+      ease.start(({ finished }) => {
+        if (!finished) return;
+        noticeFloor.setValue(0);
+        setFloorReleased(true);
+      }),
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      ease.stop();
+    };
+  }, [noticeSettled, reservedNotice, reducedMotion, noticeFloor, floorReleased, floorTarget]);
   useEffect(() => {
     if (noticeSettledEmpty && user?.id) useHomeLayout.getState().noteNotice(user.id, 0);
   }, [noticeSettledEmpty, user?.id]);
   // Measured once it settles as well: react-native-web's layout events do not
   // always reach a view inside this scroll view.
   const noticeRef = useRef<View>(null);
-  const noticeShown = orders !== null && !retiredDraft && settledNotice !== null;
   const waitingId = waiting?.id ?? null;
+  const userIdForNotice = user?.id;
+  const noteSettledHeight = (height: number) => {
+    if (height <= 0) return;
+    setSettledHeight(Math.round(height));
+    if (userIdForNotice) useHomeLayout.getState().noteNotice(userIdForNotice, height);
+  };
   useEffect(() => {
-    const userId = user?.id;
-    if (!noticeShown || !userId) return;
-    noticeRef.current?.measure((_x, _y, _width, height) => {
-      if (height > 0) useHomeLayout.getState().noteNotice(userId, height);
-    });
-  }, [noticeShown, waitingId, user?.id]);
+    if (!noticeShown) return;
+    noticeRef.current?.measure((_x, _y, _width, height) => noteSettledHeight(height));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- measured when the notice changes, not per render
+  }, [noticeShown, waitingId, userIdForNotice]);
 
   // The first-order tour starts here, once, for a client with nothing on press.
   useTourScreen("home");
@@ -457,9 +478,7 @@ export default function HomeScreen() {
                   <View
                     ref={noticeRef}
                     testID="home-notice"
-                    onLayout={(event) => {
-                      if (user?.id) useHomeLayout.getState().noteNotice(user.id, event.nativeEvent.layout.height);
-                    }}
+                    onLayout={(event) => noteSettledHeight(event.nativeEvent.layout.height)}
                   >
                     {settledNotice}
                   </View>

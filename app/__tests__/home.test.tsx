@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
-import { StyleSheet } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import HomeScreen from "@/app/(tabs)/home";
@@ -119,8 +119,10 @@ describe("Home on one screen", () => {
 
   // Re-check of #517: a smaller notice landing in a larger held room pulled
   // the rows under it up; then an empty band under it pushed the Express tile
-  // under the tab bar. The surplus room now eases away once the notice is known.
-  it("eases away the room a smaller notice does not need, rather than jumping or keeping it", async () => {
+  // under the tab bar; then easing the room to zero spent the visible part
+  // (held room down to the card) in the curve's first frames, a 47 px jump.
+  // Only the surplus moves now: from the held room to the card's own height.
+  it("eases only the surplus room, from the held height down to the card's own", async () => {
     useHomeLayout.setState({ notice: { owner: "user_1", height: 140 } });
     let settle: (orders: never[]) => void = () => {};
     api.listOrders.mockReturnValue(new Promise((resolve) => (settle = resolve)));
@@ -129,18 +131,24 @@ describe("Home on one screen", () => {
     await act(async () => settle([]));
     expect(await screen.findByText("Legal notice")).toBeTruthy();
     const floor = () => StyleSheet.flatten(screen.getByTestId("home-notice-room").props.style).minHeight as number;
-    // Easing down from the held 140 px: never dropped at once, never past it.
-    const seen = [floor()];
-    expect(seen[0]).toBeGreaterThan(0);
+    // Held until the card has a height to ease to.
+    expect(floor()).toBe(140);
+    fireEvent(screen.getByTestId("home-notice"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 72 } } });
+    const seen: number[] = [];
     await waitFor(
       () => {
         seen.push(floor());
         expect(seen[seen.length - 1]).toBe(0);
       },
-      { timeout: 2000, interval: 20 },
+      { timeout: 2000, interval: 10 },
     );
-    expect(Math.max(...seen)).toBeLessThanOrEqual(140);
-    seen.slice(1).forEach((value, index) => expect(value).toBeLessThanOrEqual(seen[index]));
+    // Until it lets go (the card then holds its own 72), every step is between
+    // the held room and the card, going down, with steps in between.
+    const easing = seen.slice(0, -1);
+    easing.forEach((value) => expect(value).toBeGreaterThanOrEqual(72));
+    easing.forEach((value) => expect(value).toBeLessThanOrEqual(140));
+    easing.slice(1).forEach((value, index) => expect(value).toBeLessThanOrEqual(easing[index]));
+    expect(easing.some((value) => value > 72 && value < 140)).toBe(true);
   });
 
   // Re-check of #517: Tab reached the unseen card's links on web.
@@ -251,5 +259,29 @@ describe("Home on one screen", () => {
     await renderInSafeArea(<HomeScreen />);
     expect(await screen.findByLabelText(/^Your order, Printing, Ready by Wed/)).toBeTruthy();
     expect(screen.getByText(/^Ready by Wed/)).toBeTruthy();
+  });
+
+  // Reduce motion: the surplus room goes at once instead of easing. Last in the
+  // file because it fires an event (see AGENTS.md on RNTL's press budget).
+  it("drops the surplus room at once when the phone asks for reduced motion", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    useHomeLayout.setState({ notice: { owner: "user_1", height: 140 } });
+    let settle: (orders: never[]) => void = () => {};
+    api.listOrders.mockReturnValue(new Promise((resolve) => (settle = resolve)));
+    await renderInSafeArea(<HomeScreen />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await act(async () => settle([]));
+    expect(await screen.findByText("Legal notice")).toBeTruthy();
+    fireEvent(screen.getByTestId("home-notice"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 72 } } });
+    const seen: number[] = [];
+    await waitFor(
+      () => {
+        seen.push(StyleSheet.flatten(screen.getByTestId("home-notice-room").props.style).minHeight as number);
+        expect(seen[seen.length - 1]).toBe(0);
+      },
+      { timeout: 2000, interval: 5 },
+    );
+    // Straight from the held room to released: no step in between.
+    expect(seen.filter((value) => value !== 140 && value !== 0)).toEqual([]);
   });
 });
