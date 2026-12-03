@@ -19,6 +19,15 @@ jest.mock("expo-router", () => ({
   },
 }));
 
+// The legal notice stands in for "the slot's fallback notice": its own store is tested elsewhere.
+jest.mock("@/components/legal/LegalNoticeBanner", () => ({
+  LegalNoticeBanner: () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Text } = require("react-native");
+    return <Text>Legal notice</Text>;
+  },
+}));
+
 jest.mock("@/lib/api", () => {
   const actual = jest.requireActual("@/lib/api");
   return {
@@ -78,6 +87,16 @@ beforeEach(() => {
  * The job lists live on Orders.
  */
 describe("Home on one screen", () => {
+  // UX review C-01: the legal notice flashed up and was swapped for a job waiting on the client.
+  it("holds the notice slot until the orders read says what goes there", async () => {
+    let settle: (orders: never[]) => void = () => {};
+    api.listOrders.mockReturnValue(new Promise((resolve) => (settle = resolve)));
+    await renderInSafeArea(<HomeScreen />);
+    expect(screen.queryByText("Legal notice")).toBeNull();
+    settle([]);
+    expect(await screen.findByText("Legal notice")).toBeTruthy();
+  });
+
   it("greets the client by first name in the search", async () => {
     await renderInSafeArea(<HomeScreen />);
     expect(await screen.findByPlaceholderText("Hello Rina, what are we printing?")).toBeTruthy();
@@ -113,15 +132,16 @@ describe("Home on one screen", () => {
       activeOrder: {
         orderId: "ord_1", state: "production", step: 2, stepKey: "printing", stepCount: 4,
         fulfillmentMode: "delivery", basketId: null, awaitingPayment: false,
-        promisedAt: "2026-11-04T09:00:00.000Z", statusAt: "2026-11-02T03:10:00.000Z",
-        time: { kind: "promised", at: "2026-11-04T09:00:00.000Z" },
+        // A promise still ahead of the real clock: a passed one reads "Was due" (UX review C-24).
+        promisedAt: "2099-11-04T09:00:00.000Z", statusAt: "2026-11-02T03:10:00.000Z",
+        time: { kind: "promised", at: "2099-11-04T09:00:00.000Z" },
       },
       activeOrderCount: 1,
       testerVoucher: null,
       bugReport: { rewardAvailable: false, amountMinor: 1500 },
     });
     await renderInSafeArea(<HomeScreen />);
-    expect(await screen.findByLabelText("Your order, Printing")).toBeTruthy();
+    expect(await screen.findByLabelText(/^Your order, Printing, Ready by Wed/)).toBeTruthy();
     expect(screen.getByText(/^Ready by Wed/)).toBeTruthy();
   });
 });

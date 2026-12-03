@@ -33,6 +33,7 @@ import { MY_ORGS_ROUTE } from "@/lib/memberships";
 import { PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
 import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/homeSamples";
 import { homeJobs } from "@/lib/homeJobs";
+import { orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
 import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCategories";
@@ -189,7 +190,12 @@ export default function HomeScreen() {
 
   const jobs = homeJobs(orders ?? []);
   const waiting = jobs.needsYou[0] ?? null;
-  const tile = summary || summaryFailed ? smartTileView(summary, user) : null;
+  // An order the client must decide on leads the tile with that decision (UX review C-24).
+  const tileActionFor = (orderId: string) => {
+    const order = jobs.needsYou.find((row) => row.id === orderId);
+    return order ? (orderNextAction(order)?.title ?? "Open your order") : null;
+  };
+  const tile = summary || summaryFailed ? smartTileView(summary, user, Date.now(), tileActionFor) : null;
   const seasonToday = davaoToday();
   const seasonBanner = seasonsHydrated ? bannersToShow(seasons, dismissedSeasons, seasonToday)[0] ?? null : null;
   // One org at a time, and never over a job that is waiting on the client.
@@ -289,9 +295,15 @@ export default function HomeScreen() {
 
           {searchOpen ? null : (
             <>
+              {/*
+                One notice, decided before it is drawn (UX review C-01): while
+                the orders read is out, a job waiting on the client may still
+                take this slot, so nothing is drawn rather than the legal notice
+                flashing up and being swapped out.
+              */}
               {retiredDraft ? (
                 <RetiredDraftNotice onDismiss={dismissRetiredDraft} />
-              ) : waiting ? (
+              ) : orders === null ? null : waiting ? (
                 <View className="gg-card-flush">
                   <HomeActionRow order={waiting} onPress={() => router.push(`/order/${waiting.id}`)} />
                   {jobs.needsYou.length > 1 ? (
@@ -325,6 +337,11 @@ export default function HomeScreen() {
 
               <HomeTesterSlot onOpenPlayOptin={() => router.push(PLAY_OPTIN_ROUTE)} />
 
+              {/*
+                No curated prints: the block takes no room, and the circles and
+                tiles move up under the notice rather than leaving an empty band
+                between them (UX review C-01). The spare room goes to the foot.
+              */}
               {showFeatured ? (
                 <HomeFeaturedPrints
                   samples={featured}
@@ -333,9 +350,7 @@ export default function HomeScreen() {
                   onSeeAll={() => router.push("/request/category")}
                   onStalePhoto={onStalePhoto}
                 />
-              ) : (
-                <View className="flex-1" />
-              )}
+              ) : null}
 
               {categories.length ? (
                 <TourTarget step="home.categories">

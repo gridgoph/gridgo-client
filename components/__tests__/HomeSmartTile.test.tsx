@@ -17,6 +17,8 @@ const VIEWS: SmartTileView[] = [
     stepCount: 4,
     more: 1,
     needsPayment: false,
+    needsAction: false,
+    overdue: false,
     href: "/order/ord_1",
     label: "Your order, Printing, and 1 more",
   },

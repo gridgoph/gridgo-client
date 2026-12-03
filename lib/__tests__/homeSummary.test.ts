@@ -75,6 +75,27 @@ describe("smartTileView — the four states GRIDGO picks", () => {
     expect(view.kind === "active_order" && view.detail).toMatch(/^Ready by Wed/);
   });
 
+  // UX review C-24: the tile hid a paused order's decision behind its step.
+  it("leads with the client's decision when the order waits on them", () => {
+    const view = smartTileView(
+      summary({ tile: "active_order", activeOrder: activeOrder() }),
+      null,
+      NOW,
+      (id) => (id === "ord_1" ? "Choose a full refund" : null),
+    );
+    expect(view).toMatchObject({ kind: "active_order", headline: "Action needed", detail: "Choose a full refund", needsAction: true, overdue: false });
+  });
+
+  // UX review C-24: a promise five weeks gone was drawn as a live "Ready by".
+  it("says a passed promise was due, never Ready by", () => {
+    const late = Date.parse("2026-11-05T02:00:00Z");
+    const view = smartTileView(summary({ tile: "active_order", activeOrder: activeOrder() }), null, late);
+    expect(view).toMatchObject({ kind: "active_order", overdue: true, needsAction: false });
+    expect(view.kind === "active_order" && view.detail).toMatch(/^Was due Wed/);
+    // On the promised day itself it still holds.
+    expect(activeOrderDetail(activeOrder(), Date.parse("2026-11-04T15:00:00Z"))).toMatch(/^Ready by Wed/);
+  });
+
   it("shows an unused tester voucher with its days left", () => {
     const view = smartTileView(summary({ tile: "tester_voucher", testerVoucher: voucher }), null, NOW);
     expect(view).toMatchObject({ kind: "tester_voucher", daysLeft: 27, href: "/founding-tester" });
