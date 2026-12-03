@@ -22,3 +22,16 @@ it.each(ALL)("draws the same four rules on %s", async (step) => {
   expect(new Set(heights).size).toBe(1);
   expect(screen.getByLabelText(LABEL[step]).props.accessibilityState).toMatchObject({ selected: true });
 });
+
+// Review of #517: the current step read as disabled, its label was 12 px
+// amber (about 2.2:1 in Light), and each tab was 24 px tall.
+it("marks the current step selected, never disabled, in ink, on a 44 px target", async () => {
+  await renderScreen(<ExpressStepBar step="preview" canGo={(entry) => entry === "files"} onStep={jest.fn()} />);
+  const current = screen.getByLabelText("Preview");
+  expect(current.props.accessibilityState).toEqual({ selected: true, disabled: false });
+  expect(current.props.className ?? "").toContain("gg-touch");
+  expect(screen.getByText("Preview").props.className).toContain("text-text-primary");
+  expect(screen.getByText("Preview").props.className).not.toContain("text-brand");
+  expect(screen.getByLabelText("Files").props.accessibilityState).toEqual({ selected: false, disabled: false });
+  expect(screen.getByLabelText("Pay").props.accessibilityState).toEqual({ selected: false, disabled: true });
+});

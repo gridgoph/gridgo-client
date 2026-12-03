@@ -150,25 +150,27 @@ export function ExpressStepBar({
   const steps = STEPS.filter((entry) => (only ? only.includes(entry.key) : withPrinter || entry.key !== "printer"));
   const currentIndex = steps.findIndex((entry) => entry.key === step);
   return (
-    <View className="flex-row gap-2 px-4 pb-2 pt-1" accessibilityRole="tablist">
+    <View className="flex-row gap-2 px-4" accessibilityRole="tablist">
       {steps.map((entry, index) => {
         const current = entry.key === step;
         const lit = index <= currentIndex;
         const enabled = !current && canGo(entry.key);
+        // The current step is selected, not disabled: a reader announces where
+        // the client is. Yellow stays on the rule; the label is ink, because
+        // 12 px amber on white reads at about 2.2:1 (review of C-04).
         return (
           <Pressable
             key={entry.key}
             onPress={() => enabled && onStep(entry.key)}
-            disabled={!enabled}
+            disabled={!enabled && !current}
             accessibilityRole="tab"
             accessibilityLabel={entry.label}
             accessibilityState={{ selected: current, disabled: !enabled && !current }}
-            hitSlop={{ top: 12, bottom: 12 }}
-            className="flex-1 gap-1"
+            className="gg-touch flex-1 justify-center gap-1"
           >
             <View testID={`express-step-rule-${entry.key}`} className={lit ? "h-1 rounded-pill bg-action-yellow" : "h-1 rounded-pill bg-outline"} />
             <Text
-              className={current ? "text-caption font-bold text-brand" : "text-caption text-text-muted"}
+              className={current ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted"}
               numberOfLines={1}
             >
               {entry.label}
