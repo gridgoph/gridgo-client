@@ -1,1 +1,0 @@
-- Artwork uploads now accept files up to 100 MB and tell you right away if a file is too large.
