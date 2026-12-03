@@ -21,6 +21,11 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.727 (New feature)
+
+- Whiteprint and Digital Blueprint print in minutes: tap the card or enlarge its sample, then add your plan.
+- Big artwork uploads keep going on a slow line, and a file that is too big says its size and the limit.
+
 ## 1.0.721 (Fix)
 
 - No more "Day 1 of 14" card or daily tester reminders, and iPhone notifications now finish setting up.
