@@ -59,3 +59,31 @@ it("names the client's own file and its colour by page", async () => {
   expect(api.getFile).toHaveBeenCalledWith("file_upload");
   expect(screen.queryByText(/print-ready\.pdf/)).toBeNull();
 });
+
+// Review of #517: an older payload names GRIDGO's prepared copy and has no
+// upload behind it. The bar draws the pages and settings instead.
+it("draws the pages and settings when the only name is the prepared copy's", async () => {
+  seedRequest();
+  const prepared = {
+    fileId: "file_ready",
+    pages: { printed: 5 },
+    copies: 1,
+    colour: "colour",
+    paper: "a4",
+    sides: "one",
+    layout: "",
+    note: "",
+    acceptedWarnings: [],
+    printVersion: 2,
+    colourMode: "auto",
+  };
+  jest.mocked(api.getOrder).mockResolvedValue(
+    acceptFirstOrder({ artworkName: "print-ready.pdf" } as Partial<api.Order>, { printSettings: [prepared] as never }),
+  );
+  jest.mocked(api.getFile).mockResolvedValue({ fileId: "file_ready", originalFilename: "print-ready.pdf" } as api.StoredFile);
+  jest.mocked(api.getExpressShopChat).mockResolvedValue({ chat: expressChatFrom(OPEN_CHAT), messages: [], nextAfter: null });
+  await renderScreen(<ShopChatScreen />);
+
+  expect(await screen.findByText("12 pages · A4 · Colour by page")).toBeTruthy();
+  expect(screen.queryByText(/print-ready\.pdf/)).toBeNull();
+});

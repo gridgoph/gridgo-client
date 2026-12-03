@@ -135,16 +135,25 @@ export function clientFileIds(order: Pick<Order, "expressOrder">): string[] {
   return [...new Set((order.expressOrder?.printSettings ?? []).map((row) => row.sourceFileId ?? row.fileId))];
 }
 
+/** The name GRIDGO gives the copy it prepares for printing; never the client's. */
+const PREPARED_COPY_NAME = "print-ready.pdf";
+
+function isPreparedCopyName(name: string | null | undefined): boolean {
+  return (name ?? "").trim().toLowerCase() === PREPARED_COPY_NAME;
+}
+
 /**
  * The file half of the bar: the client's file name, "3 files" for several,
  * and nothing while the name of a prepared copy's upload is still being read.
+ * An older payload names the prepared copy with no upload behind it; the
+ * pages and settings carry the line then (review of C-15).
  */
 export function chatFileLabel(order: Pick<Order, "expressOrder" | "artworkName">, clientFileName: string | null): string | null {
   const ids = clientFileIds(order);
   if (ids.length > 1) return `${ids.length} files`;
-  if (clientFileName) return clientFileName;
+  if (clientFileName && !isPreparedCopyName(clientFileName)) return clientFileName;
   const prepared = (order.expressOrder?.printSettings ?? []).some((row) => row.sourceFileId);
-  return prepared ? null : order.artworkName;
+  return prepared || isPreparedCopyName(order.artworkName) ? null : order.artworkName;
 }
 
 /**

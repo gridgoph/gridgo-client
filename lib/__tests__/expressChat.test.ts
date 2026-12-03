@@ -173,6 +173,17 @@ describe("the file in the order bar (UX review C-15)", () => {
     expect(chatFileLabel(order, null)).toBe("2 files");
   });
 
+  // Review of #517: a real dev order names the prepared copy with no upload behind it.
+  it("draws the pages and settings, not the prepared copy's name, when an older payload has no upload", () => {
+    const order = acceptFirstOrder({ artworkName: "print-ready.pdf" } as Partial<Order>, {
+      printSettings: [{ ...prepared, sourceFileId: undefined }] as never,
+      money: { ...MONEY, printedPages: 5 },
+    });
+    expect(chatFileLabel(order, null)).toBeNull();
+    expect(chatFileLabel(order, "print-ready.pdf")).toBeNull();
+    expect(orderBar(order, Date.now(), "print-ready.pdf").line).toBe("5 pages · A4 · Colour by page");
+  });
+
   it("keeps the order's own name when the shop prints the upload itself", () => {
     const order = acceptFirstOrder({ artworkName: "Class-Report.pdf" } as Partial<Order>, {
       printSettings: [{ ...prepared, sourceFileId: undefined, printVersion: undefined, colour: "bw" }] as never,
