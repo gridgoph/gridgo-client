@@ -110,7 +110,7 @@ it("opens a plan-sized drawing as Plans, with the blue types' ink locked and one
     ],
   });
   await renderScreen(step);
-  expect(screen.getByText("1 page · 24 × 36 in")).toBeTruthy();
+  expect(screen.getByText(/^1 page · 24 × 36 in · portrait$/)).toBeTruthy();
   expect(screen.getByText("Plan-size file, so we switched to Plans")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Undo: Plan-size file, so we switched to Plans" })).toBeTruthy();
   expect(screen.getByLabelText("Whiteprint, from ₱40.50")).toBeTruthy();
@@ -138,7 +138,8 @@ it("draws a landscape plan on its side under Auto, and locks Portrait and Landsc
   });
   useExpress.setState({ planOrientation: false });
   await renderScreen(step);
-  expect(screen.getByText("1 page · 20 × 30 in")).toBeTruthy();
+  // UX review C-11: the size the way the file reads, in the unit the Files step used.
+  expect(screen.getByText("1 page · 30 × 20 in · landscape")).toBeTruthy();
   const sheet = screen.getByLabelText("One-sided black and white print preview");
   const { width, height } = sheet.props.style as { width: number; height: number };
   expect(width).toBeGreaterThan(height);

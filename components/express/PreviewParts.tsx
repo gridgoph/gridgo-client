@@ -8,7 +8,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { fileViewer } from "@/constants/theme";
 import type { StoredFile } from "@/lib/api";
 import { filePageCount, filePaperName, openWarnings, PLAN_MM, type ExpressPrint } from "@/lib/express";
-import { planInk, planPaperColour, planSizeWords, printsLandscape } from "@/lib/expressPreview";
+import { planInk, planPaperColour, planSheetWords, printsLandscape } from "@/lib/expressPreview";
 import { useExpress } from "@/store/express";
 
 export function fileSizeOf(file: StoredFile) {
@@ -165,7 +165,7 @@ export function PreviewFileCard({
   const files = useExpress((state) => state.files);
   const pages = filePageCount(file);
   const plans = print.product === "plans";
-  const size = plans ? planSizeWords(print.planSize) : filePaperName(file.detected);
+  const size = plans ? planSheetWords(print.planSize, printsLandscape(print.orientation, fileSizeOf(file))) : filePaperName(file.detected);
   const warnings = openWarnings(file, print);
   const show = (offset: number) => {
     const next = files[(index + offset + count) % count];

@@ -71,6 +71,17 @@ export function planSizeWords(size: ExpressPlanSize): string {
   return inches ? `${inches[1]} × ${inches[2]} in` : size.toUpperCase();
 }
 
+/**
+ * The plan size the way the page lies: "30 × 20 in · landscape", so Preview
+ * says what the Files step said (UX review C-11).
+ */
+export function planSheetWords(size: ExpressPlanSize, landscape: boolean): string {
+  const inches = /^(\d+)x(\d+)$/.exec(size);
+  if (!inches) return planSizeWords(size);
+  const [short, long] = [Number(inches[1]), Number(inches[2])].sort((a, b) => a - b);
+  return landscape ? `${long} × ${short} in · landscape` : `${short} × ${long} in · portrait`;
+}
+
 export function planTypeLabel(type: ExpressPlanType): string {
   return PLAN_TYPES.find((row) => row.value === type)?.label ?? type;
 }

@@ -171,9 +171,25 @@ export function filePaperName(detected: DetectedArtwork | null | undefined): str
   if (paper) return paperLabel(paper);
   if (detected.pageSize) return detected.pageSize;
   if (detected.widthMilli && detected.heightMilli) {
-    return `${Math.round(detected.widthMilli / 1000)} × ${Math.round(detected.heightMilli / 1000)} mm`;
+    return planPageWords(detected) ?? `${Math.round(detected.widthMilli / 1000)} × ${Math.round(detected.heightMilli / 1000)} mm`;
   }
   return null;
+}
+
+/**
+ * A plan-sized page in inches, as the file reads: "30 × 20 in · landscape"
+ * (UX review C-11). Plans are cut in whole inches, so the file card and the
+ * Preview say the same size in the same unit. Null for anything smaller than
+ * a plan or not a whole number of inches.
+ */
+export function planPageWords(size: { widthMilli?: number | null; heightMilli?: number | null }): string | null {
+  if (!size.widthMilli || !size.heightMilli) return null;
+  const width = size.widthMilli / 25_400;
+  const height = size.heightMilli / 25_400;
+  const whole = (inches: number) => Math.abs(inches - Math.round(inches)) <= 0.05;
+  if (Math.max(width, height) <= 17 || !whole(width) || !whole(height)) return null;
+  const shape = width > height ? "landscape" : width < height ? "portrait" : null;
+  return [`${Math.round(width)} × ${Math.round(height)} in`, shape].filter(Boolean).join(" · ");
 }
 
 /** Pages GRIDGO counted in the file; images are one page. Null means unreadable. */
