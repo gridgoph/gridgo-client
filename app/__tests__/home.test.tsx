@@ -1,9 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import HomeScreen from "@/app/(tabs)/home";
 import { useCart } from "@/store/cart";
+import { NOTICE_PENDING_HEIGHT, pendingNoticeHeight, useHomeLayout } from "@/store/homeLayout";
 import { useHomeSummary } from "@/store/homeSummary";
 import { useSession } from "@/store/session";
 
@@ -26,6 +28,7 @@ jest.mock("@/components/legal/LegalNoticeBanner", () => ({
     const { Text } = require("react-native");
     return <Text>Legal notice</Text>;
   },
+  useLegalNoticeShowing: () => true,
 }));
 
 jest.mock("@/lib/api", () => {
@@ -62,6 +65,9 @@ function renderInSafeArea(ui: ReactElement) {
 
 beforeEach(() => {
   mockPush.mockClear();
+  useHomeLayout.setState({ notice: null, featuredCount: null });
+  api.getFeaturedPrints.mockReset();
+  api.getFeaturedPrints.mockResolvedValue({ items: [] });
   useHomeSummary.getState().clear();
   api.listOrders.mockReset();
   api.listOrders.mockResolvedValue([]);
@@ -95,6 +101,47 @@ describe("Home on one screen", () => {
     expect(screen.queryByText("Legal notice")).toBeNull();
     settle([]);
     expect(await screen.findByText("Legal notice")).toBeTruthy();
+    expect(screen.queryByTestId("home-notice-pending", { includeHiddenElements: true })).toBeNull();
+  });
+
+  // Review of #517: an empty slot while orders load let "Shop by category"
+  // jump 128 px when the notice landed. The slot now holds that room.
+  it("keeps the notice's room while the orders read is out, so nothing below moves", async () => {
+    api.listOrders.mockReturnValue(new Promise(() => {}));
+    await renderInSafeArea(<HomeScreen />);
+    const pending = screen.getByTestId("home-notice-pending", { includeHiddenElements: true });
+    expect(StyleSheet.flatten(pending.props.style).height).toBe(NOTICE_PENDING_HEIGHT);
+  });
+
+  it("holds the height the account's notice took last time", async () => {
+    useHomeLayout.setState({ notice: { owner: "user_1", height: 72 } });
+    api.listOrders.mockReturnValue(new Promise(() => {}));
+    await renderInSafeArea(<HomeScreen />);
+    expect(StyleSheet.flatten(screen.getByTestId("home-notice-pending", { includeHiddenElements: true }).props.style).height).toBe(72);
+  });
+
+  it("holds no room when the account's slot was empty last time, nor another account's height", async () => {
+    useHomeLayout.setState({ notice: { owner: "user_1", height: 0 } });
+    api.listOrders.mockReturnValue(new Promise(() => {}));
+    await renderInSafeArea(<HomeScreen />);
+    expect(screen.queryByTestId("home-notice-pending", { includeHiddenElements: true })).toBeNull();
+    expect(pendingNoticeHeight({ owner: "user_2", height: 0 }, "user_1", true)).toBe(NOTICE_PENDING_HEIGHT);
+    expect(pendingNoticeHeight(null, "user_1", false)).toBe(0);
+  });
+
+  it("draws no featured skeleton while the read is out when GRIDGO had none curated", async () => {
+    useHomeLayout.setState({ featuredCount: 0 });
+    api.getFeaturedPrints.mockReturnValue(new Promise(() => {}));
+    await renderInSafeArea(<HomeScreen />);
+    expect(screen.queryByTestId("featured-waiting")).toBeNull();
+    expect(screen.queryByTestId("featured-prints")).toBeNull();
+  });
+
+  it("keeps the featured skeleton while the read is out when the last read had prints", async () => {
+    useHomeLayout.setState({ featuredCount: 4 });
+    api.getFeaturedPrints.mockReturnValue(new Promise(() => {}));
+    await renderInSafeArea(<HomeScreen />);
+    expect(screen.getByTestId("featured-waiting")).toBeTruthy();
   });
 
   it("greets the client by first name in the search", async () => {

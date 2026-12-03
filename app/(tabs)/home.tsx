@@ -22,7 +22,8 @@ import { MemberConfirmedCard, MemberMatchCard } from "@/components/MemberMatchCa
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SeasonBanner } from "@/components/SeasonBanner";
 import { TourTarget } from "@/components/TourTarget";
-import { LegalNoticeBanner } from "@/components/legal/LegalNoticeBanner";
+import { LegalNoticeBanner, useLegalNoticeShowing } from "@/components/legal/LegalNoticeBanner";
+import { SkeletonBlock } from "@/components/Skeleton";
 import { usePhotoLinkRefresh } from "@/hooks/usePhotoLinkRefresh";
 import { useStartPrintJob } from "@/hooks/useStartPrintJob";
 import { useTourAutoStart, useTourScreen } from "@/hooks/useTourScreen";
@@ -40,6 +41,7 @@ import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCatego
 import { type HomePromotion } from "@/lib/homePromos";
 import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useCart } from "@/store/cart";
+import { pendingNoticeHeight, useHomeLayout } from "@/store/homeLayout";
 import { useHomeSummary, useOwnHomeSummary } from "@/store/homeSummary";
 import { useMemberships, useOwnMatches } from "@/store/memberships";
 import { useNotifications } from "@/store/notifications";
@@ -208,7 +210,59 @@ export default function HomeScreen() {
   const memberMatch = useOwnMatches()[0] ?? null;
   const memberConfirmed = useMemberships((s) => s.confirmed);
   const featured = samples ?? [];
-  const showFeatured = samples === null || featured.length > 0;
+  // While the featured read is out, hold its room only if the last read had
+  // prints: a GRIDGO with none curated never draws the skeleton (review of C-01).
+  const lastFeaturedCount = useHomeLayout((s) => s.featuredCount);
+  const showFeatured = samples === null ? lastFeaturedCount !== 0 : featured.length > 0;
+  useEffect(() => {
+    if (samples) useHomeLayout.getState().noteFeatured(samples.length);
+  }, [samples]);
+  const legalShowing = useLegalNoticeShowing();
+  const heldNotice = useHomeLayout((s) => s.notice);
+
+  // One notice, decided before it is drawn (UX review C-01): while the orders
+  // read is out, a job waiting on the client may still take the slot, so the
+  // slot holds the room it took last time rather than drawing the wrong card
+  // and swapping it, and nothing under it moves when the read lands.
+  const fallbackNotice = memberConfirmed ? (
+    <MemberConfirmedCard
+      membership={memberConfirmed}
+      onOpen={() => {
+        useMemberships.getState().clearConfirmed();
+        router.push(MY_ORGS_ROUTE);
+      }}
+      onDismiss={() => useMemberships.getState().clearConfirmed()}
+    />
+  ) : memberMatch ? (
+    <MemberMatchCard match={memberMatch} />
+  ) : seasonBanner ? (
+    <SeasonBanner window={seasonBanner} today={seasonToday} onDismiss={() => dismissSeason(seasonBanner.id)} />
+  ) : legalShowing ? (
+    <LegalNoticeBanner />
+  ) : null;
+  const settledNotice = waiting ? (
+    <View className="gg-card-flush">
+      <HomeActionRow order={waiting} onPress={() => router.push(`/order/${waiting.id}`)} />
+      {jobs.needsYou.length > 1 ? (
+        <Pressable
+          onPress={() => router.navigate("/(tabs)/orders")}
+          accessibilityRole="button"
+          className="gg-touch justify-center border-t border-outline-subtle px-4"
+        >
+          <Text className="text-caption text-text-secondary">
+            {jobs.needsYou.length - 1} more {jobs.needsYou.length === 2 ? "job needs" : "jobs need"} you
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  ) : (
+    fallbackNotice
+  );
+  const pendingNotice = pendingNoticeHeight(heldNotice, user?.id ?? null, fallbackNotice !== null);
+  const noticeSettledEmpty = orders !== null && !retiredDraft && !settledNotice;
+  useEffect(() => {
+    if (noticeSettledEmpty && user?.id) useHomeLayout.getState().noteNotice(user.id, 0);
+  }, [noticeSettledEmpty, user?.id]);
 
   // The first-order tour starts here, once, for a client with nothing on press.
   useTourScreen("home");
@@ -301,45 +355,29 @@ export default function HomeScreen() {
 
           {searchOpen ? null : (
             <>
-              {/*
-                One notice, decided before it is drawn (UX review C-01): while
-                the orders read is out, a job waiting on the client may still
-                take this slot, so nothing is drawn rather than the legal notice
-                flashing up and being swapped out.
-              */}
               {retiredDraft ? (
                 <RetiredDraftNotice onDismiss={dismissRetiredDraft} />
-              ) : orders === null ? null : waiting ? (
-                <View className="gg-card-flush">
-                  <HomeActionRow order={waiting} onPress={() => router.push(`/order/${waiting.id}`)} />
-                  {jobs.needsYou.length > 1 ? (
-                    <Pressable
-                      onPress={() => router.navigate("/(tabs)/orders")}
-                      accessibilityRole="button"
-                      className="gg-touch justify-center border-t border-outline-subtle px-4"
-                    >
-                      <Text className="text-caption text-text-secondary">
-                        {jobs.needsYou.length - 1} more {jobs.needsYou.length === 2 ? "job needs" : "jobs need"} you
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : memberConfirmed ? (
-                <MemberConfirmedCard
-                  membership={memberConfirmed}
-                  onOpen={() => {
-                    useMemberships.getState().clearConfirmed();
-                    router.push(MY_ORGS_ROUTE);
+              ) : orders === null ? (
+                pendingNotice > 0 ? (
+                  <View
+                    testID="home-notice-pending"
+                    style={{ height: pendingNotice }}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                  >
+                    <SkeletonBlock className="h-full w-full rounded-card" />
+                  </View>
+                ) : null
+              ) : settledNotice ? (
+                <View
+                  testID="home-notice"
+                  onLayout={(event) => {
+                    if (user?.id) useHomeLayout.getState().noteNotice(user.id, event.nativeEvent.layout.height);
                   }}
-                  onDismiss={() => useMemberships.getState().clearConfirmed()}
-                />
-              ) : memberMatch ? (
-                <MemberMatchCard match={memberMatch} />
-              ) : seasonBanner ? (
-                <SeasonBanner window={seasonBanner} today={seasonToday} onDismiss={() => dismissSeason(seasonBanner.id)} />
-              ) : (
-                <LegalNoticeBanner />
-              )}
+                >
+                  {settledNotice}
+                </View>
+              ) : null}
 
               <HomeTesterSlot onOpenPlayOptin={() => router.push(PLAY_OPTIN_ROUTE)} />
 
