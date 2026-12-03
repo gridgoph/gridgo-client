@@ -13,8 +13,8 @@ const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
 
 /**
  * Files · Preview · Printer · Pay as four rules, once the request is sent:
- * nothing to tap back to. Done and current rules are yellow, the current
- * label is the one bold word.
+ * nothing to tap back to. Done and current rules are yellow; the current
+ * label is the one bold word, in ink (12 px amber reads at about 2.2:1).
  */
 export function SentStepLine({ current }: { current: "printer" | "pay" | "done" }) {
   // "done": every rule yellow and no label singled out — the order is in (83C6494A, 2.4).
@@ -29,7 +29,7 @@ export function SentStepLine({ current }: { current: "printer" | "pay" | "done" 
         <View key={label} className="flex-1 gap-1">
           <View className={stop <= index ? "h-1 rounded-pill bg-action-yellow" : "h-1 rounded-pill bg-outline"} />
           <Text
-            className={stop === index ? "text-caption font-bold text-brand" : "text-caption text-text-muted"}
+            className={stop === index ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted"}
             numberOfLines={1}
           >
             {label}

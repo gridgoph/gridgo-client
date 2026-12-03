@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
+import { SentStepLine } from "@/components/express/AcceptFirstParts";
 import { ExpressStepBar } from "@/components/express/ExpressChrome";
 import { renderScreen } from "@/test/renderScreen";
 import type { ExpressStep } from "@/store/express";
@@ -34,4 +35,10 @@ it("marks the current step selected, never disabled, in ink, on a 44 px target",
   expect(screen.getByText("Preview").props.className).not.toContain("text-brand");
   expect(screen.getByLabelText("Files").props.accessibilityState).toEqual({ selected: false, disabled: false });
   expect(screen.getByLabelText("Pay").props.accessibilityState).toEqual({ selected: false, disabled: true });
+});
+
+it("draws the sent step line's current label in ink too", async () => {
+  await renderScreen(<SentStepLine current="printer" />);
+  expect(screen.getByText("Printer").props.className).toContain("text-text-primary");
+  expect(screen.getByText("Printer").props.className).not.toContain("text-brand");
 });

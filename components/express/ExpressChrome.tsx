@@ -166,6 +166,7 @@ export function ExpressStepBar({
             accessibilityRole="tab"
             accessibilityLabel={entry.label}
             accessibilityState={{ selected: current, disabled: !enabled && !current }}
+            aria-selected={current}
             className="gg-touch flex-1 justify-center gap-1"
           >
             <View testID={`express-step-rule-${entry.key}`} className={lit ? "h-1 rounded-pill bg-action-yellow" : "h-1 rounded-pill bg-outline"} />
