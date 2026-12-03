@@ -46,10 +46,12 @@ import {
   metresLine,
   moneyRows,
   nextInSortLabel,
+  offeredShopPin,
   payChoices,
   perPageMinor,
   pickupPointTitle,
   priceAgainst,
+  priceCheckWords,
   qrReleaseLine,
   readyInLine,
   refusalLine,
@@ -191,6 +193,7 @@ export function MapBackdrop({
   pickupPoint: api.ExpressPickupPoint | null;
 }) {
   const place = context?.place ?? null;
+  const knownShops = useExpressShops((state) => state.shops);
   if (pickupPoint) {
     return (
       <DeliveryMap
@@ -207,8 +210,12 @@ export function MapBackdrop({
     );
   }
   if (!place) {
-    // Reopened without the request's map in memory: the shop's own pin still stands.
-    const shop = mappablePickup(order.pickup ?? null, isHomePrinter(order));
+    // Reopened without the request's map in memory: the shop's own pin still
+    // stands, except on a price check, where the offered shop's pin stands if
+    // the client saw it, and no pin otherwise (review of C-07).
+    const offered = offeredShopPin(order, knownShops);
+    if (offered === "none") return <View testID="express-map-blank" className="flex-1 bg-surface-variant" />;
+    const shop = offered ?? mappablePickup(order.pickup ?? null, isHomePrinter(order));
     if (shop) {
       return (
         <DeliveryMap
@@ -514,6 +521,7 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
     feeRate: feeRuleLabel(express.money?.feeRule ?? null, true),
   });
   const candidateFacts = [nextInSortLabel(context?.sort), metresLine(candidate.distanceMeters)].filter(Boolean).join(" · ");
+  const words = priceCheckWords(candidate, refused);
   return (
     <>
       <View className="flex-row items-start gap-3">
@@ -523,10 +531,8 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
           </Text>
         </TitleMark>
         <View className="min-w-0 flex-1">
-          <Text className="text-h3 font-bold text-text-primary">The next shop costs more</Text>
-          <Text className="text-body text-text-secondary">
-            {refused} We only move you to a pricier shop if you say yes.
-          </Text>
+          <Text className="text-h3 font-bold text-text-primary">{words.title}</Text>
+          <Text className="text-body text-text-secondary">{words.line}</Text>
         </View>
       </View>
       <View className="flex-row items-center justify-between gap-3 rounded-card border border-outline px-4 py-2.5" accessible accessibilityLabel={`${shop.name}, ${refusedWord.toLowerCase()}`}>
@@ -561,7 +567,9 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
       <View className="flex-row">
         <SecondaryButton label={mine.busy ? "Opening…" : "Pick another shop on the map"} onPress={() => void mine.pick()} disabled={mine.busy} />
       </View>
-      <Text className="text-center text-caption text-text-secondary">Same price or cheaper? We send it on our own, no tap needed.</Text>
+      {words.automaticNote ? (
+        <Text className="text-center text-caption text-text-secondary">Same price or cheaper? We send it on our own, no tap needed.</Text>
+      ) : null}
     </>
   );
 }

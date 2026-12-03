@@ -6,9 +6,11 @@ import {
   feeRuleLabel,
   moneyRows,
   nextInSortLabel,
+  offeredShopPin,
   payChoices,
   pickupPointTitle,
   priceAgainst,
+  priceCheckWords,
   qrReleaseLine,
   refusalLine,
   refusedShopsLine,
@@ -180,5 +182,42 @@ describe("words", () => {
     const point = { kind: "guardhouse", description: "Green gate by the chapel", distanceMeters: 450, walkingTimeMinutes: 6 };
     expect(pickupPointTitle(point)).toBe("Guardhouse · Green gate by the chapel");
     expect(walkLine(point)).toBe("450 m · 6 min walk");
+  });
+});
+
+// Review of #517 (C-07): an offer at the same price said the next shop "costs more".
+describe("the price check's words", () => {
+  it("says costs more only for a pricier shop, with the automatic-move note", () => {
+    expect(priceCheckWords({ totalMinor: 2400, previousTotalMinor: 1900 }, "A declined.")).toEqual({
+      title: "The next shop costs more",
+      line: "A declined. We only move you to a pricier shop if you say yes.",
+      automaticNote: true,
+    });
+  });
+
+  it("says the same or less, never more, and leaves off the automatic-move note", () => {
+    const same = priceCheckWords({ totalMinor: 1900, previousTotalMinor: 1900 }, "No answer from A.");
+    expect(same).toEqual({ title: "The next shop costs the same", line: "No answer from A. We move you to the next shop when you say yes.", automaticNote: false });
+    expect(priceCheckWords({ totalMinor: 1500, previousTotalMinor: 1900 }, "A declined.").title).toBe("The next shop costs less");
+  });
+});
+
+// Review of #517 (C-07): reopened from Orders, the map's only pin was the shop that did not answer.
+describe("the map on a reopened price check", () => {
+  const reroute = (candidate: Record<string, unknown>) =>
+    acceptFirstOrder({}, { reroute: { status: "price_check", at: "", expiresAt: null, nextOrderId: null, retryUntil: null, searchAway: null, options: [], candidate } as never });
+  const candidate = { supplierId: "shop_b", name: "B", printerType: "shop", distanceMeters: 2000, readyAt: null, printingMinor: 1900, gridgoFeeMinor: 500, deliveryFeeMinor: 0, totalMinor: 2400, previousTotalMinor: 1900 };
+
+  it("pins the offered shop where the client saw it", () => {
+    expect(offeredShopPin(reroute(candidate), { shop_b: { location: { lat: 7.1, lng: 125.6 }, printerType: "shop" } })).toEqual({ lat: 7.1, lng: 125.6 });
+  });
+
+  it("draws no pin for an offered shop it cannot place, or a home printer", () => {
+    expect(offeredShopPin(reroute(candidate), {})).toBe("none");
+    expect(offeredShopPin(reroute({ ...candidate, printerType: "home" }), { shop_b: { location: { lat: 7.1, lng: 125.6 } } })).toBe("none");
+  });
+
+  it("leaves every other state to the order's own pin", () => {
+    expect(offeredShopPin(acceptFirstOrder(), {})).toBeNull();
   });
 });
