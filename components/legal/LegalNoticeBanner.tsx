@@ -21,6 +21,17 @@ const NONE: never[] = [];
  * memory, per account on this phone; nothing is recorded server-side and no
  * box is ticked.
  */
+/** Whether `LegalNoticeBanner` draws anything for the signed-in account. */
+export function useLegalNoticeShowing(): boolean {
+  const userId = useSession((state) => state.user?.id ?? null);
+  const notices = useLegalConsent((state) =>
+    legalGateFor(state, userId) === "clear" ? state.notices : NONE,
+  );
+  const hydrated = useLegalNotices((state) => state.hydrated);
+  const seen = useLegalNotices((state) => (userId ? state.seen[userId] : undefined) ?? NO_SEEN);
+  return Boolean(userId) && hydrated && unseenNotices(notices, seen).length > 0;
+}
+
 export function LegalNoticeBanner({ className }: { className?: string }) {
   const colors = useThemeColors();
   const userId = useSession((state) => state.user?.id ?? null);

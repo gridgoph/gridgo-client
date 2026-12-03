@@ -1,6 +1,6 @@
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Linking, Platform, Pressable, Text, View } from "react-native";
+import { Animated, AppState, Easing, Linking, Platform, Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
 
@@ -22,8 +22,11 @@ import { MemberConfirmedCard, MemberMatchCard } from "@/components/MemberMatchCa
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SeasonBanner } from "@/components/SeasonBanner";
 import { TourTarget } from "@/components/TourTarget";
-import { LegalNoticeBanner } from "@/components/legal/LegalNoticeBanner";
+import { LegalNoticeBanner, useLegalNoticeShowing } from "@/components/legal/LegalNoticeBanner";
+import { SkeletonBlock } from "@/components/Skeleton";
 import { usePhotoLinkRefresh } from "@/hooks/usePhotoLinkRefresh";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { makeInert } from "@/lib/inert";
 import { useStartPrintJob } from "@/hooks/useStartPrintJob";
 import { useTourAutoStart, useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
@@ -32,13 +35,16 @@ import { foundingTesterView } from "@/lib/foundingTester";
 import { MY_ORGS_ROUTE } from "@/lib/memberships";
 import { PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
 import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/homeSamples";
+import { sentOrderCount } from "@/lib/push";
 import { homeJobs } from "@/lib/homeJobs";
+import { expressChoiceWaiting, orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
 import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCategories";
 import { type HomePromotion } from "@/lib/homePromos";
 import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useCart } from "@/store/cart";
+import { pendingNoticeRoom, useHomeLayout } from "@/store/homeLayout";
 import { useHomeSummary, useOwnHomeSummary } from "@/store/homeSummary";
 import { useMemberships, useOwnMatches } from "@/store/memberships";
 import { useNotifications } from "@/store/notifications";
@@ -49,6 +55,7 @@ import { useSeasonWindows } from "@/store/seasonWindows";
 import { useAppUpdate } from "@/store/appUpdate";
 import { useExpressGuide } from "@/store/expressGuide";
 import { useFoundingTester } from "@/store/foundingTester";
+import { useServerNow } from "@/hooks/useVoucherClock";
 import { usePushPrompt } from "@/store/pushPrompt";
 import { useSession } from "@/store/session";
 import { usePlayOptin } from "@/store/playOptin";
@@ -67,6 +74,9 @@ import { useTesterProgram } from "@/store/testerProgram";
  * tab to answer.
  * The yellow "+" in the tab bar opens every other action.
  */
+
+/** How long surplus notice room takes to ease away once the notice is known. */
+const NOTICE_EASE_MS = 250;
 export default function HomeScreen() {
   const user = useSession((s) => s.user);
   const router = useRouter();
@@ -100,10 +110,17 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
+    // The account that asked, taken before the read: a late answer must never
+    // stamp its count on whoever signed in since (review of UX finding C-25).
+    const askedFor = useSession.getState().user?.id ?? null;
     const ordersRead = api
       .listOrders()
       .then((list) => {
-        if (sequence === loadSequence.current) setOrders(list);
+        if (sequence !== loadSequence.current) return;
+        setOrders(list);
+        if (askedFor && useSession.getState().user?.id === askedFor) {
+          usePushPrompt.getState().noteOrders(askedFor, sentOrderCount(list));
+        }
       })
       .catch(() => {
         // Home still starts a print; the waiting line and Reorder wait.
@@ -188,15 +205,152 @@ export default function HomeScreen() {
   }, []);
 
   const jobs = homeJobs(orders ?? []);
+  // Whether a promise is overdue moves with the day, not the second.
+  const tileNow = useServerNow(60_000);
   const waiting = jobs.needsYou[0] ?? null;
-  const tile = summary || summaryFailed ? smartTileView(summary, user) : null;
+  // An order the client must decide on leads the tile with that decision (UX review C-24).
+  const tileActionFor = (orderId: string) => {
+    const order = jobs.needsYou.find((row) => row.id === orderId);
+    if (!order) return null;
+    return orderNextAction(order)?.title ?? (expressChoiceWaiting(order) ? "Choose a shop" : "Open your order");
+  };
+  const tile = summary || summaryFailed ? smartTileView(summary, user, tileNow, tileActionFor) : null;
   const seasonToday = davaoToday();
   const seasonBanner = seasonsHydrated ? bannersToShow(seasons, dismissedSeasons, seasonToday)[0] ?? null : null;
   // One org at a time, and never over a job that is waiting on the client.
   const memberMatch = useOwnMatches()[0] ?? null;
   const memberConfirmed = useMemberships((s) => s.confirmed);
   const featured = samples ?? [];
-  const showFeatured = samples === null || featured.length > 0;
+  // While the featured read is out, hold its room only if the last read had
+  // prints: a GRIDGO with none curated never draws the skeleton (review of C-01).
+  const lastFeaturedCount = useHomeLayout((s) => s.featuredCount);
+  const showFeatured = samples === null ? lastFeaturedCount !== 0 : featured.length > 0;
+  useEffect(() => {
+    if (samples) useHomeLayout.getState().noteFeatured(samples.length);
+  }, [samples]);
+  const legalShowing = useLegalNoticeShowing();
+  const heldNotice = useHomeLayout((s) => s.notice);
+
+  // One notice, decided before it is drawn (UX review C-01): while the orders
+  // read is out, a job waiting on the client may still take the slot, so the
+  // slot holds the room it took last time rather than drawing the wrong card
+  // and swapping it, and nothing under it moves when the read lands.
+  const fallbackNotice = memberConfirmed ? (
+    <MemberConfirmedCard
+      membership={memberConfirmed}
+      onOpen={() => {
+        useMemberships.getState().clearConfirmed();
+        router.push(MY_ORGS_ROUTE);
+      }}
+      onDismiss={() => useMemberships.getState().clearConfirmed()}
+    />
+  ) : memberMatch ? (
+    <MemberMatchCard match={memberMatch} />
+  ) : seasonBanner ? (
+    <SeasonBanner window={seasonBanner} today={seasonToday} onDismiss={() => dismissSeason(seasonBanner.id)} />
+  ) : legalShowing ? (
+    <LegalNoticeBanner />
+  ) : null;
+  const settledNotice = waiting ? (
+    <View className="gg-card-flush">
+      <HomeActionRow order={waiting} onPress={() => router.push(`/order/${waiting.id}`)} />
+      {jobs.needsYou.length > 1 ? (
+        <Pressable
+          onPress={() => router.navigate("/(tabs)/orders")}
+          accessibilityRole="button"
+          className="gg-touch justify-center border-t border-outline-subtle px-4"
+        >
+          <Text className="text-caption text-text-secondary">
+            {jobs.needsYou.length - 1} more {jobs.needsYou.length === 2 ? "job needs" : "jobs need"} you
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  ) : (
+    fallbackNotice
+  );
+  const pendingNotice = pendingNoticeRoom(heldNotice, user?.id ?? null, fallbackNotice !== null);
+  // The room held while the read was out stays held for this visit, so a
+  // smaller notice (or none) never pulls the rows under it up; the next visit
+  // holds the notice's own height. Only a taller notice can push them down.
+  const [reservedNotice, setReservedNotice] = useState(0);
+  const pendingRoom = orders === null && !retiredDraft ? pendingNotice : null;
+  if (typeof pendingRoom === "number" && pendingRoom > reservedNotice) setReservedNotice(pendingRoom);
+  // An unseen fallback card holds its own height; measured, it is the room kept.
+  const pendingRef = useRef<View>(null);
+  const holdingFallback = pendingRoom === "fallback";
+  useEffect(() => {
+    if (!holdingFallback) return;
+    // Unseen and never focusable: its links and buttons are only being measured.
+    makeInert(pendingRef.current);
+    pendingRef.current?.measure((_x, _y, _width, height) => {
+      if (height > 0) setReservedNotice((held) => Math.max(held, Math.round(height)));
+    });
+  }, [holdingFallback]);
+  // Once the notice is known, the room it does not need eases away rather than
+  // sitting empty under a smaller card, where it pushed the Express tile under
+  // the tab bar. Only the surplus moves: the floor eases from the held room
+  // down to the card's own measured height (250 ms, ease-out; at once under
+  // reduce motion), then lets go. Easing on down to zero spent the visible
+  // part in the curve's first few frames, which still read as a jump. React
+  // Native's own Animated, not Reanimated: on web Reanimated's first timing
+  // frame can land before its start time and overshoot the held room.
+  const reducedMotion = useReducedMotion();
+  const [noticeFloor] = useState(() => new Animated.Value(0));
+  const [floorReleased, setFloorReleased] = useState(false);
+  const [settledHeight, setSettledHeight] = useState<number | null>(null);
+  const noticeSettled = orders !== null || Boolean(retiredDraft);
+  const noticeSettledEmpty = orders !== null && !retiredDraft && !settledNotice;
+  const noticeShown = orders !== null && !retiredDraft && settledNotice !== null;
+  const floorTarget = noticeShown ? settledHeight : 0;
+  useEffect(() => {
+    if (!noticeSettled) {
+      noticeFloor.setValue(reservedNotice);
+      return;
+    }
+    if (floorReleased || floorTarget === null) return;
+    if (reducedMotion || reservedNotice <= floorTarget) {
+      noticeFloor.setValue(0);
+      return;
+    }
+    const ease = Animated.timing(noticeFloor, {
+      toValue: floorTarget,
+      duration: NOTICE_EASE_MS,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: false,
+    });
+    // Started on the next frame, so the render that brought the notice in
+    // does not eat the first part of the ease.
+    const frame = requestAnimationFrame(() =>
+      ease.start(({ finished }) => {
+        if (!finished) return;
+        noticeFloor.setValue(0);
+        setFloorReleased(true);
+      }),
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      ease.stop();
+    };
+  }, [noticeSettled, reservedNotice, reducedMotion, noticeFloor, floorReleased, floorTarget]);
+  useEffect(() => {
+    if (noticeSettledEmpty && user?.id) useHomeLayout.getState().noteNotice(user.id, 0);
+  }, [noticeSettledEmpty, user?.id]);
+  // Measured once it settles as well: react-native-web's layout events do not
+  // always reach a view inside this scroll view.
+  const noticeRef = useRef<View>(null);
+  const waitingId = waiting?.id ?? null;
+  const userIdForNotice = user?.id;
+  const noteSettledHeight = (height: number) => {
+    if (height <= 0) return;
+    setSettledHeight(Math.round(height));
+    if (userIdForNotice) useHomeLayout.getState().noteNotice(userIdForNotice, height);
+  };
+  useEffect(() => {
+    if (!noticeShown) return;
+    noticeRef.current?.measure((_x, _y, _width, height) => noteSettledHeight(height));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- measured when the notice changes, not per render
+  }, [noticeShown, waitingId, userIdForNotice]);
 
   // The first-order tour starts here, once, for a client with nothing on press.
   useTourScreen("home");
@@ -291,40 +445,55 @@ export default function HomeScreen() {
             <>
               {retiredDraft ? (
                 <RetiredDraftNotice onDismiss={dismissRetiredDraft} />
-              ) : waiting ? (
-                <View className="gg-card-flush">
-                  <HomeActionRow order={waiting} onPress={() => router.push(`/order/${waiting.id}`)} />
-                  {jobs.needsYou.length > 1 ? (
-                    <Pressable
-                      onPress={() => router.navigate("/(tabs)/orders")}
-                      accessibilityRole="button"
-                      className="gg-touch justify-center border-t border-outline-subtle px-4"
-                    >
-                      <Text className="text-caption text-text-secondary">
-                        {jobs.needsYou.length - 1} more {jobs.needsYou.length === 2 ? "job needs" : "jobs need"} you
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : memberConfirmed ? (
-                <MemberConfirmedCard
-                  membership={memberConfirmed}
-                  onOpen={() => {
-                    useMemberships.getState().clearConfirmed();
-                    router.push(MY_ORGS_ROUTE);
-                  }}
-                  onDismiss={() => useMemberships.getState().clearConfirmed()}
-                />
-              ) : memberMatch ? (
-                <MemberMatchCard match={memberMatch} />
-              ) : seasonBanner ? (
-                <SeasonBanner window={seasonBanner} today={seasonToday} onDismiss={() => dismissSeason(seasonBanner.id)} />
-              ) : (
-                <LegalNoticeBanner />
-              )}
+              ) : orders === null ? (
+                pendingNotice === "fallback" ? (
+                  <View
+                    ref={pendingRef}
+                    testID="home-notice-pending"
+                    pointerEvents="none"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    onLayout={(event) => {
+                      const height = Math.round(event.nativeEvent.layout.height);
+                      if (height > 0) setReservedNotice((held) => Math.max(held, height));
+                    }}
+                  >
+                    <View style={{ opacity: 0 }}>{fallbackNotice}</View>
+                    <View className="absolute inset-0">
+                      <SkeletonBlock className="h-full w-full rounded-card" />
+                    </View>
+                  </View>
+                ) : pendingNotice > 0 ? (
+                  <View
+                    testID="home-notice-pending"
+                    style={{ height: pendingNotice }}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                  >
+                    <SkeletonBlock className="h-full w-full rounded-card" />
+                  </View>
+                ) : null
+              ) : settledNotice ? (
+                <Animated.View testID="home-notice-room" style={{ minHeight: noticeFloor }}>
+                  <View
+                    ref={noticeRef}
+                    testID="home-notice"
+                    onLayout={(event) => noteSettledHeight(event.nativeEvent.layout.height)}
+                  >
+                    {settledNotice}
+                  </View>
+                </Animated.View>
+              ) : reservedNotice > 0 ? (
+                <Animated.View testID="home-notice-room" style={{ minHeight: noticeFloor }} />
+              ) : null}
 
               <HomeTesterSlot onOpenPlayOptin={() => router.push(PLAY_OPTIN_ROUTE)} />
 
+              {/*
+                No curated prints: the block takes no room, and the circles and
+                tiles move up under the notice rather than leaving an empty band
+                between them (UX review C-01). The spare room goes to the foot.
+              */}
               {showFeatured ? (
                 <HomeFeaturedPrints
                   samples={featured}
@@ -333,9 +502,7 @@ export default function HomeScreen() {
                   onSeeAll={() => router.push("/request/category")}
                   onStalePhoto={onStalePhoto}
                 />
-              ) : (
-                <View className="flex-1" />
-              )}
+              ) : null}
 
               {categories.length ? (
                 <TourTarget step="home.categories">

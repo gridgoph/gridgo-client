@@ -120,7 +120,9 @@ describe("pushed route layout contract", () => {
       const pushed = routes.filter((route) => route.props.options.headerShown !== false);
       expect(pushed.length).toBeGreaterThan(0);
       for (const route of pushed) {
-        const options = { ...defaults, ...route.props.options };
+        // A route may compute its options from its params (the category header, UX review C-14).
+        const own = typeof route.props.options === "function" ? route.props.options({ route: { name: route.props.name, params: {} } }) : route.props.options;
+        const options = { ...defaults, ...own };
         expect(options.title.trim().length).toBeGreaterThan(0);
         expect(options.headerBackButtonDisplayMode).toBe("minimal");
         expect(options.statusBarTranslucent).toBe(true);

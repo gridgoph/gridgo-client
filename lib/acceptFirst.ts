@@ -179,6 +179,20 @@ export function refusalLine(shop: string, outcome: "declined" | "timed_out" | nu
     : `${shop} is busy right now. No charge was made.`;
 }
 
+/**
+ * Who said no before the pricier shop is offered, in the words of what each
+ * shop actually did: a shop that let its minute run out "did not answer", it
+ * did not decline (UX review C-07). Shops with the same outcome share a line.
+ */
+export function refusedShopsLine(shops: { name: string; outcome: "declined" | "timed_out" | null }[]): string {
+  const named = shops.filter((shop) => shop.name);
+  const join = (names: string[]) => names.join(" and ");
+  const declined = named.filter((shop) => shop.outcome !== "timed_out").map((shop) => shop.name);
+  const silent = named.filter((shop) => shop.outcome === "timed_out").map((shop) => shop.name);
+  const parts = [declined.length ? `${join(declined)} declined.` : null, silent.length ? `No answer from ${join(silent)}.` : null];
+  return parts.filter(Boolean).join(" ");
+}
+
 /** The refusal recorded on an earlier attempt's events. */
 export function refusalOf(express: Pick<ExpressOrder, "events"> | null | undefined): "declined" | "timed_out" | null {
   const events = express?.events ?? [];
@@ -265,6 +279,42 @@ export function moneyRows(
   if (money.discountMinor > 0) rows.push({ label: "Discount", value: `−${pesos(money.discountMinor)}` });
   rows.push({ label: "Total", value: pesos(money.totalMinor), strong: true });
   return rows;
+}
+
+/**
+ * The price check's title and line, by how the new total compares with the
+ * old one. Only a pricier shop "costs more"; one at the same price or less
+ * still waits for the client's yes, so it says so without the price claim,
+ * and the "we send it on our own" note is left off (review of C-07).
+ */
+export function priceCheckWords(candidate: Pick<ExpressRerouteCandidate, "totalMinor" | "previousTotalMinor">, refused: string): {
+  title: string;
+  line: string;
+  automaticNote: boolean;
+} {
+  const pricier = candidate.totalMinor > candidate.previousTotalMinor;
+  if (pricier) return { title: "The next shop costs more", line: `${refused} We only move you to a pricier shop if you say yes.`, automaticNote: true };
+  const title = candidate.totalMinor === candidate.previousTotalMinor ? "The next shop costs the same" : "The next shop costs less";
+  return { title, line: `${refused} We move you to the next shop when you say yes.`, automaticNote: false };
+}
+
+/**
+ * Where the map stands on a price check reopened without the request's map
+ * in memory: the offered shop's pin from the shops the client saw, or no pin
+ * at all. Never the shop that did not take it (review of C-07). Null when
+ * the order is not on a price check.
+ */
+export function offeredShopPin(
+  order: Pick<Order, "expressOrder">,
+  known: Record<string, { location?: { lat: number; lng: number } | null; printerType?: string | null }>,
+): { lat: number; lng: number } | "none" | null {
+  const reroute = order.expressOrder?.reroute;
+  if (reroute?.status !== "price_check" || !reroute.candidate) return null;
+  const candidate = reroute.candidate;
+  if (candidate.printerType === "home") return "none";
+  const shop = known[candidate.supplierId];
+  if (!shop || shop.printerType === "home" || !shop.location) return "none";
+  return { lat: shop.location.lat, lng: shop.location.lng };
 }
 
 /** The pricier shop's breakdown on "The next shop costs more". */

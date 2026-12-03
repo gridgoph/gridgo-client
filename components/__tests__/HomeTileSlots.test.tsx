@@ -48,6 +48,8 @@ const ACTIVE: SmartTileView = {
   stepCount: 4,
   more: 4,
   needsPayment: false,
+  needsAction: false,
+  overdue: false,
   href: "/order/ord_1",
   label: "Your order",
 };

@@ -225,7 +225,6 @@ export default function ExpressScreen() {
       canGo={canGo}
       withPrinter={withPrinter}
       only={group ? GROUP_STEPS : null}
-      rules={step === "preview" && printVersion === 2 && !group}
       onStep={(target) => useExpress.getState().goTo(target)}
     />
   );

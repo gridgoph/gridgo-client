@@ -316,7 +316,11 @@ describe("CategoryScreen", () => {
     api.getProductCategories.mockRejectedValue(new Error("Failed to fetch"));
     await renderInSafeArea(<CategoryScreen />);
 
-    expect(await screen.findByText("Corporate & event merchandise")).toBeTruthy();
+    // The full name is the heading's label; the line under the header is who it is for (UX review C-14).
+    expect(await screen.findByLabelText("Corporate & event merchandise")).toBeTruthy();
+    // A short page carries no search box or wall/list switch.
+    expect(screen.queryByLabelText(/Find a sample/)).toBeNull();
+    expect(screen.queryByLabelText("Show as a wall")).toBeNull();
     expect(screen.queryByText("Could not load")).toBeNull();
   });
 });

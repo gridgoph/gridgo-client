@@ -328,7 +328,7 @@ export default function FinishSignInScreen() {
               <TextField
                 value={contact}
                 onChangeText={setContact}
-                placeholder="you@company.com"
+                placeholder="you@email.com"
                 accessibilityLabel="Email"
                 autoCapitalize="none"
                 autoCorrect={false}

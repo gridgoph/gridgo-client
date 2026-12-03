@@ -561,7 +561,8 @@ export default function OrderDetailScreen() {
   */
   // The live tracker (83C6494A): who took each step, the press count and the ready time.
   const liveTracker = trackerOf(order);
-  const trackable = liveTracker && !["picked_up", "delivered", "cancelled"].includes(liveTracker.status);
+  // A paused job has nothing moving to track (UX review C-24): its decision leads instead.
+  const trackable = liveTracker && !shopDecision && !["picked_up", "delivered", "cancelled"].includes(liveTracker.status);
   const latestProgress = (
     <>
       <LatestProgressCard

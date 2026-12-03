@@ -1,7 +1,7 @@
 import * as api from "@/lib/api";
 import { choicesKey, defaultPrint, defaultPrintV2 } from "@/lib/express";
 import { specKey } from "@/lib/expressPreview";
-import { draftBody, expressChoices, printersBody, useExpress } from "@/store/express";
+import { draftBody, expressChoices, FROM_PRICE_LIMIT_MS, fromKey, printersBody, useExpress } from "@/store/express";
 
 jest.mock("@/lib/api", () => {
   const actual = jest.requireActual("@/lib/api");
@@ -314,5 +314,34 @@ describe("the per-page preview (CEB14BA0)", () => {
     expect(body).toMatchObject({ productType: "documents", acceptFirst: true });
     expect(body?.files[0]).toMatchObject({ printVersion: 2, colourMode: "choose", colourPages: "2", orientation: "auto", previewKey: "k".repeat(64) });
     expect(body?.files[0]).not.toHaveProperty("colour");
+  });
+});
+
+// Review of #517: a plan card read "from …" for half a minute and more.
+describe("a from price that never answers", () => {
+  it("reads as could not check after the limit, and a late answer still lands", async () => {
+    jest.useFakeTimers();
+    try {
+      const print = defaultPrintV2(FILE);
+      useExpress.setState({
+        files: [FILE],
+        prints: [print],
+        place: HOME,
+        printVersion: 2,
+        previews: { [specKey(print)]: { fileId: "file_1", analysisKey: "k".repeat(64), status: "ready", outputFileId: "file_out", pages: [] } },
+      });
+      let answer: (value: api.ExpressPrintersRead) => void = () => {};
+      jest.mocked(api.readExpressPrinters).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      const key = fromKey([print], useExpress.getState());
+      const loading = useExpress.getState().loadFromPrice([print]);
+      expect(useExpress.getState().fromPrices[key]).toEqual({ status: "loading" });
+      jest.advanceTimersByTime(FROM_PRICE_LIMIT_MS);
+      expect(useExpress.getState().fromPrices[key]).toEqual({ status: "error" });
+      answer(read([card({ quote: { totalMinor: 4050 } } as never)]));
+      await loading;
+      expect(useExpress.getState().fromPrices[key]).toEqual({ status: "ready", minor: 4050 });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

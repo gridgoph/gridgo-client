@@ -30,6 +30,10 @@ export type SmartTileView =
       more: number;
       /** The client owes a payment before this order can move. */
       needsPayment: boolean;
+      /** The order waits on a decision only the client can make (UX review C-24). */
+      needsAction: boolean;
+      /** The promised day has passed: drawn as "Was due …", never as a live "Ready by". */
+      overdue: boolean;
       href: string;
       label: string;
     }
@@ -74,11 +78,27 @@ export function activeOrderDetail(order: Pick<HomeActiveOrder, "awaitingPayment"
   if (!time?.at) return null;
   if (time.kind === "promised") {
     const day = shortDavaoDate(time.at);
-    return day ? `Ready by ${day}` : null;
+    if (!day) return null;
+    // A promise that has passed is never shown as if it still held (UX review C-24).
+    return promiseOverdue(order, now) ? `Was due ${day}` : `Ready by ${day}`;
   }
   if (time.kind === "delivered") return `Delivered ${formatRelativeTime(time.at, now).toLowerCase()}`;
   if (time.kind === "since") return `Updated ${formatRelativeTime(time.at, now).toLowerCase()}`;
   return null;
+}
+
+/**
+ * Whether the promise has gone by on the server's clock (`now`). A timed
+ * promise is overdue the moment it passes, even earlier the same Davao day
+ * (review of C-24); a bare date is overdue once that Davao day has ended.
+ */
+export function promiseOverdue(order: Pick<HomeActiveOrder, "awaitingPayment" | "time">, now: number): boolean {
+  if (order.awaitingPayment || order.time?.kind !== "promised" || !order.time.at) return false;
+  const at = new Date(order.time.at).getTime();
+  if (Number.isNaN(at)) return false;
+  if (order.time.at.includes("T")) return now > at;
+  const davaoDay = (ms: number) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  return davaoDay(now) > davaoDay(at);
 }
 
 function clampStep(step: unknown): number {
@@ -107,7 +127,17 @@ const ORDERS_TILE: SmartTileView = { kind: "orders", href: ORDERS_ROUTE, label: 
  * Tester projection still shows the missions, then the invite, then a way
  * into Orders — never a guessed order or voucher.
  */
-export function smartTileView(summary: HomeSummary | null, user: Pick<User, "foundingTester"> | null | undefined, now: number = Date.now()): SmartTileView {
+export function smartTileView(
+  summary: HomeSummary | null,
+  user: Pick<User, "foundingTester"> | null | undefined,
+  now: number = Date.now(),
+  /**
+   * The one thing the client must do on an order, when the order list has it
+   * waiting on them (a shop that could not take it, a refund to choose…).
+   * The tile then leads with that instead of the order's step (UX review C-24).
+   */
+  actionFor: (orderId: string) => string | null = () => null,
+): SmartTileView {
   if (summary) {
     const order = summary.activeOrder;
     const voucher = summary.testerVoucher;
@@ -119,19 +149,23 @@ export function smartTileView(summary: HomeSummary | null, user: Pick<User, "fou
         if (done < total) return missionsTile(done, total);
       }
       if (state === "active_order" && order) {
-        const headline = activeOrderHeadline(order);
+        const action = order.awaitingPayment ? null : actionFor(order.orderId);
+        const headline = action ? "Action needed" : activeOrderHeadline(order);
+        const detail = action ?? activeOrderDetail(order, now);
         const more = Math.max(0, (summary.activeOrderCount ?? 1) - 1);
         return {
           kind: "active_order",
           orderId: order.orderId,
           headline,
-          detail: activeOrderDetail(order, now),
+          detail,
           step: clampStep(order.step),
           stepCount: STEP_COUNT,
           more,
           needsPayment: order.awaitingPayment === true,
+          needsAction: action != null,
+          overdue: !action && promiseOverdue(order, now),
           href: `/order/${encodeURIComponent(order.orderId)}`,
-          label: `Your order, ${headline}${more ? `, and ${more} more` : ""}`,
+          label: `Your order, ${headline}${detail ? `, ${detail}` : ""}${more ? `, and ${more} more` : ""}`,
         };
       }
       if (state === "tester_voucher" && voucher) {

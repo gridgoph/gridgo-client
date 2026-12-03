@@ -212,6 +212,9 @@ type ExpressState = {
   reset: () => void;
 };
 
+/** How long a "from" quote may stay out before it reads "Could not check". */
+export const FROM_PRICE_LIMIT_MS = 30_000;
+
 export type FromPrice = { status: "loading" } | { status: "ready"; minor: number | null } | { status: "error" };
 
 const handles = new Map<string, api.UploadHandle>();
@@ -997,6 +1000,11 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (known && known.status !== "error") return;
     const mark = (price: FromPrice) => set({ fromPrices: { ...get().fromPrices, [key]: price } });
     mark({ status: "loading" });
+    // A quote still out after this long says it could not be checked rather
+    // than "Checking price…" forever (review of C-11); a late answer still lands.
+    const giveUp = setTimeout(() => {
+      if (get().fromPrices[key]?.status === "loading") mark({ status: "error" });
+    }, FROM_PRICE_LIMIT_MS);
     try {
       if (!previewsSettled(get(), prints)) {
         const settled = await prepareUntilSettled(prints, { get, set }, () => true);
@@ -1020,6 +1028,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
       mark({ status: "ready", minor: totals.length ? Math.min(...totals) : null });
     } catch {
       mark({ status: "error" });
+    } finally {
+      clearTimeout(giveUp);
     }
   },
 

@@ -521,7 +521,7 @@ export default function LoginScreen() {
                 <TextField
                   value={email}
                   onChangeText={setEmail}
-                  placeholder="you@company.com"
+                  placeholder="you@email.com"
                   accessibilityLabel="Email"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -545,11 +545,11 @@ export default function LoginScreen() {
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Recover password"
+                accessibilityLabel="Forgot password?"
                 onPress={() => void sendRecoveryCode()}
                 className="gg-touch -mt-2 self-end justify-center"
               >
-                <Text className="text-button text-brand">Recover password</Text>
+                <Text className="text-button text-brand">Forgot password?</Text>
               </Pressable>
             </View>
 

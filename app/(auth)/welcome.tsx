@@ -58,7 +58,7 @@ export default function WelcomeScreen() {
                 Print anything.{"\n"}We’ll handle the rest.
               </Text>
               <Text className="max-w-80 text-center text-body-lg text-text-secondary">
-                Request, approve, pay, and follow every print job from one place.
+                Send a file, pick a shop near you, pick it up.
               </Text>
             </View>
 

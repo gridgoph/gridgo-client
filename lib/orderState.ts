@@ -106,6 +106,20 @@ const PAID_IN_FULL_META: Record<string, OrderStateMeta> = {
   payment_authorized: { label: "Payment confirmed", tone: "success", icon: "circle-check" },
 };
 
+/**
+ * An Express request still asking shops (UX review C-09): no shop has
+ * accepted, so "Supplier reviewing" is the wrong word, and a pricier next shop
+ * or three refusals leave the choice with the client.
+ */
+const EXPRESS_ASKING_META: OrderStateMeta = { label: "Waiting for a shop", tone: "info", icon: "clock" };
+const EXPRESS_CHOICE_META: OrderStateMeta = { label: "Your choice needed", tone: "warning", icon: "triangle-alert" };
+
+/** An Express request stopped on the client's choice: a pricier next shop, or no shop after three. */
+export function expressChoiceWaiting(order: Partial<Pick<Order, "state" | "expressOrder">>): boolean {
+  const reroute = order.expressOrder?.reroute?.status;
+  return order.state === "supplier_assigned" && (reroute === "price_check" || reroute === "exhausted");
+}
+
 /** Work held while the client or Operations settles a shop change. */
 const PAUSED_META: OrderStateMeta = { label: "Paused", tone: "warning", icon: "clock" };
 
@@ -129,8 +143,9 @@ export function getOrderStateMeta(
 /** An order's own chip: its state, its route, and its payment plan. */
 export function orderStateMeta(
   order: Pick<Order, "state" | "fulfillmentMode" | "payments"> &
-    Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review">>,
+    Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder">>,
 ): OrderStateMeta {
+  if (order.expressOrder && order.state === "supplier_assigned") return expressChoiceWaiting(order) ? EXPRESS_CHOICE_META : EXPRESS_ASKING_META;
   // The state is still "In production" on the server while the shop question
   // is open, but nothing is being printed; the chip must not say otherwise.
   if (shopChangeStopsJob(order)) return PAUSED_META;
@@ -326,7 +341,8 @@ export function orderNextAction(order: Order): OrderNextAction | null {
  * press to find it.
  */
 export function orderNeedsClient(order: Order): boolean {
-  return orderNextAction(order) !== null;
+  // A pricier next shop, or no shop after three, waits on the client's tap (UX review C-09).
+  return orderNextAction(order) !== null || expressChoiceWaiting(order);
 }
 
 /**

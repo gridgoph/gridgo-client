@@ -160,6 +160,20 @@ beforeEach(() => {
  */
 describe("CategoryScreen samples", () => {
   it("hunts the samples on this category and can switch to a wall", async () => {
+    // Search and the switch show on a long page only (UX review C-14): pad merch past eight products.
+    const long = PRODUCT_CATEGORY_SEED.map((category) =>
+      category.code === "corporate_event_merch"
+        ? {
+            ...category,
+            subcategories: [
+              ...category.subcategories,
+              ...Array.from({ length: 9 }, (_, index) => ({ code: `extra_${index}`, name: `Extra ${index}`, examples: "", productFamilyIds: [] })),
+            ],
+          }
+        : category,
+    );
+    api.productCategoriesNow.mockReturnValue(long);
+    api.getProductCategories.mockResolvedValue(long);
     await renderInSafeArea(<CategoryScreen />);
     await screen.findByText("GRIDGO PRINTS THESE NOW");
 

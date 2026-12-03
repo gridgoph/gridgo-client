@@ -1,4 +1,4 @@
-import { Award, Clock, Plus, Ticket } from "lucide-react-native";
+import { AlertCircle, Award, Clock, Plus, Ticket } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -102,15 +102,27 @@ function TileBody({
           top={
             <Overline
               text={view.more ? `YOUR ORDER · +${view.more}` : "YOUR ORDER"}
-              icon={view.needsPayment ? <Clock size={16} color={colors.warning} strokeWidth={2} /> : undefined}
+              icon={
+                view.needsAction ? (
+                  <AlertCircle size={16} color={colors.warning} strokeWidth={2} />
+                ) : view.needsPayment ? (
+                  <Clock size={16} color={colors.warning} strokeWidth={2} />
+                ) : undefined
+              }
             />
           }
           title={<Text className="text-h3 text-text-primary">{view.headline}</Text>}
           subtitle={
             view.detail ? (
-              <Text className="text-caption text-text-secondary" style={{ lineHeight: 18 }}>
-                {view.detail}
-              </Text>
+              <View className="flex-row items-center gap-1" style={{ minWidth: 0 }}>
+                {view.overdue ? <AlertCircle size={14} color={colors.error} strokeWidth={2} /> : null}
+                <Text
+                  className={view.overdue ? "shrink text-caption text-error" : "shrink text-caption text-text-secondary"}
+                  style={{ lineHeight: 18 }}
+                >
+                  {view.detail}
+                </Text>
+              </View>
             ) : null
           }
           footer={<SegmentBar done={view.step} total={view.stepCount} tone="ink" />}

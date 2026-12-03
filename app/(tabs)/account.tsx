@@ -2,7 +2,7 @@ import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useUser } from "@clerk/expo";
 import { router, useFocusEffect } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { Children, cloneElement, isValidElement, useCallback, useState, type ReactElement, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -85,7 +85,7 @@ export default function AccountScreen() {
    * one tap away — so the moment a client is most likely to look at this card
    * is the moment straight after changing it. Trusting whatever the session
    * held on the way out is how a client applies as a business, comes back, and
-   * finds "Personal client" still sitting here.
+   * finds "Personal account" still sitting here.
    */
   useLiveRefresh(["identity", "approvals"], refresh, { refreshOnFocus: false });
 
@@ -178,7 +178,7 @@ export default function AccountScreen() {
             */}
             <View className="flex-row flex-wrap gap-2">
               <View className="gg-chip border-outline">
-                <Text className="text-caption text-text-secondary">{typeLabel} client</Text>
+                <Text className="text-caption text-text-secondary">{typeLabel} account</Text>
               </View>
               {applicationPending ? (
                 <View className="gg-chip border-outline">
@@ -240,150 +240,155 @@ export default function AccountScreen() {
 
           <View className="gap-2">
             <Text className="text-overline text-text-muted">YOUR ACCOUNT</Text>
-            <DestinationRow
-              title="Your details"
-              detail="Your name, number, and the email you sign in with"
-              onPress={() => router.push("/account-details")}
-            />
-            <DestinationRow
-              title="Saved Places"
-              detail="Home, Work, and the spots you drop off to"
-              onPress={() => router.push("/saved-places")}
-            />
-            {/*
-              The artwork the client chose to keep (gridgo-client#334). Only
-              files ticked "Save to My files" are here; everything else
-              follows the 30-day rule.
-            */}
-            {/* Custom signage and 3D printing quotes (gridgo-api#226). */}
-            <DestinationRow
-              title="My quotes"
-              detail="Custom signage and 3D printing, priced by shops"
-              onPress={() => router.push(QUOTES_ROUTE)}
-            />
-            {/* Samples paid for before a batch, and the batch each one holds (gridgo-api#222). */}
-            <DestinationRow
-              title="My samples"
-              detail="Samples you ordered, and the batch each one holds at a set price"
-              onPress={() => router.push(SAMPLES_ROUTE)}
-            />
-            <DestinationRow
-              title="My files"
-              detail="Artwork you saved to use again, kept until you delete it"
-              onPress={() => router.push(MY_FILES_ROUTE)}
-            />
-            {/*
-              The voucher wallet (gridgo-api#204). The line is the wallet's
-              own state — what is there and when the next one runs out — so a
-              tester can see it without opening anything. While a launch offer
-              waits to be redeemed, the line says that instead.
-            */}
-            <DestinationRow
-              title="Vouchers"
-              detail={offer ? claimRowLine(offer) : walletSummary(vouchers, now)}
-              onPress={() => router.push(VOUCHERS_ROUTE)}
-            />
-            {/* Orgs this person belongs to (#475). An organization account joins none, but keeps one it already held. */}
-            {(canJoinOrgs(user) || currentMemberships(memberships ?? []).length) && !membershipsUnavailable ? (
+            <RowGroup label="Your account">
               <DestinationRow
-                title="My orgs"
-                detail={myOrgsLine(memberships ?? [], memberMatches)}
-                onPress={() => router.push(MY_ORGS_ROUTE)}
+                title="Your details"
+                detail="Your name, number, and the email you sign in with"
+                onPress={() => router.push("/account-details")}
               />
-            ) : null}
-            {/*
-              Founding Tester invites (client#323), for an account the
-              programme is open to or one that earned the label.
-            */}
-            {canInvite(user) && installationSettled ? (
               <DestinationRow
-                title={INVITE_TITLE}
-                detail="Share your link. When a friend finishes all five steps, you can each get a voucher"
-                onPress={() => router.push(INVITE_ROUTE)}
+                title="Saved Places"
+                detail="Home, Work, and the spots you drop off to"
+                onPress={() => router.push("/saved-places")}
               />
-            ) : null}
-            {/*
-              Offered only while the account is still personal. After the
-              upgrade the row has nothing left to do, and the identity card
-              above already says Business — leaving it up would invite a client
-              to apply for what they already are.
-            */}
-            {approvedOrganization ? null : applicationPending ? (
+              {/*
+                The artwork the client chose to keep (gridgo-client#334). Only
+                files ticked "Save to My files" are here; everything else
+                follows the 30-day rule.
+              */}
+              {/* Custom signage and 3D printing quotes (gridgo-api#226). */}
               <DestinationRow
-                title="Account application"
-                detail="With Operations for review. You keep ordering as you do now until they decide"
-                onPress={() => router.push("/business-apply")}
+                title="My quotes"
+                detail="Custom signage and 3D printing, priced by shops"
+                onPress={() => router.push(QUOTES_ROUTE)}
               />
-            ) : canApplyAsBusiness(user) ? (
+              {/* Samples paid for before a batch, and the batch each one holds (gridgo-api#222). */}
               <DestinationRow
-                title={
-                  (user?.accountType ?? "individual") === "individual"
-                    ? "Register an organization or business"
-                    : `Verify your ${user?.accountType === "business" ? "business" : "organization"}`
+                title="My samples"
+                detail="Samples you ordered, and the batch each one holds at a set price"
+                onPress={() => router.push(SAMPLES_ROUTE)}
+              />
+              <DestinationRow
+                title="My files"
+                detail="Artwork you saved to use again, kept until you delete it"
+                onPress={() => router.push(MY_FILES_ROUTE)}
+              />
+              {/*
+                The voucher wallet (gridgo-api#204). The line is the wallet's
+                own state — what is there and when the next one runs out — so a
+                tester can see it without opening anything. While a launch offer
+                waits to be redeemed, the line says that instead.
+              */}
+              <DestinationRow
+                title="Vouchers"
+                detail={offer ? claimRowLine(offer) : walletSummary(vouchers, now)}
+                onPress={() => router.push(VOUCHERS_ROUTE)}
+              />
+              {/* Orgs this person belongs to (#475). An organization account joins none, but keeps one it already held. */}
+              {(canJoinOrgs(user) || currentMemberships(memberships ?? []).length) && !membershipsUnavailable ? (
+                <DestinationRow
+                  title="My orgs"
+                  detail={myOrgsLine(memberships ?? [], memberMatches)}
+                  onPress={() => router.push(MY_ORGS_ROUTE)}
+                />
+              ) : null}
+              {/*
+                Founding Tester invites (client#323), for an account the
+                programme is open to or one that earned the label.
+              */}
+              {/* The missions card carries its own invite; one "Invite a friend" on the page (UX review C-17). */}
+              {canInvite(user) && installationSettled && foundingTester?.kind !== "missions" ? (
+                <DestinationRow
+                  title={INVITE_TITLE}
+                  detail="Share your link. When a friend finishes all five steps, you can each get a voucher"
+                  onPress={() => router.push(INVITE_ROUTE)}
+                />
+              ) : null}
+              {/*
+                Offered only while the account is still personal. After the
+                upgrade the row has nothing left to do, and the identity card
+                above already says Business — leaving it up would invite a client
+                to apply for what they already are.
+              */}
+              {approvedOrganization ? null : applicationPending ? (
+                <DestinationRow
+                  title="Account application"
+                  detail="With Operations for review. You keep ordering as you do now until they decide"
+                  onPress={() => router.push("/business-apply")}
+                />
+              ) : canApplyAsBusiness(user) ? (
+                <DestinationRow
+                  title={
+                    (user?.accountType ?? "individual") === "individual"
+                      ? "Register an organization or business"
+                      : `Verify your ${user?.accountType === "business" ? "business" : "organization"}`
+                  }
+                  detail="Send your documents to Operations. Approved organizations get a discount on every order"
+                  onPress={() => router.push("/business-apply")}
+                />
+              ) : null}
+              {/*
+                What GRIDGO matches on lives here, with the account it belongs
+                to, and nowhere else. It was on Settings; two homes for one
+                setting is two places to look and one of them always out of date.
+              */}
+              <DestinationRow
+                title="What GRIDGO matches on"
+                detail={
+                  ranking
+                    ? ranking.map((entry) => priorityLabel(entry)).join(" · ")
+                    : "Put quality, speed and distance in your order"
                 }
-                detail="Send your documents to Operations. Approved organizations get a discount on every order"
-                onPress={() => router.push("/business-apply")}
+                onPress={() =>
+                  router.push({
+                    pathname: PRIORITIES_ROUTE,
+                    params: { returnTo: "account" },
+                  })
+                }
               />
-            ) : null}
-            {/*
-              What GRIDGO matches on lives here, with the account it belongs
-              to, and nowhere else. It was on Settings; two homes for one
-              setting is two places to look and one of them always out of date.
-            */}
-            <DestinationRow
-              title="What GRIDGO matches on"
-              detail={
-                ranking
-                  ? ranking.map((entry) => priorityLabel(entry)).join(" · ")
-                  : "Put quality, speed and distance in your order"
-              }
-              onPress={() =>
-                router.push({
-                  pathname: PRIORITIES_ROUTE,
-                  params: { returnTo: "account" },
-                })
-              }
-            />
+              <DestinationRow
+                title="Settings"
+                detail="Theme, and the introduction to GRIDGO"
+                onPress={() => router.push("/settings")}
+              />
+            </RowGroup>
           </View>
 
           <View className="gap-2">
-            <Text className="text-overline text-text-muted">APP</Text>
-            <DestinationRow
-              title="Settings"
-              detail="Theme, and the introduction to GRIDGO"
-              onPress={() => router.push("/settings")}
-            />
-            {/*
-              Goes to the Operations desk as a chat message, so the reply turns
-              up in Chat like any other — the line says so, because a report
-              that vanishes into a form is one nobody sends twice.
-            */}
-            {/*
-              The first-order tour, again. It starts on Home, so the row takes
-              the client there — the one navigation the tour ever does, and
-              only because they asked for it.
-            */}
-            {/* How to order (client#441): the Express guide, from its first tip on Home. */}
-            <DestinationRow
-              title="How to order"
-              detail="Print a document in under a minute"
-              onPress={() => startHowToOrder(router)}
-            />
-            {user ? (
+            <Text className="text-overline text-text-muted">HELP</Text>
+            <RowGroup label="Help">
+              {/*
+                Goes to the Operations desk as a chat message, so the reply turns
+                up in Chat like any other — the line says so, because a report
+                that vanishes into a form is one nobody sends twice.
+              */}
+              {/*
+                The first-order tour, again. It starts on Home, so the row takes
+                the client there — the one navigation the tour ever does, and
+                only because they asked for it.
+              */}
+              {/* How to order (client#441): the Express guide, from its first tip on Home. */}
               <DestinationRow
-                title="Replay the tour"
-                detail="A short walk from Home to checkout, one tip per screen"
-                onPress={() => {
-                  useTour.getState().replay(user.id);
-                  router.navigate("/(tabs)/home");
-                }}
+                title="How to order"
+                detail="Print a document in under a minute"
+                onPress={() => startHowToOrder(router)}
               />
-            ) : null}
-            <DestinationRow
-              title="Report a problem"
-              detail="Tell Operations what went wrong. They reply in Chat"
-              onPress={() => router.push("/report-problem")}
-            />
+              {user ? (
+                <DestinationRow
+                  title="Replay the tour"
+                  detail="A short walk from Home to checkout, one tip per screen"
+                  onPress={() => {
+                    useTour.getState().replay(user.id);
+                    router.navigate("/(tabs)/home");
+                  }}
+                />
+              ) : null}
+              <DestinationRow
+                title="Report a problem"
+                detail="Tell GRIDGO support what went wrong. They reply in Chat"
+                onPress={() => router.push("/report-problem")}
+              />
+            </RowGroup>
           </View>
 
           {/*
@@ -395,16 +400,18 @@ export default function AccountScreen() {
           */}
           <View className="gap-2">
             <Text className="text-overline text-text-muted">PRIVACY</Text>
-            <DestinationRow
-              title="Legal & Privacy"
-              detail="Terms of Service, Privacy Notice and the policies GRIDGO works by"
-              onPress={() => router.push("/legal")}
-            />
-            <DestinationRow
-              title="Your data"
-              detail="See, correct or delete the personal data GRIDGO holds about you"
-              onPress={() => router.push("/privacy")}
-            />
+            <RowGroup label="Privacy">
+              <DestinationRow
+                title="Legal & Privacy"
+                detail="Terms of Service, Privacy Notice and the policies GRIDGO works by"
+                onPress={() => router.push("/legal")}
+              />
+              <DestinationRow
+                title="Your data"
+                detail="See, correct or delete the personal data GRIDGO holds about you"
+                onPress={() => router.push("/privacy")}
+              />
+            </RowGroup>
           </View>
 
           <View className="pt-2">
@@ -456,14 +463,34 @@ function officerRowDetail(organization: ClientOrganization | null): string {
  * — the match ranking — the line is that value, so the setting can be read
  * without opening it.
  */
+/**
+ * One inset list: the rows share a card and are divided by hairlines rather
+ * than each drawing its own border (UX review C-17).
+ */
+function RowGroup({ label, children }: { label: string; children: ReactNode }) {
+  const rows = Children.toArray(children).filter((child) => isValidElement(child));
+  return (
+    <View testID={`account-group-${label}`} className="overflow-hidden rounded-card border border-outline bg-surface">
+      {rows.map((row, index) => (
+        <View key={(row as ReactElement).key ?? index} className={index > 0 ? "border-t border-outline-subtle" : undefined}>
+          {cloneElement(row as ReactElement<{ inset?: boolean }>, { inset: true })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function DestinationRow({
   title,
   detail,
   onPress,
+  inset = false,
 }: {
   title: string;
   detail: string;
   onPress: () => void;
+  /** Inside a `RowGroup`: the group draws the card. */
+  inset?: boolean;
 }) {
   const colors = useThemeColors();
 
@@ -473,7 +500,11 @@ function DestinationRow({
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityHint={detail}
-      className="gg-touch flex-row items-center gap-3 rounded-card border border-outline bg-surface px-4 py-3"
+      className={
+        inset
+          ? "gg-touch flex-row items-center gap-3 bg-surface px-4 py-3"
+          : "gg-touch flex-row items-center gap-3 rounded-card border border-outline bg-surface px-4 py-3"
+      }
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
       <View className="min-w-0 flex-1 gap-0.5">

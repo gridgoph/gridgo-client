@@ -34,5 +34,7 @@ describe("Welcome on a small phone", () => {
     expect(picture.minHeight).toBeLessThanOrEqual(160);
     expect(screen.getByText("Sign Up")).toBeTruthy();
     expect(screen.getByText("Already have an account")).toBeTruthy();
+    // UX review C-27: the subline says what a student or small shop does here.
+    expect(screen.getByText("Send a file, pick a shop near you, pick it up.")).toBeTruthy();
   });
 });
