@@ -31,6 +31,7 @@ import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptF
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
 import { pinStage, trackerOf } from "@/lib/orderTracker";
 import { homePickupPlace, isHomePrinter, mappablePickup, printerPhrase } from "@/lib/homePrinter";
+import { HOME_TAB } from "@/lib/receipt";
 import { refundEntry } from "@/lib/refunds";
 import { payCountdown } from "@/lib/whoPrints";
 import { useExpress } from "@/store/express";
@@ -259,6 +260,8 @@ function ExpressOrderScreen() {
   const view = expressView(order, printerPhrase(printer) ?? null, now);
   const payLeft = view.phase === "pay_now" ? (payCountdown(express.payBy, now)?.label ?? null) : null;
   const canRepick = view.phase === "repick" || view.phase === "pay_expired";
+  // A cancelled request that cost nothing goes back to the map with the same files and settings (UX review C-16).
+  const chooseAgain = view.phase === "cancelled" && !express.refundRequired;
   const refund = refundEntry(order, refunds, now);
   const countdown = view.phase === "sending" || view.phase === "moved" ? acceptCountdown(express.acceptBy, now) : null;
   const point = mappablePickup(order.pickup ?? known?.location ?? null, home);
@@ -303,7 +306,7 @@ function ExpressOrderScreen() {
       {view.phase === "pay_now" ? (
         <PaymentPanel order={order} installment="downpayment" onSubmitted={setOrder} />
       ) : null}
-      {canRepick ? (
+      {canRepick || chooseAgain ? (
         <View className="gap-2">
           <Pressable
             onPress={() => void repick()}
@@ -313,13 +316,18 @@ function ExpressOrderScreen() {
             className={repicking ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
           >
             <Text className="text-button text-action-yellow-on">
-              {repicking ? "Opening your files…" : "Pick a printer"}
+              {repicking ? "Opening your files…" : chooseAgain ? "Choose another shop" : "Pick a printer"}
             </Text>
           </Pressable>
           {repickError ? (
             <Text className="text-caption text-error" accessibilityRole="alert">
               {repickError}
             </Text>
+          ) : null}
+          {chooseAgain ? (
+            <Pressable onPress={() => router.dismissTo(HOME_TAB)} accessibilityRole="link" className="min-h-11 items-center justify-center">
+              <Text className="text-body font-medium text-text-primary underline">Back to Home</Text>
+            </Pressable>
           ) : null}
         </View>
       ) : null}
