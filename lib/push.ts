@@ -466,6 +466,15 @@ export const PUSH_EXPLAINER_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 export type PushExplainerMode = "ask" | "settings";
 
 /**
+ * How many orders the client has actually sent, for `hasOrders` below. A
+ * draft is a form nobody submitted, so it is not the first order the
+ * explainer waits for (review of UX finding C-25).
+ */
+export function sentOrderCount(orders: readonly { state?: string | null }[]): number {
+  return orders.filter((order) => order.state !== "draft").length;
+}
+
+/**
  * Whether the notification explainer is due, and in which form.
  *
  * The explainer is the proactive half of the ask: a sheet drawn once a

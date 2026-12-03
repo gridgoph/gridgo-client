@@ -33,6 +33,7 @@ import { foundingTesterView } from "@/lib/foundingTester";
 import { MY_ORGS_ROUTE } from "@/lib/memberships";
 import { PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
 import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/homeSamples";
+import { sentOrderCount } from "@/lib/push";
 import { homeJobs } from "@/lib/homeJobs";
 import { expressChoiceWaiting, orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
@@ -104,12 +105,17 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
+    // The account that asked, taken before the read: a late answer must never
+    // stamp its count on whoever signed in since (review of UX finding C-25).
+    const askedFor = useSession.getState().user?.id ?? null;
     const ordersRead = api
       .listOrders()
       .then((list) => {
-        if (sequence === loadSequence.current) setOrders(list);
-        const userId = useSession.getState().user?.id;
-        if (userId) usePushPrompt.getState().noteOrders(userId, list.length);
+        if (sequence !== loadSequence.current) return;
+        setOrders(list);
+        if (askedFor && useSession.getState().user?.id === askedFor) {
+          usePushPrompt.getState().noteOrders(askedFor, sentOrderCount(list));
+        }
       })
       .catch(() => {
         // Home still starts a print; the waiting line and Reorder wait.

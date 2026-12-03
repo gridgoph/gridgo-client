@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -7,6 +7,7 @@ import HomeScreen from "@/app/(tabs)/home";
 import { useCart } from "@/store/cart";
 import { NOTICE_PENDING_HEIGHT, pendingNoticeHeight, useHomeLayout } from "@/store/homeLayout";
 import { useHomeSummary } from "@/store/homeSummary";
+import { usePushPrompt } from "@/store/pushPrompt";
 import { useSession } from "@/store/session";
 
 const mockPush = jest.fn();
@@ -66,6 +67,7 @@ function renderInSafeArea(ui: ReactElement) {
 beforeEach(() => {
   mockPush.mockClear();
   useHomeLayout.setState({ notice: null, featuredCount: null });
+  usePushPrompt.setState({ ordersSeen: null });
   api.getFeaturedPrints.mockReset();
   api.getFeaturedPrints.mockResolvedValue({ items: [] });
   useHomeSummary.getState().clear();
@@ -142,6 +144,27 @@ describe("Home on one screen", () => {
     api.getFeaturedPrints.mockReturnValue(new Promise(() => {}));
     await renderInSafeArea(<HomeScreen />);
     expect(screen.getByTestId("featured-waiting")).toBeTruthy();
+  });
+
+  // Review of UX finding C-25: the notification ask waits for a sent order.
+  it("tells the notification ask that a client with only drafts has sent nothing", async () => {
+    api.listOrders.mockResolvedValue([{ id: "ord_draft", title: "Flyers", state: "draft", createdAt: "2026-09-01T00:00:00Z" }]);
+    await renderInSafeArea(<HomeScreen />);
+    await waitFor(() => expect(usePushPrompt.getState().ordersSeen).toEqual({ userId: "user_1", count: 0 }));
+  });
+
+  it("never stamps a late orders read on the account that signed in since", async () => {
+    let settle: (orders: unknown[]) => void = () => {};
+    api.listOrders.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)));
+    api.listOrders.mockReturnValue(new Promise(() => {}));
+    await renderInSafeArea(<HomeScreen />);
+    await act(async () => {
+      useSession.setState({ user: { ...useSession.getState().user, id: "user_2" } } as never);
+    });
+    await act(async () => {
+      settle([{ id: "ord_old", title: "Old job", state: "completed", createdAt: "2026-09-01T00:00:00Z" }]);
+    });
+    expect(usePushPrompt.getState().ordersSeen).toBeNull();
   });
 
   it("greets the client by first name in the search", async () => {

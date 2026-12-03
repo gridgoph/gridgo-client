@@ -1,4 +1,5 @@
 import {
+  sentOrderCount,
   chatNotificationRoute,
   devicePlatform,
   isExpoGoRuntime,
@@ -359,6 +360,15 @@ describe("the foreground behaviour", () => {
       shouldPlaySound: false,
       shouldSetBadge: false,
     });
+  });
+});
+
+// Review of UX finding C-25: a draft is not a sent order.
+describe("sentOrderCount", () => {
+  it("counts sent orders and leaves drafts out", () => {
+    expect(sentOrderCount([{ state: "draft" }, { state: "draft" }])).toBe(0);
+    expect(sentOrderCount([{ state: "draft" }, { state: "needs_qa" }, { state: "completed" }])).toBe(2);
+    expect(sentOrderCount([])).toBe(0);
   });
 });
 
