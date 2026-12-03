@@ -1,6 +1,6 @@
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Linking, Platform, Pressable, Text, View } from "react-native";
+import { Animated, AppState, Easing, Linking, Platform, Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
 
@@ -25,6 +25,8 @@ import { TourTarget } from "@/components/TourTarget";
 import { LegalNoticeBanner, useLegalNoticeShowing } from "@/components/legal/LegalNoticeBanner";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { usePhotoLinkRefresh } from "@/hooks/usePhotoLinkRefresh";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { makeInert } from "@/lib/inert";
 import { useStartPrintJob } from "@/hooks/useStartPrintJob";
 import { useTourAutoStart, useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
@@ -72,6 +74,9 @@ import { useTesterProgram } from "@/store/testerProgram";
  * tab to answer.
  * The yellow "+" in the tab bar opens every other action.
  */
+
+/** How long surplus notice room takes to ease away once the notice is known. */
+const NOTICE_EASE_MS = 240;
 export default function HomeScreen() {
   const user = useSession((s) => s.user);
   const router = useRouter();
@@ -276,10 +281,39 @@ export default function HomeScreen() {
   const holdingFallback = pendingRoom === "fallback";
   useEffect(() => {
     if (!holdingFallback) return;
+    // Unseen and never focusable: its links and buttons are only being measured.
+    makeInert(pendingRef.current);
     pendingRef.current?.measure((_x, _y, _width, height) => {
       if (height > 0) setReservedNotice((held) => Math.max(held, Math.round(height)));
     });
   }, [holdingFallback]);
+  // Once the notice is known, room it does not need eases away (240 ms,
+  // ease-out; at once under reduce motion) rather than sitting empty under a
+  // smaller card, where it pushed the Express tile under the tab bar.
+  // React Native's own Animated, not Reanimated: on web Reanimated's first
+  // timing frame can land before its start time, which threw the room past its
+  // held height for a frame and then raced it shut, a jump rather than an ease.
+  const reducedMotion = useReducedMotion();
+  const [noticeFloor] = useState(() => new Animated.Value(0));
+  const noticeSettled = orders !== null || Boolean(retiredDraft);
+  useEffect(() => {
+    if (!noticeSettled) {
+      noticeFloor.setValue(reservedNotice);
+      return;
+    }
+    if (reducedMotion) {
+      noticeFloor.setValue(0);
+      return;
+    }
+    const ease = Animated.timing(noticeFloor, {
+      toValue: 0,
+      duration: NOTICE_EASE_MS,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    ease.start();
+    return () => ease.stop();
+  }, [noticeSettled, reservedNotice, reducedMotion, noticeFloor]);
   const noticeSettledEmpty = orders !== null && !retiredDraft && !settledNotice;
   useEffect(() => {
     if (noticeSettledEmpty && user?.id) useHomeLayout.getState().noteNotice(user.id, 0);
@@ -419,7 +453,7 @@ export default function HomeScreen() {
                   </View>
                 ) : null
               ) : settledNotice ? (
-                <View testID="home-notice-room" style={reservedNotice > 0 ? { minHeight: reservedNotice } : undefined}>
+                <Animated.View testID="home-notice-room" style={{ minHeight: noticeFloor }}>
                   <View
                     ref={noticeRef}
                     testID="home-notice"
@@ -429,9 +463,9 @@ export default function HomeScreen() {
                   >
                     {settledNotice}
                   </View>
-                </View>
+                </Animated.View>
               ) : reservedNotice > 0 ? (
-                <View testID="home-notice-room" style={{ height: reservedNotice }} />
+                <Animated.View testID="home-notice-room" style={{ minHeight: noticeFloor }} />
               ) : null}
 
               <HomeTesterSlot onOpenPlayOptin={() => router.push(PLAY_OPTIN_ROUTE)} />

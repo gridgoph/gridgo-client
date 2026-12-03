@@ -118,15 +118,39 @@ describe("Home on one screen", () => {
   });
 
   // Re-check of #517: a smaller notice landing in a larger held room pulled
-  // the rows under it up. The room stays for that visit.
-  it("keeps the room it held when the notice lands smaller", async () => {
+  // the rows under it up; then an empty band under it pushed the Express tile
+  // under the tab bar. The surplus room now eases away once the notice is known.
+  it("eases away the room a smaller notice does not need, rather than jumping or keeping it", async () => {
     useHomeLayout.setState({ notice: { owner: "user_1", height: 140 } });
     let settle: (orders: never[]) => void = () => {};
     api.listOrders.mockReturnValue(new Promise((resolve) => (settle = resolve)));
     await renderInSafeArea(<HomeScreen />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     await act(async () => settle([]));
     expect(await screen.findByText("Legal notice")).toBeTruthy();
-    expect(StyleSheet.flatten(screen.getByTestId("home-notice-room").props.style).minHeight).toBe(140);
+    const floor = () => StyleSheet.flatten(screen.getByTestId("home-notice-room").props.style).minHeight as number;
+    // Easing down from the held 140 px: never dropped at once, never past it.
+    const seen = [floor()];
+    expect(seen[0]).toBeGreaterThan(0);
+    await waitFor(
+      () => {
+        seen.push(floor());
+        expect(seen[seen.length - 1]).toBe(0);
+      },
+      { timeout: 2000, interval: 20 },
+    );
+    expect(Math.max(...seen)).toBeLessThanOrEqual(140);
+    seen.slice(1).forEach((value, index) => expect(value).toBeLessThanOrEqual(seen[index]));
+  });
+
+  // Re-check of #517: Tab reached the unseen card's links on web.
+  it("keeps the unseen card that holds the room out of touch and the accessibility tree", async () => {
+    api.listOrders.mockReturnValue(new Promise(() => {}));
+    await renderInSafeArea(<HomeScreen />);
+    const pending = screen.getByTestId("home-notice-pending", { includeHiddenElements: true });
+    expect(pending.props.pointerEvents).toBe("none");
+    expect(pending.props.accessibilityElementsHidden).toBe(true);
+    expect(pending.props.importantForAccessibility).toBe("no-hide-descendants");
   });
 
   it("holds the height the account's notice took last time", async () => {
