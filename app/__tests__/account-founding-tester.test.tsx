@@ -91,8 +91,8 @@ it("shows the five-step path to an eligible account, with the count and the way 
   // Account has not read the orders, so "Track your order" opens the Orders tab.
   expect(screen.getByRole("button", { name: "Open your orders. Step 3 of 5, Track your order, next step" })).toBeTruthy();
   expect(screen.queryByTestId("founding-tester-chip")).toBeNull();
-  // On the card and as an Account row.
-  expect(screen.getAllByRole("button", { name: "Invite a friend" })).toHaveLength(2);
+  // UX review C-17: once, on the card — not again as an Account row.
+  expect(screen.getAllByRole("button", { name: "Invite a friend" })).toHaveLength(1);
 });
 
 it("puts the earned label on the account and lets the missions go", async () => {
@@ -110,7 +110,7 @@ it("shows no missions to a client who joined after the launch date, and still le
   signedIn({ ...EARNED, eligible: false, label: null, awardedAt: null, reward: null, rewardStatus: "ineligible" });
   await renderAccount();
 
-  expect(await screen.findByText("Personal client")).toBeTruthy();
+  expect(await screen.findByText("Personal account")).toBeTruthy();
   expect(screen.queryByTestId("founding-tester-card")).toBeNull();
   expect(screen.queryByTestId("founding-tester-chip")).toBeNull();
   expect(screen.queryByText(/Founding Tester/)).toBeNull();

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { within, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -96,7 +96,12 @@ describe("the identity card", () => {
 
     expect(screen.getByText("Ana Bautista")).toBeTruthy();
     expect(screen.getByText("ana@bautista.ph")).toBeTruthy();
-    expect(screen.getByText("Personal client")).toBeTruthy();
+    expect(screen.getByText("Personal account")).toBeTruthy();
+    // UX review C-17: three inset lists instead of a wall of cards.
+    for (const group of ["Your account", "Help", "Privacy"]) expect(screen.getByTestId(`account-group-${group}`)).toBeTruthy();
+    expect(within(screen.getByTestId("account-group-Help")).getByRole("button", { name: "Report a problem" }).props.accessibilityHint).toBe(
+      "Tell GRIDGO support what went wrong. They reply in Chat",
+    );
 
     // The shop app's IA. The card and the row lead to the same screen and are
     // named apart, so a screen reader is not offered one destination twice.
@@ -134,7 +139,7 @@ describe("the identity card", () => {
 
     await renderAccount();
 
-    expect(screen.getByText("Personal client")).toBeTruthy();
+    expect(screen.getByText("Personal account")).toBeTruthy();
     expect(screen.getByText("Application pending")).toBeTruthy();
     expect(screen.getByLabelText("Account application")).toBeTruthy();
     expect(screen.queryByLabelText("Register an organization or business")).toBeNull();
@@ -153,7 +158,7 @@ describe("the identity card", () => {
     expect(screen.getByText("Bautista Trading")).toBeTruthy();
     // The person is still there, under the name that goes on the jobs.
     expect(screen.getByText("Ana Bautista")).toBeTruthy();
-    expect(screen.getByText("Business client")).toBeTruthy();
+    expect(screen.getByText("Business account")).toBeTruthy();
     expect(screen.queryByLabelText("Register an organization or business")).toBeNull();
     expect(screen.queryByLabelText("Verify your business")).toBeNull();
   });
