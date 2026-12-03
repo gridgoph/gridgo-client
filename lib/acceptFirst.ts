@@ -179,6 +179,20 @@ export function refusalLine(shop: string, outcome: "declined" | "timed_out" | nu
     : `${shop} is busy right now. No charge was made.`;
 }
 
+/**
+ * Who said no before the pricier shop is offered, in the words of what each
+ * shop actually did: a shop that let its minute run out "did not answer", it
+ * did not decline (UX review C-07). Shops with the same outcome share a line.
+ */
+export function refusedShopsLine(shops: { name: string; outcome: "declined" | "timed_out" | null }[]): string {
+  const named = shops.filter((shop) => shop.name);
+  const join = (names: string[]) => names.join(" and ");
+  const declined = named.filter((shop) => shop.outcome !== "timed_out").map((shop) => shop.name);
+  const silent = named.filter((shop) => shop.outcome === "timed_out").map((shop) => shop.name);
+  const parts = [declined.length ? `${join(declined)} declined.` : null, silent.length ? `No answer from ${join(silent)}.` : null];
+  return parts.filter(Boolean).join(" ");
+}
+
 /** The refusal recorded on an earlier attempt's events. */
 export function refusalOf(express: Pick<ExpressOrder, "events"> | null | undefined): "declined" | "timed_out" | null {
   const events = express?.events ?? [];

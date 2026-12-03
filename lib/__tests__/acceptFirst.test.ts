@@ -11,6 +11,7 @@ import {
   priceAgainst,
   qrReleaseLine,
   refusalLine,
+  refusedShopsLine,
   refusalOf,
   reviewHoursLine,
   stageTitle,
@@ -161,6 +162,12 @@ describe("words", () => {
   it("says who refused, with no charge", () => {
     expect(refusalLine("Lantaw Prints", "declined")).toBe("Lantaw Prints is busy right now. No charge was made.");
     expect(refusalLine("Lantaw Prints", "timed_out")).toBe("Lantaw Prints did not answer in time. No charge was made.");
+    // UX review C-07: who declined and who never answered, in their own words.
+    expect(refusedShopsLine([{ name: "Lantaw Prints", outcome: "declined" }, { name: "Copy Corner", outcome: null }])).toBe("Lantaw Prints and Copy Corner declined.");
+    expect(refusedShopsLine([{ name: "Lantaw Prints", outcome: "timed_out" }])).toBe("No answer from Lantaw Prints.");
+    expect(refusedShopsLine([{ name: "Lantaw Prints", outcome: "timed_out" }, { name: "Copy Corner", outcome: "declined" }])).toBe(
+      "Copy Corner declined. No answer from Lantaw Prints.",
+    );
     expect(refusalOf({ events: [{ state: "sending", at: "" }, { state: "timed_out", at: "" }] })).toBe("timed_out");
   });
 

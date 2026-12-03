@@ -54,6 +54,7 @@ import {
   readyInLine,
   refusalLine,
   refusalOf,
+  refusedShopsLine,
   rerouteErrorLine,
   reviewHoursLine,
   shopFactsLine,
@@ -224,7 +225,9 @@ export function MapBackdrop({
     }
     return <View className="flex-1 bg-surface-variant" />;
   }
-  const current = order.supplierId ?? order.expressOrder?.currentSupplierId ?? null;
+  // Offered a pricier shop, the map lights that shop, not the one that said no (UX review C-07).
+  const offered = order.expressOrder?.reroute?.status === "price_check" ? (order.expressOrder.reroute.candidate?.supplierId ?? null) : null;
+  const current = offered ?? order.supplierId ?? order.expressOrder?.currentSupplierId ?? null;
   return (
     <PrinterMap
       place={place}
@@ -497,7 +500,12 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
   const settings = usePlatformSettings((state) => state.settings);
   if (!candidate) return null;
   const pages = express.money?.printedPages ?? 0;
-  const declined = [shop.name, previous ? shopOf(previous.supplierId, context, known).name : null].filter(Boolean).join(" and ");
+  const outcome = refusalOf(express);
+  const refused = refusedShopsLine([
+    { name: shop.name, outcome },
+    ...(previous ? [{ name: shopOf(previous.supplierId, context, known).name, outcome: refusalOf(previous.expressOrder) }] : []),
+  ]);
+  const refusedWord = outcome === "timed_out" ? "No answer" : "Declined";
   const oldUnit = express.money ? perPageMinor(express.money.printingMinor, pages) : null;
   const newUnit = perPageMinor(candidate.printingMinor, pages);
   const rows = candidateRows(candidate, {
@@ -517,17 +525,17 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
         <View className="min-w-0 flex-1">
           <Text className="text-h3 font-bold text-text-primary">The next shop costs more</Text>
           <Text className="text-body text-text-secondary">
-            {declined} declined. We only move you to a pricier shop if you say yes.
+            {refused} We only move you to a pricier shop if you say yes.
           </Text>
         </View>
       </View>
-      <View className="flex-row items-center justify-between gap-3 rounded-card border border-outline px-4 py-2.5" accessible accessibilityLabel={`${shop.name}, declined`}>
+      <View className="flex-row items-center justify-between gap-3 rounded-card border border-outline px-4 py-2.5" accessible accessibilityLabel={`${shop.name}, ${refusedWord.toLowerCase()}`}>
         <View className="min-w-0 flex-1">
           <Text className="text-body font-bold text-text-muted line-through" numberOfLines={1}>
             {shop.name}
           </Text>
           <Text className="text-caption text-text-muted">
-            {["Declined", metresLine(shop.card?.distanceMeters)].filter(Boolean).join(" · ")}
+            {[refusedWord, metresLine(shop.card?.distanceMeters)].filter(Boolean).join(" · ")}
           </Text>
         </View>
         {oldUnit != null ? <Text className="text-body-lg font-bold text-text-muted line-through">{shortPesos(oldUnit)}/page</Text> : null}
