@@ -269,6 +269,18 @@ export default function HomeScreen() {
   useEffect(() => {
     if (noticeSettledEmpty && user?.id) useHomeLayout.getState().noteNotice(user.id, 0);
   }, [noticeSettledEmpty, user?.id]);
+  // Measured once it settles as well: react-native-web's layout events do not
+  // always reach a view inside this scroll view.
+  const noticeRef = useRef<View>(null);
+  const noticeShown = orders !== null && !retiredDraft && settledNotice !== null;
+  const waitingId = waiting?.id ?? null;
+  useEffect(() => {
+    const userId = user?.id;
+    if (!noticeShown || !userId) return;
+    noticeRef.current?.measure((_x, _y, _width, height) => {
+      if (height > 0) useHomeLayout.getState().noteNotice(userId, height);
+    });
+  }, [noticeShown, waitingId, user?.id]);
 
   // The first-order tour starts here, once, for a client with nothing on press.
   useTourScreen("home");
@@ -376,6 +388,7 @@ export default function HomeScreen() {
                 ) : null
               ) : settledNotice ? (
                 <View
+                  ref={noticeRef}
                   testID="home-notice"
                   onLayout={(event) => {
                     if (user?.id) useHomeLayout.getState().noteNotice(user.id, event.nativeEvent.layout.height);
