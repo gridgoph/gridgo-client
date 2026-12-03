@@ -22,6 +22,7 @@ import {
   NUMBER_HIDDEN,
   avatarSlot,
   bodySegments,
+  clientFileIds,
   expressChatClosedFor,
   expressSendError,
   initialsOf,
@@ -39,6 +40,32 @@ import { mergeMessages, unreadShopChatNoticeIds } from "@/lib/shopChat";
 import { useNotifications } from "@/store/notifications";
 
 const MAX_PAGES = 20;
+
+/**
+ * The client's own file name behind a prepared copy (UX review C-15). GRIDGO
+ * names the copy it prepares "print-ready.pdf", so the upload is read once
+ * for the name the client gave it. Null until read, or if the read fails.
+ */
+function useClientFileName(order: api.Order): string | null {
+  const ids = clientFileIds(order);
+  const prepared = order.expressOrder?.printSettings?.find((row) => row.sourceFileId)?.sourceFileId ?? null;
+  const sourceId = ids.length === 1 ? prepared : null;
+  const [name, setName] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!sourceId) return;
+    let live = true;
+    api
+      .getFile(sourceId)
+      .then((file) => {
+        if (live && file.originalFilename) setName({ id: sourceId, name: file.originalFilename });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [sourceId]);
+  return name && name.id === sourceId ? name.name : null;
+}
 
 function errorCode(error: unknown): string | null {
   const body = (error as { body?: { error?: unknown } } | null)?.body;
@@ -80,6 +107,7 @@ export function ExpressChat({
   const [sending, setSending] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [callNote, setCallNote] = useState(false);
+  const fileName = useClientFileName(order);
 
   const load = useCallback(async () => {
     const current = ++sequence.current;
@@ -173,7 +201,7 @@ export function ExpressChat({
   const shopName = knownName ?? messages.find((message) => message.senderShop)?.senderShop ?? "Print shop";
   const accepted = shopAccepted(order);
   const open = chat?.status === "open";
-  const bar = orderBar(order, now);
+  const bar = orderBar(order, now, fileName);
   const noteAfter = noteAfterId(messages);
   const note = privacyNote(accepted, chat?.callingAvailable ?? false);
   const callable = chat?.callingAvailable === true;

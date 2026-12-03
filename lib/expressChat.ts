@@ -17,7 +17,7 @@
 import type { Order } from "@/lib/api";
 import { acceptFirstStage, clockLabel, isAcceptFirst } from "@/lib/acceptFirst";
 import { orderReference } from "@/lib/orderReference";
-import { printLine } from "@/lib/orderTracker";
+import { orderLine } from "@/lib/printerMap";
 import type { ExpressChatMessage } from "@/lib/expressChatPayload";
 
 export {
@@ -126,18 +126,54 @@ export type OrderBar = {
   line: string | null;
 };
 
-/** The bar under the header: where the order is, then the file and its print. */
-export function orderBar(order: Order, now: number): OrderBar {
+/**
+ * The client's own files on this order, in order. A prepared copy is named
+ * "print-ready.pdf" by GRIDGO, so the upload behind it is the one the client
+ * knows (UX review C-15).
+ */
+export function clientFileIds(order: Pick<Order, "expressOrder">): string[] {
+  return [...new Set((order.expressOrder?.printSettings ?? []).map((row) => row.sourceFileId ?? row.fileId))];
+}
+
+/**
+ * The file half of the bar: the client's file name, "3 files" for several,
+ * and nothing while the name of a prepared copy's upload is still being read.
+ */
+export function chatFileLabel(order: Pick<Order, "expressOrder" | "artworkName">, clientFileName: string | null): string | null {
+  const ids = clientFileIds(order);
+  if (ids.length > 1) return `${ids.length} files`;
+  if (clientFileName) return clientFileName;
+  const prepared = (order.expressOrder?.printSettings ?? []).some((row) => row.sourceFileId);
+  return prepared ? null : order.artworkName;
+}
+
+/**
+ * "5 pages · A4 · Colour by page": a per-page order says its colour is set
+ * page by page, never "Colour" for a file that is mostly B&W.
+ */
+export function chatPrintLine(order: Pick<Order, "expressOrder">): string | null {
   const express = order.expressOrder;
-  const print = printLine(order);
+  const settings = express?.printSettings ?? [];
+  if (!settings.length) return null;
+  const pages = express?.money?.printedPages ?? settings.reduce((sum, row) => sum + (row.pages?.printed ?? 0) * (row.copies || 1), 0);
+  const perPage = settings.some((row) => row.printVersion === 2);
+  const prints = settings.map((row) => ({ ...row, product: row.productType }));
+  return orderLine(prints as Parameters<typeof orderLine>[0], pages || null, false, perPage);
+}
+
+/** The bar under the header: where the order is, then the file and its print. */
+export function orderBar(order: Order, now: number, clientFileName: string | null = null): OrderBar {
+  const express = order.expressOrder;
+  const print = chatPrintLine(order);
+  const file = chatFileLabel(order, clientFileName);
   if (order.state === "cancelled") {
-    return { tone: "plain", title: "This request was closed", line: [order.artworkName, print].filter(Boolean).join(" · ") || null };
+    return { tone: "plain", title: "This request was closed", line: [file, print].filter(Boolean).join(" · ") || null };
   }
   const stage = express && isAcceptFirst(express) ? acceptFirstStage(order, now) : null;
   // Refused, rerouting or out of shops: nobody has said yes yet, so no clock and no "Accepted".
   const asking = stage === "waiting" || stage === "rerouted";
   if (stage && !asking && !shopAccepted(order)) {
-    return { tone: "plain", title: "Finding a shop", line: [order.artworkName, print].filter(Boolean).join(" · ") || null };
+    return { tone: "plain", title: "Finding a shop", line: [file, print].filter(Boolean).join(" · ") || null };
   }
   const waiting = stage ? asking : !shopAccepted(order);
   if (waiting) {
@@ -145,7 +181,7 @@ export function orderBar(order: Order, now: number): OrderBar {
     return {
       tone: "waiting",
       title: clock ? `Waiting for them to accept · ${clock}` : "Waiting for them to accept",
-      line: [order.artworkName, print].filter(Boolean).join(" · ") || null,
+      line: [file, print].filter(Boolean).join(" · ") || null,
     };
   }
   const extras = (express?.shopExtras?.items ?? []).map((item) => item.label);
