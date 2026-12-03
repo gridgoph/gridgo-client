@@ -11,6 +11,7 @@ import {
   type CodeOutcome,
 } from "@/lib/vouchers";
 import { userFacingError } from "@/lib/copy";
+import { effectiveOffsetMs } from "@/lib/serverClock";
 
 /**
  * The voucher wallet as GRIDGO last answered it (gridgo-api#204).
@@ -88,7 +89,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
     try {
       const result = await api.addVoucherCode(normalizeCode(raw));
       if (mine !== generation) return { ok: false, message: "", lockedUntil: null };
-      const outcome = codeAdded(result, Date.now() + get().offsetMs);
+      const outcome = codeAdded(result, Date.now() + effectiveOffsetMs(get().offsetMs));
       set({ lockedUntil: null, codeBusy: false, codeNotice: { ok: outcome.ok && outcome.usable, text: outcome.message } });
       void get().load();
       return outcome;

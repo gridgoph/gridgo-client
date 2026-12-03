@@ -47,6 +47,16 @@ export function serverClockOffsetMs(): number {
   return offsetMs;
 }
 
+/**
+ * The one offset every deadline uses. The newest API answer's `Date` header wins whenever there
+ * is one, including a zero: it is re-read on every answer, so it follows a phone whose clock was
+ * changed. `fallbackMs` (the wallet's `serverTime`, read once) only stands in while no header has
+ * been read; read once, it goes stale the moment the phone's clock moves (review of #519).
+ */
+export function effectiveOffsetMs(fallbackMs = 0): number {
+  return known ? offsetMs : fallbackMs;
+}
+
 /** Now, on GRIDGO's clock. */
 export function serverNow(): Date {
   return new Date(Date.now() + offsetMs);

@@ -1,6 +1,7 @@
 import { cleanup, screen } from "@testing-library/react-native";
 
 import VouchersScreen from "@/app/vouchers";
+import { resetServerClock } from "@/lib/serverClock";
 import { useCart } from "@/store/cart";
 import { usePromotions } from "@/store/promotions";
 import { useVouchers } from "@/store/vouchers";
@@ -38,6 +39,8 @@ afterEach(async () => {
 });
 
 beforeEach(() => {
+  // The mocked API sends no Date header: the wallet's serverTime is the only GRIDGO time here.
+  resetServerClock(0, false);
   useVouchers.getState().reset();
   usePromotions.getState().reset();
   useCart.setState({ cartId: null, cart: null, hydrated: true });
