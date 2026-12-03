@@ -149,10 +149,17 @@ function PaperChips({
   );
 }
 
-function fromLine(price: FromPrice | undefined): string {
-  if (!price || price.status === "loading") return "from …";
-  if (price.status === "error") return "Each shop prices it";
-  return price.minor != null ? `from ${pinPesos(price.minor)}` : "No shop yet";
+/**
+ * One plan type's card line, each state said in its own words (review of
+ * C-11): a quote that never started is priced on the next step, one still
+ * out is being checked, one that failed says so, and a type no shop near the
+ * client prices says that. Never a bare "from …" that waits forever.
+ */
+export function planFromLine(price: FromPrice | undefined): string {
+  if (!price) return "Priced next";
+  if (price.status === "loading") return "Checking price…";
+  if (price.status === "error") return "Could not check";
+  return price.minor != null ? `from ${pinPesos(price.minor)}` : "No shop nearby";
 }
 
 function LayoutChoices({ print, onChange }: { print: ExpressPrint; onChange: (layout: ExpressPrint["layout"]) => void }) {
@@ -188,11 +195,14 @@ function LayoutChoices({ print, onChange }: { print: ExpressPrint; onChange: (la
 /** Said once, under the type cards, when no plan type has a price near the client (UX review C-11). */
 export const NO_PLAN_PRICES = "No shop prices plans near you right now";
 
-/** Every plan type answered, and none with a shop price: one sentence instead of three. */
+/**
+ * Every plan type confirmed with no shop price near the client: one sentence
+ * instead of three. A failed or unstarted quote is not a confirmed "none".
+ */
 export function noPlanPrices(prices: Record<ExpressPlanType, FromPrice | undefined>): boolean {
   return PLAN_TYPES.every((option) => {
     const price = prices[option.value];
-    return price != null && (price.status === "error" || (price.status === "ready" && price.minor == null));
+    return price?.status === "ready" && price.minor == null;
   });
 }
 
@@ -204,7 +214,7 @@ function PlanTypeCards({ print, prices, onChange }: { print: ExpressPrint; price
       <View className="flex-row gap-2" accessibilityRole="radiogroup" accessibilityLabel="Type">
         {PLAN_TYPES.map((option) => {
           const selected = option.value === print.planType;
-          const from = none ? null : fromLine(prices[option.value]);
+          const from = none ? null : planFromLine(prices[option.value]);
           return (
             <Pressable
               key={option.value}
