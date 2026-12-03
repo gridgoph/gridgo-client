@@ -3,6 +3,7 @@ import { screen } from "@testing-library/react-native";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
 import { renderScreen } from "@/test/renderScreen";
 import { PLAN_FILE, QUOTE_FILE, seedPreview } from "@/test/expressPreviewFixtures";
+import { useExpress } from "@/store/express";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
 jest.mock("@/lib/api", () => ({
@@ -108,8 +109,29 @@ it("opens a plan-sized drawing as Plans, with the blue types' ink locked and one
   expect(screen.getByLabelText("Blue ink only, fixed")).toBeTruthy();
   expect(screen.getByLabelText("Two, not available").props.accessibilityState).toMatchObject({ disabled: true });
   expect(screen.getByText("Plans always print on one side. Every colour in your file prints as blue.")).toBeTruthy();
-  expect(screen.queryByText("ORIENTATION")).toBeNull();
+  // gridgo-client#512: the same orientation choice as Documents, Auto by default.
+  expect(screen.getByText("ORIENTATION")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Auto" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByRole("radio", { name: "Portrait" }).props.accessibilityState).toMatchObject({ disabled: false });
+  expect(screen.getByRole("radio", { name: "Landscape" }).props.accessibilityState).toMatchObject({ disabled: false });
   expect(screen.getByText("Each shop prices it")).toBeTruthy();
   // Never the word for a printed page that the public copy avoids.
   expect(screen.queryByText(/sheet/i)).toBeNull();
+});
+
+it("draws a landscape plan on its side under Auto, and locks Portrait and Landscape on a GRIDGO that cannot turn plans yet", async () => {
+  // gridgo-client#512 (B9A9911F): a one-page 20 × 30 in plan, drawn landscape.
+  seedPreview({
+    file: { ...PLAN_FILE, detected: { pageCount: 1, pageSize: null, widthMilli: 762000, heightMilli: 508000 } } as typeof PLAN_FILE,
+    pages: [{ page: 1, strongColourBps: 0 }],
+  });
+  useExpress.setState({ planOrientation: false });
+  await renderScreen(step);
+  expect(screen.getByText("1 page · 20 × 30 in")).toBeTruthy();
+  const sheet = screen.getByLabelText("One-sided black and white print preview");
+  const { width, height } = sheet.props.style as { width: number; height: number };
+  expect(width).toBeGreaterThan(height);
+  expect(screen.getByRole("radio", { name: "Auto" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByLabelText("Portrait, not available").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByLabelText("Landscape, not available").props.accessibilityState).toMatchObject({ disabled: true });
 });

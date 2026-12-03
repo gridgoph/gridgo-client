@@ -160,7 +160,7 @@ export function FileViewer({
   // The page drawn to fit: the paper's (or plan's) own proportions, turned for landscape.
   const size = PLAN_MM[print.planSize];
   const portrait = plans ? size.width / size.height : paperAspect(print.paper);
-  const landscape = !plans && printsLandscape(print.orientation, fileSizeOf(file));
+  const landscape = printsLandscape(print.orientation, fileSizeOf(file));
   const drawnAspect = source ? aspects[source.downloadUrlPath] : undefined;
   // GRIDGO's picture is the whole printed page, so its own shape wins once it loads.
   const aspect = drawnAspect ?? (landscape ? 1 / portrait : portrait);

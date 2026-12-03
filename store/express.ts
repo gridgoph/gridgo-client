@@ -142,6 +142,12 @@ type ExpressState = {
    * every file added opens as Plans of this type. Null opens as today.
    */
   planPreset: ExpressPlanType | null;
+  /**
+   * Whether this GRIDGO takes a plan's Portrait or Landscape (gridgo-client#512).
+   * An API from before that answers `400 invalid_express_plan`; Plans then
+   * print Auto, which still follows each page, and the forced choices lock.
+   */
+  planOrientation: boolean;
   /** Prepared results by `specKey`: a change of settings reads its own. */
   previews: Record<string, api.ExpressPreviewFile>;
   /**
@@ -251,6 +257,7 @@ const INITIAL = {
   rerouteFor: null as { orderId: string; requestId: string } | null,
   printVersion: 2 as 1 | 2,
   planPreset: null as ExpressPlanType | null,
+  planOrientation: true,
   previews: {} as Record<string, api.ExpressPreviewFile>,
   measures: {} as Record<string, api.ExpressPreviewPage[]>,
   previewError: null as string | null,
@@ -441,6 +448,19 @@ export function printersBody(state: ExpressState): Parameters<typeof api.readExp
 }
 
 const errorCode = apiErrorCode;
+
+function autoPlanOrientation(print: ExpressPrint): ExpressPrint {
+  return print.product === "plans" && print.orientation !== "auto" ? { ...print, orientation: "auto" } : print;
+}
+
+/** The API refused a plan's Portrait or Landscape: it predates plan orientation (gridgo-client#512). */
+export function planOrientationRefused(error: unknown, state: Pick<ExpressState, "planOrientation" | "prints">): boolean {
+  return (
+    state.planOrientation &&
+    errorCode(error) === "invalid_express_plan" &&
+    state.prints.some((print) => autoPlanOrientation(print) !== print)
+  );
+}
 
 /** A print setting saved on an order or a group, back as an editable print. */
 function savedPrint(
@@ -922,7 +942,13 @@ export const useExpress = create<ExpressState>((set, get) => ({
     set({
       prints: state.prints.map((print) => {
         const file = state.files.find((row) => row.fileId === print.fileId);
-        const next = { ...print, product, switchedToPlans: false };
+        const next = {
+          ...print,
+          product,
+          switchedToPlans: false,
+          // A GRIDGO that refused a plan's forced orientation prints Plans Auto.
+          ...(product === "plans" && !state.planOrientation ? { orientation: "auto" as const } : {}),
+        };
         return file ? changePrint(file, print, next) : next;
       }),
       // Plans have no every-page colour view: the settings are the whole step.
@@ -942,6 +968,12 @@ export const useExpress = create<ExpressState>((set, get) => ({
       await prepareUntilSettled(prints, { get, set }, () => seq === previewSeq);
     } catch (error) {
       if (seq !== previewSeq) return;
+      if (planOrientationRefused(error, get())) {
+        // An API from before plan orientation: Plans go back to Auto and are prepared again.
+        set({ planOrientation: false, prints: get().prints.map(autoPlanOrientation) });
+        void get().preparePreview();
+        return;
+      }
       if (printerChoiceMissing(error)) {
         // An API from before the per-page contract: today's whole-file colour switch.
         set({

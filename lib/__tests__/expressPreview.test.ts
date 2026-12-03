@@ -62,9 +62,14 @@ describe("the request each file sends", () => {
     expect(previewFile(print({ colourMode: "all_bw" })).colour).toBeUndefined();
   });
 
-  it("sends plans at the exact size, one side, Auto orientation and their ink", () => {
+  it("sends plans at the exact size, one side, the chosen orientation and their ink", () => {
     const plan = print({ product: "plans", planType: "blue_paper", planSize: "24x36", planColour: "colour", sides: "two", orientation: "portrait" });
-    expect(previewFile(plan)).toMatchObject({ paper: "24x36", planType: "blue_paper", colour: "blue", sides: "one", orientation: "auto" });
+    expect(previewFile(plan)).toMatchObject({ paper: "24x36", planType: "blue_paper", colour: "blue", sides: "one", orientation: "portrait" });
+    // gridgo-client#512: a plan turns like a document, and a turned plan is prepared again.
+    const landscape = { ...plan, orientation: "landscape" as const };
+    expect(previewFile(landscape).orientation).toBe("landscape");
+    expect(previewFile({ ...plan, orientation: "auto" }).orientation).toBe("auto");
+    expect(specKey(landscape)).not.toBe(specKey(plan));
     expect(previewFile({ ...plan, planType: "whiteprint" }).colour).toBe("colour");
     expect(orderProduct([plan])).toBe("plans");
     expect(orderProduct([print()])).toBe("documents");

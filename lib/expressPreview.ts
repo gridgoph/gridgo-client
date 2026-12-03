@@ -106,7 +106,7 @@ export function previewFile(print: ExpressPrint, previewKey: string | null = nul
     ...(previewKey ? { previewKey } : {}),
   };
   if (print.product === "plans") {
-    return { ...common, paper: print.planSize, planType: print.planType, colour: planInk(print), orientation: "auto", sides: "one" };
+    return { ...common, paper: print.planSize, planType: print.planType, colour: planInk(print), orientation: print.orientation, sides: "one" };
   }
   return {
     ...common,
