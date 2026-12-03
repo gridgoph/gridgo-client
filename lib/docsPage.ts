@@ -51,7 +51,7 @@ export type DocsRow = {
   listing: CatalogItem;
   unit: string;
   shopCount: number;
-  /** "Prints in 1 working day": production time, never a ready date. */
+  /** "1 working day": production time, never a ready date. */
   timeLine: string | null;
 };
 
@@ -60,7 +60,11 @@ export function shopsLabel(count: number): string {
   return count === 1 ? "1 shop" : `${count} shops`;
 }
 
-/** The fastest listing's production time, in the catalogue's working days. */
+/**
+ * The fastest listing's production time, in the catalogue's working days:
+ * "3 working days". Short, so the row's meta line ("3 working days · 1 shop")
+ * stays on one line (UX review C-10).
+ */
 export function fastestPrintTime(listings: readonly CatalogItem[]): string | null {
   let best: { min: number | null; max: number } | null = null;
   for (const item of listings) {
@@ -68,7 +72,7 @@ export function fastestPrintTime(listings: readonly CatalogItem[]): string | nul
     if (window && (!best || window.max < best.max)) best = window;
   }
   if (!best) return null;
-  return best.min != null ? `Prints in ${best.min}–${best.max} working days` : `Prints in ${workingDaysLabel(best.max)}`;
+  return best.min != null ? `${best.min}–${best.max} working days` : workingDaysLabel(best.max);
 }
 
 function rowFor(
@@ -156,6 +160,11 @@ export function expressDocsSummary(
     readyIn: open ? readyInLabel(open.map((shop) => shop.readyAt), now) : null,
     listing,
   };
+}
+
+/** A row's one-line meta: "3 working days · 1 shop". */
+export function docsRowMeta(row: Pick<DocsRow, "timeLine" | "shopCount">): string {
+  return [row.timeLine, shopsLabel(row.shopCount)].filter(Boolean).join(" · ");
 }
 
 /** The pinned row's green line: "Ready in ~10 min · 14 shops near you". */

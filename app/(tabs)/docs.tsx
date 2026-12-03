@@ -23,6 +23,7 @@ import {
   EXPRESS_DOCS,
   docsRows,
   expressDocsSummary,
+  docsRowMeta,
   expressReadyLine,
   shopsLabel,
   type DocsGlyph,
@@ -237,13 +238,13 @@ function ExpressRow({
 }
 
 function ProductRow({ row, onPress }: { row: DocsRow; onPress: () => void }) {
-  const meta = [row.timeLine, shopsLabel(row.shopCount)].filter(Boolean).join(" · ");
+  const meta = docsRowMeta(row);
   return (
     <Pressable
       testID={`docs-row-${row.code}`}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[row.name, row.line, meta].filter(Boolean).join(". ")}
+      accessibilityLabel={[row.name, row.line, row.timeLine ? `Prints in ${row.timeLine}` : null, shopsLabel(row.shopCount)].filter(Boolean).join(". ")}
       className="flex-row items-center gap-2.5 rounded-card border border-outline bg-surface px-3 py-2"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
@@ -257,7 +258,7 @@ function ProductRow({ row, onPress }: { row: DocsRow; onPress: () => void }) {
             {row.line}
           </Text>
         ) : null}
-        <Text className="text-caption font-bold text-text-secondary" numberOfLines={2}>
+        <Text className="text-caption font-bold text-text-secondary" numberOfLines={1}>
           {meta}
         </Text>
       </View>

@@ -1,4 +1,4 @@
-import { docsRows, expressDocsSummary, expressReadyLine, readyInLabel } from "@/lib/docsPage";
+import { docsRowMeta, docsRows, expressDocsSummary, expressReadyLine, readyInLabel } from "@/lib/docsPage";
 import { DOCS_CATEGORY, docsBoards, docsItem, docsBoard, expressShop } from "@/test/docsPageFixtures";
 
 const NOW = Date.parse("2026-12-01T02:00:00.000Z");
@@ -14,9 +14,9 @@ describe("docsRows (32D616D3)", () => {
 
   it("counts shops, quotes GRIDGO's cheapest price and the fastest production time", () => {
     const [booklets, hardbound] = docsRows(DOCS_CATEGORY, docsBoards());
-    expect(booklets).toMatchObject({ shopCount: 2, unit: "per book", line: "Readings, modules, manuals", timeLine: "Prints in 2 working days" });
+    expect(booklets).toMatchObject({ shopCount: 2, unit: "per book", line: "Readings, modules, manuals", timeLine: "2 working days" });
     expect(booklets.listing.clientFromPriceMinor).toBe(3300);
-    expect(hardbound).toMatchObject({ shopCount: 1, timeLine: "Prints in 1–2 working days" });
+    expect(hardbound).toMatchObject({ shopCount: 1, timeLine: "1–2 working days" });
   });
 
   it("keeps the listing's own unit when it is not sold per item", () => {
@@ -56,5 +56,10 @@ describe("Express Documents summary", () => {
     expect(readyInLabel(["2026-12-01T04:00:00.000Z"], NOW)).toBe("~2 h");
     expect(readyInLabel(["2026-12-01T01:00:00.000Z"], NOW)).toBe("~1 min");
     expect(readyInLabel([null], NOW)).toBeNull();
+  });
+
+  it("writes a row's meta short enough for one line (UX review C-10)", () => {
+    expect(docsRowMeta({ timeLine: "12 working days", shopCount: 1 })).toBe("12 working days · 1 shop");
+    expect(docsRowMeta({ timeLine: null, shopCount: 3 })).toBe("3 shops");
   });
 });
