@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.742 (Improvement)
+
+- Clearer Home, Orders, Express and Account screens: honest waits, one promise per product, and fewer dead ends.
+
 ## 1.0.733 (Improvement)
 
 - Artwork uploads now accept files up to 100 MB and tell you right away if a file is too large.
