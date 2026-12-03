@@ -39,15 +39,15 @@ import * as api from "@/lib/api";
 import {
   acceptFirstStage,
   candidateRows,
-  clientPerPageWords,
-  feeRuleRateBps,
   clockFraction,
   clockLabel,
   defaultPayMethod,
+  feeRuleLabel,
   metresLine,
   moneyRows,
   nextInSortLabel,
   payChoices,
+  perPageMinor,
   pickupPointTitle,
   priceAgainst,
   qrReleaseLine,
@@ -506,13 +506,12 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
     ...(previous ? [{ name: shopOf(previous.supplierId, context, known).name, outcome: refusalOf(previous.expressOrder) }] : []),
   ]);
   const refusedWord = outcome === "timed_out" ? "No answer" : "Declined";
-  // Per-page prices are GRIDGO's, fee inside, on both cards: never the shop's own figure.
-  const oldUnit = express.money ? clientPerPageWords(express.money.printingMinor, express.money.gridgoFeeMinor, pages) : null;
-  const newUnit = clientPerPageWords(candidate.printingMinor, candidate.gridgoFeeMinor, pages);
+  const oldUnit = express.money ? perPageMinor(express.money.printingMinor, pages) : null;
+  const newUnit = perPageMinor(candidate.printingMinor, pages);
   const rows = candidateRows(candidate, {
     pages,
     showFee: serviceFeeVisibleToClient(settings),
-    feeRateBps: feeRuleRateBps(express.money?.feeRule),
+    feeRate: feeRuleLabel(express.money?.feeRule ?? null, true),
   });
   const candidateFacts = [nextInSortLabel(context?.sort), metresLine(candidate.distanceMeters)].filter(Boolean).join(" · ");
   return (
@@ -539,7 +538,7 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
             {[refusedWord, metresLine(shop.card?.distanceMeters)].filter(Boolean).join(" · ")}
           </Text>
         </View>
-        {oldUnit != null ? <Text className="text-body-lg font-bold text-text-muted line-through">{oldUnit}</Text> : null}
+        {oldUnit != null ? <Text className="text-body-lg font-bold text-text-muted line-through">{shortPesos(oldUnit)}/page</Text> : null}
       </View>
       <View className="flex-row items-center justify-between gap-3 rounded-card border-2 border-action-yellow px-4 py-2.5" accessible accessibilityLabel={`${candidate.name}, ${candidateFacts}`}>
         <View className="min-w-0 flex-1">
@@ -548,7 +547,7 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
           </Text>
           <Text className="text-caption text-text-secondary">{candidateFacts}</Text>
         </View>
-        {newUnit != null ? <Text className="text-body-lg font-bold text-text-primary">{newUnit}</Text> : null}
+        {newUnit != null ? <Text className="text-body-lg font-bold text-text-primary">{shortPesos(newUnit)}/page</Text> : null}
       </View>
       <MoneyBox rows={rows} />
       <ErrorLine text={action.error ?? mine.error} />

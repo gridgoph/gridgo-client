@@ -1,11 +1,9 @@
 import {
   acceptFirstStage,
   candidateRows,
-  clientPerPageWords,
   clockLabel,
   defaultPayMethod,
   feeRuleLabel,
-  feeRuleRateBps,
   moneyRows,
   nextInSortLabel,
   payChoices,
@@ -19,7 +17,6 @@ import {
   stageTitle,
   walkLine,
 } from "@/lib/acceptFirst";
-import type { ExpressRerouteCandidate } from "@/lib/api";
 import { acceptedOrder, acceptFirstOrder, FIXED_NOW, MONEY, QR_OPTION } from "@/test/acceptFirstFixtures";
 
 const CASH = { method: "cash_at_pickup", available: true, reason: null };
@@ -115,38 +112,16 @@ describe("money", () => {
     expect(rows[1].label).toBe("GRIDGO fee · 20%");
   });
 
-  // Review of #517: GRIDGO's cut in pesos appears on no client screen, so a
-  // pricier shop's printing carries the fee inside it and the fee row is an
-  // explainer with no amount. The total is the API's either way.
-  const PRICIER: ExpressRerouteCandidate = { supplierId: "b", name: "B", printerType: "shop", distanceMeters: 450, readyAt: null, printingMinor: 4320, gridgoFeeMinor: 960, deliveryFeeMinor: 0, totalMinor: 5280, previousTotalMinor: 4350 };
-
-  it("shows a pricier shop's fee-inclusive printing and new total, the fee only as an explainer", () => {
-    const rows = candidateRows(PRICIER, { pages: 12, showFee: true, feeRateBps: feeRuleRateBps(MONEY.feeRule) });
+  it("shows a pricier shop's new total against the old one", () => {
+    const rows = candidateRows(
+      { supplierId: "b", name: "B", printerType: "shop", distanceMeters: 450, readyAt: null, printingMinor: 4800, gridgoFeeMinor: 1000, deliveryFeeMinor: 0, totalMinor: 5800, previousTotalMinor: 4350 },
+      { pages: 12, showFee: true, feeRate: feeRuleLabel(MONEY.feeRule, true) },
+    );
     expect(rows).toEqual([
-      { label: "12 pages × ₱4.40", value: "₱52.80" },
-      { label: "Service fee", value: "", explainFee: { rateBps: 2000 } },
-      { label: "New total", value: "₱52.80", strong: true, note: "was ₱43.50" },
+      { label: "12 pages × ₱4", value: "₱48" },
+      { label: "GRIDGO fee · 20%", value: "₱10" },
+      { label: "New total", value: "₱58", strong: true, note: "was ₱43.50" },
     ]);
-    expect(rows.map((row) => row.value)).not.toContain("₱9.60");
-  });
-
-  it("drops the explainer, not the money, when Operations switched the fee off", () => {
-    const rows = candidateRows(PRICIER, { pages: 12, showFee: false, feeRateBps: 2000 });
-    expect(rows).toEqual([
-      { label: "12 pages × ₱4.40", value: "₱52.80" },
-      { label: "New total", value: "₱52.80", strong: true, note: "was ₱43.50" },
-    ]);
-  });
-
-  it("names no rate when the minimum fee applied", () => {
-    expect(feeRuleRateBps({ ...MONEY.feeRule, applied: "minimum" })).toBeNull();
-    expect(feeRuleRateBps(MONEY.feeRule)).toBe(2000);
-  });
-
-  it("prices a page as the client pays it, fee inside", () => {
-    expect(clientPerPageWords(4320, 960, 12)).toBe("₱4.40/page");
-    expect(clientPerPageWords(3600, 750, 12)).toBe("about ₱3.63/page");
-    expect(clientPerPageWords(3600, 750, 0)).toBeNull();
   });
 
   it("says same price or cheaper, never a higher one, for an automatic move", () => {

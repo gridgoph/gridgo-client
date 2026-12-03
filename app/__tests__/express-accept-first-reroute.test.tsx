@@ -4,7 +4,7 @@ import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import * as api from "@/lib/api";
 import { acceptFirstOrder, FIXED_NOW, seedRequest, SHOP_A, SHOP_B } from "@/test/acceptFirstFixtures";
 import { renderScreen } from "@/test/renderScreen";
-import { expectNoServiceFee, setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
+import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
 
 jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
@@ -101,35 +101,15 @@ it("says a shop that never answered gave no answer, not that it declined", async
   expect(screen.queryByText(/declined/)).toBeNull();
 });
 
-// Review of #517: GRIDGO's cut in pesos appears on no client screen. With the
-// switch off there is no fee row at all, and the figures are the same.
-it("a pricier next shop shows no sign of the fee when Operations switched it off", async () => {
-  setServiceFeeSwitch(false);
-  await renderScreen(screenFor(acceptFirstOrder({}, { reroute: pricier })));
-  expect(screen.getByText("about ₱3.63/page")).toBeTruthy();
-  expect(screen.getByText("about ₱4.83/page")).toBeTruthy();
-  expect(screen.getByText("12 pages")).toBeTruthy();
-  expect(screen.getByText("₱58")).toBeTruthy();
-  expect(screen.queryByText(/GRIDGO fee/)).toBeNull();
-  expectNoServiceFee(screen);
-  expect(screen.getByRole("button", { name: `Send to ${SHOP_B.name} · ₱58` })).toBeTruthy();
-});
-
 it("a pricier next shop waits for one tap, with the new total against the old", async () => {
   jest.mocked(api.rerouteExpress).mockResolvedValue({ orderId: "order_2", state: "supplier_assigned", expressOrder: acceptFirstOrder().expressOrder as api.ExpressOrder });
   await renderScreen(screenFor(acceptFirstOrder({}, { reroute: pricier })));
   expect(screen.getByText("The next shop costs more")).toBeTruthy();
   expect(screen.getByText(`${SHOP_A.name} declined. We only move you to a pricier shop if you say yes.`)).toBeTruthy();
-  // Per-page prices are GRIDGO's, fee inside, never the shop's own ₱3 and ₱4.
-  expect(screen.getByText("about ₱3.63/page")).toBeTruthy();
-  expect(screen.getByText("about ₱4.83/page")).toBeTruthy();
-  expect(screen.queryByText("₱4/page")).toBeNull();
-  expect(screen.getByText("12 pages")).toBeTruthy();
-  expect(screen.getByText("₱58")).toBeTruthy();
-  // The fee is a tap-to-explain row with its rate and no amount.
-  expect(screen.getByText("Service fee · 20%")).toBeTruthy();
-  expect(screen.queryByText(/GRIDGO fee/)).toBeNull();
-  expect(screen.queryByText("₱10")).toBeNull();
+  expect(screen.getByText("₱3/page")).toBeTruthy();
+  expect(screen.getByText("₱4/page")).toBeTruthy();
+  expect(screen.getByText("12 pages × ₱4")).toBeTruthy();
+  expect(screen.getByText("GRIDGO fee · 20%")).toBeTruthy();
   expect(screen.getByText("was ₱43.50", { exact: false })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Pick another shop on the map" })).toBeTruthy();
   expect(screen.getByText("Same price or cheaper? We send it on our own, no tap needed.")).toBeTruthy();
