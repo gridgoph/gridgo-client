@@ -265,6 +265,12 @@ export default function HomeScreen() {
     fallbackNotice
   );
   const pendingNotice = pendingNoticeHeight(heldNotice, user?.id ?? null, fallbackNotice !== null);
+  // The room held while the read was out stays held for this visit, so a
+  // smaller notice (or none) never pulls the rows under it up; the next visit
+  // holds the notice's own height. Only a taller notice can push them down.
+  const [reservedNotice, setReservedNotice] = useState(0);
+  const pendingRoom = orders === null && !retiredDraft ? pendingNotice : null;
+  if (pendingRoom !== null && pendingRoom > reservedNotice) setReservedNotice(pendingRoom);
   const noticeSettledEmpty = orders !== null && !retiredDraft && !settledNotice;
   useEffect(() => {
     if (noticeSettledEmpty && user?.id) useHomeLayout.getState().noteNotice(user.id, 0);
@@ -387,15 +393,19 @@ export default function HomeScreen() {
                   </View>
                 ) : null
               ) : settledNotice ? (
-                <View
-                  ref={noticeRef}
-                  testID="home-notice"
-                  onLayout={(event) => {
-                    if (user?.id) useHomeLayout.getState().noteNotice(user.id, event.nativeEvent.layout.height);
-                  }}
-                >
-                  {settledNotice}
+                <View testID="home-notice-room" style={reservedNotice > 0 ? { minHeight: reservedNotice } : undefined}>
+                  <View
+                    ref={noticeRef}
+                    testID="home-notice"
+                    onLayout={(event) => {
+                      if (user?.id) useHomeLayout.getState().noteNotice(user.id, event.nativeEvent.layout.height);
+                    }}
+                  >
+                    {settledNotice}
+                  </View>
                 </View>
+              ) : reservedNotice > 0 ? (
+                <View testID="home-notice-room" style={{ height: reservedNotice }} />
               ) : null}
 
               <HomeTesterSlot onOpenPlayOptin={() => router.push(PLAY_OPTIN_ROUTE)} />

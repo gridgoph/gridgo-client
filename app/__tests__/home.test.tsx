@@ -115,6 +115,18 @@ describe("Home on one screen", () => {
     expect(StyleSheet.flatten(pending.props.style).height).toBe(NOTICE_PENDING_HEIGHT);
   });
 
+  // Re-check of #517: on a first visit the 116 px reserve became a 72 px card
+  // and pulled the rows under it up 44 px. The room stays for that visit.
+  it("keeps the room it held on a first visit when the notice lands smaller", async () => {
+    let settle: (orders: never[]) => void = () => {};
+    api.listOrders.mockReturnValue(new Promise((resolve) => (settle = resolve)));
+    await renderInSafeArea(<HomeScreen />);
+    expect(StyleSheet.flatten(screen.getByTestId("home-notice-pending", { includeHiddenElements: true }).props.style).height).toBe(NOTICE_PENDING_HEIGHT);
+    await act(async () => settle([]));
+    expect(await screen.findByText("Legal notice")).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByTestId("home-notice-room").props.style).minHeight).toBe(NOTICE_PENDING_HEIGHT);
+  });
+
   it("holds the height the account's notice took last time", async () => {
     useHomeLayout.setState({ notice: { owner: "user_1", height: 72 } });
     api.listOrders.mockReturnValue(new Promise(() => {}));
