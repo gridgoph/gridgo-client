@@ -50,6 +50,7 @@ import { useSeasonWindows } from "@/store/seasonWindows";
 import { useAppUpdate } from "@/store/appUpdate";
 import { useExpressGuide } from "@/store/expressGuide";
 import { useFoundingTester } from "@/store/foundingTester";
+import { useServerNow } from "@/hooks/useVoucherClock";
 import { usePushPrompt } from "@/store/pushPrompt";
 import { useSession } from "@/store/session";
 import { usePlayOptin } from "@/store/playOptin";
@@ -191,6 +192,8 @@ export default function HomeScreen() {
   }, []);
 
   const jobs = homeJobs(orders ?? []);
+  // Whether a promise is overdue moves with the day, not the second.
+  const tileNow = useServerNow(60_000);
   const waiting = jobs.needsYou[0] ?? null;
   // An order the client must decide on leads the tile with that decision (UX review C-24).
   const tileActionFor = (orderId: string) => {
@@ -198,7 +201,7 @@ export default function HomeScreen() {
     if (!order) return null;
     return orderNextAction(order)?.title ?? (expressChoiceWaiting(order) ? "Choose a shop" : "Open your order");
   };
-  const tile = summary || summaryFailed ? smartTileView(summary, user, Date.now(), tileActionFor) : null;
+  const tile = summary || summaryFailed ? smartTileView(summary, user, tileNow, tileActionFor) : null;
   const seasonToday = davaoToday();
   const seasonBanner = seasonsHydrated ? bannersToShow(seasons, dismissedSeasons, seasonToday)[0] ?? null : null;
   // One org at a time, and never over a job that is waiting on the client.
