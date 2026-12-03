@@ -222,23 +222,24 @@ function PlanTypeCards({ print, prices, onChange }: { print: ExpressPrint; price
               accessibilityRole="radio"
               accessibilityState={{ selected }}
               accessibilityLabel={from ? `${option.label}, ${from}` : option.label}
+              // Glyph, name and price line each take the card's whole width
+              // and wrap rather than clip: a card is about 105 px wide on a
+              // 360 px phone (re-check of C-11).
               className={
                 selected
-                  ? "min-h-[52px] flex-1 flex-row items-center gap-1.5 rounded-card border border-accent bg-accent px-1.5"
-                  : "min-h-[52px] flex-1 flex-row items-center gap-1.5 rounded-card border border-outline bg-surface px-1.5"
+                  ? "min-h-[52px] flex-1 gap-1 rounded-card border border-accent bg-accent px-2 py-2"
+                  : "min-h-[52px] flex-1 gap-1 rounded-card border border-outline bg-surface px-2 py-2"
               }
             >
               <PlanGlyph type={option.value} color={selected ? colors.accentOn : colors.textPrimary} />
-              <View className="min-w-0 flex-1">
-                <Text className={selected ? "text-body font-bold text-accent-on" : "text-body font-bold text-text-primary"} numberOfLines={1}>
-                  {option.label}
+              <Text className={selected ? "text-body font-bold text-accent-on" : "text-body font-bold text-text-primary"} numberOfLines={2}>
+                {option.label}
+              </Text>
+              {from ? (
+                <Text className={selected ? "text-caption text-accent-on" : "text-caption text-text-secondary"} numberOfLines={2}>
+                  {from}
                 </Text>
-                {from ? (
-                  <Text className={selected ? "text-caption text-accent-on" : "text-caption text-text-secondary"} numberOfLines={1}>
-                    {from}
-                  </Text>
-                ) : null}
-              </View>
+              ) : null}
             </Pressable>
           );
         })}
