@@ -64,8 +64,19 @@ it("in Choose, marks the page the client changed and prices the new mix against 
 it("says what is still being measured instead of guessing", async () => {
   seedPreview({ pages: null });
   await renderScreen(step);
-  expect(screen.getByText("GRIDGO is checking the colour on every page…")).toBeTruthy();
+  expect(screen.getByText("Checking colour on 12 pages…")).toBeTruthy();
   expect(screen.queryByText(/· B&W$/)).toBeNull();
+  // UX review C-02: no "checked" card with zero counts while the check runs.
+  expect(screen.queryByText("GRIDGO checked the colour on every page")).toBeNull();
+  expect(screen.queryByLabelText("0 B&W")).toBeNull();
+});
+
+// UX review C-03: the B&W line never keeps a "…" — it waits for a price or says none.
+it("leaves the cheaper B&W line without a price until a price exists", async () => {
+  seedPreview({ prices: [{ prints: {}, minor: 5400 }] });
+  await renderScreen(step);
+  expect(screen.getByText("Cheapest")).toBeTruthy();
+  expect(screen.queryByText(/…/)).toBeNull();
 });
 
 it("draws a one-page file's settings with its paper warning, and holds Looks right until it is settled", async () => {
