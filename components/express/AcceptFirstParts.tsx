@@ -5,6 +5,7 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Svg, { Circle } from "react-native-svg";
 
 import { Pressable } from "@/components/Pressable";
+import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { MoneyRow } from "@/lib/acceptFirst";
 
@@ -118,7 +119,9 @@ export function MoneyBox({ rows }: { rows: MoneyRow[] }) {
   return (
     <View className="gap-1.5 rounded-card bg-surface-variant px-4 py-3">
       {rows.map((row) =>
-        row.strong ? (
+        row.explainFee ? (
+          <ServiceFeeRow key={row.label} amountMinor={null} rateBps={row.explainFee.rateBps} explainOnly divider={false} />
+        ) : row.strong ? (
           <View key={row.label} className="mt-1 flex-row items-baseline justify-between gap-3 border-t border-outline pt-2">
             <Text className="text-body-lg font-bold text-text-primary">{row.label}</Text>
             <Text className="text-body-lg font-bold text-text-primary">

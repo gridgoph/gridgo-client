@@ -228,6 +228,12 @@ export type MoneyRow = {
   value: string;
   strong?: boolean;
   note?: string | null;
+  /**
+   * The tap-to-explain "Service fee · N%" row: no amount, because GRIDGO's
+   * cut in pesos appears on no client screen. `rateBps` is null when the
+   * minimum applied, so the row names no rate the amount does not follow.
+   */
+  explainFee?: { rateBps: number | null } | null;
   /** A small chip after the label: "added by shop" on an extra agreed in chat. */
   tag?: string | null;
 };
@@ -281,20 +287,38 @@ export function moneyRows(
   return rows;
 }
 
-/** The pricier shop's breakdown on "The next shop costs more". */
+/**
+ * A page's price as the client pays it, fee inside: "₱4/page", or "about
+ * ₱4.83/page" when the fee does not split evenly across the pages.
+ */
+export function clientPerPageWords(printingMinor: number, feeMinor: number, pages: number): string | null {
+  if (!pages || pages <= 0) return null;
+  const whole = perPageMinor(printingMinor + feeMinor, pages);
+  if (whole != null) return `${pesos(whole)}/page`;
+  return `about ${pesos(Math.round((printingMinor + feeMinor) / pages))}/page`;
+}
+
+/** The fee rule's rate for the explain row, or null when the minimum applied. */
+export function feeRuleRateBps(rule: ExpressMoney["feeRule"] | null | undefined): number | null {
+  if (!rule || rule.applied === "minimum") return null;
+  return rule.rateBasisPoints;
+}
+
+/**
+ * The pricier shop's breakdown on "The next shop costs more". Printing is
+ * GRIDGO's price with the fee inside it; while Operations shows the fee, a
+ * tap-to-explain "Service fee · N%" row follows with no amount. The total is
+ * the API's own either way.
+ */
 export function candidateRows(
   candidate: ExpressRerouteCandidate,
-  options: { pages: number; showFee: boolean; feeRate: string | null },
+  options: { pages: number; showFee: boolean; feeRateBps: number | null },
 ): MoneyRow[] {
-  const unit = perPageMinor(candidate.printingMinor, options.pages);
+  const printing = candidate.printingMinor + candidate.gridgoFeeMinor;
+  const unit = perPageMinor(printing, options.pages);
   const pagesWord = `${options.pages} ${options.pages === 1 ? "page" : "pages"}`;
-  const rows: MoneyRow[] = [];
-  if (options.showFee) {
-    rows.push({ label: unit != null ? `${pagesWord} × ${pesos(unit)}` : pagesWord, value: pesos(candidate.printingMinor) });
-    rows.push({ label: options.feeRate ? `GRIDGO fee · ${options.feeRate}` : "GRIDGO fee", value: pesos(candidate.gridgoFeeMinor) });
-  } else {
-    rows.push({ label: pagesWord, value: pesos(candidate.printingMinor + candidate.gridgoFeeMinor) });
-  }
+  const rows: MoneyRow[] = [{ label: unit != null ? `${pagesWord} × ${pesos(unit)}` : pagesWord, value: pesos(printing) }];
+  if (options.showFee) rows.push({ label: "Service fee", value: "", explainFee: { rateBps: options.feeRateBps } });
   if (candidate.deliveryFeeMinor > 0) rows.push({ label: "Delivery · rider", value: pesos(candidate.deliveryFeeMinor) });
   rows.push({
     label: "New total",
