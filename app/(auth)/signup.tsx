@@ -324,7 +324,7 @@ export default function SignupScreen() {
                 <TextField
                   value={email}
                   onChangeText={setEmail}
-                  placeholder="you@company.com"
+                  placeholder="you@email.com"
                   accessibilityLabel="Email"
                   autoCapitalize="none"
                   autoCorrect={false}

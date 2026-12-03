@@ -49,7 +49,7 @@ export const clerkPasswordIncompleteMessage =
   "This account needs another verification step. Please try again.";
 
 export const clerkNeedsNewPasswordMessage =
-  "This account has to choose a new password before signing in. Tap “Recover password” to get a code.";
+  "This account has to choose a new password before signing in. Tap “Forgot password?” to get a code.";
 
 export type ClerkSecondFactorStrategy = "email_code" | "phone_code" | "totp" | "backup_code";
 
