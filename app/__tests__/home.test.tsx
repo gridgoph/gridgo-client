@@ -5,7 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import HomeScreen from "@/app/(tabs)/home";
 import { useCart } from "@/store/cart";
-import { NOTICE_PENDING_HEIGHT, pendingNoticeHeight, useHomeLayout } from "@/store/homeLayout";
+import { pendingNoticeRoom, useHomeLayout } from "@/store/homeLayout";
 import { useHomeSummary } from "@/store/homeSummary";
 import { usePushPrompt } from "@/store/pushPrompt";
 import { useSession } from "@/store/session";
@@ -107,24 +107,26 @@ describe("Home on one screen", () => {
   });
 
   // Review of #517: an empty slot while orders load let "Shop by category"
-  // jump 128 px when the notice landed. The slot now holds that room.
-  it("keeps the notice's room while the orders read is out, so nothing below moves", async () => {
+  // jump 128 px when the notice landed. On a first visit the slot now holds
+  // the card already known to be coming, unseen under a skeleton, at its own height.
+  it("holds the coming notice's own room while the orders read is out, unseen", async () => {
     api.listOrders.mockReturnValue(new Promise(() => {}));
     await renderInSafeArea(<HomeScreen />);
-    const pending = screen.getByTestId("home-notice-pending", { includeHiddenElements: true });
-    expect(StyleSheet.flatten(pending.props.style).height).toBe(NOTICE_PENDING_HEIGHT);
+    expect(screen.getByTestId("home-notice-pending", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText("Legal notice", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByText("Legal notice")).toBeNull();
   });
 
-  // Re-check of #517: on a first visit the 116 px reserve became a 72 px card
-  // and pulled the rows under it up 44 px. The room stays for that visit.
-  it("keeps the room it held on a first visit when the notice lands smaller", async () => {
+  // Re-check of #517: a smaller notice landing in a larger held room pulled
+  // the rows under it up. The room stays for that visit.
+  it("keeps the room it held when the notice lands smaller", async () => {
+    useHomeLayout.setState({ notice: { owner: "user_1", height: 140 } });
     let settle: (orders: never[]) => void = () => {};
     api.listOrders.mockReturnValue(new Promise((resolve) => (settle = resolve)));
     await renderInSafeArea(<HomeScreen />);
-    expect(StyleSheet.flatten(screen.getByTestId("home-notice-pending", { includeHiddenElements: true }).props.style).height).toBe(NOTICE_PENDING_HEIGHT);
     await act(async () => settle([]));
     expect(await screen.findByText("Legal notice")).toBeTruthy();
-    expect(StyleSheet.flatten(screen.getByTestId("home-notice-room").props.style).minHeight).toBe(NOTICE_PENDING_HEIGHT);
+    expect(StyleSheet.flatten(screen.getByTestId("home-notice-room").props.style).minHeight).toBe(140);
   });
 
   it("holds the height the account's notice took last time", async () => {
@@ -139,8 +141,8 @@ describe("Home on one screen", () => {
     api.listOrders.mockReturnValue(new Promise(() => {}));
     await renderInSafeArea(<HomeScreen />);
     expect(screen.queryByTestId("home-notice-pending", { includeHiddenElements: true })).toBeNull();
-    expect(pendingNoticeHeight({ owner: "user_2", height: 0 }, "user_1", true)).toBe(NOTICE_PENDING_HEIGHT);
-    expect(pendingNoticeHeight(null, "user_1", false)).toBe(0);
+    expect(pendingNoticeRoom({ owner: "user_2", height: 0 }, "user_1", true)).toBe("fallback");
+    expect(pendingNoticeRoom(null, "user_1", false)).toBe(0);
   });
 
   it("draws no featured skeleton while the read is out when GRIDGO had none curated", async () => {

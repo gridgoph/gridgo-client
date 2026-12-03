@@ -44,16 +44,17 @@ export const useHomeLayout = create<HomeLayoutStore>()(
   ),
 );
 
-/** The room Home holds for its notice while the orders read is out. */
-export function pendingNoticeHeight(
+/**
+ * The room Home holds for its notice while the orders read is out: the
+ * height this account's notice took last time, or, never settled here, the
+ * card already known to be coming ("fallback", drawn unseen to hold its own
+ * height), or nothing.
+ */
+export function pendingNoticeRoom(
   held: HomeLayoutStore["notice"],
   userId: string | null,
   fallbackShowing: boolean,
-): number {
+): number | "fallback" {
   if (held && userId && held.owner === userId) return held.height;
-  // Never settled for this account: a card is coming if anything local is.
-  return fallbackShowing ? NOTICE_PENDING_HEIGHT : 0;
+  return fallbackShowing ? "fallback" : 0;
 }
-
-/** A one-card notice (the legal notice, a season banner) at 390 px. */
-export const NOTICE_PENDING_HEIGHT = 116;

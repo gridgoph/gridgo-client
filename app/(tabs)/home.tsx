@@ -42,7 +42,7 @@ import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCatego
 import { type HomePromotion } from "@/lib/homePromos";
 import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useCart } from "@/store/cart";
-import { pendingNoticeHeight, useHomeLayout } from "@/store/homeLayout";
+import { pendingNoticeRoom, useHomeLayout } from "@/store/homeLayout";
 import { useHomeSummary, useOwnHomeSummary } from "@/store/homeSummary";
 import { useMemberships, useOwnMatches } from "@/store/memberships";
 import { useNotifications } from "@/store/notifications";
@@ -264,13 +264,22 @@ export default function HomeScreen() {
   ) : (
     fallbackNotice
   );
-  const pendingNotice = pendingNoticeHeight(heldNotice, user?.id ?? null, fallbackNotice !== null);
+  const pendingNotice = pendingNoticeRoom(heldNotice, user?.id ?? null, fallbackNotice !== null);
   // The room held while the read was out stays held for this visit, so a
   // smaller notice (or none) never pulls the rows under it up; the next visit
   // holds the notice's own height. Only a taller notice can push them down.
   const [reservedNotice, setReservedNotice] = useState(0);
   const pendingRoom = orders === null && !retiredDraft ? pendingNotice : null;
-  if (pendingRoom !== null && pendingRoom > reservedNotice) setReservedNotice(pendingRoom);
+  if (typeof pendingRoom === "number" && pendingRoom > reservedNotice) setReservedNotice(pendingRoom);
+  // An unseen fallback card holds its own height; measured, it is the room kept.
+  const pendingRef = useRef<View>(null);
+  const holdingFallback = pendingRoom === "fallback";
+  useEffect(() => {
+    if (!holdingFallback) return;
+    pendingRef.current?.measure((_x, _y, _width, height) => {
+      if (height > 0) setReservedNotice((held) => Math.max(held, Math.round(height)));
+    });
+  }, [holdingFallback]);
   const noticeSettledEmpty = orders !== null && !retiredDraft && !settledNotice;
   useEffect(() => {
     if (noticeSettledEmpty && user?.id) useHomeLayout.getState().noteNotice(user.id, 0);
@@ -382,7 +391,24 @@ export default function HomeScreen() {
               {retiredDraft ? (
                 <RetiredDraftNotice onDismiss={dismissRetiredDraft} />
               ) : orders === null ? (
-                pendingNotice > 0 ? (
+                pendingNotice === "fallback" ? (
+                  <View
+                    ref={pendingRef}
+                    testID="home-notice-pending"
+                    pointerEvents="none"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    onLayout={(event) => {
+                      const height = Math.round(event.nativeEvent.layout.height);
+                      if (height > 0) setReservedNotice((held) => Math.max(held, height));
+                    }}
+                  >
+                    <View style={{ opacity: 0 }}>{fallbackNotice}</View>
+                    <View className="absolute inset-0">
+                      <SkeletonBlock className="h-full w-full rounded-card" />
+                    </View>
+                  </View>
+                ) : pendingNotice > 0 ? (
                   <View
                     testID="home-notice-pending"
                     style={{ height: pendingNotice }}
