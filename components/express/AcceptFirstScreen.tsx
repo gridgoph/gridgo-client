@@ -43,6 +43,7 @@ import {
   acceptFirstStage,
   candidateRows,
   clockFraction,
+  CLOCK_CHECKING,
   clockLabel,
   defaultPayMethod,
   feeRuleLabel,
@@ -849,6 +850,7 @@ function readyLine(order: api.Order, shop: ShopFacts, now: number): string {
 function PayClock({ payBy, now, lead, tail }: { payBy: string | null; now: number; lead: string; tail: string }) {
   const clock = clockLabel(payBy, now);
   if (!clock) return null;
+  if (clock === CLOCK_CHECKING) return <PayTimeChecking centred />;
   return (
     <Text className="text-center text-caption text-text-secondary" accessibilityLiveRegion="polite">
       {lead} <Text className="font-bold text-brand">{clock}</Text> {tail}
@@ -1097,9 +1099,24 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
   );
 }
 
+/** Without GRIDGO's time the pay window has no number: GRIDGO ends it, and Pay stays until it does. */
+const PAY_TIME_CHECKING = "Checking the time left to pay with GRIDGO";
+
+function PayTimeChecking({ centred = false }: { centred?: boolean }) {
+  return (
+    <Text
+      className={centred ? "text-center text-caption text-text-secondary" : "text-body text-text-secondary"}
+      accessibilityLiveRegion="polite"
+    >
+      {PAY_TIME_CHECKING}
+    </Text>
+  );
+}
+
 function PayWithin({ payBy, now }: { payBy: string | null; now: number }) {
   const clock = clockLabel(payBy, now);
   if (!clock) return null;
+  if (clock === CLOCK_CHECKING) return <PayTimeChecking />;
   return (
     <Text className="text-body text-text-secondary" accessibilityLiveRegion="polite">
       Pay within <Text className="font-bold text-brand">{clock}</Text>

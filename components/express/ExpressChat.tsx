@@ -244,7 +244,13 @@ export function ExpressChat({
   return (
     <Screen edges={["top", "bottom"]}>
       <Stack.Screen options={{ headerShown: false }} />
-      <View className="flex-row items-center gap-3 border-b border-outline-subtle px-4 py-2">
+      <View
+        className={
+          talking
+            ? "flex-row items-center gap-3 border-b border-outline-subtle bg-surface px-4 py-2"
+            : "flex-row items-center gap-3 border-b border-outline-subtle px-4 py-2"
+        }
+      >
         <Pressable
           onPress={onBack}
           accessibilityRole="button"
@@ -394,7 +400,14 @@ export function ExpressChat({
                   ))}
                 </ScrollView>
               ) : null}
-              <View className="flex-row items-center gap-2 border-t border-outline-subtle pt-3">
+              <View
+                // P1-R4: the composer sits on a white band under the transcript.
+                className={
+                  talking
+                    ? "-mx-4 -mb-3 flex-row items-center gap-2 border-t border-outline-subtle bg-surface px-4 pb-3 pt-3"
+                    : "flex-row items-center gap-2 border-t border-outline-subtle pt-3"
+                }
+              >
                 <TextInput
                   value={draft}
                   onChangeText={setDraft}
@@ -549,11 +562,11 @@ function Bubble({ message, plain = false }: { message: ExpressChatMessage; plain
   const ink = message.mine ? (plain ? colors.accentOn : colors.actionYellowOn) : colors.textPrimary;
   const avatars = [colors.warning, colors.info, colors.success, colors.brand];
   const theirs = plain
-    ? "max-w-[85%] rounded-card border border-outline bg-surface px-4 py-2.5"
+    ? "max-w-[85%] self-start rounded-card border border-outline bg-surface px-3.5 py-2.5"
     : "max-w-[85%] rounded-card bg-surface-variant px-4 py-2.5";
   const bubble = (
     <View
-      className={message.mine ? "max-w-[85%] self-end rounded-card px-4 py-2.5" : theirs}
+      className={message.mine ? (plain ? "max-w-[85%] self-end rounded-card px-3.5 py-2.5" : "max-w-[85%] self-end rounded-card px-4 py-2.5") : theirs}
       style={message.mine ? { backgroundColor: mineFill } : undefined}
     >
       <View className="flex-row flex-wrap items-center gap-x-1 gap-y-1">
@@ -570,15 +583,30 @@ function Bubble({ message, plain = false }: { message: ExpressChatMessage; plain
           <HiddenChip key={`file-${index}`} mine={message.mine} ink={plain ? (message.mine ? colors.accentOn : colors.textPrimary) : undefined} />
         ))}
       </View>
-      <Text
-        className={message.mine ? "mt-1 text-right text-caption" : "mt-1 text-caption"}
-        style={{ color: message.mine ? (plain ? `${colors.accentOn}B3` : colors.actionYellowOnMuted) : colors.textMuted }}
-      >
-        {messageTime(message.createdAt)}
-      </Text>
+      {/* P1-R4 shows no times while a price is discussed; the card carries the moment. */}
+      {plain ? null : (
+        <Text
+          className={message.mine ? "mt-1 text-right text-caption" : "mt-1 text-caption"}
+          style={{ color: message.mine ? colors.actionYellowOnMuted : colors.textMuted }}
+        >
+          {messageTime(message.createdAt)}
+        </Text>
+      )}
     </View>
   );
   if (!sender) return bubble;
+  // P1-R4: the staff name stays (who is talking), the coloured initial does not.
+  if (plain) {
+    return (
+      <View className="gap-1">
+        <Text className="text-caption text-text-secondary">
+          <Text className="font-bold text-text-primary">{sender.name}</Text>
+          {sender.shop ? ` · ${sender.shop}` : ""}
+        </Text>
+        {bubble}
+      </View>
+    );
+  }
   return (
     <View className="gap-1">
       <Text className="ml-12 text-caption text-text-secondary">

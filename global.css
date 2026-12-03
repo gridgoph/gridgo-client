@@ -94,7 +94,8 @@
   --color-action-yellow-wash: #fffbea;
   --color-action-yellow-rule: #eadfa8;
   /* The no-deal sheet's backdrop: P1-R5's grey over the light canvas. */
-  --color-sheet-scrim: rgb(0 0 0 / 0.57);
+  /* P1-R5: the no-deal choice sits on a plain grey ground; the chat is not shown through it. */
+  --color-sheet-scrim: rgb(107 107 107);
   --color-notice-ink: #8a5a00;
   --color-rating-ink: #7a5c00;
   /* The handover claim slip (components/ClaimSlip.tsx). Deliberately the same
@@ -217,7 +218,7 @@
     --color-action-yellow-soft: #2b2610;
     --color-action-yellow-wash: #1f1c0e;
     --color-action-yellow-rule: #4a4220;
-    --color-sheet-scrim: rgb(0 0 0 / 0.75);
+    --color-sheet-scrim: rgb(0 0 0);
     --color-notice-ink: #f0b03c;
     --color-rating-ink: #ffde58;
   }

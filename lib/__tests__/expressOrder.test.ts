@@ -86,6 +86,11 @@ describe("A3: pay after the shop accepts", () => {
     expect(view.phase).toBe("pay_expired");
   });
 
+  it("keeps asking for payment on a phone clock it cannot trust: GRIDGO closes the window (review of #519)", () => {
+    const view = expressView(a3({ payBy: "2026-11-24T04:59:59.000Z" }, "awaiting_initial_payment"), "Corner Print", now, false);
+    expect(view.phase).toBe("pay_now");
+  });
+
   it("holds the price while GRIDGO checks a payment sent in time", () => {
     const view = expressView(
       a3({ payBy: "2026-11-24T05:04:00.000Z" }, "awaiting_initial_payment", "pending_confirmation"),

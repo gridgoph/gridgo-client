@@ -6,6 +6,7 @@
  */
 
 import type { ExpressEvent, ExpressOrder, Order } from "@/lib/api";
+import { serverClockKnown } from "@/lib/serverClock";
 
 export type ExpressPhase =
   | "checking"
@@ -60,6 +61,7 @@ export function expressView(
   order: Pick<Order, "fulfillmentMode" | "expressOrder"> & Partial<Pick<Order, "state" | "payments">>,
   shopName: string | null,
   now: number = Date.now(),
+  clockKnown: boolean = serverClockKnown(),
 ): ExpressView {
   const express = order.expressOrder as ExpressOrder;
   const pickup = order.fulfillmentMode !== "delivery";
@@ -76,7 +78,8 @@ export function expressView(
     };
   }
   if (after && express.status === "accepted" && express.payBy && paymentOwed(order)) {
-    const open = Date.parse(express.payBy) > now;
+    // Only GRIDGO's own time may close the window (review of #519); unknown, Pay stays until GRIDGO cancels.
+    const open = !clockKnown || Date.parse(express.payBy) > now;
     return open
       ? {
           phase: "pay_now",

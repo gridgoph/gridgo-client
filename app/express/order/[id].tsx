@@ -30,6 +30,7 @@ import { userFacingError } from "@/lib/copy";
 import { GUIDE_SAMPLE_ORDER_ID, SAMPLE_PICKUP_CODE, SAMPLE_SHOP } from "@/lib/expressGuide";
 import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptFirst";
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
+import { serverClockKnown } from "@/lib/serverClock";
 import { pinStage, trackerOf } from "@/lib/orderTracker";
 import { homePickupPlace, isHomePrinter, mappablePickup, printerPhrase } from "@/lib/homePrinter";
 import { HOME_TAB } from "@/lib/receipt";
@@ -279,12 +280,14 @@ function ExpressOrderScreen() {
   // The order names its own shop (gridgo-api#484); the remembered map card covers an older API.
   const printer = home ? { printerType: "home", barangay: homePlace?.barangay ?? null } : order.shopName?.trim() ? { name: order.shopName.trim() } : known;
   const view = expressView(order, printerPhrase(printer) ?? null, now);
-  const payLeft = view.phase === "pay_now" ? (payCountdown(express.payBy, now)?.label ?? null) : null;
+  // Without GRIDGO's time no figure is drawn: a fast phone clock would count a window down early.
+  const clockKnown = serverClockKnown();
+  const payLeft = clockKnown && view.phase === "pay_now" ? (payCountdown(express.payBy, now)?.label ?? null) : null;
   const canRepick = view.phase === "repick" || view.phase === "pay_expired";
   // A cancelled request that cost nothing goes back to the map with the same files and settings (UX review C-16).
   const chooseAgain = view.phase === "cancelled" && !express.refundRequired;
   const refund = refundEntry(order, refunds, now);
-  const countdown = view.phase === "sending" || view.phase === "moved" ? acceptCountdown(express.acceptBy, now) : null;
+  const countdown = clockKnown && (view.phase === "sending" || view.phase === "moved") ? acceptCountdown(express.acceptBy, now) : null;
   const point = mappablePickup(order.pickup ?? known?.location ?? null, home);
   const done = view.phase === "done";
   const windowOpen = order.state === "issue_window_open" || order.state === "delivered";

@@ -6,7 +6,7 @@ import Svg, { Circle } from "react-native-svg";
 
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
-import type { MoneyRow } from "@/lib/acceptFirst";
+import { CLOCK_CHECKING, type MoneyRow } from "@/lib/acceptFirst";
 import { serverClockKnown } from "@/lib/serverClock";
 
 const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
@@ -54,6 +54,10 @@ export function CountdownRing({
   spoken?: string;
 }) {
   const colors = useThemeColors();
+  // Without GRIDGO's time the ring holds full and says so; "Checking…" does not fit inside it.
+  const checking = label === CLOCK_CHECKING;
+  const shown = checking ? "…" : label;
+  const said = spoken ?? (checking ? "Checking the time left with GRIDGO" : `${label} left`);
   const stroke = 6;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -63,7 +67,7 @@ export function CountdownRing({
       className="items-center justify-center"
       accessible
       accessibilityRole="timer"
-      accessibilityLabel={spoken ?? `${label} left`}
+      accessibilityLabel={said}
     >
       <Svg width={size} height={size} style={{ position: "absolute" }}>
         <Circle cx={size / 2} cy={size / 2} r={radius} stroke={colors.outline} strokeWidth={stroke} fill="none" />
@@ -81,7 +85,7 @@ export function CountdownRing({
         />
       </Svg>
       <Text className="text-body-lg font-bold text-text-primary" accessibilityLiveRegion="polite">
-        {label}
+        {shown}
       </Text>
     </View>
   );
@@ -118,7 +122,8 @@ export function CountdownPill({
   // clock is: say "Checking…" and let GRIDGO's own status end the window (supplier#340).
   const unsure = valid && !serverClockKnown();
   const label = unsure ? "Checking…" : clockText(valid ? deadline - now : 0);
-  const expired = valid && deadline <= now;
+  // The phone's clock alone never starts the expiry reads; GRIDGO's own polling still runs.
+  const expired = valid && !unsure && deadline <= now;
   const latest = useRef(onExpire);
   useEffect(() => {
     latest.current = onExpire;

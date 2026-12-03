@@ -280,7 +280,7 @@ export function NoDealSheet({
       <View className="flex-1 justify-end bg-sheet-scrim">
         <View
           className="bg-surface px-5 pt-3"
-          style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: Math.max(insets.bottom, 12) + 8 }}
+          style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: Math.max(insets.bottom, 12) + 16 }}
           accessibilityViewIsModal
           testID="no-deal-sheet"
         >
