@@ -190,7 +190,9 @@ export function PrinterStep() {
   const shopPrices = usesShopPrices(prints);
   const delivering = fulfilment === "delivery";
   const needsSavedPlace = delivering && place != null && !place.addressId;
-  const ready = place != null && !needsSavedPlace;
+  // After a price discussion GRIDGO lists the request's own choices: no place to ask for again.
+  const scoped = useExpress((state) => state.rerouteFor?.scoped === true);
+  const ready = scoped || (place != null && !needsSavedPlace);
   // Shops already asked on this request stay off the map (a price discussion's shop, 14BC3220).
   const all = ready ? forPaper(shops ?? [], shopPrices).filter((card) => !excluded?.includes(card.supplierId)) : [];
   const visible = applyFilters(all, filters);

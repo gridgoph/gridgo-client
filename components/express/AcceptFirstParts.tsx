@@ -7,6 +7,7 @@ import Svg, { Circle } from "react-native-svg";
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { MoneyRow } from "@/lib/acceptFirst";
+import { serverClockKnown } from "@/lib/serverClock";
 
 const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
 
@@ -40,7 +41,18 @@ export function SentStepLine({ current }: { current: "printer" | "pay" | "done" 
 }
 
 /** The minute left for the shop, as a draining yellow ring round the clock. */
-export function CountdownRing({ label, fraction, size = 72 }: { label: string; fraction: number; size?: number }) {
+export function CountdownRing({
+  label,
+  fraction,
+  size = 72,
+  spoken,
+}: {
+  label: string;
+  fraction: number;
+  size?: number;
+  /** Said instead of "<label> left" (a ring that cannot say the time). */
+  spoken?: string;
+}) {
   const colors = useThemeColors();
   const stroke = 6;
   const radius = (size - stroke) / 2;
@@ -51,7 +63,7 @@ export function CountdownRing({ label, fraction, size = 72 }: { label: string; f
       className="items-center justify-center"
       accessible
       accessibilityRole="timer"
-      accessibilityLabel={`${label} left`}
+      accessibilityLabel={spoken ?? `${label} left`}
     >
       <Svg width={size} height={size} style={{ position: "absolute" }}>
         <Circle cx={size / 2} cy={size / 2} r={radius} stroke={colors.outline} strokeWidth={stroke} fill="none" />
@@ -80,32 +92,32 @@ export const EXPIRED_READ_MS = 3_000;
 export const EXPIRED_READS = 10;
 
 /**
- * The chat's countdown: the same draining yellow ring, small, on a charcoal
- * pill with the time beside it (report 14BC3220). It only draws the server's
- * deadline; at zero it asks the screen to read GRIDGO again (a few times,
- * because GRIDGO closes the window on its own tick), never decides anything.
+ * The chat's countdown (report 14BC3220, P1-R4): the time left, white on a
+ * charcoal pill, the same pill as the shop app's (supplier#340). It only draws
+ * the server's deadline; at zero it asks the screen to read GRIDGO again (a
+ * few times, because GRIDGO closes the window on its own tick), never decides
+ * anything. Without GRIDGO's time (a browser) it says "Checking…".
  */
 export function CountdownPill({
   until,
-  windowSeconds,
   now,
   purpose,
   onExpire,
   testID,
 }: {
   until: string;
-  windowSeconds: number;
   now: number;
   /** Said after the time to a screen reader: "left to agree a price". */
   purpose: string;
   onExpire?: () => void;
   testID?: string;
 }) {
-  const colors = useThemeColors();
   const deadline = Date.parse(until);
   const valid = Number.isFinite(deadline);
-  const label = clockText(valid ? deadline - now : 0);
-  const fraction = valid && windowSeconds > 0 ? Math.min(1, Math.max(0, (deadline - now) / 1000 / windowSeconds)) : 0;
+  // Without GRIDGO's time any figure is the phone's guess, off by however far its
+  // clock is: say "Checking…" and let GRIDGO's own status end the window (supplier#340).
+  const unsure = valid && !serverClockKnown();
+  const label = unsure ? "Checking…" : clockText(valid ? deadline - now : 0);
   const expired = valid && deadline <= now;
   const latest = useRef(onExpire);
   useEffect(() => {
@@ -125,34 +137,15 @@ export function CountdownPill({
     }, EXPIRED_READ_MS);
     return () => clearInterval(timer);
   }, [expired, deadline]);
-  const size = 18;
-  const stroke = 3;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
   return (
     <View
-      className="h-9 flex-row items-center gap-1.5 rounded-pill bg-accent pl-2 pr-3"
+      className="h-8 items-center justify-center rounded-pill bg-accent px-3"
       accessible
       accessibilityRole="timer"
-      accessibilityLabel={`${label} ${purpose}`}
+      accessibilityLabel={unsure ? "Checking the time left with GRIDGO" : `${label} ${purpose}`}
       testID={testID}
     >
-      <Svg width={size} height={size}>
-        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={`${colors.accentOn}40`} strokeWidth={stroke} fill="none" />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          stroke={colors.actionYellow}
-          strokeWidth={stroke}
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={`${circumference} ${circumference}`}
-          strokeDashoffset={circumference * (1 - fraction)}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </Svg>
-      <Text className="text-body-lg font-bold text-accent-on" style={{ fontVariant: ["tabular-nums"] }} testID={testID ? `${testID}-time` : undefined}>
+      <Text className="text-body font-bold text-accent-on" style={{ fontVariant: ["tabular-nums"] }} testID={testID ? `${testID}-time` : undefined}>
         {label}
       </Text>
     </View>

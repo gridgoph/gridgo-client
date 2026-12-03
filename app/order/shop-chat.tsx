@@ -102,6 +102,24 @@ function ChatFor({
   const context = useExpressRequest((state) => (requestId ? (state.requests[requestId] ?? null) : null));
   const sequence = useRef(0);
   const now = useServerNow(1000);
+  // Opened from Orders or Alerts there is no shop card on this phone: GRIDGO's own hours say "Open now".
+  const supplierId = order && order !== "failed" ? (order.supplierId ?? order.expressOrder?.currentSupplierId ?? null) : null;
+  const cardKnown = supplierId ? !!context?.cards.some((card) => card.supplierId === supplierId) : true;
+  const [hours, setHours] = useState<{ id: string; open: boolean } | null>(null);
+  useEffect(() => {
+    if (!supplierId || cardKnown) return;
+    let live = true;
+    api
+      .getCatalogShop(supplierId)
+      .then((board) => {
+        if (live) setHours({ id: supplierId, open: board.hours?.isOpenNow === true });
+      })
+      // A home printer has no public board; the header simply says nothing.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [supplierId, cardKnown]);
 
   const read = useCallback(async () => {
     const current = ++sequence.current;
@@ -114,6 +132,8 @@ function ChatFor({
     } catch {
       if (current !== sequence.current) return;
       setOrder((previous) => previous ?? "failed");
+      // A failed refresh unconfirms the last one: Agree and the choices wait again, with Try again.
+      setFresh(false);
       setReadFailed(true);
     }
   }, [orderId]);
@@ -182,7 +202,7 @@ function ChatFor({
           order={order}
           onBack={onOpenOrder}
           knownName={shop.home ? "Home printer" : shop.name === "the shop" ? null : shop.name}
-          openNow={shop.card?.isOpenNow === true}
+          openNow={shop.card ? shop.card.isOpenNow === true : hours?.id === supplierId && hours.open}
           orderFresh={fresh}
           orderReadFailed={readFailed}
           onReadOrder={() => void read()}

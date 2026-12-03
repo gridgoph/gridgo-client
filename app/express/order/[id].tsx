@@ -128,6 +128,8 @@ function ExpressOrderScreen() {
       setReadFailed(false);
     } catch (failure) {
       setError(userFacingError(failure, "This order did not load. Try again."));
+      // What was confirmed before may be gone now: the choices wait again, with Try again.
+      setFresh(false);
       setReadFailed(true);
     }
   }, [id, router]);

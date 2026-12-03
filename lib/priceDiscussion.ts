@@ -25,6 +25,7 @@
 import type { ExpressOrder, ExpressPriceDiscussion, ExpressPriceOffer, ExpressProductUnit, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { readExpressProduct, readPriceDiscussion } from "@/lib/priceDiscussionPayload";
+import { serverClockKnown } from "@/lib/serverClock";
 
 /** The five minutes both sides share, for the ring's fraction. */
 export const DISCUSSION_SECONDS = 5 * 60;
@@ -98,6 +99,20 @@ export function discussionBarLine(discussion: ExpressPriceDiscussion, product: E
 /** Whether this card is the one the client can still answer. The clock is GRIDGO's to close. */
 export function canAnswer(discussion: ExpressPriceDiscussion | null | undefined, offerId: string): boolean {
   return discussion?.status === "price_sent" && discussion.offer?.id === offerId;
+}
+
+/**
+ * Whether the five minutes are over as far as this phone can say: only on
+ * GRIDGO's clock. Without it (a browser), only GRIDGO's own status ends them.
+ */
+export function discussionLapsed(
+  discussion: ExpressPriceDiscussion | null | undefined,
+  now: number,
+  clockKnown: boolean = serverClockKnown(),
+): boolean {
+  if (!isDiscussing(discussion) || !clockKnown) return false;
+  const deadline = Date.parse(discussion.deadlineAt ?? "");
+  return !Number.isNaN(deadline) && deadline <= now;
 }
 
 export type OfferRow = {
@@ -243,4 +258,27 @@ export function newerDiscussion(
   if (!a || !b) return a ?? b;
   const rank = (row: ExpressPriceDiscussion) => RANK[row.status] ?? 2;
   return rank(a) >= rank(b) ? a : b;
+}
+
+/**
+ * The inbox stamp for a price discussion notice: where the price stands, never
+ * the pickup counter's wording (the job is still deciding its shop).
+ */
+const PRICE_NOTICE_STAMPS: Record<string, string> = {
+  express_price_discussion_started: "DISCUSSING PRICE",
+  express_price_offer_sent: "NEW PRICE TO DECIDE",
+  express_price_timed_out: "CHOOSE WHERE IT GOES",
+  express_price_find_shop: "PICK ANOTHER SHOP",
+  express_price_declined: "SHOP DECLINED",
+};
+
+export function priceNoticeStamp(type: string | null | undefined): string | null {
+  return type ? (PRICE_NOTICE_STAMPS[type] ?? null) : null;
+}
+
+/** An unanswered card, or a choice of shop, waits on the client while the order still waits on a shop. */
+const PRICE_ASKS = new Set(["express_price_offer_sent", "express_price_timed_out", "express_price_find_shop"]);
+
+export function priceNoticeNeedsYou(type: string | null | undefined, orderState: string | null | undefined): boolean {
+  return !!type && PRICE_ASKS.has(type) && (orderState == null || orderState === "supplier_assigned");
 }

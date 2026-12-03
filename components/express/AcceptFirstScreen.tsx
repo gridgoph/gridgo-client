@@ -37,6 +37,7 @@ import { Pressable } from "@/components/Pressable";
 import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { useThemeColors } from "@/hooks/useTheme";
+import { serverClockKnown } from "@/lib/serverClock";
 import * as api from "@/lib/api";
 import {
   acceptFirstStage,
@@ -493,7 +494,12 @@ function DiscussingPanel({ order, now, shop, onResult }: PanelProps) {
   return (
     <>
       <View className="flex-row items-center gap-4">
-        <CountdownRing label={clockLabel(deadline, now) ?? "0:00"} fraction={clockFraction(deadline, DISCUSSION_SECONDS, now)} />
+        {serverClockKnown() ? (
+          <CountdownRing label={clockLabel(deadline, now) ?? "0:00"} fraction={clockFraction(deadline, DISCUSSION_SECONDS, now)} />
+        ) : (
+          // Without GRIDGO's time any figure is the phone's guess (supplier#340): no number, GRIDGO ends it.
+          <CountdownRing label="…" fraction={1} spoken="Checking the time left with GRIDGO" />
+        )}
         <View className="min-w-0 flex-1">
           <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
             {priced ? `New price from ${shop.name}` : `${sentenceStart(shop.name)} wants to discuss the price`}

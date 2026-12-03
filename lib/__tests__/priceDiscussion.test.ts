@@ -3,6 +3,7 @@ import { expressChatFrom, expressMessageFrom, systemLine } from "@/lib/expressCh
 import {
   canAnswer,
   discussionBarLine,
+  discussionLapsed,
   isDiscussing,
   newerDiscussion,
   noDealSheet,
@@ -11,8 +12,11 @@ import {
   perUnitMinor,
   priceDiscussionOf,
   priceErrorLine,
+  priceNoticeNeedsYou,
+  priceNoticeStamp,
   samePriceOffered,
 } from "@/lib/priceDiscussion";
+import { presentNotification } from "@/lib/notificationPresentation";
 import { readPriceDiscussion, readPriceOffer } from "@/lib/priceDiscussionPayload";
 import { chatNotificationRoute, PRICE_CHAT_NOTIFICATION_TYPES } from "@/lib/push";
 import {
@@ -179,5 +183,37 @@ describe("notices", () => {
       expect(chatNotificationRoute({ type, orderId: "order_1" })).toBe("/order/shop-chat?orderId=order_1");
     }
     expect(chatNotificationRoute({ type: "express_price_timed_out", orderId: "order_1" })).toBeNull();
+  });
+});
+
+describe("the clock (review of #519)", () => {
+  it("ends nothing on the phone's own clock when GRIDGO's time is unknown", () => {
+    const past = sentDiscussion({ deadlineAt: new Date(NOW - 1000).toISOString() });
+    expect(discussionLapsed(past, NOW, true)).toBe(true);
+    expect(discussionLapsed(past, NOW, false)).toBe(false);
+    expect(discussionLapsed(sentDiscussion(), NOW, true)).toBe(false);
+  });
+});
+
+describe("price notices in Alerts (review of #519)", () => {
+  it("stamp where the price stands, never the pickup counter, and wait on the client while it decides", () => {
+    const view = presentNotification({
+      id: "n1",
+      userId: "client_1",
+      read: false,
+      at: new Date(NOW).toISOString(),
+      title: "The shop sent a new price",
+      body: "Open the Express chat to agree or disagree.",
+      type: "express_price_offer_sent",
+      orderId: "order_1",
+      orderState: "supplier_assigned",
+      fulfillmentMode: "pickup",
+    } as never);
+    expect(view.stamp).toBe("NEW PRICE TO DECIDE");
+    expect(view.lane).toBe("need_you");
+    expect(priceNoticeStamp("express_price_discussion_started")).toBe("DISCUSSING PRICE");
+    // Once the order is paying, the card no longer waits on the client.
+    expect(priceNoticeNeedsYou("express_price_offer_sent", "awaiting_initial_payment")).toBe(false);
+    expect(priceNoticeStamp("order_ready_for_pickup")).toBeNull();
   });
 });

@@ -12,7 +12,6 @@ import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import {
-  DISCUSSION_SECONDS,
   canAnswer,
   discussionBarLine,
   noDealSheet,
@@ -47,19 +46,19 @@ export function PriceDiscussionBar({
   onExpire: () => void;
 }) {
   const line = discussionBarLine(discussion, product);
+  // P1-R4: a 57 px strip at 390, two 14/18 lines beside the pill.
   return (
     <View
-      className="flex-row items-center gap-3 border-b border-action-yellow bg-action-yellow-soft px-4 py-3"
+      className="flex-row items-center gap-3 border-b border-action-yellow bg-action-yellow-soft px-4 py-2.5"
       testID="price-discussion-bar"
     >
-      <Text className="min-w-0 flex-1 text-body text-text-primary" accessibilityLiveRegion="polite">
+      <Text className="min-w-0 flex-1 text-text-primary" style={{ fontSize: 14, lineHeight: 18 }} accessibilityLiveRegion="polite">
         <Text className="font-bold">Discussing price</Text>
         {` · ${line}`}
       </Text>
       {discussion.deadlineAt ? (
         <CountdownPill
           until={discussion.deadlineAt}
-          windowSeconds={DISCUSSION_SECONDS}
           now={now}
           purpose="left to agree a price"
           onExpire={onExpire}
@@ -120,75 +119,82 @@ export function PriceOfferCard({
     }
   };
 
+  // P1-R4 at 390 px: 16 px radius, 2 px yellow edge on the paler wash, 14/14 padding, 48 px decisions.
   return (
-    <View className="gap-2 rounded-card border-2 border-action-yellow bg-action-yellow-soft p-4" testID="price-offer-card">
+    <View className="rounded-card border-2 border-action-yellow bg-action-yellow-wash px-3.5 pb-3.5 pt-3.5" testID="price-offer-card">
       <Text className="text-overline font-bold text-text-primary" accessibilityLabel={`New price from ${shop}`}>
         {card.eyebrow}
       </Text>
       {card.reason || card.note ? (
-        <Text className="text-body text-text-primary">
+        <Text className="mt-2 text-text-primary" style={{ fontSize: 13, lineHeight: 18 }}>
           {card.reason ? <Text className="font-bold">{`${card.reason}.`}</Text> : null}
           {card.note ? `${card.reason ? " " : ""}"${card.note}"` : null}
         </Text>
       ) : null}
-      <View className="gap-1">
+      <View className="mt-2">
         <PriceRow row={card.printing} large />
-        {card.perUnit ? <Text className="text-caption text-text-muted">{card.perUnit}</Text> : null}
+        {card.perUnit ? (
+          <Text className="mt-0.5 text-text-muted" style={{ fontSize: 13, lineHeight: 18 }}>
+            {card.perUnit}
+          </Text>
+        ) : null}
         {card.fee ? <PriceRow row={card.fee} /> : null}
         {card.extras ? <PriceRow row={card.extras} /> : null}
         {card.delivery ? <PriceRow row={card.delivery} /> : null}
       </View>
-      <View className="flex-row items-baseline justify-between gap-3 border-t border-action-yellow pt-2">
-        <Text className="text-h3 font-bold text-text-primary">New total</Text>
-        <Text className="text-h3 font-bold text-text-primary" testID="price-offer-total">
+      <View className="mt-1 flex-row items-baseline justify-between gap-3 border-t border-action-yellow-rule pt-1">
+        <Text className="font-bold text-text-primary" style={{ fontSize: 18, lineHeight: 24 }}>
+          New total
+        </Text>
+        <Text className="font-bold text-text-primary" style={{ fontSize: 18, lineHeight: 24 }} testID="price-offer-total">
           {card.total}
         </Text>
       </View>
       {open && fresh ? (
-        <View className="mt-1 flex-row gap-3">
+        <View className="mt-2 flex-row gap-2">
           <Pressable
             onPress={() => void answer("disagree")}
             disabled={busy != null}
             accessibilityRole="button"
             accessibilityState={{ disabled: busy != null, busy: busy === "disagree" }}
-            className="gg-btn-secondary flex-1 bg-surface"
+            className="h-12 flex-1 items-center justify-center rounded-md border border-outline bg-surface"
           >
-            <Text className="text-button text-text-primary">{busy === "disagree" ? "Sending…" : "Disagree"}</Text>
+            <Text className="text-body-lg font-bold text-text-primary">{busy === "disagree" ? "Sending…" : "Disagree"}</Text>
           </Pressable>
           <Pressable
             onPress={() => void answer("agree")}
             disabled={busy != null}
             accessibilityRole="button"
             accessibilityState={{ disabled: busy != null, busy: busy === "agree" }}
-            className="gg-btn flex-1 items-center justify-center bg-accent"
+            className="h-12 flex-1 items-center justify-center rounded-md bg-accent px-2"
             style={busy != null ? { opacity: 0.6 } : undefined}
           >
-            <Text className="text-button text-accent-on" numberOfLines={1}>
+            <Text className="text-body-lg font-bold text-accent-on" numberOfLines={1}>
               {busy === "agree" ? "Agreeing…" : card.agreeLabel}
             </Text>
           </Pressable>
         </View>
       ) : open && readFailed ? (
-        <View className="mt-1 gap-2">
+        <View className="mt-2 gap-2">
           <Text className="text-caption text-error" accessibilityRole="alert">
             Could not check this price is still open.
           </Text>
-          <Pressable onPress={onRetryRead} accessibilityRole="button" className="gg-btn-secondary bg-surface">
-            <Text className="text-button text-text-primary">Try again</Text>
+          <Pressable onPress={onRetryRead} accessibilityRole="button" className="h-12 items-center justify-center rounded-md border border-outline bg-surface">
+            <Text className="text-body-lg font-bold text-text-primary">Try again</Text>
           </Pressable>
         </View>
       ) : open ? (
-        <View className="mt-1 flex-row gap-3" accessibilityRole="progressbar" accessibilityLabel="Checking this price is still open">
-          <SkeletonBlock className="h-12 flex-1 rounded-pill" />
-          <SkeletonBlock className="h-12 flex-1 rounded-pill" />
+        <View className="mt-2 flex-row gap-2" accessibilityRole="progressbar" accessibilityLabel="Checking this price is still open">
+          <SkeletonBlock className="h-12 flex-1 rounded-md" />
+          <SkeletonBlock className="h-12 flex-1 rounded-md" />
         </View>
       ) : outcome ? (
-        <Text className="text-body text-text-secondary" testID="price-offer-outcome">
+        <Text className="mt-2 text-body text-text-secondary" testID="price-offer-outcome">
           {outcome}
         </Text>
       ) : null}
       {error ? (
-        <Text className="text-caption text-error" accessibilityRole="alert">
+        <Text className="mt-2 text-caption text-error" accessibilityRole="alert">
           {error}
         </Text>
       ) : null}
@@ -197,22 +203,22 @@ export function PriceOfferCard({
 }
 
 function PriceRow({ row, large = false }: { row: { label: string; was: string | null; now: string }; large?: boolean }) {
+  // Printing 16/22, the fee and extras 15/20 (P1-R4).
+  const type = large ? { fontSize: 16, lineHeight: 22 } : { fontSize: 15, lineHeight: 20 };
   return (
     <View className="flex-row items-baseline justify-between gap-3">
-      <Text className={large ? "min-w-0 shrink text-body-lg text-text-primary" : "min-w-0 shrink text-body text-text-primary"}>
+      <Text className="min-w-0 shrink text-text-primary" style={type}>
         {row.label}
       </Text>
       <View className="flex-row items-baseline gap-1.5">
         {row.was ? (
-          <Text
-            className={large ? "text-body-lg text-text-muted" : "text-body text-text-muted"}
-            style={{ textDecorationLine: "line-through" }}
-            accessibilityLabel={`was ${row.was}`}
-          >
+          <Text className="text-text-muted" style={[type, { textDecorationLine: "line-through" }]} accessibilityLabel={`was ${row.was}`}>
             {row.was}
           </Text>
         ) : null}
-        <Text className={large ? "text-body-lg font-bold text-text-primary" : "text-body text-text-primary"}>{row.now}</Text>
+        <Text className={large ? "font-bold text-text-primary" : "text-text-primary"} style={type}>
+          {row.now}
+        </Text>
       </View>
     </View>
   );
@@ -270,25 +276,28 @@ export function NoDealSheet({
 
   return (
     <Modal visible={focused} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View className="flex-1 justify-end bg-scrim">
+      {/* P1-R5 at 390 px: the sheet starts at y 420 over the grey scrim; 24 px top radius, 20 px sides. */}
+      <View className="flex-1 justify-end bg-sheet-scrim">
         <View
-          className="gap-4 bg-surface px-5 pt-3"
-          style={{ borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+          className="bg-surface px-5 pt-3"
+          style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: Math.max(insets.bottom, 12) + 8 }}
           accessibilityViewIsModal
           testID="no-deal-sheet"
         >
           <View className="items-center">
             <View className="h-1 w-10 rounded-pill bg-outline" />
           </View>
-          <View className="gap-1">
-            {/* 22/28: the report's title sits on one line at 390 px; h2 wraps its last word. */}
-            <Text className="font-bold text-text-primary" style={{ fontSize: 22, lineHeight: 28 }} accessibilityRole="header">
+          <View className="mt-3.5 gap-1">
+            {/* H3 20/26: P1-R5's title sits on one line at 390 px. */}
+            <Text className="text-h3 font-bold text-text-primary" accessibilityRole="header">
               {words.title}
             </Text>
-            <Text className="text-body-lg text-text-secondary">{words.line}</Text>
+            <Text className="text-text-secondary" style={{ fontSize: 15, lineHeight: 21 }}>
+              {words.line}
+            </Text>
           </View>
           {asking ? (
-            <View className="gap-3">
+            <View className="mt-4 gap-3">
               <Text className="text-body-lg text-text-primary">Cancel this request? Nothing is charged.</Text>
               <Pressable
                 onPress={() => void run("cancel")}
@@ -304,7 +313,7 @@ export function NoDealSheet({
             </View>
           ) : !fresh ? (
             readFailed ? (
-              <View className="gap-2">
+              <View className="mt-4 gap-2">
                 <Text className="text-body text-error" accessibilityRole="alert">
                   Could not load your order. Check your connection.
                 </Text>
@@ -313,13 +322,13 @@ export function NoDealSheet({
                 </Pressable>
               </View>
             ) : (
-              <View className="gap-3" accessibilityRole="progressbar" accessibilityLabel="Checking your order">
+              <View className="mt-4 gap-3.5" accessibilityRole="progressbar" accessibilityLabel="Checking your order">
                 <SkeletonBlock className="h-24 rounded-card" />
-                <SkeletonBlock className="h-24 rounded-card" />
+                <SkeletonBlock className="h-28 rounded-card" />
               </View>
             )
           ) : (
-            <View className="gap-3">
+            <View className="mt-4 gap-3.5">
               {nearest ? (
                 <Choice
                   strong
@@ -343,7 +352,7 @@ export function NoDealSheet({
             </View>
           )}
           {error ? (
-            <Text className="text-caption text-error" accessibilityRole="alert">
+            <Text className="mt-3 text-caption text-error" accessibilityRole="alert">
               {error}
             </Text>
           ) : null}
@@ -352,7 +361,7 @@ export function NoDealSheet({
               onPress={() => setAsking(true)}
               disabled={busy != null}
               accessibilityRole="button"
-              className="min-h-11 items-center justify-center"
+              className="mt-4 min-h-11 items-center justify-center"
             >
               <Text className="text-body-lg font-bold text-text-primary underline">Cancel request</Text>
             </Pressable>
@@ -387,19 +396,24 @@ function Choice({
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${line}`}
       accessibilityState={{ disabled, busy }}
+      // P1-R5: 2 px ink edge on the strong choice, 44 px icon disc, 16/22 title over 14/18 lines.
       className={
         strong
-          ? "flex-row items-center gap-4 rounded-card border-2 border-accent bg-surface px-4 py-4"
-          : "flex-row items-center gap-4 rounded-card border border-outline bg-surface px-4 py-4"
+          ? "flex-row items-center gap-3.5 rounded-card border-2 border-accent bg-surface px-4 py-4"
+          : "flex-row items-center gap-3.5 rounded-card border border-outline bg-surface px-4 py-4"
       }
       style={disabled && !busy ? { opacity: 0.6 } : undefined}
     >
-      <View className={strong ? "h-12 w-12 items-center justify-center rounded-pill bg-action-yellow" : "h-12 w-12 items-center justify-center rounded-pill bg-surface-variant"}>
+      <View className={strong ? "h-11 w-11 items-center justify-center rounded-pill bg-action-yellow" : "h-11 w-11 items-center justify-center rounded-pill bg-surface-variant"}>
         {icon}
       </View>
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body-lg font-bold text-text-primary">{busy ? "Sending…" : title}</Text>
-        <Text className="text-body text-text-secondary">{line}</Text>
+      <View className="min-w-0 flex-1">
+        <Text className="font-bold text-text-primary" style={{ fontSize: 16, lineHeight: 22 }}>
+          {busy ? "Sending…" : title}
+        </Text>
+        <Text className="text-text-secondary" style={{ fontSize: 14, lineHeight: 18 }}>
+          {line}
+        </Text>
       </View>
     </Pressable>
   );

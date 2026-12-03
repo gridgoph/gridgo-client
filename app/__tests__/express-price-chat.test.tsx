@@ -3,6 +3,7 @@ import { screen } from "@testing-library/react-native";
 import ShopChatScreen from "@/app/order/shop-chat";
 import { ExpressChat } from "@/components/express/ExpressChat";
 import * as api from "@/lib/api";
+import { resetServerClock } from "@/lib/serverClock";
 import { seedRequest } from "@/test/expressChatHarness";
 import { serveDiscussion } from "@/test/priceChatMocks";
 import { PLANS, discussingOrder, discussion, priceOffer, sentDiscussion } from "@/test/priceDiscussionFixtures";
@@ -34,11 +35,13 @@ jest.mock("@/lib/api", () => ({
 
 // Report 14BC3220 (P1-R4). Render-only tests: none presses, so they share a file.
 beforeEach(() => {
+  // A phone that has read GRIDGO's time; the browser case is its own test.
+  resetServerClock(0, true);
   seedRequest();
   setServiceFeeSwitch(true);
 });
 
-it("opens on the yellow bar with the listed price, the ring pill and the shop's opening line", async () => {
+it("opens on the yellow bar with the listed price, the time pill and the shop's opening line", async () => {
   serveDiscussion(discussingOrder());
   await renderScreen(<ShopChatScreen />);
   expect(await screen.findByText("Lantaw Prints wants to discuss the price")).toBeTruthy();
@@ -49,7 +52,7 @@ it("opens on the yellow bar with the listed price, the ring pill and the shop's 
   expect(screen.queryByRole("button", { name: "Send: Can you staple it?" })).toBeNull();
   expect(screen.queryByText("Chat opens once your order is sent")).toBeNull();
   expect(screen.queryByText(/Waiting for them to accept/)).toBeNull();
-  expect(screen.getByPlaceholderText("Message about your order")).toBeTruthy();
+  expect(screen.getByPlaceholderText("Message")).toBeTruthy();
 });
 
 it("draws the shop's card with the old and new price, the fee, the new total, Disagree and Agree", async () => {
@@ -118,4 +121,41 @@ it("keeps the bar to the listed price while the shop has not sent a card", async
   await renderScreen(<ShopChatScreen />);
   expect(await screen.findByText(/Listed price ₱36\.00/)).toBeTruthy();
   expect(screen.queryByTestId("price-offer-card")).toBeNull();
+});
+
+it("says Checking… instead of a time it cannot stand behind when GRIDGO's clock is unknown (a browser)", async () => {
+  resetServerClock(0, false);
+  serveDiscussion(discussingOrder(sentDiscussion()));
+  await renderScreen(<ShopChatScreen />);
+  expect(await screen.findByText("Checking…")).toBeTruthy();
+  expect(screen.getByLabelText("Checking the time left with GRIDGO")).toBeTruthy();
+  expect(screen.queryByText(/^\d:\d\d$/)).toBeNull();
+  // GRIDGO decides the end: the card stays answerable on its status.
+  expect(await screen.findByRole("button", { name: "Agree · ₱65.00" })).toBeTruthy();
+});
+
+it("withholds a card the chat heard of before the order read carried it", async () => {
+  // The chat already has the card; the last order read is from before it was sent.
+  serveDiscussion(discussingOrder(sentDiscussion()));
+  const before = discussingOrder(discussion());
+  await renderScreen(<ExpressChat order={before} knownName="Lantaw Prints" openNow onBack={jest.fn()} orderFresh />);
+  expect(await screen.findByLabelText("Checking this price is still open")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Agree · ₱65.00" })).toBeNull();
+});
+
+it("withholds a card whose five minutes are over on GRIDGO's clock until GRIDGO says how it ended", async () => {
+  const lapsed = discussingOrder(sentDiscussion({ deadlineAt: new Date(Date.now() - 2000).toISOString() }));
+  serveDiscussion(lapsed);
+  await renderScreen(<ExpressChat order={lapsed} knownName="Lantaw Prints" openNow onBack={jest.fn()} orderFresh />);
+  expect(await screen.findByLabelText("Checking this price is still open")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Disagree" })).toBeNull();
+});
+
+it("draws the discussion like P1-R4: plain header, ink Send on a Message composer, no privacy box", async () => {
+  serveDiscussion(discussingOrder(sentDiscussion()));
+  await renderScreen(<ShopChatScreen />);
+  expect(await screen.findByText("NEW PRICE FROM LANTAW PRINTS")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Call Lantaw Prints" })).toBeNull();
+  expect(screen.getByPlaceholderText("Message")).toBeTruthy();
+  expect(screen.queryByLabelText(/Numbers, wallet numbers and payment QR codes are hidden/)).toBeNull();
 });

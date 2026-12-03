@@ -46,7 +46,7 @@ import {
   printerChoiceMissing,
   usesShopPrices,
 } from "@/lib/whoPrints";
-import { isExpressUnavailable, mapSort, NO_FILTERS, type MapFilters } from "@/lib/printerMap";
+import { isExpressUnavailable, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -131,7 +131,13 @@ type ExpressState = {
    * through the reroute route instead of a new order.
    */
   /** Picking the next shop for a waiting request; `excluded` are shops already asked, kept off the map. */
-  rerouteFor: { orderId: string; requestId: string; excluded?: string[] } | null;
+  rerouteFor: {
+    orderId: string;
+    requestId: string;
+    excluded?: string[];
+    /** After a price discussion: GRIDGO lists this request's choices itself (`/express/reroute/shops`). */
+    scoped?: boolean;
+  } | null;
   /**
    * 2 is the one-screen Preview (CEB14BA0): every file prepared by
    * `POST /express/preview` and priced per page. 1 is the released whole-file
@@ -258,7 +264,7 @@ const INITIAL = {
   leaving: false,
   sample: false,
   group: null as { id: string } | null,
-  rerouteFor: null as { orderId: string; requestId: string; excluded?: string[] } | null,
+  rerouteFor: null as ExpressState["rerouteFor"],
   printVersion: 2 as 1 | 2,
   planPreset: null as ExpressPlanType | null,
   planOrientation: true,
@@ -558,6 +564,32 @@ function sendExpressUpload(key: string) {
     });
 }
 
+/**
+ * The map after a price discussion (14BC3220): GRIDGO's own choices for this
+ * request, read whether or not this phone still has the request's place.
+ * Sort and filters apply on the phone; the asked shops are already left out.
+ */
+async function loadScopedPrinters(orderId: string): Promise<void> {
+  const seq = ++printersSeq;
+  useExpress.setState({ printersLoading: true, shopsError: null });
+  try {
+    const read = await api.readExpressRerouteShops(orderId);
+    if (seq !== printersSeq) return;
+    const state = useExpress.getState();
+    const shops = sortShops(read.shops.filter((card) => !isExpressUnavailable(card)), mapSort(state.printerSort));
+    useExpressShops.getState().remember(shops);
+    useExpress.setState({
+      whoPrints: "on",
+      printers: { shops, sort: mapSort(state.printerSort), expanded: false, expandedZones: [], expansionReason: null, fareBands: [] },
+      shops,
+      printersLoading: false,
+    });
+  } catch (error) {
+    if (seq !== printersSeq) return;
+    useExpress.setState({ printersLoading: false, shopsError: userFacingError(error, "Printers could not load. Try again.") });
+  }
+}
+
 export const useExpress = create<ExpressState>((set, get) => ({
   ...INITIAL,
 
@@ -750,6 +782,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   loadPrinters: async () => {
     const state = get();
+    if (state.rerouteFor?.scoped) return loadScopedPrinters(state.rerouteFor.orderId);
     if (state.sample || state.group || state.whoPrints === "off") return;
     const body = printersBody(state);
     if (!body) return;
@@ -852,6 +885,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
         requestId: order.expressOrder?.request?.requestId ?? order.id,
         // After a price discussion the shop that asked is hidden for this order (14BC3220).
         excluded: order.expressOrder?.reroute?.excludedSupplierIds ?? [],
+        scoped: order.expressOrder?.reroute?.status === "discussion_map",
       },
       step: "printer",
     });

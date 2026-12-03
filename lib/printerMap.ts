@@ -194,6 +194,34 @@ export function forPaper(cards: ExpressShop[], shopPrices: boolean): ExpressShop
   return shopPrices ? cards.filter((card) => !isHomePrinter(card)) : cards;
 }
 
+/**
+ * Cards in a sort's order, for a list GRIDGO did not sort itself (the
+ * order-scoped map after a price discussion). Unknown figures go last.
+ */
+export function sortShops(cards: ExpressShop[], sort: MapSort): ExpressShop[] {
+  const last = Number.POSITIVE_INFINITY;
+  const key = (card: ExpressShop): number => {
+    switch (sort) {
+      case "cheapest":
+        return cardTotal(card) ?? last;
+      case "top_rated":
+        return card.rating ? -card.rating.average : last;
+      case "fewest_jobs":
+        return Number.isFinite(card.jobsAhead) ? card.jobsAhead : last;
+      case "ready_soonest": {
+        const at = card.readyAt ? Date.parse(card.readyAt) : NaN;
+        return Number.isNaN(at) ? last : at;
+      }
+      default:
+        return Number.isFinite(card.distanceMeters) ? card.distanceMeters : last;
+    }
+  };
+  return cards
+    .map((card, index) => ({ card, index, value: key(card) }))
+    .sort((a, b) => (a.value === b.value ? a.index - b.index : a.value < b.value ? -1 : 1))
+    .map((row) => row.card);
+}
+
 /** The printers the filters keep, in the server's order. */
 export function applyFilters(cards: ExpressShop[], filters: MapFilters): ExpressShop[] {
   return cards.filter((card) => {

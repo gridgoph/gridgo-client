@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react-native";
 
 import { CountdownPill } from "@/components/express/AcceptFirstParts";
 import { AcceptFirstScreen, resetOpenedDiscussionChats } from "@/components/express/AcceptFirstScreen";
+import { resetServerClock } from "@/lib/serverClock";
 import { FIXED_NOW, seedRequest } from "@/test/acceptFirstFixtures";
 import { discussingOrder, sentDiscussion } from "@/test/priceDiscussionFixtures";
 import { renderScreen } from "@/test/renderScreen";
@@ -19,6 +20,8 @@ jest.mock("expo-router", () => {
 
 // Report 14BC3220: the waiting screen while the shop discusses. Render-only tests.
 beforeEach(() => {
+  // A phone that has read GRIDGO's time; the browser case is its own test.
+  resetServerClock(0, true);
   seedRequest();
   setServiceFeeSwitch(true);
   resetOpenedDiscussionChats();
@@ -46,7 +49,7 @@ it("reads GRIDGO again at zero, a bounded number of times, and never ends anythi
   try {
     const onExpire = jest.fn();
     const until = new Date(FIXED_NOW - 1000).toISOString();
-    await render(<CountdownPill until={until} windowSeconds={300} now={FIXED_NOW} purpose="left to agree a price" onExpire={onExpire} />);
+    await render(<CountdownPill until={until} now={FIXED_NOW} purpose="left to agree a price" onExpire={onExpire} />);
     expect(screen.getByLabelText("0:00 left to agree a price")).toBeTruthy();
     expect(onExpire).toHaveBeenCalledTimes(1);
     act(() => jest.advanceTimersByTime(60_000));

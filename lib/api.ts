@@ -7520,6 +7520,15 @@ export async function rerouteExpress(
   return request(`/orders/${encodeURIComponent(orderId)}/express/reroute`, { method: "POST", body: JSON.stringify(body) });
 }
 
+/**
+ * `GET /orders/:id/express/reroute/shops` — the map after a price discussion
+ * (14BC3220): GRIDGO's file-aware choices for this request, every shop already
+ * asked left out. Only while `reroute.status` is `discussion_map`.
+ */
+export async function readExpressRerouteShops(orderId: string): Promise<{ orderId: string; shops: ExpressShop[] }> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/reroute/shops`);
+}
+
 /** `POST /orders/:id/express/price-offer/respond` — Agree opens Pay; Disagree opens the no-deal choice. */
 export async function respondExpressPriceOffer(
   orderId: string,
