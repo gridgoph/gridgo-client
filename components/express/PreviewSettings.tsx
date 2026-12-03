@@ -448,7 +448,12 @@ export function PreviewSettings({
               onChange={(planType) => change({ planType, ...(planType !== "whiteprint" ? { planColour: "bw" } : {}) })}
             />
           </View>
-          {short ? null : (
+          {short ? (
+            // A short phone keeps one screen: the sizes open as a bottom panel, in their own place.
+            <View className="flex-row">
+              <PanelButton label="Size" value={planSizeLabel(print.planSize)} onPress={() => setPanel("size")} />
+            </View>
+          ) : (
             <View className="gap-1">
               <Overline right="Each shop prices sizes">Size</Overline>
               {sizeChoices}
@@ -533,7 +538,6 @@ export function PreviewSettings({
       {short || (plans && plansShort) ? (
         // A short phone keeps one screen: orientation and layout open as bottom panels.
         <View className="flex-row gap-2">
-          {plans && short ? <PanelButton label="Size" value={planSizeLabel(print.planSize)} onPress={() => setPanel("size")} /> : null}
           <PanelButton label="Orientation" value={orientationLabel(print.orientation)} onPress={() => setPanel("orientation")} />
           <PanelButton label="Layout" value={previewLayoutLabel(print.layout)} onPress={() => setPanel("layout")} />
         </View>
