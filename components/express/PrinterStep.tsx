@@ -35,6 +35,7 @@ import {
   unavailableFootLine,
   underDeliveryMinimum,
 } from "@/lib/printerMap";
+import { REGULAR_PLANS_HREF } from "@/lib/planExpress";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { usesShopPrices } from "@/lib/whoPrints";
 import { useExpress } from "@/store/express";
@@ -232,10 +233,12 @@ export function PrinterStep() {
     setRecenterKey((key) => key + 1);
   };
 
-  // Out of Express to the regular document products, where any shop GRIDGO matches can print it.
+  // Out of Express to the regular products, where any shop GRIDGO matches can print it. Plans are
+  // sold under Specialized & prototyping, not Docs, which has no plan product (UX review C-12).
   const orderRegular = () => {
+    const plans = prints.length > 0 && prints.every((print) => print.product === "plans");
     useExpress.getState().leave();
-    requestAnimationFrame(() => router.dismissTo("/(tabs)/docs"));
+    requestAnimationFrame(() => (plans ? router.replace(REGULAR_PLANS_HREF) : router.dismissTo("/(tabs)/docs")));
   };
 
   const send = () => {

@@ -10,6 +10,7 @@ import { groupTag } from "@/lib/basketGroups";
 import { paymentStatusLabel } from "@/lib/copy";
 import { paysInFull } from "@/lib/payment";
 import { orderReferenceSpoken } from "@/lib/orderReference";
+import { expressSpecLine, readyLine } from "@/lib/express";
 import { readyByDate, readyEarlyLabel, READY_TIME_EXPLANATION } from "@/lib/readyTime";
 import { orderSampleLink } from "@/lib/sampleFirst";
 import { EMPTY_TAXONOMY, taxonomyLabel } from "@/lib/taxonomy";
@@ -42,7 +43,10 @@ export function OrderCard({ order, onPress, onReorder }: Props) {
   const colors = useThemeColors();
   const meta = orderStateMeta(order);
   // A cancelled job will not be ready, so it carries no ready date.
-  const readyBy = order.state === "cancelled" ? null : readyByDate(order.promiseBy);
+  const express = order.expressOrder ?? null;
+  // An Express job reads its time on the clock, and has none until a shop takes it (UX review C-09).
+  const expressReady = express && order.state !== "cancelled" && order.state !== "supplier_assigned" ? readyLine(order.promiseBy) : null;
+  const readyBy = express || order.state === "cancelled" ? null : readyByDate(order.promiseBy);
   // Before a supplier accepts there is no exact price, so the card carries the
   // platform's range and marks it as one. It must never round an estimate into
   // a figure the client could hold GRIDGO to.
@@ -57,7 +61,7 @@ export function OrderCard({ order, onPress, onReorder }: Props) {
   const moneyNote = exactTotal != null ? paymentStatusLabel(order.paymentStatus, paysInFull(order)) : "Estimate";
   const sampleLink = orderSampleLink(order);
   const sampleTag = sampleLink?.tag ?? null;
-  const spec = [
+  const spec = (express ? expressSpecLine(express) : null) ?? [
     // A sample is one piece whatever the listing's unit (gridgo-api#222).
     sampleLink?.kind === "sample" ? "1 sample piece" : `Qty ${order.quantity}`,
     order.size || null,
@@ -72,7 +76,7 @@ export function OrderCard({ order, onPress, onReorder }: Props) {
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : ""}`}
+        accessibilityLabel={`${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : ""}`}
         accessibilityHint={orderWaitingOn(order) ?? undefined}
         className="p-4"
       >
@@ -110,6 +114,8 @@ export function OrderCard({ order, onPress, onReorder }: Props) {
               <View className="mt-3">
                 <ReadyTime promiseBy={order.promiseBy} early={readyEarlyLabel(order)} />
               </View>
+            ) : expressReady ? (
+              <Text className="mt-3 text-body text-text-primary">{expressReady}</Text>
             ) : null}
             <View className="mt-3 flex-row items-baseline justify-between gap-3">
               <Text className="shrink text-body-lg font-medium text-text-primary">{money}</Text>

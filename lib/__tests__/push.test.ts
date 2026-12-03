@@ -1,4 +1,5 @@
 import {
+  sentOrderCount,
   chatNotificationRoute,
   devicePlatform,
   isExpoGoRuntime,
@@ -362,6 +363,15 @@ describe("the foreground behaviour", () => {
   });
 });
 
+// Review of UX finding C-25: a draft is not a sent order.
+describe("sentOrderCount", () => {
+  it("counts sent orders and leaves drafts out", () => {
+    expect(sentOrderCount([{ state: "draft" }, { state: "draft" }])).toBe(0);
+    expect(sentOrderCount([{ state: "draft" }, { state: "needs_qa" }, { state: "completed" }])).toBe(2);
+    expect(sentOrderCount([])).toBe(0);
+  });
+});
+
 describe("pushExplainerDue", () => {
   const now = Date.parse("2026-09-25T09:00:00+08:00");
   const day = 24 * 60 * 60 * 1000;
@@ -377,6 +387,13 @@ describe("pushExplainerDue", () => {
     // The first landing after sign-in, and an existing client's first launch
     // of this build: neither has a stamp yet.
     expect(pushExplainerDue(base)).toBe("ask");
+  });
+
+  it("waits for a first order, and for Home to know (UX review C-25)", () => {
+    expect(pushExplainerDue({ ...base, hasOrders: false })).toBeNull();
+    expect(pushExplainerDue({ ...base, hasOrders: null })).toBeNull();
+    expect(pushExplainerDue({ ...base, hasOrders: true })).toBe("ask");
+    expect(pushExplainerDue({ ...base, permission: "blocked", hasOrders: false })).toBeNull();
   });
 
   it("holds for seven days after it was last offered", () => {

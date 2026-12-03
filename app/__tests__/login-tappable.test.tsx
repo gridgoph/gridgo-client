@@ -176,6 +176,9 @@ describe("Sign In stays tappable", () => {
     expect(screen.getByLabelText("Email")).toBeTruthy();
     expect(screen.getByLabelText("Password")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign In" })).toBeTruthy();
+    // UX review C-27: everyday words, not a procurement tool's.
+    expect(screen.getByLabelText("Email").props.placeholder).toBe("you@email.com");
+    expect(screen.getByRole("button", { name: "Forgot password?" })).toBeTruthy();
   });
 
   it("is a live form on the way back from a sign-out, not a spinner", async () => {

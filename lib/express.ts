@@ -5,7 +5,7 @@
  * how the shop sheet orders shops. Screens and the store compose these.
  */
 
-import type { DetectedArtwork, ExpressFareLimit, ExpressShop, StoredFile } from "@/lib/api";
+import type { DetectedArtwork, ExpressFareLimit, ExpressOrder, ExpressShop, StoredFile } from "@/lib/api";
 import { EXPRESS_LIMIT_BYTES, EXPRESS_MAX_PAGES, isOverLimit, tooLargeLine } from "@/lib/upload/limits";
 
 /** A3 is priced by each shop and paid after the shop accepts (B26328C8). */
@@ -110,6 +110,27 @@ export function paperLabel(paper: ExpressPaper): string {
   return PAPER_OPTIONS.find((option) => option.value === paper)?.label ?? paper;
 }
 
+/**
+ * The Orders card's spec line for an Express job, in the client's words:
+ * "5 pages · A4 · 1 copy" (UX review C-09), never "Qty 1 · a4". Null when the
+ * order carries no print settings to read.
+ */
+export function expressSpecLine(express: Pick<ExpressOrder, "printSettings" | "money"> | null | undefined): string | null {
+  const settings = express?.printSettings ?? [];
+  if (!settings.length) return null;
+  const pages = express?.money?.printedPages ?? null;
+  const parts: string[] = [];
+  if (pages) parts.push(`${pages} ${pages === 1 ? "page" : "pages"}`);
+  if (settings.length === 1) {
+    const [print] = settings;
+    parts.push(paperLabel(print.paper as ExpressPaper));
+    parts.push(`${print.copies} ${print.copies === 1 ? "copy" : "copies"}`);
+  } else {
+    parts.push(`${settings.length} files`);
+  }
+  return parts.join(" · ");
+}
+
 export function layoutLabel(layout: ExpressLayout): string {
   return LAYOUT_OPTIONS.find((option) => option.value === layout)?.label ?? layout;
 }
@@ -150,9 +171,25 @@ export function filePaperName(detected: DetectedArtwork | null | undefined): str
   if (paper) return paperLabel(paper);
   if (detected.pageSize) return detected.pageSize;
   if (detected.widthMilli && detected.heightMilli) {
-    return `${Math.round(detected.widthMilli / 1000)} × ${Math.round(detected.heightMilli / 1000)} mm`;
+    return planPageWords(detected) ?? `${Math.round(detected.widthMilli / 1000)} × ${Math.round(detected.heightMilli / 1000)} mm`;
   }
   return null;
+}
+
+/**
+ * A plan-sized page in inches, as the file reads: "30 × 20 in · landscape"
+ * (UX review C-11). Plans are cut in whole inches, so the file card and the
+ * Preview say the same size in the same unit. Null for anything smaller than
+ * a plan or not a whole number of inches.
+ */
+export function planPageWords(size: { widthMilli?: number | null; heightMilli?: number | null }): string | null {
+  if (!size.widthMilli || !size.heightMilli) return null;
+  const width = size.widthMilli / 25_400;
+  const height = size.heightMilli / 25_400;
+  const whole = (inches: number) => Math.abs(inches - Math.round(inches)) <= 0.05;
+  if (Math.max(width, height) <= 17 || !whole(width) || !whole(height)) return null;
+  const shape = width > height ? "landscape" : width < height ? "portrait" : null;
+  return [`${Math.round(width)} × ${Math.round(height)} in`, shape].filter(Boolean).join(" · ");
 }
 
 /** Pages GRIDGO counted in the file; images are one page. Null means unreadable. */

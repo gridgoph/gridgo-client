@@ -113,9 +113,9 @@ function CountBox({ value, label, detail, ring }: { value: number; label: string
   );
 }
 
+/** The price once it is known; null while it loads or when no shop priced it, so no line ever reads "…" (UX review C-03). */
 export function priceWords(price: FromPrice | undefined): string | null {
-  if (!price || price.status === "loading") return "…";
-  if (price.status === "error" || price.minor == null) return null;
+  if (!price || price.status === "loading" || price.status === "error" || price.minor == null) return null;
   return pinPesos(price.minor);
 }
 
@@ -237,7 +237,9 @@ export function ColourPages({
         </ScrollView>
       ) : (
         <View className="items-center justify-center rounded-card bg-surface-variant px-4 py-8" accessibilityLiveRegion="polite">
-          <Text className="text-body text-text-secondary">GRIDGO is checking the colour on every page…</Text>
+          <Text className="text-body text-text-secondary">
+            Checking colour on {total} {total === 1 ? "page" : "pages"}…
+          </Text>
         </View>
       )}
 
@@ -277,17 +279,20 @@ export function ColourPages({
         </>
       ) : (
         <>
-          <View className="gap-2 rounded-card bg-surface-variant p-3">
-            <Text className="text-body-lg font-bold text-text-primary">GRIDGO checked the colour on every page</Text>
-            <View className="flex-row gap-2">
-              <CountBox value={measured?.bw ?? 0} label="B&W" />
-              <CountBox value={measured?.light ?? 0} label="Light colour" detail={`up to ${lightLimitPercent(lightMaxBps)}`} ring="info" />
-              <CountBox value={measured?.full ?? 0} label="Full colour" detail={`over ${lightLimitPercent(lightMaxBps)}`} ring="yellow" />
+          {/* The counts are a result: drawn only once the check has one, never "checked · 0 · 0 · 0" while it runs (UX review C-02). */}
+          {measured ? (
+            <View className="gap-2 rounded-card bg-surface-variant p-3">
+              <Text className="text-body-lg font-bold text-text-primary">GRIDGO checked the colour on every page</Text>
+              <View className="flex-row gap-2">
+                <CountBox value={measured.bw} label="B&W" />
+                <CountBox value={measured.light} label="Light colour" detail={`up to ${lightLimitPercent(lightMaxBps)}`} ring="info" />
+                <CountBox value={measured.full} label="Full colour" detail={`over ${lightLimitPercent(lightMaxBps)}`} ring="yellow" />
+              </View>
+              <Text className="text-body text-text-secondary">
+                Each page is priced by its own colour. Only strong colour counts. Greys and light shades print as B&W.
+              </Text>
             </View>
-            <Text className="text-body text-text-secondary">
-              Each page is priced by its own colour. Only strong colour counts. Greys and light shades print as B&W.
-            </Text>
-          </View>
+          ) : null}
           <View className="flex-row items-center gap-3 rounded-card border border-outline px-3 py-2">
             <View className="min-w-0 flex-1">
               <Text className="text-body-lg font-medium text-text-primary">Print everything in B&W</Text>

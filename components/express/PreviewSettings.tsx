@@ -149,10 +149,17 @@ function PaperChips({
   );
 }
 
-function fromLine(price: FromPrice | undefined): string {
-  if (!price || price.status === "loading") return "from …";
-  if (price.status === "error") return "Each shop prices it";
-  return price.minor != null ? `from ${pinPesos(price.minor)}` : "No shop yet";
+/**
+ * One plan type's card line, each state said in its own words (review of
+ * C-11): a quote that never started is priced on the next step, one still
+ * out is being checked, one that failed says so, and a type no shop near the
+ * client prices says that. Never a bare "from …" that waits forever.
+ */
+export function planFromLine(price: FromPrice | undefined): string {
+  if (!price) return "Priced next";
+  if (price.status === "loading") return "Checking price…";
+  if (price.status === "error") return "Could not check";
+  return price.minor != null ? `from ${pinPesos(price.minor)}` : "No shop nearby";
 }
 
 function LayoutChoices({ print, onChange }: { print: ExpressPrint; onChange: (layout: ExpressPrint["layout"]) => void }) {
@@ -185,38 +192,59 @@ function LayoutChoices({ print, onChange }: { print: ExpressPrint; onChange: (la
   );
 }
 
+/** Said once, under the type cards, when no plan type has a price near the client (UX review C-11). */
+export const NO_PLAN_PRICES = "No shop prices plans near you right now";
+
+/**
+ * Every plan type confirmed with no shop price near the client: one sentence
+ * instead of three. A failed or unstarted quote is not a confirmed "none".
+ */
+export function noPlanPrices(prices: Record<ExpressPlanType, FromPrice | undefined>): boolean {
+  return PLAN_TYPES.every((option) => {
+    const price = prices[option.value];
+    return price?.status === "ready" && price.minor == null;
+  });
+}
+
 function PlanTypeCards({ print, prices, onChange }: { print: ExpressPrint; prices: Record<ExpressPlanType, FromPrice | undefined>; onChange: (type: ExpressPlanType) => void }) {
   const colors = useThemeColors();
+  const none = noPlanPrices(prices);
   return (
-    <View className="flex-row gap-2" accessibilityRole="radiogroup" accessibilityLabel="Type">
-      {PLAN_TYPES.map((option) => {
-        const selected = option.value === print.planType;
-        const from = fromLine(prices[option.value]);
-        return (
-          <Pressable
-            key={option.value}
-            onPress={() => onChange(option.value)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected }}
-            accessibilityLabel={`${option.label}, ${from}`}
-            className={
-              selected
-                ? "min-h-[52px] flex-1 flex-row items-center gap-1.5 rounded-card border border-accent bg-accent px-1.5"
-                : "min-h-[52px] flex-1 flex-row items-center gap-1.5 rounded-card border border-outline bg-surface px-1.5"
-            }
-          >
-            <PlanGlyph type={option.value} color={selected ? colors.accentOn : colors.textPrimary} />
-            <View className="min-w-0 flex-1">
-              <Text className={selected ? "text-body font-bold text-accent-on" : "text-body font-bold text-text-primary"} numberOfLines={1}>
+    <View className="gap-1">
+      <View className="flex-row gap-2" accessibilityRole="radiogroup" accessibilityLabel="Type">
+        {PLAN_TYPES.map((option) => {
+          const selected = option.value === print.planType;
+          const from = none ? null : planFromLine(prices[option.value]);
+          return (
+            <Pressable
+              key={option.value}
+              onPress={() => onChange(option.value)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              accessibilityLabel={from ? `${option.label}, ${from}` : option.label}
+              // Glyph, name and price line each take the card's whole width
+              // and wrap rather than clip: a card is about 105 px wide on a
+              // 360 px phone (re-check of C-11).
+              className={
+                selected
+                  ? "min-h-[52px] flex-1 gap-1 rounded-card border border-accent bg-accent px-2 py-2"
+                  : "min-h-[52px] flex-1 gap-1 rounded-card border border-outline bg-surface px-2 py-2"
+              }
+            >
+              <PlanGlyph type={option.value} color={selected ? colors.accentOn : colors.textPrimary} />
+              <Text className={selected ? "text-body font-bold text-accent-on" : "text-body font-bold text-text-primary"} numberOfLines={2}>
                 {option.label}
               </Text>
-              <Text className={selected ? "text-caption text-accent-on" : "text-caption text-text-secondary"} numberOfLines={1}>
-                {from}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      })}
+              {from ? (
+                <Text className={selected ? "text-caption text-accent-on" : "text-caption text-text-secondary"} numberOfLines={2}>
+                  {from}
+                </Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      {none ? <Text className="text-caption text-text-secondary">{NO_PLAN_PRICES}</Text> : null}
     </View>
   );
 }

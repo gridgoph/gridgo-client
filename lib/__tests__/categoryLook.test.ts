@@ -49,3 +49,14 @@ describe("what is inside a category", () => {
     expect(categoryExamples(category({}))).toBe("");
   });
 });
+
+// UX review C-14: a category page's header is its short Home name, like "Docs".
+describe("categoryHeaderTitle", () => {
+  it("uses the circle's short name, and New request for anything unknown", () => {
+    const { categoryHeaderTitle } = jest.requireActual("@/lib/categoryLook");
+    expect(categoryHeaderTitle("specialized_prototyping")).toBe("Prototype");
+    expect(categoryHeaderTitle(["document_publication"])).toBe("Docs");
+    expect(categoryHeaderTitle("no_such_category")).toBe("New request");
+    expect(categoryHeaderTitle(undefined)).toBe("New request");
+  });
+});

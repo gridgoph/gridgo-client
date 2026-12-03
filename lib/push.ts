@@ -466,6 +466,15 @@ export const PUSH_EXPLAINER_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 export type PushExplainerMode = "ask" | "settings";
 
 /**
+ * How many orders the client has actually sent, for `hasOrders` below. A
+ * draft is a form nobody submitted, so it is not the first order the
+ * explainer waits for (review of UX finding C-25).
+ */
+export function sentOrderCount(orders: readonly { state?: string | null }[]): number {
+  return orders.filter((order) => order.state !== "draft").length;
+}
+
+/**
  * Whether the notification explainer is due, and in which form.
  *
  * The explainer is the proactive half of the ask: a sheet drawn once a
@@ -489,8 +498,16 @@ export function pushExplainerDue(input: {
   permission: PushPermission;
   lastOfferedAt: number | null;
   now: number;
+  /**
+   * Whether the client has sent an order (UX review C-25). A first-time
+   * client meets the tour or the guide instead: one interruption per
+   * session, and the ask waits for the moment it has an obvious reason.
+   * `null` is not known yet; leave it out where orders do not matter.
+   */
+  hasOrders?: boolean | null;
 }): PushExplainerMode | null {
   if (!input.supported || !input.signedIn) return null;
+  if (input.hasOrders === false || input.hasOrders === null) return null;
   if (input.permission !== "undetermined" && input.permission !== "blocked") return null;
   const last = input.lastOfferedAt;
   if (last != null) {

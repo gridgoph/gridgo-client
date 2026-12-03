@@ -24,6 +24,12 @@ type PushPromptStore = {
    * without drawing the sheet, so the client is not asked twice in a row.
    */
   markOffered: (now?: number) => void;
+  /**
+   * How many orders the signed-in account had at Home's last read. In memory
+   * only: the explainer waits for a first order (UX review C-25).
+   */
+  ordersSeen: { userId: string; count: number } | null;
+  noteOrders: (userId: string, count: number) => void;
   /** Every way the explainer is put away: either button, the scrim, a drag, back. */
   dismiss: () => void;
   reset: () => void;
@@ -46,8 +52,10 @@ export const usePushPrompt = create<PushPromptStore>()(
       mode: "ask",
       offer: (mode, now = Date.now()) => set({ open: true, mode, lastOfferedAt: now }),
       markOffered: (now = Date.now()) => set({ lastOfferedAt: now }),
+      ordersSeen: null,
+      noteOrders: (userId, count) => set({ ordersSeen: { userId, count } }),
       dismiss: () => set({ open: false }),
-      reset: () => set({ lastOfferedAt: null, open: false }),
+      reset: () => set({ lastOfferedAt: null, open: false, ordersSeen: null }),
     }),
     {
       name: STORAGE_KEY,

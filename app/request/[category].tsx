@@ -37,6 +37,9 @@ import { subcategoryHoursView } from "@/lib/shopHours";
 // A step that throws while drawing shows a way on instead of closing the app.
 export { OrderFlowErrorBoundary as ErrorBoundary } from "@/components/OrderFlowErrorBoundary";
 
+/** Above this many products, the page offers search and the wall/list switch. */
+export const CATEGORY_TOOLS_FROM = 8;
+
 /**
  * One category, as a wall of samples or a list of quotes.
  *
@@ -142,6 +145,9 @@ export default function CategoryScreen() {
   const split = huntedOnBoards.length > 0 && huntedQuoted.length > 0 && !hunting;
   const shownQuoted = quotesShown ? huntedQuoted : [];
   const huntMissed = hunting && huntedOnBoards.length === 0 && shownQuoted.length === 0;
+  // Search and the wall/list switch earn their place only on a long page (UX review C-14).
+  const longPage = onBoards.length + (quotesShown ? quotedByOperations.length : 0) > CATEGORY_TOOLS_FROM;
+  const tools = longPage || hunting;
 
   if (!category) {
     return (
@@ -160,8 +166,11 @@ export default function CategoryScreen() {
 
   return (
     <FormScreen>
+      {/* The Docs layout on every category (UX review C-14): its short name in the header (`categoryHeaderTitle`), one line under it. */}
       <View className="gg-page pb-16 pt-2">
-        <Text className="text-h1 text-text-primary">{category.name}</Text>
+        <Text className="text-body text-text-secondary" numberOfLines={2} accessibilityRole="header" accessibilityLabel={category.name}>
+          {category.bestFor || category.name}
+        </Text>
 
         {boardsError ? (
           <View className="mt-6">
@@ -182,13 +191,15 @@ export default function CategoryScreen() {
                 </Text>
               ) : null}
             </View>
-            <CategoryViewToggle view={view} onViewChange={setView} />
+            {tools ? <CategoryViewToggle view={view} onViewChange={setView} /> : null}
           </View>
-          <CategoryHuntField
-            value={hunt}
-            onChange={setHunt}
-            categoryName={category.name}
-          />
+          {tools ? (
+            <CategoryHuntField
+              value={hunt}
+              onChange={setHunt}
+              categoryName={category.name}
+            />
+          ) : null}
         </View>
 
         {!boards && !boardsError ? (

@@ -7,6 +7,9 @@ import {
   expressMessageFrom,
   initialsOf,
   noteAfterId,
+  chatFileLabel,
+  chatPrintLine,
+  clientFileIds,
   orderBar,
   privacyNote,
   senderLine,
@@ -132,6 +135,61 @@ describe("the order bar", () => {
     const bar = orderBar(order, Date.now());
     expect(bar).toMatchObject({ tone: "done", title: "Ready for pickup" });
     expect(bar.line).toMatch(/· 12 pages · A4 · B&W · Staple by set$/);
+  });
+});
+
+describe("the file in the order bar (UX review C-15)", () => {
+  const prepared = {
+    fileId: "file_ready",
+    sourceFileId: "file_upload",
+    pages: { printed: 5 },
+    copies: 1,
+    colour: "colour",
+    paper: "a4",
+    sides: "one",
+    layout: "",
+    note: "",
+    acceptedWarnings: [],
+    printVersion: 2,
+    colourMode: "auto",
+  };
+
+  it("names the client's own upload, never GRIDGO's prepared copy, and says colour is set by page", () => {
+    const order = acceptFirstOrder({ artworkName: "print-ready.pdf" } as Partial<Order>, {
+      printSettings: [prepared] as never,
+      money: { ...MONEY, printedPages: 5 },
+    });
+    expect(clientFileIds(order)).toEqual(["file_upload"]);
+    expect(orderBar(order, Date.now(), "Research-Paper-Draft.pdf").line).toBe("Research-Paper-Draft.pdf · 5 pages · A4 · Colour by page");
+    // Before the name is read, the prepared copy's name is not drawn.
+    expect(chatFileLabel(order, null)).toBeNull();
+    expect(orderBar(order, Date.now()).line).toBe("5 pages · A4 · Colour by page");
+  });
+
+  it("counts several files instead of naming one", () => {
+    const order = acceptFirstOrder({ artworkName: "print-ready.pdf" } as Partial<Order>, {
+      printSettings: [prepared, { ...prepared, fileId: "file_ready_2", sourceFileId: "file_upload_2" }] as never,
+    });
+    expect(chatFileLabel(order, null)).toBe("2 files");
+  });
+
+  // Review of #517: a real dev order names the prepared copy with no upload behind it.
+  it("draws the pages and settings, not the prepared copy's name, when an older payload has no upload", () => {
+    const order = acceptFirstOrder({ artworkName: "print-ready.pdf" } as Partial<Order>, {
+      printSettings: [{ ...prepared, sourceFileId: undefined }] as never,
+      money: { ...MONEY, printedPages: 5 },
+    });
+    expect(chatFileLabel(order, null)).toBeNull();
+    expect(chatFileLabel(order, "print-ready.pdf")).toBeNull();
+    expect(orderBar(order, Date.now(), "print-ready.pdf").line).toBe("5 pages · A4 · Colour by page");
+  });
+
+  it("keeps the order's own name when the shop prints the upload itself", () => {
+    const order = acceptFirstOrder({ artworkName: "Class-Report.pdf" } as Partial<Order>, {
+      printSettings: [{ ...prepared, sourceFileId: undefined, printVersion: undefined, colour: "bw" }] as never,
+    });
+    expect(chatFileLabel(order, null)).toBe("Class-Report.pdf");
+    expect(chatPrintLine(order)).toBe("12 pages · A4 · B&W");
   });
 });
 

@@ -93,6 +93,14 @@ it("on Deliver, the higher delivery fee is on the button", async () => {
   expect(screen.getByRole("button", { name: "Search Away · ₱149 delivery" })).toBeTruthy();
 });
 
+// UX review C-07: a shop that let its minute run out did not decline.
+it("says a shop that never answered gave no answer, not that it declined", async () => {
+  await renderScreen(screenFor(acceptFirstOrder({}, { reroute: pricier, events: [{ state: "timed_out", at: "" }] })));
+  expect(screen.getByText(`No answer from ${SHOP_A.name}. We only move you to a pricier shop if you say yes.`)).toBeTruthy();
+  expect(screen.getByLabelText(`${SHOP_A.name}, no answer`)).toBeTruthy();
+  expect(screen.queryByText(/declined/)).toBeNull();
+});
+
 it("a pricier next shop waits for one tap, with the new total against the old", async () => {
   jest.mocked(api.rerouteExpress).mockResolvedValue({ orderId: "order_2", state: "supplier_assigned", expressOrder: acceptFirstOrder().expressOrder as api.ExpressOrder });
   await renderScreen(screenFor(acceptFirstOrder({}, { reroute: pricier })));

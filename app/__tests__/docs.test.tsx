@@ -26,7 +26,8 @@ it("draws Express Documents first with the bolt, and the other products without 
 
   const booklets = await screen.findByTestId("docs-row-booklets");
   expect(within(booklets).getByText("Booklets & soft binding")).toBeTruthy();
-  expect(within(booklets).getByText("Prints in 2 working days · 2 shops")).toBeTruthy();
+  // C-10: the meta line holds one line, so "1 shop" never wraps alone.
+  expect(within(booklets).getByText("2 working days · 2 shops").props.numberOfLines).toBe(1);
   expect(within(booklets).getByText("from ₱33.00")).toBeTruthy();
   expect(within(booklets).queryByText("EXPRESS")).toBeNull();
   expect(screen.getByTestId("docs-row-binding_hardbound")).toBeTruthy();

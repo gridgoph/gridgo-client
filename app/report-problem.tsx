@@ -219,7 +219,7 @@ export default function ReportProblemScreen() {
     >
       <View className="gg-page gap-6 pb-16 pt-4">
         <Text className="text-body text-text-secondary">
-          Tell Operations what went wrong. It reaches them as a chat message, and they reply
+          Tell GRIDGO support what went wrong. It reaches them as a chat message, and they reply
           to you in Chat.
         </Text>
 

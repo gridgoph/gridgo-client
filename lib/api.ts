@@ -7239,7 +7239,10 @@ export type ExpressEvent = {
 };
 
 export type ExpressPrintSetting = {
+  /** The file the shop prints: GRIDGO's prepared copy when one was made. */
   fileId: string;
+  /** The client's own upload behind a prepared copy; absent when the shop prints the upload itself. */
+  sourceFileId?: string;
   pages: DocumentPages | null;
   copies: number;
   colour: "bw" | "colour" | "blue" | (string & {});

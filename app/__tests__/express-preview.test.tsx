@@ -64,8 +64,19 @@ it("in Choose, marks the page the client changed and prices the new mix against 
 it("says what is still being measured instead of guessing", async () => {
   seedPreview({ pages: null });
   await renderScreen(step);
-  expect(screen.getByText("GRIDGO is checking the colour on every page…")).toBeTruthy();
+  expect(screen.getByText("Checking colour on 12 pages…")).toBeTruthy();
   expect(screen.queryByText(/· B&W$/)).toBeNull();
+  // UX review C-02: no "checked" card with zero counts while the check runs.
+  expect(screen.queryByText("GRIDGO checked the colour on every page")).toBeNull();
+  expect(screen.queryByLabelText("0 B&W")).toBeNull();
+});
+
+// UX review C-03: the B&W line never keeps a "…" — it waits for a price or says none.
+it("leaves the cheaper B&W line without a price until a price exists", async () => {
+  seedPreview({ prices: [{ prints: {}, minor: 5400 }] });
+  await renderScreen(step);
+  expect(screen.getByText("Cheapest")).toBeTruthy();
+  expect(screen.queryByText(/…/)).toBeNull();
 });
 
 it("draws a one-page file's settings with its paper warning, and holds Looks right until it is settled", async () => {
@@ -99,7 +110,7 @@ it("opens a plan-sized drawing as Plans, with the blue types' ink locked and one
     ],
   });
   await renderScreen(step);
-  expect(screen.getByText("1 page · 24 × 36 in")).toBeTruthy();
+  expect(screen.getByText(/^1 page · 24 × 36 in · portrait$/)).toBeTruthy();
   expect(screen.getByText("Plan-size file, so we switched to Plans")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Undo: Plan-size file, so we switched to Plans" })).toBeTruthy();
   expect(screen.getByLabelText("Whiteprint, from ₱40.50")).toBeTruthy();
@@ -127,7 +138,8 @@ it("draws a landscape plan on its side under Auto, and locks Portrait and Landsc
   });
   useExpress.setState({ planOrientation: false });
   await renderScreen(step);
-  expect(screen.getByText("1 page · 20 × 30 in")).toBeTruthy();
+  // UX review C-11: the size the way the file reads, in the unit the Files step used.
+  expect(screen.getByText("1 page · 30 × 20 in · landscape")).toBeTruthy();
   const sheet = screen.getByLabelText("One-sided black and white print preview");
   const { width, height } = sheet.props.style as { width: number; height: number };
   expect(width).toBeGreaterThan(height);
