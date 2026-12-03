@@ -78,7 +78,7 @@ beforeEach(() => {
 
 it("weighs a file the picker gave no size for, and refuses it on its row without sending", async () => {
   mockPicks = [{ canceled: false, assets: [{ uri: "file:///cache/banner.pdf", name: "banner.pdf", mimeType: "application/pdf" }] }];
-  mockGetInfo.mockResolvedValueOnce({ exists: true, isDirectory: false, size: 230 * MIB });
+  mockGetInfo.mockResolvedValueOnce({ exists: true, isDirectory: false, size: 150_000_000 });
 
   await useArtworkAttachments.getState().pick("cline_1");
 
@@ -88,7 +88,7 @@ it("weighs a file the picker gave no size for, and refuses it on its row without
       phase: "failed",
       fileName: "banner.pdf",
       refusal: "size",
-      error: expect.stringMatching(/^This file is 230 MB\. The limit for this upload is 200 MB\./),
+      error: expect.stringMatching(/^This file is 150 MB\. The limit for this upload is 100 MB\./),
     }),
   ]);
 });

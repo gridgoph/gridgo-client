@@ -51,7 +51,7 @@ describe("a PDF and Word listing's picker", () => {
 describe("uploadLimitLine", () => {
   it("names Word's own limit beside a PDF's", () => {
     expect(uploadLimitLine([PDF_FORMAT, DOCX_FORMAT])).toBe(
-      "PDF or Word document, up to 200 MB (Word documents up to 16 MB)",
+      "PDF or Word document, up to 100 MB (Word documents up to 16 MB)",
     );
   });
 
@@ -60,7 +60,7 @@ describe("uploadLimitLine", () => {
   });
 
   it("says nothing about Word where a listing does not take it", () => {
-    expect(uploadLimitLine([JPEG_FORMAT, PDF_FORMAT, PNG_FORMAT])).toBe("JPEG, PDF or PNG, up to 200 MB");
+    expect(uploadLimitLine([JPEG_FORMAT, PDF_FORMAT, PNG_FORMAT])).toBe("JPEG, PDF or PNG, up to 100 MB");
   });
 });
 

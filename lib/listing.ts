@@ -21,9 +21,10 @@ import {
   type CatalogPhoto,
   type LineMeasurement,
 } from "@/lib/api";
-import { ARTWORK_MAX_MIB, DOCX_CONTENT_TYPE, DOCX_MAX_MIB } from "@/lib/artworkUpload";
+import { DOCX_CONTENT_TYPE, DOCX_MAX_MIB } from "@/lib/artworkUpload";
 import { clientFromPriceMinorOf, clientAmountMinor } from "@/lib/gridgoPrice";
 import { lineTotalMinor, squareUnitWord, unitWord } from "@/lib/measurement";
+import { ARTWORK_LIMIT_LABEL } from "@/lib/upload/limits";
 
 /** Chosen option id per group id. One per group — every group is single-select. */
 export type ListingSelection = Record<string, string>;
@@ -413,15 +414,15 @@ export function isWordFormat(format: AcceptedFormat): boolean {
 }
 
 /**
- * "PDF or Word document, up to 200 MB (Word documents up to 16 MB)" — what the
+ * "PDF or Word document, up to 100 MB (Word documents up to 16 MB)" — what the
  * empty artwork card asks for, in this listing's terms and with its limits.
  */
 export function uploadLimitLine(formats: AcceptedFormat[]): string {
   if (!formats.length) return "";
   const sentence = formatSentence(formats);
-  if (!formats.some(isWordFormat)) return `${sentence}, up to ${ARTWORK_MAX_MIB} MB`;
+  if (!formats.some(isWordFormat)) return `${sentence}, up to ${ARTWORK_LIMIT_LABEL}`;
   if (formats.every(isWordFormat)) return `${sentence}, up to ${DOCX_MAX_MIB} MB`;
-  return `${sentence}, up to ${ARTWORK_MAX_MIB} MB (Word documents up to ${DOCX_MAX_MIB} MB)`;
+  return `${sentence}, up to ${ARTWORK_LIMIT_LABEL} (Word documents up to ${DOCX_MAX_MIB} MB)`;
 }
 
 // ---------------------------------------------------------------------------

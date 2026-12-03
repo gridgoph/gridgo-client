@@ -38,10 +38,8 @@ const UPLOAD_SLOW_LINK_BYTES_PER_SECOND = 32 * 1024;
 
 /**
  * How long the bytes may take to leave the phone: at least 90 s, longer for a
- * big file on a slow line (a 200 MB artwork gets hours, not minutes — the
- * stall clock is what ends a dead line). A file whose size nobody could tell
- * gets the budget of the largest file the upload allows, so a big file is
- * never cut off for the picker not saying how big it was.
+ * big file on a slow line. The stall clock ends a dead line. A file with an
+ * unknown size gets the budget of the largest file the upload allows.
  */
 export function uploadTotalTimeoutMs(bytes: number | null | undefined, limitBytes?: number | null): number {
   const size = bytes && bytes > 0 ? bytes : limitBytes && limitBytes > 0 ? limitBytes : 0;

@@ -1,22 +1,24 @@
 /**
  * How big a file each upload may be, said before a byte leaves the phone.
  *
- * Mirrored from gridgo-api `src/attachments.js` (`PURPOSE_POLICIES`) for the
- * purposes this app sends. GRIDGO stays the judge: its JSON `413
+ * Mirrors gridgo-api `src/attachments.js` (`PURPOSE_POLICIES`) and accounts
+ * for the public edge's multipart request limit. GRIDGO's JSON `413
  * file_too_large` carries `maxBytes`, and that figure wins over this table
  * whenever the two disagree. The point of the table is the client's data and
  * time — a 150 MB file refused after it was sent is the worst answer an
  * upload can give.
  *
- * Sizes are counted in binary megabytes (MiB), as GRIDGO counts them, and
- * written "MB" on screen, as the rest of the app writes them.
+ * The artwork cap uses decimal MB. Other limits use binary megabytes (MiB)
+ * and keep the app's "MB" label.
  */
 
 const MIB = 1024 * 1024;
+const DECIMAL_MB = 1_000_000;
 
 /** Each purpose's limit in bytes. A purpose not listed is left to GRIDGO. */
 export const UPLOAD_LIMIT_BYTES: Readonly<Record<string, number>> = Object.freeze({
-  artwork: 200 * MIB,
+  // Leave 1,000,000 bytes for multipart framing in the 100,000,000-byte request.
+  artwork: 99_000_000,
   mockup: 20 * MIB,
   payment_proof: 15 * MIB,
   cash_repayment_proof: 15 * MIB,
@@ -30,6 +32,8 @@ export const UPLOAD_LIMIT_BYTES: Readonly<Record<string, number>> = Object.freez
   support_chat_image: 15 * MIB,
   delivery_chat_image: 15 * MIB,
 });
+
+export const ARTWORK_LIMIT_LABEL = "100 MB";
 
 /** A Word file is unpacked and checked whole before storage, so it has a smaller limit. */
 export const DOCX_LIMIT_BYTES = 16 * MIB;
@@ -49,9 +53,7 @@ export const EXPRESS_MAX_PAGES = 200;
 export const PREVIEW_SOURCE_LIMIT_BYTES = 64 * MIB;
 
 /**
- * The public network in front of GRIDGO takes about 100 MB in one request
- * (gridgo-api#520). Only used to word its refusal: the purpose limit above
- * stays GRIDGO's, so a network that takes more needs no app release.
+ * A smaller target to suggest if the public network still rejects a request.
  */
 export const NETWORK_SAFE_MIB = 95;
 
@@ -77,28 +79,34 @@ export function uploadLimitBytes(purpose: string, file: SizedFile, ceiling?: num
 }
 
 /** "42 MB", "4.2 MB", "820 KB": one decimal only where it changes the reading. */
-export function formatFileSize(bytes: number): string {
-  if (bytes < MIB) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  const mib = bytes / MIB;
-  if (mib < 10) {
-    const tenth = Math.round(mib * 10) / 10;
+export function formatFileSize(bytes: number, bytesPerMegabyte = MIB): string {
+  const megabytes = bytes / bytesPerMegabyte;
+  if (megabytes < 1) {
+    const bytesPerKilobyte = bytesPerMegabyte === DECIMAL_MB ? 1000 : 1024;
+    return `${Math.max(1, Math.round(bytes / bytesPerKilobyte))} KB`;
+  }
+  if (megabytes < 10) {
+    const tenth = Math.round(megabytes * 10) / 10;
     return `${Number.isInteger(tenth) ? tenth.toFixed(0) : tenth.toFixed(1)} MB`;
   }
-  return `${Math.round(mib)} MB`;
+  return `${Math.round(megabytes)} MB`;
 }
 
 /**
  * The sentence for a file over its limit, with both numbers.
  *
  * A file one byte over reads the same as the limit once rounded, and "This
- * file is 200 MB. The limit is 200 MB." reads like a bug, so that file is
+ * file is 100 MB. The limit is 100 MB." reads like a bug, so that file is
  * "just over". With no size known, only the limit is said.
  */
 export function tooLargeLine(bytes: number | null | undefined, limitBytes: number): string {
-  const limit = formatFileSize(limitBytes);
+  const artworkLimit = limitBytes === UPLOAD_LIMIT_BYTES.artwork;
+  const bytesPerMegabyte = artworkLimit ? DECIMAL_MB : MIB;
+  const roundedLimit = formatFileSize(limitBytes, bytesPerMegabyte);
+  const limit = artworkLimit ? ARTWORK_LIMIT_LABEL : roundedLimit;
   if (bytes == null || !(bytes > 0)) return `This file is over the ${limit} limit for this upload.`;
-  const size = formatFileSize(bytes);
-  const shown = size === limit ? `just over ${limit}` : size;
+  const size = formatFileSize(bytes, bytesPerMegabyte);
+  const shown = size === roundedLimit || size === limit ? `just over ${limit}` : size;
   return `This file is ${shown}. The limit for this upload is ${limit}.`;
 }
 

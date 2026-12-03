@@ -623,7 +623,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (get().sample) return null;
     try {
       const file = await api.getFile(fileId);
-      // My files holds artwork up to 200 MB; Express prepares at most 64 MB and 200 pages.
+      // My files can hold artwork above the Express limits of 64 MB and 200 pages.
       const bounds = expressLimitProblem(file);
       if (bounds) return bounds;
       get().addFile(file);

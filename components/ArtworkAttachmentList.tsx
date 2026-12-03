@@ -38,7 +38,8 @@ import {
   cleanLabel,
 } from "@/lib/artworkAttachments";
 import { fileGuidance } from "@/lib/artworkGuidance";
-import { ARTWORK_ACCEPTED, ARTWORK_MAX_MIB, artworkCheckFailure, isWordDocument } from "@/lib/artworkUpload";
+import { ARTWORK_ACCEPTED, artworkCheckFailure, isWordDocument } from "@/lib/artworkUpload";
+import { ARTWORK_LIMIT_LABEL } from "@/lib/upload/limits";
 import {
   checkKey,
   linkDisplay,
@@ -161,7 +162,7 @@ export function ArtworkAttachmentList({
   const empty = entries.length === 0 && uploads.length === 0;
   const fileCount = entries.filter((entry) => entry.kind === "file").length;
   const mainKey = entries.find((entry) => entry.kind === "file");
-  const acceptLine = formats.length ? uploadLimitLine(formats) : `${ARTWORK_ACCEPTED}, up to ${ARTWORK_MAX_MIB} MB`;
+  const acceptLine = formats.length ? uploadLimitLine(formats) : `${ARTWORK_ACCEPTED}, up to ${ARTWORK_LIMIT_LABEL}`;
 
   return (
     <View className="gg-card-flush">
@@ -243,7 +244,7 @@ export function ArtworkAttachmentList({
             <AcceptedFiles formats={formats} note={wordNote} />
           ) : (
             <Text className="text-body text-text-secondary">
-              Send the files you want printed — {ARTWORK_ACCEPTED}, up to {ARTWORK_MAX_MIB} MB each.
+              Send the files you want printed — {ARTWORK_ACCEPTED}, up to {ARTWORK_LIMIT_LABEL} each.
             </Text>
           )
         ) : null}

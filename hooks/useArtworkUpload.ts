@@ -36,7 +36,7 @@ const PICKER_TYPES = ["application/pdf", DOCX_CONTENT_TYPE, "image/*"];
  *
  * A shop says which artwork types its listing takes, and a client who picks a
  * PDF for a shop that prints from images only should find that out in the
- * picker, not after a 200 MB upload. `accept` is those MIME types; `check`
+ * picker, not after a 100 MB upload. `accept` is those MIME types; `check`
  * answers whether a chosen file is one of them, and `rejection` is the shop's
  * own words for what to send instead.
  */

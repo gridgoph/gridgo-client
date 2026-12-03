@@ -10,7 +10,7 @@ const refused: PendingUpload = {
   phase: "failed",
   fileName: "banner.pdf",
   progress: null,
-  error: "This file is 230 MB. The limit for this upload is 200 MB. Flatten the layers or export at a lower resolution, then choose it again.",
+  error: "This file is 150 MB. The limit for this upload is 100 MB. Flatten the layers or export at a lower resolution, then choose it again.",
   fileId: null,
   refusal: "size",
 };
@@ -42,7 +42,7 @@ it("puts the size refusal on the file's row with Choose another file beside it",
       onSwapUpload={swap}
     />,
   );
-  expect(screen.getByText(/^This file is 230 MB\. The limit for this upload is 200 MB\./)).toBeTruthy();
+  expect(screen.getByText(/^This file is 150 MB\. The limit for this upload is 100 MB\./)).toBeTruthy();
   expect(screen.queryByText("Try again")).toBeNull();
   fireEvent.press(screen.getByLabelText("Choose another file instead of banner.pdf"));
   expect(swap).toHaveBeenCalledWith("upload-1");
