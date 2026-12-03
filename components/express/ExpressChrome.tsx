@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Zap, type LucideIcon } from "lucide-react-native";
+import { ChevronDown, Zap, type LucideIcon } from "lucide-react-native";
 import { HeaderTitle } from "expo-router/react-navigation";
 import { useState, type ReactNode } from "react";
 import { Platform, StyleSheet, Text, View, type TextStyle } from "react-native";
@@ -125,9 +125,13 @@ const STEPS: { key: ExpressStep; label: string }[] = [
 ];
 
 /**
- * Files · Preview · Printer · Pay. Every step is a button; one not reachable
- * yet is drawn quiet and does nothing. The current step is the bar's one
- * yellow. Printer is left out where the API has no printer choice.
+ * Files · Preview · Printer · Pay, drawn the one way every Express screen in
+ * the reports draws it (1A336F51, CEB14BA0, DCF1099B): a thin rule per step
+ * with its label under it. Rules up to and including the current one are lit
+ * yellow, the current label is the one yellow word, and a step not reachable
+ * yet is quiet and does nothing. Printer is left out where the API has no
+ * printer choice. One style on every step, so moving on never reads as a
+ * new flow (UX review C-04).
  */
 export function ExpressStepBar({
   step,
@@ -135,7 +139,6 @@ export function ExpressStepBar({
   onStep,
   withPrinter = true,
   only = null,
-  rules = false,
 }: {
   step: ExpressStep;
   canGo: (step: ExpressStep) => boolean;
@@ -143,53 +146,14 @@ export function ExpressStepBar({
   withPrinter?: boolean;
   /** A group member's own files: Files and Preview only. */
   only?: ExpressStep[] | null;
-  /**
-   * Thin rules with a label under each, as the one-screen Preview draws them
-   * (CEB14BA0): the current rule half lit, its label the one yellow word.
-   */
-  rules?: boolean;
 }) {
-  const colors = useThemeColors();
   const steps = STEPS.filter((entry) => (only ? only.includes(entry.key) : withPrinter || entry.key !== "printer"));
   const currentIndex = steps.findIndex((entry) => entry.key === step);
-  if (rules) {
-    return (
-      <View className="flex-row gap-2 px-4 pb-2 pt-1" accessibilityRole="tablist">
-        {steps.map((entry, index) => {
-          const current = entry.key === step;
-          const done = index < currentIndex;
-          const enabled = !current && canGo(entry.key);
-          return (
-            <Pressable
-              key={entry.key}
-              onPress={() => enabled && onStep(entry.key)}
-              disabled={!enabled}
-              accessibilityRole="tab"
-              accessibilityLabel={entry.label}
-              accessibilityState={{ selected: current, disabled: !enabled && !current }}
-              hitSlop={{ top: 12, bottom: 12 }}
-              className="flex-1 gap-1"
-            >
-              <View className="h-1 flex-row overflow-hidden rounded-pill bg-outline">
-                <View className="bg-action-yellow" style={{ flex: done ? 1 : current ? 0.5 : 0 }} />
-              </View>
-              <Text
-                className={current ? "text-caption font-bold text-brand" : "text-caption text-text-muted"}
-                numberOfLines={1}
-              >
-                {entry.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    );
-  }
   return (
-    <View className="flex-row items-center gap-1.5 px-4 pb-2 pt-1" accessibilityRole="tablist">
+    <View className="flex-row gap-2 px-4 pb-2 pt-1" accessibilityRole="tablist">
       {steps.map((entry, index) => {
         const current = entry.key === step;
-        const done = index < currentIndex;
+        const lit = index <= currentIndex;
         const enabled = !current && canGo(entry.key);
         return (
           <Pressable
@@ -199,25 +163,16 @@ export function ExpressStepBar({
             accessibilityRole="tab"
             accessibilityLabel={entry.label}
             accessibilityState={{ selected: current, disabled: !enabled && !current }}
-            className="gg-touch flex-1 justify-center"
+            hitSlop={{ top: 12, bottom: 12 }}
+            className="flex-1 gap-1"
           >
-            <View
-              className={
-                current
-                  ? "h-9 flex-row items-center justify-center gap-1.5 rounded-pill bg-action-yellow"
-                  : "h-9 flex-row items-center justify-center gap-1.5 rounded-pill border border-outline bg-surface"
-              }
-              style={!current && !enabled && !done ? { opacity: 0.5 } : undefined}
+            <View testID={`express-step-rule-${entry.key}`} className={lit ? "h-1 rounded-pill bg-action-yellow" : "h-1 rounded-pill bg-outline"} />
+            <Text
+              className={current ? "text-caption font-bold text-brand" : "text-caption text-text-muted"}
+              numberOfLines={1}
             >
-              {done ? <Check size={14} color={colors.success} strokeWidth={2.5} aria-hidden /> : null}
-              <Text
-                className={
-                  current ? "text-button text-action-yellow-on" : "text-body font-medium text-text-secondary"
-                }
-              >
-                {entry.label}
-              </Text>
-            </View>
+              {entry.label}
+            </Text>
           </Pressable>
         );
       })}
