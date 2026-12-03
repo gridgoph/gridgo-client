@@ -60,6 +60,16 @@ export function categoryShortName(category: ProductCategory): string {
 }
 
 /** The one-word label under a round category button. Falls back to the short name. */
+/**
+ * A category page's header: the Home circle's short name ("Prototype"), as
+ * the Docs page reads "Docs" (UX review C-14). A long catalogue name would be
+ * truncated in a header, so an unknown code keeps "New request".
+ */
+export function categoryHeaderTitle(code: unknown): string {
+  const raw = Array.isArray(code) ? code[0] : code;
+  return (typeof raw === "string" && CIRCLE_NAME[canonicalCategoryCode(raw)]) || "New request";
+}
+
 export function categoryCircleName(category: ProductCategory): string {
   return CIRCLE_NAME[canonicalCategoryCode(category.code)] ?? categoryShortName(category);
 }

@@ -46,6 +46,7 @@ import { useClientPreferences } from "@/hooks/useClientPreferences";
 import { useLegalGate } from "@/hooks/useLegalGate";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
+import { categoryHeaderTitle } from "@/lib/categoryLook";
 import { resolveClerkPublishableKey } from "@/lib/clerkAuth";
 import { bounceToIsolatedDevWebHost, GRIDGO_DEV_WEB_HOST } from "@/lib/devWebHost";
 import {
@@ -318,13 +319,13 @@ function AppNavigation() {
                   options={pushedScreenOptions("New request")}
                 />
                 {/*
-                  Not the category name: "Marketing & promotional collateral" is
-                  two lines of h1 on a 390pt phone and would be truncated to
-                  nonsense in a header. The screen's own heading carries it.
+                  The Home circle's short name ("Prototype"), never the full
+                  catalogue name: "Marketing & promotional collateral" would be
+                  truncated to nonsense in a header (UX review C-14).
                 */}
                 <Stack.Screen
                   name="request/[category]"
-                  options={pushedScreenOptions("New request")}
+                  options={({ route }) => pushedScreenOptions(categoryHeaderTitle((route.params as { category?: unknown } | undefined)?.category))}
                 />
                 {/*
                   Ranking quality, speed and distance. Reached once as the last
