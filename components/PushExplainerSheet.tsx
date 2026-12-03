@@ -59,7 +59,10 @@ type Props = {
 export function PushExplainerSheet({ ready }: Props) {
   const segments = useSegments();
   const onTabs = segments[0] === "(tabs)";
-  const signedIn = hasActiveSession(useSession((s) => s.user));
+  const user = useSession((s) => s.user);
+  const signedIn = hasActiveSession(user);
+  // The ask waits for a first order, so a first-time client meets one walk-through, not two (UX review C-25).
+  const hasOrders = usePushPrompt((s) => (s.ordersSeen && user && s.ordersSeen.userId === user.id ? s.ordersSeen.count > 0 : null));
   const supported = usePush((s) => s.supported);
   const permission = usePush((s) => s.permission);
   const hydrated = usePushPrompt((s) => s.hydrated);
@@ -75,9 +78,9 @@ export function PushExplainerSheet({ ready }: Props) {
   useEffect(() => {
     if (!ready || !hydrated || !onTabs || updateShowing || exitQuestionOpen || guideOn) return;
     if (usePushPrompt.getState().open) return;
-    const due = pushExplainerDue({ supported, signedIn, permission, lastOfferedAt, now: Date.now() });
+    const due = pushExplainerDue({ supported, signedIn, permission, lastOfferedAt, now: Date.now(), hasOrders });
     if (due) usePushPrompt.getState().offer(due);
-  }, [ready, hydrated, onTabs, updateShowing, exitQuestionOpen, guideOn, supported, signedIn, permission, lastOfferedAt]);
+  }, [ready, hydrated, onTabs, updateShowing, exitQuestionOpen, guideOn, supported, signedIn, permission, lastOfferedAt, hasOrders]);
 
   // Signed out, or granted from the phone's settings while the sheet was up:
   // there is nothing left to ask.

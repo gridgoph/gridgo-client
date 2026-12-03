@@ -13,7 +13,8 @@ export const DAY = 24 * 60 * 60 * 1000;
 
 export function setUpExplainer(permission: "undetermined" | "blocked" | "granted" | "unknown") {
   useAppUpdate.getState().reset();
-  usePushPrompt.setState({ hydrated: true, lastOfferedAt: null, open: false, mode: "ask" });
+  // A client who has sent an order: the explainer waits for one (UX review C-25).
+  usePushPrompt.setState({ hydrated: true, lastOfferedAt: null, open: false, mode: "ask", ordersSeen: { userId: "u1", count: 1 } });
   usePush.setState({
     supported: true,
     permission,

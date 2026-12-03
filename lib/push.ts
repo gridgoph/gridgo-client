@@ -489,8 +489,16 @@ export function pushExplainerDue(input: {
   permission: PushPermission;
   lastOfferedAt: number | null;
   now: number;
+  /**
+   * Whether the client has sent an order (UX review C-25). A first-time
+   * client meets the tour or the guide instead: one interruption per
+   * session, and the ask waits for the moment it has an obvious reason.
+   * `null` is not known yet; leave it out where orders do not matter.
+   */
+  hasOrders?: boolean | null;
 }): PushExplainerMode | null {
   if (!input.supported || !input.signedIn) return null;
+  if (input.hasOrders === false || input.hasOrders === null) return null;
   if (input.permission !== "undetermined" && input.permission !== "blocked") return null;
   const last = input.lastOfferedAt;
   if (last != null) {

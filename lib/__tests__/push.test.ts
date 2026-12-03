@@ -379,6 +379,13 @@ describe("pushExplainerDue", () => {
     expect(pushExplainerDue(base)).toBe("ask");
   });
 
+  it("waits for a first order, and for Home to know (UX review C-25)", () => {
+    expect(pushExplainerDue({ ...base, hasOrders: false })).toBeNull();
+    expect(pushExplainerDue({ ...base, hasOrders: null })).toBeNull();
+    expect(pushExplainerDue({ ...base, hasOrders: true })).toBe("ask");
+    expect(pushExplainerDue({ ...base, permission: "blocked", hasOrders: false })).toBeNull();
+  });
+
   it("holds for seven days after it was last offered", () => {
     expect(pushExplainerDue({ ...base, lastOfferedAt: now - 1 * day })).toBeNull();
     expect(pushExplainerDue({ ...base, lastOfferedAt: now - 7 * day + 1 })).toBeNull();

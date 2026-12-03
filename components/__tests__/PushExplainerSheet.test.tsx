@@ -53,6 +53,21 @@ it("waits for the stored stamp, so a relaunch cannot ask twice in a week", async
   expect(screen.queryByText(TITLE)).toBeNull();
 });
 
+// UX review C-25: a first-time client meets the tour or the guide, not this
+// sheet as well; the ask waits until they have sent an order.
+it("waits for the client's first order", async () => {
+  usePushPrompt.setState({ ordersSeen: { userId: "u1", count: 0 } });
+  await renderExplainer();
+  expect(screen.queryByText(TITLE)).toBeNull();
+  expect(usePushPrompt.getState().lastOfferedAt).toBeNull();
+});
+
+it("waits until Home has read this account's orders", async () => {
+  usePushPrompt.setState({ ordersSeen: { userId: "someone-else", count: 4 } });
+  await renderExplainer();
+  expect(screen.queryByText(TITLE)).toBeNull();
+});
+
 it("gives way to the update prompt", async () => {
   useAppUpdate.setState({ promptOpen: true });
   await renderExplainer();

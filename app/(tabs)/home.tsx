@@ -105,6 +105,8 @@ export default function HomeScreen() {
       .listOrders()
       .then((list) => {
         if (sequence === loadSequence.current) setOrders(list);
+        const userId = useSession.getState().user?.id;
+        if (userId) usePushPrompt.getState().noteOrders(userId, list.length);
       })
       .catch(() => {
         // Home still starts a print; the waiting line and Reorder wait.
