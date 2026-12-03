@@ -65,6 +65,8 @@ export function hidesSomething(message: Pick<ExpressChatMessage, "body" | "hidde
 /** "Sample Print Hub accepted your order": the client reads the shop, not who tapped. */
 export function systemLine(message: Pick<ExpressChatMessage, "systemEvent" | "senderShop">, shopName: string): string {
   const shop = message.senderShop ?? shopName;
+  if (message.systemEvent === "price_discussion_started") return `${shop} wants to discuss the price`;
+  if (message.systemEvent === "price_offer") return `${shop} sent a new price`;
   return message.systemEvent === "ready" ? `${shop} marked it ready` : `${shop} accepted your order`;
 }
 

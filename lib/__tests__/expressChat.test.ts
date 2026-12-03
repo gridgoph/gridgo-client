@@ -39,6 +39,7 @@ describe("the chat payload", () => {
       quickReplies: [{ code: "staple", text: "Can you staple it?" }],
       callingAvailable: false,
       warning: null,
+      priceDiscussion: null,
     });
   });
 

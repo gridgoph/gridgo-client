@@ -14,10 +14,12 @@ import {
   Search,
   TimerOff,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, Linking, Text, View } from "react-native";
 
+import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { NoDealSheet, useNoDealMap } from "@/components/express/PriceDiscussion";
 import { DeliveryMap } from "@/components/DeliveryMap";
 import {
   BottomPanel,
@@ -72,6 +74,7 @@ import { directionsUrl } from "@/lib/expressOrder";
 import { isHomePrinter, mappablePickup } from "@/lib/homePrinter";
 import { checkPaymentReference } from "@/lib/payment";
 import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } from "@/lib/savePaymentQr";
+import { DISCUSSION_SECONDS, noDealInTimeLine, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { createPaymentDraft } from "@/store/checkoutPayment";
@@ -104,6 +107,10 @@ type Props = {
   onResult: (result: api.ExpressActionResult) => void;
   /** Leave the panels for the order screen (View order). */
   onShowOrder: () => void;
+  /** A read since the screen came into focus confirmed the order; price choices wait for it (14BC3220). */
+  fresh?: boolean;
+  readFailed?: boolean;
+  onRead?: () => void;
 };
 
 export type ShopFacts = {
@@ -143,7 +150,7 @@ export function shopOf(
  * moving on, asking about a higher price, three shops tried, accepted and
  * paying, or GRIDGO checking the receipt. The screen never scrolls.
  */
-export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder }: Props) {
+export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, fresh = true, readFailed = false, onRead }: Props) {
   const express = order.expressOrder as api.ExpressOrder;
   const stage = acceptFirstStage(order, now);
   const requestId = express.request?.requestId ?? order.id;
@@ -156,6 +163,7 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder 
   const offered = express.payment?.options ?? null;
   const method = chosen && payChoices(offered?.methods)[chosen === "qr_ph" ? "qr" : "cash"].available ? chosen : defaultPayMethod(offered);
   const title = stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method });
+  const router = useRouter();
 
   return (
     <View className="flex-1 bg-canvas">
@@ -179,6 +187,17 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder 
           onShowOrder={onShowOrder}
         />
       </BottomPanel>
+      {stage === "discussion_choice" ? (
+        <NoDealSheet
+          order={order}
+          shop={home ? "the home printer" : shop.name}
+          fresh={fresh}
+          readFailed={readFailed}
+          onRetryRead={() => onRead?.()}
+          onResult={onResult}
+          onClose={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/orders"))}
+        />
+      ) : null}
     </View>
   );
 }
@@ -274,6 +293,12 @@ function StagePanel(props: PanelProps) {
       return <ExhaustedPanel {...props} />;
     case "retrying":
       return <RetryingPanel {...props} />;
+    case "discussing":
+      return <DiscussingPanel {...props} />;
+    case "discussion_choice":
+      return <NoDealPanel {...props} />;
+    case "discussion_map":
+      return <NoDealMapPanel {...props} />;
     case "pay":
       return props.home ? <HomePayPanel {...props} /> : props.method === "qr_ph" ? <QrPanel {...props} /> : <CashPanel {...props} />;
     case "checking_payment":
@@ -433,6 +458,117 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
       />
     </>
   );
+}
+
+/** Orders whose chat this phone already opened for a discussion: the waiting screen hands over once. */
+const chatsOpened = new Set<string>();
+
+/** "the shop" opens a sentence as "The shop"; a shop's own name is left as it is. */
+function sentenceStart(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/**
+ * The shop asked to discuss the price (14BC3220): the chat opens by itself,
+ * once; back here the panel says the clock is paused and leads back to it.
+ */
+function DiscussingPanel({ order, now, shop, onResult }: PanelProps) {
+  const colors = useThemeColors();
+  const discussion = priceDiscussionOf(order);
+  const product = productOf(order, discussion);
+  const openChat = useOpenShopChat(order.id);
+  const action = useRequestAction(onResult);
+  const [asking, setAsking] = useState(false);
+  const priced = discussion?.status === "price_sent";
+  const deadline = discussion?.deadlineAt ?? null;
+  // Only from the top: under an open chat this screen must not push a second one.
+  const focused = useScreenFocused();
+  useEffect(() => {
+    if (!focused || chatsOpened.has(order.id)) return;
+    chatsOpened.add(order.id);
+    openChat();
+    // Only the discussion arriving opens the chat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order.id, focused]);
+  return (
+    <>
+      <View className="flex-row items-center gap-4">
+        <CountdownRing label={clockLabel(deadline, now) ?? "0:00"} fraction={clockFraction(deadline, DISCUSSION_SECONDS, now)} />
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
+            {priced ? `New price from ${shop.name}` : `${sentenceStart(shop.name)} wants to discuss the price`}
+          </Text>
+          <Text className="text-body text-text-secondary">
+            {priced ? "Agree or disagree in the chat." : "Chat with the shop about your print."}
+          </Text>
+        </View>
+      </View>
+      <View className="flex-row gap-2">
+        <RotateCw size={16} color={colors.brand} strokeWidth={2} aria-hidden />
+        <Text className="min-w-0 flex-1 text-caption text-text-secondary">{`${noDealInTimeLine(product)} Nothing is charged.`}</Text>
+      </View>
+      <PrimaryButton label={priced ? "See the new price" : "Open chat"} onPress={openChat} />
+      <ErrorLine text={action.error} />
+      <Pressable onPress={() => setAsking(true)} accessibilityRole="button" className="min-h-11 items-center justify-center">
+        <Text className="text-body font-medium text-text-primary underline">Cancel request</Text>
+      </Pressable>
+      <CancelDialog
+        open={asking}
+        busy={action.busy === "cancel"}
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          void action.run("cancel", () => api.cancelExpressRequest(order.id));
+        }}
+      />
+    </>
+  );
+}
+
+/** Under the no-deal sheet: what it is about, in case the sheet is behind a dialog or loading. */
+function NoDealPanel({ shop }: PanelProps) {
+  return (
+    <View className="gap-1 pb-2">
+      <Text className="text-h3 font-bold text-text-primary">No deal with {shop.name}</Text>
+      <Text className="text-body text-text-secondary">Choose where your order goes. Nothing is charged.</Text>
+    </View>
+  );
+}
+
+/** No deal, and the next shop is the client's pick on the map (Plans and A3 always; 14BC3220). */
+function NoDealMapPanel({ order, shop, context, onResult }: PanelProps) {
+  const map = useNoDealMap(order, true, context?.place ?? null);
+  const action = useRequestAction(onResult);
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <View className="gap-1">
+        <Text className="text-h3 font-bold text-text-primary">No deal with {shop.name}</Text>
+        <Text className="text-body text-text-secondary">
+          Pick another shop on the map. {shop.name} is hidden for this order. Nothing is charged.
+        </Text>
+      </View>
+      <PrimaryButton label={map.busy ? "Opening the map…" : "Find a shop"} onPress={() => void map.open()} busy={map.busy} />
+      <ErrorLine text={map.error ?? action.error} />
+      <Pressable onPress={() => setAsking(true)} accessibilityRole="button" className="min-h-11 items-center justify-center">
+        <Text className="text-body font-medium text-text-primary underline">Cancel request</Text>
+      </Pressable>
+      <CancelDialog
+        open={asking}
+        busy={action.busy === "cancel"}
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          void action.run("cancel", () => api.cancelExpressRequest(order.id));
+        }}
+      />
+    </>
+  );
+}
+
+/** For tests only. */
+export function resetOpenedDiscussionChats(): void {
+  chatsOpened.clear();
 }
 
 function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelProps) {

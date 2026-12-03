@@ -32,6 +32,12 @@ export type AcceptFirstStage =
   | "exhausted"
   /** "Keep trying Nearby": GRIDGO checks again for five minutes. */
   | "retrying"
+  /** The shop asked to discuss the price; its minute is paused for five (14BC3220). */
+  | "discussing"
+  /** No deal on the price: the client has a minute to say where it goes. */
+  | "discussion_choice"
+  /** No deal on the price, and the client picks the next shop on the map. */
+  | "discussion_map"
   /** The shop accepted; the client has five minutes to choose how to pay (2.1). */
   | "pay"
   /** The payment window closed with nothing chosen. */
@@ -68,6 +74,10 @@ export function acceptFirstStage(
     if (reroute === "price_check") return "price_check";
     if (reroute === "exhausted") return "exhausted";
     if (reroute === "retrying") return "retrying";
+    if (reroute === "discussion_choice") return "discussion_choice";
+    if (reroute === "discussion_map") return "discussion_map";
+    const discussion = express.priceDiscussion?.status;
+    if (discussion === "discussing" || discussion === "price_sent") return "discussing";
     return (express.request?.attempt ?? 1) > 1 ? "rerouted" : "waiting";
   }
   if (PAY_STATES.includes(order.state) && express.payment?.status === "not_submitted") {
@@ -94,6 +104,11 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
     case "exhausted":
     case "retrying":
       return "No shop yet";
+    case "discussing":
+      return "Discussing price";
+    case "discussion_choice":
+    case "discussion_map":
+      return "Finding a shop";
     case "pay":
       // A home printer has no shop name worth the header's room.
       if (input.home) return "Printer accepted";
@@ -111,7 +126,7 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
 
 /** Where the step line stands: Printer until the shop accepts, then Pay. */
 export function stageStep(stage: AcceptFirstStage): "printer" | "pay" {
-  return ["waiting", "rerouted", "price_check", "exhausted", "retrying"].includes(stage) ? "printer" : "pay";
+  return ["waiting", "rerouted", "price_check", "exhausted", "retrying", "discussing", "discussion_choice", "discussion_map"].includes(stage) ? "printer" : "pay";
 }
 
 /** "0:42": minutes and seconds left, never below zero. */

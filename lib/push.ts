@@ -273,6 +273,9 @@ export function pushTargetRoute(data: PushData): string {
   return `/order/${data.orderId}`;
 }
 
+/** Price discussion notices that open the Express chat; the rest open the order (gridgo-api#529). */
+export const PRICE_CHAT_NOTIFICATION_TYPES = ["express_price_discussion_started", "express_price_offer_sent"];
+
 /** The exact support thread a chat notice opens, when it names one. */
 export function supportThreadRoute(threadId: string | null | undefined): string | null {
   return isChatThreadId(threadId ?? undefined) ? `/chat/${threadId}` : null;
@@ -295,8 +298,12 @@ export function chatNotificationRoute(notification: {
   if (notification.type === DELIVERY_MESSAGE_PUSH_TYPE && notification.orderId) {
     return `${DELIVERY_CHAT_ROUTE}?orderId=${encodeURIComponent(notification.orderId)}`;
   }
-  // The print shop or GRIDGO wrote in the order's masked conversation (#246).
-  if (notification.type === SHOP_CHAT_NOTIFICATION_TYPE && notification.orderId) {
+  // The print shop or GRIDGO wrote in the order's masked conversation (#246), or an
+  // Express shop wants to discuss the price or sent one (14BC3220): the chat opens.
+  if (
+    (notification.type === SHOP_CHAT_NOTIFICATION_TYPE || PRICE_CHAT_NOTIFICATION_TYPES.includes(notification.type ?? "")) &&
+    notification.orderId
+  ) {
     return `${SHOP_CHAT_ROUTE}?orderId=${encodeURIComponent(notification.orderId)}`;
   }
   return null;

@@ -177,6 +177,7 @@ export function PrinterStep() {
   const settings = usePlatformSettings((state) => state.settings);
   // Picking the next shop for a waiting request: the order's own choices are fixed.
   const rerouting = useExpress((state) => state.rerouteFor != null);
+  const excluded = useExpress((state) => state.rerouteFor?.excluded);
   const pick = useRequestPick();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // The selected shop's ratings, opened from the stars on its card.
@@ -190,7 +191,8 @@ export function PrinterStep() {
   const delivering = fulfilment === "delivery";
   const needsSavedPlace = delivering && place != null && !place.addressId;
   const ready = place != null && !needsSavedPlace;
-  const all = ready ? forPaper(shops ?? [], shopPrices) : [];
+  // Shops already asked on this request stay off the map (a price discussion's shop, 14BC3220).
+  const all = ready ? forPaper(shops ?? [], shopPrices).filter((card) => !excluded?.includes(card.supplierId)) : [];
   const visible = applyFilters(all, filters);
   // Approved shops that cannot take this job, greyed after the rest so the
   // map is never empty while shops exist (gridgo-client#498). Filters narrow

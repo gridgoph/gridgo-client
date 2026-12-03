@@ -3,6 +3,7 @@ import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { ErrorState } from "@/components/ErrorState";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import { PickupPinScreen, useShopFacts } from "@/components/express/PickupPinScreens";
@@ -51,7 +52,7 @@ import { useRatingPrompt } from "@/store/ratingPrompt";
 const previousAttempts = new Map<string, api.Order>();
 
 /** Accept-first stages that wait on a shop or on GRIDGO: re-read even if a live update is missed. */
-const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment"];
+const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment", "discussing", "discussion_choice", "discussion_map"];
 const POLL_MS = 5000;
 /** The shop's steps after acceptance (printing, ready, handed over) come slower. */
 const PIN_POLL_MS = 15000;
@@ -94,6 +95,9 @@ function ExpressOrderScreen() {
   const [order, setOrder] = useState<api.Order | null>(null);
   const [refunds, setRefunds] = useState<api.Refund[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A read since this screen came into focus: the price discussion's choices wait for one (14BC3220).
+  const [fresh, setFresh] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [justRated, setJustRated] = useState(false);
   const [repicking, setRepicking] = useState(false);
@@ -120,8 +124,11 @@ function ExpressOrderScreen() {
       setOrder(current);
       setRefunds(refundList);
       setError(null);
+      setFresh(true);
+      setReadFailed(false);
     } catch (failure) {
       setError(userFacingError(failure, "This order did not load. Try again."));
+      setReadFailed(true);
     }
   }, [id, router]);
 
@@ -131,11 +138,13 @@ function ExpressOrderScreen() {
   const nextId = order?.expressOrder?.request?.nextOrderId ?? order?.expressOrder?.reroute?.nextOrderId ?? null;
 
   // A moved attempt hands over to the live one: same request, the next shop.
+  // Only from the top: an open chat over this screen hands the move back here (dismissTo).
+  const focused = useScreenFocused();
   useEffect(() => {
-    if (stage !== "follow" || !order || !nextId) return;
+    if (!focused || stage !== "follow" || !order || !nextId) return;
     previousAttempts.set(nextId, order);
     router.replace({ pathname: "/express/order/[id]", params: { id: nextId } });
-  }, [stage, order, nextId, router]);
+  }, [focused, stage, order, nextId, router]);
 
   // Opened on a later attempt without the one before it in memory: read it once.
   const previousId = order?.expressOrder?.request?.previousOrderId ?? null;
@@ -176,6 +185,7 @@ function ExpressOrderScreen() {
   );
   useFocusEffect(
     useCallback(() => {
+      setFresh(false);
       void load();
     }, [load]),
   );
@@ -239,7 +249,16 @@ function ExpressOrderScreen() {
     return (
       <>
         {headerEscape}
-        <AcceptFirstScreen order={order} previous={previous} now={now} onResult={adopt} onShowOrder={() => setShowOrder(true)} />
+        <AcceptFirstScreen
+          order={order}
+          previous={previous}
+          now={now}
+          onResult={adopt}
+          onShowOrder={() => setShowOrder(true)}
+          fresh={fresh}
+          readFailed={readFailed}
+          onRead={() => void load()}
+        />
       </>
     );
   }

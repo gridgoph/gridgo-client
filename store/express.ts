@@ -130,7 +130,8 @@ type ExpressState = {
    * same files on "Who prints it?", and the chosen shop is sent the request
    * through the reroute route instead of a new order.
    */
-  rerouteFor: { orderId: string; requestId: string } | null;
+  /** Picking the next shop for a waiting request; `excluded` are shops already asked, kept off the map. */
+  rerouteFor: { orderId: string; requestId: string; excluded?: string[] } | null;
   /**
    * 2 is the one-screen Preview (CEB14BA0): every file prepared by
    * `POST /express/preview` and priced per page. 1 is the released whole-file
@@ -257,7 +258,7 @@ const INITIAL = {
   leaving: false,
   sample: false,
   group: null as { id: string } | null,
-  rerouteFor: null as { orderId: string; requestId: string } | null,
+  rerouteFor: null as { orderId: string; requestId: string; excluded?: string[] } | null,
   printVersion: 2 as 1 | 2,
   planPreset: null as ExpressPlanType | null,
   planOrientation: true,
@@ -846,7 +847,12 @@ export const useExpress = create<ExpressState>((set, get) => ({
       fareLimit: null,
       // The files were already checked on Preview when the request was sent.
       tickedKey: previewKey(prints),
-      rerouteFor: { orderId: order.id, requestId: order.expressOrder?.request?.requestId ?? order.id },
+      rerouteFor: {
+        orderId: order.id,
+        requestId: order.expressOrder?.request?.requestId ?? order.id,
+        // After a price discussion the shop that asked is hidden for this order (14BC3220).
+        excluded: order.expressOrder?.reroute?.excludedSupplierIds ?? [],
+      },
       step: "printer",
     });
     return null;

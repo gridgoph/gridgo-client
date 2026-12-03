@@ -4,6 +4,9 @@
   live in lib/expressChat.ts.
 */
 
+import type { ExpressPriceDiscussion, ExpressPriceOffer } from "@/lib/api";
+import { readPriceDiscussion, readPriceOffer } from "@/lib/priceDiscussionPayload";
+
 export type ExpressChatStatus = "open" | "read_only" | "unavailable";
 
 export type ExpressQuickReply = { code: string; text: string };
@@ -16,7 +19,12 @@ export type ExpressChatInfo = {
   unread: number;
   /** The server's warning once this client keeps sharing contacts. */
   warning: string | null;
+  /** The price discussion's status and clocks (report 14BC3220); null when there is none. */
+  priceDiscussion: ExpressPriceDiscussion | null;
 };
+
+const SYSTEM_EVENTS = ["accepted", "ready", "price_discussion_started", "price_offer"] as const;
+export type ExpressSystemEvent = (typeof SYSTEM_EVENTS)[number];
 
 export type ExpressChatAttachment = { fileId: string; contentType: string | null };
 
@@ -29,8 +37,10 @@ export type ExpressChatMessage = {
   /** A shop reply's staff first name. Null for the client, GRIDGO and older rows. */
   senderFirstName: string | null;
   senderShop: string | null;
-  /** The shop's accept or ready step, written by GRIDGO as a line. */
-  systemEvent: "accepted" | "ready" | null;
+  /** The shop's accept or ready step, or a price discussion line, written by GRIDGO. */
+  systemEvent: ExpressSystemEvent | null;
+  /** The shop's price card, on its `price_offer` line. */
+  priceOffer: ExpressPriceOffer | null;
   /** Files the server withheld because they held a number or payment QR. */
   hiddenFiles: number;
   attachments: ExpressChatAttachment[];
@@ -64,6 +74,7 @@ export function expressChatFrom(raw: unknown): ExpressChatInfo {
     callingAvailable: calling?.available === true,
     unread: typeof row.unread === "number" && row.unread > 0 ? Math.floor(row.unread) : 0,
     warning: text(row.warning),
+    priceDiscussion: readPriceDiscussion(row.priceDiscussion),
   };
 }
 
@@ -81,7 +92,8 @@ export function expressMessageFrom(raw: unknown): ExpressChatMessage | null {
     createdAt: row.createdAt,
     senderFirstName: text(row.senderFirstName),
     senderShop: text(row.senderShop),
-    systemEvent: row.systemEvent === "accepted" || row.systemEvent === "ready" ? row.systemEvent : null,
+    systemEvent: SYSTEM_EVENTS.find((event) => event === row.systemEvent) ?? null,
+    priceOffer: row.systemEvent === "price_offer" ? readPriceOffer(row.priceOffer) : null,
     hiddenFiles: Array.isArray(row.hiddenAttachments) ? row.hiddenAttachments.length : 0,
     attachments: files.flatMap((entry) => {
       if (!entry || typeof entry !== "object") return [];

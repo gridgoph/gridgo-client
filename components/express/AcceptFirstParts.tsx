@@ -1,5 +1,5 @@
 import { Check } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Svg, { Circle } from "react-native-svg";
@@ -73,6 +73,95 @@ export function CountdownRing({ label, fraction, size = 72 }: { label: string; f
       </Text>
     </View>
   );
+}
+
+/** How often an expired clock asks its screen to read GRIDGO again, and how many times. */
+export const EXPIRED_READ_MS = 3_000;
+export const EXPIRED_READS = 10;
+
+/**
+ * The chat's countdown: the same draining yellow ring, small, on a charcoal
+ * pill with the time beside it (report 14BC3220). It only draws the server's
+ * deadline; at zero it asks the screen to read GRIDGO again (a few times,
+ * because GRIDGO closes the window on its own tick), never decides anything.
+ */
+export function CountdownPill({
+  until,
+  windowSeconds,
+  now,
+  purpose,
+  onExpire,
+  testID,
+}: {
+  until: string;
+  windowSeconds: number;
+  now: number;
+  /** Said after the time to a screen reader: "left to agree a price". */
+  purpose: string;
+  onExpire?: () => void;
+  testID?: string;
+}) {
+  const colors = useThemeColors();
+  const deadline = Date.parse(until);
+  const valid = Number.isFinite(deadline);
+  const label = clockText(valid ? deadline - now : 0);
+  const fraction = valid && windowSeconds > 0 ? Math.min(1, Math.max(0, (deadline - now) / 1000 / windowSeconds)) : 0;
+  const expired = valid && deadline <= now;
+  const latest = useRef(onExpire);
+  useEffect(() => {
+    latest.current = onExpire;
+  }, [onExpire]);
+  useEffect(() => {
+    if (!expired) return;
+    let reads = 1;
+    latest.current?.();
+    const timer = setInterval(() => {
+      if (reads >= EXPIRED_READS) {
+        clearInterval(timer);
+        return;
+      }
+      reads += 1;
+      latest.current?.();
+    }, EXPIRED_READ_MS);
+    return () => clearInterval(timer);
+  }, [expired, deadline]);
+  const size = 18;
+  const stroke = 3;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <View
+      className="h-9 flex-row items-center gap-1.5 rounded-pill bg-accent pl-2 pr-3"
+      accessible
+      accessibilityRole="timer"
+      accessibilityLabel={`${label} ${purpose}`}
+      testID={testID}
+    >
+      <Svg width={size} height={size}>
+        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={`${colors.accentOn}40`} strokeWidth={stroke} fill="none" />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={colors.actionYellow}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={circumference * (1 - fraction)}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+      <Text className="text-body-lg font-bold text-accent-on" style={{ fontVariant: ["tabular-nums"] }} testID={testID ? `${testID}-time` : undefined}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function clockText(leftMs: number): string {
+  const seconds = Math.max(0, Math.ceil(leftMs / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 export type StepState = "done" | "current" | "next";

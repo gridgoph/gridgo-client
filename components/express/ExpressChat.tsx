@@ -5,6 +5,7 @@ import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-nati
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
 import { ErrorState } from "@/components/ErrorState";
+import { NoDealSheet, PriceDiscussionBar, PriceOfferCard, useNoDealMap } from "@/components/express/PriceDiscussion";
 import { Pressable } from "@/components/Pressable";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock } from "@/components/Skeleton";
@@ -36,8 +37,13 @@ import {
   type ExpressChatInfo,
   type ExpressChatMessage,
 } from "@/lib/expressChat";
+import { acceptFirstStage } from "@/lib/acceptFirst";
+import type { ExpressPlace } from "@/store/express";
+import { isDiscussing, newerDiscussion, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
+import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { mergeMessages, unreadShopChatNoticeIds } from "@/lib/shopChat";
 import { useNotifications } from "@/store/notifications";
+import { usePlatformSettings } from "@/store/platformSettings";
 
 const MAX_PAGES = 20;
 
@@ -84,8 +90,21 @@ export function ExpressChat({
   knownName,
   openNow,
   onBack,
+  orderFresh = true,
+  orderReadFailed = false,
+  onReadOrder,
+  onOrderResult,
+  place = null,
 }: {
   order: api.Order;
+  /** A read of the order since this screen came into focus confirmed it; Agree and the no-deal choices wait for it. */
+  orderFresh?: boolean;
+  orderReadFailed?: boolean;
+  onReadOrder?: () => void;
+  /** A price answer or no-deal choice came back. */
+  onOrderResult?: (result: api.ExpressActionResult) => void;
+  /** Where the client is, for the no-deal map. */
+  place?: ExpressPlace | null;
   /** Back to wherever the chat was opened from. */
   onBack: () => void;
   /** The shop's name as the client chose it; null when this phone never saw the shop list. */
@@ -108,6 +127,7 @@ export function ExpressChat({
   const [sendError, setSendError] = useState<string | null>(null);
   const [callNote, setCallNote] = useState(false);
   const fileName = useClientFileName(order);
+  const settings = usePlatformSettings((state) => state.settings);
 
   const load = useCallback(async () => {
     const current = ++sequence.current;
@@ -199,6 +219,19 @@ export function ExpressChat({
   };
 
   const shopName = knownName ?? messages.find((message) => message.senderShop)?.senderShop ?? "Print shop";
+  // The price discussion (14BC3220): the furthest along of the chat's and the order's reads.
+  const discussion = newerDiscussion(chat?.priceDiscussion ?? null, priceDiscussionOf(order));
+  const product = productOf(order, discussion);
+  const talking = isDiscussing(discussion);
+  const stage = acceptFirstStage(order, now);
+  const readOrder = onReadOrder ?? (() => undefined);
+  const noDealMap = useNoDealMap(order, stage === "discussion_map", place);
+  const discussionStatus = chat?.priceDiscussion?.status ?? null;
+  // The chat heard of a new card or an end first: read the order so the answer is confirmed.
+  useEffect(() => {
+    if (discussionStatus) onReadOrder?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discussionStatus]);
   const accepted = shopAccepted(order);
   const open = chat?.status === "open";
   const bar = orderBar(order, now, fileName);
@@ -232,9 +265,25 @@ export function ExpressChat({
           <Phone size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
         </Pressable>
       </View>
+      {talking ? (
+        <PriceDiscussionBar
+          discussion={discussion}
+          product={product}
+          now={now}
+          onExpire={() => {
+            void load();
+            readOrder();
+          }}
+        />
+      ) : null}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View className="flex-1 gap-2 px-4 pb-3 pt-3">
-          <OrderBarCard bar={bar} />
+          {talking ? null : <OrderBarCard bar={bar} />}
+          {noDealMap.error ? (
+            <Text className="text-caption text-error" accessibilityRole="alert">
+              {noDealMap.error}
+            </Text>
+          ) : null}
           {callNote ? (
             <Text className="text-center text-caption text-text-secondary" accessibilityLiveRegion="polite">
               {CALL_LATER}
@@ -269,7 +318,7 @@ export function ExpressChat({
               onLayout={keepEndInView}
               onContentSizeChange={keepEndOnGrow}
             >
-              {!accepted && chat?.status === "open" ? <SystemPill text={CHAT_OPENS_LINE} /> : null}
+              {!accepted && chat?.status === "open" && !discussion ? <SystemPill text={CHAT_OPENS_LINE} /> : null}
               {loading && !chat ? (
                 <View className="gap-3">
                   <SkeletonBlock className="h-14 w-2/3 self-end rounded-card" />
@@ -278,7 +327,20 @@ export function ExpressChat({
               ) : (
                 messages.map((message) => (
                   <View key={message.id} className="gap-3">
-                    {message.systemEvent ? (
+                    {message.systemEvent === "price_offer" && message.priceOffer ? (
+                      <PriceOfferCard
+                        order={order}
+                        offer={message.priceOffer}
+                        discussion={discussion}
+                        shop={message.senderShop ?? shopName}
+                        product={product}
+                        showFee={serviceFeeVisibleToClient(settings)}
+                        fresh={orderFresh}
+                        readFailed={orderReadFailed}
+                        onRetryRead={readOrder}
+                        onResult={(result) => onOrderResult?.(result)}
+                      />
+                    ) : message.systemEvent ? (
                       <SystemPill text={systemLine(message, shopName)} />
                     ) : (
                       <Bubble message={message} />
@@ -299,7 +361,7 @@ export function ExpressChat({
 
           {open ? (
             <>
-              {chat.quickReplies.length ? (
+              {chat.quickReplies.length && !talking ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2" className="grow-0">
                   {chat.quickReplies.map((reply) => (
                     <Pressable
@@ -352,6 +414,17 @@ export function ExpressChat({
           ) : null}
         </View>
       </KeyboardAvoidingView>
+      {stage === "discussion_choice" ? (
+        <NoDealSheet
+          order={order}
+          shop={shopName}
+          fresh={orderFresh}
+          readFailed={orderReadFailed}
+          onRetryRead={readOrder}
+          onResult={(result) => onOrderResult?.(result)}
+          onClose={onBack}
+        />
+      ) : null}
     </Screen>
   );
 }

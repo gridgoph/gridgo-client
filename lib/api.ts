@@ -1,4 +1,5 @@
 import { ConnectionError, isConnectionFailure, noteForDevelopers } from "@/lib/connectionError";
+import { noteServerDate } from "@/lib/serverClock";
 import { withRequestDeadline } from "@/lib/requestDeadline";
 import { liveGeneration, assertLiveGeneration } from "@/lib/live";
 import Constants from "expo-constants";
@@ -1667,7 +1668,10 @@ export async function request<T>(
   let res: Response;
   let text: string;
   try {
+    const sentAt = Date.now();
     res = await fetch(`${getApiBase()}${path}`, { ...init, headers, signal });
+    // GRIDGO's own clock for Express deadlines; a hidden header (web CORS) leaves it unset.
+    noteServerDate(res.headers?.get?.("date") ?? null, sentAt, Date.now());
     text = await res.text();
   } catch (error) {
     // The deadline or the caller already settled this request; let theirs stand.
@@ -7301,6 +7305,60 @@ export type ExpressOrder = {
   homePrinterFirstName?: string | null;
   /** Extras the shop added after agreeing them in chat (2F969819); committed when it accepts. */
   shopExtras?: ExpressShopExtras | null;
+  /** The Express product and its billing unit (gridgo-api#529): "page" or "sheet". */
+  product?: ExpressProductUnit | null;
+  /** The shop's price discussion on this attempt (report 14BC3220); absent before one starts. */
+  priceDiscussion?: ExpressPriceDiscussion | null;
+  /** Ask price attempts (#530): no listed price to keep. */
+  askPrice?: boolean;
+};
+
+/** `expressOrder.product`: read the unit from here, never from a product name. */
+export type ExpressProductUnit = {
+  type?: string | null;
+  code?: string | null;
+  unit: "page" | "sheet" | (string & {});
+  unitCount: number | null;
+  /** Plans and A3: a no-deal always opens the map. */
+  requiresManualSelection?: boolean;
+};
+
+export type ExpressPriceSide = {
+  printingMinor: number;
+  perUnitMinor: number | null;
+  gridgoFeeMinor: number | null;
+};
+
+/** The shop's price card (gridgo-api `docs/EXPRESS_API.md#price-discussion`). */
+export type ExpressPriceOffer = {
+  id: string;
+  source?: string | null;
+  product?: ExpressProductUnit | null;
+  sentAt: string | null;
+  reason: "heavy_ink_or_photos" | "special_paper" | "file_needs_fixing" | "other" | (string & {}) | null;
+  note: string | null;
+  oldPrice: ExpressPriceSide | null;
+  newPrice: ExpressPriceSide;
+  extrasMinor?: number | null;
+  deliveryFeeMinor?: number | null;
+  totalMinor: number;
+};
+
+export type ExpressPriceDiscussionStatus =
+  | "discussing" | "price_sent" | "agreed" | "disagreed" | "timed_out" | "declined" | "cancelled" | (string & {});
+
+export type ExpressPriceDiscussion = {
+  status: ExpressPriceDiscussionStatus;
+  source?: string | null;
+  startedAt: string | null;
+  deadlineAt: string | null;
+  listedPrintingMinor: number | null;
+  product: ExpressProductUnit | null;
+  offer: ExpressPriceOffer | null;
+  resolvedAt: string | null;
+  /** The one minute to choose after no deal; GRIDGO moves the job itself after it. */
+  choiceDeadlineAt: string | null;
+  destination: "another_shop" | "map" | null;
 };
 
 export type ExpressShopExtra = {
@@ -7333,9 +7391,11 @@ export type ExpressRequestLink = {
 };
 
 export type ExpressRerouteStatus =
-  | "searching" | "moved" | "price_check" | "exhausted" | "retrying" | "accepted" | "cancelled" | "expired" | (string & {});
+  | "searching" | "moved" | "price_check" | "exhausted" | "retrying" | "accepted" | "cancelled" | "expired"
+  | "discussion_choice" | "discussion_map" | (string & {});
 
-export type ExpressRerouteAction = "accept" | "pick" | "search_away" | "keep_trying" | "cancel";
+export type ExpressRerouteAction =
+  | "accept" | "pick" | "search_away" | "keep_trying" | "cancel" | "same_price" | "find_shop";
 
 /** The next shop when it costs more: the client says yes or picks another. */
 export type ExpressRerouteCandidate = {
@@ -7363,6 +7423,10 @@ export type ExpressReroute = {
   candidate: ExpressRerouteCandidate | null;
   searchAway: { available: boolean; deliveryFeeMinor: number | null } | null;
   options: ExpressRerouteAction[];
+  /** After a price discussion: every shop already asked on this request, hidden on the map. */
+  excludedSupplierIds?: string[];
+  /** False on an Ask price no-deal: there is no agreed price to send on. */
+  samePriceAvailable?: boolean;
 };
 
 /** The client's own breakdown: the shop's price, GRIDGO's fee, delivery, discounts. */
@@ -7451,9 +7515,20 @@ export async function rerouteExpress(
   body:
     | { action: "accept"; expectedTotalMinor: number }
     | { action: "pick"; supplierId: string; expectedTotalMinor: number }
-    | { action: "search_away" | "keep_trying" },
+    | { action: "search_away" | "keep_trying" | "same_price" | "find_shop" },
 ): Promise<ExpressActionResult> {
   return request(`/orders/${encodeURIComponent(orderId)}/express/reroute`, { method: "POST", body: JSON.stringify(body) });
+}
+
+/** `POST /orders/:id/express/price-offer/respond` — Agree opens Pay; Disagree opens the no-deal choice. */
+export async function respondExpressPriceOffer(
+  orderId: string,
+  body: { offerId: string; decision: "agree" | "disagree" },
+): Promise<ExpressActionResult> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/price-offer/respond`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
 
 /** `POST /orders/:id/express/cancel` — before paying; nothing is charged. */
