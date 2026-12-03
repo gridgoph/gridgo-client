@@ -5,7 +5,7 @@
  * how the shop sheet orders shops. Screens and the store compose these.
  */
 
-import type { DetectedArtwork, ExpressFareLimit, ExpressShop, StoredFile } from "@/lib/api";
+import type { DetectedArtwork, ExpressFareLimit, ExpressOrder, ExpressShop, StoredFile } from "@/lib/api";
 import { EXPRESS_LIMIT_BYTES, EXPRESS_MAX_PAGES, isOverLimit, tooLargeLine } from "@/lib/upload/limits";
 
 /** A3 is priced by each shop and paid after the shop accepts (B26328C8). */
@@ -108,6 +108,27 @@ export const SORT_OPTIONS: { value: ExpressShopSort; label: string }[] = [
 
 export function paperLabel(paper: ExpressPaper): string {
   return PAPER_OPTIONS.find((option) => option.value === paper)?.label ?? paper;
+}
+
+/**
+ * The Orders card's spec line for an Express job, in the client's words:
+ * "5 pages · A4 · 1 copy" (UX review C-09), never "Qty 1 · a4". Null when the
+ * order carries no print settings to read.
+ */
+export function expressSpecLine(express: Pick<ExpressOrder, "printSettings" | "money"> | null | undefined): string | null {
+  const settings = express?.printSettings ?? [];
+  if (!settings.length) return null;
+  const pages = express?.money?.printedPages ?? null;
+  const parts: string[] = [];
+  if (pages) parts.push(`${pages} ${pages === 1 ? "page" : "pages"}`);
+  if (settings.length === 1) {
+    const [print] = settings;
+    parts.push(paperLabel(print.paper as ExpressPaper));
+    parts.push(`${print.copies} ${print.copies === 1 ? "copy" : "copies"}`);
+  } else {
+    parts.push(`${settings.length} files`);
+  }
+  return parts.join(" · ");
 }
 
 export function layoutLabel(layout: ExpressLayout): string {

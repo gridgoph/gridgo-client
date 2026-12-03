@@ -33,7 +33,7 @@ import { MY_ORGS_ROUTE } from "@/lib/memberships";
 import { PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
 import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/homeSamples";
 import { homeJobs } from "@/lib/homeJobs";
-import { orderNextAction } from "@/lib/orderState";
+import { expressChoiceWaiting, orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
 import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCategories";
@@ -193,7 +193,8 @@ export default function HomeScreen() {
   // An order the client must decide on leads the tile with that decision (UX review C-24).
   const tileActionFor = (orderId: string) => {
     const order = jobs.needsYou.find((row) => row.id === orderId);
-    return order ? (orderNextAction(order)?.title ?? "Open your order") : null;
+    if (!order) return null;
+    return orderNextAction(order)?.title ?? (expressChoiceWaiting(order) ? "Choose a shop" : "Open your order");
   };
   const tile = summary || summaryFailed ? smartTileView(summary, user, Date.now(), tileActionFor) : null;
   const seasonToday = davaoToday();
