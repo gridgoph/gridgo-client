@@ -1,0 +1,58 @@
+name: Promote Android bundle to Google Play production
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Version code of the tested AAB on closed testing (alpha)
+        type: string
+        required: true
+      rollout:
+        description: Rollout fraction from 0.01 to 1.0 (full release)
+        type: number
+        default: 1.0
+      confirm:
+        description: Type RELEASE <version_code> TO PRODUCTION exactly
+        type: string
+        required: true
+      dry_run:
+        description: Validate the promotion and discard the edit without committing
+        type: boolean
+        default: true
+      replace_in_review:
+        description: Allow replacing a production release in review or in progress
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    # Use the upload and availability checker lock. A new edit opened by the
+    # same Play service account would invalidate their edit or ours.
+    concurrency:
+      group: play-store-access
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test the promotion guards
+        run: node --test scripts/promote-play-release.test.mjs
+      - name: Promote the tested bundle
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          ROLLOUT: ${{ inputs.rollout }}
+          CONFIRM: ${{ inputs.confirm }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REPLACE_IN_REVIEW: ${{ inputs.replace_in_review }}
+        run: node scripts/promote-play-release.mjs

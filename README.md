@@ -242,9 +242,9 @@ unchanged.
   leaves GitHub. (It used to go through EAS Submit, whose free queue held bundles for up
   to an hour at US peak hours, long enough for the job timeout to kill runs before their
   notes were set.)
-- The run never uploads to production and never promotes a release. To move a build to
-  another track, promote it by hand in Play Console. Google reviews closed releases before
-  testers can get them.
+- This workflow uploads to testing tracks only. For a public release, use the separate
+  [Google Play production promotion](#google-play-production-promotion). Google reviews
+  closed releases before testers can get them.
 - The step needs one repository secret: `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (the Play
   service account's JSON key, with release permission for testing tracks). The key is
   written to a mode-600 file under `$RUNNER_TEMP`, outside the workspace, for that step
@@ -260,3 +260,97 @@ unchanged.
   testers get it as an automatic update.
 - If the upload fails, the run fails and nothing is committed to Play, but the artifact is
   still there to upload by hand.
+
+### Google Play production promotion
+
+Start with the exact version code tested through closed testing (`alpha`). In GitHub
+Actions, open **Promote Android bundle to Google Play production → Run workflow** and
+choose `main`. The workflow reuses `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`. The service account
+needs the Play Console **Release to production, exclude devices, and use Play App Signing**
+permission for GRIDGO Client. Complete any first-release requirements in Play Console
+before running it. [Play Console permissions](https://support.google.com/googleplay/android-developer/answer/9844686),
+[release setup](https://support.google.com/googleplay/android-developer/answer/9859348).
+
+1. Run a **dry run** with `dry_run` enabled. Enter the tested `version_code` and type
+   `RELEASE <version_code> TO PRODUCTION` with the number substituted exactly. Set
+   `rollout` to `1.0` for a full release or a fraction from `0.01` to below `1.0`
+   for a staged update. Play requires a full rollout for the first public release.
+2. Open the run summary. Check the version code, rollout, and release-note languages.
+   The workflow uses the notes already on the closed release. If the summary shows a
+   production release in review or in progress, the workflow requires explicit
+   replacement. If you intend to replace it, run another dry run with
+   `replace_in_review` enabled. Replacing a release in review uses Play's app-wide
+   cancel-and-resubmit behavior. [Google Play commit behavior](https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit).
+3. Once the dry run validates, dispatch again from `main` with the same inputs and
+   `dry_run` disabled. The workflow checks the current Play state again. A summary with
+   **Committed: Yes** means Play accepted the edit. Check **Publishing overview** for
+   review progress and publish manually there if managed publishing is enabled. If the
+   commit is unconfirmed, check Play Console before retrying. [Managed publishing](https://support.google.com/googleplay/android-developer/answer/9859654).
+
+To **halt a staged rollout**, open **Play Console → GRIDGO Client → Production → Releases**.
+On the affected version, select **Manage rollout → Halt rollout**. This stops new users
+from receiving that version. Users who already received it stay on it. [Google Play staged rollouts](https://support.google.com/googleplay/android-developer/answer/6346149).
+
+## Releasing a fix over the air
+
+A JavaScript-only fix can reach the builds already on phones in minutes through
+[EAS Update](https://docs.expo.dev/eas-update/introduction/), without a new store build or
+review. Store submission itself stays manual: App Store review and Play production
+promotion are unchanged.
+
+**When it is allowed.** JavaScript, screens, copy and bundled images and fonts only. A
+change needs a full build (APK, Play bundle, TestFlight) when it adds, removes or upgrades
+a package with native code, upgrades the Expo SDK, changes a config plugin or a permission,
+or changes an `app.json` field that reaches native code (name, icon, splash, scheme, plugin
+options), the Firebase files or `eas.json`. Apple allows downloaded JavaScript only when it
+does not change the app's primary purpose from what was submitted for review: a fix or an
+improvement to an existing flow, never a new kind of app or a feature that would have needed
+review. You do not have to judge the native part yourself. `runtimeVersion` uses the
+`fingerprint` policy (`fingerprint.config.js` says what is left out of it), so every build
+carries a hash of its native side, and EAS serves an update only to builds with the same
+hash.
+
+**How it is published.** `.github/workflows/ota-update.yml` runs after every successful
+Android release run from a push to `main`, and publishes that release: the same commit,
+stamped with the same build number, so a phone that takes it reads `1.0.<run>` like the
+APK of that run. Every store build records the runtime it shipped as a git tag
+(`ota-runtime/<channel>/<platform>/<runtime>`; do not delete them). A channel and platform
+takes the release only if a build made before it carries the same runtime. When native
+code changed, nothing is published, and the run summary says a full build is needed. The
+summary table shows each decision and, after publishing, each update group.
+
+| Channel | Builds | Bundle |
+|---|---|---|
+| `production` | the side-load APK from `main`, and every TestFlight build | side-load (update prompt on) |
+| `production-play` | the Play bundle from `main` | `EXPO_PUBLIC_APP_DISTRIBUTION=play` |
+| `preview` | APK or Play runs from any other branch | nothing is published here |
+
+A phone checks on launch without waiting (`fallbackToCacheTimeout: 0`), downloads in the
+background, and runs the update from the next launch. Builds from before this setup have no
+expo-updates and cannot take an update; the first APK, Play bundle and TestFlight build
+after it are the first that can.
+
+**By hand.** **Actions → Over-the-air update → Run workflow** republishes the latest
+successful release from `main`. `dry_run` is on by default: the run decides, bundles and
+verifies (the API URL, Clerk and CARTO keys must be inlined, as in the APK) and publishes
+nothing. Turn it off, from `main` only, to publish, for example to retry a publish that
+failed.
+
+**Check.** With an Expo token for the project (`EXPO_TOKEN=...` or `npx eas-cli@24.12.1 login`):
+
+```bash
+npx eas-cli@24.12.1 channel:view production
+npx eas-cli@24.12.1 update:list --branch production --limit 5
+```
+
+**Roll back.** Republish the previous update group (from `update:list` or the earlier run's
+summary), or send phones back to the code their build shipped with:
+
+```bash
+npx eas-cli@24.12.1 update:republish --group <previous group id> --message "Roll back to <version>"
+npx eas-cli@24.12.1 update:roll-back-to-embedded --channel production --platform android \
+  --runtime-version <runtime from the run summary> --message "Roll back to the build"
+```
+
+Either applies from each phone's next launch. Then fix forward with a normal merge to
+`main`.
