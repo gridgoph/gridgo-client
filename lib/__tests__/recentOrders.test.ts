@@ -1,6 +1,6 @@
 import * as api from "@/lib/api";
 import { invalidate, setLiveOwner } from "@/lib/live";
-import { recentOrders, refreshRecentOrders } from "@/lib/recentOrders";
+import { readCurrentOrders, recentOrders, refreshRecentOrders } from "@/lib/recentOrders";
 
 it("shares the current read, rechecks live changes and isolates results between sign-ins", async () => {
   setLiveOwner("first");
@@ -66,7 +66,7 @@ it("does not start a replacement under the next account", async () => {
   let finish!: (orders: api.Order[]) => void;
   const read = jest.spyOn(api, "listOrders").mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
   try {
-    const pending = refreshRecentOrders();
+    const pending = readCurrentOrders();
     invalidate();
     setLiveOwner("arriving-client");
     finish([]);
@@ -75,6 +75,34 @@ it("does not start a replacement under the next account", async () => {
     expect(recentOrders()).toBeNull();
   } finally {
     setLiveOwner(null);
+    read.mockRestore();
+  }
+});
+
+it("lets Home finish its invalidated batch while the call sweep fetches the current orders", async () => {
+  let finishOld!: (rows: api.Order[]) => void;
+  let finishFresh!: (rows: api.Order[]) => void;
+  const read = jest.spyOn(api, "listOrders")
+    .mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishFresh = resolve; }));
+  try {
+    const home = refreshRecentOrders();
+    const calls = readCurrentOrders();
+    expect(read).toHaveBeenCalledTimes(1);
+    invalidate("orders");
+    finishOld([{ id: "superseded" }] as api.Order[]);
+    await expect(home).resolves.toBeNull();
+    expect(recentOrders()).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
+    const homeFollowUp = refreshRecentOrders();
+    const rows = [{ id: "current" }] as api.Order[];
+    finishFresh(rows);
+    await expect(calls).resolves.toEqual(rows);
+    await expect(homeFollowUp).resolves.toEqual(rows);
+    expect(recentOrders()).toEqual(rows);
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    invalidate("orders");
     read.mockRestore();
   }
 });

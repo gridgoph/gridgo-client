@@ -120,7 +120,7 @@ export default function HomeScreen() {
     setOrdersFailed(false);
     const ordersRead = refreshRecentOrders()
       .then((list) => {
-        if (sequence !== loadSequence.current) return;
+        if (list === null || sequence !== loadSequence.current) return;
         if (askedFor && useSession.getState().user?.id === askedFor) {
           usePushPrompt.getState().noteOrders(askedFor, sentOrderCount(list));
         }
