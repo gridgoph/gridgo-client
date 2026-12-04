@@ -28,7 +28,8 @@ export function refreshRecentOrders(): Promise<api.Order[]> {
   const replacement = () => {
     assertLiveGeneration(owner);
     if (latest?.owner === owner) return latest.promise;
-    throw new Error("The order list changed while it was loading.");
+    // On reconnect the call sweep may be the only consumer left to start a fresh read.
+    return refreshRecentOrders();
   };
   const promise: Promise<api.Order[]> = api.listOrders().then((orders) => {
     if (latest?.promise !== promise || owner !== liveGeneration()) return replacement();

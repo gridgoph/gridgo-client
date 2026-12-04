@@ -60,3 +60,21 @@ it("retires visible orders immediately and lets an old consumer see only the rep
     read.mockRestore();
   }
 });
+
+it("does not start a replacement under the next account", async () => {
+  setLiveOwner("leaving-client");
+  let finish!: (orders: api.Order[]) => void;
+  const read = jest.spyOn(api, "listOrders").mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  try {
+    const pending = refreshRecentOrders();
+    invalidate();
+    setLiveOwner("arriving-client");
+    finish([]);
+    await expect(pending).rejects.toThrow("The account changed");
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(recentOrders()).toBeNull();
+  } finally {
+    setLiveOwner(null);
+    read.mockRestore();
+  }
+});
