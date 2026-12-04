@@ -12,10 +12,12 @@ import {
   cardPriceWords,
   cardTotal,
   closedWords,
+  FINDING_PRICE,
   homeArea,
   homeDistanceWords,
   initials,
   isOpenPrinter,
+  isPricePending,
   pinPesos,
   topShopLabel,
   unavailableWords,
@@ -124,7 +126,8 @@ function SendButton({
   wide?: boolean;
   sending?: boolean;
 }) {
-  const open = isOpenPrinter(card) && cardTotal(card) != null && !sending;
+  // A card whose price waits on the files' preparation is never sent (gridgo-api#543).
+  const open = isOpenPrinter(card) && !isPricePending(card) && cardTotal(card) != null && !sending;
   const label = sending ? "Sending…" : isOpenPrinter(card) ? "Send order" : closedWords(card, fulfilment);
   return (
     <Pressable
@@ -188,6 +191,7 @@ export function ShopCard({
           {price.total ? <Text className="text-h3 text-text-primary">{price.total}</Text> : null}
           {price.total ? " total" : null}
           {price.perPage ? ` · ${price.perPage}` : null}
+          {!price.total && isPricePending(card) ? FINDING_PRICE : null}
         </Text>
         <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} />
       </View>
@@ -292,6 +296,10 @@ export function HomeCard({
             </>
           ) : null}
           <BreakdownRow strong label={fulfilment === "delivery" ? "Total · delivery" : "Total · pick up"} value={pinPesos(total)} />
+        </View>
+      ) : isPricePending(card) ? (
+        <View className="rounded-field bg-surface-variant px-4 py-3">
+          <Text className="text-body text-text-secondary">{FINDING_PRICE}</Text>
         </View>
       ) : null}
       <View className="flex-row items-start gap-2">

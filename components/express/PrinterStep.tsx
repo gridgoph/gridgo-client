@@ -22,6 +22,7 @@ import {
   filtersHideAllLine,
   forPaper,
   isExpressUnavailable,
+  isPricePending,
   mapDetail,
   mapSort,
   mapTitle,
@@ -38,7 +39,7 @@ import {
 import { REGULAR_PLANS_HREF } from "@/lib/planExpress";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { usesShopPrices } from "@/lib/whoPrints";
-import { useExpress } from "@/store/express";
+import { previewsSettled, retryPrinters, useExpress } from "@/store/express";
 import { PINNED_SPOT_LABEL, useExpressSpot, type ExpressSpot } from "@/store/expressSpot";
 import { usePlatformSettings } from "@/store/platformSettings";
 
@@ -172,6 +173,11 @@ export function PrinterStep() {
   const printers = useExpress((state) => state.printers);
   const loading = useExpress((state) => state.printersLoading);
   const error = useExpress((state) => state.shopsError);
+  // GRIDGO is still preparing the pages: the printers are on their way, never "0 printers".
+  const preparing = useExpress((state) => !previewsSettled(state, state.prints));
+  const previewError = useExpress((state) => state.previewError);
+  // The shops that offer the print, listed before their prices (gridgo-api#543).
+  const pricing = printers?.pricesPending === true;
   const sort = mapSort(useExpress((state) => state.printerSort));
   const filters = useExpress((state) => state.printerFilters);
   const settings = usePlatformSettings((state) => state.settings);
@@ -246,7 +252,8 @@ export function PrinterStep() {
   };
 
   const send = () => {
-    if (!selected) return;
+    // A pending card has no price to send yet; its Send waits for the preview.
+    if (!selected || isPricePending(selected)) return;
     if (rerouting) {
       void pick.send(selected);
       return;
@@ -284,12 +291,28 @@ export function PrinterStep() {
       <View className="gap-3">
         <Text className="text-center text-h3 text-text-primary">Printers not loaded</Text>
         <Text className="text-center text-body text-text-secondary">{error}</Text>
-        <Pressable onPress={() => void useExpress.getState().loadPrinters()} accessibilityRole="button" className="gg-btn-secondary">
+        <Pressable onPress={() => void retryPrinters()} accessibilityRole="button" className="gg-btn-secondary">
           <Text className="text-button text-text-primary">Try again</Text>
         </Pressable>
       </View>
     );
-  } else if (!printers && loading) {
+  } else if ((preparing && previewError) || (pricing && error && !loading)) {
+    // The pages never settled, or their prices could not be read: the shops
+    // stay on the map and Try again asks for the same thing again.
+    foot = (
+      <View className="gap-3">
+        <Text className="text-center text-h3 text-text-primary">{visible.length ? "Prices not ready yet" : "Printers not loaded"}</Text>
+        <Text className="text-center text-body text-text-secondary">{preparing && previewError ? previewError : error}</Text>
+        <Pressable
+          onPress={() => void (preparing ? useExpress.getState().preparePreview() : retryPrinters())}
+          accessibilityRole="button"
+          className="gg-btn-secondary"
+        >
+          <Text className="text-button text-text-primary">Try again</Text>
+        </Pressable>
+      </View>
+    );
+  } else if (!printers && (loading || preparing)) {
     foot = (
       <Text className="pb-2 text-center text-h3 text-text-primary" accessibilityRole="progressbar">
         Finding printers…
@@ -364,7 +387,7 @@ export function PrinterStep() {
     foot = (
       <View className="gap-1.5 pb-1" accessibilityLiveRegion="polite">
         <Text className={delivering && !shopPrices ? "text-h3 text-text-primary" : "text-center text-h3 text-text-primary"}>
-          {mapTitle(visible.length, fulfilment, shopPrices, shopPricedWhat(prints))}
+          {mapTitle(visible.length, fulfilment, shopPrices, shopPricedWhat(prints), pricing)}
         </Text>
         <Text className={delivering && !shopPrices ? "text-body text-text-secondary" : "text-center text-body text-text-secondary"}>{detail}</Text>
       </View>

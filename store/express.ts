@@ -106,6 +106,12 @@ type ExpressState = {
   /** The last `POST /express/shops` answer, for the widening line and the fare bands. */
   printers: api.ExpressPrintersRead | null;
   printersLoading: boolean;
+  /**
+   * Whether the printer read is sent while files are still preparing
+   * (`allowPendingPreviews`, gridgo-api#543). An API without it answers
+   * `409 express_preview_pending`; then printers wait for the preview, as before.
+   */
+  shopsWhilePreparing: boolean;
   draft: DraftState;
   /** The choices the client ticked "Looks right" on; any change clears it. */
   tickedKey: string | null;
@@ -228,12 +234,16 @@ const handles = new Map<string, api.UploadHandle>();
 /** Each row's picked file and idempotency key, kept so Try again never asks to pick it again. */
 const pickedFiles = new Map<string, { asset: PreparedAsset; idempotencyKey: string | null }>();
 let previewSeq = 0;
-/** How often a pending preparation is read again, and for how long. */
-const PREVIEW_POLL_MS = 1500;
-const PREVIEW_POLL_LIMIT = 80;
+/** How often a pending preparation is read again, and for how long (about two minutes). */
+export const PREVIEW_POLL_MS = 1500;
+export const PREVIEW_POLL_LIMIT = 80;
+/** Said when the pages are still pending after every poll: the step offers Try again. */
+export const PREVIEW_STALLED = "Your pages are taking longer than usual to prepare.";
 let uploadSeq = 0;
 let draftSeq = 0;
 let printersSeq = 0;
+/** The body of the pending printer read already sent: a preview poll must not send it again. */
+let pendingReadKey: string | null = null;
 
 const INITIAL = {
   step: "files" as ExpressStep,
@@ -257,6 +267,7 @@ const INITIAL = {
   verifiedOnly: false,
   printers: null as api.ExpressPrintersRead | null,
   printersLoading: false,
+  shopsWhilePreparing: true,
   draft: { status: "idle" } as DraftState,
   tickedKey: null,
   voucherId: null,
@@ -294,12 +305,15 @@ export function fromKey(prints: ExpressPrint[], state: Pick<ExpressState, "place
   return JSON.stringify([prints.map((print) => [specKey(print), print.copies]), state.place ? [state.place.lat, state.place.lng] : null, state.fulfilment]);
 }
 
-/** Polls `POST /express/preview` until every file is ready or failed. Null when the seq moved on. */
+/**
+ * Polls `POST /express/preview` until every file is ready or failed. Null when
+ * the seq moved on; "stalled" when still pending after every poll.
+ */
 async function prepareUntilSettled(
   prints: ExpressPrint[],
   store: { get: () => ExpressState; set: (partial: Partial<ExpressState>) => void },
   alive: () => boolean,
-): Promise<api.ExpressPreviewFile[] | null> {
+): Promise<api.ExpressPreviewFile[] | "stalled" | null> {
   const body = { productType: orderProduct(prints), files: prints.map((print) => previewFile(print)) };
   for (let attempt = 0; attempt < PREVIEW_POLL_LIMIT; attempt++) {
     const files = await api.prepareExpressPreview(body);
@@ -317,7 +331,7 @@ async function prepareUntilSettled(
     await new Promise((resolve) => setTimeout(resolve, PREVIEW_POLL_MS));
     if (!alive()) return null;
   }
-  return null;
+  return "stalled";
 }
 
 export function expressChoices(
@@ -436,10 +450,15 @@ function acceptFirstBody(state: Pick<ExpressState, "whoPrints" | "printerSort" |
   return { acceptFirst: true, sort: mapSort(state.printerSort) };
 }
 
-/** The `POST /express/shops` body, or null until files and a place are ready. */
+/**
+ * The `POST /express/shops` body, or null until files and a place are ready.
+ * While a file is still preparing it asks for the offering shops with prices
+ * pending, unless this API has said it cannot.
+ */
 export function printersBody(state: ExpressState): Parameters<typeof api.readExpressPrinters>[0] | null {
   if (!state.prints.length || state.files.some((file) => expressFileProblem(file))) return null;
-  if (!previewsSettled(state, state.prints)) return null;
+  const preparing = !previewsSettled(state, state.prints);
+  if (preparing && !state.shopsWhilePreparing) return null;
   const where = placeBody(state);
   if (!where) return null;
   return {
@@ -454,6 +473,7 @@ export function printersBody(state: ExpressState): Parameters<typeof api.readExp
     acceptFirst: true,
     // Shops that cannot take this job come back greyed, after the rest (gridgo-client#498).
     includeUnavailable: true,
+    ...(preparing ? { allowPendingPreviews: true } : {}),
   };
 }
 
@@ -588,6 +608,12 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
     if (seq !== printersSeq) return;
     useExpress.setState({ printersLoading: false, shopsError: userFacingError(error, "Printers could not load. Try again.") });
   }
+}
+
+/** Try again on "Who prints it?": reads the printers even when this pending read was already sent. */
+export function retryPrinters(): Promise<void> {
+  pendingReadKey = null;
+  return useExpress.getState().loadPrinters();
 }
 
 export const useExpress = create<ExpressState>((set, get) => ({
@@ -786,6 +812,11 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (state.sample || state.group || state.whoPrints === "off") return;
     const body = printersBody(state);
     if (!body) return;
+    // Every preview poll changes the previews; the pending read is sent once
+    // for these choices, and again only once the files are prepared.
+    const key = body.allowPendingPreviews ? JSON.stringify(body) : null;
+    if (key && key === pendingReadKey) return;
+    pendingReadKey = key;
     const seq = ++printersSeq;
     set({ printersLoading: true, shopsError: null });
     try {
@@ -811,6 +842,12 @@ export const useExpress = create<ExpressState>((set, get) => ({
       });
     } catch (error) {
       if (seq !== printersSeq) return;
+      if (key && errorCode(error) === "express_preview_pending") {
+        // An API without the pending read: printers wait for the preview, as before.
+        pendingReadKey = null;
+        set({ shopsWhilePreparing: false, printersLoading: false });
+        return;
+      }
       if (printerChoiceMissing(error)) {
         // An API from before the printer choice: today's flow, today's shop sheet.
         set({
@@ -1008,7 +1045,10 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const seq = ++previewSeq;
     set({ previewError: null });
     try {
-      await prepareUntilSettled(prints, { get, set }, () => seq === previewSeq);
+      const settled = await prepareUntilSettled(prints, { get, set }, () => seq === previewSeq);
+      // Still pending after every poll: the steps say so and offer Try again,
+      // never a map that reads as no printers.
+      if (settled === "stalled" && seq === previewSeq) set({ previewError: PREVIEW_STALLED });
     } catch (error) {
       if (seq !== previewSeq) return;
       if (planOrientationRefused(error, get())) {
@@ -1048,7 +1088,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     try {
       if (!previewsSettled(get(), prints)) {
         const settled = await prepareUntilSettled(prints, { get, set }, () => true);
-        if (!settled) {
+        if (!settled || settled === "stalled") {
           mark({ status: "error" });
           return;
         }
@@ -1080,6 +1120,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     draftSeq++;
     printersSeq++;
     previewSeq++;
+    pendingReadKey = null;
     set({ ...INITIAL });
   },
 }));
