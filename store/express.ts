@@ -95,6 +95,13 @@ type ExpressState = {
   supplierId: string | null;
   /** The card the client picked, kept even when a later sort no longer lists it. */
   chosenShop: ExpressShop | null;
+  /**
+   * The prints (`printsKey`) the chosen card was read for. A pick read for
+   * other prints carries another price: Pay and the draft wait until a read
+   * for these prints brings its card back. Null where no printer read made
+   * the pick (an older GRIDGO, the sample, a repick): those are not bound.
+   */
+  chosenFor: string | null;
   whoPrints: WhoPrints;
   /** "Just print it" and how far GRIDGO may go for the fare. Null when the client picks the printer. */
   fareLimit: api.ExpressFareLimit | null;
@@ -264,6 +271,7 @@ const INITIAL = {
   sort: "nearest" as ExpressShopSort,
   supplierId: null,
   chosenShop: null as ExpressShop | null,
+  chosenFor: null as string | null,
   whoPrints: "unknown" as WhoPrints,
   // The client picks on the map (1A336F51); "Just print it" is gone from the screen.
   fareLimit: null as api.ExpressFareLimit | null,
@@ -440,8 +448,9 @@ export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
     };
   }
   const shop = chosenCard(state);
-  // A pick whose card is still finding its price waits for the priced read (gridgo-api#543).
-  if (!shop || shop.selectable === false || isPricePending(shop)) return null;
+  // A pick whose card is still finding its price waits for the priced read (gridgo-api#543),
+  // and one read for other prints waits for this print's read.
+  if (!shop || shop.selectable === false || isPricePending(shop) || !pickCurrent(state)) return null;
   return {
     supplierId: shop.supplierId,
     ...where,
@@ -637,13 +646,29 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
  * printer's current card carries a price. A pick whose card went back to
  * "Finding price…" after a change is held until the priced read lands.
  */
+/** Whether the chosen card was read for these prints (or was never bound to any). */
+export function pickCurrent(state: Pick<ExpressState, "chosenFor" | "prints">): boolean {
+  return state.chosenFor == null || state.chosenFor === printsKey(state.prints);
+}
+
+/**
+ * Whether Preview reads who prints it: once, so an API without the printer
+ * choice is known before Continue; and again while the pick was read for
+ * other prints, so its price comes back and Pay reopens.
+ */
+export function readsPrintersOnPreview(state: Pick<ExpressState, "whoPrints" | "supplierId" | "chosenFor" | "prints">): boolean {
+  return state.whoPrints === "unknown" || (state.supplierId != null && !pickCurrent(state));
+}
+
 export function printerPickReady(
-  state: Pick<ExpressState, "fareLimit" | "supplierId" | "chosenShop" | "shops" | "prints" | "previews" | "printVersion">,
+  state: Pick<ExpressState, "fareLimit" | "supplierId" | "chosenShop" | "chosenFor" | "shops" | "prints" | "previews" | "printVersion">,
 ): boolean {
   // A print still being prepared has no price anywhere yet (UX review of #529).
   if (!previewsSettled(state, state.prints)) return false;
   if (state.fareLimit != null) return true;
   if (state.supplierId == null) return false;
+  // Priced for the previous copies, paper or file: wait for this print's read.
+  if (!pickCurrent(state)) return false;
   const card = chosenCard(state);
   return !(card && isPricePending(card));
 }
@@ -833,6 +858,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
     set({
       supplierId,
       chosenShop: card ?? get().shops?.find((row) => row.supplierId === supplierId) ?? null,
+      // Chosen from the read on screen, which is the one for these prints.
+      chosenFor: get().printersFor,
       fareLimit: null,
     }),
 
@@ -877,8 +904,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
         printersFor: readFor,
         shops: available,
         printersLoading: false,
-        ...(fresh ? { chosenShop: lost ? null : fresh } : {}),
-        ...(lost ? { supplierId: null, chosenShop: null } : {}),
+        ...(fresh ? { chosenShop: lost ? null : fresh, chosenFor: lost ? null : readFor } : {}),
+        ...(lost ? { supplierId: null, chosenShop: null, chosenFor: null } : {}),
       });
     } catch (error) {
       if (seq !== printersSeq) return;
@@ -1170,4 +1197,11 @@ export const useExpress = create<ExpressState>((set, get) => ({
 // asks again for the current prints once they settle.
 useExpress.subscribe((state, previous) => {
   if (state.step !== previous.step || state.prints !== previous.prints || state.files !== previous.files) previewSeq++;
+  // A printer read still out was asked for the previous prints (a file
+  // added or removed changes them too): its answer must not land, nor touch
+  // the pick. The screen asks again for these prints.
+  if (state.prints !== previous.prints) {
+    printersSeq++;
+    if (state.printersLoading) useExpress.setState({ printersLoading: false });
+  }
 });

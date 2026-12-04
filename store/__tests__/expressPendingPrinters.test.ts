@@ -5,12 +5,14 @@ import { specKey } from "@/lib/expressPreview";
 import {
   currentPrinters,
   draftBody,
+  pickCurrent,
   PREVIEW_POLL_LIMIT,
   PREVIEW_POLL_MS,
   PREVIEW_STALLED,
   printerPickReady,
   printersBody,
   printsKey,
+  readsPrintersOnPreview,
   retryPrinters,
   useExpress,
 } from "@/store/express";
@@ -242,5 +244,101 @@ it("keeps the Pay tab closed while the print is being prepared, even on a priced
   useExpress.setState({ supplierId: "shop_1", chosenShop: priced, shops: [priced] });
   expect(printerPickReady(useExpress.getState())).toBe(false);
   useExpress.setState({ previews: { [specKey(PRINT)]: READY } });
+  expect(printerPickReady(useExpress.getState())).toBe(true);
+});
+
+// Incremental review of #529: a pick is bound to the prints its card was read for.
+const pricedCard = (totalMinor: number, overrides: Partial<api.ExpressShop> = {}) =>
+  printerCard({ price: { totalMinor, printedPages: 4, perPageMinor: totalMinor / 4, perPageMixed: false }, quote: { totalMinor } as never, ...overrides });
+
+/** A priced shop chosen on "Who prints it?" for the prints as they are now. */
+async function pickPriced(totalMinor = 1100) {
+  readPrinters.mockResolvedValueOnce(printersRead([pricedCard(totalMinor)]));
+  await useExpress.getState().loadPrinters();
+  useExpress.getState().chooseShop("shop_1");
+  const state = useExpress.getState();
+  expect(state.chosenFor).toBe(printsKey(state.prints));
+  expect(printerPickReady(state)).toBe(true);
+  expect(draftBody(state)).toMatchObject({ supplierId: "shop_1" });
+}
+
+function seedSettled(prints = [PRINT], files = [WHO_PRINTS_FILE]) {
+  seedPreparing();
+  useExpress.setState({
+    files,
+    prints,
+    previews: Object.fromEntries(prints.map((print) => [specKey(print), { ...READY, fileId: print.fileId }])),
+  });
+}
+
+it("holds Pay and the draft when the copies change, until a read for the new copies prices the pick", async () => {
+  seedSettled();
+  await pickPriced(1100);
+
+  // Copies keep the prepared pages but change the price.
+  expect(readsPrintersOnPreview(useExpress.getState())).toBe(false);
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { copies: 3 });
+  let state = useExpress.getState();
+  expect(pickCurrent(state)).toBe(false);
+  // Changed on Preview: Preview reads the printers again, so Pay can reopen there.
+  expect(readsPrintersOnPreview(state)).toBe(true);
+  expect(printerPickReady(state)).toBe(false);
+  expect(draftBody(state)).toBeNull();
+
+  readPrinters.mockResolvedValueOnce(printersRead([pricedCard(3300)]));
+  await useExpress.getState().loadPrinters();
+  state = useExpress.getState();
+  expect(state.chosenShop?.price?.totalMinor).toBe(3300);
+  expect(printerPickReady(state)).toBe(true);
+  expect(readsPrintersOnPreview(state)).toBe(false);
+  expect(draftBody(state)).toMatchObject({ supplierId: "shop_1" });
+});
+
+it("holds the pick when a file is taken off the order", async () => {
+  const second = { ...WHO_PRINTS_FILE, fileId: "file_2" } as api.StoredFile;
+  seedSettled([PRINT, defaultPrintV2(second)], [WHO_PRINTS_FILE, second]);
+  await pickPriced(2200);
+
+  useExpress.getState().removeFile("file_2");
+  expect(printerPickReady(useExpress.getState())).toBe(false);
+  expect(draftBody(useExpress.getState())).toBeNull();
+});
+
+it("drops a read for the previous paper that answers after the change, and prices the pick from the new paper's read", async () => {
+  seedSettled();
+  await pickPriced(1100);
+
+  // A read for A4 is still out when the client switches to A3.
+  let answerOld: (read: api.ExpressPrintersRead) => void = () => {};
+  readPrinters.mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)));
+  const old = useExpress.getState().loadPrinters();
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { paper: "a3" });
+  expect(useExpress.getState().printersLoading).toBe(false);
+  answerOld(printersRead([pricedCard(999)]));
+  await old;
+
+  let state = useExpress.getState();
+  expect(state.chosenShop?.price?.totalMinor).toBe(1100);
+  expect(state.printersFor).not.toBe(printsKey(state.prints));
+  expect(printerPickReady(state)).toBe(false);
+  expect(draftBody(state)).toBeNull();
+
+  // The A3 pages are prepared, and the A3 read lands: Pay reopens on its price.
+  useExpress.setState({ previews: { [specKey(state.prints[0])]: READY } });
+  readPrinters.mockResolvedValueOnce(printersRead([pricedCard(2400)]));
+  await useExpress.getState().loadPrinters();
+  state = useExpress.getState();
+  expect(state.chosenShop?.price?.totalMinor).toBe(2400);
+  expect(state.chosenFor).toBe(printsKey(state.prints));
+  expect(printerPickReady(state)).toBe(true);
+  expect(draftBody(state)).toMatchObject({ supplierId: "shop_1" });
+});
+
+it("leaves a pick no printer read made unbound, as before", () => {
+  seedSettled();
+  useExpress.setState({ printers: null, printersFor: null, shops: [pricedCard(1100)] });
+  useExpress.getState().chooseShop("shop_1");
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { copies: 2 });
+  expect(useExpress.getState().chosenFor).toBeNull();
   expect(printerPickReady(useExpress.getState())).toBe(true);
 });
