@@ -4,6 +4,7 @@ import { AccessibilityInfo, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import HomeScreen from "@/app/(tabs)/home";
+import { clearRecentOrders } from "@/lib/recentOrders";
 import { useCart } from "@/store/cart";
 import { pendingNoticeRoom, useHomeLayout } from "@/store/homeLayout";
 import { useHomeSummary } from "@/store/homeSummary";
@@ -65,6 +66,7 @@ function renderInSafeArea(ui: ReactElement) {
 }
 
 beforeEach(() => {
+  clearRecentOrders();
   mockPush.mockClear();
   useHomeLayout.setState({ notice: null, featuredCount: null });
   usePushPrompt.setState({ ordersSeen: null });

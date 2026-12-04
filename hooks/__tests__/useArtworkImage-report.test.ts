@@ -30,9 +30,12 @@ const api = require("@/lib/api");
 
 // One test per file: the hook writes state from an async read (AGENTS.md, "Running and testing").
 it("holds a picture that will not draw on a good link as a failure, and tells GRIDGO once", async () => {
-  const { result } = await renderHook(() => useArtworkImage("file_pdf"));
+  const stored = await api.getFile("file_pdf");
+  api.getFile.mockClear();
+  const { result } = await renderHook(() => useArtworkImage("file_pdf", stored));
   await waitFor(() => expect(result.current.view.kind).toBe("image"));
 
+  expect(api.getFile).not.toHaveBeenCalled();
   await act(async () => result.current.markUnrenderable());
 
   await waitFor(() => expect(result.current.view.kind).toBe("failed"));

@@ -2,9 +2,9 @@ import { useEffect, useMemo } from "react";
 
 import { PrinterMapFrame } from "@/components/express/PrinterMapFrame";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
-import type { ExpressShop } from "@/lib/api";
+import type { ExpressPrinterLocation, ExpressShop } from "@/lib/api";
 import { printerMapModel } from "@/lib/mapHtml";
-import { framedPrinterIds, homeAreas, isExpressUnavailable, printerPins } from "@/lib/printerMap";
+import { directoryPins, framedDirectoryIds, framedPrinterIds, homeAreas, isExpressUnavailable, printerPins } from "@/lib/printerMap";
 import { useBarangayAreas } from "@/store/barangayAreas";
 import type { ExpressPlace } from "@/store/express";
 
@@ -17,6 +17,7 @@ import type { ExpressPlace } from "@/store/express";
 export function PrinterMap({
   place,
   cards,
+  locations,
   selectedId,
   minimumMinor,
   padBottom,
@@ -27,6 +28,7 @@ export function PrinterMap({
 }: {
   place: ExpressPlace | null;
   cards: ExpressShop[];
+  locations?: ExpressPrinterLocation[];
   selectedId: string | null;
   /** Under the Deliver minimum every chip says "₱50 min" instead of a total. */
   minimumMinor: number | null;
@@ -49,15 +51,16 @@ export function PrinterMap({
   }, [names]);
 
   const pins = useMemo(
-    () => printerPins(cards, { selectedId, areas, minimumMinor }),
-    [cards, selectedId, areas, minimumMinor],
+    () => locations ? directoryPins(locations, areas) : printerPins(cards, { selectedId, areas, minimumMinor }),
+    [cards, locations, selectedId, areas, minimumMinor],
   );
   // The first view frames printers that can take the job; greyed shops are
   // framed only when they are all the map has (gridgo-client#498).
   const frame = useMemo(() => {
+    if (locations) return framedDirectoryIds(pins, place);
     const able = cards.filter((card) => !isExpressUnavailable(card));
     return framedPrinterIds(able.length ? able : cards, pins);
-  }, [cards, pins]);
+  }, [locations, cards, pins, place]);
   const model = printerMapModel({
     theme,
     place,

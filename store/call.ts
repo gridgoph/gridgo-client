@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import * as api from "@/lib/api";
+import { readCurrentOrders } from "@/lib/recentOrders";
 import { CallEngine, type CallEngineDeps, type CallSnapshot } from "@/lib/callEngine";
 import {
   loadCallAudio,
@@ -271,7 +272,7 @@ export const useCall = create<CallStore>((set, get) => {
       const started = generation;
       let orders: api.Order[];
       try {
-        orders = await api.listOrders();
+        orders = await readCurrentOrders();
       } catch {
         return;
       }

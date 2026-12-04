@@ -59,7 +59,7 @@ function sign(file: StoredFile, plan: ArtworkPreviewPlan, retry: boolean): Promi
  * A picture that fails on a good link is reported to GRIDGO, which otherwise
  * never sees a direct storage read go wrong.
  */
-export function useArtworkImage(fileId: string | null | undefined) {
+export function useArtworkImage(fileId: string | null | undefined, storedFile?: StoredFile) {
   const [held, setHeld] = useState<Held | null>(null);
   const [run, setRun] = useState({ attempt: 0, retry: false });
   const [blocked, setBlocked] = useState<{ fileId: string; until: number } | null>(null);
@@ -78,7 +78,7 @@ export function useArtworkImage(fileId: string | null | undefined) {
       let file: StoredFile | null = null;
       let plan: ArtworkPreviewPlan | null = null;
       try {
-        file = await api.getFile(id);
+        file = storedFile?.fileId === id && run.attempt === 0 ? storedFile : await api.getFile(id);
         plan = artworkPreviewPlan(file);
         if (plan === "word" || plan === "document") {
           const view: ArtworkView = plan === "word" ? { kind: "word", message: WORD_PREVIEW_UNAVAILABLE } : { kind: "document" };
@@ -102,7 +102,7 @@ export function useArtworkImage(fileId: string | null | undefined) {
     }
     void load();
     return () => { alive = false; current.current = null; };
-  }, [fileId, run]);
+  }, [fileId, storedFile, run]);
 
   // Lift the Retry hold once the wait GRIDGO asked for has passed.
   useEffect(() => {

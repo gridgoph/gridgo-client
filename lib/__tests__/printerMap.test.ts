@@ -1,13 +1,15 @@
-import type { ExpressShop } from "@/lib/api";
+import type { ExpressPrinterLocation, ExpressShop } from "@/lib/api";
 import { buildMapHtml, parseMapMessage, printerMapModel } from "@/lib/mapHtml";
 import {
   activeFilterCount,
+  directoryPins,
   applyFilters,
   cardFacts,
   cardPriceWords,
   feeRuleWords,
   filterCounts,
   forPaper,
+  framedDirectoryIds,
   framedPrinterIds,
   homeArea,
   homeAreas,
@@ -213,4 +215,35 @@ describe("topShopLabel", () => {
     expect(topShopLabel({ topShopBadge: { ...badge, type: "other" } }, now)).toBeNull();
     expect(topShopLabel({ topShopBadge: badge }, new Date("2026-12-31T16:00:00.000Z"))).toBeNull();
   });
+});
+
+it("shows file-free shop locations without prices or selection, and places homes only by barangay", () => {
+  const row: ExpressPrinterLocation = {
+    supplierId: "shop", name: "Shop", printerType: "shop", barangay: null,
+    availability: "closed_now", location: { lat: 7.07, lng: 125.61, label: "Counter" },
+  };
+  // Even a malformed home projection carrying coordinates cannot place the home.
+  const home = { ...row, printerType: "home", barangay: "Sample Heights", availability: "open" } as const;
+  expect(directoryPins([home], {})).toEqual([]);
+  const pins = directoryPins([row, home], { "Brgy. Sample Heights": { lat: 7.05, lng: 125.58 } });
+  expect(pins[0]).toMatchObject({ label: "Closed", unavailable: true, locationOnly: true, selected: false });
+  expect(pins[1]).toMatchObject({ lat: 7.05, lng: 125.58, label: "Checking…", locationOnly: true, selected: false });
+});
+
+it("keeps the nearest six open printers in frame when file-aware cards replace the directory", () => {
+  const place = { lat: 7.07, lng: 125.61 };
+  const directory: ExpressPrinterLocation[] = Array.from({ length: 10 }, (_, i) => ({
+    supplierId: String(i), printerType: "shop", name: `Counter ${i}`, barangay: null,
+    availability: i === 0 || i === 9 ? "closed_now" : "open",
+    location: { lat: place.lat + i / 100, lng: place.lng, label: "Counter" },
+  }));
+  const pins = directoryPins([...directory].reverse(), {});
+  const cards = directory.filter((row) => row.availability === "open").map((row) => priced(1000, {
+    supplierId: row.supplierId, location: row.location, distanceMeters: Number(row.supplierId) * 1112,
+  }));
+  const frame = framedDirectoryIds(pins, place);
+  expect(frame).toEqual(["1", "2", "3", "4", "5", "6"]);
+  expect(frame).toEqual(framedPrinterIds(cards, printerPins(cards, { selectedId: null, areas: {}, minimumMinor: null })));
+  expect(framedDirectoryIds(pins.filter((pin) => !pin.open), place)).toEqual(["0", "9"]);
+  expect(framedDirectoryIds(pins, null)).toHaveLength(6);
 });

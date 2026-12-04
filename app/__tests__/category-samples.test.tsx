@@ -192,7 +192,10 @@ describe("CategoryScreen samples", () => {
 
 let mockRefresh: () => Promise<void>;
 jest.mock("@/hooks/useLiveRefresh", () => ({
-  useLiveRefresh: (_resources: unknown, refresh: () => Promise<void>) => { mockRefresh = refresh; },
+  useLiveRefresh: (resources: string[], refresh: () => Promise<void>) => {
+    mockRefresh = refresh;
+    jest.requireActual("@/hooks/useLiveRefresh").useLiveRefresh(resources, refresh);
+  },
 }));
 
 it("keeps current category prices when an old board request finishes late", async () => {

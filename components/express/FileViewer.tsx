@@ -106,7 +106,7 @@ export function FileViewer({
   const original = prepared?.status === "failed";
   const source = open && prepared?.status === "ready" ? pageImageSource(prepared, index) : null;
   const pageImage = useExpressPageImage(source);
-  const image = useArtworkImage(open && (original || sample) && index === 0 ? file.fileId : null);
+  const image = useArtworkImage(open && (original || sample) && index === 0 ? file.fileId : null, file);
   const pages = views?.length || readyPages(prepared)?.length || 1;
   const view = views?.[index] ?? null;
   const pageWord = "Page";

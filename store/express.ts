@@ -22,6 +22,7 @@ import {
   type ExpressShopSort,
   type ExpressWarningCode,
 } from "@/lib/express";
+import { liveGeneration } from "@/lib/live";
 import { userFacingError } from "@/lib/copy";
 import type { PreparedAsset } from "@/lib/upload/compress";
 import { EXPRESS_LIMIT_BYTES } from "@/lib/upload/limits";
@@ -255,6 +256,25 @@ export const PREVIEW_STALLED = "Your pages are taking longer than usual to prepa
 let uploadSeq = 0;
 let draftSeq = 0;
 let printersSeq = 0;
+let printerRead: { key: string; controller: AbortController } | null = null;
+const comparisons = new Map<string, AbortController>();
+
+export function cancelFromPriceReads(): void {
+  if (!comparisons.size) return;
+  const fromPrices = { ...useExpress.getState().fromPrices };
+  for (const [key, controller] of comparisons) {
+    controller.abort();
+    delete fromPrices[key];
+  }
+  comparisons.clear();
+  useExpress.setState({ fromPrices });
+}
+
+function cancelPrinterRead(): void {
+  printerRead?.controller.abort();
+  printerRead = null;
+  printersSeq++;
+}
 /** The body of the pending printer read already sent: a preview poll must not send it again. */
 let pendingReadKey: string | null = null;
 
@@ -320,6 +340,10 @@ export function printsKey(prints: ExpressPrint[]): string {
   return JSON.stringify(prints.map((print) => [specKey(print), print.product, print.copies]));
 }
 
+export function preparationKey(prints: ExpressPrint[]): string {
+  return JSON.stringify(prints.map(specKey));
+}
+
 /** The printer read, unless it was read for prints other than these (UX review of #529). */
 export function currentPrinters(
   state: Pick<ExpressState, "printers" | "printersFor" | "shops" | "prints">,
@@ -341,10 +365,12 @@ async function prepareUntilSettled(
   prints: ExpressPrint[],
   store: { get: () => ExpressState; set: (partial: Partial<ExpressState>) => void },
   alive: () => boolean,
+  signal?: AbortSignal,
 ): Promise<api.ExpressPreviewFile[] | "stalled" | null> {
   const body = { productType: orderProduct(prints), files: prints.map((print) => previewFile(print)) };
   for (let attempt = 0; attempt < PREVIEW_POLL_LIMIT; attempt++) {
-    const files = await api.prepareExpressPreview(body);
+    if (!alive()) return null;
+    const files = await api.prepareExpressPreview(body, signal);
     if (!alive()) return null;
     const previews = { ...store.get().previews };
     const measures = { ...store.get().measures };
@@ -356,7 +382,16 @@ async function prepareUntilSettled(
     });
     store.set({ previews, measures });
     if (!files.some((row) => row.status === "pending")) return files;
-    await new Promise((resolve) => setTimeout(resolve, PREVIEW_POLL_MS));
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, PREVIEW_POLL_MS);
+      if (signal?.aborted) finish();
+      else signal?.addEventListener("abort", finish);
+    });
     if (!alive()) return null;
   }
   return "stalled";
@@ -659,9 +694,10 @@ export function pickCurrent(state: Pick<ExpressState, "chosenFor" | "prints">): 
  * (`loadPrinters`); the priced read follows when they settle.
  */
 export function readsPrintersOnPreview(
-  state: Pick<ExpressState, "whoPrints" | "supplierId" | "chosenFor" | "chosenShop" | "shops" | "prints">,
+  state: Pick<ExpressState, "whoPrints" | "supplierId" | "chosenFor" | "chosenShop" | "shops" | "prints" | "printers" | "printersFor">,
 ): boolean {
-  if (state.whoPrints === "unknown") return true;
+  if (state.whoPrints === "off") return false;
+  if (state.whoPrints === "unknown" || state.printers?.pricesPending || currentPrinters(state).stale) return true;
   if (state.supplierId == null) return false;
   const card = chosenCard(state);
   return !pickCurrent(state) || (card != null && isPricePending(card));
@@ -886,14 +922,17 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (!body) return;
     // Every preview poll changes the previews; the pending read is sent once
     // for these choices, and again only once the files are prepared.
-    const key = body.allowPendingPreviews ? JSON.stringify(body) : null;
-    if (key && key === pendingReadKey) return;
-    pendingReadKey = key;
+    const key = JSON.stringify(body);
+    if (key === pendingReadKey || key === printerRead?.key) return;
+    pendingReadKey = body.allowPendingPreviews ? key : null;
+    printerRead?.controller.abort();
+    const controller = new AbortController();
+    printerRead = { key, controller };
     const readFor = printsKey(state.prints);
     const seq = ++printersSeq;
     set({ printersLoading: true, shopsError: null });
     try {
-      const read = await api.readExpressPrinters(body);
+      const read = await api.readExpressPrinters(body, controller.signal);
       if (seq !== printersSeq) return;
       // Only printers that can take the job are anyone's choice; the map
       // reads the greyed ones from `printers` itself (gridgo-client#498).
@@ -916,7 +955,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
       });
     } catch (error) {
       if (seq !== printersSeq) return;
-      if (key && errorCode(error) === "express_preview_pending") {
+      if (body.allowPendingPreviews && errorCode(error) === "express_preview_pending") {
         // An API without the pending read: printers wait for the preview, as before.
         pendingReadKey = null;
         set({ shopsWhilePreparing: false, printersLoading: false });
@@ -936,6 +975,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
         return;
       }
       set({ printersLoading: false, shopsError: userFacingError(error, "Printers could not load. Try again.") });
+    } finally {
+      if (printerRead?.controller === controller) printerRead = null;
     }
   },
 
@@ -1146,27 +1187,37 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   loadFromPrice: async (prints) => {
     const state = get();
-    if (state.sample || state.group || state.printVersion !== 2 || state.whoPrints === "off" || !prints.length) return;
+    if (state.step !== "preview" || state.leaving || state.sample || state.group || state.printVersion !== 2 || state.whoPrints === "off" || !prints.length) return;
     const where = placeBody(state);
     if (!where) return;
+    if (prints.length !== state.prints.length || prints.some((print, index) => print.fileId !== state.prints[index].fileId)) return;
     const key = fromKey(prints, state);
     const known = state.fromPrices[key];
-    if (known && known.status !== "error") return;
-    const mark = (price: FromPrice) => set({ fromPrices: { ...get().fromPrices, [key]: price } });
-    mark({ status: "loading" });
+    if (known?.status === "ready" || comparisons.has(key)) return;
+    const controller = new AbortController();
+    const owner = liveGeneration();
+    comparisons.set(key, controller);
+    const current = () => !controller.signal.aborted && owner === liveGeneration() && get().prints === state.prints;
+    const mark = (price: FromPrice) => {
+      if (current()) set({ fromPrices: { ...get().fromPrices, [key]: price } });
+    };
     // A quote still out after this long says it could not be checked rather
     // than "Checking price…" forever (review of C-11); a late answer still lands.
     const giveUp = setTimeout(() => {
       if (get().fromPrices[key]?.status === "loading") mark({ status: "error" });
     }, FROM_PRICE_LIMIT_MS);
+    const stopTimer = () => clearTimeout(giveUp);
+    controller.signal.addEventListener("abort", stopTimer);
     try {
+      mark({ status: "loading" });
       if (!previewsSettled(get(), prints)) {
-        const settled = await prepareUntilSettled(prints, { get, set }, () => true);
+        const settled = await prepareUntilSettled(prints, { get, set }, current, controller.signal);
         if (!settled || settled === "stalled") {
           mark({ status: "error" });
           return;
         }
       }
+      if (!current()) return;
       const read = await api.readExpressPrinters({
         ...where,
         productType: orderProduct(prints),
@@ -1175,7 +1226,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
         shopsOnly: get().shopsOnly,
         verifiedOnly: get().verifiedOnly,
         acceptFirst: true,
-      });
+      }, controller.signal);
       const totals = read.shops
         .filter((shop) => shop.selectable !== false && typeof shop.quote?.totalMinor === "number")
         .map((shop) => shop.quote!.totalMinor as number);
@@ -1183,7 +1234,9 @@ export const useExpress = create<ExpressState>((set, get) => ({
     } catch {
       mark({ status: "error" });
     } finally {
-      clearTimeout(giveUp);
+      stopTimer();
+      controller.signal.removeEventListener("abort", stopTimer);
+      if (comparisons.get(key) === controller) comparisons.delete(key);
     }
   },
 
@@ -1192,23 +1245,28 @@ export const useExpress = create<ExpressState>((set, get) => ({
     handles.clear();
     pickedFiles.clear();
     draftSeq++;
-    printersSeq++;
+    cancelPrinterRead();
+    cancelFromPriceReads();
     previewSeq++;
     pendingReadKey = null;
     set({ ...INITIAL });
   },
 }));
 
-// A preview poll belongs to the step and the prints it started on: a step,
-// print or file change stops it, and a late answer is ignored. The screen
-// asks again for the current prints once they settle.
+// Page preparation survives navigation and copy-count edits. Only different
+// source files or page settings invalidate a render already in progress.
 useExpress.subscribe((state, previous) => {
-  if (state.step !== previous.step || state.prints !== previous.prints || state.files !== previous.files) previewSeq++;
+  if (state.prints !== previous.prints || state.activeFileId !== previous.activeFileId ||
+      state.step !== previous.step || state.leaving !== previous.leaving || state.place !== previous.place ||
+      state.fulfilment !== previous.fulfilment || state.shopsOnly !== previous.shopsOnly || state.verifiedOnly !== previous.verifiedOnly) {
+    cancelFromPriceReads();
+  }
   // A printer read still out was asked for the previous prints (a file
   // added or removed changes them too): its answer must not land, nor touch
   // the pick. The screen asks again for these prints.
   if (state.prints !== previous.prints) {
-    printersSeq++;
+    if (preparationKey(state.prints) !== preparationKey(previous.prints)) previewSeq++;
+    cancelPrinterRead();
     // The pending read it dropped is no longer sent: back on the same print, it is asked again.
     pendingReadKey = null;
     if (state.printersLoading) useExpress.setState({ printersLoading: false });

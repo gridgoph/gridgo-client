@@ -15,18 +15,22 @@ import { KEYBOARD_CARET_GAP } from "@/components/FormScreen";
 import { SkeletonOrderList } from "@/components/Skeleton";
 import { useReorder } from "@/hooks/useReorder";
 import { tabScreenContentPadding } from "@/components/GridgoTabBar";
-import * as api from "@/lib/api";
+import type * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import {
   DEFAULT_ORDER_SORT,
   ORDER_CONTROLS_MIN,
   emptyResultBody,
   filterCounts,
+  orderDetailPath,
   visibleOrders,
   type OrderFilter,
   type OrderSort,
 } from "@/lib/orderList";
+import { useVisibleOrders } from "@/hooks/useVisibleOrders";
+import { refreshRecentOrders } from "@/lib/recentOrders";
 import { orderNeedsClient } from "@/lib/orderState";
+import { useSession } from "@/store/session";
 
 /**
  * Every job the client has sent.
@@ -41,13 +45,21 @@ import { orderNeedsClient } from "@/lib/orderState";
  * furniture around an answer already on screen.
  */
 export default function OrdersScreen() {
+  const owner = useSession((state) => state.user?.id);
+  return <OrdersList key={owner} />;
+}
+
+const EMPTY_ORDERS: api.Order[] = [];
+
+function OrdersList() {
   const router = useRouter();
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
   const { reorder } = useReorder();
 
-  const [orders, setOrders] = useState<api.Order[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { orders: snapshot, updating } = useVisibleOrders();
+  const orders = snapshot ?? EMPTY_ORDERS;
   const [error, setError] = useState<string | null>(null);
+  const loading = snapshot == null && !error;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<OrderFilter>("all");
   const [sort, setSort] = useState<OrderSort>(DEFAULT_ORDER_SORT);
@@ -55,17 +67,12 @@ export default function OrdersScreen() {
   const loadSequence = useRef(0);
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
+    setError(null);
     try {
-      const list = await api.listOrders();
-      if (sequence !== loadSequence.current) return;
-      setOrders(list);
-      setError(null);
+      await refreshRecentOrders();
     } catch (e) {
       if (sequence !== loadSequence.current) return;
-      setOrders([]);
       setError(userFacingError(e, "Could not load orders. Check your connection and try again."));
-    } finally {
-      if (sequence === loadSequence.current) setLoading(false);
     }
   }, []);
 
@@ -128,7 +135,7 @@ export default function OrdersScreen() {
                 onQueryChange={setQuery}
                 filter={filter}
                 onFilterChange={setFilter}
-                counts={counts}
+                counts={updating ? null : counts}
                 sort={sort}
                 onSortChange={setSort}
                 shown={visible.length}
@@ -138,9 +145,11 @@ export default function OrdersScreen() {
 
           {!loading && needsClient.length ? (
             <View className="mt-8 gap-3">
-              <Text className="text-overline text-text-muted">WAITING ON YOU</Text>
+              <Text className="text-overline text-text-muted">
+                {updating ? "PREVIOUSLY WAITING ON YOU" : "WAITING ON YOU"}
+              </Text>
               {needsClient.map((o) => (
-                <OrderCard key={o.id} order={o} onPress={() => router.push(`/order/${o.id}`)} />
+                <OrderCard key={o.id} order={o} updating={updating} onPress={() => router.push(orderDetailPath(o))} />
               ))}
             </View>
           ) : null}
@@ -154,7 +163,8 @@ export default function OrdersScreen() {
                 <OrderCard
                   key={o.id}
                   order={o}
-                  onPress={() => router.push(`/order/${o.id}`)}
+                  onPress={() => router.push(orderDetailPath(o))}
+                  updating={updating}
                   onReorder={() => void reorder(o)}
                 />
               ))}
@@ -166,8 +176,8 @@ export default function OrdersScreen() {
           {!loading && !error && orders.length > 0 && !visible.length ? (
             <View className="mt-8">
               <EmptyState
-                title="Nothing to show"
-                body={emptyResultBody(filter, query)}
+                title={updating ? "Checking for matching jobs…" : "Nothing to show"}
+                body={updating ? "Your filters will update when the latest orders arrive." : emptyResultBody(filter, query)}
                 actionLabel="Show all jobs"
                 onAction={() => {
                   setFilter("all");
@@ -177,7 +187,8 @@ export default function OrdersScreen() {
             </View>
           ) : null}
 
-          {!loading && !orders.length && !error ? (
+          {updating && !orders.length ? <Text className="mt-8 text-body text-text-muted">Checking for jobs…</Text> : null}
+          {!loading && !updating && !orders.length && !error ? (
             <View className="mt-8">
               <EmptyState
                 title="No print jobs yet"
