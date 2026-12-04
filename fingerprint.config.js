@@ -21,6 +21,20 @@
 // - package.json scripts: `expo prebuild` rewrites the `android` and `ios`
 //   scripts before Gradle computes the hash (PackageJsonScriptsAll).
 //
+// And one thing the Android build writes while it runs. Gradle computes the
+// APK's and the Play bundle's runtime in the middle of the build, after it
+// has compiled the Gradle plugins that ship inside node_modules. The Kotlin
+// compiler keeps an empty marker in each such plugin,
+// `.kotlin/sessions/kotlin-compiler-<random number>.salive`, for as long as
+// the build runs, and the fingerprint hashes
+// node_modules/expo-updates/expo-updates-gradle-plugin. So every Gradle build
+// got a runtime of its own, and the update workflow, which computes the
+// runtime on a clean checkout, could never match one. `.kotlin` is Kotlin's
+// build state (session markers, error logs), never a source, so it is ignored
+// wherever it appears (ignorePaths). Expo already ignores the same plugins'
+// `build` and `.gradle` folders for the same reason.
+// scripts/check-update-runtime.sh runs that Gradle task in CI and compares.
+//
 // The Firebase files stay in. A build with them carries Firebase's native
 // code and one without does not, so the update job stages the same files the
 // store builds read (the existing GOOGLE_SERVICES_JSON_BASE64 and
@@ -35,4 +49,5 @@
 /** @type {import("expo/fingerprint").Config} */
 module.exports = {
   sourceSkips: ["ExpoConfigVersions", "ExpoConfigExtraSection", "PackageJsonScriptsAll"],
+  ignorePaths: ["**/.kotlin/**/*"],
 };

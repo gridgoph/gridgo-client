@@ -64,7 +64,7 @@ jobs:
   check:
     name: Config and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -107,6 +107,21 @@ jobs:
       # 20-minute build. See whats-new/README.md.
       - name: Check the What's new notes
         run: node scripts/whats-new.js check
+
+      # The APK and the Play bundle get their update runtime from Gradle,
+      # mid-build; the update workflow computes it on a clean checkout. This
+      # repeats the release job's writes (Firebase, build number, prebuild,
+      # channel) for both, runs the Gradle task that stamps the runtime, and
+      # fails if it is not the commit's. Without it the mismatch surfaced only
+      # at the end of a 25-minute release build, as it did for 1.0.757.
+      # Placeholders only: no secret is referenced on this path.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Check the Android builds carry this commit's update runtime
+        run: scripts/check-update-runtime.sh
 
   apk:
     name: ${{ github.event.inputs.play_bundle == 'true' && 'Signed Play bundle (AAB)' || 'Signed release APK' }}

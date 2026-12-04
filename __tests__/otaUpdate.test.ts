@@ -59,7 +59,13 @@ describe("app config", () => {
     expect([...fingerprint.sourceSkips].sort()).toEqual(
       ["ExpoConfigExtraSection", "ExpoConfigVersions", "PackageJsonScriptsAll"].sort(),
     );
-    expect(fingerprint.ignorePaths).toBeUndefined();
+  });
+
+  it("ignores only Kotlin's build state, which Gradle writes while it computes the runtime", () => {
+    // `.kotlin/sessions/kotlin-compiler-<random>.salive` inside
+    // expo-updates' Gradle plugin gave release 1.0.757's APK and Play bundle
+    // a runtime each. Anything wider here could hide real native code.
+    expect(fingerprint.ignorePaths).toEqual(["**/.kotlin/**/*"]);
   });
 });
 
@@ -147,6 +153,33 @@ describe("store builds carry a channel and record their runtime", () => {
     expect(step(android, "Point the build at its update channel")).toContain(
       'node scripts/ota-update.mjs set-android-channel android/app/src/main/AndroidManifest.xml "$channel"',
     );
+  });
+
+  it("every pull request proves both Android builds carry the commit's runtime", () => {
+    const check = android.slice(android.indexOf("\n  check:"), android.indexOf("\n  apk:"));
+    expect(check).toContain("- name: Check the Android builds carry this commit's update runtime");
+    expect(check).toContain("run: scripts/check-update-runtime.sh");
+    expect(check).toMatch(/uses: actions\/setup-java@v4\n\s+with:\n\s+distribution: temurin\n\s+java-version: "17"/);
+    expect(check).not.toMatch(/secrets\./);
+
+    const script = read("scripts", "check-update-runtime.sh");
+    expect(statSync(join(root, "scripts", "check-update-runtime.sh")).mode & 0o111).not.toBe(0);
+    // The same writes as the release job, in the same order, then the Gradle
+    // task that stamps the runtime, compared with the update workflow's value.
+    const order = [
+      "node scripts/ota-update.mjs runtime android",
+      "npx expo prebuild --platform android --clean --no-install",
+      "node scripts/ota-update.mjs set-android-channel android/app/src/main/AndroidManifest.xml",
+      "org.gradle.jvmargs=-Xmx6g",
+      "./gradlew :app:createReleaseUpdatesResources",
+    ];
+    const at = order.map((text) => script.indexOf(text));
+    expect(at).not.toContain(-1);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(script).toContain("--rerun-tasks");
+    expect(script).toContain('check APK 101 false');
+    expect(script).toContain('check "Play bundle" 102 true');
+    expect(script).toContain("EXPO_PUBLIC_APP_DISTRIBUTION=play");
   });
 
   it("the Android build reads the runtime from the file it built and records it last", () => {
