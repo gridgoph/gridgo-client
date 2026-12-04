@@ -1,4 +1,4 @@
-import { readFileSync } from "fs";
+import { readFileSync, statSync } from "fs";
 import { join } from "path";
 
 /**
@@ -106,6 +106,10 @@ describe("ota-update.yml", () => {
     const publish = step(ota, "Publish");
     expect(publish).toContain("--skip-bundler");
     expect(publish).toContain('node scripts/ota-update.mjs published "$result" "$channel"');
+  });
+
+  it("runs the bundle verifier as a program, so it must stay executable", () => {
+    expect(statSync(join(root, "scripts", "verify-update-bundle.sh")).mode & 0o111).not.toBe(0);
   });
 
   it("publishes each platform without the other platform's Firebase file", () => {
