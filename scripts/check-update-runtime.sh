@@ -1,27 +1,37 @@
 #!/usr/bin/env bash
-# Proves that a store build carries the runtime its commit computes.
+# Proves that the APK and the Play bundle carry the update runtime their
+# commit computes.
 #
-# The update workflow (.github/workflows/ota-update.yml) computes each
-# release's runtime fingerprint on a clean checkout. The APK and the Play
-# bundle get theirs from Gradle, in the middle of the build, after the job has
-# staged Firebase, stamped a build number, run prebuild and written the update
-# channel, and after Gradle has compiled the plugins that live in
-# node_modules. If the two ever differ, no over-the-air update can reach the
-# build, and the release job refuses it only at its very end
-# ("Record the update runtime"). That is how release 1.0.757 lost both
-# Android builds: a Kotlin session marker inside expo-updates' Gradle plugin
-# gave every Gradle run a runtime of its own (see fingerprint.config.js).
+# The update workflow (.github/workflows/ota-update.yml) computes a release's
+# runtime fingerprint on a clean checkout, and EAS serves an update only to
+# builds with that runtime. Release 1.0.757's APK and Play bundle carried
+# other ones, because expo-updates fingerprinted them in the middle of the
+# Gradle build, after Gradle had written into node_modules:
+# @react-native-masked-view's build.gradle rewrites its own
+# AndroidManifest.xml, and the Kotlin compiler leaves a session marker with a
+# random name in expo-updates' Gradle plugin. The release job now fixes the
+# runtime before Gradle runs and hands it over as
+# EXPO_UPDATES_FINGERPRINT_OVERRIDE, the way `eas build` does.
 #
-# So this does what the Android release job does, for the APK and for the
-# Play bundle, and runs the Gradle task that writes the runtime into the
-# build (`:app:createReleaseUpdatesResources`, with every task re-run so the
-# plugins are compiled as on a fresh runner). Then it compares. No signing
-# key, no secret, no full build: placeholders stand in for the public values,
-# because the runtime must not depend on them either.
+# This repeats that job for the APK and for the Play bundle:
 #
-# Needs Java 17 and an Android SDK (ANDROID_HOME), as on ubuntu-latest.
-# Leaves android/ behind (gitignored) and restores package.json, which
-# prebuild rewrites.
+# 1. the commit's runtime, on the clean checkout ("Compute this commit's
+#    update runtime");
+# 2. per build, with node_modules still as `npm ci` left it: build number,
+#    prebuild, channel and Gradle heap, then the runtime the build will carry
+#    ("Fix the update runtime before Gradle runs"), which must equal 1;
+# 3. per build, Gradle's `:app:createReleaseUpdatesResources` with that
+#    override, the task that writes the runtime into the build, whose output
+#    must equal 1 as well.
+#
+# Step 2 runs for both builds before any Gradle run, because the first Gradle
+# run rewrites node_modules for good and each release build starts from a
+# fresh `npm ci`. No signing key, no secret, no full build: placeholders
+# stand in for the public values, since the runtime must not depend on them.
+#
+# Needs Java 17 and an Android SDK (ANDROID_HOME), as on ubuntu-latest, and a
+# node_modules no Gradle build has touched (a fresh `npm ci`). Leaves android/
+# behind (gitignored) and restores package.json, which prebuild rewrites.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -57,50 +67,77 @@ JSON
   export GOOGLE_SERVICES_JSON="$scratch/google-services.json"
 fi
 
-# What the update workflow computes for this commit: a clean tree, no build
-# number, no prebuild.
+# 1. What the update workflow computes for this commit.
 expected="$(env -u GRIDGO_BUILD_NUMBER node scripts/ota-update.mjs runtime android)"
 echo "This commit computes runtime $expected"
 
 failed=0
 
-# check <name> <build number> <play bundle: true|false>
-check() {
-  local name="$1" number="$2" play="$3" channel built
-  local public_env=(
+# name|build number|Play bundle
+builds=("APK|101|false" "Play bundle|102|true")
+
+# Sets public_env to the release job's build environment for one build.
+build_env() {
+  local number="$1" play="$2"
+  public_env=(
     GRIDGO_BUILD_NUMBER="$number"
     EXPO_PUBLIC_API_URL=https://api.invalid
     EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_placeholder
     EXPO_PUBLIC_CARTO_API_KEY=placeholder
   )
   if [ "$play" = "true" ]; then public_env+=(EXPO_PUBLIC_APP_DISTRIBUTION=play); fi
+}
 
-  echo "::group::$name (build $number)"
-  env "${public_env[@]}" npx expo prebuild --platform android --clean --no-install
+# The release job's writes ahead of Gradle; prints the build's channel.
+prepare() {
+  local play="$1" channel
+  env "${public_env[@]}" npx expo prebuild --platform android --clean --no-install >&2
   channel="$(node scripts/ota-update.mjs channel refs/heads/main "$play")"
-  node scripts/ota-update.mjs set-android-channel android/app/src/main/AndroidManifest.xml "$channel"
+  node scripts/ota-update.mjs set-android-channel android/app/src/main/AndroidManifest.xml "$channel" >&2
   sed -i.bak 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' android/gradle.properties
   rm -f android/gradle.properties.bak
-  # expo-updates prints the whole fingerprint (hundreds of KB) on this task,
-  # so Gradle's output goes to a file and is shown only if Gradle fails.
-  if ! (cd android && env "${public_env[@]}" ./gradlew :app:createReleaseUpdatesResources \
-    --no-daemon --max-workers=2 --rerun-tasks) > "$scratch/gradle.log" 2>&1; then
-    tail -c 20000 "$scratch/gradle.log"
-    echo "::error::Gradle could not compute the $name's update runtime"
-    exit 1
-  fi
-  built="$(cat android/app/build/generated/assets/createReleaseUpdatesResources/fingerprint)"
-  echo "::endgroup::"
+  echo "$channel"
+}
 
-  if [ "$built" = "$expected" ]; then
-    echo "$name on $channel: runtime $built, the same as the commit"
+report() {
+  local what="$1" runtime="$2"
+  if [ "$runtime" = "$expected" ]; then
+    echo "$what: runtime $runtime, the same as the commit"
   else
-    echo "::error::the $name would carry runtime $built, but this commit computes $expected; over-the-air updates could never reach it. Compare with npx @expo/fingerprint fingerprint:diff (see fingerprint.config.js)."
+    echo "::error::$what: runtime $runtime, but this commit computes $expected; over-the-air updates could never reach it. Compare the two trees with npx @expo/fingerprint fingerprint:diff (see fingerprint.config.js)."
     failed=1
   fi
 }
 
-check APK 101 false
-check "Play bundle" 102 true
+# 2. Every build's runtime, before any Gradle run.
+declare -A fixed
+for build in "${builds[@]}"; do
+  IFS='|' read -r name number play <<< "$build"
+  build_env "$number" "$play"
+  echo "::group::$name (build $number): prebuild and channel"
+  channel="$(prepare "$play")"
+  fixed[$name]="$(env "${public_env[@]}" node scripts/ota-update.mjs runtime android)"
+  echo "::endgroup::"
+  report "The $name on $channel, fixed before Gradle" "${fixed[$name]}"
+done
+
+# 3. What Gradle writes into each build with that runtime handed over.
+for build in "${builds[@]}"; do
+  IFS='|' read -r name number play <<< "$build"
+  build_env "$number" "$play"
+  echo "::group::$name (build $number): Gradle"
+  channel="$(prepare "$play")"
+  # Gradle's output goes to a file, shown only if Gradle fails: without an
+  # override expo-updates prints its whole fingerprint, hundreds of KB.
+  if ! (cd android && env "${public_env[@]}" EXPO_UPDATES_FINGERPRINT_OVERRIDE="${fixed[$name]}" \
+    ./gradlew :app:createReleaseUpdatesResources --no-daemon --max-workers=2) > "$scratch/gradle.log" 2>&1; then
+    tail -c 20000 "$scratch/gradle.log"
+    echo "::error::Gradle could not write the $name's update runtime"
+    exit 1
+  fi
+  echo "::endgroup::"
+  report "The $name as Gradle builds it on $channel" \
+    "$(cat android/app/build/generated/assets/createReleaseUpdatesResources/fingerprint)"
+done
 
 exit "$failed"
