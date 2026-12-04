@@ -242,9 +242,9 @@ unchanged.
   leaves GitHub. (It used to go through EAS Submit, whose free queue held bundles for up
   to an hour at US peak hours, long enough for the job timeout to kill runs before their
   notes were set.)
-- The run never uploads to production and never promotes a release. To move a build to
-  another track, promote it by hand in Play Console. Google reviews closed releases before
-  testers can get them.
+- This workflow uploads to testing tracks only. For a public release, use the separate
+  [Google Play production promotion](#google-play-production-promotion). Google reviews
+  closed releases before testers can get them.
 - The step needs one repository secret: `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (the Play
   service account's JSON key, with release permission for testing tracks). The key is
   written to a mode-600 file under `$RUNNER_TEMP`, outside the workspace, for that step
@@ -260,3 +260,33 @@ unchanged.
   testers get it as an automatic update.
 - If the upload fails, the run fails and nothing is committed to Play, but the artifact is
   still there to upload by hand.
+
+### Google Play production promotion
+
+Start with the exact version code tested through closed testing (`alpha`). In GitHub
+Actions, open **Promote Android bundle to Google Play production → Run workflow** and
+choose `main`. The workflow reuses `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`. The service account
+needs the Play Console **Release to production, exclude devices, and use Play App Signing**
+permission for GRIDGO Client. Complete any first-release requirements in Play Console
+before running it. [Play Console permissions](https://support.google.com/googleplay/android-developer/answer/9844686),
+[release setup](https://support.google.com/googleplay/android-developer/answer/9859348).
+
+1. Run a **dry run** with `dry_run` enabled. Enter the tested `version_code` and type
+   `RELEASE <version_code> TO PRODUCTION` with the number substituted exactly. Set
+   `rollout` to `1.0` for a full release or a fraction from `0.01` to below `1.0`
+   for a staged update. Play requires a full rollout for the first public release.
+2. Open the run summary. Check the version code, rollout, and release-note languages.
+   The workflow uses the notes already on the closed release. If the summary shows a
+   production release in review or in progress, the workflow requires explicit
+   replacement. If you intend to replace it, run another dry run with
+   `replace_in_review` enabled. Replacing a release in review uses Play's app-wide
+   cancel-and-resubmit behavior. [Google Play commit behavior](https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit).
+3. Once the dry run validates, dispatch again from `main` with the same inputs and
+   `dry_run` disabled. The workflow checks the current Play state again. A summary with
+   **Committed: Yes** means Play accepted the edit. Check **Publishing overview** for
+   review progress and publish manually there if managed publishing is enabled. If the
+   commit is unconfirmed, check Play Console before retrying. [Managed publishing](https://support.google.com/googleplay/android-developer/answer/9859654).
+
+To **halt a staged rollout**, open **Play Console → GRIDGO Client → Production → Releases**.
+On the affected version, select **Manage rollout → Halt rollout**. This stops new users
+from receiving that version. Users who already received it stay on it. [Google Play staged rollouts](https://support.google.com/googleplay/android-developer/answer/6346149).
