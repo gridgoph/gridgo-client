@@ -16,6 +16,11 @@ import type { Order } from "@/lib/api";
 import { orderNeedsClient, orderTotalMinor } from "@/lib/orderState";
 import { balanceDue, downpaymentDue } from "@/lib/payment";
 
+/** Open the right screen directly when the list already tells us the order type. */
+export function orderDetailPath(order: Pick<Order, "id" | "orderType">): `/express/order/${string}` | `/order/${string}` {
+  return order.orderType === "express" ? `/express/order/${order.id}` : `/order/${order.id}`;
+}
+
 export type OrderFilter = "all" | "needs_you" | "active" | "payment_due" | "done";
 
 /**

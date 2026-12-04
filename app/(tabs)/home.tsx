@@ -37,6 +37,8 @@ import { PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
 import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/homeSamples";
 import { sentOrderCount } from "@/lib/push";
 import { homeJobs } from "@/lib/homeJobs";
+import { orderDetailPath } from "@/lib/orderList";
+import { refreshRecentOrders } from "@/lib/recentOrders";
 import { expressChoiceWaiting, orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
@@ -113,8 +115,7 @@ export default function HomeScreen() {
     // The account that asked, taken before the read: a late answer must never
     // stamp its count on whoever signed in since (review of UX finding C-25).
     const askedFor = useSession.getState().user?.id ?? null;
-    const ordersRead = api
-      .listOrders()
+    const ordersRead = refreshRecentOrders()
       .then((list) => {
         if (sequence !== loadSequence.current) return;
         setOrders(list);
@@ -253,7 +254,7 @@ export default function HomeScreen() {
   ) : null;
   const settledNotice = waiting ? (
     <View className="gg-card-flush">
-      <HomeActionRow order={waiting} onPress={() => router.push(`/order/${waiting.id}`)} />
+      <HomeActionRow order={waiting} onPress={() => router.push(orderDetailPath(waiting))} />
       {jobs.needsYou.length > 1 ? (
         <Pressable
           onPress={() => router.navigate("/(tabs)/orders")}

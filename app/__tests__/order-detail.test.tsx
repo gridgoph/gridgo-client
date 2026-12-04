@@ -270,6 +270,13 @@ describe("OrderDetailScreen", () => {
     );
   });
 
+  it("shows the current order while its catalog labels are still loading", async () => {
+    api.listCatalog.mockReturnValueOnce(new Promise(() => {}));
+    setOrder({ title: "Current job" });
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect(await screen.findByText("Current job")).toBeTruthy();
+  });
+
   it("ignores an older focus response after a newer live read", async () => {
     let finishCatalog!: (catalog: unknown[]) => void;
     api.listCatalog.mockImplementationOnce(() => new Promise((resolve) => { finishCatalog = resolve; }));

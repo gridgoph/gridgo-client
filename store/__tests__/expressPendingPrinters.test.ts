@@ -185,35 +185,25 @@ it("holds a shop already chosen while a change sends its card back to finding it
   expect(draftBody(state)).toMatchObject({ supplierId: "shop_1" });
 });
 
-it("stops a preview poll when the client steps back or changes the print, and ignores its late answer", async () => {
-  jest.useFakeTimers();
-  try {
-    seedPreparing();
-    useExpress.setState({ step: "preview" });
-    let answer: (files: api.ExpressPreviewFile[]) => void = () => {};
-    prepare.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    prepare.mockResolvedValue([PENDING]);
-    const polling = useExpress.getState().preparePreview();
-    useExpress.getState().goTo("files");
-    // The answer to the request already out arrives late: it is not kept.
-    answer([READY]);
-    await polling;
-    await jest.advanceTimersByTimeAsync(PREVIEW_POLL_MS * 3);
-    expect(prepare).toHaveBeenCalledTimes(1);
-    expect(useExpress.getState().previews[specKey(PRINT)]?.status).toBe("pending");
+it("keeps the prepared file across step and copy changes, and drops a late answer for different paper", async () => {
+  seedPreparing();
+  let answer!: (files: api.ExpressPreviewFile[]) => void;
+  prepare.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+  const first = useExpress.getState().preparePreview();
+  useExpress.getState().goTo("files");
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { copies: 2 });
+  useExpress.getState().goTo("printer");
+  answer([READY]);
+  await first;
+  expect(useExpress.getState().previews[specKey(PRINT)]).toEqual(READY);
 
-    // A print change stops a running poll the same way.
-    useExpress.setState({ step: "preview" });
-    const again = useExpress.getState().preparePreview();
-    await jest.advanceTimersByTimeAsync(0);
-    expect(prepare).toHaveBeenCalledTimes(2);
-    useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { copies: 2 });
-    await jest.advanceTimersByTimeAsync(PREVIEW_POLL_MS * 3);
-    await again;
-    expect(prepare).toHaveBeenCalledTimes(2);
-  } finally {
-    jest.useRealTimers();
-  }
+  seedPreparing();
+  const second = useExpress.getState().preparePreview();
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { paper: "a3" });
+  answer([READY]);
+  await second;
+  expect(useExpress.getState().previews[specKey(PRINT)]).toEqual(PENDING);
+  expect(prepare).toHaveBeenCalledTimes(2);
 });
 
 it("treats a read made for the previous print as absent until the read for this print lands", async () => {

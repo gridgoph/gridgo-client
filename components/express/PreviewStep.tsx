@@ -52,7 +52,7 @@ import {
 } from "@/lib/expressPreview";
 import { pinPesos } from "@/lib/printerMap";
 import { usesShopPrices } from "@/lib/whoPrints";
-import { expressChoices, fromKey, previewFor, useExpress, type FromPrice } from "@/store/express";
+import { expressChoices, fromKey, previewFor, previewsSettled, useExpress, type FromPrice } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 type RowKey = "pages" | "paper" | "printAs" | "layout" | "note";
@@ -65,7 +65,7 @@ function fileSizeOf(file: StoredFile) {
 function FileCard({ file, print, index, count }: { file: StoredFile; print: ExpressPrint; index: number; count: number }) {
   const colors = useThemeColors();
   const sample = useExpress((state) => state.sample);
-  const image = useArtworkImage(sample ? null : file.fileId);
+  const image = useArtworkImage(sample ? null : file.fileId, file);
   const pages = filePageCount(file);
   const paper = filePaperName(file.detected);
   const files = useExpress((state) => state.files);
@@ -156,7 +156,7 @@ function Warnings({ file, print }: { file: StoredFile; print: ExpressPrint }) {
 
 function LayoutChoices({ file, print }: { file: StoredFile; print: ExpressPrint }) {
   const sample = useExpress((state) => state.sample);
-  const image = useArtworkImage(sample ? null : file.fileId);
+  const image = useArtworkImage(sample ? null : file.fileId, file);
   return (
     <View className="flex-row gap-2" accessibilityRole="radiogroup" accessibilityLabel="Layout">
       {LAYOUT_OPTIONS.map((option) => {
@@ -425,9 +425,11 @@ function OneScreenPreview() {
   const print = prints.find((row) => row.fileId === file?.fileId);
   const views = usePageViews(file, print);
 
-  // The cheaper and other-type totals, for the exact settings beside these.
+  // Compare alternatives once the active print is prepared. Otherwise this
+  // effect starts a second poll for the same pages and competes with the map.
+  const prepared = previewsSettled({ previews, printVersion: 2 }, prints);
   useEffect(() => {
-    if (!file) return;
+    if (!file || !prepared) return;
     const timer = setTimeout(() => {
       const variants = priceVariants(prints, file.fileId);
       const store = useExpress.getState();
@@ -437,7 +439,7 @@ function OneScreenPreview() {
       for (const rows of Object.values(variants.plans ?? {})) void store.loadFromPrice(rows);
     }, FROM_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [prints, file, place, fulfilment]);
+  }, [prepared, prints, file, place, fulfilment]);
 
   if (!file || !print) return null;
   const variants = priceVariants(prints, file.fileId);

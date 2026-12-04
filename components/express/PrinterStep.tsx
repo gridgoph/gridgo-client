@@ -12,6 +12,7 @@ import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/P
 import { Pressable } from "@/components/Pressable";
 import { useRequestPick } from "@/hooks/useRequestPick";
 import { useThemeColors } from "@/hooks/useTheme";
+import type { ExpressPrinterLocation } from "@/lib/api";
 import { OUTSIDE_DAVAO, READING_PLACE } from "@/lib/geocode";
 import {
   activeFilterCount,
@@ -176,7 +177,7 @@ function PriceTrouble({ line, onRetry, inset = false }: { line: string; onRetry:
  * that printer's card, whose Send order takes the order on to Pay. Nothing
  * scrolls the page: every choice is a panel over the map.
  */
-export function PrinterStep() {
+export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[] }) {
   const colors = useThemeColors();
   const router = useRouter();
   const spot = useExpressSpot((state) => state.spot);
@@ -237,6 +238,7 @@ export function PrinterStep() {
     : null;
   const feeVisible = serviceFeeVisibleToClient(settings);
   const filterCount = activeFilterCount(filters);
+  const directory = !printers && !rerouting && !filterCount ? locations : undefined;
   const setFilters = useExpress.getState().setPrinterFilters;
   // A pressed spot belongs to this map; leaving the step lets it go.
   useEffect(() => () => useExpressSpot.getState().clear(), []);
@@ -330,10 +332,10 @@ export function PrinterStep() {
         </Pressable>
       </View>
     );
-  } else if (!printers && (loading || preparing || stale)) {
+  } else if (!printers && (locations || loading || preparing || stale)) {
     foot = (
       <Text className="pb-2 text-center text-h3 text-text-primary" accessibilityRole="progressbar">
-        Finding printers…
+        {directory?.length ? "Checking printers for your files…" : "Finding printers…"}
       </Text>
     );
   } else if (underMinimum) {
@@ -447,6 +449,7 @@ export function PrinterStep() {
       <View className="flex-1" onLayout={(event) => setMapHeight(event.nativeEvent.layout.height)}>
         <PrinterMap
           place={place}
+          locations={directory}
           cards={ready ? [...visible, ...greyed] : []}
           selectedId={selected?.supplierId ?? null}
           minimumMinor={underMinimum ? minimumMinor : null}

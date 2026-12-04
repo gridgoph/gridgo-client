@@ -43,3 +43,14 @@ it.each([false, true])("invalidates a pending tree and its fallback: %s", async 
   expect(await api.getProductCategories()).toEqual(fresh);
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+it("shares one taxonomy request between Browse and order specifications", async () => {
+  const taxonomy = { categories: [], materials: [], finishes: [] };
+  const fetch = jest.spyOn(global, "fetch").mockResolvedValue({
+    ok: true, status: 200, text: async () => JSON.stringify({ taxonomy }),
+  } as Response);
+  const [, labels] = await Promise.all([api.getProductCategories(), api.getTaxonomy()]);
+  expect(labels).toEqual(taxonomy);
+  expect(await api.getTaxonomy()).toEqual(taxonomy);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

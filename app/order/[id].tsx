@@ -135,6 +135,10 @@ import { trackerOf } from "@/lib/orderTracker";
  */
 export default function OrderDetailScreen() {
   const { id, full } = useLocalSearchParams<{ id: string; full?: string }>();
+  return <OrderDetail key={id} id={id} full={full} />;
+}
+
+function OrderDetail({ id, full }: { id: string; full?: string }) {
   const router = useRouter();
   const colors = useThemeColors();
   const reducedMotion = useReducedMotion();
@@ -160,7 +164,7 @@ export default function OrderDetailScreen() {
    * the order, so it is read beside it once the job has left the shop: null
    * when none is issued, `"error"` when the read failed.
    */
-  const [ackReceipt, setAckReceipt] = useState<api.AcknowledgementReceipt | null | "error">(null);
+  const [ackReceipt, setAckReceipt] = useState<api.AcknowledgementReceipt | null | "error">();
   const [error, setError] = useState<string | null>(null);
   /*
     Which order's View details and Get help are open on the received view.
@@ -198,29 +202,45 @@ export default function OrderDetailScreen() {
     const sequence = ++loadSequence.current;
     if (!id) return;
     try {
-      const [current, catalog, zoneList, taxonomyResult, refundList] = await Promise.all([
-        api.getOrder(id),
-        api.listCatalog(),
-        api.listZones().catch(() => [] as Zone[]),
-        // Labels only. A failure costs a nicer material name, never the order.
-        api.getTaxonomy().catch(() => EMPTY_TAXONOMY),
-        // A failed read costs the refund card, never the order.
-        api.listOrderRefunds(id).catch(() => null),
-      ]);
+      const current = await api.getOrder(id);
       if (sequence !== loadSequence.current) return;
-      // A failed basket read costs the other groups' states, never the order.
-      // The claim code is read with the order, so it lands with the screen
-      // rather than popping in under it, and so is the acknowledgement
-      // receipt. Each is only asked for when it can exist.
-      const [group, credential, receipt, cash] = await Promise.all([
+      if (current.orderType === "express" && full !== "1") {
+        routerRef.current.replace({ pathname: "/express/order/[id]", params: { id: current.id } });
+        return;
+      }
+
+      // A basket total, cash debt or claim code can change the primary action.
+      // Everything else enriches the record after the first paint.
+      const primary = Promise.all([
         current.basketId ? api.getBasket(current.basketId).catch(() => null) : null,
         !cashDebtOutstanding(current) && handoverKind(current) ? api.getOrderHandover(current.id).catch(() => "error" as const) : null,
-        readsAcknowledgementReceipt(current)
-          ? api.getAcknowledgementReceipt(current.id).catch(() => "error" as const)
-          : null,
         isCashOrder(current) ? api.getOrderCash(current.id).catch(() => "error" as const) : null,
       ]);
+      const refundRead = api.listOrderRefunds(id).catch(() => null).then((list) => {
+        if (sequence === loadSequence.current) setRefunds(list);
+      });
+      const receiptRead = readsAcknowledgementReceipt(current)
+        ? api.getAcknowledgementReceipt(id).catch(() => "error" as const).then((receipt) => {
+            if (sequence === loadSequence.current) setAckReceipt(receipt);
+          })
+        : null;
+      const labels = Promise.all([
+        current.productId ? api.listCatalog().catch(() => []) : [],
+        current.zone ? api.listZones().catch(() => []) : [],
+        api.getTaxonomy().catch(() => EMPTY_TAXONOMY),
+      ]).then(([catalog, zoneList, tree]) => {
+        if (sequence !== loadSequence.current) return;
+        setProduct(catalog.find((entry) => entry.id === current.productId) ?? null);
+        setZones(zoneList);
+        setTaxonomy(tree ?? EMPTY_TAXONOMY);
+      });
+      const [group, credential, cash] = await primary;
       if (sequence !== loadSequence.current) return;
+      setHandover(credential);
+      setCashDetail(cash);
+      setBasket(group);
+      setOrder(current);
+      setError(null);
       // The post-order survey lives in its own store, read alongside the
       // order so a completed hand-over, a skip or a send shows on return.
       if (mayHaveSurvey(useSession.getState().user, current)) void useSurvey.getState().load(current.id);
@@ -244,26 +264,11 @@ export default function OrderDetailScreen() {
             routerRef.current.push({ pathname: "/order/share", params: { orderId: current.id, presentation: "order_repeat" } });
           });
       }
-      // An Express order opens on its own screen; "Order details" there comes
-      // back here with `full` for the record, help and refunds.
-      if (current.orderType === "express" && full !== "1") {
-        routerRef.current.replace({ pathname: "/express/order/[id]", params: { id: current.id } });
-        return;
-      }
-      setHandover(credential);
-      setCashDetail(cash);
-      setAckReceipt(receipt);
-      setBasket(group);
-      setOrder(current);
-      setProduct(catalog.find((entry) => entry.id === current.productId) ?? null);
-      setZones(zoneList);
-      setTaxonomy(taxonomyResult);
-      setRefunds(refundList);
-      setError(null);
       // This screen is where a client tracks the job, so opening it is the
       // Founding Tester "Track your order" step. Only here: an order showing
       // on Home is not one the client opened. The store sends it once.
       void useFoundingTester.getState().acknowledgeTracking(current);
+      await Promise.all([refundRead, receiptRead, labels]);
     } catch (e) {
       if (sequence !== loadSequence.current) return;
       setError(
@@ -677,7 +682,7 @@ export default function OrderDetailScreen() {
   ) : null;
 
   /* The delivery acknowledgement receipt, once the rider has issued it at the door. */
-  const ackReceiptEntry = readsAcknowledgementReceipt(order) ? (
+  const ackReceiptEntry = ackReceipt !== undefined && readsAcknowledgementReceipt(order) ? (
     <AcknowledgementReceiptEntry
       order={order}
       receipt={ackReceipt}

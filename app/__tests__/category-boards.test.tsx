@@ -194,6 +194,8 @@ describe("CategoryScreen with a 13-board directory", () => {
   it("puts a product listed only on board 13 on a press", async () => {
     mockOpenCategory = "marketing_collateral";
     thirteenBoards();
+    // The seed labels are enough to draw priced boards while the live tree is slow.
+    api.getProductCategories.mockReturnValueOnce(new Promise(() => {}));
     await renderInSafeArea(<CategoryScreen />);
 
     expect(await screen.findByLabelText(/^Flyers/)).toBeTruthy();

@@ -320,6 +320,10 @@ export function printsKey(prints: ExpressPrint[]): string {
   return JSON.stringify(prints.map((print) => [specKey(print), print.product, print.copies]));
 }
 
+export function preparationKey(prints: ExpressPrint[]): string {
+  return JSON.stringify(prints.map(specKey));
+}
+
 /** The printer read, unless it was read for prints other than these (UX review of #529). */
 export function currentPrinters(
   state: Pick<ExpressState, "printers" | "printersFor" | "shops" | "prints">,
@@ -659,9 +663,10 @@ export function pickCurrent(state: Pick<ExpressState, "chosenFor" | "prints">): 
  * (`loadPrinters`); the priced read follows when they settle.
  */
 export function readsPrintersOnPreview(
-  state: Pick<ExpressState, "whoPrints" | "supplierId" | "chosenFor" | "chosenShop" | "shops" | "prints">,
+  state: Pick<ExpressState, "whoPrints" | "supplierId" | "chosenFor" | "chosenShop" | "shops" | "prints" | "printers" | "printersFor">,
 ): boolean {
-  if (state.whoPrints === "unknown") return true;
+  if (state.whoPrints === "off") return false;
+  if (state.whoPrints === "unknown" || state.printers?.pricesPending || currentPrinters(state).stale) return true;
   if (state.supplierId == null) return false;
   const card = chosenCard(state);
   return !pickCurrent(state) || (card != null && isPricePending(card));
@@ -1199,15 +1204,14 @@ export const useExpress = create<ExpressState>((set, get) => ({
   },
 }));
 
-// A preview poll belongs to the step and the prints it started on: a step,
-// print or file change stops it, and a late answer is ignored. The screen
-// asks again for the current prints once they settle.
+// Page preparation survives navigation and copy-count edits. Only different
+// source files or page settings invalidate a render already in progress.
 useExpress.subscribe((state, previous) => {
-  if (state.step !== previous.step || state.prints !== previous.prints || state.files !== previous.files) previewSeq++;
   // A printer read still out was asked for the previous prints (a file
   // added or removed changes them too): its answer must not land, nor touch
   // the pick. The screen asks again for these prints.
   if (state.prints !== previous.prints) {
+    if (preparationKey(state.prints) !== preparationKey(previous.prints)) previewSeq++;
     printersSeq++;
     // The pending read it dropped is no longer sent: back on the same print, it is asked again.
     pendingReadKey = null;

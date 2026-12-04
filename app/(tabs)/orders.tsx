@@ -15,18 +15,21 @@ import { KEYBOARD_CARET_GAP } from "@/components/FormScreen";
 import { SkeletonOrderList } from "@/components/Skeleton";
 import { useReorder } from "@/hooks/useReorder";
 import { tabScreenContentPadding } from "@/components/GridgoTabBar";
-import * as api from "@/lib/api";
+import type * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import {
   DEFAULT_ORDER_SORT,
   ORDER_CONTROLS_MIN,
   emptyResultBody,
   filterCounts,
+  orderDetailPath,
   visibleOrders,
   type OrderFilter,
   type OrderSort,
 } from "@/lib/orderList";
+import { recentOrders, refreshRecentOrders } from "@/lib/recentOrders";
 import { orderNeedsClient } from "@/lib/orderState";
+import { useSession } from "@/store/session";
 
 /**
  * Every job the client has sent.
@@ -41,12 +44,17 @@ import { orderNeedsClient } from "@/lib/orderState";
  * furniture around an answer already on screen.
  */
 export default function OrdersScreen() {
+  const owner = useSession((state) => state.user?.id);
+  return <OrdersList key={owner} />;
+}
+
+function OrdersList() {
   const router = useRouter();
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
   const { reorder } = useReorder();
 
-  const [orders, setOrders] = useState<api.Order[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [orders, setOrders] = useState<api.Order[]>(() => recentOrders() ?? []);
+  const [loading, setLoading] = useState(() => recentOrders() == null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<OrderFilter>("all");
@@ -56,13 +64,12 @@ export default function OrdersScreen() {
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
     try {
-      const list = await api.listOrders();
+      const list = await refreshRecentOrders();
       if (sequence !== loadSequence.current) return;
       setOrders(list);
       setError(null);
     } catch (e) {
       if (sequence !== loadSequence.current) return;
-      setOrders([]);
       setError(userFacingError(e, "Could not load orders. Check your connection and try again."));
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
@@ -140,7 +147,7 @@ export default function OrdersScreen() {
             <View className="mt-8 gap-3">
               <Text className="text-overline text-text-muted">WAITING ON YOU</Text>
               {needsClient.map((o) => (
-                <OrderCard key={o.id} order={o} onPress={() => router.push(`/order/${o.id}`)} />
+                <OrderCard key={o.id} order={o} onPress={() => router.push(orderDetailPath(o))} />
               ))}
             </View>
           ) : null}
@@ -154,7 +161,7 @@ export default function OrdersScreen() {
                 <OrderCard
                   key={o.id}
                   order={o}
-                  onPress={() => router.push(`/order/${o.id}`)}
+                  onPress={() => router.push(orderDetailPath(o))}
                   onReorder={() => void reorder(o)}
                 />
               ))}

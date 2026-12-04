@@ -1,7 +1,8 @@
-import type { ExpressShop } from "@/lib/api";
+import type { ExpressPrinterLocation, ExpressShop } from "@/lib/api";
 import { buildMapHtml, parseMapMessage, printerMapModel } from "@/lib/mapHtml";
 import {
   activeFilterCount,
+  directoryPins,
   applyFilters,
   cardFacts,
   cardPriceWords,
@@ -213,4 +214,18 @@ describe("topShopLabel", () => {
     expect(topShopLabel({ topShopBadge: { ...badge, type: "other" } }, now)).toBeNull();
     expect(topShopLabel({ topShopBadge: badge }, new Date("2026-12-31T16:00:00.000Z"))).toBeNull();
   });
+});
+
+
+it("shows file-free shop locations without prices or selection, and places homes only by barangay", () => {
+  const row: ExpressPrinterLocation = {
+    supplierId: "shop", name: "Shop", printerType: "shop", barangay: null,
+    availability: "closed_now", location: { lat: 7.07, lng: 125.61, label: "Counter" },
+  };
+  // Even a malformed home projection carrying coordinates cannot place the home.
+  const home = { ...row, printerType: "home", barangay: "Sample Heights", availability: "open" } as const;
+  expect(directoryPins([home], {})).toEqual([]);
+  const pins = directoryPins([row, home], { "Brgy. Sample Heights": { lat: 7.05, lng: 125.58 } });
+  expect(pins[0]).toMatchObject({ label: "Closed", unavailable: true, locationOnly: true, selected: false });
+  expect(pins[1]).toMatchObject({ lat: 7.05, lng: 125.58, label: "", locationOnly: true, selected: false });
 });

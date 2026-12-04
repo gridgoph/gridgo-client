@@ -58,6 +58,10 @@ export const CATEGORY_TOOLS_FROM = 8;
  */
 export default function CategoryScreen() {
   const { category: categoryCode } = useLocalSearchParams<{ category: string }>();
+  return <Category key={categoryCode} categoryCode={categoryCode} />;
+}
+
+function Category({ categoryCode }: { categoryCode: string }) {
   const router = useRouter();
   const startJob = useStartPrintJob();
   const [view, setView] = useCategoryView();
@@ -72,13 +76,12 @@ export default function CategoryScreen() {
   const loadBoards = useCallback(async () => {
     const sequence = ++boardSequence.current;
     if (!categoryCode) return;
+    void api.getProductCategories().then((tree) => {
+      if (sequence === boardSequence.current) setCategories(tree);
+    }).catch(() => undefined);
     try {
-      const [read, tree] = await Promise.all([
-        loadCategoryBoards(categoryCode),
-        api.getProductCategories().catch(() => null),
-      ]);
+      const read = await loadCategoryBoards(categoryCode);
       if (sequence !== boardSequence.current) return;
-      if (tree) setCategories(tree);
       setBoards(read.boards);
       setBoardsError(null);
     } catch (e) {
@@ -90,7 +93,9 @@ export default function CategoryScreen() {
     }
   }, [categoryCode]);
 
-  useLiveRefresh(["catalog", "services", "availability"], loadBoards, { refreshOnFocus: false });
+  // Focus and catalog invalidations share one queue. A hint arriving during
+  // the first board read schedules a fresh read after that wall is visible.
+  useLiveRefresh(["catalog", "services", "availability"], loadBoards);
 
   // The wall's photo links expire five minutes after the read. Coming back to
   // the app on an old read re-reads the boards, and a tile failing on an
@@ -106,9 +111,8 @@ export default function CategoryScreen() {
   const onStalePhoto = usePhotoLinkRefresh(heldListings, rereadBoards);
 
   useFocusEffect(useCallback(() => {
-    void loadBoards();
     return () => { boardSequence.current++; };
-  }, [loadBoards]));
+  }, []));
 
   const category = findCategory(categories, categoryCode);
 

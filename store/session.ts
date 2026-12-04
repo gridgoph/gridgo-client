@@ -22,6 +22,7 @@ import { useTesterProgram } from "@/store/testerProgram";
 import { useReorderJob } from "@/store/reorderJob";
 import { useOrderRanking } from "@/store/orderRanking";
 import { setLiveOwner } from "@/lib/live";
+import { clearRecentOrders } from "@/lib/recentOrders";
 import { clearBoardCache } from "@/lib/shopBoards";
 import { clearListingCache } from "@/lib/listingCache";
 import { clearMatchPrefetch } from "@/lib/matchPrefetch";
@@ -482,6 +483,7 @@ useSession.subscribe((state, previous) => {
   useMyFiles.getState().reset();
   useCoverSpine.getState().reset();
   clearBoardCache();
+  clearRecentOrders();
   clearListingCache();
   useListingDraft.getState().clear();
   // A match and its pick tokens are bound to the client who asked; another
