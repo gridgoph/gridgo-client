@@ -8,6 +8,8 @@ import { FilesStep } from "@/components/express/FilesStep";
 import { PayFooter, PayStep } from "@/components/express/PayStep";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
 import { PrinterStep } from "@/components/express/PrinterStep";
+import { useExpressPrinterRead } from "@/hooks/useExpressPrinterRead";
+import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { usePrinterLocations } from "@/hooks/usePrinterLocations";
 import { FormScreen } from "@/components/FormScreen";
 import { GuideTarget } from "@/components/GuideTarget";
@@ -17,7 +19,7 @@ import { expressFileProblem, looksRightHolds } from "@/lib/express";
 import { groupFiles } from "@/lib/expressGroup";
 import { planTypeParam } from "@/lib/planExpress";
 import { useExpressGroup } from "@/store/expressGroup";
-import { currentPrinters, preparationKey, printerPickReady, previewsSettled, readsPrintersOnPreview, useExpress, type ExpressStep } from "@/store/express";
+import { currentPrinters, preparationKey, printerPickReady, useExpress, type ExpressStep } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 const TITLES: Record<ExpressStep, string> = { files: "Your files", preview: "Preview", printer: "Who prints it?", pay: "Pay" };
@@ -55,7 +57,7 @@ export default function ExpressScreen() {
   const chosenShop = useExpress((state) => state.chosenShop);
   const fareLimit = useExpress((state) => state.fareLimit);
   const whoPrints = useExpress((state) => state.whoPrints);
-  const printerSort = useExpress((state) => state.printerSort);
+  const focused = useScreenFocused();
   const shopsOnly = useExpress((state) => state.shopsOnly);
   const verifiedOnly = useExpress((state) => state.verifiedOnly);
   const fulfilment = useExpress((state) => state.fulfilment);
@@ -165,21 +167,7 @@ export default function ExpressScreen() {
     return () => clearTimeout(timer);
   }, [step, filesReady, group, prints, previews, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly]);
 
-  // The pending read can start on Files with the saved place. A poll still
-  // reporting pending does not restart it. Settled pages get prices at once.
-  const prepared = useExpress((state) => previewsSettled(state, state.prints));
-  const previewReads = useExpress(readsPrintersOnPreview);
-  const readsPrinters = !group && filesReady && (step === "printer" || (step !== "pay" && previewReads));
-  useEffect(() => {
-    if (!readsPrinters || sample) return;
-    const store = useExpress.getState();
-    if (prepared || store.step === "files" || store.step === "printer") {
-      void store.loadPrinters();
-      return;
-    }
-    const timer = setTimeout(() => void useExpress.getState().loadPrinters(), DRAFT_SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [readsPrinters, sample, prints, prepared, fulfilment, place, printerSort]);
+  useExpressPrinterRead(filesReady && !group && !sample);
 
   // Saved to the group, then back to the group screen that opened this.
   const saveToGroup = async (empty = false) => {
@@ -268,7 +256,7 @@ export default function ExpressScreen() {
         {step === "files" ? (
           <FilesStep />
         ) : step === "preview" ? (
-          <PreviewStep />
+          <PreviewStep focused={focused} />
         ) : (
           <PayStep />
         )}

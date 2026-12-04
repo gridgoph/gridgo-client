@@ -27,7 +27,7 @@ import {
   type OrderFilter,
   type OrderSort,
 } from "@/lib/orderList";
-import { recentOrders, refreshRecentOrders } from "@/lib/recentOrders";
+import { refreshRecentOrders, useRecentOrders } from "@/lib/recentOrders";
 import { orderNeedsClient } from "@/lib/orderState";
 import { useSession } from "@/store/session";
 
@@ -48,14 +48,17 @@ export default function OrdersScreen() {
   return <OrdersList key={owner} />;
 }
 
+const EMPTY_ORDERS: api.Order[] = [];
+
 function OrdersList() {
   const router = useRouter();
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
   const { reorder } = useReorder();
 
-  const [orders, setOrders] = useState<api.Order[]>(() => recentOrders() ?? []);
-  const [loading, setLoading] = useState(() => recentOrders() == null);
+  const snapshot = useRecentOrders();
+  const orders = snapshot ?? EMPTY_ORDERS;
   const [error, setError] = useState<string | null>(null);
+  const loading = snapshot == null && !error;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<OrderFilter>("all");
   const [sort, setSort] = useState<OrderSort>(DEFAULT_ORDER_SORT);
@@ -63,16 +66,12 @@ function OrdersList() {
   const loadSequence = useRef(0);
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
+    setError(null);
     try {
-      const list = await refreshRecentOrders();
-      if (sequence !== loadSequence.current) return;
-      setOrders(list);
-      setError(null);
+      await refreshRecentOrders();
     } catch (e) {
       if (sequence !== loadSequence.current) return;
       setError(userFacingError(e, "Could not load orders. Check your connection and try again."));
-    } finally {
-      if (sequence === loadSequence.current) setLoading(false);
     }
   }, []);
 

@@ -25,3 +25,38 @@ it("shares the current read, rechecks live changes and isolates results between 
     read.mockRestore();
   }
 });
+
+it("retires visible orders immediately and lets an old consumer see only the replacement", async () => {
+  const oldRows = [{ id: "old" }] as api.Order[];
+  const currentRows = [{ id: "current" }] as api.Order[];
+  const read = jest.spyOn(api, "listOrders").mockResolvedValueOnce(oldRows);
+  try {
+    await refreshRecentOrders();
+    expect(recentOrders()).toEqual(oldRows);
+    let finishOld!: (rows: api.Order[]) => void;
+    let finishNew!: (rows: api.Order[]) => void;
+    read.mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishNew = resolve; }));
+    const publish = jest.fn();
+    const old = refreshRecentOrders().then(publish);
+    invalidate("orders");
+    expect(recentOrders()).toBeNull();
+    const fresh = refreshRecentOrders();
+    finishOld(oldRows);
+    await Promise.resolve();
+    expect(recentOrders()).toBeNull();
+    expect(publish).not.toHaveBeenCalled();
+    finishNew(currentRows);
+    await Promise.all([fresh, old]);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith(currentRows);
+    expect(recentOrders()).toEqual(currentRows);
+
+    read.mockRejectedValueOnce(new Error("offline"));
+    await expect(refreshRecentOrders()).rejects.toThrow("offline");
+    expect(recentOrders()).toBeNull();
+  } finally {
+    invalidate("orders");
+    read.mockRestore();
+  }
+});

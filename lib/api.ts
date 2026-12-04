@@ -7633,8 +7633,10 @@ export async function readExpressPrinters(
      */
     allowPendingPreviews?: boolean;
   },
+  signal?: AbortSignal,
 ): Promise<ExpressPrintersRead> {
   const result = await request<Partial<ExpressPrintersRead> & { shops: ExpressShop[] }>("/express/shops", {
+    signal,
     method: "POST",
     body: JSON.stringify(body),
   });
@@ -7661,8 +7663,9 @@ export async function prepareExpressPreview(body: {
   productType: "documents" | "plans";
   files: ExpressDraftFile[];
   retry?: boolean;
-}): Promise<ExpressPreviewFile[]> {
+}, signal?: AbortSignal): Promise<ExpressPreviewFile[]> {
   const result = await request<{ files?: ExpressPreviewFile[] }>("/express/preview", {
+    signal,
     method: "POST",
     body: JSON.stringify(body),
   });

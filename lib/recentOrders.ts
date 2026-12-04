@@ -1,33 +1,46 @@
-import * as api from "@/lib/api";
-import { liveGeneration, subscribeLive } from "@/lib/live";
+import { create } from "zustand";
 
-// Only for displaying the list and finding incoming calls. Checkout reconciliation
-// always asks GRIDGO directly for the result of the payment it just submitted.
-let held: { owner: number; orders: api.Order[] } | null = null;
-let reading: { owner: number; promise: Promise<api.Order[]> } | null = null;
+import * as api from "@/lib/api";
+import { assertLiveGeneration, liveGeneration, subscribeLive } from "@/lib/live";
+
+// Checkout reconciliation always reads the result of its own payment directly.
+type Snapshot = { owner: number; orders: api.Order[] | null };
+const useSnapshot = create<Snapshot>(() => ({ owner: liveGeneration(), orders: null }));
+const ownOrders = (snapshot: Snapshot) => snapshot.owner === liveGeneration() ? snapshot.orders : null;
+export const recentOrders = () => ownOrders(useSnapshot.getState());
+export const useRecentOrders = () => useSnapshot(ownOrders);
+
+type ListRead = { owner: number; pending: boolean; promise: Promise<api.Order[]> };
+let latest: ListRead | null = null;
 
 export function clearRecentOrders(): void {
-  held = null;
-  reading = null;
+  latest = null;
+  useSnapshot.setState({ owner: liveGeneration(), orders: null });
 }
 
 subscribeLive((resource) => {
-  if (resource === "*" || resource === "orders") reading = null;
+  if (resource === "*" || resource === "orders") clearRecentOrders();
 });
-
-export function recentOrders(): api.Order[] | null {
-  return held?.owner === liveGeneration() ? held.orders : null;
-}
 
 export function refreshRecentOrders(): Promise<api.Order[]> {
   const owner = liveGeneration();
-  if (reading?.owner === owner) return reading.promise;
-  const promise = api.listOrders().then((orders) => {
-    if (reading?.promise === promise && liveGeneration() === owner) held = { owner, orders };
+  if (latest?.owner === owner && latest.pending) return latest.promise;
+  const replacement = () => {
+    assertLiveGeneration(owner);
+    if (latest?.owner === owner) return latest.promise;
+    throw new Error("The order list changed while it was loading.");
+  };
+  const promise: Promise<api.Order[]> = api.listOrders().then((orders) => {
+    if (latest?.promise !== promise || owner !== liveGeneration()) return replacement();
+    useSnapshot.setState({ owner, orders });
     return orders;
+  }, (error) => {
+    if (latest?.promise !== promise || owner !== liveGeneration()) return replacement();
+    useSnapshot.setState({ owner, orders: null });
+    throw error;
   }).finally(() => {
-    if (reading?.promise === promise) reading = null;
+    if (latest?.promise === promise) latest.pending = false;
   });
-  reading = { owner, promise };
+  latest = { owner, pending: true, promise };
   return promise;
 }

@@ -38,7 +38,7 @@ import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/hom
 import { sentOrderCount } from "@/lib/push";
 import { homeJobs } from "@/lib/homeJobs";
 import { orderDetailPath } from "@/lib/orderList";
-import { refreshRecentOrders } from "@/lib/recentOrders";
+import { refreshRecentOrders, useRecentOrders } from "@/lib/recentOrders";
 import { expressChoiceWaiting, orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
@@ -96,7 +96,9 @@ export default function HomeScreen() {
   const retiredDraft = useRequestDraft((s) => s.retiredNotice);
   const dismissRetiredDraft = useRequestDraft((s) => s.dismissRetiredNotice);
 
-  const [orders, setOrders] = useState<api.Order[] | null>(null);
+  const snapshot = useRecentOrders();
+  const [ordersFailed, setOrdersFailed] = useState(false);
+  const orders = snapshot ?? (ordersFailed ? [] : null);
   const [categories, setCategories] = useState<ProductCategory[]>(() => api.productCategoriesNow());
   const [samples, setSamples] = useState<HomeSample[] | null>(null);
 
@@ -115,17 +117,17 @@ export default function HomeScreen() {
     // The account that asked, taken before the read: a late answer must never
     // stamp its count on whoever signed in since (review of UX finding C-25).
     const askedFor = useSession.getState().user?.id ?? null;
+    setOrdersFailed(false);
     const ordersRead = refreshRecentOrders()
       .then((list) => {
         if (sequence !== loadSequence.current) return;
-        setOrders(list);
         if (askedFor && useSession.getState().user?.id === askedFor) {
           usePushPrompt.getState().noteOrders(askedFor, sentOrderCount(list));
         }
       })
       .catch(() => {
         // Home still starts a print; the waiting line and Reorder wait.
-        if (sequence === loadSequence.current) setOrders((current) => current ?? []);
+        if (sequence === loadSequence.current) setOrdersFailed(true);
       });
     const featuredRead = api
       .getFeaturedPrints()

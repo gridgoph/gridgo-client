@@ -23,47 +23,41 @@ export function usePrinterLocations(
   const paper = papers.length ? (papers.every((p) => p === papers[0]) ? papers[0] : null) : plans ? null : "a4";
   const key = enabled && client ? JSON.stringify([owner, client, product, paper, fulfilment]) : null;
   const [held, setHeld] = useState<{ key: string; rows: api.ExpressPrinterLocation[] } | null>(null);
-  const missingFor = useRef<number | null>(null);
+  // Each account gets one serial directory reader for this visit, across query changes.
+  const visit = useRef<{ owner: number; client: string; pending: Promise<void> | null; missing: boolean } | null>(null);
 
   useFocusEffect(useCallback(() => {
-    if (!key) {
+    if (!key || !client) {
       setHeld(null);
       return;
     }
+    if (visit.current?.owner !== owner || visit.current.client !== client) {
+      visit.current = { owner, client, pending: null, missing: false };
+    }
+    const reader = visit.current;
     let generation = 0;
-    let active = true;
-    let reading = false;
-    let dirty = false;
     const read = async () => {
-      if (missingFor.current === owner) return;
       const mine = ++generation;
       setHeld(null);
-      if (reading) {
-        dirty = true;
-        return;
-      }
-      reading = true;
-      try {
-        const rows = await api.listExpressPrinterLocations(product, paper, fulfilment);
-        if (mine !== generation || owner !== liveGeneration()) return;
+      if (reader.pending) await reader.pending;
+      if (mine !== generation || reader.missing || reader.owner !== liveGeneration()) return;
+      const pending = api.listExpressPrinterLocations(product, paper, fulfilment).then((rows) => {
+        if (mine !== generation || reader.owner !== liveGeneration()) return;
         setHeld({ key, rows });
         useBarangayAreas.getState().locate(homeAreas(rows.filter((row) => row.barangay)));
-      } catch (error) {
-        // An older server needs only one probe on this visit.
-        if (active && printerChoiceMissing(error)) missingFor.current = owner;
-      } finally {
-        reading = false;
-        if (active && dirty) {
-          dirty = false;
-          void read();
-        }
-      }
+      }).catch((error) => {
+        // Route availability applies to this account even when the paper changed mid-read.
+        if (printerChoiceMissing(error)) reader.missing = true;
+      });
+      reader.pending = pending;
+      await pending;
+      if (reader.pending === pending) reader.pending = null;
     };
     void read();
     const stop = subscribeLive((resource) => {
       if (["*", "availability", "catalog", "services", "settings", "identity"].includes(resource)) void read();
     });
-    return () => { active = false; generation++; stop(); };
-  }, [key, product, paper, fulfilment, owner]));
+    return () => { generation++; stop(); };
+  }, [key, product, paper, fulfilment, owner, client]));
   return held && held.key === key ? held.rows : undefined;
 }

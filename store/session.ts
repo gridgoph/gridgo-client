@@ -2,6 +2,7 @@ import { useCashRepayment } from "@/store/cashRepayment";
 import { useArtworkAttachments } from "@/store/artworkAttachments";
 import { useMyFiles } from "@/store/myFiles";
 import { useCoverSpine } from "@/store/coverSpine";
+import { useExpress } from "@/store/express";
 import { useExpressGroup } from "@/store/expressGroup";
 import { claimAppleRevocation, forgetAppleRevocation } from "@/store/accountDeletion";
 import { useCart } from "@/store/cart";
@@ -484,6 +485,7 @@ useSession.subscribe((state, previous) => {
   useCoverSpine.getState().reset();
   clearBoardCache();
   clearRecentOrders();
+  if (previous.user) useExpress.getState().reset();
   clearListingCache();
   useListingDraft.getState().clear();
   // A match and its pick tokens are bound to the client who asked; another

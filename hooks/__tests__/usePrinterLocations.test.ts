@@ -9,17 +9,27 @@ jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
 }));
 
-it("stops probing an older server for the rest of the Express visit", async () => {
+it.each([404, 405])("remembers a slow %i across paper and fulfilment changes for this account and visit", async (status) => {
   useSession.setState({ user: { id: "older-server", role: "client" } as api.User });
+  let fail!: (error: Error) => void;
   const read = jest.spyOn(api, "listExpressPrinterLocations")
-    .mockRejectedValue(new api.ApiError(404, { error: "not_found" }));
+    .mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }))
+    .mockResolvedValue([]);
   try {
-    const view = await renderHook(() => usePrinterLocations([], false, "pickup", true));
-    expect(read).toHaveBeenCalledTimes(1);
+    const view = await renderHook(({ plans, fulfilment }: { plans: boolean; fulfilment: api.FulfilmentMode }) =>
+      usePrinterLocations([], plans, fulfilment, true), { initialProps: { plans: false, fulfilment: "pickup" } });
+    await view.rerender({ plans: true, fulfilment: "pickup" });
+    await view.rerender({ plans: true, fulfilment: "delivery" });
     await act(async () => invalidate("availability"));
+    expect(read).toHaveBeenCalledTimes(1);
+    await act(async () => fail(new api.ApiError(status, { error: "not_found" })));
+    await view.rerender({ plans: false, fulfilment: "delivery" });
     await act(async () => invalidate("*"));
     expect(read).toHaveBeenCalledTimes(1);
     expect(view.result.current).toBeUndefined();
+    await act(async () => useSession.setState({ user: { id: "another-client", role: "client" } as api.User }));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read).toHaveBeenLastCalledWith("documents", "a4", "delivery");
     await view.unmount();
   } finally {
     read.mockRestore();
@@ -42,9 +52,13 @@ it("prefetches without a place or files and discards a late directory for the ol
     });
     expect(read).toHaveBeenCalledWith("documents", "a4", "pickup");
     await view.rerender({ plans: true });
-    expect(read).toHaveBeenLastCalledWith("plans", null, "pickup");
-    await waitFor(() => expect(view.result.current).toEqual([shop]));
+    await act(async () => invalidate("availability"));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(view.result.current).toBeUndefined();
     await act(async () => finish([]));
+    await waitFor(() => expect(view.result.current).toEqual([shop]));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read).toHaveBeenLastCalledWith("plans", null, "pickup");
     expect(view.result.current).toEqual([shop]);
     await act(async () => useSession.setState({ user: null }));
     expect(view.result.current).toBeUndefined();
