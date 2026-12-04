@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.781 (Improvement)
+
+- Orders open sooner, and Express starts preparing your pages as soon as your files finish uploading.
+
 ## 1.0.772 (Fix)
 
 - Express shows the printers for your print right away, with "Finding price…" until your pages are ready.
