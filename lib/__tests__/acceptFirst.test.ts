@@ -1,6 +1,8 @@
 import {
   acceptFirstStage,
   candidateRows,
+  CLOCK_CHECKING,
+  clockFraction,
   clockLabel,
   defaultPayMethod,
   feeRuleLabel,
@@ -219,5 +221,18 @@ describe("the map on a reopened price check", () => {
 
   it("leaves every other state to the order's own pin", () => {
     expect(offeredShopPin(acceptFirstOrder(), {})).toBeNull();
+  });
+});
+
+describe("the pay window without GRIDGO's time (review of #519)", () => {
+  const order = { state: "awaiting_initial_payment", expressOrder: { acceptFlow: 2, status: "accepted", payBy: new Date(1_000_000).toISOString(), payment: { status: "not_submitted", options: { payBy: new Date(1_000_000).toISOString() } } } } as never;
+  it("never closes on a fast phone clock, and closes on GRIDGO's", () => {
+    expect(acceptFirstStage(order, 1_000_000 + 360_000, false)).not.toBe("pay_expired");
+    expect(acceptFirstStage(order, 1_000_000 + 360_000, true)).toBe("pay_expired");
+  });
+  it("draws no figure on an unknown clock, and a full ring", () => {
+    expect(clockLabel(new Date(1_000_000).toISOString(), 1_000_000 - 660_000, false)).toBe(CLOCK_CHECKING);
+    expect(clockLabel(new Date(1_000_000).toISOString(), 1_000_000 - 60_000, true)).toBe("1:00");
+    expect(clockFraction(new Date(1_000_000).toISOString(), 300, 1_000_000 + 60_000, false)).toBe(1);
   });
 });

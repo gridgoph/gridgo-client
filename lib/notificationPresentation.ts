@@ -1,3 +1,4 @@
+import { priceNoticeNeedsYou, priceNoticeStamp } from "@/lib/priceDiscussion";
 import { groupNotificationCopy, isGroupNotification } from "@/lib/expressGroup";
 import { formatPhp, type Notification } from "@/lib/api";
 import { PLAY_OPTIN_PUSH_TYPE } from "@/lib/playOptin";
@@ -629,7 +630,8 @@ export function presentNotification(
     rescheduleNotificationNeedsYou(notification.type) ||
     (isDeliveryPinAsk(notification.type) && calloutFor(notification, false, false) != null) ||
     (isChangeAsk(notification.type) && calloutFor(notification, false, false) != null) ||
-    applicationAsk;
+    applicationAsk ||
+    priceNoticeNeedsYou(notification.type, notification.orderState);
 
   const railKind = eventState
     ? fulfilmentRailKind(collect ? "pickup" : notification.fulfillmentMode)
@@ -639,9 +641,9 @@ export function presentNotification(
     railKind && stageIndex != null ? stagesForRail(railKind)[stageIndex]?.label ?? null : null;
 
   return {
-    stamp: collect
-      ? collectStamp(eventState, hold && eventState === notification.orderState)
-      : deliveryStamp(eventState),
+    stamp:
+      priceNoticeStamp(notification.type) ??
+      (collect ? collectStamp(eventState, hold && eventState === notification.orderState) : deliveryStamp(eventState)),
     title: overlay.title,
     body: overlay.body,
     jobLine: notification.orderTitle?.trim() || null,

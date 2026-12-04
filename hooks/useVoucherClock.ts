@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 
+import { effectiveOffsetMs } from "@/lib/serverClock";
 import { useVouchers } from "@/store/vouchers";
 
 /**
@@ -14,7 +15,8 @@ export function useServerNow(tickMs: number): number {
     const timer = setInterval(() => setPhoneNow(Date.now()), tickMs);
     return () => clearInterval(timer);
   }, [tickMs]);
-  return phoneNow + offsetMs;
+  // The newest API Date header wins; the wallet's one-off server time only while none was read.
+  return phoneNow + effectiveOffsetMs(offsetMs);
 }
 
 /**

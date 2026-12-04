@@ -1,12 +1,13 @@
 import { Check } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Svg, { Circle } from "react-native-svg";
 
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
-import type { MoneyRow } from "@/lib/acceptFirst";
+import { CLOCK_CHECKING, type MoneyRow } from "@/lib/acceptFirst";
+import { serverClockKnown } from "@/lib/serverClock";
 
 const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
 
@@ -40,8 +41,23 @@ export function SentStepLine({ current }: { current: "printer" | "pay" | "done" 
 }
 
 /** The minute left for the shop, as a draining yellow ring round the clock. */
-export function CountdownRing({ label, fraction, size = 72 }: { label: string; fraction: number; size?: number }) {
+export function CountdownRing({
+  label,
+  fraction,
+  size = 72,
+  spoken,
+}: {
+  label: string;
+  fraction: number;
+  size?: number;
+  /** Said instead of "<label> left" (a ring that cannot say the time). */
+  spoken?: string;
+}) {
   const colors = useThemeColors();
+  // Without GRIDGO's time the ring holds full and says so; "Checking…" does not fit inside it.
+  const checking = label === CLOCK_CHECKING;
+  const shown = checking ? "…" : label;
+  const said = spoken ?? (checking ? "Checking the time left with GRIDGO" : `${label} left`);
   const stroke = 6;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -51,7 +67,7 @@ export function CountdownRing({ label, fraction, size = 72 }: { label: string; f
       className="items-center justify-center"
       accessible
       accessibilityRole="timer"
-      accessibilityLabel={`${label} left`}
+      accessibilityLabel={said}
     >
       <Svg width={size} height={size} style={{ position: "absolute" }}>
         <Circle cx={size / 2} cy={size / 2} r={radius} stroke={colors.outline} strokeWidth={stroke} fill="none" />
@@ -69,10 +85,81 @@ export function CountdownRing({ label, fraction, size = 72 }: { label: string; f
         />
       </Svg>
       <Text className="text-body-lg font-bold text-text-primary" accessibilityLiveRegion="polite">
+        {shown}
+      </Text>
+    </View>
+  );
+}
+
+/** How often an expired clock asks its screen to read GRIDGO again, and how many times. */
+export const EXPIRED_READ_MS = 3_000;
+export const EXPIRED_READS = 10;
+
+/**
+ * The chat's countdown (report 14BC3220, P1-R4): the time left, white on a
+ * charcoal pill, the same pill as the shop app's (supplier#340). It only draws
+ * the server's deadline; at zero it asks the screen to read GRIDGO again (a
+ * few times, because GRIDGO closes the window on its own tick), never decides
+ * anything. Without GRIDGO's time (a browser) it says "Checking…".
+ */
+export function CountdownPill({
+  until,
+  now,
+  purpose,
+  onExpire,
+  testID,
+}: {
+  until: string;
+  now: number;
+  /** Said after the time to a screen reader: "left to agree a price". */
+  purpose: string;
+  onExpire?: () => void;
+  testID?: string;
+}) {
+  const deadline = Date.parse(until);
+  const valid = Number.isFinite(deadline);
+  // Without GRIDGO's time any figure is the phone's guess, off by however far its
+  // clock is: say "Checking…" and let GRIDGO's own status end the window (supplier#340).
+  const unsure = valid && !serverClockKnown();
+  const label = unsure ? "Checking…" : clockText(valid ? deadline - now : 0);
+  // The phone's clock alone never starts the expiry reads; GRIDGO's own polling still runs.
+  const expired = valid && !unsure && deadline <= now;
+  const latest = useRef(onExpire);
+  useEffect(() => {
+    latest.current = onExpire;
+  }, [onExpire]);
+  useEffect(() => {
+    if (!expired) return;
+    let reads = 1;
+    latest.current?.();
+    const timer = setInterval(() => {
+      if (reads >= EXPIRED_READS) {
+        clearInterval(timer);
+        return;
+      }
+      reads += 1;
+      latest.current?.();
+    }, EXPIRED_READ_MS);
+    return () => clearInterval(timer);
+  }, [expired, deadline]);
+  return (
+    <View
+      className="h-8 items-center justify-center rounded-pill bg-accent px-3"
+      accessible
+      accessibilityRole="timer"
+      accessibilityLabel={unsure ? "Checking the time left with GRIDGO" : `${label} ${purpose}`}
+      testID={testID}
+    >
+      <Text className="text-body font-bold text-accent-on" style={{ fontVariant: ["tabular-nums"] }} testID={testID ? `${testID}-time` : undefined}>
         {label}
       </Text>
     </View>
   );
+}
+
+function clockText(leftMs: number): string {
+  const seconds = Math.max(0, Math.ceil(leftMs / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 export type StepState = "done" | "current" | "next";

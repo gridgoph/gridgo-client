@@ -135,3 +135,9 @@ beforeEach(() => {
     }));
   }
 });
+
+// Screens run as a phone that has read GRIDGO's time (native reads the Date header on its
+// first answer). A test of the browser case, where the time is unknown, says so itself.
+beforeEach(() => {
+  require("@/lib/serverClock").resetServerClock(0, true);
+});

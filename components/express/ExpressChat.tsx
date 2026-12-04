@@ -1,10 +1,11 @@
 import { Stack, useFocusEffect } from "expo-router";
-import { ArrowLeft, Check, Lock, Phone, SendHorizontal, X } from "lucide-react-native";
+import { ArrowLeft, Check, Lock, Phone, Send, SendHorizontal, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
 import { ErrorState } from "@/components/ErrorState";
+import { NoDealSheet, PriceDiscussionBar, PriceOfferCard, useNoDealMap } from "@/components/express/PriceDiscussion";
 import { Pressable } from "@/components/Pressable";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock } from "@/components/Skeleton";
@@ -36,8 +37,13 @@ import {
   type ExpressChatInfo,
   type ExpressChatMessage,
 } from "@/lib/expressChat";
+import { acceptFirstStage } from "@/lib/acceptFirst";
+import type { ExpressPlace } from "@/store/express";
+import { canAnswer, discussionLapsed, isDiscussing, newerDiscussion, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
+import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { mergeMessages, unreadShopChatNoticeIds } from "@/lib/shopChat";
 import { useNotifications } from "@/store/notifications";
+import { usePlatformSettings } from "@/store/platformSettings";
 
 const MAX_PAGES = 20;
 
@@ -84,8 +90,21 @@ export function ExpressChat({
   knownName,
   openNow,
   onBack,
+  orderFresh = true,
+  orderReadFailed = false,
+  onReadOrder,
+  onOrderResult,
+  place = null,
 }: {
   order: api.Order;
+  /** A read of the order since this screen came into focus confirmed it; Agree and the no-deal choices wait for it. */
+  orderFresh?: boolean;
+  orderReadFailed?: boolean;
+  onReadOrder?: () => void;
+  /** A price answer or no-deal choice came back. */
+  onOrderResult?: (result: api.ExpressActionResult) => void;
+  /** Where the client is, for the no-deal map. */
+  place?: ExpressPlace | null;
   /** Back to wherever the chat was opened from. */
   onBack: () => void;
   /** The shop's name as the client chose it; null when this phone never saw the shop list. */
@@ -108,6 +127,7 @@ export function ExpressChat({
   const [sendError, setSendError] = useState<string | null>(null);
   const [callNote, setCallNote] = useState(false);
   const fileName = useClientFileName(order);
+  const settings = usePlatformSettings((state) => state.settings);
 
   const load = useCallback(async () => {
     const current = ++sequence.current;
@@ -199,6 +219,20 @@ export function ExpressChat({
   };
 
   const shopName = knownName ?? messages.find((message) => message.senderShop)?.senderShop ?? "Print shop";
+  // The price discussion (14BC3220): the furthest along of the chat's and the order's reads.
+  const orderDiscussion = priceDiscussionOf(order);
+  const discussion = newerDiscussion(chat?.priceDiscussion ?? null, orderDiscussion);
+  const product = productOf(order, discussion);
+  const talking = isDiscussing(discussion);
+  const stage = acceptFirstStage(order, now);
+  const readOrder = onReadOrder ?? (() => undefined);
+  const noDealMap = useNoDealMap(order, stage === "discussion_map", place);
+  const discussionStatus = chat?.priceDiscussion?.status ?? null;
+  // The chat heard of a new card or an end first: read the order so the answer is confirmed.
+  useEffect(() => {
+    if (discussionStatus) onReadOrder?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discussionStatus]);
   const accepted = shopAccepted(order);
   const open = chat?.status === "open";
   const bar = orderBar(order, now, fileName);
@@ -210,7 +244,13 @@ export function ExpressChat({
   return (
     <Screen edges={["top", "bottom"]}>
       <Stack.Screen options={{ headerShown: false }} />
-      <View className="flex-row items-center gap-3 border-b border-outline-subtle px-4 py-2">
+      <View
+        className={
+          talking
+            ? "flex-row items-center gap-3 border-b border-outline-subtle bg-surface px-4 py-2"
+            : "flex-row items-center gap-3 border-b border-outline-subtle px-4 py-2"
+        }
+      >
         <Pressable
           onPress={onBack}
           accessibilityRole="button"
@@ -219,7 +259,8 @@ export function ExpressChat({
         >
           <ArrowLeft size={24} color={colors.textPrimary} strokeWidth={2} aria-hidden />
         </Pressable>
-        <ChatTitle name={shopName} openNow={openNow} />
+        <ChatTitle name={shopName} openNow={openNow} plain={talking} />
+        {talking ? null : (
         <Pressable
           onPress={() => setCallNote(true)}
           accessibilityRole="button"
@@ -231,10 +272,38 @@ export function ExpressChat({
         >
           <Phone size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
         </Pressable>
+        )}
       </View>
+      {talking ? (
+        <PriceDiscussionBar
+          discussion={discussion}
+          product={product}
+          now={now}
+          onExpire={() => {
+            void load();
+            readOrder();
+          }}
+        />
+      ) : null}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View className="flex-1 gap-2 px-4 pb-3 pt-3">
-          <OrderBarCard bar={bar} />
+          {talking ? null : <OrderBarCard bar={bar} />}
+          {noDealMap.error ? (
+            <View className="flex-row items-center gap-3">
+              <Text className="min-w-0 flex-1 text-caption text-error" accessibilityRole="alert">
+                {noDealMap.error}
+              </Text>
+              <Pressable
+                onPress={() => void noDealMap.open()}
+                disabled={noDealMap.busy}
+                accessibilityRole="button"
+                accessibilityLabel="Try opening the map again"
+                className="min-h-11 justify-center rounded-pill border border-outline px-4"
+              >
+                <Text className="text-body font-bold text-text-primary">{noDealMap.busy ? "Opening…" : "Try again"}</Text>
+              </Pressable>
+            </View>
+          ) : null}
           {callNote ? (
             <Text className="text-center text-caption text-text-secondary" accessibilityLiveRegion="polite">
               {CALL_LATER}
@@ -269,7 +338,7 @@ export function ExpressChat({
               onLayout={keepEndInView}
               onContentSizeChange={keepEndOnGrow}
             >
-              {!accepted && chat?.status === "open" ? <SystemPill text={CHAT_OPENS_LINE} /> : null}
+              {!accepted && chat?.status === "open" && !discussion ? <SystemPill text={CHAT_OPENS_LINE} /> : null}
               {loading && !chat ? (
                 <View className="gap-3">
                   <SkeletonBlock className="h-14 w-2/3 self-end rounded-card" />
@@ -278,16 +347,31 @@ export function ExpressChat({
               ) : (
                 messages.map((message) => (
                   <View key={message.id} className="gap-3">
-                    {message.systemEvent ? (
+                    {message.systemEvent === "price_offer" && message.priceOffer ? (
+                      <PriceOfferCard
+                        order={order}
+                        offer={message.priceOffer}
+                        discussion={discussion}
+                        shop={message.senderShop ?? shopName}
+                        product={product}
+                        showFee={serviceFeeVisibleToClient(settings)}
+                        // Confirmed only by a fresh read of the order that carries this very card:
+                        // a card the chat heard of first waits for that read.
+                        fresh={orderFresh && canAnswer(orderDiscussion, message.priceOffer.id) && !discussionLapsed(discussion, now)}
+                        readFailed={orderReadFailed}
+                        onRetryRead={readOrder}
+                        onResult={(result) => onOrderResult?.(result)}
+                      />
+                    ) : message.systemEvent ? (
                       <SystemPill text={systemLine(message, shopName)} />
                     ) : (
-                      <Bubble message={message} />
+                      <Bubble message={message} plain={talking} />
                     )}
-                    {message.id === noteAfter ? <LockNote text={note} /> : null}
+                    {message.id === noteAfter && !talking ? <LockNote text={note} /> : null}
                   </View>
                 ))
               )}
-              {chat && !noteAfter ? <LockNote text={note} /> : null}
+              {chat && !noteAfter && !talking ? <LockNote text={note} /> : null}
             </ScrollView>
           )}
 
@@ -299,7 +383,7 @@ export function ExpressChat({
 
           {open ? (
             <>
-              {chat.quickReplies.length ? (
+              {chat.quickReplies.length && !talking ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2" className="grow-0">
                   {chat.quickReplies.map((reply) => (
                     <Pressable
@@ -316,16 +400,27 @@ export function ExpressChat({
                   ))}
                 </ScrollView>
               ) : null}
-              <View className="flex-row items-center gap-2 border-t border-outline-subtle pt-3">
+              <View
+                // P1-R4: the composer sits on a white band under the transcript.
+                className={
+                  talking
+                    ? "-mx-4 -mb-3 flex-row items-center gap-2 border-t border-outline-subtle bg-surface px-4 pb-3 pt-3"
+                    : "flex-row items-center gap-2 border-t border-outline-subtle pt-3"
+                }
+              >
                 <TextInput
                   value={draft}
                   onChangeText={setDraft}
-                  placeholder={COMPOSER_PLACEHOLDER}
+                  placeholder={talking ? "Message" : COMPOSER_PLACEHOLDER}
                   placeholderTextColor={colors.textMuted}
                   maxLength={EXPRESS_MESSAGE_MAX}
                   multiline
-                  accessibilityLabel={COMPOSER_PLACEHOLDER}
-                  className="min-h-12 flex-1 rounded-pill border border-outline bg-surface-variant text-body text-text-primary"
+                  accessibilityLabel={talking ? "Message" : COMPOSER_PLACEHOLDER}
+                  className={
+                    talking
+                      ? "min-h-12 flex-1 rounded-pill border border-outline bg-surface text-body text-text-primary"
+                      : "min-h-12 flex-1 rounded-pill border border-outline bg-surface-variant text-body text-text-primary"
+                  }
                   style={{ paddingStart: 20, paddingEnd: 16, paddingTop: 12, paddingBottom: 12, maxHeight: 120 }}
                 />
                 <Pressable
@@ -334,11 +429,14 @@ export function ExpressChat({
                   accessibilityRole="button"
                   accessibilityLabel="Send"
                   accessibilityState={{ disabled: !typed || sending != null, busy: sending === "body" }}
-                  className="h-12 w-12 items-center justify-center rounded-pill bg-action-yellow"
-                  style={!typed ? { opacity: 0.6 } : undefined}
+                  // P1-R4: while a price is discussed the yellow belongs to the card, so Send is ink.
+                  className={talking ? "h-12 w-12 items-center justify-center rounded-pill bg-accent" : "h-12 w-12 items-center justify-center rounded-pill bg-action-yellow"}
+                  style={!typed && !talking ? { opacity: 0.6 } : undefined}
                 >
                   {sending === "body" ? (
-                    <ActivityIndicator color={colors.actionYellowOn} />
+                    <ActivityIndicator color={talking ? colors.accentOn : colors.actionYellowOn} />
+                  ) : talking ? (
+                    <Send size={20} color={colors.accentOn} strokeWidth={2.25} aria-hidden />
                   ) : (
                     <SendHorizontal size={20} color={colors.actionYellowOn} strokeWidth={2.25} aria-hidden />
                   )}
@@ -352,19 +450,33 @@ export function ExpressChat({
           ) : null}
         </View>
       </KeyboardAvoidingView>
+      {stage === "discussion_choice" ? (
+        <NoDealSheet
+          order={order}
+          shop={shopName}
+          fresh={orderFresh}
+          readFailed={orderReadFailed}
+          onRetryRead={readOrder}
+          onResult={(result) => onOrderResult?.(result)}
+          onClose={onBack}
+        />
+      ) : null}
     </Screen>
   );
 }
 
-function ChatTitle({ name, openNow }: { name: string; openNow: boolean }) {
+function ChatTitle({ name, openNow, plain }: { name: string; openNow: boolean; plain: boolean }) {
   const colors = useThemeColors();
   return (
     <View className="min-w-0 flex-1 flex-row items-center gap-3" accessible accessibilityRole="header" accessibilityLabel={name}>
-      <View className="h-11 w-11 items-center justify-center rounded-card bg-surface-variant">
-        <Text className="text-body-lg font-bold" style={{ color: colors.brand }}>
-          {initialsOf(name)}
-        </Text>
-      </View>
+      {/* P1-R4: while a price is discussed the header is the shop's name and hours only. */}
+      {plain ? null : (
+        <View className="h-11 w-11 items-center justify-center rounded-card bg-surface-variant">
+          <Text className="text-body-lg font-bold" style={{ color: colors.brand }}>
+            {initialsOf(name)}
+          </Text>
+        </View>
+      )}
       <View className="min-w-0 shrink">
         <Text className="text-body-lg font-bold text-text-primary" numberOfLines={1}>
           {name}
@@ -422,37 +534,45 @@ function LockNote({ text }: { text: string }) {
   );
 }
 
-function HiddenChip({ mine }: { mine: boolean }) {
+function HiddenChip({ mine, ink }: { mine: boolean; ink?: string }) {
   const colors = useThemeColors();
+  const tone = ink ?? colors.actionYellowOn;
   return (
     <View
       className="self-start rounded-field px-2 py-0.5"
-      style={{ backgroundColor: mine ? `${colors.actionYellowOn}29` : colors.surfaceHigh }}
+      // A white shop bubble (price talk) takes the grey chip; the grey bubble keeps the raised one.
+      style={{ backgroundColor: mine ? `${tone}29` : ink ? colors.surfaceVariant : colors.surfaceHigh }}
       accessible
       accessibilityLabel={NUMBER_HIDDEN}
     >
-      <Text className="text-caption font-bold" style={{ color: mine ? colors.actionYellowOn : colors.textSecondary }}>
+      <Text className="text-caption font-bold" style={{ color: mine ? tone : colors.textSecondary }}>
         {NUMBER_HIDDEN}
       </Text>
     </View>
   );
 }
 
-function Bubble({ message }: { message: ExpressChatMessage }) {
+function Bubble({ message, plain = false }: { message: ExpressChatMessage; plain?: boolean }) {
   const colors = useThemeColors();
   const sender = senderLine(message);
   const segments = bodySegments(message.body);
-  const ink = message.mine ? colors.actionYellowOn : colors.textPrimary;
+  // P1-R4: while a price is discussed the client's bubbles are ink and the shop's white, so
+  // the card is the conversation's one yellow thing.
+  const mineFill = plain ? colors.accent : colors.actionYellow;
+  const ink = message.mine ? (plain ? colors.accentOn : colors.actionYellowOn) : colors.textPrimary;
   const avatars = [colors.warning, colors.info, colors.success, colors.brand];
+  const theirs = plain
+    ? "max-w-[85%] self-start rounded-card border border-outline bg-surface px-3.5 py-2.5"
+    : "max-w-[85%] rounded-card bg-surface-variant px-4 py-2.5";
   const bubble = (
     <View
-      className={message.mine ? "max-w-[85%] self-end rounded-card px-4 py-2.5" : "max-w-[85%] rounded-card bg-surface-variant px-4 py-2.5"}
-      style={message.mine ? { backgroundColor: colors.actionYellow } : undefined}
+      className={message.mine ? (plain ? "max-w-[85%] self-end rounded-card px-3.5 py-2.5" : "max-w-[85%] self-end rounded-card px-4 py-2.5") : theirs}
+      style={message.mine ? { backgroundColor: mineFill } : undefined}
     >
       <View className="flex-row flex-wrap items-center gap-x-1 gap-y-1">
         {segments.map((segment, index) =>
           segment.kind === "hidden" ? (
-            <HiddenChip key={index} mine={message.mine} />
+            <HiddenChip key={index} mine={message.mine} ink={plain ? (message.mine ? colors.accentOn : colors.textPrimary) : undefined} />
           ) : (
             <Text key={index} className="text-body-lg" style={{ color: ink }}>
               {segment.text}
@@ -460,18 +580,33 @@ function Bubble({ message }: { message: ExpressChatMessage }) {
           ),
         )}
         {Array.from({ length: message.hiddenFiles }, (_, index) => (
-          <HiddenChip key={`file-${index}`} mine={message.mine} />
+          <HiddenChip key={`file-${index}`} mine={message.mine} ink={plain ? (message.mine ? colors.accentOn : colors.textPrimary) : undefined} />
         ))}
       </View>
-      <Text
-        className={message.mine ? "mt-1 text-right text-caption" : "mt-1 text-caption"}
-        style={{ color: message.mine ? colors.actionYellowOnMuted : colors.textMuted }}
-      >
-        {messageTime(message.createdAt)}
-      </Text>
+      {/* P1-R4 shows no times while a price is discussed; the card carries the moment. */}
+      {plain ? null : (
+        <Text
+          className={message.mine ? "mt-1 text-right text-caption" : "mt-1 text-caption"}
+          style={{ color: message.mine ? colors.actionYellowOnMuted : colors.textMuted }}
+        >
+          {messageTime(message.createdAt)}
+        </Text>
+      )}
     </View>
   );
   if (!sender) return bubble;
+  // P1-R4: the staff name stays (who is talking), the coloured initial does not.
+  if (plain) {
+    return (
+      <View className="gap-1">
+        <Text className="text-caption text-text-secondary">
+          <Text className="font-bold text-text-primary">{sender.name}</Text>
+          {sender.shop ? ` · ${sender.shop}` : ""}
+        </Text>
+        {bubble}
+      </View>
+    );
+  }
   return (
     <View className="gap-1">
       <Text className="ml-12 text-caption text-text-secondary">
