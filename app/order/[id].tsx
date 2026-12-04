@@ -193,11 +193,19 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
   });
   const loadSettings = usePlatformSettings((state) => state.load);
   const platformSettings = usePlatformSettings((state) => state.settings);
+  const readReceipt = useCallback(async (current: api.Order, sequence: number) => {
+    if (!readsAcknowledgementReceipt(current)) return;
+    // An issued receipt can stay visible. An earlier absence cannot explain the new delivery state.
+    setAckReceipt((previous) => previous && previous !== "error" ? previous : undefined);
+    const receipt = await api.getAcknowledgementReceipt(current.id).catch(() => "error" as const);
+    if (sequence === loadSequence.current) setAckReceipt(receipt);
+  }, []);
   const applyOrderUpdate = useCallback((updated: api.Order) => {
-    loadSequence.current++;
+    const sequence = ++loadSequence.current;
+    void readReceipt(updated, sequence);
     setOrder(updated);
     setError(null);
-  }, []);
+  }, [readReceipt]);
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
     if (!id) return;
@@ -219,11 +227,7 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
       const refundRead = api.listOrderRefunds(id).catch(() => null).then((list) => {
         if (sequence === loadSequence.current) setRefunds(list);
       });
-      const receiptRead = readsAcknowledgementReceipt(current)
-        ? api.getAcknowledgementReceipt(id).catch(() => "error" as const).then((receipt) => {
-            if (sequence === loadSequence.current) setAckReceipt(receipt);
-          })
-        : null;
+      const receiptRead = readReceipt(current, sequence);
       const labels = Promise.all([
         current.productId ? api.listCatalog().catch(() => []) : [],
         current.zone ? api.listZones().catch(() => []) : [],
@@ -275,7 +279,7 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
         userFacingError(e, "Could not load this order. Go back to Orders and open it again."),
       );
     }
-  }, [id, full]);
+  }, [id, full, readReceipt]);
 
   useLiveRefresh(["orders", "dispatch", "claims", "payouts"], load, { refreshOnFocus: false });
   // The delivery map's window opened or closed: only the order itself moved.

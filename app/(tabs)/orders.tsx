@@ -135,7 +135,7 @@ function OrdersList() {
                 onQueryChange={setQuery}
                 filter={filter}
                 onFilterChange={setFilter}
-                counts={counts}
+                counts={updating ? null : counts}
                 sort={sort}
                 onSortChange={setSort}
                 shown={visible.length}
@@ -145,9 +145,11 @@ function OrdersList() {
 
           {!loading && needsClient.length ? (
             <View className="mt-8 gap-3">
-              <Text className="text-overline text-text-muted">WAITING ON YOU</Text>
+              <Text className="text-overline text-text-muted">
+                {updating ? "PREVIOUSLY WAITING ON YOU" : "WAITING ON YOU"}
+              </Text>
               {needsClient.map((o) => (
-                <OrderCard key={o.id} order={o} onPress={() => router.push(orderDetailPath(o))} />
+                <OrderCard key={o.id} order={o} updating={updating} onPress={() => router.push(orderDetailPath(o))} />
               ))}
             </View>
           ) : null}
@@ -162,7 +164,7 @@ function OrdersList() {
                   key={o.id}
                   order={o}
                   onPress={() => router.push(orderDetailPath(o))}
-                  reorderDisabled={updating}
+                  updating={updating}
                   onReorder={() => void reorder(o)}
                 />
               ))}
@@ -174,8 +176,8 @@ function OrdersList() {
           {!loading && !error && orders.length > 0 && !visible.length ? (
             <View className="mt-8">
               <EmptyState
-                title="Nothing to show"
-                body={emptyResultBody(filter, query)}
+                title={updating ? "Checking for matching jobs…" : "Nothing to show"}
+                body={updating ? "Your filters will update when the latest orders arrive." : emptyResultBody(filter, query)}
                 actionLabel="Show all jobs"
                 onAction={() => {
                   setFilter("all");
@@ -185,7 +187,8 @@ function OrdersList() {
             </View>
           ) : null}
 
-          {!loading && !orders.length && !error ? (
+          {updating && !orders.length ? <Text className="mt-8 text-body text-text-muted">Checking for jobs…</Text> : null}
+          {!loading && !updating && !orders.length && !error ? (
             <View className="mt-8">
               <EmptyState
                 title="No print jobs yet"

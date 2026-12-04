@@ -92,3 +92,33 @@ it("forgets the previous focus's rows when an invalidation arrives while the mou
   expect(screen.getByText("Could not load")).toBeTruthy();
   expect(screen.queryByText("Flyers")).toBeNull();
 });
+
+it("keeps a pickup row while checking its status, count and payment until the completed order arrives", async () => {
+  const pickup = {
+    ...CURRENT_FLOW_ORDER, state: "awaiting_collection", fulfillmentMode: "pickup" as const,
+    paymentStatus: "paid", totalMinor: 15000, promiseBy: "2026-12-12T02:00:00Z",
+  };
+  const other = ["Cards", "Labels", "Signs"].map((title) => ({ ...CURRENT_FLOW_ORDER, id: title, title }));
+  mockListOrders.mockResolvedValueOnce([pickup, ...other]);
+  let finish!: (rows: api.Order[]) => void;
+  mockListOrders.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await renderScreen(<OrdersScreen />);
+  expect(await screen.findByText("Ready for pickup")).toBeTruthy();
+  expect(screen.getByText("Paid in full")).toBeTruthy();
+  await act(async () => invalidate("orders"));
+  await waitFor(() => expect(mockListOrders).toHaveBeenCalledTimes(2));
+  expect(screen.getByText("Flyers")).toBeTruthy();
+  expect(screen.queryByText("Ready for pickup")).toBeNull();
+  expect(screen.queryByText("Paid in full")).toBeNull();
+  expect(screen.queryByText(/^Ready by /)).toBeNull();
+  expect(screen.queryByText("WAITING ON YOU")).toBeNull();
+  expect(screen.getByText("PREVIOUSLY WAITING ON YOU")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Needs you, updating count" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Flyers.*Updating order/ })).toBeDisabled();
+  expect(screen.getByLabelText("Reorder Cards")).toBeDisabled();
+  await act(async () => finish([{ ...pickup, state: "completed" }, ...other]));
+  expect(screen.getByRole("button", { name: "Needs you, 0 jobs" })).toBeTruthy();
+  expect(screen.getByText("Paid in full")).toBeTruthy();
+  expect(screen.getByLabelText("Reorder Flyers")).toBeEnabled();
+  expect(screen.queryByText("PREVIOUSLY WAITING ON YOU")).toBeNull();
+});

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react-native";
 
 import OrderDetailScreen from "@/app/order/[id]";
+import { invalidate } from "@/lib/live";
 import { useSurvey } from "@/store/survey";
 import { issuedReceipt } from "@/test/acknowledgementReceiptFixtures";
 import { completedOrder, receivedOrder } from "@/test/receivedOrder";
@@ -123,4 +124,38 @@ it("reserves the delivered receipt row and enables rating while the receipt read
   await act(async () => finish(issuedReceipt()));
   expect(screen.getByRole("button", { name: /^Acknowledgement receipt\. AR-/ })).toBeEnabled();
   expect(screen.queryByText("Checking receipt…")).toBeNull();
+});
+
+it("checks again when delivery supersedes an at-door receipt absence", async () => {
+  api.getOrder.mockResolvedValueOnce(refundOrder({ state: "out_for_delivery", riderId: "user_rider" }))
+    .mockResolvedValue(completedOrder());
+  let finish!: (receipt: ReturnType<typeof issuedReceipt>) => void;
+  api.getAcknowledgementReceipt.mockResolvedValueOnce(null)
+    .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await renderScreen(<OrderDetailScreen />);
+  expect(await screen.findByText("Grand opening flyers")).toBeTruthy();
+  expect(screen.queryByText("Acknowledgement receipt")).toBeNull();
+  await act(async () => invalidate("orders"));
+  expect(await screen.findByText("Job complete")).toBeTruthy();
+  expect(screen.queryByText("None — delivered before receipts began")).toBeNull();
+  expect(screen.getByText("Checking receipt…")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Rate this order" })).toBeEnabled();
+  await act(async () => finish(issuedReceipt()));
+  expect(screen.getByRole("button", { name: /^Acknowledgement receipt\. AR-/ })).toBeEnabled();
+});
+
+it("keeps an issued receipt available while delivery triggers a fresh read", async () => {
+  const receipt = issuedReceipt();
+  api.getOrder.mockResolvedValueOnce(refundOrder({ state: "out_for_delivery", riderId: "user_rider" }))
+    .mockResolvedValue(completedOrder());
+  let finish!: (receipt: ReturnType<typeof issuedReceipt>) => void;
+  api.getAcknowledgementReceipt.mockResolvedValueOnce(receipt)
+    .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await renderScreen(<OrderDetailScreen />);
+  const name = /^Acknowledgement receipt\. AR-/;
+  expect(await screen.findByRole("button", { name })).toBeEnabled();
+  await act(async () => invalidate("orders"));
+  expect(await screen.findByText("Job complete")).toBeTruthy();
+  expect(screen.getByRole("button", { name })).toBeEnabled();
+  await act(async () => finish(receipt));
 });

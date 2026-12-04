@@ -26,7 +26,7 @@ type Props = {
   onPress: () => void;
   /** Offered where reordering makes sense. Omitted, no reorder row renders. */
   onReorder?: () => void;
-  reorderDisabled?: boolean;
+  updating?: boolean;
 };
 
 /**
@@ -40,9 +40,11 @@ type Props = {
  * nested button inside a tappable row is ambiguous to touch and to a screen
  * reader.
  */
-export function OrderCard({ order, onPress, onReorder, reorderDisabled = false }: Props) {
+export function OrderCard({ order, onPress, onReorder, updating = false }: Props) {
   const colors = useThemeColors();
-  const meta = orderStateMeta(order);
+  const meta = updating
+    ? { label: "Updating…", tone: "neutral", icon: "clock" } as const
+    : orderStateMeta(order);
   // A cancelled job will not be ready, so it carries no ready date.
   const express = order.expressOrder ?? null;
   // An Express job reads its time on the clock, and has none until a shop takes it (UX review C-09).
@@ -76,9 +78,11 @@ export function OrderCard({ order, onPress, onReorder, reorderDisabled = false }
     <View className="gg-card-flush">
       <Pressable
         onPress={onPress}
+        disabled={updating}
+        accessibilityState={{ busy: updating, disabled: updating }}
         accessibilityRole="button"
-        accessibilityLabel={`${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : ""}`}
-        accessibilityHint={orderWaitingOn(order) ?? undefined}
+        accessibilityLabel={updating ? `${order.title}, ${orderReferenceSpoken(order.id) ?? order.id}. Updating order` : `${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : ""}`}
+        accessibilityHint={updating ? undefined : orderWaitingOn(order) ?? undefined}
         className="p-4"
       >
         {({ pressed }) => (
@@ -111,16 +115,22 @@ export function OrderCard({ order, onPress, onReorder, reorderDisabled = false }
             <Text className="mt-1 text-caption text-text-muted" numberOfLines={1}>
               {spec}
             </Text>
-            {readyBy ? (
+            {readyBy || expressReady ? (
               <View className="mt-3">
-                <ReadyTime promiseBy={order.promiseBy} early={readyEarlyLabel(order)} />
+                {/* Keep the date's measured height so a refresh cannot move the following rows. */}
+                <View aria-hidden={updating} style={updating ? { opacity: 0 } : undefined}>
+                  {readyBy ? (
+                    <ReadyTime promiseBy={order.promiseBy} early={readyEarlyLabel(order)} />
+                  ) : (
+                    <Text className="text-body text-text-primary">{expressReady}</Text>
+                  )}
+                </View>
+                {updating ? <Text className="absolute text-body text-text-muted">Checking ready time…</Text> : null}
               </View>
-            ) : expressReady ? (
-              <Text className="mt-3 text-body text-text-primary">{expressReady}</Text>
             ) : null}
             <View className="mt-3 flex-row items-baseline justify-between gap-3">
-              <Text className="shrink text-body-lg font-medium text-text-primary">{money}</Text>
-              <Text className="text-caption text-text-muted">{moneyNote}</Text>
+              <Text className="shrink text-body-lg font-medium text-text-primary">{updating ? "—" : money}</Text>
+              <Text className="text-caption text-text-muted">{updating ? "Checking payment…" : moneyNote}</Text>
             </View>
             {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0" /> : null}
           </>
@@ -129,17 +139,18 @@ export function OrderCard({ order, onPress, onReorder, reorderDisabled = false }
 
       {onReorder ? (
         <Pressable
-          disabled={reorderDisabled}
-          accessibilityState={{ disabled: reorderDisabled }}
+          disabled={updating}
+          accessibilityState={{ busy: updating, disabled: updating }}
           onPress={onReorder}
           accessibilityRole="button"
           accessibilityLabel={`Reorder ${order.title}`}
+          style={updating ? { opacity: 0.5 } : undefined}
           className="gg-touch flex-row items-center gap-2 border-t border-outline-subtle px-4 py-3"
         >
           {({ pressed }) => (
             <>
               <RotateCcw size={16} color={colors.textSecondary} strokeWidth={2} />
-              <Text className="text-button text-text-secondary">{reorderDisabled ? "Updating order…" : "Order this again"}</Text>
+              <Text className="text-button text-text-secondary">Order this again</Text>
               {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0" /> : null}
             </>
           )}
