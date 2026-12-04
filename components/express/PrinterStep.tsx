@@ -154,6 +154,21 @@ function SpotPanel({
   );
 }
 
+/** Over an open card: why its price has not come, and Try again (gridgo-api#543). */
+function PriceTrouble({ line, onRetry, inset = false }: { line: string; onRetry: () => void; inset?: boolean }) {
+  return (
+    <View
+      className={inset ? "mx-4 mb-2 flex-row items-center gap-2 rounded-field bg-surface px-3 py-1" : "flex-row items-center gap-2 rounded-field bg-surface px-3 py-1"}
+      accessibilityRole="alert"
+    >
+      <Text className="min-w-0 flex-1 text-body text-text-secondary">{line}</Text>
+      <Pressable onPress={onRetry} accessibilityRole="button" className="min-h-11 justify-center px-2">
+        <Text className="text-body font-bold text-text-primary underline">Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 /**
  * "Who prints it?" (gridgo-client#478, report 1A336F51): one full-screen map
  * under the Express header. Chips choose Pick up or Deliver, the sort and the
@@ -178,6 +193,10 @@ export function PrinterStep() {
   const previewError = useExpress((state) => state.previewError);
   // The shops that offer the print, listed before their prices (gridgo-api#543).
   const pricing = printers?.pricesPending === true;
+  // The pages never settled, or their prices could not be read: said with
+  // Try again wherever the client is looking, an open card included.
+  const priceTrouble = preparing && previewError ? previewError : pricing && error && !loading ? error : null;
+  const retryPrices = () => void (preparing ? useExpress.getState().preparePreview() : retryPrinters());
   const sort = mapSort(useExpress((state) => state.printerSort));
   const filters = useExpress((state) => state.printerFilters);
   const settings = usePlatformSettings((state) => state.settings);
@@ -296,18 +315,14 @@ export function PrinterStep() {
         </Pressable>
       </View>
     );
-  } else if ((preparing && previewError) || (pricing && error && !loading)) {
+  } else if (priceTrouble) {
     // The pages never settled, or their prices could not be read: the shops
     // stay on the map and Try again asks for the same thing again.
     foot = (
       <View className="gap-3">
         <Text className="text-center text-h3 text-text-primary">{visible.length ? "Prices not ready yet" : "Printers not loaded"}</Text>
-        <Text className="text-center text-body text-text-secondary">{preparing && previewError ? previewError : error}</Text>
-        <Pressable
-          onPress={() => void (preparing ? useExpress.getState().preparePreview() : retryPrinters())}
-          accessibilityRole="button"
-          className="gg-btn-secondary"
-        >
+        <Text className="text-center text-body text-text-secondary">{priceTrouble}</Text>
+        <Pressable onPress={retryPrices} accessibilityRole="button" className="gg-btn-secondary">
           <Text className="text-button text-text-primary">Try again</Text>
         </Pressable>
       </View>
@@ -460,6 +475,7 @@ export function PrinterStep() {
             </View>
           ) : selected && ratingsOpen ? (
             <View>
+              {priceTrouble ? <PriceTrouble line={priceTrouble} onRetry={retryPrices} inset /> : null}
               {rerouting && pick.error ? (
                 <Text className="mx-4 mb-2 rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
                   {pick.error}
@@ -477,6 +493,7 @@ export function PrinterStep() {
             </View>
           ) : selected ? (
             <View className="gap-2 px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
+              {priceTrouble ? <PriceTrouble line={priceTrouble} onRetry={retryPrices} /> : null}
               {rerouting && pick.error ? (
                 <Text className="rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
                   {pick.error}

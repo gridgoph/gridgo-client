@@ -16,7 +16,7 @@ import { expressFileProblem, looksRightHolds } from "@/lib/express";
 import { groupFiles } from "@/lib/expressGroup";
 import { planTypeParam } from "@/lib/planExpress";
 import { useExpressGroup } from "@/store/expressGroup";
-import { useExpress, type ExpressStep } from "@/store/express";
+import { printerPickReady, useExpress, type ExpressStep } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 const TITLES: Record<ExpressStep, string> = { files: "Your files", preview: "Preview", printer: "Who prints it?", pay: "Pay" };
@@ -78,7 +78,8 @@ export default function ExpressScreen() {
   const filesReady = files.length > 0 && uploads.length === 0 && files.every((file) => !expressFileProblem(file));
   const ticked = looksRightHolds(tickedKey, { prints });
   const withPrinter = whoPrints !== "off";
-  const printerChosen = fareLimit != null || supplierId != null;
+  // A pick whose card is back to "Finding price…" waits for its price before Pay (gridgo-api#543).
+  const printerChosen = useExpress(printerPickReady);
   const canGo = (target: ExpressStep) =>
     rerouteFor
       ? target === "printer"

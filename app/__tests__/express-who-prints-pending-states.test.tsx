@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { act, screen } from "@testing-library/react-native";
 
 import { PrinterStep } from "@/components/express/PrinterStep";
 import type { ExpressShop } from "@/lib/api";
@@ -64,11 +64,13 @@ it("fills the prices in once the preview settles", async () => {
   await renderScreen(<PrinterStep />);
   expect(screen.getByText("1 printer near you · finding prices…")).toBeTruthy();
   expect(screen.getByTestId("printer-map").props.source.html as string).toContain("Finding price…");
-  useExpress.setState({
-    previews: { [specKey(PRINT)]: { ...PENDING_PREVIEW[specKey(PRINT)], status: "ready", outputFileId: "file_out", pages: [] } },
-    printers: printersRead(priced),
-    shops: priced,
-  });
+  await act(async () =>
+    useExpress.setState({
+      previews: { [specKey(PRINT)]: { ...PENDING_PREVIEW[specKey(PRINT)], status: "ready", outputFileId: "file_out", pages: [] } },
+      printers: printersRead(priced),
+      shops: priced,
+    }),
+  );
   // The pins are redrawn in the live map page; the panel shows the priced read.
   expect(await screen.findByText("1 printer near you · prices are your total")).toBeTruthy();
 });

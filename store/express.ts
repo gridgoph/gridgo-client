@@ -46,7 +46,7 @@ import {
   printerChoiceMissing,
   usesShopPrices,
 } from "@/lib/whoPrints";
-import { isExpressUnavailable, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
+import { isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -420,7 +420,8 @@ export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
     };
   }
   const shop = chosenCard(state);
-  if (!shop || shop.selectable === false) return null;
+  // A pick whose card is still finding its price waits for the priced read (gridgo-api#543).
+  if (!shop || shop.selectable === false || isPricePending(shop)) return null;
   return {
     supplierId: shop.supplierId,
     ...where,
@@ -608,6 +609,18 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
     if (seq !== printersSeq) return;
     useExpress.setState({ printersLoading: false, shopsError: userFacingError(error, "Printers could not load. Try again.") });
   }
+}
+
+/**
+ * Whether the client's pick can go on to Pay: GRIDGO picks, or the chosen
+ * printer's current card carries a price. A pick whose card went back to
+ * "Finding price…" after a change is held until the priced read lands.
+ */
+export function printerPickReady(state: Pick<ExpressState, "fareLimit" | "supplierId" | "chosenShop" | "shops">): boolean {
+  if (state.fareLimit != null) return true;
+  if (state.supplierId == null) return false;
+  const card = chosenCard(state);
+  return !(card && isPricePending(card));
 }
 
 /** Try again on "Who prints it?": reads the printers even when this pending read was already sent. */
@@ -1124,3 +1137,10 @@ export const useExpress = create<ExpressState>((set, get) => ({
     set({ ...INITIAL });
   },
 }));
+
+// A preview poll belongs to the step and the prints it started on: a step,
+// print or file change stops it, and a late answer is ignored. The screen
+// asks again for the current prints once they settle.
+useExpress.subscribe((state, previous) => {
+  if (state.step !== previous.step || state.prints !== previous.prints || state.files !== previous.files) previewSeq++;
+});

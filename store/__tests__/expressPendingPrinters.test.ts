@@ -2,7 +2,16 @@ import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { defaultPrintV2 } from "@/lib/express";
 import { specKey } from "@/lib/expressPreview";
-import { PREVIEW_POLL_LIMIT, PREVIEW_POLL_MS, PREVIEW_STALLED, printersBody, retryPrinters, useExpress } from "@/store/express";
+import {
+  draftBody,
+  PREVIEW_POLL_LIMIT,
+  PREVIEW_POLL_MS,
+  PREVIEW_STALLED,
+  printerPickReady,
+  printersBody,
+  retryPrinters,
+  useExpress,
+} from "@/store/express";
 import { printerCard, printersRead, WHO_PRINTS_FILE } from "@/test/whoPrintsFixtures";
 
 jest.mock("@/lib/api", () => ({
@@ -143,6 +152,61 @@ it("says the pages are taking longer, with Try again, when the preview is still 
     await useExpress.getState().preparePreview();
     expect(useExpress.getState().previewError).toBeNull();
     expect(useExpress.getState().previews[specKey(PRINT)]?.status).toBe("ready");
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it("holds a shop already chosen while a change sends its card back to finding its price", async () => {
+  seedPreparing();
+  const priced = printerCard({ price: { totalMinor: 4050, printedPages: 4, perPageMinor: 900, perPageMixed: false }, quote: { totalMinor: 4050 } as never });
+  // Chosen on an earlier, priced read; then the print changed and is being prepared again.
+  useExpress.setState({ supplierId: "shop_1", chosenShop: priced, tickedKey: null });
+  readPrinters.mockResolvedValueOnce(pendingRead([pendingCard()]));
+  await useExpress.getState().loadPrinters();
+
+  let state = useExpress.getState();
+  expect(state.supplierId).toBe("shop_1");
+  expect(state.chosenShop?.pricePending).toBe(true);
+  expect(printerPickReady(state)).toBe(false);
+  // Even once the pages settle, nothing is drafted on the pending card.
+  useExpress.setState({ previews: { [specKey(PRINT)]: READY } });
+  expect(draftBody(useExpress.getState())).toBeNull();
+
+  readPrinters.mockResolvedValueOnce(printersRead([priced]));
+  await useExpress.getState().loadPrinters();
+  state = useExpress.getState();
+  expect(state.chosenShop?.price?.totalMinor).toBe(4050);
+  expect(printerPickReady(state)).toBe(true);
+  expect(draftBody(state)).toMatchObject({ supplierId: "shop_1" });
+});
+
+it("stops a preview poll when the client steps back or changes the print, and ignores its late answer", async () => {
+  jest.useFakeTimers();
+  try {
+    seedPreparing();
+    useExpress.setState({ step: "preview" });
+    let answer: (files: api.ExpressPreviewFile[]) => void = () => {};
+    prepare.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    prepare.mockResolvedValue([PENDING]);
+    const polling = useExpress.getState().preparePreview();
+    useExpress.getState().goTo("files");
+    // The answer to the request already out arrives late: it is not kept.
+    answer([READY]);
+    await polling;
+    await jest.advanceTimersByTimeAsync(PREVIEW_POLL_MS * 3);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(useExpress.getState().previews[specKey(PRINT)]?.status).toBe("pending");
+
+    // A print change stops a running poll the same way.
+    useExpress.setState({ step: "preview" });
+    const again = useExpress.getState().preparePreview();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { copies: 2 });
+    await jest.advanceTimersByTimeAsync(PREVIEW_POLL_MS * 3);
+    await again;
+    expect(prepare).toHaveBeenCalledTimes(2);
   } finally {
     jest.useRealTimers();
   }
