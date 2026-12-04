@@ -154,6 +154,18 @@ export function isExpressUnavailable(card: Pick<ExpressShop, "expressAvailable">
   return card.expressAvailable === false;
 }
 
+/**
+ * A shop that offers this print while the files are still being prepared
+ * (gridgo-api#543): on the map at once, priced once the preview settles, and
+ * never sent an order before then.
+ */
+export function isPricePending(card: Pick<ExpressShop, "pricePending">): boolean {
+  return card.pricePending === true;
+}
+
+/** What a pending card says where its total goes. */
+export const FINDING_PRICE = "Finding price…";
+
 /** The one plain line a greyed shop's card says. */
 export function unavailableWords(card: Pick<ExpressShop, "unavailableReason">): string {
   switch (card.unavailableReason) {
@@ -230,7 +242,8 @@ export function applyFilters(cards: ExpressShop[], filters: MapFilters): Express
     if (filters.topShops && !card.topShop) return false;
     if (filters.printerType === "shop" && isHomePrinter(card)) return false;
     if (filters.printerType === "home" && !isHomePrinter(card)) return false;
-    if (filters.minMinor != null || filters.maxMinor != null) {
+    // A price range cannot judge a card still finding its price: it stays until priced.
+    if ((filters.minMinor != null || filters.maxMinor != null) && !isPricePending(card)) {
       const price = priceOn(card, filters.priceBasis);
       if (price == null) return false;
       if (filters.minMinor != null && price < filters.minMinor) return false;
@@ -372,7 +385,9 @@ export function printerPins(
         ? `${pinPesos(input.minimumMinor)} min`
         : total != null
           ? pinPesos(total)
-          : "";
+          : isPricePending(card)
+            ? FINDING_PRICE
+            : "";
     pins.push({
       id: card.supplierId,
       kind: home ? "home" : "shop",
@@ -440,10 +455,12 @@ export function orderPages(cards: ExpressShop[]): number | null {
 }
 
 /** The bottom bar's headline. */
-export function mapTitle(count: number, fulfilment: ExpressFulfilment, shopPrices: boolean, what = "A3"): string {
-  if (shopPrices) return `${count} ${count === 1 ? "shop prints" : "shops print"} ${what} · prices are your total`;
-  if (fulfilment === "delivery") return `${count} ${count === 1 ? "printer delivers" : "printers deliver"} to you · totals include delivery`;
-  return `${count} ${count === 1 ? "printer" : "printers"} near you · prices are your total`;
+export function mapTitle(count: number, fulfilment: ExpressFulfilment, shopPrices: boolean, what = "A3", pricesPending = false): string {
+  // While the files are prepared the shops are listed first and priced after.
+  const pending = pricesPending ? "finding prices…" : null;
+  if (shopPrices) return `${count} ${count === 1 ? "shop prints" : "shops print"} ${what} · ${pending ?? "prices are your total"}`;
+  if (fulfilment === "delivery") return `${count} ${count === 1 ? "printer delivers" : "printers deliver"} to you · ${pending ?? "totals include delivery"}`;
+  return `${count} ${count === 1 ? "printer" : "printers"} near you · ${pending ?? "prices are your total"}`;
 }
 
 /** "GRIDGO adds 20% (min ₱5)", from the fee rule a quote carries; null when it carries none. */

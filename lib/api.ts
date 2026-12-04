@@ -7081,6 +7081,14 @@ export type ExpressPrinterFacts = {
   expressAvailable?: boolean;
   /** Why `expressAvailable` is false. Open: an unknown reason reads generically. */
   unavailableReason?: ExpressUnavailableReason | null;
+  /**
+   * The shop offers this print but its price waits on the files' preparation
+   * (`allowPendingPreviews`, gridgo-api#543): `quote` and `price` are null and
+   * the card cannot be drafted until the settled read prices it.
+   */
+  pricePending?: boolean;
+  /** Delivery's minimum on a pending card: null until prices settle. */
+  deliveryMinimumMet?: boolean | null;
 };
 
 export type ExpressUnavailableReason =
@@ -7112,6 +7120,20 @@ export type ExpressPrintersRead = {
   fareBands: DeliveryFeeBand[];
   /** Printing GRIDGO needs before it delivers; absent on an API that has no Deliver minimum yet. */
   expressDeliveryMinimumMinor?: number | null;
+  /**
+   * True on an `allowPendingPreviews` read while a file is still being
+   * prepared: the shops that offer the print, none of them priced yet.
+   */
+  pricesPending?: boolean;
+  /** The files still preparing on a pending read. */
+  pendingPreviews?: ExpressPendingPreview[];
+};
+
+export type ExpressPendingPreview = {
+  fileId: string;
+  analysisKey: string;
+  /** `not_requested`: no preparation exists yet, `POST /express/preview` queues it. */
+  status: "pending" | "not_requested" | (string & {});
 };
 
 /** One file's settings exactly as `POST /express/drafts` takes them. */
@@ -7580,6 +7602,12 @@ export async function readExpressPrinters(
     acceptFirst?: boolean;
     /** Also list approved shops that cannot take this job, marked `expressAvailable: false`. */
     includeUnavailable?: boolean;
+    /**
+     * List the shops that offer the print while a file is still preparing,
+     * prices pending (gridgo-api#543). An API without it answers
+     * `409 express_preview_pending` as before.
+     */
+    allowPendingPreviews?: boolean;
   },
 ): Promise<ExpressPrintersRead> {
   const result = await request<Partial<ExpressPrintersRead> & { shops: ExpressShop[] }>("/express/shops", {
@@ -7595,6 +7623,7 @@ export async function readExpressPrinters(
     fareBands: result.fareBands ?? [],
     expressDeliveryMinimumMinor:
       typeof result.expressDeliveryMinimumMinor === "number" ? result.expressDeliveryMinimumMinor : null,
+    ...(result.pricesPending === true ? { pricesPending: true, pendingPreviews: result.pendingPreviews ?? [] } : {}),
   };
 }
 

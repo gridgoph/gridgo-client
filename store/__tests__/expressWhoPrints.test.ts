@@ -306,7 +306,9 @@ describe("the per-page preview (CEB14BA0)", () => {
   it("waits for GRIDGO's prepared print, then sends its key with the per-page settings", () => {
     const print = { ...defaultPrintV2(FILE), colourMode: "choose" as const, colourPages: "2" };
     useExpress.setState({ files: [FILE], prints: [print], place: HOME, step: "printer", printVersion: 2 });
-    expect(printersBody(useExpress.getState())).toBeNull();
+    // While it is prepared, only the shops that offer it are asked for (gridgo-api#543).
+    expect(printersBody(useExpress.getState())).toMatchObject({ allowPendingPreviews: true });
+    expect(printersBody(useExpress.getState())?.files[0]).not.toHaveProperty("previewKey");
     useExpress.setState({
       previews: { [specKey(print)]: { fileId: "file_1", analysisKey: "k".repeat(64), status: "ready", outputFileId: "file_out", pages: [] } },
     });
@@ -314,6 +316,7 @@ describe("the per-page preview (CEB14BA0)", () => {
     expect(body).toMatchObject({ productType: "documents", acceptFirst: true });
     expect(body?.files[0]).toMatchObject({ printVersion: 2, colourMode: "choose", colourPages: "2", orientation: "auto", previewKey: "k".repeat(64) });
     expect(body?.files[0]).not.toHaveProperty("colour");
+    expect(body).not.toHaveProperty("allowPendingPreviews");
   });
 });
 

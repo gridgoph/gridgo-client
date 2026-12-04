@@ -12,10 +12,12 @@ import {
   cardPriceWords,
   cardTotal,
   closedWords,
+  FINDING_PRICE,
   homeArea,
   homeDistanceWords,
   initials,
   isOpenPrinter,
+  isPricePending,
   pinPesos,
   topShopLabel,
   unavailableWords,
@@ -111,6 +113,9 @@ function Rating({ card, onPress }: { card: ExpressShop; onPress?: () => void }) 
   );
 }
 
+/** Why a pending card's Send is off, for a screen reader. */
+export const SEND_WAITS_FOR_PRICE = "You can send once the price is ready";
+
 function SendButton({
   card,
   fulfilment,
@@ -124,7 +129,8 @@ function SendButton({
   wide?: boolean;
   sending?: boolean;
 }) {
-  const open = isOpenPrinter(card) && cardTotal(card) != null && !sending;
+  // A card whose price waits on the files' preparation is never sent (gridgo-api#543).
+  const open = isOpenPrinter(card) && !isPricePending(card) && cardTotal(card) != null && !sending;
   const label = sending ? "Sending…" : isOpenPrinter(card) ? "Send order" : closedWords(card, fulfilment);
   return (
     <Pressable
@@ -132,6 +138,8 @@ function SendButton({
       disabled={!open}
       accessibilityRole="button"
       accessibilityState={{ disabled: !open }}
+      // "Send order, dimmed" alone does not say why (UX review of #529).
+      accessibilityHint={isPricePending(card) && !sending ? SEND_WAITS_FOR_PRICE : undefined}
       className={`${open ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}${wide ? "" : " px-6"}`}
     >
       <Text className="text-button text-action-yellow-on">{label}</Text>
@@ -188,6 +196,7 @@ export function ShopCard({
           {price.total ? <Text className="text-h3 text-text-primary">{price.total}</Text> : null}
           {price.total ? " total" : null}
           {price.perPage ? ` · ${price.perPage}` : null}
+          {!price.total && isPricePending(card) ? FINDING_PRICE : null}
         </Text>
         <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} />
       </View>
@@ -292,6 +301,10 @@ export function HomeCard({
             </>
           ) : null}
           <BreakdownRow strong label={fulfilment === "delivery" ? "Total · delivery" : "Total · pick up"} value={pinPesos(total)} />
+        </View>
+      ) : isPricePending(card) ? (
+        <View className="rounded-field bg-surface-variant px-4 py-3">
+          <Text className="text-body text-text-secondary">{FINDING_PRICE}</Text>
         </View>
       ) : null}
       <View className="flex-row items-start gap-2">

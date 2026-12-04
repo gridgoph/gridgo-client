@@ -46,7 +46,7 @@ import {
   printerChoiceMissing,
   usesShopPrices,
 } from "@/lib/whoPrints";
-import { isExpressUnavailable, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
+import { isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -95,6 +95,13 @@ type ExpressState = {
   supplierId: string | null;
   /** The card the client picked, kept even when a later sort no longer lists it. */
   chosenShop: ExpressShop | null;
+  /**
+   * The prints (`printsKey`) the chosen card was read for. A pick read for
+   * other prints carries another price: Pay and the draft wait until a read
+   * for these prints brings its card back. Null where no printer read made
+   * the pick (an older GRIDGO, the sample, a repick): those are not bound.
+   */
+  chosenFor: string | null;
   whoPrints: WhoPrints;
   /** "Just print it" and how far GRIDGO may go for the fare. Null when the client picks the printer. */
   fareLimit: api.ExpressFareLimit | null;
@@ -105,7 +112,19 @@ type ExpressState = {
   verifiedOnly: boolean;
   /** The last `POST /express/shops` answer, for the widening line and the fare bands. */
   printers: api.ExpressPrintersRead | null;
+  /**
+   * The prints `printers` was read for (`printsKey`). A read for other prints
+   * is not this order's list: the step treats it as absent until the read for
+   * these prints lands. Null where nothing recorded it.
+   */
+  printersFor: string | null;
   printersLoading: boolean;
+  /**
+   * Whether the printer read is sent while files are still preparing
+   * (`allowPendingPreviews`, gridgo-api#543). An API without it answers
+   * `409 express_preview_pending`; then printers wait for the preview, as before.
+   */
+  shopsWhilePreparing: boolean;
   draft: DraftState;
   /** The choices the client ticked "Looks right" on; any change clears it. */
   tickedKey: string | null;
@@ -228,12 +247,16 @@ const handles = new Map<string, api.UploadHandle>();
 /** Each row's picked file and idempotency key, kept so Try again never asks to pick it again. */
 const pickedFiles = new Map<string, { asset: PreparedAsset; idempotencyKey: string | null }>();
 let previewSeq = 0;
-/** How often a pending preparation is read again, and for how long. */
-const PREVIEW_POLL_MS = 1500;
-const PREVIEW_POLL_LIMIT = 80;
+/** How often a pending preparation is read again, and for how long (about two minutes). */
+export const PREVIEW_POLL_MS = 1500;
+export const PREVIEW_POLL_LIMIT = 80;
+/** Said when the pages are still pending after every poll: the step offers Try again. */
+export const PREVIEW_STALLED = "Your pages are taking longer than usual to prepare.";
 let uploadSeq = 0;
 let draftSeq = 0;
 let printersSeq = 0;
+/** The body of the pending printer read already sent: a preview poll must not send it again. */
+let pendingReadKey: string | null = null;
 
 const INITIAL = {
   step: "files" as ExpressStep,
@@ -248,6 +271,7 @@ const INITIAL = {
   sort: "nearest" as ExpressShopSort,
   supplierId: null,
   chosenShop: null as ExpressShop | null,
+  chosenFor: null as string | null,
   whoPrints: "unknown" as WhoPrints,
   // The client picks on the map (1A336F51); "Just print it" is gone from the screen.
   fareLimit: null as api.ExpressFareLimit | null,
@@ -256,7 +280,9 @@ const INITIAL = {
   shopsOnly: false,
   verifiedOnly: false,
   printers: null as api.ExpressPrintersRead | null,
+  printersFor: null as string | null,
   printersLoading: false,
+  shopsWhilePreparing: true,
   draft: { status: "idle" } as DraftState,
   tickedKey: null,
   voucherId: null,
@@ -289,17 +315,33 @@ export function previewsSettled(state: Pick<ExpressState, "previews" | "printVer
   });
 }
 
+/** What a printer read is bound to: every file's print settings and copies. Sort, filters and place refresh in place. */
+export function printsKey(prints: ExpressPrint[]): string {
+  return JSON.stringify(prints.map((print) => [specKey(print), print.product, print.copies]));
+}
+
+/** The printer read, unless it was read for prints other than these (UX review of #529). */
+export function currentPrinters(
+  state: Pick<ExpressState, "printers" | "printersFor" | "shops" | "prints">,
+): { printers: api.ExpressPrintersRead | null; shops: ExpressShop[] | null; stale: boolean } {
+  const stale = state.printers != null && state.printersFor != null && state.printersFor !== printsKey(state.prints);
+  return stale ? { printers: null, shops: null, stale } : { printers: state.printers, shops: state.shops, stale };
+}
+
 /** What a "from" total is bound to: the files' settings, where, and how it is collected. */
 export function fromKey(prints: ExpressPrint[], state: Pick<ExpressState, "place" | "fulfilment">): string {
   return JSON.stringify([prints.map((print) => [specKey(print), print.copies]), state.place ? [state.place.lat, state.place.lng] : null, state.fulfilment]);
 }
 
-/** Polls `POST /express/preview` until every file is ready or failed. Null when the seq moved on. */
+/**
+ * Polls `POST /express/preview` until every file is ready or failed. Null when
+ * the seq moved on; "stalled" when still pending after every poll.
+ */
 async function prepareUntilSettled(
   prints: ExpressPrint[],
   store: { get: () => ExpressState; set: (partial: Partial<ExpressState>) => void },
   alive: () => boolean,
-): Promise<api.ExpressPreviewFile[] | null> {
+): Promise<api.ExpressPreviewFile[] | "stalled" | null> {
   const body = { productType: orderProduct(prints), files: prints.map((print) => previewFile(print)) };
   for (let attempt = 0; attempt < PREVIEW_POLL_LIMIT; attempt++) {
     const files = await api.prepareExpressPreview(body);
@@ -317,7 +359,7 @@ async function prepareUntilSettled(
     await new Promise((resolve) => setTimeout(resolve, PREVIEW_POLL_MS));
     if (!alive()) return null;
   }
-  return null;
+  return "stalled";
 }
 
 export function expressChoices(
@@ -406,7 +448,9 @@ export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
     };
   }
   const shop = chosenCard(state);
-  if (!shop || shop.selectable === false) return null;
+  // A pick whose card is still finding its price waits for the priced read (gridgo-api#543),
+  // and one read for other prints waits for this print's read.
+  if (!shop || shop.selectable === false || isPricePending(shop) || !pickCurrent(state)) return null;
   return {
     supplierId: shop.supplierId,
     ...where,
@@ -436,10 +480,15 @@ function acceptFirstBody(state: Pick<ExpressState, "whoPrints" | "printerSort" |
   return { acceptFirst: true, sort: mapSort(state.printerSort) };
 }
 
-/** The `POST /express/shops` body, or null until files and a place are ready. */
+/**
+ * The `POST /express/shops` body, or null until files and a place are ready.
+ * While a file is still preparing it asks for the offering shops with prices
+ * pending, unless this API has said it cannot.
+ */
 export function printersBody(state: ExpressState): Parameters<typeof api.readExpressPrinters>[0] | null {
   if (!state.prints.length || state.files.some((file) => expressFileProblem(file))) return null;
-  if (!previewsSettled(state, state.prints)) return null;
+  const preparing = !previewsSettled(state, state.prints);
+  if (preparing && !state.shopsWhilePreparing) return null;
   const where = placeBody(state);
   if (!where) return null;
   return {
@@ -454,6 +503,7 @@ export function printersBody(state: ExpressState): Parameters<typeof api.readExp
     acceptFirst: true,
     // Shops that cannot take this job come back greyed, after the rest (gridgo-client#498).
     includeUnavailable: true,
+    ...(preparing ? { allowPendingPreviews: true } : {}),
   };
 }
 
@@ -581,6 +631,7 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
     useExpress.setState({
       whoPrints: "on",
       printers: { shops, sort: mapSort(state.printerSort), expanded: false, expandedZones: [], expansionReason: null, fareBands: [] },
+      printersFor: printsKey(state.prints),
       shops,
       printersLoading: false,
     });
@@ -588,6 +639,51 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
     if (seq !== printersSeq) return;
     useExpress.setState({ printersLoading: false, shopsError: userFacingError(error, "Printers could not load. Try again.") });
   }
+}
+
+/**
+ * Whether the client's pick can go on to Pay: GRIDGO picks, or the chosen
+ * printer's current card carries a price. A pick whose card went back to
+ * "Finding price…" after a change is held until the priced read lands.
+ */
+/** Whether the chosen card was read for these prints (or was never bound to any). */
+export function pickCurrent(state: Pick<ExpressState, "chosenFor" | "prints">): boolean {
+  return state.chosenFor == null || state.chosenFor === printsKey(state.prints);
+}
+
+/**
+ * Whether Preview reads who prints it: once, so an API without the printer
+ * choice is known before Continue; and again while the pick was read for
+ * other prints or is still finding its price, so the price comes back and
+ * Pay reopens. While the pages prepare the pending read is sent once
+ * (`loadPrinters`); the priced read follows when they settle.
+ */
+export function readsPrintersOnPreview(
+  state: Pick<ExpressState, "whoPrints" | "supplierId" | "chosenFor" | "chosenShop" | "shops" | "prints">,
+): boolean {
+  if (state.whoPrints === "unknown") return true;
+  if (state.supplierId == null) return false;
+  const card = chosenCard(state);
+  return !pickCurrent(state) || (card != null && isPricePending(card));
+}
+
+export function printerPickReady(
+  state: Pick<ExpressState, "fareLimit" | "supplierId" | "chosenShop" | "chosenFor" | "shops" | "prints" | "previews" | "printVersion">,
+): boolean {
+  // A print still being prepared has no price anywhere yet (UX review of #529).
+  if (!previewsSettled(state, state.prints)) return false;
+  if (state.fareLimit != null) return true;
+  if (state.supplierId == null) return false;
+  // Priced for the previous copies, paper or file: wait for this print's read.
+  if (!pickCurrent(state)) return false;
+  const card = chosenCard(state);
+  return !(card && isPricePending(card));
+}
+
+/** Try again on "Who prints it?": reads the printers even when this pending read was already sent. */
+export function retryPrinters(): Promise<void> {
+  pendingReadKey = null;
+  return useExpress.getState().loadPrinters();
 }
 
 export const useExpress = create<ExpressState>((set, get) => ({
@@ -769,6 +865,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
     set({
       supplierId,
       chosenShop: card ?? get().shops?.find((row) => row.supplierId === supplierId) ?? null,
+      // Chosen from the read on screen, which is the one for these prints.
+      chosenFor: get().printersFor,
       fareLimit: null,
     }),
 
@@ -786,6 +884,12 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (state.sample || state.group || state.whoPrints === "off") return;
     const body = printersBody(state);
     if (!body) return;
+    // Every preview poll changes the previews; the pending read is sent once
+    // for these choices, and again only once the files are prepared.
+    const key = body.allowPendingPreviews ? JSON.stringify(body) : null;
+    if (key && key === pendingReadKey) return;
+    pendingReadKey = key;
+    const readFor = printsKey(state.prints);
     const seq = ++printersSeq;
     set({ printersLoading: true, shopsError: null });
     try {
@@ -804,13 +908,20 @@ export const useExpress = create<ExpressState>((set, get) => ({
       set({
         whoPrints: "on",
         printers: read,
+        printersFor: readFor,
         shops: available,
         printersLoading: false,
-        ...(fresh ? { chosenShop: lost ? null : fresh } : {}),
-        ...(lost ? { supplierId: null, chosenShop: null } : {}),
+        ...(fresh ? { chosenShop: lost ? null : fresh, chosenFor: lost ? null : readFor } : {}),
+        ...(lost ? { supplierId: null, chosenShop: null, chosenFor: null } : {}),
       });
     } catch (error) {
       if (seq !== printersSeq) return;
+      if (key && errorCode(error) === "express_preview_pending") {
+        // An API without the pending read: printers wait for the preview, as before.
+        pendingReadKey = null;
+        set({ shopsWhilePreparing: false, printersLoading: false });
+        return;
+      }
       if (printerChoiceMissing(error)) {
         // An API from before the printer choice: today's flow, today's shop sheet.
         set({
@@ -1008,7 +1119,10 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const seq = ++previewSeq;
     set({ previewError: null });
     try {
-      await prepareUntilSettled(prints, { get, set }, () => seq === previewSeq);
+      const settled = await prepareUntilSettled(prints, { get, set }, () => seq === previewSeq);
+      // Still pending after every poll: the steps say so and offer Try again,
+      // never a map that reads as no printers.
+      if (settled === "stalled" && seq === previewSeq) set({ previewError: PREVIEW_STALLED });
     } catch (error) {
       if (seq !== previewSeq) return;
       if (planOrientationRefused(error, get())) {
@@ -1048,7 +1162,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     try {
       if (!previewsSettled(get(), prints)) {
         const settled = await prepareUntilSettled(prints, { get, set }, () => true);
-        if (!settled) {
+        if (!settled || settled === "stalled") {
           mark({ status: "error" });
           return;
         }
@@ -1080,6 +1194,23 @@ export const useExpress = create<ExpressState>((set, get) => ({
     draftSeq++;
     printersSeq++;
     previewSeq++;
+    pendingReadKey = null;
     set({ ...INITIAL });
   },
 }));
+
+// A preview poll belongs to the step and the prints it started on: a step,
+// print or file change stops it, and a late answer is ignored. The screen
+// asks again for the current prints once they settle.
+useExpress.subscribe((state, previous) => {
+  if (state.step !== previous.step || state.prints !== previous.prints || state.files !== previous.files) previewSeq++;
+  // A printer read still out was asked for the previous prints (a file
+  // added or removed changes them too): its answer must not land, nor touch
+  // the pick. The screen asks again for these prints.
+  if (state.prints !== previous.prints) {
+    printersSeq++;
+    // The pending read it dropped is no longer sent: back on the same print, it is asked again.
+    pendingReadKey = null;
+    if (state.printersLoading) useExpress.setState({ printersLoading: false });
+  }
+});
