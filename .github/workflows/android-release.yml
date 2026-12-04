@@ -64,7 +64,7 @@ jobs:
   check:
     name: Config and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -107,6 +107,21 @@ jobs:
       # 20-minute build. See whats-new/README.md.
       - name: Check the What's new notes
         run: node scripts/whats-new.js check
+
+      # The APK and the Play bundle get their update runtime from Gradle,
+      # mid-build; the update workflow computes it on a clean checkout. This
+      # repeats the release job's writes (Firebase, build number, prebuild,
+      # channel) for both, runs the Gradle task that stamps the runtime, and
+      # fails if it is not the commit's. Without it the mismatch surfaced only
+      # at the end of a 25-minute release build, as it did for 1.0.757.
+      # Placeholders only: no secret is referenced on this path.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Check the Android builds carry this commit's update runtime
+        run: scripts/check-update-runtime.sh
 
   apk:
     name: ${{ github.event.inputs.play_bundle == 'true' && 'Signed Play bundle (AAB)' || 'Signed release APK' }}
@@ -221,6 +236,18 @@ jobs:
           '
           echo "GOOGLE_SERVICES_JSON=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
 
+      # The runtime the update workflow computes for this commit: a clean
+      # checkout with this platform's Firebase file, before prebuild, the
+      # channel or Gradle has written anything. This build must carry exactly
+      # this value, or no over-the-air update can ever reach it.
+      - name: Compute this commit's update runtime
+        id: commit-runtime
+        run: |
+          set -euo pipefail
+          runtime="$(node scripts/ota-update.mjs runtime android)"
+          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
+          echo "This commit computes update runtime $runtime"
+
       # Generated at build time rather than committed: .gitignore already keeps
       # /android out of the repo, and a checked-in copy drifts silently from
       # app.json on every Expo upgrade. The cost is that config correctness has
@@ -247,6 +274,28 @@ jobs:
           channel="$(node scripts/ota-update.mjs channel "$GITHUB_REF" "$PLAY_BUNDLE")"
           node scripts/ota-update.mjs set-android-channel android/app/src/main/AndroidManifest.xml "$channel"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      # The runtime this build carries, fixed before Gradle runs, the way
+      # `eas build` fixes it (and as the iPhone build does). Left to itself,
+      # expo-updates fingerprints in the middle of the Gradle build, after
+      # Gradle has written into node_modules: @react-native-masked-view's
+      # build.gradle rewrites its own AndroidManifest.xml, and the Kotlin
+      # compiler leaves a session marker with a random name in expo-updates'
+      # Gradle plugin. Release 1.0.757's APK and Play bundle each got a
+      # runtime no clean checkout computes, and the update workflow could
+      # never publish to them. Computed after prebuild and the channel, so
+      # "Read the update runtime" still catches any write above that changes it.
+      - name: Fix the update runtime before Gradle runs
+        id: build-runtime
+        env:
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          EXPO_PUBLIC_CARTO_API_KEY: ${{ secrets.EXPO_PUBLIC_CARTO_API_KEY }}
+        run: |
+          set -euo pipefail
+          runtime="$(node scripts/ota-update.mjs runtime android)"
+          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
+          echo "This build will carry update runtime $runtime"
 
       # Expo's template regenerates android/gradle.properties on every
       # prebuild with org.gradle.jvmargs=-Xmx2048m. A Hermes release assemble
@@ -302,6 +351,9 @@ jobs:
           EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
           EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
           EXPO_PUBLIC_CARTO_API_KEY: ${{ secrets.EXPO_PUBLIC_CARTO_API_KEY }}
+          # What expo-updates writes into the build instead of fingerprinting
+          # mid-build (see "Fix the update runtime before Gradle runs").
+          EXPO_UPDATES_FINGERPRINT_OVERRIDE: ${{ steps.build-runtime.outputs.runtime }}
         run: |
           set -euo pipefail
           if [ -z "${EXPO_PUBLIC_API_URL:-}" ]; then
@@ -316,6 +368,10 @@ jobs:
             pk_live_*) ;;
             *) echo "::error::EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY must be a production pk_live_ key"; exit 1 ;;
           esac
+          if [ -z "${EXPO_UPDATES_FINGERPRINT_OVERRIDE:-}" ]; then
+            echo "::error::no update runtime was fixed before Gradle; it would fingerprint a tree Gradle has already written to"
+            exit 1
+          fi
           ./gradlew assembleRelease --no-daemon --max-workers=2
 
       # The Play bundle: same injected upload key, same public configuration,
@@ -332,6 +388,7 @@ jobs:
           EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
           EXPO_PUBLIC_CARTO_API_KEY: ${{ secrets.EXPO_PUBLIC_CARTO_API_KEY }}
           EXPO_PUBLIC_APP_DISTRIBUTION: play
+          EXPO_UPDATES_FINGERPRINT_OVERRIDE: ${{ steps.build-runtime.outputs.runtime }}
         run: |
           set -euo pipefail
           if [ -z "${EXPO_PUBLIC_API_URL:-}" ]; then
@@ -346,6 +403,10 @@ jobs:
             pk_live_*) ;;
             *) echo "::error::EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY must be a production pk_live_ key"; exit 1 ;;
           esac
+          if [ -z "${EXPO_UPDATES_FINGERPRINT_OVERRIDE:-}" ]; then
+            echo "::error::no update runtime was fixed before Gradle; it would fingerprint a tree Gradle has already written to"
+            exit 1
+          fi
           ./gradlew bundleRelease --no-daemon --max-workers=2
 
       - name: Verify signature and baked-in public configuration
@@ -381,10 +442,13 @@ jobs:
         continue-on-error: true
         env:
           ARCHIVE: ${{ github.event.inputs.play_bundle == 'true' && 'android/app/build/outputs/bundle/release/app-release.aab' || 'android/app/build/outputs/apk/release/app-release.apk' }}
+          # Computed on the clean checkout. Never again here: Gradle has
+          # written into node_modules by now.
+          EXPECTED: ${{ steps.commit-runtime.outputs.runtime }}
         run: |
           set -euo pipefail
           built="$(node scripts/ota-update.mjs build-runtime "$ARCHIVE")"
-          expected="$(node scripts/ota-update.mjs runtime android)"
+          expected="$EXPECTED"
           echo "runtime=$built" >> "$GITHUB_OUTPUT"
           echo "expected=$expected" >> "$GITHUB_OUTPUT"
           echo "Update runtime: $built (this commit computes $expected)"
