@@ -342,3 +342,58 @@ it("leaves a pick no printer read made unbound, as before", () => {
   expect(useExpress.getState().chosenFor).toBeNull();
   expect(printerPickReady(useExpress.getState())).toBe(true);
 });
+
+// Re-check of #529: a pick that comes back pending on Preview still gets its price there.
+it("keeps Preview reading a pick that comes back finding its price, once while preparing, then priced", async () => {
+  seedSettled();
+  await pickPriced(1100);
+  useExpress.setState({ step: "preview" });
+
+  // A3 is not prepared yet: the pending read lands with the pick finding its price.
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { paper: "a3" });
+  const a3 = useExpress.getState().prints[0];
+  useExpress.setState({ previews: { [specKey(a3)]: PENDING } });
+  expect(readsPrintersOnPreview(useExpress.getState())).toBe(true);
+  readPrinters.mockResolvedValueOnce(pendingRead([pendingCard()]));
+  await useExpress.getState().loadPrinters();
+  let state = useExpress.getState();
+  expect(state.chosenFor).toBe(printsKey(state.prints));
+  expect(state.chosenShop?.pricePending).toBe(true);
+  expect(printerPickReady(state)).toBe(false);
+  expect(readsPrintersOnPreview(state)).toBe(true);
+
+  // Another preview poll: the pending read is not sent again.
+  useExpress.setState({ previews: { [specKey(a3)]: { ...PENDING } } });
+  await useExpress.getState().loadPrinters();
+  expect(readPrinters).toHaveBeenCalledTimes(2);
+
+  // The pages settle: the priced read follows, and Pay reopens on Preview.
+  useExpress.setState({ previews: { [specKey(a3)]: READY } });
+  readPrinters.mockResolvedValueOnce(printersRead([pricedCard(2400)]));
+  await useExpress.getState().loadPrinters();
+  expect(readPrinters).toHaveBeenCalledTimes(3);
+  expect(readPrinters.mock.calls[2][0]).not.toHaveProperty("allowPendingPreviews");
+  state = useExpress.getState();
+  expect(state.chosenShop?.price?.totalMinor).toBe(2400);
+  expect(printerPickReady(state)).toBe(true);
+  expect(readsPrintersOnPreview(state)).toBe(false);
+});
+
+it("asks again for a print the client switched away from and back to while its pending read was out", async () => {
+  seedPreparing();
+  let answerOld: (read: api.ExpressPrintersRead) => void = () => {};
+  readPrinters.mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)));
+  const old = useExpress.getState().loadPrinters();
+
+  // A -> B -> A before the next read goes out; A's old answer then lands and is dropped.
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { paper: "a3" });
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { paper: "a4" });
+  answerOld(pendingRead([pendingCard()]));
+  await old;
+  expect(useExpress.getState().printers).toBeNull();
+
+  readPrinters.mockResolvedValueOnce(pendingRead([pendingCard(), pendingCard({ supplierId: "shop_2" })]));
+  await useExpress.getState().loadPrinters();
+  expect(readPrinters).toHaveBeenCalledTimes(2);
+  expect(useExpress.getState().shops?.map((shop) => shop.supplierId)).toEqual(["shop_1", "shop_2"]);
+});

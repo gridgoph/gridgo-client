@@ -654,10 +654,17 @@ export function pickCurrent(state: Pick<ExpressState, "chosenFor" | "prints">): 
 /**
  * Whether Preview reads who prints it: once, so an API without the printer
  * choice is known before Continue; and again while the pick was read for
- * other prints, so its price comes back and Pay reopens.
+ * other prints or is still finding its price, so the price comes back and
+ * Pay reopens. While the pages prepare the pending read is sent once
+ * (`loadPrinters`); the priced read follows when they settle.
  */
-export function readsPrintersOnPreview(state: Pick<ExpressState, "whoPrints" | "supplierId" | "chosenFor" | "prints">): boolean {
-  return state.whoPrints === "unknown" || (state.supplierId != null && !pickCurrent(state));
+export function readsPrintersOnPreview(
+  state: Pick<ExpressState, "whoPrints" | "supplierId" | "chosenFor" | "chosenShop" | "shops" | "prints">,
+): boolean {
+  if (state.whoPrints === "unknown") return true;
+  if (state.supplierId == null) return false;
+  const card = chosenCard(state);
+  return !pickCurrent(state) || (card != null && isPricePending(card));
 }
 
 export function printerPickReady(
@@ -1202,6 +1209,8 @@ useExpress.subscribe((state, previous) => {
   // the pick. The screen asks again for these prints.
   if (state.prints !== previous.prints) {
     printersSeq++;
+    // The pending read it dropped is no longer sent: back on the same print, it is asked again.
+    pendingReadKey = null;
     if (state.printersLoading) useExpress.setState({ printersLoading: false });
   }
 });
