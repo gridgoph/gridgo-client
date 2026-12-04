@@ -39,7 +39,7 @@ import {
 import { REGULAR_PLANS_HREF } from "@/lib/planExpress";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { usesShopPrices } from "@/lib/whoPrints";
-import { previewsSettled, retryPrinters, useExpress } from "@/store/express";
+import { currentPrinters, previewsSettled, retryPrinters, useExpress } from "@/store/express";
 import { PINNED_SPOT_LABEL, useExpressSpot, type ExpressSpot } from "@/store/expressSpot";
 import { usePlatformSettings } from "@/store/platformSettings";
 
@@ -184,8 +184,11 @@ export function PrinterStep() {
   const place = useExpress((state) => state.place);
   const prints = useExpress((state) => state.prints);
   const perPage = useExpress((state) => state.printVersion === 2);
-  const shops = useExpress((state) => state.shops);
-  const printers = useExpress((state) => state.printers);
+  // A read for the previous print is not this print's list: absent until the new one lands.
+  const readShops = useExpress((state) => state.shops);
+  const readPrinters = useExpress((state) => state.printers);
+  const printersFor = useExpress((state) => state.printersFor);
+  const { shops, printers, stale } = currentPrinters({ shops: readShops, printers: readPrinters, printersFor, prints });
   const loading = useExpress((state) => state.printersLoading);
   const error = useExpress((state) => state.shopsError);
   // GRIDGO is still preparing the pages: the printers are on their way, never "0 printers".
@@ -327,7 +330,7 @@ export function PrinterStep() {
         </Pressable>
       </View>
     );
-  } else if (!printers && (loading || preparing)) {
+  } else if (!printers && (loading || preparing || stale)) {
     foot = (
       <Text className="pb-2 text-center text-h3 text-text-primary" accessibilityRole="progressbar">
         Finding printers…

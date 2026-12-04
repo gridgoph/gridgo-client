@@ -3,12 +3,14 @@ import { ApiError } from "@/lib/api";
 import { defaultPrintV2 } from "@/lib/express";
 import { specKey } from "@/lib/expressPreview";
 import {
+  currentPrinters,
   draftBody,
   PREVIEW_POLL_LIMIT,
   PREVIEW_POLL_MS,
   PREVIEW_STALLED,
   printerPickReady,
   printersBody,
+  printsKey,
   retryPrinters,
   useExpress,
 } from "@/store/express";
@@ -210,4 +212,35 @@ it("stops a preview poll when the client steps back or changes the print, and ig
   } finally {
     jest.useRealTimers();
   }
+});
+
+it("treats a read made for the previous print as absent until the read for this print lands", async () => {
+  seedPreparing();
+  readPrinters.mockResolvedValueOnce(pendingRead([pendingCard(), pendingCard({ supplierId: "shop_2" })]));
+  await useExpress.getState().loadPrinters();
+  expect(useExpress.getState().printersFor).toBe(printsKey([PRINT]));
+  expect(currentPrinters(useExpress.getState())).toMatchObject({ stale: false });
+
+  // A4 -> A3 on Preview: the 2-shop A4 list is not the A3 list.
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { paper: "a3" });
+  expect(currentPrinters(useExpress.getState())).toEqual({ printers: null, shops: null, stale: true });
+
+  // Copies change the totals, so they count too; sort and place do not.
+  const a3 = useExpress.getState().prints;
+  readPrinters.mockResolvedValueOnce(pendingRead([pendingCard()]));
+  await useExpress.getState().loadPrinters();
+  expect(currentPrinters(useExpress.getState())).toMatchObject({ stale: false, shops: [{ supplierId: "shop_1" }] });
+  useExpress.getState().setPrinterSort("cheapest");
+  expect(currentPrinters(useExpress.getState()).stale).toBe(false);
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { copies: a3[0].copies + 1 });
+  expect(currentPrinters(useExpress.getState()).stale).toBe(true);
+});
+
+it("keeps the Pay tab closed while the print is being prepared, even on a priced pick", () => {
+  seedPreparing();
+  const priced = printerCard({ price: { totalMinor: 4050, printedPages: 4, perPageMinor: 900, perPageMixed: false } });
+  useExpress.setState({ supplierId: "shop_1", chosenShop: priced, shops: [priced] });
+  expect(printerPickReady(useExpress.getState())).toBe(false);
+  useExpress.setState({ previews: { [specKey(PRINT)]: READY } });
+  expect(printerPickReady(useExpress.getState())).toBe(true);
 });

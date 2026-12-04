@@ -113,6 +113,9 @@ function Rating({ card, onPress }: { card: ExpressShop; onPress?: () => void }) 
   );
 }
 
+/** Why a pending card's Send is off, for a screen reader. */
+export const SEND_WAITS_FOR_PRICE = "You can send once the price is ready";
+
 function SendButton({
   card,
   fulfilment,
@@ -135,6 +138,8 @@ function SendButton({
       disabled={!open}
       accessibilityRole="button"
       accessibilityState={{ disabled: !open }}
+      // "Send order, dimmed" alone does not say why (UX review of #529).
+      accessibilityHint={isPricePending(card) && !sending ? SEND_WAITS_FOR_PRICE : undefined}
       className={`${open ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}${wide ? "" : " px-6"}`}
     >
       <Text className="text-button text-action-yellow-on">{label}</Text>

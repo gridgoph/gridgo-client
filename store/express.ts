@@ -105,6 +105,12 @@ type ExpressState = {
   verifiedOnly: boolean;
   /** The last `POST /express/shops` answer, for the widening line and the fare bands. */
   printers: api.ExpressPrintersRead | null;
+  /**
+   * The prints `printers` was read for (`printsKey`). A read for other prints
+   * is not this order's list: the step treats it as absent until the read for
+   * these prints lands. Null where nothing recorded it.
+   */
+  printersFor: string | null;
   printersLoading: boolean;
   /**
    * Whether the printer read is sent while files are still preparing
@@ -266,6 +272,7 @@ const INITIAL = {
   shopsOnly: false,
   verifiedOnly: false,
   printers: null as api.ExpressPrintersRead | null,
+  printersFor: null as string | null,
   printersLoading: false,
   shopsWhilePreparing: true,
   draft: { status: "idle" } as DraftState,
@@ -298,6 +305,19 @@ export function previewsSettled(state: Pick<ExpressState, "previews" | "printVer
     const status = previewFor(state, print)?.status;
     return status === "ready" || status === "failed";
   });
+}
+
+/** What a printer read is bound to: every file's print settings and copies. Sort, filters and place refresh in place. */
+export function printsKey(prints: ExpressPrint[]): string {
+  return JSON.stringify(prints.map((print) => [specKey(print), print.product, print.copies]));
+}
+
+/** The printer read, unless it was read for prints other than these (UX review of #529). */
+export function currentPrinters(
+  state: Pick<ExpressState, "printers" | "printersFor" | "shops" | "prints">,
+): { printers: api.ExpressPrintersRead | null; shops: ExpressShop[] | null; stale: boolean } {
+  const stale = state.printers != null && state.printersFor != null && state.printersFor !== printsKey(state.prints);
+  return stale ? { printers: null, shops: null, stale } : { printers: state.printers, shops: state.shops, stale };
 }
 
 /** What a "from" total is bound to: the files' settings, where, and how it is collected. */
@@ -602,6 +622,7 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
     useExpress.setState({
       whoPrints: "on",
       printers: { shops, sort: mapSort(state.printerSort), expanded: false, expandedZones: [], expansionReason: null, fareBands: [] },
+      printersFor: printsKey(state.prints),
       shops,
       printersLoading: false,
     });
@@ -616,7 +637,11 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
  * printer's current card carries a price. A pick whose card went back to
  * "Finding price…" after a change is held until the priced read lands.
  */
-export function printerPickReady(state: Pick<ExpressState, "fareLimit" | "supplierId" | "chosenShop" | "shops">): boolean {
+export function printerPickReady(
+  state: Pick<ExpressState, "fareLimit" | "supplierId" | "chosenShop" | "shops" | "prints" | "previews" | "printVersion">,
+): boolean {
+  // A print still being prepared has no price anywhere yet (UX review of #529).
+  if (!previewsSettled(state, state.prints)) return false;
   if (state.fareLimit != null) return true;
   if (state.supplierId == null) return false;
   const card = chosenCard(state);
@@ -830,6 +855,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const key = body.allowPendingPreviews ? JSON.stringify(body) : null;
     if (key && key === pendingReadKey) return;
     pendingReadKey = key;
+    const readFor = printsKey(state.prints);
     const seq = ++printersSeq;
     set({ printersLoading: true, shopsError: null });
     try {
@@ -848,6 +874,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
       set({
         whoPrints: "on",
         printers: read,
+        printersFor: readFor,
         shops: available,
         printersLoading: false,
         ...(fresh ? { chosenShop: lost ? null : fresh } : {}),

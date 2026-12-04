@@ -41,4 +41,6 @@ it("shows the offering shops while the pages prepare, and a pending card cannot 
   expect(await screen.findByText("Second Print")).toBeTruthy();
   expect(screen.getByText("Finding price…")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Send order" }).props.accessibilityState).toMatchObject({ disabled: true });
+  // A screen reader hears why, not only "dimmed".
+  expect(screen.getByRole("button", { name: "Send order" }).props.accessibilityHint).toBe("You can send once the price is ready");
 });
