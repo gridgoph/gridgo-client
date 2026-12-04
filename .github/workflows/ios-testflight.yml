@@ -52,6 +52,10 @@ jobs:
     name: iPhone build and TestFlight upload
     # Expo SDK 57 needs Xcode 26.4 or later; macos-26 carries 26.4.1 to 26.6.
     runs-on: macos-26
+    outputs:
+      channel: ${{ steps.runtime.outputs.channel }}
+      runtime: ${{ steps.runtime.outputs.runtime }}
+      expected: ${{ steps.runtime.outputs.expected }}
     # A clean build is about half an hour; this is room for a slow pod install.
     timeout-minutes: 90
     env:
@@ -222,9 +226,39 @@ jobs:
               `| IPA | ${(Number(bytes) / 1024 / 1024).toFixed(1)} MB |`,
               `| Built on | GitHub-hosted Mac (\`eas build --local\`) |`,
               `| Commit | \`${process.env.GITHUB_SHA}\` |`,
-              "",
-            ].join("\n"));
+            ].join("\n") + "\n");
           NODE
+
+      # The update channel and runtime version the IPA carries, read from the
+      # IPA itself: the channel from Expo.plist (eas.json `channel`), the
+      # runtime from the fingerprint the build wrote. The runtime this commit
+      # computes is beside it; they must agree, or no update can reach this
+      # build (the record job fails if not).
+      - name: Read the update channel and runtime
+        id: runtime
+        # Bookkeeping for over-the-air updates must never hold a store build
+        # back; an empty result makes the record step below fail instead.
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          expo_plist="$RUNNER_TEMP/Expo.plist"
+          unzip -p "$IPA" 'Payload/*.app/Expo.plist' > "$expo_plist"
+          channel="$(plutil -extract EXUpdatesRequestHeaders.expo-channel-name raw -o - "$expo_plist")"
+          built="$(node scripts/ota-update.mjs build-runtime "$IPA")"
+          expected="$(node scripts/ota-update.mjs runtime ios)"
+          {
+            echo "channel=$channel"
+            echo "runtime=$built"
+            echo "expected=$expected"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "| Update channel | \`$channel\` |"
+            echo "| Update runtime | \`$built\` |"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$built" != "$expected" ]; then
+            echo "::warning::the IPA carries runtime $built but this commit computes $expected; over-the-air updates cannot reach it (see fingerprint.config.js)"
+          fi
 
       # Make the pending record durable BEFORE upload. Failure stops the
       # upload; a healthy rerun can retry without losing an uploaded notice.
@@ -279,4 +313,44 @@ jobs:
         if: always()
         run: |
           rm -rf "$RUNNER_TEMP/private_keys" "$RUNNER_TEMP/GoogleService-Info.plist" \
-            "$RUNNER_TEMP/gridgo-client.ipa" "$RUNNER_TEMP/Info.plist" "$RUNNER_TEMP/eas-build"
+            "$RUNNER_TEMP/gridgo-client.ipa" "$RUNNER_TEMP/Info.plist" "$RUNNER_TEMP/Expo.plist" \
+            "$RUNNER_TEMP/eas-build"
+
+  # Records the runtime the uploaded build shipped, so the update workflow
+  # knows which native code is on iPhones (scripts/ota-update.mjs). Its own
+  # small job, so the build job above keeps a read-only token. Only for a
+  # build that reached TestFlight: an IPA that was not uploaded is deleted
+  # with the job and never reaches a phone.
+  record-runtime:
+    name: Record the update runtime
+    needs: testflight
+    if: inputs.submit_to_testflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the ota-runtime tag
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record the update runtime
+        env:
+          CHANNEL: ${{ needs.testflight.outputs.channel }}
+          RUNTIME: ${{ needs.testflight.outputs.runtime }}
+          EXPECTED: ${{ needs.testflight.outputs.expected }}
+        run: |
+          set -euo pipefail
+          tag="$(node scripts/ota-update.mjs tag "$CHANNEL" ios "$RUNTIME")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "Already recorded: $tag"
+          elif git push origin "$GITHUB_SHA:refs/tags/$tag"; then
+            echo "Recorded $tag on ${GITHUB_SHA::7}"
+          elif git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "Recorded by a concurrent run: $tag"
+          else
+            echo "::error::could not record $tag"
+            exit 1
+          fi
+          if [ "$RUNTIME" != "$EXPECTED" ]; then
+            echo "::error::this build's runtime $RUNTIME is not the $EXPECTED its commit computes, so the update workflow will never publish to it. Check fingerprint.config.js."
+            exit 1
+          fi

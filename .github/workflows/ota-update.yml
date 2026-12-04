@@ -1,0 +1,237 @@
+name: Over-the-air update
+
+# Delivers a release's JavaScript to the builds already on phones through EAS
+# Update, without a new store build or store review. README.md "Releasing a
+# fix over the air" is the guide: when OTA is allowed, how to check and how to
+# roll back.
+#
+# It runs after every successful Android release run from a push to main, and
+# publishes *that* release: the same commit, stamped with the same build
+# number (GRIDGO_BUILD_NUMBER), so a phone that takes the update reports
+# version 1.0.<run> like the APK of the same run, and the side-load update
+# prompt does not ask it to reinstall code it already runs.
+#
+# It publishes only where native code is unchanged. Every store build records
+# the runtime fingerprint it shipped as an `ota-runtime/...` tag (see
+# scripts/ota-update.mjs). A channel and platform takes the release only if a
+# build made before this commit carries the same runtime. When native code
+# changed, nothing is published and the run summary says a full build is
+# needed. EAS itself never serves an update to a build with another runtime,
+# so the check is what makes the summary honest, not what keeps phones safe.
+#
+# Channels:
+# - production: the side-load APK from main, and the iPhone build;
+# - production-play: the Play bundle, bundled with EXPO_PUBLIC_APP_DISTRIBUTION
+#   =play, so a Play install never receives the side-load update prompt.
+#
+# A manual dispatch republishes the latest successful release from main and is
+# a dry run by default: it decides, bundles and verifies, and publishes
+# nothing. Publishing by hand is allowed from main only.
+#
+# Secrets: EXPO_TOKEN to publish. The public configuration and the Firebase
+# files are the same repository secrets the store builds use. The bundle
+# inlines EXPO_PUBLIC_* exactly as the APK does, and the runtime fingerprint
+# covers the Firebase setup, so without them no update could match a build.
+# Nothing here touches a store, a signing key or a store track.
+
+on:
+  workflow_run:
+    workflows: [Android release APK or Play testing bundle]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Decide, bundle and verify only. Publishes nothing.
+        type: boolean
+        default: true
+
+# One publish at a time, never cancelled: a cancelled `eas update` can leave
+# one platform published and the other not.
+concurrency:
+  group: ota-update
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read # find the release run on a manual dispatch
+
+jobs:
+  update:
+    name: Publish the release over the air
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Pinned with the store builds, so a new eas-cli cannot change what is
+      # published.
+      EAS_CLI: eas-cli@24.12.1
+    steps:
+      - name: Find the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_run" ]; then
+            number="$RUN_NUMBER"
+            sha="$RUN_SHA"
+            dry_run=false
+          else
+            read -r number sha < <(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/android-release.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0] | "\(.run_number) \(.head_sha)"')
+            dry_run="$DRY_RUN"
+            if [ "$dry_run" != "true" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::publishing by hand is allowed from main only; dispatch from main or keep dry_run on"
+              exit 1
+            fi
+          fi
+          if ! [[ "$number" =~ ^[1-9][0-9]*$ && "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::could not find a successful release run on main"
+            exit 1
+          fi
+          {
+            echo "number=$number"
+            echo "sha=$sha"
+            echo "dry_run=$dry_run"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Over-the-air update for release $number"
+            echo
+            echo "Commit \`$sha\`$([ "$dry_run" = "true" ] && echo ", **dry run: nothing is published**")."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # The runtime fingerprint hashes the Firebase files the store builds
+      # carry (fingerprint.config.js), so the same files are staged here, the
+      # same way: outside the workspace, mode 600, removed at the end.
+      - name: Stage the Firebase files
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in GOOGLE_SERVICES_JSON_BASE64 GOOGLE_SERVICE_INFO_PLIST_BASE64; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::missing repository secret: $name"
+              exit 1
+            fi
+          done
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > "$RUNNER_TEMP/google-services.json"
+          printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 -d > "$RUNNER_TEMP/GoogleService-Info.plist"
+          echo "GOOGLE_SERVICES_JSON=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
+          echo "GOOGLE_SERVICE_INFO_PLIST=$RUNNER_TEMP/GoogleService-Info.plist" >> "$GITHUB_ENV"
+
+      - name: Decide where the release may go
+        id: plan
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+        run: node scripts/ota-update.mjs plan "$SHA"
+
+      - name: Check the public configuration
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          EXPO_PUBLIC_CARTO_API_KEY: ${{ secrets.EXPO_PUBLIC_CARTO_API_KEY }}
+        run: |
+          set -euo pipefail
+          case "${EXPO_PUBLIC_API_URL:-}" in
+            https://*) ;;
+            *) echo "::error::EXPO_PUBLIC_API_URL must be the deployed https:// API"; exit 1 ;;
+          esac
+          case "${EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY:-}" in
+            pk_live_*) ;;
+            *) echo "::error::EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY must be a production pk_live_ key"; exit 1 ;;
+          esac
+          if [ -z "${EXPO_PUBLIC_CARTO_API_KEY:-}" ]; then
+            echo "::error::EXPO_PUBLIC_CARTO_API_KEY is not set"
+            exit 1
+          fi
+
+      # One export per channel and platform. EXPO_PUBLIC_* are inlined while
+      # this command bundles, exactly as in the store builds, and checked in
+      # the bundle before anything is published.
+      - name: Bundle and verify
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          TARGETS: ${{ steps.plan.outputs.targets }}
+          GRIDGO_BUILD_NUMBER: ${{ steps.release.outputs.number }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          EXPO_PUBLIC_CARTO_API_KEY: ${{ secrets.EXPO_PUBLIC_CARTO_API_KEY }}
+        run: |
+          set -euo pipefail
+          for row in $(jq -r '.[] | "\(.channel):\(.platform)"' <<< "$TARGETS"); do
+            channel="${row%%:*}"
+            platform="${row#*:}"
+            dir="$RUNNER_TEMP/ota/$channel-$platform"
+            # Only the Play channel's bundle carries the Play distribution, as
+            # only the Play bundle's build step sets it.
+            if [ "$channel" = "production-play" ]; then
+              export EXPO_PUBLIC_APP_DISTRIBUTION=play
+            else
+              unset EXPO_PUBLIC_APP_DISTRIBUTION
+            fi
+            npx expo export --output-dir "$dir" --dump-sourcemap --dump-assetmap --platform "$platform"
+            scripts/verify-update-bundle.sh "$dir" "$platform"
+          done
+
+      # One update per channel and platform, each in the shape of that
+      # platform's store build: without the other platform's Firebase file
+      # (platformEnv in scripts/ota-update.mjs). EAS computes the runtime
+      # version again while it publishes; it must be the one decided above.
+      - name: Publish
+        if: steps.plan.outputs.publish == 'true' && steps.release.outputs.dry_run != 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          TARGETS: ${{ steps.plan.outputs.targets }}
+          RUNTIME_ANDROID: ${{ steps.plan.outputs.runtime_android }}
+          RUNTIME_IOS: ${{ steps.plan.outputs.runtime_ios }}
+          SHA: ${{ steps.release.outputs.sha }}
+          GRIDGO_BUILD_NUMBER: ${{ steps.release.outputs.number }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          EXPO_PUBLIC_CARTO_API_KEY: ${{ secrets.EXPO_PUBLIC_CARTO_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPO_TOKEN:-}" ]; then
+            echo "::error::missing repository secret: EXPO_TOKEN"
+            exit 1
+          fi
+          version="$(npx expo config --type public --json | node -pe 'JSON.parse(require("fs").readFileSync(0)).version')"
+          message="$(node scripts/ota-update.mjs message "$version" "$SHA")"
+          for row in $(jq -r '.[] | "\(.channel):\(.platform)"' <<< "$TARGETS"); do
+            channel="${row%%:*}"
+            platform="${row#*:}"
+            other=GOOGLE_SERVICES_JSON
+            [ "$platform" = "android" ] && other=GOOGLE_SERVICE_INFO_PLIST
+            result="$RUNNER_TEMP/ota/$channel-$platform.json"
+            env -u "$other" npx --yes "$EAS_CLI" update --channel "$channel" --platform "$platform" \
+              --skip-bundler --input-dir "$RUNNER_TEMP/ota/$channel-$platform" \
+              --message "$message" --non-interactive --json > "$result"
+            node scripts/ota-update.mjs published "$result" "$channel"
+          done
+
+      - name: Remove the Firebase files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/google-services.json" "$RUNNER_TEMP/GoogleService-Info.plist"

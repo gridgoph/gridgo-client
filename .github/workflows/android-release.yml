@@ -84,6 +84,9 @@ jobs:
       - name: Check the Play release notes
         run: node --test scripts/play-release-notes.test.mjs
 
+      - name: Check the over-the-air update rules
+        run: node --test scripts/ota-update.test.mjs
+
       # The only check that resolves every config plugin out of node_modules.
       # Metro never reads expo.plugins and neither does jest, which is how a
       # stale plugin entry once shipped a launch crash past a green suite.
@@ -229,6 +232,22 @@ jobs:
           EXPO_PUBLIC_CARTO_API_KEY: ${{ secrets.EXPO_PUBLIC_CARTO_API_KEY }}
         run: npx expo prebuild --platform android --clean --no-install
 
+      # The channel this build asks EAS Update for, written into the generated
+      # manifest the way `eas build` writes it. A build from main follows
+      # production (the Play bundle its own production-play, so it never takes
+      # the side-load bundle); anything else listens on preview, where nothing
+      # is published. Not in app.json: the channel is per build, and keeping it
+      # out of the app config keeps it out of the runtime fingerprint.
+      - name: Point the build at its update channel
+        id: channel
+        env:
+          PLAY_BUNDLE: ${{ github.event.inputs.play_bundle == 'true' }}
+        run: |
+          set -euo pipefail
+          channel="$(node scripts/ota-update.mjs channel "$GITHUB_REF" "$PLAY_BUNDLE")"
+          node scripts/ota-update.mjs set-android-channel android/app/src/main/AndroidManifest.xml "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
       # Expo's template regenerates android/gradle.properties on every
       # prebuild with org.gradle.jvmargs=-Xmx2048m. A Hermes release assemble
       # (packageRelease, mergeReleaseNativeDebugMetadata, ART profiles) now
@@ -351,12 +370,36 @@ jobs:
           EXPO_PUBLIC_CARTO_API_KEY: ${{ secrets.EXPO_PUBLIC_CARTO_API_KEY }}
         run: scripts/verify-release-apk.sh android/app/build/outputs/bundle/release/app-release.aab
 
+      # The runtime version the built file carries (the fingerprint Gradle
+      # wrote into its assets), read from the file itself, beside the one the
+      # update workflow will compute for this commit. They must agree, or no
+      # update can ever reach this build: the record step below fails if not.
+      - name: Read the update runtime
+        id: runtime
+        # Bookkeeping for over-the-air updates must never hold a store build
+        # back; an empty result makes the record step below fail instead.
+        continue-on-error: true
+        env:
+          ARCHIVE: ${{ github.event.inputs.play_bundle == 'true' && 'android/app/build/outputs/bundle/release/app-release.aab' || 'android/app/build/outputs/apk/release/app-release.apk' }}
+        run: |
+          set -euo pipefail
+          built="$(node scripts/ota-update.mjs build-runtime "$ARCHIVE")"
+          expected="$(node scripts/ota-update.mjs runtime android)"
+          echo "runtime=$built" >> "$GITHUB_OUTPUT"
+          echo "expected=$expected" >> "$GITHUB_OUTPUT"
+          echo "Update runtime: $built (this commit computes $expected)"
+          if [ "$built" != "$expected" ]; then
+            echo "::warning::the build carries runtime $built but this commit computes $expected; over-the-air updates cannot reach it (see fingerprint.config.js)"
+          fi
+
       - name: Name the build
         if: github.event.inputs.play_bundle != 'true'
         id: apk
         env:
           VERSION: ${{ steps.config.outputs.version }}
           APK: ${{ steps.config.outputs.apk }}
+          CHANNEL: ${{ steps.channel.outputs.channel }}
+          RUNTIME: ${{ steps.runtime.outputs.runtime }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
@@ -373,6 +416,8 @@ jobs:
             echo "| Commit | \`$GITHUB_SHA\` |"
             echo "| Signature | release key, verified against the keystore alias |"
             echo "| API base | deployed URL verified inside the bundle |"
+            echo "| Update channel | \`$CHANNEL\` |"
+            echo "| Update runtime | \`$RUNTIME\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       # The landing site serves this file to clients, so only a merge to the
@@ -534,6 +579,8 @@ jobs:
           AAB: ${{ steps.config.outputs.aab }}
           SUBMIT: ${{ github.event.inputs.submit_to_play }}
           TRACK_LABEL: ${{ steps.play-track.outputs.label }}
+          CHANNEL: ${{ steps.channel.outputs.channel }}
+          RUNTIME: ${{ steps.runtime.outputs.runtime }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/play"
@@ -550,6 +597,8 @@ jobs:
             echo "| Commit | \`$GITHUB_SHA\` |"
             echo "| Signature | upload key, verified against the keystore alias |"
             echo "| Updates | self-update prompt and side-load links off (Play build) |"
+            echo "| Update channel | \`$CHANNEL\` |"
+            echo "| Update runtime | \`$RUNTIME\` |"
             echo
             if [ "$SUBMIT" = "true" ]; then
               echo "The run uploads it to the $TRACK_LABEL track below."
@@ -693,6 +742,35 @@ jobs:
           git fetch origin main
           git rebase --autostash origin/main
           git push origin HEAD:main
+
+      # Record the runtime this build shipped, so the update workflow knows
+      # which native code is on phones (scripts/ota-update.mjs). One tag per
+      # channel, platform and runtime, on the first commit built with it; a
+      # later build with the same runtime leaves it alone. Last, after the
+      # build is out: a failure here never holds a release back.
+      - name: Record the update runtime
+        if: steps.channel.outputs.channel != 'preview'
+        env:
+          CHANNEL: ${{ steps.channel.outputs.channel }}
+          RUNTIME: ${{ steps.runtime.outputs.runtime }}
+          EXPECTED: ${{ steps.runtime.outputs.expected }}
+        run: |
+          set -euo pipefail
+          tag="$(node scripts/ota-update.mjs tag "$CHANNEL" android "$RUNTIME")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "Already recorded: $tag"
+          elif git push origin "$GITHUB_SHA:refs/tags/$tag"; then
+            echo "Recorded $tag on ${GITHUB_SHA::7}"
+          elif git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "Recorded by a concurrent run: $tag"
+          else
+            echo "::error::could not record $tag"
+            exit 1
+          fi
+          if [ "$RUNTIME" != "$EXPECTED" ]; then
+            echo "::error::this build's runtime $RUNTIME is not the $EXPECTED its commit computes, so the update workflow will never publish to it. Check fingerprint.config.js."
+            exit 1
+          fi
 
       - name: Remove the signing key and deploy credentials
         if: always()
