@@ -17,7 +17,7 @@ import { expressFileProblem, looksRightHolds } from "@/lib/express";
 import { groupFiles } from "@/lib/expressGroup";
 import { planTypeParam } from "@/lib/planExpress";
 import { useExpressGroup } from "@/store/expressGroup";
-import { preparationKey, printerPickReady, previewsSettled, readsPrintersOnPreview, useExpress, type ExpressStep } from "@/store/express";
+import { currentPrinters, preparationKey, printerPickReady, previewsSettled, readsPrintersOnPreview, useExpress, type ExpressStep } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 const TITLES: Record<ExpressStep, string> = { files: "Your files", preview: "Preview", printer: "Who prints it?", pay: "Pay" };
@@ -76,7 +76,9 @@ export default function ExpressScreen() {
   const router = useRouter();
   const planPreset = planTypeParam(useLocalSearchParams<{ plan?: string }>().plan);
 
-  const locations = usePrinterLocations(prints, !!planPreset, fulfilment, !group && !sample && !rerouteFor && whoPrints !== "off");
+  const hasFilePrinters = useExpress((state) => currentPrinters(state).printers !== null);
+  const needsLocations = !group && !sample && !rerouteFor && whoPrints !== "off" && !hasFilePrinters;
+  const locations = usePrinterLocations(prints, !!planPreset, fulfilment, needsLocations);
 
   const filesReady = files.length > 0 && uploads.length === 0 && files.every((file) => !expressFileProblem(file));
   const ticked = looksRightHolds(tickedKey, { prints });
