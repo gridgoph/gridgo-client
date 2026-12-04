@@ -149,6 +149,60 @@ describe("store builds carry a channel and record their runtime", () => {
     );
   });
 
+  it("every pull request proves both Android builds carry the commit's runtime", () => {
+    const check = android.slice(android.indexOf("\n  check:"), android.indexOf("\n  apk:"));
+    expect(check).toContain("- name: Check the Android builds carry this commit's update runtime");
+    expect(check).toContain("run: scripts/check-update-runtime.sh");
+    expect(check).toMatch(/uses: actions\/setup-java@v4\n\s+with:\n\s+distribution: temurin\n\s+java-version: "17"/);
+    expect(check).not.toMatch(/secrets\./);
+
+    const script = read("scripts", "check-update-runtime.sh");
+    expect(statSync(join(root, "scripts", "check-update-runtime.sh")).mode & 0o111).not.toBe(0);
+    // The same writes as the release job, in the same order, then the Gradle
+    // task that stamps the runtime, compared with the update workflow's value.
+    const order = [
+      "node scripts/ota-update.mjs runtime android",
+      "npx expo prebuild --platform android --clean --no-install",
+      "node scripts/ota-update.mjs set-android-channel android/app/src/main/AndroidManifest.xml",
+      "org.gradle.jvmargs=-Xmx6g",
+      "./gradlew :app:createReleaseUpdatesResources",
+    ];
+    const at = order.map((text) => script.indexOf(text));
+    expect(at).not.toContain(-1);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(script).toContain('EXPO_UPDATES_FINGERPRINT_OVERRIDE="${fixed[$name]}"');
+    // Every build's runtime is fixed before the first Gradle run rewrites
+    // node_modules, as on each release build's fresh runner.
+    expect(script.indexOf("# 2. Every build's runtime, before any Gradle run.")).toBeLessThan(
+      script.indexOf("# 3. What Gradle writes"),
+    );
+    expect(script).toContain('builds=("APK|101|false" "Play bundle|102|true")');
+    expect(script).toContain("EXPO_PUBLIC_APP_DISTRIBUTION=play");
+  });
+
+  it("the Android build fixes its runtime before Gradle writes into node_modules", () => {
+    const at = (name: string) => android.indexOf(`- name: ${name}`);
+    // The commit's runtime, on the clean checkout with the Firebase file.
+    expect(at("Stage the Firebase config")).toBeLessThan(at("Compute this commit's update runtime"));
+    expect(at("Compute this commit's update runtime")).toBeLessThan(at("Generate the android project"));
+    expect(step(android, "Compute this commit's update runtime")).toContain(
+      'runtime="$(node scripts/ota-update.mjs runtime android)"',
+    );
+    // The build's runtime, after every write and before Gradle.
+    expect(at("Point the build at its update channel")).toBeLessThan(at("Fix the update runtime before Gradle runs"));
+    expect(at("Fix the update runtime before Gradle runs")).toBeLessThan(at("Build the release APK"));
+    expect(at("Fix the update runtime before Gradle runs")).toBeLessThan(at("Build the Play bundle"));
+    for (const build of ["Build the release APK", "Build the Play bundle"]) {
+      const body = step(android, build);
+      expect(body).toContain("EXPO_UPDATES_FINGERPRINT_OVERRIDE: ${{ steps.build-runtime.outputs.runtime }}");
+      expect(body).toContain('if [ -z "${EXPO_UPDATES_FINGERPRINT_OVERRIDE:-}" ]; then');
+    }
+    // Compared with the clean checkout's value, never recomputed after Gradle.
+    const read = step(android, "Read the update runtime");
+    expect(read).toContain("EXPECTED: ${{ steps.commit-runtime.outputs.runtime }}");
+    expect(read).not.toContain("ota-update.mjs runtime android");
+  });
+
   it("the Android build reads the runtime from the file it built and records it last", () => {
     const read = step(android, "Read the update runtime");
     expect(read).toContain("continue-on-error: true");
