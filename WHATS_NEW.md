@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.772 (Fix)
+
+- Express shows the printers for your print right away, with "Finding price…" until your pages are ready.
+
 ## 1.0.751 (New feature)
 
 - A shop can now offer a new Express price in the chat. Agree to pay it, or send your order on at your price.
