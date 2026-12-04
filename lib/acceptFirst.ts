@@ -9,6 +9,7 @@
  * words on it. The server decides every state; nothing here guesses one.
  */
 
+import { serverClockKnown } from "@/lib/serverClock";
 import type {
   ExpressMoney,
   ExpressOrder,
@@ -32,6 +33,12 @@ export type AcceptFirstStage =
   | "exhausted"
   /** "Keep trying Nearby": GRIDGO checks again for five minutes. */
   | "retrying"
+  /** The shop asked to discuss the price; its minute is paused for five (14BC3220). */
+  | "discussing"
+  /** No deal on the price: the client has a minute to say where it goes. */
+  | "discussion_choice"
+  /** No deal on the price, and the client picks the next shop on the map. */
+  | "discussion_map"
   /** The shop accepted; the client has five minutes to choose how to pay (2.1). */
   | "pay"
   /** The payment window closed with nothing chosen. */
@@ -55,6 +62,7 @@ export function isAcceptFirst(express: Pick<ExpressOrder, "acceptFlow"> | null |
 export function acceptFirstStage(
   order: Pick<Order, "state" | "expressOrder">,
   now: number,
+  clockKnown: boolean = serverClockKnown(),
 ): AcceptFirstStage {
   const express = order.expressOrder;
   if (!express || !isAcceptFirst(express)) return "later";
@@ -68,11 +76,17 @@ export function acceptFirstStage(
     if (reroute === "price_check") return "price_check";
     if (reroute === "exhausted") return "exhausted";
     if (reroute === "retrying") return "retrying";
+    if (reroute === "discussion_choice") return "discussion_choice";
+    if (reroute === "discussion_map") return "discussion_map";
+    const discussion = express.priceDiscussion?.status;
+    if (discussion === "discussing" || discussion === "price_sent") return "discussing";
     return (express.request?.attempt ?? 1) > 1 ? "rerouted" : "waiting";
   }
   if (PAY_STATES.includes(order.state) && express.payment?.status === "not_submitted") {
     const payBy = express.payBy ?? express.payment?.options?.payBy ?? null;
-    if (payBy && Date.parse(payBy) <= now) return "pay_expired";
+    // Only GRIDGO's own time may close the window; a phone clock that runs fast would hide Pay
+    // from someone who still has minutes (review of #519). Unknown: GRIDGO's cancel says it.
+    if (clockKnown && payBy && Date.parse(payBy) <= now) return "pay_expired";
     return express.payment?.options ? "pay" : "later";
   }
   if (order.state === "initial_payment_review") return "checking_payment";
@@ -94,6 +108,11 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
     case "exhausted":
     case "retrying":
       return "No shop yet";
+    case "discussing":
+      return "Discussing price";
+    case "discussion_choice":
+    case "discussion_map":
+      return "Finding a shop";
     case "pay":
       // A home printer has no shop name worth the header's room.
       if (input.home) return "Printer accepted";
@@ -111,21 +130,27 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
 
 /** Where the step line stands: Printer until the shop accepts, then Pay. */
 export function stageStep(stage: AcceptFirstStage): "printer" | "pay" {
-  return ["waiting", "rerouted", "price_check", "exhausted", "retrying"].includes(stage) ? "printer" : "pay";
+  return ["waiting", "rerouted", "price_check", "exhausted", "retrying", "discussing", "discussion_choice", "discussion_map"].includes(stage) ? "printer" : "pay";
 }
 
-/** "0:42": minutes and seconds left, never below zero. */
-export function clockLabel(until: string | null | undefined, now: number): string | null {
+/** What a countdown says while GRIDGO's time is unknown (a browser): no figure it cannot stand behind. */
+export const CLOCK_CHECKING = "Checking…";
+
+/** "0:42": minutes and seconds left, never below zero; "Checking…" without GRIDGO's time. */
+export function clockLabel(until: string | null | undefined, now: number, clockKnown: boolean = serverClockKnown()): string | null {
   if (!until) return null;
   const left = Date.parse(until) - now;
   if (!Number.isFinite(left)) return null;
+  if (!clockKnown) return CLOCK_CHECKING;
   const seconds = Math.max(0, Math.ceil(left / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 /** How much of the window is left, 0 to 1, for the countdown ring. */
-export function clockFraction(until: string | null | undefined, windowSeconds: number, now: number): number {
+export function clockFraction(until: string | null | undefined, windowSeconds: number, now: number, clockKnown: boolean = serverClockKnown()): number {
   if (!until || windowSeconds <= 0) return 0;
+  // A full ring: nothing drains on a guessed clock.
+  if (!clockKnown) return 1;
   const left = (Date.parse(until) - now) / 1000;
   if (!Number.isFinite(left)) return 0;
   return Math.min(1, Math.max(0, left / windowSeconds));

@@ -88,6 +88,14 @@
   --color-verified-tick: #2f6fed;
   --color-printer-mark-ink: #ffffff;
   --color-notice-tint: #fff4dc;
+  /* A quiet yellow field (the Express discussion bar and price card). Not a button. */
+  --color-action-yellow-soft: #fff6d1;
+  /* The price card's paler field and divider (14BC3220, P1-R4). */
+  --color-action-yellow-wash: #fffbea;
+  --color-action-yellow-rule: #eadfa8;
+  /* The no-deal sheet's backdrop: P1-R5's grey over the light canvas. */
+  /* P1-R5: the no-deal choice sits on a plain grey ground; the chat is not shown through it. */
+  --color-sheet-scrim: rgb(107 107 107);
   --color-notice-ink: #8a5a00;
   --color-rating-ink: #7a5c00;
   /* The handover claim slip (components/ClaimSlip.tsx). Deliberately the same
@@ -207,6 +215,10 @@
     --color-printer-home-ink: #f0a040;
     --color-printer-home-tint: #3a2a12;
     --color-notice-tint: #3a2e10;
+    --color-action-yellow-soft: #2b2610;
+    --color-action-yellow-wash: #1f1c0e;
+    --color-action-yellow-rule: #4a4220;
+    --color-sheet-scrim: rgb(0 0 0);
     --color-notice-ink: #f0b03c;
     --color-rating-ink: #ffde58;
   }

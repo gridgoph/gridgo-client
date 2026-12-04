@@ -52,6 +52,11 @@ export const colors = {
     actionYellowOn: "#1A1A1A",
     /** Recessive ink on the yellow field - the mark's "GO" and the launch line. */
     actionYellowOnMuted: "#5B5B5B",
+    /** A quiet yellow field: the Express "Discussing price" bar. Never a button. */
+    actionYellowSoft: "#FFF6D1",
+    /** The price card's paler field and its divider (14BC3220, P1-R4). */
+    actionYellowWash: "#FFFBEA",
+    actionYellowRule: "#EADFA8",
 
     /** Approved, completed */
     success: "#2E7D32",
@@ -109,6 +114,9 @@ export const colors = {
     actionYellowOn: "#1A1A1A",
     /** Recessive ink on the yellow field - the mark's "GO" and the launch line. */
     actionYellowOnMuted: "#5B5B5B",
+    actionYellowSoft: "#2B2610",
+    actionYellowWash: "#1F1C0E",
+    actionYellowRule: "#4A4220",
 
     success: "#66BB6A",
     error: "#EF5350",
