@@ -155,10 +155,10 @@ function HomeRow({ headline, onPress, accessibilityLabel, leading, children }: R
  * The mark's tone comes from the action, not from the state — see the comment
  * on `OrderNextAction` for why those are not the same fact.
  */
-export function HomeActionRow({ order, onPress }: { order: Order; onPress: () => void }) {
+export function HomeActionRow({ order, onPress, updating = false }: { order: Order; onPress: () => void; updating?: boolean }) {
   const action = orderNextAction(order);
   const meta = orderStateMeta(order);
-  const headline = action?.title ?? meta.label;
+  const headline = updating ? "Updating order status…" : action?.title ?? meta.label;
 
   return (
     <HomeRow

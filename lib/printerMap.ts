@@ -19,7 +19,8 @@ import { formatPhp, type ExpressPrinterLocation, type ExpressPaymentMethod, type
 import { distanceLabel as shopDistance, readyLine, type ExpressFulfilment, type ExpressPrint } from "@/lib/express";
 import { planSizeLabel, planTypeLabel } from "@/lib/expressPreview";
 import { isHomePrinter } from "@/lib/homePrinter";
-import { isGeoPoint, type GeoPoint } from "@/lib/tracking";
+import { DAVAO_DOWNTOWN } from "@/lib/geocode";
+import { haversineMetres, isGeoPoint, type GeoPoint } from "@/lib/tracking";
 
 export type MapSort = "nearest" | "cheapest" | "top_rated" | "fewest_jobs" | "ready_soonest";
 
@@ -356,11 +357,11 @@ export function directoryPins(rows: ExpressPrinterLocation[], areas: Record<stri
     const point = home ? (area ? areas[area] : null) : row.location;
     if (!isGeoPoint(point)) continue;
     const open = row.availability === "open";
-    const label = open ? "" : unavailablePinLabel({ unavailableReason: row.availability });
+    const label = open ? "Checking…" : unavailablePinLabel({ unavailableReason: row.availability });
     const name = home ? `Home printer in ${area}` : row.name;
     pins.push({
       id: row.supplierId, kind: row.printerType, lat: point.lat, lng: point.lng,
-      area, open, label, title: label ? `${name}, ${label}` : name,
+      area, open, label, title: `${name}, ${label}`,
       selected: false, verified: false, unavailable: !open, locationOnly: true,
     });
   }
@@ -616,7 +617,7 @@ export const FRAMED_PRINTERS = 6;
  * map. One far printer must not zoom the whole city out and pile the nearby
  * chips on top of each other; it is still there, a pan away.
  */
-export function framedPrinterIds(cards: ExpressShop[], pins: PrinterPin[], limit = FRAMED_PRINTERS): string[] {
+export function framedPrinterIds(cards: Pick<ExpressShop, "supplierId" | "distanceMeters">[], pins: PrinterPin[], limit = FRAMED_PRINTERS): string[] {
   const pinned = new Set(pins.map((pin) => pin.id));
   return cards
     .filter((card) => pinned.has(card.supplierId))
@@ -624,4 +625,16 @@ export function framedPrinterIds(cards: ExpressShop[], pins: PrinterPin[], limit
     .sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity))
     .slice(0, limit)
     .map((card) => card.supplierId);
+}
+
+
+/** Directory rows have public pin positions but no file-specific distances or eligibility yet. */
+export function framedDirectoryIds(pins: PrinterPin[], place: GeoPoint | null): string[] {
+  const open = pins.filter((pin) => pin.open);
+  const candidates = open.length ? open : pins;
+  const distances = candidates.map((pin) => ({
+    supplierId: pin.id,
+    distanceMeters: haversineMetres(place ?? DAVAO_DOWNTOWN, pin),
+  }));
+  return framedPrinterIds(distances, candidates);
 }

@@ -601,7 +601,7 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
   const actionZoneView = actionZone && actionZone !== "pin" ? (
     <Animated.View
       key={`${order.state}:${actionZone}:${recovery?.kind ?? reschedule?.kind ?? changeView?.kind ?? ""}`}
-      entering={reducedMotion ? undefined : FadeIn.duration(200)}
+      entering={reducedMotion || actionZone === "rate" ? undefined : FadeIn.duration(200)}
     >
       {actionZone === "cash" ? (
         <CashOrderCard order={order} detail={cashDetail} onRetry={() => void load()}
@@ -682,7 +682,7 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
   ) : null;
 
   /* The delivery acknowledgement receipt, once the rider has issued it at the door. */
-  const ackReceiptEntry = ackReceipt !== undefined && readsAcknowledgementReceipt(order) ? (
+  const ackReceiptEntry = readsAcknowledgementReceipt(order) ? (
     <AcknowledgementReceiptEntry
       order={order}
       receipt={ackReceipt}

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react-native";
 
 import OrderDetailScreen from "@/app/order/[id]";
 import { useSurvey } from "@/store/survey";
@@ -110,4 +110,17 @@ it("opens the receipt screen from the row", async () => {
     pathname: "/order/acknowledgement-receipt",
     params: { orderId: "ord_refund_1" },
   });
+});
+
+it("reserves the delivered receipt row and enables rating while the receipt read is pending", async () => {
+  api.getOrder.mockResolvedValue(completedOrder());
+  let finish!: (receipt: ReturnType<typeof issuedReceipt>) => void;
+  api.getAcknowledgementReceipt.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await renderScreen(<OrderDetailScreen />);
+  expect(await screen.findByText("Checking receipt…")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Rate this order" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: /^Acknowledgement receipt/ })).toBeNull();
+  await act(async () => finish(issuedReceipt()));
+  expect(screen.getByRole("button", { name: /^Acknowledgement receipt\. AR-/ })).toBeEnabled();
+  expect(screen.queryByText("Checking receipt…")).toBeNull();
 });

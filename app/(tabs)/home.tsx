@@ -38,7 +38,8 @@ import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/hom
 import { sentOrderCount } from "@/lib/push";
 import { homeJobs } from "@/lib/homeJobs";
 import { orderDetailPath } from "@/lib/orderList";
-import { refreshRecentOrders, useRecentOrders } from "@/lib/recentOrders";
+import { useVisibleOrders } from "@/hooks/useVisibleOrders";
+import { refreshRecentOrders } from "@/lib/recentOrders";
 import { expressChoiceWaiting, orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
@@ -96,7 +97,7 @@ export default function HomeScreen() {
   const retiredDraft = useRequestDraft((s) => s.retiredNotice);
   const dismissRetiredDraft = useRequestDraft((s) => s.dismissRetiredNotice);
 
-  const snapshot = useRecentOrders();
+  const { orders: snapshot, updating } = useVisibleOrders();
   const [ordersFailed, setOrdersFailed] = useState(false);
   const orders = snapshot ?? (ordersFailed ? [] : null);
   const [categories, setCategories] = useState<ProductCategory[]>(() => api.productCategoriesNow());
@@ -213,6 +214,7 @@ export default function HomeScreen() {
   const waiting = jobs.needsYou[0] ?? null;
   // An order the client must decide on leads the tile with that decision (UX review C-24).
   const tileActionFor = (orderId: string) => {
+    if (updating) return null;
     const order = jobs.needsYou.find((row) => row.id === orderId);
     if (!order) return null;
     return orderNextAction(order)?.title ?? (expressChoiceWaiting(order) ? "Choose a shop" : "Open your order");
@@ -256,7 +258,7 @@ export default function HomeScreen() {
   ) : null;
   const settledNotice = waiting ? (
     <View className="gg-card-flush">
-      <HomeActionRow order={waiting} onPress={() => router.push(orderDetailPath(waiting))} />
+      <HomeActionRow updating={updating} order={waiting} onPress={() => router.push(orderDetailPath(waiting))} />
       {jobs.needsYou.length > 1 ? (
         <Pressable
           onPress={() => router.navigate("/(tabs)/orders")}
@@ -360,7 +362,7 @@ export default function HomeScreen() {
   // How to order is the first-time walk now; the first-order tour starts by
   // itself only on a GRIDGO without it (Account still replays it).
   const guideUnavailable = useExpressGuide((s) => s.unavailable);
-  useTourAutoStart(orders !== null && orders.length === 0 && guideUnavailable);
+  useTourAutoStart(!updating && orders !== null && orders.length === 0 && guideUnavailable);
 
   // The mission popup (client#441): once a launch, at most once a Manila day
   // (GRIDGO's `showPopup`), only while Home is up and nothing else is asking.

@@ -4,22 +4,23 @@ import * as api from "@/lib/api";
 import { assertLiveGeneration, liveGeneration, subscribeLive } from "@/lib/live";
 
 // Checkout reconciliation always reads the result of its own payment directly.
-type Snapshot = { owner: number; orders: api.Order[] | null };
-const useSnapshot = create<Snapshot>(() => ({ owner: liveGeneration(), orders: null }));
-const ownOrders = (snapshot: Snapshot) => snapshot.owner === liveGeneration() ? snapshot.orders : null;
-export const recentOrders = () => ownOrders(useSnapshot.getState());
-export const useRecentOrders = () => useSnapshot(ownOrders);
+type Snapshot = { owner: number; orders: api.Order[] | null; stale: boolean };
+export const useRecentOrderSnapshot = create<Snapshot>(() => ({ owner: liveGeneration(), orders: null, stale: false }));
+const ownOrders = (snapshot: Snapshot) => snapshot.owner === liveGeneration() && !snapshot.stale ? snapshot.orders : null;
+export const recentOrders = () => ownOrders(useRecentOrderSnapshot.getState());
 
 type ListRead = { owner: number; pending: boolean; promise: Promise<api.Order[] | null> };
 let latest: ListRead | null = null;
 
 export function clearRecentOrders(): void {
   latest = null;
-  useSnapshot.setState({ owner: liveGeneration(), orders: null });
+  useRecentOrderSnapshot.setState({ owner: liveGeneration(), orders: null, stale: false });
 }
 
 subscribeLive((resource) => {
-  if (resource === "*" || resource === "orders") clearRecentOrders();
+  if (resource !== "*" && resource !== "orders") return;
+  latest = null;
+  useRecentOrderSnapshot.setState({ stale: true });
 });
 
 /** A focused screen schedules its own follow-up if invalidation retires this read. */
@@ -32,11 +33,11 @@ export function refreshRecentOrders(): Promise<api.Order[] | null> {
   };
   const promise: Promise<api.Order[] | null> = api.listOrders().then((orders) => {
     if (latest?.promise !== promise || owner !== liveGeneration()) return replacement();
-    useSnapshot.setState({ owner, orders });
+    useRecentOrderSnapshot.setState({ owner, orders, stale: false });
     return orders;
   }, (error) => {
     if (latest?.promise !== promise || owner !== liveGeneration()) return replacement();
-    useSnapshot.setState({ owner, orders: null });
+    useRecentOrderSnapshot.setState({ owner, orders: null, stale: false });
     throw error;
   }).finally(() => {
     if (latest?.promise === promise) latest.pending = false;

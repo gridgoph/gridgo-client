@@ -4,7 +4,7 @@ import { PrinterMapFrame } from "@/components/express/PrinterMapFrame";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation, ExpressShop } from "@/lib/api";
 import { printerMapModel } from "@/lib/mapHtml";
-import { directoryPins, framedPrinterIds, homeAreas, isExpressUnavailable, printerPins } from "@/lib/printerMap";
+import { directoryPins, framedDirectoryIds, framedPrinterIds, homeAreas, isExpressUnavailable, printerPins } from "@/lib/printerMap";
 import { useBarangayAreas } from "@/store/barangayAreas";
 import type { ExpressPlace } from "@/store/express";
 
@@ -57,10 +57,10 @@ export function PrinterMap({
   // The first view frames printers that can take the job; greyed shops are
   // framed only when they are all the map has (gridgo-client#498).
   const frame = useMemo(() => {
-    if (locations) return pins.map((pin) => pin.id);
+    if (locations) return framedDirectoryIds(pins, place);
     const able = cards.filter((card) => !isExpressUnavailable(card));
     return framedPrinterIds(able.length ? able : cards, pins);
-  }, [locations, cards, pins]);
+  }, [locations, cards, pins, place]);
   const model = printerMapModel({
     theme,
     place,

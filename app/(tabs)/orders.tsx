@@ -27,7 +27,8 @@ import {
   type OrderFilter,
   type OrderSort,
 } from "@/lib/orderList";
-import { refreshRecentOrders, useRecentOrders } from "@/lib/recentOrders";
+import { useVisibleOrders } from "@/hooks/useVisibleOrders";
+import { refreshRecentOrders } from "@/lib/recentOrders";
 import { orderNeedsClient } from "@/lib/orderState";
 import { useSession } from "@/store/session";
 
@@ -55,7 +56,7 @@ function OrdersList() {
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
   const { reorder } = useReorder();
 
-  const snapshot = useRecentOrders();
+  const { orders: snapshot, updating } = useVisibleOrders();
   const orders = snapshot ?? EMPTY_ORDERS;
   const [error, setError] = useState<string | null>(null);
   const loading = snapshot == null && !error;
@@ -161,6 +162,7 @@ function OrdersList() {
                   key={o.id}
                   order={o}
                   onPress={() => router.push(orderDetailPath(o))}
+                  reorderDisabled={updating}
                   onReorder={() => void reorder(o)}
                 />
               ))}

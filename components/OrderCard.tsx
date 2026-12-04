@@ -26,6 +26,7 @@ type Props = {
   onPress: () => void;
   /** Offered where reordering makes sense. Omitted, no reorder row renders. */
   onReorder?: () => void;
+  reorderDisabled?: boolean;
 };
 
 /**
@@ -39,7 +40,7 @@ type Props = {
  * nested button inside a tappable row is ambiguous to touch and to a screen
  * reader.
  */
-export function OrderCard({ order, onPress, onReorder }: Props) {
+export function OrderCard({ order, onPress, onReorder, reorderDisabled = false }: Props) {
   const colors = useThemeColors();
   const meta = orderStateMeta(order);
   // A cancelled job will not be ready, so it carries no ready date.
@@ -128,6 +129,8 @@ export function OrderCard({ order, onPress, onReorder }: Props) {
 
       {onReorder ? (
         <Pressable
+          disabled={reorderDisabled}
+          accessibilityState={{ disabled: reorderDisabled }}
           onPress={onReorder}
           accessibilityRole="button"
           accessibilityLabel={`Reorder ${order.title}`}
@@ -136,7 +139,7 @@ export function OrderCard({ order, onPress, onReorder }: Props) {
           {({ pressed }) => (
             <>
               <RotateCcw size={16} color={colors.textSecondary} strokeWidth={2} />
-              <Text className="text-button text-text-secondary">Order this again</Text>
+              <Text className="text-button text-text-secondary">{reorderDisabled ? "Updating order…" : "Order this again"}</Text>
               {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0" /> : null}
             </>
           )}
