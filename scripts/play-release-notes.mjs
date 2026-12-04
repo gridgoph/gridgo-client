@@ -175,6 +175,10 @@ function playClient(token, transport, packageName) {
   };
 }
 
+export async function connectPlay({ key, packageName }, transport = fetch) {
+  return playClient(await accessToken(key, transport), transport, packageName);
+}
+
 /** The track update for a new bundle: one completed release of that versionCode, carrying the notes. */
 export function bundleRelease(track, versionCode, text) {
   return {
@@ -229,7 +233,7 @@ async function readBack(play, track, versionCode) {
  * Returns the notes Play now holds for that release.
  */
 export async function setPlayReleaseNotes({ key, packageName, versionCode, track = DEFAULT_TRACK, text }, transport = fetch) {
-  const play = playClient(await accessToken(key, transport), transport, packageName);
+  const play = await connectPlay({ key, packageName }, transport);
   await inEdit(play, async (editId) => {
     const current = await play("GET", `/edits/${editId}/tracks/${track}`);
     await play("PUT", `/edits/${editId}/tracks/${track}`, withReleaseNotes(current, versionCode, text));
@@ -246,7 +250,7 @@ export async function publishPlayBundle(
   { key, packageName, versionCode, track = DEFAULT_TRACK, text, bundle },
   transport = fetch,
 ) {
-  const play = playClient(await accessToken(key, transport), transport, packageName);
+  const play = await connectPlay({ key, packageName }, transport);
   await inEdit(play, async (editId) => {
     const uploaded = await play("POST", `/edits/${editId}/bundles`, undefined, { upload: bundle });
     if (String(uploaded.versionCode) !== String(versionCode)) {
