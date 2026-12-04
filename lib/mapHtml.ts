@@ -533,10 +533,11 @@ export function buildMapHtml(model: MapModel): string {
         var marker = L.marker([p.lat, p.lng], {
           icon: printerIcon(p),
           title: p.title,
-          keyboard: true,
+          interactive: !p.locationOnly,
+          keyboard: !p.locationOnly,
           zIndexOffset: p.selected ? 1000 : (p.kind === 'home' ? -100 : (p.open ? 100 : 0))
         }).addTo(map);
-        marker.on('click', function () { notify({ type: 'printer', id: p.id }); });
+        if (!p.locationOnly) marker.on('click', function () { notify({ type: 'printer', id: p.id }); });
         markers.push(marker);
         // The first view frames the nearest printers; the rest are a pan away.
         if (!m.frame || m.frame.indexOf(p.id) !== -1) bounds.push([p.lat, p.lng]);

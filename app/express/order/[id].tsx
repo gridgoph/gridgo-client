@@ -1,6 +1,6 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { useScreenFocused } from "@/hooks/useScreenFocused";
@@ -60,7 +60,7 @@ const PIN_POLL_MS = 15000;
 
 export default function ExpressOrderRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return id === GUIDE_SAMPLE_ORDER_ID ? <SampleExpressOrder /> : <ExpressOrderScreen />;
+  return id === GUIDE_SAMPLE_ORDER_ID ? <SampleExpressOrder /> : <ExpressOrderScreen key={id} />;
 }
 
 /**
@@ -110,24 +110,26 @@ function ExpressOrderScreen() {
   const shops = useExpressShops((state) => state.shops);
   const colors = useThemeColors();
 
+  const readSequence = useRef(0);
   const load = useCallback(async () => {
     if (!id) return;
+    const sequence = ++readSequence.current;
     try {
-      const [current, refundList] = await Promise.all([
-        api.getOrder(id),
-        api.listOrderRefunds(id).catch(() => null),
-      ]);
+      const current = await api.getOrder(id);
+      if (sequence !== readSequence.current) return;
       // Not (or no longer) an Express order: the full order screen has it all.
       if (!current.expressOrder) {
         router.replace({ pathname: "/order/[id]", params: { id: current.id, full: "1" } });
         return;
       }
       setOrder(current);
-      setRefunds(refundList);
       setError(null);
       setFresh(true);
       setReadFailed(false);
+      const refundList = await api.listOrderRefunds(id).catch(() => null);
+      if (sequence === readSequence.current) setRefunds(refundList);
     } catch (failure) {
+      if (sequence !== readSequence.current) return;
       setError(userFacingError(failure, "This order did not load. Try again."));
       // What was confirmed before may be gone now: the choices wait again, with Try again.
       setFresh(false);
@@ -190,6 +192,7 @@ function ExpressOrderScreen() {
     useCallback(() => {
       setFresh(false);
       void load();
+      return () => { readSequence.current++; };
     }, [load]),
   );
 
@@ -286,7 +289,7 @@ function ExpressOrderScreen() {
   const canRepick = view.phase === "repick" || view.phase === "pay_expired";
   // A cancelled request that cost nothing goes back to the map with the same files and settings (UX review C-16).
   const chooseAgain = view.phase === "cancelled" && !express.refundRequired;
-  const refund = refundEntry(order, refunds, now);
+  const refund = refunds ? refundEntry(order, refunds, now) : null;
   const countdown = clockKnown && (view.phase === "sending" || view.phase === "moved") ? acceptCountdown(express.acceptBy, now) : null;
   const point = mappablePickup(order.pickup ?? known?.location ?? null, home);
   const done = view.phase === "done";
@@ -382,7 +385,7 @@ function ExpressOrderScreen() {
         </Pressable>
       ) : null}
 
-      {view.cancellable && refund.kind === "eligible" ? (
+      {view.cancellable && refund?.kind === "eligible" ? (
         <Pressable
           onPress={() => router.push({ pathname: "/order/refund-request", params: { orderId: order.id } })}
           accessibilityRole="button"
@@ -392,7 +395,7 @@ function ExpressOrderScreen() {
         </Pressable>
       ) : null}
 
-      {view.phase === "cancelled" && express.refundRequired && refund.kind === "eligible" ? (
+      {view.phase === "cancelled" && express.refundRequired && refund?.kind === "eligible" ? (
         <Pressable
           onPress={() => router.push({ pathname: "/order/refund-request", params: { orderId: order.id } })}
           accessibilityRole="button"
@@ -401,7 +404,7 @@ function ExpressOrderScreen() {
           <Text className="text-button text-text-primary">Get your money back</Text>
         </Pressable>
       ) : null}
-      {refund.kind === "open" ? (
+      {refund?.kind === "open" ? (
         <Pressable
           onPress={() => router.push({ pathname: "/order/refund", params: { orderId: order.id, refundId: refund.refund.id } })}
           accessibilityRole="button"

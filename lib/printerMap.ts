@@ -15,11 +15,12 @@
  * (`store/barangayAreas.ts`).
  */
 
-import { formatPhp, type ExpressPaymentMethod, type ExpressService, type ExpressShop } from "@/lib/api";
+import { formatPhp, type ExpressPrinterLocation, type ExpressPaymentMethod, type ExpressService, type ExpressShop } from "@/lib/api";
 import { distanceLabel as shopDistance, readyLine, type ExpressFulfilment, type ExpressPrint } from "@/lib/express";
 import { planSizeLabel, planTypeLabel } from "@/lib/expressPreview";
 import { isHomePrinter } from "@/lib/homePrinter";
-import { isGeoPoint, type GeoPoint } from "@/lib/tracking";
+import { DAVAO_DOWNTOWN } from "@/lib/geocode";
+import { haversineMetres, isGeoPoint, type GeoPoint } from "@/lib/tracking";
 
 export type MapSort = "nearest" | "cheapest" | "top_rated" | "fewest_jobs" | "ready_soonest";
 
@@ -343,7 +344,29 @@ export type PrinterPin = {
   title: string;
   /** A greyed shop that cannot take this Express job (gridgo-client#498). */
   unavailable?: boolean;
+  /** Location-only pins cannot open a file-specific offer. */
+  locationOnly?: boolean;
 };
+
+export function directoryPins(rows: ExpressPrinterLocation[], areas: Record<string, GeoPoint | null | undefined>): PrinterPin[] {
+  const pins: PrinterPin[] = [];
+  for (const row of rows) {
+    if (row.printerType !== "shop" && row.printerType !== "home") continue;
+    const home = isHomePrinter(row);
+    const area = home && row.barangay ? homeArea(row) : null;
+    const point = home ? (area ? areas[area] : null) : row.location;
+    if (!isGeoPoint(point)) continue;
+    const open = row.availability === "open";
+    const label = open ? "Checking…" : unavailablePinLabel({ unavailableReason: row.availability });
+    const name = home ? `Home printer in ${area}` : row.name;
+    pins.push({
+      id: row.supplierId, kind: row.printerType, lat: point.lat, lng: point.lng,
+      area, open, label, title: `${name}, ${label}`,
+      selected: false, verified: false, unavailable: !open, locationOnly: true,
+    });
+  }
+  return pins;
+}
 
 /** The pins: shops at their own place, homes over their barangay (when it could be placed). */
 export function printerPins(
@@ -405,14 +428,14 @@ export function printerPins(
 }
 
 /** "Brgy. Sample Heights": a home printer's barangay as the map and its card say it. */
-export function homeArea(card: ExpressShop): string | null {
+export function homeArea(card: Pick<ExpressShop, "name" | "barangay">): string | null {
   const raw = (card.barangay ?? card.name ?? "").trim();
   if (!raw) return null;
   return /^(brgy\.?|barangay)\s/i.test(raw) ? raw.replace(/^(brgy\.?|barangay)\s+/i, "Brgy. ") : `Brgy. ${raw}`;
 }
 
 /** The barangays the map needs placed, once each. */
-export function homeAreas(cards: ExpressShop[]): string[] {
+export function homeAreas(cards: Pick<ExpressShop, "printerType" | "name" | "barangay">[]): string[] {
   return [...new Set(cards.filter(isHomePrinter).map(homeArea).filter((name): name is string => Boolean(name)))];
 }
 
@@ -594,7 +617,7 @@ export const FRAMED_PRINTERS = 6;
  * map. One far printer must not zoom the whole city out and pile the nearby
  * chips on top of each other; it is still there, a pan away.
  */
-export function framedPrinterIds(cards: ExpressShop[], pins: PrinterPin[], limit = FRAMED_PRINTERS): string[] {
+export function framedPrinterIds(cards: Pick<ExpressShop, "supplierId" | "distanceMeters">[], pins: PrinterPin[], limit = FRAMED_PRINTERS): string[] {
   const pinned = new Set(pins.map((pin) => pin.id));
   return cards
     .filter((card) => pinned.has(card.supplierId))
@@ -602,4 +625,16 @@ export function framedPrinterIds(cards: ExpressShop[], pins: PrinterPin[], limit
     .sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity))
     .slice(0, limit)
     .map((card) => card.supplierId);
+}
+
+
+/** Directory rows have public pin positions but no file-specific distances or eligibility yet. */
+export function framedDirectoryIds(pins: PrinterPin[], place: GeoPoint | null): string[] {
+  const open = pins.filter((pin) => pin.open);
+  const candidates = open.length ? open : pins;
+  const distances = candidates.map((pin) => ({
+    supplierId: pin.id,
+    distanceMeters: haversineMetres(place ?? DAVAO_DOWNTOWN, pin),
+  }));
+  return framedPrinterIds(distances, candidates);
 }

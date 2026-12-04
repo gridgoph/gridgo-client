@@ -1,5 +1,7 @@
-import { screen } from "@testing-library/react-native";
+import { act, screen } from "@testing-library/react-native";
 
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import * as api from "@/lib/api";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
 import { renderScreen } from "@/test/renderScreen";
 import { PLAN_FILE, QUOTE_FILE, seedPreview } from "@/test/expressPreviewFixtures";
@@ -146,4 +148,35 @@ it("draws a landscape plan on its side under Auto, and locks Portrait and Landsc
   expect(screen.getByRole("radio", { name: "Auto" }).props.accessibilityState).toMatchObject({ selected: true });
   expect(screen.getByLabelText("Portrait, not available").props.accessibilityState).toMatchObject({ disabled: true });
   expect(screen.getByLabelText("Landscape, not available").props.accessibilityState).toMatchObject({ disabled: true });
+});
+
+it("cancels comparison quotes and preview polls when another route covers Preview", async () => {
+  jest.useFakeTimers();
+  try {
+    const print = seedPreview();
+    const prepare = jest.mocked(api.prepareExpressPreview).mockClear().mockResolvedValue([{
+      fileId: print.fileId, status: "pending", analysisKey: "b".repeat(64),
+    }]);
+    let quote!: (value: api.ExpressPrintersRead) => void;
+    const read = jest.mocked(api.readExpressPrinters).mockClear()
+      .mockImplementationOnce(() => new Promise((resolve) => { quote = resolve; }));
+    const view = await renderScreen(<PreviewStep focused />);
+    await act(async () => jest.advanceTimersByTimeAsync(600));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    await view.rerender(<SafeAreaProvider><PreviewStep focused={false} /></SafeAreaProvider>);
+    expect(read.mock.calls[0][1]?.aborted).toBe(true);
+    expect(prepare.mock.calls[0][1]?.aborted).toBe(true);
+    const hidden = useExpress.getState();
+    await act(async () => {
+      quote({ shops: [], sort: "nearby", expanded: false, expandedZones: [], expansionReason: null, fareBands: [] });
+      await jest.advanceTimersByTimeAsync(60_000);
+    });
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(useExpress.getState()).toBe(hidden);
+    await view.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
 });

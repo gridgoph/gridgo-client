@@ -32,6 +32,19 @@ it("says it is finding printers, never 0 printers, while an older GRIDGO prepare
   expect(screen.queryByText(/^0 printers/)).toBeNull();
 });
 
+it("places an unpriced directory pin until the file-aware read returns its own list", async () => {
+  seedPreparing();
+  await renderScreen(<PrinterStep locations={[{
+    supplierId: "public_shop", name: "Directory Print", printerType: "shop", barangay: null,
+    location: { lat: 7.07, lng: 125.6, label: "Counter" }, availability: "closed_now",
+  }]} />);
+  expect(screen.getByText("Checking printers for your files…")).toBeTruthy();
+  expect(screen.getByTestId("printer-map").props.source.html).toContain("Directory Print");
+  expect(screen.queryByText("Send order")).toBeNull();
+  await act(async () => useExpress.setState({ printers: printersRead([]), shops: [] }));
+  expect(await screen.findByText("No printer can take these files right now")).toBeTruthy();
+});
+
 it("keeps the shops on the map with Try again when the pages never finish preparing", async () => {
   const cards = [pending()];
   seedPreparing({ printers: { ...printersRead(cards), pricesPending: true }, shops: cards, previewError: PREVIEW_STALLED });

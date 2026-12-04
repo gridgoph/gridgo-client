@@ -9,8 +9,8 @@ import { ACK_RECEIPT_TITLE, receiptStage, receiptSummaryLine } from "@/lib/ackno
 
 type Props = {
   order: Pick<Order, "fulfillmentMode" | "state">;
-  /** Null when GRIDGO has issued none; `"error"` when the read failed. */
-  receipt: AcknowledgementReceipt | null | "error";
+  /** Undefined during the first read, null when none was issued. */
+  receipt: AcknowledgementReceipt | null | "error" | undefined;
   onOpen: () => void;
   onRetry: () => void;
 };
@@ -38,14 +38,17 @@ export function AcknowledgementReceiptEntry({ order, receipt, onOpen, onRetry }:
 
   if (!receipt && receiptStage(order) !== "delivered") return null;
 
-  const caption = receipt ? receiptSummaryLine(receipt) : "None — delivered before receipts began";
+  const loading = receipt === undefined;
+  const caption = loading ? "Checking receipt…" : receipt ? receiptSummaryLine(receipt) : "None — delivered before receipts began";
 
   return (
     <Pressable
-      onPress={onOpen}
-      accessibilityRole="button"
+      onPress={loading ? undefined : onOpen}
+      disabled={loading}
+      accessibilityState={{ busy: loading, disabled: loading }}
+      accessibilityRole={loading ? "text" : "button"}
       accessibilityLabel={`${ACK_RECEIPT_TITLE}. ${caption}`}
-      accessibilityHint={receipt ? "Opens the receipt and its PDF download" : "Explains why this order has none"}
+      accessibilityHint={loading ? undefined : receipt ? "Opens the receipt and its PDF download" : "Explains why this order has none"}
       className="gg-card gg-touch flex-row items-center gap-3"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
@@ -54,7 +57,7 @@ export function AcknowledgementReceiptEntry({ order, receipt, onOpen, onRetry }:
         <Text className="text-body font-medium text-text-primary">{ACK_RECEIPT_TITLE}</Text>
         <Text className="text-caption text-text-muted">{caption}</Text>
       </View>
-      <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
+      <ChevronRight opacity={loading ? 0 : 1} size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
     </Pressable>
   );
 }

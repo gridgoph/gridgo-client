@@ -2611,31 +2611,25 @@ export async function listCatalog(): Promise<CatalogProduct[]> {
   return result.catalog;
 }
 
-/** Categories, materials and finishes the platform defines. */
-export async function getTaxonomy(): Promise<TaxonomyPayload> {
-  const result = await request<{ taxonomy: TaxonomyPayload }>("/taxonomy");
-  return result.taxonomy;
-}
-
-/**
- * The browsable product tree — the four customer-facing categories and their
- * subcategories, normalised.
- *
- * The bundled seed is already a complete tree (codes matching the API), so
- * screens paint `productCategoriesNow()` on the first frame. This call is a
- * background refresh of the live `{ taxonomy, categoryTree }` document. A
- * live in-flight request is shared, and a successful (or seed-fallback) tree
- * is held for a few minutes so home, the picker, and the match screen do not
- * each wait on the same request.
- */
+/** Both catalog screens and order specifications read the same /taxonomy document. */
 const PRODUCT_CATEGORIES_TTL_MS = 5 * 60 * 1000;
-let productCategoryCache: { at: number; value: ProductCategory[] } | null = null;
-let productCategoryInflight: Promise<ProductCategory[]> | null = null;
+type ProductTaxonomy = { tree: ProductCategory[]; taxonomy: TaxonomyPayload };
+let productCategoryCache: { at: number; tree: ProductCategory[]; taxonomy?: TaxonomyPayload } | null = null;
+let productCategoryInflight: Promise<ProductTaxonomy> | null = null;
 let productCategoryGeneration = 0;
+let productCategoryOwner = liveGeneration();
+
+function currentProductTaxonomy() {
+  if (liveGeneration() !== productCategoryOwner) {
+    clearProductCategoryCache();
+    productCategoryOwner = liveGeneration();
+  }
+  return productCategoryCache;
+}
 
 /** Instant tree for first paint. Never waits on the network. */
 export function productCategoriesNow(): ProductCategory[] {
-  return productCategoryCache?.value ?? PRODUCT_CATEGORY_SEED;
+  return currentProductTaxonomy()?.tree ?? PRODUCT_CATEGORY_SEED;
 }
 
 export function clearProductCategoryCache(): void {
@@ -2644,32 +2638,46 @@ export function clearProductCategoryCache(): void {
   productCategoryInflight = null;
 }
 
-export async function getProductCategories(): Promise<ProductCategory[]> {
-  const now = Date.now();
-  if (productCategoryCache && now - productCategoryCache.at < PRODUCT_CATEGORIES_TTL_MS) {
-    return productCategoryCache.value;
-  }
+function readProductTaxonomy(): Promise<ProductTaxonomy> {
   if (productCategoryInflight) return productCategoryInflight;
-
   const generation = productCategoryGeneration;
-  productCategoryInflight = (async () => {
-    try {
-      const tree = adaptProductCategories(await request("/taxonomy"));
-      if (generation !== productCategoryGeneration) return getProductCategories();
-      productCategoryCache = { at: Date.now(), value: tree };
-      return tree;
-    } catch (error) {
-      if (generation !== productCategoryGeneration) return getProductCategories();
-      const fallback = productCategoryCache?.value ?? PRODUCT_CATEGORY_SEED;
-      productCategoryCache = { at: Date.now(), value: fallback };
-      if (fallback.length) return fallback;
-      throw error;
-    } finally {
-      if (generation === productCategoryGeneration) productCategoryInflight = null;
-    }
-  })();
-
+  productCategoryInflight = request<{ taxonomy: TaxonomyPayload }>("/taxonomy").then((body) => {
+    const value = { tree: adaptProductCategories(body), taxonomy: body.taxonomy };
+    if (generation === productCategoryGeneration) productCategoryCache = { at: Date.now(), ...value };
+    return value;
+  }).finally(() => {
+    if (generation === productCategoryGeneration) productCategoryInflight = null;
+  });
   return productCategoryInflight;
+}
+
+export async function getProductCategories(): Promise<ProductCategory[]> {
+  const cached = currentProductTaxonomy();
+  if (cached && Date.now() - cached.at < PRODUCT_CATEGORIES_TTL_MS) {
+    return cached.tree;
+  }
+  const generation = productCategoryGeneration;
+  try {
+    const { tree } = await readProductTaxonomy();
+    return generation === productCategoryGeneration ? tree : getProductCategories();
+  } catch (error) {
+    const tree = productCategoriesNow();
+    if (generation !== productCategoryGeneration) return getProductCategories();
+    if (!tree.length) throw error;
+    productCategoryCache = { at: Date.now(), tree };
+    return tree;
+  }
+}
+
+/** Categories, materials and finishes the platform defines. */
+export async function getTaxonomy(): Promise<TaxonomyPayload> {
+  const cached = currentProductTaxonomy();
+  if (cached?.taxonomy && Date.now() - cached.at < PRODUCT_CATEGORIES_TTL_MS) {
+    return cached.taxonomy;
+  }
+  const generation = productCategoryGeneration;
+  const { taxonomy } = await readProductTaxonomy();
+  return generation === productCategoryGeneration ? taxonomy : getTaxonomy();
 }
 
 /** Named parts of Davao, used to locate an address. Fees are not zone-based. */
@@ -7577,6 +7585,22 @@ export async function payExpress(
 
 export type FriendPass = { link: string | null; signups: number; successful: number };
 
+/** Public map facts for this client. File-aware quotes arrive separately. */
+export type ExpressPrinterLocation = Pick<ExpressShop, "supplierId" | "name" | "location"> & {
+  printerType: "shop" | "home";
+  barangay: string | null;
+  availability: "open" | "closed_now" | "express_off" | "product_not_offered";
+};
+
+export async function listExpressPrinterLocations(
+  product: "documents" | "plans", paper: string | null, mode: FulfilmentMode,
+): Promise<ExpressPrinterLocation[]> {
+  const query = new URLSearchParams({ productType: product, fulfillmentMode: mode });
+  if (paper) query.set("paper", paper);
+  const result = await request<{ shops: ExpressPrinterLocation[] }>(`/express/shops/locations?${query}`);
+  return result.shops;
+}
+
 /** `GET /express/shops` — open shops that take Express, in the asked order. */
 export async function listExpressShops(
   point: { lat: number; lng: number },
@@ -7609,8 +7633,10 @@ export async function readExpressPrinters(
      */
     allowPendingPreviews?: boolean;
   },
+  signal?: AbortSignal,
 ): Promise<ExpressPrintersRead> {
   const result = await request<Partial<ExpressPrintersRead> & { shops: ExpressShop[] }>("/express/shops", {
+    signal,
     method: "POST",
     body: JSON.stringify(body),
   });
@@ -7637,8 +7663,9 @@ export async function prepareExpressPreview(body: {
   productType: "documents" | "plans";
   files: ExpressDraftFile[];
   retry?: boolean;
-}): Promise<ExpressPreviewFile[]> {
+}, signal?: AbortSignal): Promise<ExpressPreviewFile[]> {
   const result = await request<{ files?: ExpressPreviewFile[] }>("/express/preview", {
+    signal,
     method: "POST",
     body: JSON.stringify(body),
   });

@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import HomeScreen from "@/app/(tabs)/home";
 import * as api from "@/lib/api";
 import { invalidate } from "@/lib/live";
+import { clearRecentOrders } from "@/lib/recentOrders";
 import { useCart } from "@/store/cart";
 import { useHomeSummary } from "@/store/homeSummary";
 import { useRequestDraft } from "@/store/requestDraft";
@@ -64,6 +65,7 @@ const advance = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
 beforeEach(() => {
   jest.useFakeTimers();
   mockFocused = true;
+  clearRecentOrders();
   Object.defineProperty(AppState, "currentState", { configurable: true, value: "active" });
   jest.mocked(api.listOrders).mockReset().mockResolvedValue([]);
   jest.mocked(api.getFeaturedPrints).mockReset().mockResolvedValue({ items: [] });
@@ -89,7 +91,7 @@ it("serializes focus and repeated invalidations into one batch and one dirty fol
   await advance(80);
 
   for (let i = 0; i < 3; i++) {
-    invalidate("orders");
+    await act(async () => invalidate("orders"));
     await advance(100);
   }
   expect(api.listOrders).toHaveBeenCalledTimes(1);
@@ -140,7 +142,7 @@ it("drops a queued follow-up and late panel answers on blur", async () => {
   jest.mocked(api.getFeaturedPrints).mockReturnValueOnce(prints.promise);
   const home = await openHome();
   await advance(80);
-  invalidate("orders");
+  await act(async () => invalidate("orders"));
   await advance(100);
   mockFocused = false;
   await home.rerender(<HomeScreen />);
@@ -149,4 +151,22 @@ it("drops a queued follow-up and late panel answers on blur", async () => {
   expect(screen.queryByText("Featured flyers")).toBeNull();
   expect(api.listOrders).toHaveBeenCalledTimes(1);
   expect(api.getFeaturedPrints).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the current Home notice and withholds its old instruction while orders refresh", async () => {
+  const next = deferred<api.Order[]>();
+  jest.mocked(api.listOrders)
+    .mockResolvedValueOnce([{ ...pastOrder, state: "awaiting_collection", fulfillmentMode: "pickup" }])
+    .mockReturnValueOnce(next.promise);
+  await openHome();
+  await advance(80);
+  expect(screen.getByText("Collect at GRIDGO Office")).toBeTruthy();
+  await act(async () => invalidate("orders"));
+  expect(screen.getByText("Updating order status…")).toBeTruthy();
+  expect(screen.getByText(pastOrder.title)).toBeTruthy();
+  expect(screen.queryByText("Collect at GRIDGO Office")).toBeNull();
+  await advance(80);
+  await act(async () => next.resolve([pastOrder]));
+  expect(screen.queryByText("Updating order status…")).toBeNull();
+  expect(screen.queryByText(pastOrder.title)).toBeNull();
 });

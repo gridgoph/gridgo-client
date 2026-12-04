@@ -2,6 +2,7 @@ import * as api from "@/lib/api";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 import { useLiveNotifications } from "../useLiveNotifications";
+import { useCall } from "@/store/call";
 import { useSession } from "@/store/session";
 import { subscribeLive } from "@/lib/live";
 import type { AlertStreamHandlers } from "@/lib/alertStream";
@@ -88,4 +89,45 @@ it.each(["catalog", "reconnect"])("clears the product tree before %s refresh lis
   stop();
   await view.unmount();
   fetch.mockRestore();
+});
+
+it("checks delivery calls when the stream connects before the foreground order read finishes", async () => {
+  const priorState = Object.getOwnPropertyDescriptor(AppState, "currentState")!;
+  Object.defineProperty(AppState, "currentState", { configurable: true, value: "background" });
+  let lifecycle!: (state: AppStateStatus) => void;
+  const events = jest.spyOn(AppState, "addEventListener").mockImplementation((_event, listener) => {
+    lifecycle = listener;
+    return { remove: jest.fn() };
+  });
+  useSession.setState({ user: { id: "reconnecting-client", role: "client" } as api.User, refresh: jest.fn(async () => {}) });
+  useCall.getState().reset();
+  let finishFirst!: (orders: api.Order[]) => void;
+  const openOrder = { id: "delivery", deliveryChat: { status: "open", closesAt: null, retentionHours: 24 } } as api.Order;
+  const orders = jest.spyOn(api, "listOrders")
+    .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }))
+    .mockResolvedValue([openOrder]);
+  const calls = jest.spyOn(api, "listOrderCalls").mockResolvedValue([]);
+  // Only the app-wide stream is mounted, so no list screen will start a replacement.
+  const view = await renderHook(() => useLiveNotifications());
+  try {
+    expect(orders).not.toHaveBeenCalled();
+    Object.defineProperty(AppState, "currentState", { configurable: true, value: "active" });
+    await act(async () => lifecycle("active"));
+    expect(orders).toHaveBeenCalledTimes(1);
+    await act(async () => mockHandlers.onStatus?.(true));
+    expect(orders).toHaveBeenCalledTimes(1);
+    expect(calls).not.toHaveBeenCalled();
+    await act(async () => finishFirst([{ ...openOrder, id: "superseded-delivery" }]));
+    expect(orders).toHaveBeenCalledTimes(2);
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveBeenCalledWith(openOrder.id);
+    expect(useCall.getState().callsByOrder).toEqual({ delivery: [] });
+  } finally {
+    await view.unmount();
+    orders.mockRestore();
+    calls.mockRestore();
+    events.mockRestore();
+    Object.defineProperty(AppState, "currentState", priorState);
+    useCall.getState().reset();
+  }
 });

@@ -20,7 +20,7 @@ type Props = {
   onQueryChange: (value: string) => void;
   filter: OrderFilter;
   onFilterChange: (value: OrderFilter) => void;
-  counts: Record<OrderFilter, number>;
+  counts: Record<OrderFilter, number> | null;
   sort: OrderSort;
   onSortChange: (value: OrderSort) => void;
   /** How many jobs the list is actually showing, after filter and search. */
@@ -115,7 +115,7 @@ export function OrderFilterBar({
           <FilterChip
             key={candidate}
             label={filterLabel(candidate)}
-            count={counts[candidate] ?? 0}
+            count={counts ? counts[candidate] : null}
             selected={candidate === filter}
             onPress={() => onFilterChange(candidate)}
           />
@@ -124,7 +124,7 @@ export function OrderFilterBar({
 
       <View className="flex-row items-center justify-between gap-3">
         <Text className="shrink text-caption text-text-muted" numberOfLines={1}>
-          {shown === 1 ? "1 job" : `${shown} jobs`}
+          {counts === null ? "Updating counts…" : shown === 1 ? "1 job" : `${shown} jobs`}
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -190,7 +190,7 @@ function FilterChip({
   onPress,
 }: {
   label: string;
-  count: number;
+  count: number | null;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -200,7 +200,7 @@ function FilterChip({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={`${label}, ${count} ${count === 1 ? "job" : "jobs"}`}
+      accessibilityLabel={count === null ? `${label}, updating count` : `${label}, ${count} ${count === 1 ? "job" : "jobs"}`}
       onPress={onPress}
       className={
         selected
@@ -221,7 +221,7 @@ function FilterChip({
       <Text
         className={selected ? "text-caption text-text-secondary" : "text-caption text-text-muted"}
       >
-        {count}
+        {count ?? "–"}
       </Text>
     </Pressable>
   );

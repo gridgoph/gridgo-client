@@ -327,6 +327,7 @@ describe("a from price that never answers", () => {
     try {
       const print = defaultPrintV2(FILE);
       useExpress.setState({
+        step: "preview",
         files: [FILE],
         prints: [print],
         place: HOME,

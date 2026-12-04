@@ -114,7 +114,7 @@ export function LockedChoice({ label }: { label: string }) {
 export function ExpandableThumb({ file, print, onExpand, height = 54 }: { file: StoredFile; print: ExpressPrint; onExpand: () => void; height?: number }) {
   const colors = useThemeColors();
   const sample = useExpress((state) => state.sample);
-  const image = useArtworkImage(sample ? null : file.fileId);
+  const image = useArtworkImage(sample ? null : file.fileId, file);
   const plans = print.product === "plans";
   const size = PLAN_MM[print.planSize];
   const blue = planPaperColour(print) === "blue";

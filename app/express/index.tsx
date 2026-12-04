@@ -8,6 +8,9 @@ import { FilesStep } from "@/components/express/FilesStep";
 import { PayFooter, PayStep } from "@/components/express/PayStep";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
 import { PrinterStep } from "@/components/express/PrinterStep";
+import { useExpressPrinterRead } from "@/hooks/useExpressPrinterRead";
+import { useScreenFocused } from "@/hooks/useScreenFocused";
+import { usePrinterLocations } from "@/hooks/usePrinterLocations";
 import { FormScreen } from "@/components/FormScreen";
 import { GuideTarget } from "@/components/GuideTarget";
 import * as api from "@/lib/api";
@@ -16,7 +19,7 @@ import { expressFileProblem, looksRightHolds } from "@/lib/express";
 import { groupFiles } from "@/lib/expressGroup";
 import { planTypeParam } from "@/lib/planExpress";
 import { useExpressGroup } from "@/store/expressGroup";
-import { printerPickReady, readsPrintersOnPreview, useExpress, type ExpressStep } from "@/store/express";
+import { currentPrinters, preparationKey, printerPickReady, useExpress, type ExpressStep } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 const TITLES: Record<ExpressStep, string> = { files: "Your files", preview: "Preview", printer: "Who prints it?", pay: "Pay" };
@@ -54,7 +57,7 @@ export default function ExpressScreen() {
   const chosenShop = useExpress((state) => state.chosenShop);
   const fareLimit = useExpress((state) => state.fareLimit);
   const whoPrints = useExpress((state) => state.whoPrints);
-  const printerSort = useExpress((state) => state.printerSort);
+  const focused = useScreenFocused();
   const shopsOnly = useExpress((state) => state.shopsOnly);
   const verifiedOnly = useExpress((state) => state.verifiedOnly);
   const fulfilment = useExpress((state) => state.fulfilment);
@@ -74,6 +77,10 @@ export default function ExpressScreen() {
   const groupError = useExpressGroup((state) => state.error);
   const router = useRouter();
   const planPreset = planTypeParam(useLocalSearchParams<{ plan?: string }>().plan);
+
+  const hasFilePrinters = useExpress((state) => currentPrinters(state).printers !== null);
+  const needsLocations = !group && !sample && !rerouteFor && whoPrints !== "off" && !hasFilePrinters;
+  const locations = usePrinterLocations(prints, !!planPreset, fulfilment, needsLocations);
 
   const filesReady = files.length > 0 && uploads.length === 0 && files.every((file) => !expressFileProblem(file));
   const ticked = looksRightHolds(tickedKey, { prints });
@@ -138,13 +145,19 @@ export default function ExpressScreen() {
   // A leftover flow is dropped when the route goes.
   useEffect(() => () => useExpress.getState().reset(), []);
 
-  // GRIDGO prepares every file exactly as it will print and measures each
-  // page's colour; the same call polls until it is ready.
+  // Start default page preparation as soon as the upload is stored. Moving
+  // between Files, Preview and Printer does not change the rendered document.
+  const renderFiles = preparationKey(prints);
   useEffect(() => {
-    if (step === "files" || !filesReady || group || sample || printVersion !== 2) return;
+    if (!filesReady || group || sample || printVersion !== 2) return;
+    const store = useExpress.getState();
+    if (store.step === "files") {
+      void store.preparePreview();
+      return;
+    }
     const timer = setTimeout(() => void useExpress.getState().preparePreview(), DRAFT_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [step, filesReady, group, sample, printVersion, prints]);
+  }, [filesReady, group, sample, printVersion, renderFiles]);
 
   // Every change makes a fresh draft once the settings settle: that is what
   // prices the order, and what the server's preview fingerprint checks.
@@ -154,15 +167,7 @@ export default function ExpressScreen() {
     return () => clearTimeout(timer);
   }, [step, filesReady, group, prints, previews, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly]);
 
-  // "Who prints it?" reads who can print these exact files; Preview asks too
-  // (`readsPrintersOnPreview`).
-  const previewReads = useExpress(readsPrintersOnPreview);
-  const readsPrinters = !group && filesReady && (step === "printer" || (step === "preview" && previewReads));
-  useEffect(() => {
-    if (!readsPrinters || sample) return;
-    const timer = setTimeout(() => void useExpress.getState().loadPrinters(), DRAFT_SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [readsPrinters, sample, prints, previews, fulfilment, place, printerSort, shopsOnly, verifiedOnly]);
+  useExpressPrinterRead(filesReady && !group && !sample);
 
   // Saved to the group, then back to the group screen that opened this.
   const saveToGroup = async (empty = false) => {
@@ -238,7 +243,7 @@ export default function ExpressScreen() {
       <View className="flex-1 bg-surface">
         <Stack.Screen options={{ title: TITLES.printer, gestureEnabled: !sample }} />
         {stepBar}
-        <PrinterStep />
+        <PrinterStep locations={locations} />
       </View>
     );
   }
@@ -251,7 +256,7 @@ export default function ExpressScreen() {
         {step === "files" ? (
           <FilesStep />
         ) : step === "preview" ? (
-          <PreviewStep />
+          <PreviewStep focused={focused} />
         ) : (
           <PayStep />
         )}

@@ -1,3 +1,5 @@
+import { act, renderHook } from "@testing-library/react-native";
+import { useExpressPrinterRead } from "@/hooks/useExpressPrinterRead";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { defaultPrintV2 } from "@/lib/express";
@@ -16,6 +18,7 @@ import {
   retryPrinters,
   useExpress,
 } from "@/store/express";
+import { useSession } from "@/store/session";
 import { printerCard, printersRead, WHO_PRINTS_FILE } from "@/test/whoPrintsFixtures";
 
 jest.mock("@/lib/api", () => ({
@@ -185,35 +188,25 @@ it("holds a shop already chosen while a change sends its card back to finding it
   expect(draftBody(state)).toMatchObject({ supplierId: "shop_1" });
 });
 
-it("stops a preview poll when the client steps back or changes the print, and ignores its late answer", async () => {
-  jest.useFakeTimers();
-  try {
-    seedPreparing();
-    useExpress.setState({ step: "preview" });
-    let answer: (files: api.ExpressPreviewFile[]) => void = () => {};
-    prepare.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    prepare.mockResolvedValue([PENDING]);
-    const polling = useExpress.getState().preparePreview();
-    useExpress.getState().goTo("files");
-    // The answer to the request already out arrives late: it is not kept.
-    answer([READY]);
-    await polling;
-    await jest.advanceTimersByTimeAsync(PREVIEW_POLL_MS * 3);
-    expect(prepare).toHaveBeenCalledTimes(1);
-    expect(useExpress.getState().previews[specKey(PRINT)]?.status).toBe("pending");
+it("keeps the prepared file across step and copy changes, and drops a late answer for different paper", async () => {
+  seedPreparing();
+  let answer!: (files: api.ExpressPreviewFile[]) => void;
+  prepare.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+  const first = useExpress.getState().preparePreview();
+  useExpress.getState().goTo("files");
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { copies: 2 });
+  useExpress.getState().goTo("printer");
+  answer([READY]);
+  await first;
+  expect(useExpress.getState().previews[specKey(PRINT)]).toEqual(READY);
 
-    // A print change stops a running poll the same way.
-    useExpress.setState({ step: "preview" });
-    const again = useExpress.getState().preparePreview();
-    await jest.advanceTimersByTimeAsync(0);
-    expect(prepare).toHaveBeenCalledTimes(2);
-    useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { copies: 2 });
-    await jest.advanceTimersByTimeAsync(PREVIEW_POLL_MS * 3);
-    await again;
-    expect(prepare).toHaveBeenCalledTimes(2);
-  } finally {
-    jest.useRealTimers();
-  }
+  seedPreparing();
+  const second = useExpress.getState().preparePreview();
+  useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { paper: "a3" });
+  answer([READY]);
+  await second;
+  expect(useExpress.getState().previews[specKey(PRINT)]).toEqual(PENDING);
+  expect(prepare).toHaveBeenCalledTimes(2);
 });
 
 it("treats a read made for the previous print as absent until the read for this print lands", async () => {
@@ -396,4 +389,95 @@ it("asks again for a print the client switched away from and back to while its p
   await useExpress.getState().loadPrinters();
   expect(readPrinters).toHaveBeenCalledTimes(2);
   expect(useExpress.getState().shops?.map((shop) => shop.supplierId)).toEqual(["shop_1", "shop_2"]);
+});
+
+it("requests prices immediately when pages settle, then debounces rapid copy changes and gates Pay on the final quote", async () => {
+  jest.useFakeTimers();
+  try {
+    seedPreparing();
+    useExpress.setState({
+      step: "preview", supplierId: "shop_1", chosenFor: printsKey([PRINT]), chosenShop: pendingCard(),
+      printers: pendingRead([pendingCard()]),
+    });
+    let finishOld!: (value: api.ExpressPrintersRead) => void;
+    let finishLast!: (value: api.ExpressPrintersRead) => void;
+    readPrinters.mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishLast = resolve; }));
+    const view = await renderHook(() => useExpressPrinterRead(true));
+    await act(async () => useExpress.setState({ previews: { [specKey(PRINT)]: READY } }));
+    expect(readPrinters).toHaveBeenCalledTimes(1);
+    const originalSignal = readPrinters.mock.calls[0][1];
+    for (const copies of [2, 3, 4]) {
+      await act(async () => useExpress.getState().changePrint(WHO_PRINTS_FILE.fileId, { copies }));
+      await act(async () => jest.advanceTimersByTimeAsync(100));
+    }
+    expect(originalSignal?.aborted).toBe(true);
+    await act(async () => jest.advanceTimersByTimeAsync(349));
+    expect(readPrinters).toHaveBeenCalledTimes(1);
+    await act(async () => jest.advanceTimersByTimeAsync(1));
+    expect(readPrinters).toHaveBeenCalledTimes(2);
+    expect(readPrinters.mock.calls[1][0].files[0].copies).toBe(4);
+    await act(async () => finishOld(printersRead([pricedCard(1100)])));
+    expect(printerPickReady(useExpress.getState())).toBe(false);
+    expect(draftBody(useExpress.getState())).toBeNull();
+    await act(async () => finishLast(printersRead([pricedCard(4400)])));
+    expect(printerPickReady(useExpress.getState())).toBe(true);
+    expect(useExpress.getState().chosenShop?.price?.totalMinor).toBe(4400);
+    await view.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it.each(["file edit", "route exit", "step change", "reset", "account switch"])(
+  "cancels the comparison's pending poll on %s",
+  async (change) => {
+    jest.useFakeTimers();
+    try {
+      useSession.setState({ user: { id: "first-client", role: "client" } as api.User });
+      seedPreparing();
+      useExpress.setState({ step: "preview" });
+      const variant = { ...PRINT, colourMode: "all_bw" as const };
+      prepare.mockResolvedValue([PENDING]);
+      const work = useExpress.getState().loadFromPrice([variant]);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(prepare).toHaveBeenCalledTimes(1);
+      const signal = prepare.mock.calls[0][1];
+      const store = useExpress.getState();
+      switch (change) {
+        case "file edit": store.changePrint(WHO_PRINTS_FILE.fileId, { paper: "a3" }); break;
+        case "route exit": store.leave(); break;
+        case "step change": store.goTo("printer"); break;
+        case "reset": store.reset(); break;
+        case "account switch": useSession.setState({ user: { id: "second-client", role: "client" } as api.User }); break;
+      }
+      expect(signal?.aborted).toBe(true);
+      const stateAtCancel = useExpress.getState();
+      await jest.advanceTimersByTimeAsync(60_000);
+      await work;
+      expect(prepare).toHaveBeenCalledTimes(1);
+      expect(readPrinters).not.toHaveBeenCalled();
+      expect(useExpress.getState()).toBe(stateAtCancel);
+    } finally {
+      useSession.setState({ user: null });
+      jest.useRealTimers();
+    }
+  },
+);
+
+it("ignores a late comparison response after resetting and reopening the same file", async () => {
+  seedPreparing();
+  useExpress.setState({ step: "preview" });
+  let finish!: (rows: api.ExpressPreviewFile[]) => void;
+  prepare.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const first = useExpress.getState().loadFromPrice([PRINT]);
+  const signal = prepare.mock.calls[0][1];
+  seedPreparing();
+  useExpress.setState({ step: "preview" });
+  const reopened = useExpress.getState();
+  expect(signal?.aborted).toBe(true);
+  finish([READY]);
+  await first;
+  expect(readPrinters).not.toHaveBeenCalled();
+  expect(useExpress.getState()).toBe(reopened);
 });
