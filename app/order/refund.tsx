@@ -35,6 +35,7 @@ import { formatTimelineStamp } from "@/lib/relativeTime";
 import {
   replacementRefundHistoryLabel,
   replacementRefundReason,
+  voucherRemedyBreakdown,
   replacementRefundView,
 } from "@/lib/expressReplacement";
 import { shopRecoveryWithdrawNote } from "@/lib/shopRecovery";
@@ -210,7 +211,7 @@ export default function RefundScreen() {
 
         {/* A confirmed cancellation already has its exact amount; until
             Operations settles it, that is the figure the client agreed to. */}
-        {!refund.settlement && refund.cancellationQuote && isRefundActive(refund) ? (
+        {!noCash && !refund.settlement && refund.cancellationQuote && isRefundActive(refund) ? (
           <View className="gap-3">
             <Text className="text-overline text-text-muted">WHAT COMES BACK</Text>
             <RefundBreakdownCard settlement={refund.cancellationQuote.refund} order={order} />
@@ -224,9 +225,14 @@ export default function RefundScreen() {
         {refund.settlement ? (
           <View className="gap-3">
             <Text className="text-overline text-text-muted">
-              {refund.status === "paid" ? "WHAT WAS REFUNDED" : "WHAT COMES BACK"}
+              {noCash ? "YOUR PAYMENT" : refund.status === "paid" ? "WHAT WAS REFUNDED" : "WHAT COMES BACK"}
             </Text>
-            {credit ? (
+            {noCash ? (
+              /* A voucher remedy returns no cash: a ₱0.00 "partial refund" would read as money lost. */
+              <View className="gg-card">
+                <Text className="text-body text-text-primary">{voucherRemedyBreakdown}</Text>
+              </View>
+            ) : credit ? (
               /* A credit only: the rest of the order is untouched. */
               <View className="gg-card gap-2">
                 <SpecRow label={creditCopy(refund).label} value={formatPhp(refund.settlement.totalMinor)} />
@@ -294,7 +300,9 @@ export default function RefundScreen() {
                 {refund.filingDeadlineAt ? ` · deadline was ${formatDeadline(refund.filingDeadlineAt)}` : ""}
               </Text>
             </View>
-            <Text className="text-body text-text-primary">{systemRaised ? replacementRefundReason : refund.reason}</Text>
+            <Text className="text-body text-text-primary">{systemRaised
+              ? replacementRefundReason(order?.expressOrder?.fileReplacement?.latest?.shopAnswer, noCash)
+              : refund.reason}</Text>
             {refund.evidenceFileIds.length ? (
               <View className="flex-row flex-wrap gap-2">
                 {refund.evidenceFileIds.map((fileId, index) => (

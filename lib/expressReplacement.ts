@@ -228,7 +228,16 @@ export function replacementRefundView(order: Order | null | undefined, refund: R
   };
 }
 
-export const replacementRefundReason = "The shop couldn't take your new file, so GRIDGO cancelled this order and started a full refund.";
+/** The WHY card: what happened, and — on a voucher-only order — that no cash comes back (UX re-check N9). */
+export function replacementRefundReason(shopAnswer: string | null | undefined, noCash: boolean): string {
+  const cause = replacementCauseLine(shopAnswer);
+  return noCash
+    ? `${cause} You paid with a voucher, so Operations closes it with a voucher remedy.`
+    : `${cause} GRIDGO started a full refund.`;
+}
+
+/** Where a refund breakdown would stand on a voucher remedy: a voucher given, never ₱0.00 of a total (N8). */
+export const voucherRemedyBreakdown = "Paid with a voucher, so there was no cash to return.";
 
 export function replacementRefundHistoryLabel(kind: string): string | null {
   return kind === "requested" ? "Order cancelled · refund started" : null;

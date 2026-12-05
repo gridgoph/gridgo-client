@@ -91,6 +91,10 @@ it("completes a no-cash settlement without claiming a transfer", async () => {
   // No transfer happened, so no rail may mark or announce a Sent stop (re-review finding 1).
   expect(screen.queryByLabelText(/Refund stage .*Sent/)).toBeNull();
   expect(screen.queryByText("Sent")).toBeNull();
+  // A voucher remedy is a voucher given, never a ₱0.00 partial refund for shop work (UX re-check N8, N9).
+  expect(screen.getByText("Paid with a voucher, so there was no cash to return.")).toBeTruthy();
+  expect(screen.queryByText(/Partial refund|₱0\.00|shop had already done/)).toBeNull();
+  expect(screen.queryByText(/started a full refund/)).toBeNull();
 });
 
 /* Rollout scoping (re-review finding 2): an ordinary voucher refund keeps today's screen. */
