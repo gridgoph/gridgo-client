@@ -20,7 +20,6 @@ import { afterPayCopy, checkPaymentReference, downpaymentPercentOf, MANUAL_CONFI
 import { liveGeneration } from "@/lib/live";
 import { OCR_READING, OCR_UNREADABLE } from "@/lib/receiptOcr";
 import { useOrderPayment } from "@/store/checkoutPayment";
-import { usePickerResume } from "@/store/pickerResume";
 
 type Props = {
   order: Order;
@@ -42,7 +41,7 @@ export function PaymentPanel(props: Props) {
 
 function PaymentForm({ order, installment, basket, onSubmitted, expressResume = false }: Props) {
   const owner = `order:${order.id}:${installment}`;
-  const proof = usePaymentProof(owner, useOrderPayment);
+  const proof = usePaymentProof(owner, useOrderPayment, "payment_proof", expressResume ? order.id : null);
   // A stacked order screen can regain focus after another order owned the draft.
   useFocusEffect(useCallback(() => { useOrderPayment.getState().bind(owner); }, [owner]));
   const reference = useOrderPayment((state) => state.cartId === owner ? state.reference : "");
@@ -55,16 +54,6 @@ function PaymentForm({ order, installment, basket, onSubmitted, expressResume = 
   const [showQr, setShowQr] = useState(false);
   const [viewingProof, setViewingProof] = useState(false);
   const [settings, setSettings] = useState<api.PlatformSettings | null>(null);
-  const pickReceipt = async () => {
-    if (!expressResume) return proof.pick();
-    const attempt = await usePickerResume.getState().begin({ kind: "express_receipt", orderId: order.id });
-    if (!attempt) return;
-    try {
-      await proof.pick();
-    } finally {
-      void usePickerResume.getState().end(attempt);
-    }
-  };
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const loadSettings = useCallback(() => api.getSettings().then(
     (current) => { setSettings(current); setSettingsError(null); },
@@ -132,7 +121,7 @@ function PaymentForm({ order, installment, basket, onSubmitted, expressResume = 
 
       <PaymentProofRow state={proof.state} reading={ocrReading} disabled={frozen}
         error={touched && !proof.state.fileId ? "Add the receipt screenshot from your wallet to continue." : null}
-        onPick={() => void pickReceipt()} onView={() => setViewingProof(true)} onReset={proof.reset} onRetry={() => void proof.retry()} />
+        onPick={() => void proof.pick()} onView={() => setViewingProof(true)} onReset={proof.reset} onRetry={() => void proof.retry()} />
       <FormField label="Payment reference" error={touched && !check.ok && !ocrReading ? check.reason : null}
         helper={ocrReading ? OCR_READING : proof.ocr.status === "unreadable" ? OCR_UNREADABLE : "Check this number against your receipt. You can correct any digit before sending."}>
         <TextField value={reference} onChangeText={setReference} onBlur={() => setTouched(true)}

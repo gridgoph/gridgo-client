@@ -9,7 +9,13 @@ import { killedBehindPicker, RESUME_KEY, ResumeSlot } from "@/test/pickerResumeH
 import { renderScreen } from "@/test/renderScreen";
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, replace: jest.fn() }) }));
+jest.mock("expo-router", () => {
+  const { useEffect } = jest.requireActual("react");
+  return {
+    useRouter: () => ({ push: mockPush, replace: jest.fn() }),
+    useFocusEffect: (effect: () => void | (() => void)) => useEffect(effect, [effect]),
+  };
+});
 jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), getOrder: jest.fn() }));
 
 // gridgo-client#548: one tap opens the receipt panel itself, exactly once. One press per file.
@@ -17,7 +23,7 @@ jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), getOrder: je
 it("opens the order's QR receipt once, after the step is removed from disk", async () => {
   resetServerClock(0, true);
   jest.mocked(api.getOrder).mockResolvedValue(acceptedOrder([QR_OPTION]));
-  await killedBehindPicker({ kind: "express_receipt", orderId: "order_1" });
+  await killedBehindPicker();
   await renderScreen(<ResumeSlot />);
 
   fireEvent.press(await screen.findByRole("button", { name: /^Finish paying for your Express order/ }));

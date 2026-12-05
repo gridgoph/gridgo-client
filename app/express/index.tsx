@@ -16,11 +16,9 @@ import { FormScreen } from "@/components/FormScreen";
 import { GuideTarget } from "@/components/GuideTarget";
 import { expressFileProblem, looksRightHolds } from "@/lib/express";
 import { groupFiles } from "@/lib/expressGroup";
-import { filesRestoreProblem } from "@/lib/pickerResume";
 import { planTypeParam } from "@/lib/planExpress";
 import { useExpressGroup } from "@/store/expressGroup";
 import { currentPrinters, preparationKey, printerPickReady, useExpress, type ExpressStep } from "@/store/express";
-import { usePickerResume } from "@/store/pickerResume";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 const TITLES: Record<ExpressStep, string> = { files: "Your files", preview: "Preview", printer: "Who prints it?", pay: "Pay" };
@@ -122,22 +120,6 @@ export default function ExpressScreen() {
   useEffect(() => {
     if (planPreset) useExpress.getState().presetPlan(planPreset);
   }, [planPreset]);
-
-  // "Continue your Express files" on Home (gridgo-client#548): this fresh flow
-  // takes back the files a closed run had stored, for that account only.
-  useEffect(() => {
-    const record = usePickerResume.getState().consumeFiles();
-    if (!record || record.kind !== "express_files") return;
-    const owner = record.userId;
-    const stillOwner = () => usePickerResume.getState().owner === owner;
-    void useExpress
-      .getState()
-      .restoreFiles(record.fileIds, planTypeParam(record.planPreset), stillOwner)
-      .then((failed) => {
-        if (failed !== null && stillOwner()) usePickerResume.getState().setFilesNote(filesRestoreProblem(failed));
-      });
-    return () => usePickerResume.getState().setFilesNote(null);
-  }, []);
 
   // A leftover flow is dropped when the route goes.
   useEffect(() => () => useExpress.getState().reset(), []);

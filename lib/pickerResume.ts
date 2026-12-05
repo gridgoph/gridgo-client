@@ -5,9 +5,10 @@
  * On a phone short of memory Android may end GRIDGO's process while the file
  * picker is in front. The app then starts again from nothing on Home, and
  * what was being picked is gone: expo-document-picker keeps its answer only
- * in the process that asked. So before a picker opens, the step it was
- * opened from is written down (`store/pickerResume.ts`), and a restarted app
- * offers that step back as one card on Home. Nothing navigates by itself.
+ * in the process that asked. So before the Express receipt picker opens, the
+ * order is written down (`store/pickerResume.ts`), and a restarted app offers
+ * it back as one card on Home while GRIDGO still waits on that payment.
+ * Nothing navigates by itself.
  * These are the rules; the store does the storing.
  */
 
@@ -16,12 +17,13 @@ import { acceptFirstStage, isAcceptFirst, payChoices } from "@/lib/acceptFirst";
 import { expressView } from "@/lib/expressOrder";
 import { payCountdown } from "@/lib/whoPrints";
 
-/** Where a picker was opened from. */
-export type PickerResumeTarget =
-  /** The QR receipt on an Express order. The order and its pay window live on GRIDGO. */
-  | { kind: "express_receipt"; orderId: string }
-  /** The Express Files step: the files already stored, and the plan card that opened it. */
-  | { kind: "express_files"; fileIds: string[]; planPreset: string | null };
+/**
+ * Where a picker was opened from: the QR receipt on an Express order. The
+ * order and its pay window live on GRIDGO, so nothing else needs keeping.
+ * (The Files step is not kept: its draft would have to be stored and
+ * restored, and the client re-adds from My files instead.)
+ */
+export type PickerResumeTarget = { kind: "express_receipt"; orderId: string };
 
 export type PickerResumeRecord = PickerResumeTarget & {
   /** The one picker attempt that wrote it: only that attempt's answer removes it. */
@@ -33,8 +35,9 @@ export type PickerResumeRecord = PickerResumeTarget & {
 };
 
 /**
- * Long enough to cover a slow look through Files and a restart, short enough
- * that opening GRIDGO tomorrow does not offer yesterday's step.
+ * The record's own age, on this phone's clock (it was written with it). The
+ * pay window, a few minutes, is GRIDGO's and is checked on the order; this
+ * only stops an old record lingering.
  */
 export const PICKER_RESUME_MAX_MS = 30 * 60 * 1000;
 
@@ -55,14 +58,6 @@ export function parsePickerResume(raw: string | null): PickerResumeRecord | null
     const base = { attemptId: value.attemptId, userId: value.userId, at: value.at };
     if (value.kind === "express_receipt" && typeof value.orderId === "string" && value.orderId) {
       return { kind: "express_receipt", orderId: value.orderId, ...base };
-    }
-    if (value.kind === "express_files" && Array.isArray(value.fileIds)) {
-      return {
-        kind: "express_files",
-        fileIds: value.fileIds.filter((id): id is string => typeof id === "string"),
-        planPreset: typeof value.planPreset === "string" ? value.planPreset : null,
-        ...base,
-      };
     }
     return null;
   } catch {
@@ -96,14 +91,4 @@ export const RECEIPT_RESUME_TITLE = "Finish paying for your Express order";
 export function receiptResumeLine(payLeft: string | null): string {
   const lost = "The screenshot you chose did not come through. Add it again.";
   return payLeft ? `Pay within ${payLeft}. ${lost}` : lost;
-}
-export const FILES_RESUME_TITLE = "Continue your Express files";
-export const FILES_RESUME_LINE = "The file you were choosing did not come through. Your other files are kept. Add it again.";
-
-/** Said on Files when some of the kept files could not be read back. */
-export function filesRestoreProblem(failed: number): string | null {
-  if (failed <= 0) return null;
-  return failed === 1
-    ? "One of your files could not be brought back. Add it again."
-    : `${failed} of your files could not be brought back. Add them again.`;
 }

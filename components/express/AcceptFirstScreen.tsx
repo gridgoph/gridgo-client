@@ -1061,7 +1061,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
   const settings = usePlatformSettings((state) => state.settings);
   const simulated = order.payments?.initial?.simulated === true;
   const qr = simulated ? null : paymentQrFromSettings(settings);
-  const proof = usePaymentProof(order.id, useAcceptFirstPayment);
+  const proof = usePaymentProof(order.id, useAcceptFirstPayment, "payment_proof", order.id);
   const reference = useAcceptFirstPayment((state) => state.reference);
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const action = useRequestAction((result) => {
@@ -1069,16 +1069,6 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
     onResult(result);
   });
   const stored = proof.state.phase === "stored" && Boolean(proof.state.fileId);
-  // Written down before the picker opens: Android may close GRIDGO behind it (gridgo-client#548).
-  const addReceipt = async () => {
-    const attempt = await usePickerResume.getState().begin({ kind: "express_receipt", orderId: order.id });
-    if (!attempt) return;
-    try {
-      await proof.pick();
-    } finally {
-      void usePickerResume.getState().end(attempt);
-    }
-  };
   const referenceOk = checkPaymentReference(reference).ok;
   const readFromReceipt = proof.ocr.status === "filled" && reference === proof.ocr.reference;
   // A refusal belongs to the receipt and reference it refused; a new one clears it.
@@ -1153,7 +1143,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
               : proof.state.error ?? (simulated ? "Upload a sample payment screenshot" : "A screenshot from your bank or e-wallet app")}
           </Text>
         </View>
-        <Pressable onPress={() => void addReceipt()} accessibilityRole="button" className="min-h-11 justify-center px-1">
+        <Pressable onPress={() => void proof.pick()} accessibilityRole="button" className="min-h-11 justify-center px-1">
           <Text className="text-body font-medium text-text-primary underline">{stored ? "Change" : "Add"}</Text>
         </Pressable>
       </View>

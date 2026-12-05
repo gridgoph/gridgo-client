@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { CircleAlert, CircleCheck, FileText, FolderOpen, Image as ImageIcon, Smartphone, X } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { GroupOrderCard } from "@/components/express/GroupOrderCard";
@@ -11,10 +11,10 @@ import type { StoredFile } from "@/lib/api";
 import { EXPRESS_DOCUMENT_TYPES, EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } from "@/lib/express";
 import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
+import { liveGeneration } from "@/lib/live";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { measureFileSize } from "@/lib/upload/fileSize";
 import { useExpress } from "@/store/express";
-import { usePickerResume } from "@/store/pickerResume";
 
 function FileRow({ file, divided }: { file: StoredFile; divided: boolean }) {
   const colors = useThemeColors();
@@ -92,48 +92,40 @@ export function FilesStep() {
   const uploads = useExpress((state) => state.uploads);
   const [pickError, setPickError] = useState<string | null>(null);
   const full = files.length + uploads.length >= EXPRESS_MAX_FILES;
-  // Files that did not come back with "Continue your Express files" (gridgo-client#548).
-  const restoreNote = usePickerResume((state) => state.filesNote);
-  const shownError = pickError ?? restoreNote;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const pickFromPhone = async () => {
     setPickError(null);
-    usePickerResume.getState().setFilesNote(null);
     const picker = getDocumentPickerNative();
     if (!picker) {
       setPickError(FILE_PICKER_NEEDS_REBUILD);
       return;
     }
-    // Written down before the picker opens: Android may close GRIDGO behind it
-    // (gridgo-client#548). A group member's or a sample's files are not the
-    // client's own flow to come back to.
-    const current = useExpress.getState();
-    const resumable = !current.group && !current.sample && !current.rerouteFor;
-    const attempt = resumable
-      ? await usePickerResume.getState().begin({
-          kind: "express_files",
-          fileIds: current.files.map((file) => file.fileId),
-          planPreset: current.planPreset,
-        })
-      : null;
-    if (resumable && !attempt) return;
+    // A pick belongs to the account, the screen and the draft it was opened
+    // from: one that answers after a sign-out, leaving, or a new draft is
+    // dropped rather than uploaded into someone else's (gridgo-client#548).
+    const owner = liveGeneration();
+    const draft = useExpress.getState().draftId;
+    const live = () => mounted.current && liveGeneration() === owner && useExpress.getState().draftId === draft;
     try {
-      let result: Awaited<ReturnType<typeof picker.getDocumentAsync>>;
-      try {
-        result = await picker.getDocumentAsync({ type: EXPRESS_DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
-      } finally {
-        if (attempt) void usePickerResume.getState().end(attempt);
-      }
-      if (result.canceled) return;
+      const result = await picker.getDocumentAsync({ type: EXPRESS_DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
+      if (result.canceled || !live()) return;
       for (const asset of result.assets ?? []) {
         if (!asset?.uri) continue;
         const file = "file" in asset ? (asset as { file?: Blob }).file : undefined;
         // Weighed before sending, so a file over Express's limit is said at once.
         const size = await measureFileSize({ uri: asset.uri, size: asset.size, file });
+        if (!live()) return;
         useExpress.getState().upload({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType ?? null, file, size });
       }
     } catch {
-      setPickError("The picker did not open. Try again.");
+      if (live()) setPickError("The picker did not open. Try again.");
     }
   };
 
@@ -189,9 +181,9 @@ export function FilesStep() {
           disabled={full}
         />
       </View>
-      {shownError ? (
+      {pickError ? (
         <Text className="text-caption text-error" accessibilityRole="alert">
-          {shownError}
+          {pickError}
         </Text>
       ) : (
         <Text className="text-caption text-text-muted">

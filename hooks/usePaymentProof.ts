@@ -14,6 +14,7 @@ import {
   useCheckoutPayment,
   type PaymentProofState,
 } from "@/store/checkoutPayment";
+import { usePickerResume } from "@/store/pickerResume";
 
 export type { PaymentProofState };
 
@@ -29,7 +30,17 @@ export type { PaymentProofState };
  * State lives in `useCheckoutPayment` so leaving checkout to set an address
  * does not throw the screenshot and the reference away.
  */
-export function usePaymentProof(cartId: string | null, paymentStore = useCheckoutPayment, purpose = "payment_proof") {
+export function usePaymentProof(
+  cartId: string | null,
+  paymentStore = useCheckoutPayment,
+  purpose = "payment_proof",
+  /**
+   * An Express order's QR receipt: the order is written down before the
+   * picker opens and forgotten the moment it answers, so a restart behind
+   * the picker can offer the payment back on Home (gridgo-client#548).
+   */
+  resumeOrderId: string | null = null,
+) {
   const bound = paymentStore((state) => state.cartId === cartId);
   const proof = paymentStore((state) => state.proof);
   const ocr = paymentStore((state) => state.ocr);
@@ -158,14 +169,26 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
       });
       return;
     }
+    const attempt = resumeOrderId
+      ? await usePickerResume.getState().begin({ kind: "express_receipt", orderId: resumeOrderId })
+      : null;
+    // Another picker is open, or the account or draft changed during the wait: no picker.
+    if (resumeOrderId && !attempt) return;
+    if (!isCurrent()) {
+      if (attempt) void usePickerResume.getState().settled(attempt);
+      return;
+    }
     let result: Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>;
     try {
+      if (attempt) usePickerResume.getState().launched(attempt);
       result = await DocumentPicker.getDocumentAsync({
         type: PROOF_MIME_TYPES,
         multiple: false,
         copyToCacheDirectory: true,
       });
+      if (attempt) void usePickerResume.getState().settled(attempt);
     } catch {
+      if (attempt) void usePickerResume.getState().settled(attempt);
       if (!isCurrent()) return;
       beginProof();
       setProof({
@@ -211,7 +234,7 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
       key: null,
     };
     await sendProof(isCurrent);
-  }, [cartId, paymentStore, readReference, setProof, sendProof]);
+  }, [cartId, paymentStore, readReference, resumeOrderId, setProof, sendProof]);
 
   const reset = useCallback(() => {
     const state = paymentStore.getState();

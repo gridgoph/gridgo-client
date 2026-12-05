@@ -1,6 +1,5 @@
 import type { Order } from "@/lib/api";
 import {
-  filesRestoreProblem,
   parsePickerResume,
   payLeftLabel,
   PICKER_RESUME_MAX_MS,
@@ -28,8 +27,7 @@ describe("picker resume rules", () => {
 
   it("reads what it wrote and nothing malformed", () => {
     expect(parsePickerResume(JSON.stringify(receipt))).toEqual(receipt);
-    const files = { kind: "express_files", fileIds: ["f1", 7, "f2"], planPreset: "whiteprint", attemptId: "a2", userId: "u1", at: 5 };
-    expect(parsePickerResume(JSON.stringify(files))).toEqual({ ...files, fileIds: ["f1", "f2"] });
+    expect(parsePickerResume(JSON.stringify({ kind: "express_files", fileIds: ["f1"], attemptId: "a2", userId: "u1", at: 5 }))).toBeNull();
     expect(parsePickerResume("{")).toBeNull();
     expect(parsePickerResume(JSON.stringify({ ...receipt, attemptId: undefined }))).toBeNull();
     expect(parsePickerResume(JSON.stringify({ ...receipt, orderId: "" }))).toBeNull();
@@ -60,11 +58,5 @@ describe("whether the receipt is still due, from the order GRIDGO sends now", ()
   it("draws no time without GRIDGO's clock", () => {
     expect(payLeftLabel(new Date(FIXED_NOW + 60_000).toISOString(), FIXED_NOW, false)).toBeNull();
     expect(receiptResumeLine(null)).toBe("The screenshot you chose did not come through. Add it again.");
-  });
-
-  it("names files that did not come back", () => {
-    expect(filesRestoreProblem(0)).toBeNull();
-    expect(filesRestoreProblem(1)).toBe("One of your files could not be brought back. Add it again.");
-    expect(filesRestoreProblem(2)).toBe("2 of your files could not be brought back. Add them again.");
   });
 });

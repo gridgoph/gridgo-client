@@ -13,17 +13,14 @@ export function ResumeSlot() {
  * Android ended GRIDGO behind a picker that `who` opened: the record is on
  * disk, memory is gone, and the session restores `who` on the next launch.
  */
-export async function killedBehindPicker(
-  target: Parameters<ReturnType<typeof usePickerResume.getState>["begin"]>[0],
-  who = "u1",
-  launchAs = who,
-) {
+export async function killedBehindPicker(orderId = "order_1", who = "u1", launchAs = who) {
   await AsyncStorage.clear();
   useSession.setState({ user: { id: who } as never });
-  await usePickerResume.getState().begin(target);
+  const attempt = await usePickerResume.getState().begin({ kind: "express_receipt", orderId });
+  if (attempt) usePickerResume.getState().launched(attempt);
   // The new process: nothing in memory, the session restores an account.
   useSession.setState({ user: null });
-  usePickerResume.setState({ owner: null, attempt: null, offer: null, offerOrder: null, restored: null, filesNote: null });
+  usePickerResume.setState({ owner: null, attempt: null, offer: null, offerOrder: null });
   useSession.setState({ user: { id: launchAs } as never });
 }
 

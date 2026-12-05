@@ -235,6 +235,7 @@ export default function HomeScreen() {
     if (samples) useHomeLayout.getState().noteFeatured(samples.length);
   }, [samples]);
   const legalShowing = useLegalNoticeShowing();
+  // Back from a picker Android closed GRIDGO behind (gridgo-client#548).
   const resumeCard = usePickerResumeCard();
   const heldNotice = useHomeLayout((s) => s.notice);
 
@@ -258,10 +259,7 @@ export default function HomeScreen() {
   ) : legalShowing ? (
     <LegalNoticeBanner />
   ) : null;
-  // Back from a picker Android closed GRIDGO behind (gridgo-client#548): the step it was on.
-  const settledNotice = resumeCard ? (
-    <PickerResumeCard view={resumeCard} />
-  ) : waiting ? (
+  const settledNotice = waiting ? (
     <View className="gg-card-flush">
       <HomeActionRow updating={updating} order={waiting} onPress={() => router.push(orderDetailPath(waiting))} />
       {jobs.needsYou.length > 1 ? (
@@ -453,7 +451,11 @@ export default function HomeScreen() {
 
           {searchOpen ? null : (
             <>
-              {retiredDraft ? (
+              {/* An Express payment Android closed GRIDGO on (gridgo-client#548): it has
+                  minutes left, so it waits on neither the orders read nor any other notice. */}
+              {resumeCard ? (
+                <PickerResumeCard view={resumeCard} />
+              ) : retiredDraft ? (
                 <RetiredDraftNotice onDismiss={dismissRetiredDraft} />
               ) : orders === null ? (
                 pendingNotice === "fallback" ? (
