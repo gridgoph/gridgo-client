@@ -104,6 +104,13 @@ export type MapModel = {
   longPress?: boolean;
   /** A spot the client long-pressed and has not confirmed yet, drawn as a teardrop. */
   pending?: GeoPoint | null;
+  /**
+   * Express "Who prints it?" (gridgo-client#546): the read for this place has
+   * not answered. Soft rings spread from the place (one still ring under
+   * reduce motion) and any printers from the last read are dimmed and cannot
+   * be tapped. The words are on the sheet; the rings never say it alone.
+   */
+  searching?: boolean;
 };
 
 const LIGHT_TILES = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -323,6 +330,31 @@ export function buildMapHtml(model: MapModel): string {
       background: #2F6FED; border: 3px solid #ffffff; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,0.3);
     }
     @media (prefers-reduced-motion: reduce) { .pchip { transition: none; } }
+    /* Looking for printers (gridgo-client#546): rings spread from the place, transform and opacity only. */
+    .psearch { position: relative; width: 168px; height: 168px; pointer-events: none; }
+    .psearch-ring {
+      position: absolute; inset: 0; border-radius: 999px; box-sizing: border-box;
+      border: 2px solid rgba(47,111,237,0.55); background: rgba(47,111,237,0.10);
+      transform: scale(0.15); opacity: 0;
+      animation: psearch 2.4s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+    }
+    .psearch-ring + .psearch-ring { animation-delay: 1.2s; }
+    .dark-attr .psearch-ring { border-color: rgba(66,165,245,0.7); background: rgba(66,165,245,0.12); }
+    @keyframes psearch {
+      0% { transform: scale(0.15); opacity: 0; }
+      15% { opacity: 1; }
+      100% { transform: scale(1); opacity: 0; }
+    }
+    .psearch.is-still .psearch-ring { animation: none; transform: scale(0.6); opacity: 0.8; }
+    .psearch.is-still .psearch-ring + .psearch-ring { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .psearch .psearch-ring { animation: none; transform: scale(0.6); opacity: 0.8; }
+      .psearch .psearch-ring + .psearch-ring { display: none; }
+    }
+    /* The last place's printers wait, quieter, until this place's answer replaces them. */
+    .pchip, .pring, .parea { transition: transform 160ms ease-out, opacity 200ms ease-out; }
+    body.is-searching .pchip, body.is-searching .pring, body.is-searching .parea { opacity: 0.4; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) { .pchip, .pring, .parea { transition: none; } }
     .route-banner {
       position: absolute; top: 8px; left: 8px; right: 8px; z-index: 1000;
       padding: 6px 10px; border-radius: 8px;
@@ -540,11 +572,11 @@ export function buildMapHtml(model: MapModel): string {
         var marker = L.marker([p.lat, p.lng], {
           icon: printerIcon(p),
           title: p.title,
-          interactive: !p.locationOnly,
-          keyboard: !p.locationOnly,
+          interactive: !p.locationOnly && !m.searching,
+          keyboard: !p.locationOnly && !m.searching,
           zIndexOffset: p.selected ? 1000 : (p.kind === 'home' ? -100 : (p.ask ? 50 : (p.open ? 100 : 0)))
         }).addTo(map);
-        if (!p.locationOnly) marker.on('click', function () { notify({ type: 'printer', id: p.id }); });
+        if (!p.locationOnly && !m.searching) marker.on('click', function () { notify({ type: 'printer', id: p.id }); });
         markers.push(marker);
         // The first view frames the nearest printers; the rest are a pan away.
         if (!m.frame || m.frame.indexOf(p.id) !== -1) bounds.push([p.lat, p.lng]);
@@ -559,7 +591,7 @@ export function buildMapHtml(model: MapModel): string {
       if (dragging) return;
       MODEL = m;
       var isDark = m.theme === 'dark';
-      document.body.className = isDark ? 'dark-attr' : '';
+      document.body.className = (isDark ? 'dark-attr' : '') + (m.searching ? ' is-searching' : '');
       document.getElementById('route-banner').className =
         'route-banner' + (m.routeUnavailable ? ' show' : '');
       document.getElementById('route-banner').style.top = (8 + (m.padTop || 0)) + 'px';
@@ -671,6 +703,20 @@ export function buildMapHtml(model: MapModel): string {
       }
 
       if (m.printers) {
+        // Looking for printers: rings spread from the place, under every pin.
+        if (m.searching && m.dropoff) {
+          markers.push(L.marker([m.dropoff.lat, m.dropoff.lng], {
+            icon: L.divIcon({
+              className: '',
+              html: '<div class="psearch' + (m.reduceMotion ? ' is-still' : '') + '"><div class="psearch-ring"></div><div class="psearch-ring"></div></div>',
+              iconSize: [168, 168],
+              iconAnchor: [84, 84]
+            }),
+            interactive: false,
+            keyboard: false,
+            zIndexOffset: -1000
+          }).addTo(map));
+        }
         drawPrinters(m, bounds);
         // The long-pressed spot waits for "Use this spot?". It is where the
         // finger was, so the view does not move to it.
@@ -903,6 +949,10 @@ export function printerMapModel(input: {
   longPress?: boolean;
   /** The long-pressed spot, until the client confirms or cancels it. */
   pending?: GeoPoint | null;
+  /** The read for this place has not answered (gridgo-client#546). */
+  searching?: boolean;
+  /** One still ring instead of spreading ones. */
+  reduceMotion?: boolean;
 }): MapModel {
   return {
     theme: input.theme,
@@ -926,5 +976,7 @@ export function printerMapModel(input: {
     hideZoom: true,
     longPress: input.longPress ?? false,
     pending: input.pending ?? null,
+    searching: input.searching ?? false,
+    reduceMotion: input.reduceMotion ?? false,
   };
 }

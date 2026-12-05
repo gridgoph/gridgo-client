@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 
 import { PrinterMapFrame } from "@/components/express/PrinterMapFrame";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation, ExpressShop } from "@/lib/api";
 import { printerMapModel } from "@/lib/mapHtml";
@@ -25,6 +26,7 @@ export function PrinterMap({
   onPrinter,
   pending = null,
   onLongPress,
+  searching = false,
 }: {
   place: ExpressPlace | null;
   cards: ExpressShop[];
@@ -40,9 +42,12 @@ export function PrinterMap({
   pending?: { lat: number; lng: number } | null;
   /** A long press on the map moves where the printers are found from (gridgo-client#499). */
   onLongPress?: (point: { lat: number; lng: number }) => void;
+  /** Still looking for this place's printers: rings round the place, any old pins dimmed (gridgo-client#546). */
+  searching?: boolean;
 }) {
   const colors = useThemeColors();
   const theme = useThemeName() === "dark" ? "dark" : "light";
+  const reduceMotion = useReducedMotion();
   const areas = useBarangayAreas((state) => state.centres);
   const names = homeAreas(cards).join("|");
 
@@ -71,6 +76,8 @@ export function PrinterMap({
     frame,
     longPress: onLongPress != null,
     pending,
+    searching,
+    reduceMotion,
   });
   return <PrinterMapFrame model={model} onPrinter={onPrinter} onLongPress={onLongPress} />;
 }

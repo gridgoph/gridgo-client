@@ -134,6 +134,13 @@ type ExpressState = {
    * these prints lands. Null where nothing recorded it.
    */
   printersFor: string | null;
+  /**
+   * Where `printers` was read from (`printerQuery`): the place, Pick up or
+   * Deliver, and the sort. A read for another place is not this map's answer:
+   * the step says it is still looking until this one lands (gridgo-client#546).
+   * Null where nothing recorded it.
+   */
+  printersQuery: string | null;
   printersLoading: boolean;
   /**
    * Whether the printer read is sent while files are still preparing
@@ -357,6 +364,7 @@ const INITIAL = {
   verifiedOnly: false,
   printers: null as api.ExpressPrintersRead | null,
   printersFor: null as string | null,
+  printersQuery: null as string | null,
   printersLoading: false,
   shopsWhilePreparing: true,
   draft: { status: "idle" } as DraftState,
@@ -403,6 +411,31 @@ export function preparationKey(prints: ExpressPrint[]): string {
 }
 
 /** The printer read, unless it was read for prints other than these (UX review of #529). */
+/**
+ * What a printer read is asked for, apart from the prints (`printersFor`):
+ * the place, Pick up or Deliver, and the sort; a price discussion's own map
+ * is its request. Null while there is nothing to read from.
+ */
+export function printerQuery(
+  state: Pick<ExpressState, "place" | "fulfilment" | "printerSort" | "rerouteFor">,
+): string | null {
+  if (state.rerouteFor?.scoped) return `scoped:${state.rerouteFor.orderId}`;
+  const where = placeBody(state);
+  return where ? JSON.stringify([where, mapSort(state.printerSort)]) : null;
+}
+
+/** Whether `printers` answers the map as it is now asked (gridgo-client#546). */
+export function printersAnswered(
+  state: Pick<ExpressState, "printers" | "printersFor" | "printersQuery" | "shops" | "prints" | "place" | "fulfilment" | "printerSort" | "rerouteFor">,
+): boolean {
+  if (!currentPrinters(state).printers) return false;
+  return state.printersQuery == null || state.printersQuery === printerQuery(state);
+}
+
+/** How long a printer read may take before the map says so, with Try again. */
+export const PRINTERS_READ_TIMEOUT_MS = 20_000;
+export const PRINTERS_SLOW = "Finding printers is taking too long. Check your connection and try again.";
+
 export function currentPrinters(
   state: Pick<ExpressState, "printers" | "printersFor" | "shops" | "prints">,
 ): { printers: api.ExpressPrintersRead | null; shops: ExpressShop[] | null; stale: boolean } {
@@ -735,6 +768,7 @@ function sendExpressUpload(key: string) {
  */
 async function loadScopedPrinters(orderId: string): Promise<void> {
   const seq = ++printersSeq;
+  const query = printerQuery(useExpress.getState());
   useExpress.setState({ printersLoading: true, shopsError: null });
   try {
     const read = await api.readExpressRerouteShops(orderId);
@@ -748,6 +782,7 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
       whoPrints: "on",
       printers: { shops: [...shops, ...asking], sort: mapSort(state.printerSort), expanded: false, expandedZones: [], expansionReason: null, fareBands: [] },
       printersFor: printsKey(state.prints),
+      printersQuery: query,
       shops,
       printersLoading: false,
     });
@@ -1022,7 +1057,14 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const controller = new AbortController();
     printerRead = { key, controller };
     const readFor = printsKey(state.prints);
+    const query = printerQuery(state);
     const seq = ++printersSeq;
+    // A read that never answers must not leave the map looking forever.
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, PRINTERS_READ_TIMEOUT_MS);
     set({ printersLoading: true, shopsError: null });
     try {
       const read = await api.readExpressPrinters(body, controller.signal);
@@ -1044,6 +1086,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
         whoPrints: "on",
         printers: read,
         printersFor: readFor,
+        printersQuery: query,
         shops: available,
         printersLoading: false,
         ...(fresh ? { chosenShop: lost ? null : fresh, chosenFor: lost ? null : readFor } : {}),
@@ -1051,6 +1094,10 @@ export const useExpress = create<ExpressState>((set, get) => ({
       });
     } catch (error) {
       if (seq !== printersSeq) return;
+      if (timedOut) {
+        set({ printersLoading: false, shopsError: PRINTERS_SLOW });
+        return;
+      }
       if (body.allowPendingPreviews && errorCode(error) === "express_preview_pending") {
         // An API without the pending read: printers wait for the preview, as before.
         pendingReadKey = null;
@@ -1072,6 +1119,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
       }
       set({ printersLoading: false, shopsError: userFacingError(error, "Printers could not load. Try again.") });
     } finally {
+      clearTimeout(timer);
       if (printerRead?.controller === controller) printerRead = null;
     }
   },
