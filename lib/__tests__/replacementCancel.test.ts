@@ -71,7 +71,7 @@ it("tells the inbox what happened when a refund row sits beside a timed-out repl
   for (const item of items) {
     const shown = presentNotification(item, { jobRows: items });
     expect(shown.title).toBe("The shop didn't answer in time");
-    expect(shown.body).toBe("This order is cancelled. GRIDGO is returning what you paid. Open it to add your receiving QR.");
+    expect(shown.body).toBe("This order is cancelled. Open it to see your refund and what happens next.");
     expect(`${shown.title} ${shown.body}`).not.toMatch(/paused|requested|Do not print|reconcile/);
   }
   expect(timelineRows(items, Date.parse(at)).filter((r) => r.kind === "entry").map((r) => r.title)).toEqual([
@@ -88,4 +88,41 @@ it("never shows the shop's instruction on a replacement row, even alone", () => 
 
 it("keeps an ordinary refund request's copy", () => {
   expect(presentNotification(refundRow, { jobRows: [refundRow] }).title).toBe("Refund requested");
+});
+
+/* Code re-check at e81e352c. */
+it("never promises cash or asks for a QR in Alerts: the inbox has no amount to tell a voucher from cash", () => {
+  const items = [refundRow, timedOut];
+  for (const item of items) {
+    const shown = presentNotification(item, { jobRows: items });
+    expect(shown.body).toBe("This order is cancelled. Open it to see your refund and what happens next.");
+    expect(shown.body).not.toMatch(/returning|QR/);
+  }
+});
+
+it("pairs a refund row with a refusal only when the server wrote them together", () => {
+  const earlier = { ...refundRow, id: "n0", at: "2026-12-04T09:00:00.000Z" };
+  const items = [timedOut, earlier];
+  expect(presentNotification(earlier, { jobRows: items }).title).toBe("Refund requested");
+  expect(timelineRows(items, Date.parse(at)).filter((r) => r.kind === "entry").map((r) => r.title)).toEqual([
+    "The shop didn't answer in time",
+    "Refund requested",
+  ]);
+});
+
+it("says a settled voucher remedy needed no transfer, never 'see when the money is sent'", () => {
+  const settled = acceptFirstOrder(
+    { state: "cancelled", refundDisposition: "cancelled" } as Partial<Order>,
+    {
+      status: "accepted",
+      fileReplacement: {
+        changesLeft: 1, locked: false, pending: null,
+        latest: { id: "replace", shopAnswer: "timed_out" },
+        refund: { id: "refund_1", status: "paid", amountMinor: 0 },
+      },
+    },
+  );
+  expect(orderWaitingOn(settled)).toBe(
+    "The shop didn't answer in time, so this order is cancelled. You paid with a voucher, so no money needed to be sent back.",
+  );
 });

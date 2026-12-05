@@ -29,12 +29,19 @@ export function replacementCauseLine(shopAnswer: string | null | undefined): str
 
 const CASH_BACK = "GRIDGO is returning what you paid.";
 const NO_CASH = "You paid with a voucher, so no money is sent back.";
+const NO_CASH_SETTLED = "You paid with a voucher, so no money needed to be sent back.";
 
-/** The order's waiting line while the replacement refund is open. */
+/**
+ * The order's waiting line while the replacement refund is open, and once a
+ * voucher remedy has closed it (the order then also carries the generic
+ * `refundDisposition: "cancelled"`, whose "see when the money is sent" is false).
+ */
 export function replacementCancelledLine(order: Pick<Order, "expressOrder">): string | null {
   const record = order.expressOrder?.fileReplacement;
+  const cause = replacementCauseLine(record?.latest?.shopAnswer);
+  if (record?.refund?.status === "paid" && record.refund.amountMinor === 0) return `${cause} ${NO_CASH_SETTLED}`;
   if (!replacementCancelled(order)) return null;
-  return `${replacementCauseLine(record?.latest?.shopAnswer)} ${record?.refund?.amountMinor === 0 ? NO_CASH : CASH_BACK}`;
+  return `${cause} ${record?.refund?.amountMinor === 0 ? NO_CASH : CASH_BACK}`;
 }
 
 const REFUSAL_TYPES: Record<string, string> = {
@@ -53,8 +60,8 @@ const REFUSAL_TITLES: Record<string, string> = {
  * Client copy for a replacement notification. gridgo-api writes one body for
  * client, shop and Operations alike ("Do not print this order…"), and the
  * refund it raises arrives as an ordinary `refund_requested` row with nothing
- * to tell it apart — except the refusal row for the same job beside it, which
- * is why the job's other rows are passed in.
+ * to tell it apart — except the refusal row written for the same job at the
+ * same moment, which is why the job's other rows are passed in.
  */
 export function replacementNotificationCopy(
   notification: Notification,
@@ -67,14 +74,18 @@ export function replacementNotificationCopy(
   if (type === "express_file_replacement_accepted") {
     return { title: "The shop accepted your new file", body: "Your order is printed from the new file." };
   }
-  const rows = [notification, ...jobRows];
-  const refusal = rows.map((row) => REFUSAL_TYPES[row.type ?? ""]).find(Boolean);
+  // The server writes the refusal and the refund it raises in one step, with one
+  // timestamp; an earlier ordinary refund on the same job is not this one.
+  const together = [notification, ...jobRows].filter((row) => row.at === notification.at);
+  const refusal = together.map((row) => REFUSAL_TYPES[row.type ?? ""]).find(Boolean);
   if (REFUSAL_TYPES[type] || (type === "refund_requested" && refusal)) {
-    const refunded = rows.some((row) => row.type === "refund_requested");
+    // A notification carries no amount or destination, so it cannot tell a
+    // voucher remedy from cash: it never promises money or asks for a QR.
+    const refunded = together.some((row) => row.type === "refund_requested");
     return {
       title: REFUSAL_TITLES[refusal ?? "declined"],
       body: refunded
-        ? "This order is cancelled. GRIDGO is returning what you paid. Open it to add your receiving QR."
+        ? "This order is cancelled. Open it to see your refund and what happens next."
         : "Open the order to see what happens next.",
     };
   }
