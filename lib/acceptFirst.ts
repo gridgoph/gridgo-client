@@ -437,6 +437,21 @@ export function defaultPayMethod(
   return cash.available ? "cash_at_pickup" : qr.available ? "qr_ph" : null;
 }
 
+export function unavailableQrLine(qr: ExpressPayOption | undefined): string {
+  switch (qr?.reason) {
+    case "manual_review_closed":
+      return qr.reviewHours
+        ? `Receipt review is closed. Review hours are ${reviewHoursLine(qr.reviewHours)} (Davao time).`
+        : "Receipt review is closed for this amount.";
+    case "home_printer_order_limit":
+      return "This amount is above the home printer’s QR payment limit.";
+    case "payment_not_required":
+      return "This order has no payment due.";
+    default:
+      return "QR Ph is unavailable for this order right now.";
+  }
+}
+
 /** The line under Send receipt: when the shop starts, for this amount. */
 export function qrReleaseLine(qr: ExpressPayOption | undefined, amountMinor: number): string {
   const limit = qr?.instantMaxMinor;

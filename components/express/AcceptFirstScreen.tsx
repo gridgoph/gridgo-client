@@ -63,6 +63,7 @@ import {
   refusedShopsLine,
   rerouteErrorLine,
   reviewHoursLine,
+  unavailableQrLine,
   shopFactsLine,
   shopOfRound,
   shortPesos,
@@ -166,8 +167,10 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
   // Only a tap is held here: the default follows the live options, which arrive only once the shop accepts.
   const [chosen, setMethod] = useState<"cash_at_pickup" | "qr_ph" | null>(null);
   const offered = express.payment?.options ?? null;
-  const selected = chosen && payChoices(offered?.methods)[chosen === "qr_ph" ? "qr" : "cash"].available ? chosen : defaultPayMethod(offered);
-  const method = order.payments?.initial?.simulated ? "qr_ph" : selected;
+  const choices = payChoices(offered?.methods);
+  const selected = chosen && choices[chosen === "qr_ph" ? "qr" : "cash"].available ? chosen : defaultPayMethod(offered);
+  const availableQr = choices.qr.available ? "qr_ph" : null;
+  const method = home || order.payments?.initial?.simulated ? availableQr : selected;
   const title = stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method });
   const router = useRouter();
 
@@ -307,6 +310,15 @@ function StagePanel(props: PanelProps) {
     case "discussion_map":
       return <NoDealMapPanel {...props} />;
     case "pay":
+      if (!props.method) {
+        const qr = props.order.expressOrder?.payment?.options?.methods.find((option) => option.method === "qr_ph");
+        return (
+          <View accessibilityLiveRegion="polite" className="gap-2">
+            <Text className="text-h3 font-bold text-text-primary">Payment unavailable</Text>
+            <Text className="text-body text-text-secondary">{unavailableQrLine(qr)}</Text>
+          </View>
+        );
+      }
       return props.home ? <HomePayPanel {...props} /> : props.method === "qr_ph" ? <QrPanel {...props} /> : <CashPanel {...props} />;
     case "checking_payment":
       return <CheckingPaymentPanel {...props} />;
@@ -1035,8 +1047,9 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
   const attempt = `${proof.state.fileId ?? ""}|${reference.trim()}`;
   const [sentAttempt, setSentAttempt] = useState<string | null>(null);
   const send = () => {
+    if (!qrOption?.available) return;
     setSentAttempt(attempt);
-    if (qrOption) qrTerms.set(order.id, { instantMaxMinor: qrOption.instantMaxMinor, reviewHours: qrOption.reviewHours });
+    qrTerms.set(order.id, { instantMaxMinor: qrOption.instantMaxMinor, reviewHours: qrOption.reviewHours });
     void action.run("qr", () =>
       api.payExpress(order.id, { ...rule.body, method: "qr_ph", reference: reference.trim(), proofFileId: proof.state.fileId as string }),
     );

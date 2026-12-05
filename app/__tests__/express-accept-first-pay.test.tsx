@@ -123,3 +123,20 @@ it.each(["unpaid resend", "reroute"])("takes sample proof on the accepted review
   await fireEvent.press(screen.getByRole("button", { name: "Send sample receipt" }));
   expect(api.payExpress).toHaveBeenCalledWith("successor", { method: "qr_ph", reference: "SAMPLE-1234", proofFileId: "sample" });
 });
+
+it.each([true, false])("shows the closed review hours on a successor with no payable method (simulated %s)", async (simulated) => {
+  const order = acceptedOrder([
+    { method: "cash_at_pickup", available: false, reason: simulated ? "review_data_money_forbidden" : "cash_disabled" },
+    { ...QR_OPTION, available: false, reason: "manual_review_closed" },
+  ], {
+    request: { requestId: "order_1", previousOrderId: "order_1", nextOrderId: null, attempt: 2, shopInRound: 2, shopsPerRound: 3 },
+  }, {
+    id: "large-successor", totalMinor: 36000,
+    payments: { initial: { status: "not_submitted", simulated } as api.PaymentInstallment },
+  });
+  await renderScreen(screenFor(order));
+  expect(screen.getByText("Payment unavailable")).toBeTruthy();
+  expect(screen.getByText("Receipt review is closed. Review hours are 8 AM – 5 PM (Davao time).")).toBeTruthy();
+  expect(screen.queryByLabelText("GRIDGO payment QR")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Add|Send.*receipt|Save|Pay.*QR/i })).toBeNull();
+});
