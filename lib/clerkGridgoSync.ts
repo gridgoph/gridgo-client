@@ -5,6 +5,7 @@
  * `user` null when `useAuth().isSignedIn` is still false, so the form stays up.
  */
 
+import { liveGeneration } from "@/lib/live";
 import * as api from "@/lib/api";
 import {
   awaitClerkSessionToken,
@@ -22,6 +23,12 @@ import { useEnrollmentConsent } from "@/store/enrollmentConsent";
 import { useSession } from "@/store/session";
 
 let currentGeneration = 0;
+let joined: { sessionId: string; owner: number; nonce: number } | null = null;
+
+export function alreadyJoinedClerkSession(sessionId: string | null | undefined): boolean {
+  return Boolean(sessionId && joined?.sessionId === sessionId &&
+    joined.owner === liveGeneration() && joined.nonce === useSession.getState().clerkSyncNonce);
+}
 type ActiveClerkSync = {
   sessionId: string | null;
   promise: Promise<ClerkBridgeResult>;
@@ -43,6 +50,7 @@ let activeSync: ActiveClerkSync | null = null;
  * `loading`, and the login screen was disabling its button on that flag.
  */
 export function invalidateClerkGridgoSync(): void {
+  joined = null;
   currentGeneration += 1;
   activeSync = null;
   useSession.getState().endClerkSync();
@@ -146,6 +154,12 @@ export function syncClerkToGridgo(deps: {
       const result = await loadClerkGridgoUser(deps.getToken, deps.tokenWait);
       if (generation === currentGeneration) {
         await applyClerkGridgoResult(result, deps.signOut);
+        const session = useSession.getState();
+        const joinedId = activeSync?.sessionId;
+        if (generation === currentGeneration && joinedId && result.kind === "adopt" &&
+            session.source === "clerk" && session.user?.id === result.user.id) {
+          joined = { sessionId: joinedId, owner: liveGeneration(), nonce: session.clerkSyncNonce };
+        }
       }
       return result;
     } finally {

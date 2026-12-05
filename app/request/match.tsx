@@ -116,7 +116,7 @@ export default function MatchScreen() {
     let live = true;
     loadCategoryBoards(category)
       .then((read) => {
-        if (live) setEveryPaused(everyShopPaused(read.boards, subcategory));
+        if (live) setEveryPaused(!read.unreadable.length && !read.nextCursor && everyShopPaused(read.boards, subcategory));
       })
       .catch(() => {
         // Without the boards the general answer still stands.
@@ -134,6 +134,7 @@ export default function MatchScreen() {
   const load = useCallback(async () => {
     if (!subcategory) return;
     const sequence = ++loadSequence.current;
+    setEveryPaused(false);
     // A new order from Change is the one rematch the client asked for, and it
     // holds the wait for its fixed minimum. A first match, or one after the
     // drop-off moved, lands as soon as GRIDGO answers.

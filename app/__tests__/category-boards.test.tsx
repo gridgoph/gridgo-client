@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -41,7 +41,7 @@ jest.mock("@/lib/api", () => {
     getProductCategories: jest.fn(),
     productCategoriesNow: jest.fn(() => seed),
     listCatalog: jest.fn(),
-    listCatalogShops: jest.fn(),
+    catalogBoardPage: jest.fn(),
     getCatalogShop: jest.fn(),
   };
 });
@@ -138,7 +138,7 @@ beforeEach(() => {
   api.productCategoriesNow.mockReturnValue(PRODUCT_CATEGORY_SEED);
   clearProductCategoryCache();
   api.listCatalog.mockResolvedValue(CATALOG);
-  api.listCatalogShops.mockResolvedValue([SHOP]);
+  api.catalogBoardPage.mockResolvedValue({ shops: [SHOP] });
   api.getCatalogShop.mockResolvedValue(BOARD);
   // The boards are cached for a minute across screens, so each test starts
   // from a cold read rather than the previous test's shop.
@@ -174,7 +174,7 @@ function thirteenBoards() {
     supplierId: `shop_${index}`,
     categories: ["marketing_collateral"],
   }));
-  api.listCatalogShops.mockResolvedValue(shops);
+  api.catalogBoardPage.mockResolvedValue({ shops: shops });
   api.getCatalogShop.mockImplementation(async (supplierId: string) => {
     const index = Number(supplierId.split("_")[1]);
     return {
@@ -203,6 +203,53 @@ describe("CategoryScreen with a 13-board directory", () => {
     // Flyers is not among the products said to be quoted by Operations.
     expect(screen.getByText(/None of them is on a press today/)).toBeTruthy();
   });
+});
+
+it("shows the first priced card while the rest load, then adds later prints and the lowest price", async () => {
+  mockOpenCategory = "marketing_collateral";
+  const pageBoard = (id: string, code: string, price: number) => ({
+    ...SHOP, supplierId: id,
+    services: [{ ...BOARD.services[0], items: [listing(code, price)] }],
+  });
+  const later = { shops: [pageBoard("two", "flyers", 500), pageBoard("three", "brochures", 100)], nextCursor: null };
+  let finish!: (value: typeof later) => void;
+  api.catalogBoardPage
+    .mockResolvedValueOnce({ shops: [pageBoard("one", "brochures", 500)], nextCursor: "more" })
+    .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  await renderInSafeArea(<CategoryScreen />);
+  expect(await screen.findByLabelText(/^Brochures.*₱5.50/)).toBeTruthy();
+  expect(screen.queryByText(/None of them is on a press today/)).toBeNull();
+  expect(screen.queryByLabelText(/^Flyers/)).toBeNull();
+  await act(() => finish(later));
+  expect(await screen.findByLabelText(/^Flyers.*₱/)).toBeTruthy();
+  expect(screen.getByLabelText(/^Brochures.*₱1.10/)).toBeTruthy();
+  expect(screen.getByText(/None of them is on a press today/)).toBeTruthy();
+});
+
+it("retains the priced wall and retries a failed cursor from the end of the list", async () => {
+  api.catalogBoardPage
+    .mockResolvedValueOnce({ shops: [BOARD], nextCursor: "more" })
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ shops: [], nextCursor: null });
+  await renderInSafeArea(<CategoryScreen />);
+  expect(await screen.findByText("More prints could not load")).toBeTruthy();
+  expect(screen.queryByText("Prices not loaded")).toBeNull();
+  expect(screen.getByLabelText(/^Custom apparel.*₱/i)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText(/None of them is on a press today/)).toBeTruthy();
+  expect(api.catalogBoardPage).toHaveBeenLastCalledWith("corporate_event_merch", "more", true);
+});
+
+it("keeps priced cards and offers a retry before drawing any negative availability claim", async () => {
+  api.catalogBoardPage.mockResolvedValue({ shops: [BOARD, { ...SHOP, supplierId: "missing" }] });
+  api.getCatalogShop.mockClear().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(BOARD);
+  await renderInSafeArea(<CategoryScreen />);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByLabelText(/^Custom apparel.*₱/i)).toBeTruthy();
+  expect(screen.queryByText(/None of them is on a press today/)).toBeNull();
+  await fireEvent.press(retry);
+  expect(await screen.findByText(/None of them is on a press today/)).toBeTruthy();
+  expect(api.getCatalogShop).toHaveBeenCalledTimes(2);
 });
 
 // Presses, so it goes last in this file.

@@ -201,6 +201,7 @@ export default function LoginScreen() {
   const finalizeCompletedSignIn = async () => {
     if (!signIn) return;
     await completeClerkAuth({
+      sessionId: signIn.createdSessionId,
       finalize: () => signIn.finalize(),
       getToken,
       signOut,

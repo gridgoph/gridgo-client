@@ -176,7 +176,7 @@ export default function HomeScreen() {
       // An officer's answer, or a list that names this person.
       useMemberships.getState().load(),
       // The Founding Tester missions ride on the account.
-      refreshAccount(),
+      refreshAccount({ joinPending: true }),
     ];
     const tester = foundingTesterView(useSession.getState().user);
     if (tester?.kind === "missions" && tester.steps.some((step) => step.key === "rated" && step.status === "next")) {
@@ -187,7 +187,7 @@ export default function HomeScreen() {
     await Promise.allSettled(reads);
   }, [refreshNotifications, loadCart, loadSeasons, refreshAccount]);
 
-  useLiveRefresh(["orders", "catalog", "identity", "settings", "credits"], load);
+  useLiveRefresh(["orders", "catalog", "identity", "settings", "credits"], load, { focusDelayMs: 0 });
 
   useFocusEffect(
     useCallback(() => {

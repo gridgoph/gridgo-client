@@ -39,7 +39,7 @@ jest.mock("@/lib/api", () => {
     getProductCategories: jest.fn(),
     productCategoriesNow: jest.fn(() => seed),
     listCatalog: jest.fn(),
-    listCatalogShops: jest.fn(),
+    catalogBoardPage: jest.fn(),
     getCatalogShop: jest.fn(),
   };
 });
@@ -135,7 +135,7 @@ beforeEach(() => {
   api.productCategoriesNow.mockReturnValue(PRODUCT_CATEGORY_SEED);
   clearProductCategoryCache();
   api.listCatalog.mockResolvedValue(CATALOG);
-  api.listCatalogShops.mockResolvedValue([SHOP]);
+  api.catalogBoardPage.mockResolvedValue({ shops: [SHOP] });
   api.getCatalogShop.mockResolvedValue(BOARD);
   // The boards are cached for a minute across screens, so each test starts
   // from a cold read rather than the previous test's shop.

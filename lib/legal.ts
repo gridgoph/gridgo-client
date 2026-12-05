@@ -233,7 +233,7 @@ export function isLegalUnsupported(error: unknown): boolean {
 // ---------------------------------------------------------------------------
 
 /** See `store/legalConsent.ts` for what each state means. */
-export type LegalGateStatus = "unknown" | "clear" | "blocked";
+export type LegalGateStatus = "unknown" | "slow" | "unavailable" | "clear" | "blocked";
 
 /** "Agree to GRIDGO's terms", or "GRIDGO's terms have changed" for a later version. */
 export function gateHeading(pending: readonly Pick<LegalVersion, "version">[]): string {

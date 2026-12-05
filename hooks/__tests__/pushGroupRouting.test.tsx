@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import { usePushNotifications } from "../usePushNotifications";
 import { getExpressGroup, markNotificationRead } from "@/lib/api";
+import { clearLegalGate } from "@/test/legalGate";
 import { useSession } from "@/store/session";
 
 /**
@@ -50,6 +51,7 @@ beforeEach(() => {
   jest.mocked(markNotificationRead).mockReset().mockResolvedValue({ id: "n-group", type: "group_on_the_way", groupId: "grp_1" } as never);
   jest.mocked(getExpressGroup).mockReset().mockResolvedValue({ id: "grp_1" } as never);
   useSession.setState({ user: { id: "client", role: "client" } as never });
+  clearLegalGate("client");
 });
 
 it("reads a group push back and opens that group's shared tracking", async () => {

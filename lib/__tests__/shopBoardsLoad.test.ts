@@ -1,5 +1,6 @@
 import type { ShopBoard, ShopSummary } from "@/lib/api";
 import {
+  categoryBoardPages,
   clearBoardCache,
   loadCategoryBoards,
   MAX_BOARDS,
@@ -8,7 +9,7 @@ import {
 
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
-  listCatalogShops: jest.fn(),
+  catalogBoardPage: jest.fn(),
   getCatalogShop: jest.fn(),
 }));
 
@@ -48,7 +49,11 @@ function board(supplierId: string, subcategoryCode: string): ShopBoard {
 
 /** A directory of `count` approved boards where only the last one lists flyers. */
 function directory(count: number) {
-  api.listCatalogShops.mockResolvedValue(Array.from({ length: count }, (_, index) => shop(index)));
+  const shops = Array.from({ length: count }, (_, index) => shop(index));
+  api.catalogBoardPage.mockImplementation((_category: string, cursor: string | null) => {
+    const offset = Number(cursor);
+    return { shops: shops.slice(offset, offset + 20), nextCursor: count > offset + 20 ? String(offset + 20) : null };
+  });
   api.getCatalogShop.mockImplementation(async (supplierId: string) => {
     const index = Number(supplierId.split("_")[1]);
     return board(supplierId, index === count - 1 ? "flyers" : "tarpaulins_outdoor_banners");
@@ -58,7 +63,7 @@ function directory(count: number) {
 beforeEach(() => {
   clearBoardCache();
   api.getCatalogShop.mockReset();
-  api.listCatalogShops.mockReset();
+  api.catalogBoardPage.mockReset();
 });
 
 describe("loadCategoryBoards", () => {
@@ -67,10 +72,29 @@ describe("loadCategoryBoards", () => {
     expect(MAX_BOARDS).toBe(20);
   });
 
+  it("paints embedded listings from one page and reads the next cursor only on demand", async () => {
+    api.catalogBoardPage
+      .mockResolvedValueOnce({ shops: [board("one", "posters")], nextCursor: "one" })
+      .mockResolvedValueOnce({ shops: [board("two", "flyers")], nextCursor: null });
+
+    const pages = categoryBoardPages("marketing_collateral");
+    const first = (await pages.next()).value!;
+    expect(first.nextCursor).toBe("one");
+    expect(api.catalogBoardPage).toHaveBeenCalledTimes(1);
+
+    const second = (await pages.next()).value!;
+    expect(api.catalogBoardPage).toHaveBeenLastCalledWith("marketing_collateral", "one", true);
+    expect([...first.boards, ...second.boards].map((shop) => shop.supplierId)).toEqual(["one", "two"]);
+    expect(second.nextCursor).toBeNull();
+    expect(api.getCatalogShop).not.toHaveBeenCalled();
+  });
+
   it("reads board 13, so a product listed only there is on a press", async () => {
     directory(13);
     const read = await loadCategoryBoards("marketing_collateral");
 
+    expect(api.catalogBoardPage).toHaveBeenCalledTimes(1);
+    expect(api.catalogBoardPage).toHaveBeenCalledWith("marketing_collateral", null, false);
     expect(api.getCatalogShop).toHaveBeenCalledTimes(13);
     expect(read.boards).toHaveLength(13);
     expect(orderableSubcategories(read.boards).has("flyers")).toBe(true);

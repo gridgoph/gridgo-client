@@ -45,8 +45,8 @@ describe("sessionGuard", () => {
 
     expect(source).toContain("Stack.Protected");
     expect(source).toContain("hasActiveSession");
-    expect(source).toMatch(/guard=\{\s*isSignedIn\s*&&\s*!legalBlocked\s*\}/);
-    expect(source).toMatch(/guard=\{\s*isSignedIn\s*&&\s*legalBlocked\s*\}/);
+    expect(source).toMatch(/guard=\{\s*isSignedIn\s*&&\s*legalClear\s*\}/);
+    expect(source).toMatch(/guard=\{\s*isSignedIn\s*&&\s*!legalClear\s*\}/);
     expect(source).toMatch(/guard=\{\s*isSignedIn\s*\}/);
     expect(source).toMatch(/guard=\{\s*!isSignedIn\s*\}/);
 
@@ -64,7 +64,7 @@ describe("sessionGuard", () => {
       source.match(
         new RegExp(`Stack\\.Protected\\s+guard=\\{\\s*${guard}\\s*\\}[\\s\\S]*?<\\/Stack\\.Protected>`),
       );
-    const signedInBlock = blockFor("isSignedIn\\s*&&\\s*!legalBlocked");
+    const signedInBlock = blockFor("isSignedIn\\s*&&\\s*legalClear");
     expect(signedInBlock).not.toBeNull();
     for (const name of AUTHENTICATED_ROOT_SCREENS) {
       expect(signedInBlock![0]).toContain(`name="${name}"`);
@@ -75,7 +75,7 @@ describe("sessionGuard", () => {
       expect(openBlock![0]).toContain(`name="${name}"`);
       expect(signedInBlock![0]).not.toContain(`name="${name}"`);
     }
-    const gateBlock = blockFor("isSignedIn\\s*&&\\s*legalBlocked");
+    const gateBlock = blockFor("isSignedIn\\s*&&\\s*!legalClear");
     expect(gateBlock).not.toBeNull();
     for (const name of LEGAL_GATE_ROOT_SCREENS) {
       expect(gateBlock![0]).toContain(`name="${name}"`);

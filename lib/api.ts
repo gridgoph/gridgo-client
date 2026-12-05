@@ -1,6 +1,7 @@
 import { ConnectionError, isConnectionFailure, noteForDevelopers } from "@/lib/connectionError";
 import { noteServerDate } from "@/lib/serverClock";
 import { withRequestDeadline } from "@/lib/requestDeadline";
+import { nextAddresses } from "@/lib/requestStepPrefetch";
 import { liveGeneration, assertLiveGeneration } from "@/lib/live";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
@@ -2453,8 +2454,6 @@ export type ShopBoard = {
   hours?: ShopHours | null;
 };
 
-const CATALOG_SHOP_PAGE_CAP = 25;
-
 /** What `POST /me/catalog-quotes` prices: one configured listing, nothing saved. */
 export type CatalogQuoteInput = {
   catalogItemId: string;
@@ -2501,26 +2500,16 @@ export async function catalogQuote(input: CatalogQuoteInput): Promise<CatalogQuo
   return result.quote;
 }
 
-/** Approved shops with at least one complete listing. Follows catalog pages. */
-export async function listCatalogShops(
-  categoryCode?: string | null,
-): Promise<ShopSummary[]> {
-  const shops: ShopSummary[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < CATALOG_SHOP_PAGE_CAP; page += 1) {
-    const params = new URLSearchParams();
-    if (categoryCode) params.set("categoryCode", categoryCode);
-    if (cursor) params.set("cursor", cursor);
-    const query = params.toString() ? `?${params.toString()}` : "";
-    const pageBody = await request<{
-      shops?: ShopSummary[];
-      nextCursor?: string | null;
-    }>(`/catalog/shops${query}`);
-    shops.push(...(pageBody.shops ?? []));
-    if (!pageBody.nextCursor) break;
-    cursor = pageBody.nextCursor;
-  }
-  return shops;
+/** The wall asks for four embedded boards; wider reads use a 20-shop summary page. */
+export function catalogBoardPage(categoryCode: string, cursor: string | null, includeBoards = true) {
+  const params = new URLSearchParams();
+  if (includeBoards) params.set("includeBoards", "true");
+  if (categoryCode) params.set("categoryCode", categoryCode);
+  if (cursor) params.set("cursor", cursor);
+  return request<{
+    shops: (ShopSummary & Partial<Pick<ShopBoard, "services">>)[];
+    nextCursor?: string | null;
+  }>(`/catalog/shops?${params}`);
 }
 
 /** One shop's whole board. */
@@ -3517,6 +3506,7 @@ export async function saveAddress(input: {
     method: "POST",
     body: JSON.stringify(input),
   });
+  nextAddresses.clear();
   return result.address;
 }
 
@@ -3533,6 +3523,7 @@ export async function deleteAddress(addressId: string): Promise<{ defaultCleared
     `/me/addresses/${encodeURIComponent(addressId)}`,
     { method: "DELETE" },
   );
+  nextAddresses.clear();
   return { defaultCleared: result.defaultCleared === true };
 }
 

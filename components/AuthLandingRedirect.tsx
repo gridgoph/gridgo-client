@@ -58,7 +58,7 @@ export function AuthLandingRedirect({
 }) {
   if (landing.kind === "complete_profile") return <Redirect href={COMPLETE_PROFILE} />;
   if (landing.kind === "legal_review") return <Redirect href={LEGAL_REVIEW} />;
-  if (landing.kind === "signing_in") return <SessionWait tone="in" role="client" />;
+  if (landing.kind === "signing_in" || landing.kind === "checking_agreement") return <SessionWait tone="in" role="client" />;
   if (landing.kind === "signing_out") return <SessionWait tone="out" role="client" />;
   // Ranking read: show nothing rather than identity copy.
   if (landing.kind === "pending") return null;

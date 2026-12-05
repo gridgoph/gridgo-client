@@ -28,7 +28,7 @@ import { findCategory, type ProductCategory, type ProductSubcategory } from "@/l
 import { expressPlanHref, planExpressFor, showsOperationsQuotes } from "@/lib/planExpress";
 import { isQuotedProduct, newQuoteHref } from "@/lib/quoteRequests";
 import {
-  loadCategoryBoards,
+  categoryBoardPages,
   orderableSubcategories,
   pickListingFor,
 } from "@/lib/shopBoards";
@@ -72,43 +72,48 @@ function Category({ categoryCode }: { categoryCode: string }) {
   const [boards, setBoards] = useState<api.ShopBoard[] | null>(null);
   const [boardsError, setBoardsError] = useState<string | null>(null);
 
+  const [more, setMore] = useState(false);
   const boardSequence = useRef(0);
-  const loadBoards = useCallback(async () => {
+  const visiblePages = useRef(0);
+  const loadBoards = useCallback(async ({ force = false } = {}) => {
+    if (!categoryCode) return null;
     const sequence = ++boardSequence.current;
-    if (!categoryCode) return;
+    const current = () => sequence === boardSequence.current;
     void api.getProductCategories().then((tree) => {
-      if (sequence === boardSequence.current) setCategories(tree);
+      if (current()) setCategories(tree);
     }).catch(() => undefined);
+    const collected: api.ShopBoard[] = [];
+    let pageCount = 0;
+    let missing = false;
     try {
-      const read = await loadCategoryBoards(categoryCode);
-      if (sequence !== boardSequence.current) return;
-      setBoards(read.boards);
-      setBoardsError(null);
+      for await (const page of categoryBoardPages(categoryCode, force)) {
+        if (!current()) return null;
+        pageCount++;
+        collected.push(...page.boards);
+        missing ||= page.unreadable.length > 0;
+        // A retry or photo refresh keeps the wall already on screen while
+        // rebuilding its earlier pages from the cache.
+        if (pageCount >= visiblePages.current || !page.nextCursor) {
+          visiblePages.current = pageCount;
+          setBoards([...collected]);
+          setMore(Boolean(page.nextCursor));
+          setBoardsError(missing ? "Try again to see the remaining prints and prices." : null);
+        }
+        if (page.nextCursor) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          if (!current()) return null;
+        }
+      }
+      return boardListings(collected);
     } catch (e) {
-      if (sequence !== boardSequence.current) return;
-      setBoards(null);
-      setBoardsError(
-        userFacingError(e, "GRIDGO could not read today's prices, so this list may be short."),
-      );
+      if (current()) setBoardsError(userFacingError(e, "Try again to see the remaining prints and prices."));
+      return null;
     }
   }, [categoryCode]);
 
-  // Focus and catalog invalidations share one queue. A hint arriving during
-  // the first board read schedules a fresh read after that wall is visible.
-  useLiveRefresh(["catalog", "services", "availability"], loadBoards);
-
-  // The wall's photo links expire five minutes after the read. Coming back to
-  // the app on an old read re-reads the boards, and a tile failing on an
-  // expired link re-reads them past the cache, instead of latching "This photo
-  // will not load".
+  useLiveRefresh(["catalog", "services", "availability"], loadBoards, { focusDelayMs: 0 });
   const heldListings = useMemo(() => (boards ? boardListings(boards) : null), [boards]);
-  const rereadBoards = useCallback(async ({ force }: { force: boolean }) => {
-    if (!categoryCode) return null;
-    const read = await loadCategoryBoards(categoryCode, { force });
-    setBoards(read.boards);
-    return boardListings(read.boards);
-  }, [categoryCode]);
-  const onStalePhoto = usePhotoLinkRefresh(heldListings, rereadBoards);
+  const onStalePhoto = usePhotoLinkRefresh(heldListings, loadBoards);
 
   useFocusEffect(useCallback(() => {
     return () => { boardSequence.current++; };
@@ -130,7 +135,8 @@ function Category({ categoryCode }: { categoryCode: string }) {
   const onBoards = listed
     ? category?.subcategories.filter((entry) => listed.has(entry.code)) ?? []
     : category?.subcategories ?? [];
-  const quotedByOperations = listed
+  const complete = listed && !more && !boardsError;
+  const quotedByOperations = complete
     ? category?.subcategories.filter((entry) => !listed.has(entry.code)) ?? []
     : [];
 
@@ -176,7 +182,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
           {category.bestFor || category.name}
         </Text>
 
-        {boardsError ? (
+        {boardsError && !boards ? (
           <View className="mt-6">
             <ErrorState
               label="Prices not loaded"
@@ -222,7 +228,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
           </View>
         ) : null}
 
-        {boards && huntMissed ? (
+        {complete && huntMissed ? (
           <View className="mt-3 gap-3 rounded-card border border-outline bg-surface p-4">
             <Text className="text-body text-text-secondary">
               Nothing in this category matches. Try a different word.
@@ -319,12 +325,22 @@ function Category({ categoryCode }: { categoryCode: string }) {
           </View>
         ) : null}
 
-        {boards && !hunting && huntedOnBoards.length === 0 && shownQuoted.length === 0 ? (
+        {complete && !hunting && huntedOnBoards.length === 0 && shownQuoted.length === 0 ? (
           <View className="mt-3 rounded-card border border-outline bg-surface p-4">
             <Text className="text-body text-text-secondary">
               Nothing here is on a press right now. Check back soon.
             </Text>
           </View>
+        ) : null}
+
+        {boards && boardsError ? (
+          <View className="mt-4">
+            <ErrorState label="More prints could not load" body={boardsError} onRetry={() => void loadBoards()} />
+          </View>
+        ) : more ? (
+          <Text className="mt-4 text-body text-text-secondary" accessibilityLiveRegion="polite">
+            Loading more prints…
+          </Text>
         ) : null}
 
         {shownQuoted.length ? (

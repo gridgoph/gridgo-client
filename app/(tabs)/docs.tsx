@@ -86,7 +86,7 @@ export default function DocsScreen() {
       if (mine !== sequence.current) return;
       if (tree) setCategories(tree);
       setBoards(read.boards);
-      setError(null);
+      setError(read.unreadable.length ? "Some document products could not be loaded. Try again to see the rest." : null);
     } catch (e) {
       if (mine !== sequence.current) return;
       setError(userFacingError(e, "GRIDGO could not read today's document products. Try again."));
@@ -129,8 +129,8 @@ export default function DocsScreen() {
           </View>
           <Text className="text-body text-text-secondary">{DOCS_LINE}</Text>
 
-          {error && !boards ? (
-            <ErrorState label="Products not loaded" body={error} onRetry={() => void load()} />
+          {error ? (
+            <ErrorState label={boards?.length ? "Some products did not load" : "Products not loaded"} body={error} onRetry={() => void load()} />
           ) : null}
 
           <ExpressRow

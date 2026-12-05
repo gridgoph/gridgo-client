@@ -135,6 +135,7 @@ export default function SignupScreen() {
     }
     if (next.kind === "complete") {
       await completeClerkAuth({
+        sessionId: signUp.createdSessionId,
         finalize: () => signUp.finalize(),
         getToken,
         signOut,

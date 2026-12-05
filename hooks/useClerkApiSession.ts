@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { AppState } from "react-native";
 
 import * as api from "@/lib/api";
-import { invalidateClerkGridgoSync, syncClerkToGridgo } from "@/lib/clerkGridgoSync";
+import { alreadyJoinedClerkSession, invalidateClerkGridgoSync, syncClerkToGridgo } from "@/lib/clerkGridgoSync";
 import {
   awaitClerkSessionToken,
   CLERK_SSO_TOKEN_WAIT,
@@ -137,6 +137,7 @@ export function useClerkApiSession(): void {
     // A deliberately selected local API session owns the request bearer until
     // it signs out; do not overwrite it with a concurrent identity refresh.
     if (current.source === "legacy") return;
+    if (current.source === "clerk" && current.user && alreadyJoinedClerkSession(sessionId)) return;
 
     let cancelled = false;
     void (async () => {
