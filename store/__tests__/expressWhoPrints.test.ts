@@ -1,7 +1,20 @@
 import * as api from "@/lib/api";
+import { holdPrinterReads } from "@/test/heldPrinterReads";
 import { choicesKey, defaultPrint, defaultPrintV2 } from "@/lib/express";
 import { specKey } from "@/lib/expressPreview";
-import { draftBody, expressChoices, FROM_PRICE_LIMIT_MS, fromKey, printersBody, useExpress } from "@/store/express";
+import {
+  draftBody,
+  expressChoices,
+  FROM_PRICE_LIMIT_MS,
+  fromKey,
+  printerQuery,
+  printersAnswered,
+  printersBody,
+  printerSearch,
+  PRINTERS_READ_TIMEOUT_MS,
+  PRINTERS_SLOW,
+  useExpress,
+} from "@/store/express";
 
 jest.mock("@/lib/api", () => {
   const actual = jest.requireActual("@/lib/api");
@@ -123,6 +136,92 @@ describe("the printer read", () => {
     jest.mocked(api.readExpressPrinters).mockResolvedValue(read([card({ expressAvailable: false, unavailableReason: "express_off" })]));
     await useExpress.getState().loadPrinters();
     expect(useExpress.getState()).toMatchObject({ supplierId: null, chosenShop: null, shops: [] });
+  });
+
+  // gridgo-client#546: a list read from another place is not this map's answer.
+  it("records where it read from, so a new place is still being looked for", async () => {
+    seed();
+    jest.mocked(api.readExpressPrinters).mockResolvedValue(read([card()]));
+    await useExpress.getState().loadPrinters();
+    expect(useExpress.getState().printersQuery).toBe(printerQuery(useExpress.getState()));
+    expect(printersAnswered(useExpress.getState())).toBe(true);
+    useExpress.setState({ place: { ...HOME, lat: 7.1, addressId: "addr_2" } });
+    expect(printersAnswered(useExpress.getState())).toBe(false);
+    useExpress.setState({ place: HOME, fulfilment: "delivery" });
+    expect(printersAnswered(useExpress.getState())).toBe(false);
+    useExpress.setState({ fulfilment: "pickup", printerSort: "cheapest" });
+    expect(printersAnswered(useExpress.getState())).toBe(false);
+    useExpress.setState({ printerSort: "nearest" });
+    expect(printersAnswered(useExpress.getState())).toBe(true);
+  });
+
+  it("says a read that never answers is slow, with nothing to count", async () => {
+    jest.useFakeTimers();
+    try {
+      seed();
+      jest.mocked(api.readExpressPrinters).mockImplementation(
+        (_body, signal) =>
+          new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted")))),
+      );
+      const loading = useExpress.getState().loadPrinters();
+      expect(useExpress.getState().printersLoading).toBe(true);
+      jest.advanceTimersByTime(PRINTERS_READ_TIMEOUT_MS);
+      await loading;
+      expect(useExpress.getState()).toMatchObject({ printersLoading: false, shopsError: PRINTERS_SLOW, printers: null });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // Review of #547: an old read must not land between a change and the read that replaces it.
+  describe("a read for inputs that changed before its replacement started", () => {
+    function pickedAndOut() {
+      seed({ whoPrints: "on", fareLimit: null, supplierId: "shop_1", chosenShop: card() });
+      const reads = holdPrinterReads(jest.mocked(api.readExpressPrinters));
+      void useExpress.getState().loadPrinters();
+      expect(printerSearch(useExpress.getState()).status).toBe("searching");
+      return reads;
+    }
+
+    it("is dropped the moment the sort changes, and cannot let go of the pick", async () => {
+      const reads = pickedAndOut();
+      useExpress.getState().setPrinterSort("cheapest");
+      expect(reads[0].aborted).toBe(true);
+      // The old answer says the pick can no longer take it: landing, it would have let it go.
+      reads[0].resolve(read([card({ expressAvailable: false, unavailableReason: "express_off" })]));
+      await Promise.resolve();
+      expect(useExpress.getState()).toMatchObject({ supplierId: "shop_1", printers: null, printersLoading: false, printerRequest: null });
+      expect(printerSearch(useExpress.getState()).status).toBe("searching");
+    });
+
+    it("publishes no error once the place has changed", async () => {
+      const reads = pickedAndOut();
+      useExpress.getState().setPlace({ ...HOME, lat: 7.1, addressId: "addr_2" });
+      reads[0].reject(new api.ApiError(500, { error: "boom" }));
+      await Promise.resolve();
+      expect(useExpress.getState()).toMatchObject({ shopsError: null, printerRequest: null });
+    });
+
+    it("cannot overwrite the replacement's answer when it settles after it", async () => {
+      const reads = pickedAndOut();
+      useExpress.getState().setPrinterSort("cheapest");
+      const replacement = useExpress.getState().loadPrinters();
+      expect(reads).toHaveLength(2);
+      reads[1].resolve(read([card()]));
+      await replacement;
+      reads[0].resolve(read([]));
+      await Promise.resolve();
+      expect(useExpress.getState().shops).toEqual([card()]);
+      expect(printerSearch(useExpress.getState()).status).toBe("answered");
+    });
+  });
+
+  it("sends one read for the same inputs however often it is asked", async () => {
+    seed();
+    const reads = holdPrinterReads(jest.mocked(api.readExpressPrinters));
+    void useExpress.getState().loadPrinters();
+    void useExpress.getState().loadPrinters();
+    expect(reads).toHaveLength(1);
   });
 
   it("lets a picked printer go once it closed", async () => {

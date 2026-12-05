@@ -45,9 +45,10 @@ const SWEEP_MS = 1100;
  * bar sliding past rather than as light moving over a surface. It is clipped by
  * the parent's `overflow: hidden` and radius, so it takes the shape's corners.
  */
-function Sweep() {
+function Sweep({ paused = false }: { paused?: boolean }) {
   const colors = useThemeColors();
-  const reducedMotion = useReducedMotion();
+  // Paused (its screen covered, the app in the background) it rests like reduce motion.
+  const reducedMotion = useReducedMotion() || paused;
   const [width, setWidth] = useState(0);
   const progress = useSharedValue(0);
 
@@ -99,16 +100,18 @@ type LineProps = {
   width: string;
   /** Height utility. Defaults to a body line. */
   height?: string;
+  /** Hold the sweep while the screen is not on top or the app is in the background. */
+  paused?: boolean;
 };
 
 /** A line of text that has not arrived yet. */
-export function SkeletonLine({ width, height = "h-4" }: LineProps) {
+export function SkeletonLine({ width, height = "h-4", paused }: LineProps) {
   return (
     <View
       aria-hidden
       className={`${width} ${height} overflow-hidden rounded-sm bg-surface-variant`}
     >
-      <Sweep />
+      <Sweep paused={paused} />
     </View>
   );
 }

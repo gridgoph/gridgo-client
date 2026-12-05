@@ -134,6 +134,19 @@ type ExpressState = {
    * these prints lands. Null where nothing recorded it.
    */
   printersFor: string | null;
+  /**
+   * Where `printers` was read from (`printerQuery`): the place, Pick up or
+   * Deliver, and the sort. A read for another place is not this map's answer:
+   * the step says it is still looking until this one lands (gridgo-client#546).
+   * Null where nothing recorded it.
+   */
+  printersQuery: string | null;
+  /**
+   * The printer read for the map as it is asked now (`printerRequestKey`):
+   * out, or failed with its reason. Null once it answered, or when nothing
+   * was asked. A read for other inputs never lands here (gridgo-client#546).
+   */
+  printerRequest: PrinterRequest | null;
   printersLoading: boolean;
   /**
    * Whether the printer read is sent while files are still preparing
@@ -357,6 +370,8 @@ const INITIAL = {
   verifiedOnly: false,
   printers: null as api.ExpressPrintersRead | null,
   printersFor: null as string | null,
+  printersQuery: null as string | null,
+  printerRequest: null as PrinterRequest | null,
   printersLoading: false,
   shopsWhilePreparing: true,
   draft: { status: "idle" } as DraftState,
@@ -403,6 +418,64 @@ export function preparationKey(prints: ExpressPrint[]): string {
 }
 
 /** The printer read, unless it was read for prints other than these (UX review of #529). */
+/**
+ * What a printer read is asked for, apart from the prints (`printersFor`):
+ * the place, Pick up or Deliver, and the sort; a price discussion's own map
+ * is its request. Null while there is nothing to read from.
+ */
+export function printerQuery(
+  state: Pick<ExpressState, "place" | "fulfilment" | "printerSort" | "rerouteFor">,
+): string | null {
+  if (state.rerouteFor?.scoped) return `scoped:${state.rerouteFor.orderId}`;
+  const where = placeBody(state);
+  return where ? JSON.stringify([where, mapSort(state.printerSort)]) : null;
+}
+
+/** Whether `printers` answers the map as it is now asked (gridgo-client#546). */
+export function printersAnswered(
+  state: Pick<ExpressState, "printers" | "printersFor" | "printersQuery" | "shops" | "prints" | "place" | "fulfilment" | "printerSort" | "rerouteFor">,
+): boolean {
+  if (!currentPrinters(state).printers) return false;
+  return state.printersQuery == null || state.printersQuery === printerQuery(state);
+}
+
+/** One printer read, for the inputs it was asked with. */
+export type PrinterRequest = { key: string; status: "pending" | "failed"; error: string | null };
+
+/** Everything a printer read answers for: where, how, the sort, and the prints. */
+export function printerRequestKey(
+  state: Pick<ExpressState, "place" | "fulfilment" | "printerSort" | "rerouteFor" | "prints">,
+): string | null {
+  const query = printerQuery(state);
+  return query == null ? null : JSON.stringify([query, printsKey(state.prints)]);
+}
+
+/**
+ * Where the map's search stands for the inputs as they are now:
+ * - `searching`: nothing for these inputs yet (the last place's list may wait, dimmed);
+ * - `refreshing`: this list is being read again;
+ * - `answered`: the list is this search's answer;
+ * - `failed`: the latest read for these inputs failed (`error`), with or without a list;
+ * - `none`: there is nothing to search from yet.
+ */
+export type PrinterSearch = { status: "none" | "searching" | "refreshing" | "answered" | "failed"; error: string | null };
+
+export function printerSearch(state: ExpressState): PrinterSearch {
+  const key = printerRequestKey(state);
+  if (key == null) return { status: "none", error: null };
+  const request = state.printerRequest?.key === key ? state.printerRequest : null;
+  const answered = printersAnswered(state);
+  if (request?.status === "failed") return { status: "failed", error: request.error };
+  if (request?.status === "pending") return { status: answered ? "refreshing" : "searching", error: null };
+  // A failure recorded without a request (an older read, the shop list): said all the same.
+  if (!request && state.shopsError && !state.printersLoading) return { status: "failed", error: state.shopsError };
+  return { status: answered ? "answered" : "searching", error: null };
+}
+
+/** How long a printer read may take before the map says so, with Try again. */
+export const PRINTERS_READ_TIMEOUT_MS = 20_000;
+export const PRINTERS_SLOW = "Finding printers is taking too long. Check your connection and try again.";
+
 export function currentPrinters(
   state: Pick<ExpressState, "printers" | "printersFor" | "shops" | "prints">,
 ): { printers: api.ExpressPrintersRead | null; shops: ExpressShop[] | null; stale: boolean } {
@@ -733,12 +806,29 @@ function sendExpressUpload(key: string) {
  * request, read whether or not this phone still has the request's place.
  * Sort and filters apply on the phone; the asked shops are already left out.
  */
-async function loadScopedPrinters(orderId: string): Promise<void> {
+let scopedRead: { orderId: string; flow: number; promise: Promise<void> } | null = null;
+
+function loadScopedPrinters(orderId: string): Promise<void> {
+  // One read per request at a time within this flow: the route and a quick
+  // second Try again share it. A flow reopened for the same order (closed and
+  // opened again) never joins the retired flow's read, whose answer it drops.
+  if (scopedRead?.orderId === orderId && scopedRead.flow === flowSeq) return scopedRead.promise;
+  const promise = readScopedPrinters(orderId).finally(() => {
+    if (scopedRead?.promise === promise) scopedRead = null;
+  });
+  scopedRead = { orderId, flow: flowSeq, promise };
+  return promise;
+}
+
+async function readScopedPrinters(orderId: string): Promise<void> {
   const seq = ++printersSeq;
-  useExpress.setState({ printersLoading: true, shopsError: null });
+  const start = useExpress.getState();
+  const query = printerQuery(start);
+  const key = printerRequestKey(start);
+  useExpress.setState({ printersLoading: true, shopsError: null, printerRequest: key ? { key, status: "pending", error: null } : null });
   try {
     const read = await api.readExpressRerouteShops(orderId);
-    if (seq !== printersSeq) return;
+    if (seq !== printersSeq || printerRequestKey(useExpress.getState()) !== key) return;
     const state = useExpress.getState();
     const shops = sortShops(read.shops.filter((card) => !isExpressUnavailable(card) && !isAskPrice(card)), mapSort(state.printerSort));
     // Shops that can only be asked for a price stay on the map, never in the instant choices.
@@ -748,12 +838,15 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
       whoPrints: "on",
       printers: { shops: [...shops, ...asking], sort: mapSort(state.printerSort), expanded: false, expandedZones: [], expansionReason: null, fareBands: [] },
       printersFor: printsKey(state.prints),
+      printersQuery: query,
+      printerRequest: null,
       shops,
       printersLoading: false,
     });
   } catch (error) {
-    if (seq !== printersSeq) return;
-    useExpress.setState({ printersLoading: false, shopsError: userFacingError(error, "Printers could not load. Try again.") });
+    if (seq !== printersSeq || printerRequestKey(useExpress.getState()) !== key) return;
+    const message = userFacingError(error, "Printers could not load. Try again.");
+    useExpress.setState({ printersLoading: false, shopsError: message, printerRequest: key ? { key, status: "failed", error: message } : null });
   }
 }
 
@@ -1022,11 +1115,23 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const controller = new AbortController();
     printerRead = { key, controller };
     const readFor = printsKey(state.prints);
+    const query = printerQuery(state);
+    const requestKey = printerRequestKey(state);
     const seq = ++printersSeq;
-    set({ printersLoading: true, shopsError: null });
+    // Lands only while it is still the latest read and the inputs are still the ones it was asked for.
+    const stillCurrent = () => seq === printersSeq && printerRequestKey(get()) === requestKey;
+    // A read that never answers must not leave the map looking forever.
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, PRINTERS_READ_TIMEOUT_MS);
+    set({ printersLoading: true, shopsError: null, printerRequest: requestKey ? { key: requestKey, status: "pending", error: null } : null });
+    const fail = (message: string) =>
+      set({ printersLoading: false, shopsError: message, printerRequest: requestKey ? { key: requestKey, status: "failed", error: message } : null });
     try {
       const read = await api.readExpressPrinters(body, controller.signal);
-      if (seq !== printersSeq) return;
+      if (!stillCurrent()) return;
       // Only printers that can take the job are anyone's choice; the map
       // reads the greyed ones from `printers` itself (gridgo-client#498).
       // Ask price pins are asked from their own card, never picked for Pay (gridgo-api#530).
@@ -1044,17 +1149,23 @@ export const useExpress = create<ExpressState>((set, get) => ({
         whoPrints: "on",
         printers: read,
         printersFor: readFor,
+        printersQuery: query,
+        printerRequest: null,
         shops: available,
         printersLoading: false,
         ...(fresh ? { chosenShop: lost ? null : fresh, chosenFor: lost ? null : readFor } : {}),
         ...(lost ? { supplierId: null, chosenShop: null, chosenFor: null } : {}),
       });
     } catch (error) {
-      if (seq !== printersSeq) return;
+      if (!stillCurrent()) return;
+      if (timedOut) {
+        fail(PRINTERS_SLOW);
+        return;
+      }
       if (body.allowPendingPreviews && errorCode(error) === "express_preview_pending") {
         // An API without the pending read: printers wait for the preview, as before.
         pendingReadKey = null;
-        set({ shopsWhilePreparing: false, printersLoading: false });
+        set({ shopsWhilePreparing: false, printersLoading: false, printerRequest: null });
         return;
       }
       if (printerChoiceMissing(error)) {
@@ -1063,6 +1174,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
           whoPrints: "off",
           fareLimit: null,
           printersLoading: false,
+          printerRequest: null,
           // A3 needs the printer choice (each shop's price, paid after it accepts).
           prints: get().prints.map((print) => (print.paper === "a3" ? { ...print, paper: "a4" } : print)),
         });
@@ -1070,8 +1182,9 @@ export const useExpress = create<ExpressState>((set, get) => ({
         await get().loadShops();
         return;
       }
-      set({ printersLoading: false, shopsError: userFacingError(error, "Printers could not load. Try again.") });
+      fail(userFacingError(error, "Printers could not load. Try again."));
     } finally {
+      clearTimeout(timer);
       if (printerRead?.controller === controller) printerRead = null;
     }
   },
@@ -1378,5 +1491,20 @@ useExpress.subscribe((state, previous) => {
     // The pending read it dropped is no longer sent: back on the same print, it is asked again.
     pendingReadKey = null;
     if (state.printersLoading) useExpress.setState({ printersLoading: false });
+  }
+  // A new place, Pick up or Deliver, or sort: the read still out answers the
+  // old inputs. It is dropped now, before the next one starts, so it can
+  // neither land nor let go of the pick (gridgo-client#546).
+  else if (
+    state.place !== previous.place || state.fulfilment !== previous.fulfilment ||
+    state.printerSort !== previous.printerSort || state.rerouteFor !== previous.rerouteFor
+  ) {
+    if (printerRequestKey(state) === printerRequestKey(previous)) return;
+    cancelPrinterRead();
+    pendingReadKey = null;
+    // Its failure, too, was the old inputs': the new ones have not been asked yet.
+    if (state.printersLoading || state.printerRequest || state.shopsError) {
+      useExpress.setState({ printersLoading: false, printerRequest: null, shopsError: null });
+    }
   }
 });

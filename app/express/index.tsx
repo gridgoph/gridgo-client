@@ -146,7 +146,7 @@ export default function ExpressScreen() {
     return () => clearTimeout(timer);
   }, [step, filesReady, group, prints, previews, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly]);
 
-  useExpressPrinterRead(filesReady && !group && !sample);
+  useExpressPrinterRead(filesReady && !group && !sample, focused);
 
   // Saved to the group, then back to the group screen that opened this.
   const saveToGroup = async (empty = false) => {
@@ -222,7 +222,7 @@ export default function ExpressScreen() {
       <View className="flex-1 bg-surface">
         <Stack.Screen options={{ title: TITLES.printer, gestureEnabled: !sample }} />
         {stepBar}
-        <PrinterStep locations={locations} />
+        <PrinterStep locations={locations} focused={focused} />
       </View>
     );
   }
