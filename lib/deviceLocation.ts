@@ -1,11 +1,17 @@
 /**
- * The phone's current position, asked for only when the client taps
- * **Use my location**.
+ * The phone's current position.
  *
  * A pin GRIDGO did not measure is a pin we invented, and delivery is priced
  * from it — so a denial, a missing native module, or a failed read returns
- * copy and no point. Quiet pre-pin is allowed only when permission is already
- * granted and the map is empty; it never raises the system dialog.
+ * copy and no point.
+ *
+ * The system dialog is raised in two places only: a tap on **Use my
+ * location**, and Express's default place (`locateForDefault` with `ask`),
+ * which asks once, at the step that first needs the place, and only while
+ * the phone has not decided yet — a decided "no" is never asked again. Every
+ * other read is quiet: it uses the position only when access is already
+ * granted. Express's default (`locateForDefault`) also keeps Android's
+ * location-settings dialog shut; regular ordering's reads are unchanged.
  */
 
 import { Platform } from "react-native";
@@ -77,13 +83,22 @@ function resultFrom(reading: Reading): DeviceLocationResult | null {
 }
 
 /**
+ * A read nobody tapped for must not open Android's "turn on location
+ * accuracy" settings dialog either: Expo shows it by default whenever a
+ * provider is off.
+ */
+function quietRead(quiet: boolean): { mayShowUserSettingsDialog?: boolean } {
+  return quiet ? { mayShowUserSettingsDialog: false } : {};
+}
+
+/**
  * A satellite fix first, because delivery is priced from this pin: the
  * Balanced reading this used before is the cell/Wi-Fi guess, often 100 m
  * or more off in Davao — the next street, or the next barangay. Indoors a
  * satellite fix can take a long time, so after `PRECISE_FIX_TIMEOUT_MS`
  * the rougher reading is used and its radius says how rough it is.
  */
-async function readPosition(): Promise<DeviceLocationResult> {
+async function readPosition(quiet = false): Promise<DeviceLocationResult> {
   const Location = getLocationNative();
   if (!Location) {
     return { status: "unavailable", message: LOCATION_NEEDS_REBUILD };
@@ -93,7 +108,7 @@ async function readPosition(): Promise<DeviceLocationResult> {
   if (precise != null) {
     try {
       const reading = await withTimeout(
-        Location.getCurrentPositionAsync({ accuracy: precise }) as Promise<Reading>,
+        Location.getCurrentPositionAsync({ accuracy: precise, ...quietRead(quiet) }) as Promise<Reading>,
         PRECISE_FIX_TIMEOUT_MS,
       );
       const result = resultFrom(reading);
@@ -104,7 +119,7 @@ async function readPosition(): Promise<DeviceLocationResult> {
   }
   try {
     const reading = await withTimeout(
-      Location.getCurrentPositionAsync({ accuracy: rough }) as Promise<Reading>,
+      Location.getCurrentPositionAsync({ accuracy: rough, ...quietRead(quiet) }) as Promise<Reading>,
       FALLBACK_FIX_TIMEOUT_MS,
     );
     return resultFrom(reading) ?? { status: "unavailable", message: LOCATION_UNAVAILABLE };
@@ -170,14 +185,109 @@ export async function peekCurrentLocation(): Promise<DeviceLocationResult | null
   try {
     const permission = await Location.getForegroundPermissionsAsync();
     if (!permission.granted) return null;
+    // Regular ordering's drop-off editor: unchanged, Express reads through `locateForDefault`.
     return readPosition();
   } catch {
     return null;
   }
 }
 
+/**
+ * Whether GRIDGO may read the position: decided yes, decided no, not asked
+ * yet, or no way to tell (no native module, a failed read).
+ */
+export type LocationAccess = "granted" | "undecided" | "denied" | "unavailable";
+
+async function browserAccess(): Promise<LocationAccess> {
+  try {
+    const permissions = (navigator as unknown as {
+      permissions?: { query: (input: { name: string }) => Promise<{ state: string }> };
+    }).permissions;
+    // Without the Permissions API the browser's own prompt decides, once.
+    if (!permissions) return "undecided";
+    const state = (await permissions.query({ name: "geolocation" }))?.state;
+    return state === "granted" ? "granted" : state === "denied" ? "denied" : "undecided";
+  } catch {
+    return "undecided";
+  }
+}
+
+export async function locationAccess(): Promise<LocationAccess> {
+  if (browserGeolocation()) return browserAccess();
+  const Location = getLocationNative();
+  if (!Location) return "unavailable";
+  try {
+    const permission = await Location.getForegroundPermissionsAsync();
+    if (permission.granted) return "granted";
+    return permission.status === "undetermined" ? "undecided" : "denied";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/**
+ * The position a flow starts from by default (Express's place). Read when
+ * access is granted; a decided "no" answers denied without a dialog. While
+ * access is undecided, `ask` raises the system dialog; without `ask` the
+ * answer is null — not yet — so the caller can ask at the step that needs it.
+ * `stillWanted` is checked right before the dialog: a client who left the
+ * step, or picked a place meanwhile, is not asked (null again). No read here
+ * opens Android's location-settings dialog.
+ */
+export async function locateForDefault(ask: boolean, stillWanted: () => boolean = () => true): Promise<DeviceLocationResult | null> {
+  // A permission ask made while this check was out (a "Use my location" tap) answers for it too.
+  const askedBefore = lastAsk;
+  const access = await locationAccess();
+  if (access === "denied") return { status: "denied", message: LOCATION_DENIED };
+  if (access === "unavailable") {
+    return { status: "unavailable", message: getLocationNative() ? LOCATION_UNAVAILABLE : LOCATION_NEEDS_REBUILD };
+  }
+  if (access === "undecided") {
+    if (lastAsk && lastAsk !== askedBefore) return readAfter(lastAsk, true);
+    if (!ask || !stillWanted()) return null;
+    return askThenRead(true);
+  }
+  const geo = browserGeolocation();
+  return geo ? readBrowserPosition(geo) : readPosition(true);
+}
+
 /** Request permission (on tap) and, if granted, read the position. */
 export async function requestCurrentLocation(): Promise<DeviceLocationResult> {
+  return askThenRead(false);
+}
+
+/**
+ * One permission request at a time on the phone. Express's automatic ask and
+ * a "Use my location" tap share it: a second asker joins the request already
+ * out instead of queuing a second system dialog. A tap made after that request
+ * answered asks again, as a retry should.
+ */
+let pendingAsk: Promise<boolean> | null = null;
+/** The newest request (pending or answered): an automatic check that was out while it ran takes its answer. */
+let lastAsk: Promise<boolean> | null = null;
+
+function askPermission(Location: NonNullable<ReturnType<typeof getLocationNative>>): Promise<boolean> {
+  if (pendingAsk) return pendingAsk;
+  const asking = Location.requestForegroundPermissionsAsync().then((permission) => Boolean(permission.granted));
+  pendingAsk = asking;
+  lastAsk = asking;
+  const clear = () => {
+    if (pendingAsk === asking) pendingAsk = null;
+  };
+  asking.then(clear, clear);
+  return asking;
+}
+
+async function readAfter(asking: Promise<boolean>, quiet: boolean): Promise<DeviceLocationResult> {
+  try {
+    if (!(await asking)) return { status: "denied", message: LOCATION_DENIED };
+    return readPosition(quiet);
+  } catch {
+    return { status: "unavailable", message: LOCATION_UNAVAILABLE };
+  }
+}
+
+async function askThenRead(quiet: boolean): Promise<DeviceLocationResult> {
   const geo = browserGeolocation();
   if (geo) return readBrowserPosition(geo);
   const Location = getLocationNative();
@@ -185,11 +295,7 @@ export async function requestCurrentLocation(): Promise<DeviceLocationResult> {
     return { status: "unavailable", message: LOCATION_NEEDS_REBUILD };
   }
   try {
-    const permission = await Location.requestForegroundPermissionsAsync();
-    if (!permission.granted) {
-      return { status: "denied", message: LOCATION_DENIED };
-    }
-    return readPosition();
+    return readAfter(askPermission(Location), quiet);
   } catch {
     return { status: "unavailable", message: LOCATION_UNAVAILABLE };
   }

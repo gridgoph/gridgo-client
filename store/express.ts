@@ -73,7 +73,8 @@ export type ExpressUpload = {
 };
 
 /** Where the client is: the point shops are measured from, and the drop-off when delivering. */
-export type ExpressPlace = { lat: number; lng: number; label: string; addressId: string | null };
+/** `measured`: read from the phone, so the map may draw it as "you are here"; a saved or pinned place is a pin. */
+export type ExpressPlace = { lat: number; lng: number; label: string; addressId: string | null; measured?: boolean };
 
 type DraftState =
   | { status: "idle" }
@@ -90,6 +91,20 @@ type ExpressState = {
   activeFileId: string | null;
   fulfilment: ExpressFulfilment;
   place: ExpressPlace | null;
+  /**
+   * Who set `place` (precedence in lib/expressPlace.ts): the client
+   * ("chosen": a tap, a saved place, a pin, a request's own place) or the
+   * default ("default": the measured location, else the saved fallback).
+   */
+  placeSource: "chosen" | "default" | null;
+  /** Counts the client's own place choices in this draft; a default never moves it. */
+  placeChoice: number;
+  /** This draft's generation: a reset starts a new one (hooks re-arm on it). */
+  draftId: number;
+  /** The phone's position is being read for the default place. */
+  locating: boolean;
+  /** Why no default place was found (location off, no saved place): said where the place is asked for. */
+  placeNote: string | null;
   shops: ExpressShop[] | null;
   shopsError: string | null;
   sort: ExpressShopSort;
@@ -215,7 +230,11 @@ type ExpressState = {
   acceptWarning: (fileId: string, code: ExpressWarningCode) => void;
   setTicked: (ticked: boolean) => void;
   setFulfilment: (fulfilment: ExpressFulfilment) => void;
+  /** The client's own choice: always wins, and outranks every later default. */
   setPlace: (place: ExpressPlace) => void;
+  /** A default (lib/expressPlace.ts): never over a client choice; a measured point outranks the saved fallback. */
+  adoptDefaultPlace: (place: ExpressPlace | null, note?: string | null) => void;
+  setLocating: (locating: boolean) => void;
   loadShops: () => Promise<void>;
   setSort: (sort: ExpressShopSort) => void;
   chooseShop: (supplierId: string, card?: ExpressShop) => void;
@@ -318,6 +337,11 @@ const INITIAL = {
   activeFileId: null,
   fulfilment: "pickup" as ExpressFulfilment,
   place: null,
+  placeSource: null as "chosen" | "default" | null,
+  placeChoice: 0,
+  draftId: 0,
+  locating: false,
+  placeNote: null as string | null,
   shops: null,
   shopsError: null,
   sort: "nearest" as ExpressShopSort,
@@ -814,6 +838,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
       activeFileId: SAMPLE_FILE.fileId,
       fulfilment,
       place: SAMPLE_PLACE,
+      placeSource: "chosen",
       shops: [SAMPLE_SHOP],
       supplierId: SAMPLE_SHOP.supplierId,
       draft: { status: "ready", key, draft: sampleDraft() },
@@ -923,12 +948,23 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (get().whoPrints === "off" && get().place) void get().loadShops();
   },
 
+  adoptDefaultPlace: (place, note = null) => {
+    const state = get();
+    if (state.placeSource === "chosen") return;
+    if (!place) {
+      if (!state.place) set({ placeNote: note });
+      return;
+    }
+    // The saved fallback never replaces a measured default.
+    if (state.place?.measured && !place.measured) return;
+    applyPlace(place, "default");
+  },
+
+  setLocating: (locating) => set({ locating }),
+
   setPlace: (place) => {
-    const previous = get().place;
-    set({ place });
-    // "Who prints it?" reads its own list once files are ready; the older sheet reads here.
-    if (get().whoPrints !== "off") return;
-    if (!previous || previous.lat !== place.lat || previous.lng !== place.lng) void get().loadShops();
+    set({ placeChoice: get().placeChoice + 1 });
+    applyPlace(place, "chosen");
   },
 
   loadShops: async () => {
@@ -1088,6 +1124,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
       activeFileId: files[0]?.fileId ?? null,
       fulfilment: order.fulfillmentMode === "delivery" ? "delivery" : "pickup",
       place,
+      // The request's own place: as good as the client's choice.
+      placeSource: "chosen",
       // The client picks this one; GRIDGO's pick is not on offer here.
       fareLimit: null,
       // The files were already checked on Preview when the request was sent.
@@ -1310,9 +1348,18 @@ export const useExpress = create<ExpressState>((set, get) => ({
     previewSeq++;
     flowSeq++;
     pendingReadKey = null;
-    set({ ...INITIAL });
+    set({ ...INITIAL, draftId: flowSeq });
   },
 }));
+
+/** Writes the place; who wrote it decides what may replace it later (lib/expressPlace.ts). */
+function applyPlace(place: ExpressPlace, source: "chosen" | "default"): void {
+  const previous = useExpress.getState().place;
+  useExpress.setState({ place, placeSource: source, placeNote: null });
+  // "Who prints it?" reads its own list once files are ready; the older sheet reads here.
+  if (useExpress.getState().whoPrints !== "off") return;
+  if (!previous || previous.lat !== place.lat || previous.lng !== place.lng) void useExpress.getState().loadShops();
+}
 
 // Page preparation survives navigation and copy-count edits. Only different
 // source files or page settings invalidate a render already in progress.

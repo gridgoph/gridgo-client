@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { Banknote, Check, Clock, LocateFixed, MapPin, Plus, QrCode } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ChoiceChips } from "@/components/express/ExpressChrome";
@@ -11,11 +11,12 @@ import { Sheet } from "@/components/Sheet";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { requestCurrentLocation } from "@/lib/deviceLocation";
+import { MY_LOCATION_LABEL } from "@/lib/expressPlace";
 import { distanceLabel, readyLine, SORT_OPTIONS, sortExpressShops } from "@/lib/express";
 import { homeDistanceLine, isHomePrinter, printerName } from "@/lib/homePrinter";
 import { checkPaymentReference } from "@/lib/payment";
 import type { usePaymentProof } from "@/hooks/usePaymentProof";
-import { useExpress } from "@/store/express";
+import { expressFlow, useExpress } from "@/store/express";
 import { useExpressPayment } from "@/store/checkoutPayment";
 
 /** Rating, distance, queue and ready time on one line. */
@@ -117,6 +118,17 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const [addresses, setAddresses] = useState<api.ClientAddress[] | null>(null);
   const [locating, setLocating] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Each "Use my location" tap; a newer choice, closing the sheet or leaving drops a late answer.
+  const tap = useRef(0);
+  useEffect(() => {
+    if (!open) tap.current++;
+  }, [open]);
+  useEffect(
+    () => () => {
+      tap.current++;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -131,15 +143,21 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
   }, [open]);
 
   const locateMe = async () => {
+    const mine = ++tap.current;
+    const flow = expressFlow();
+    // Only a newer client choice outranks this tap; a default landing meanwhile does not (lib/expressPlace.ts).
+    const choice = useExpress.getState().placeChoice;
     setLocating(true);
     setNote(null);
     const result = await requestCurrentLocation();
     setLocating(false);
+    // The client chose another place, closed the sheet or left Express while the phone answered.
+    if (mine !== tap.current || expressFlow() !== flow || useExpress.getState().placeChoice !== choice) return;
     if (result.status !== "ok") {
       setNote(result.message);
       return;
     }
-    useExpress.getState().setPlace({ lat: result.point.lat, lng: result.point.lng, label: "My location", addressId: null });
+    useExpress.getState().setPlace({ lat: result.point.lat, lng: result.point.lng, label: MY_LOCATION_LABEL, addressId: null, measured: true });
     onClose();
   };
 
@@ -165,6 +183,7 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
             <Pressable
               key={address.id}
               onPress={() => {
+                tap.current++;
                 useExpress.getState().setPlace({
                   lat: address.point.lat,
                   lng: address.point.lng,
