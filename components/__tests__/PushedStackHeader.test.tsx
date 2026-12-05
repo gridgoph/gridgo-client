@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 import { PushedStackHeader } from "@/components/PushedStackHeader";
 import { pushedScreenOptions } from "@/lib/navigationHeaders";
 import { useNotifications } from "@/store/notifications";
+import { clearLegalGate } from "@/test/legalGate";
 import { useSession } from "@/store/session";
 
 const mockPush = jest.fn();
@@ -66,6 +67,7 @@ describe("PushedStackHeader", () => {
   it("carries the notification bell, with its count, once signed in (#230)", async () => {
     jest.replaceProperty(Platform, "OS", "android");
     useSession.setState({ user: { id: "user_client" } as never });
+    clearLegalGate("user_client");
     useNotifications.setState({
       items: [
         {

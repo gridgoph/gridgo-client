@@ -147,7 +147,6 @@ function renderInSafeArea(ui: ReactElement) {
 
 describe("LoginScreen password verification code", () => {
   beforeEach(() => {
-    clearLegalGate();
     mockSignInStatus = "needs_client_trust";
     mockSupportedSecondFactors = [{ strategy: "email_code" }];
     mockPassword.mockReset().mockResolvedValue({ error: null });
@@ -173,6 +172,7 @@ describe("LoginScreen password verification code", () => {
       justProvisioned: false,
       clerkSyncNonce: 0,
     });
+    clearLegalGate();
   });
 
   it("shows the Home redirect after adopt even while the code step is still armed", async () => {

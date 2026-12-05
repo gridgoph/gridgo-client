@@ -1,3 +1,4 @@
+import { usePlatformSettings } from "@/store/platformSettings";
 import { Stack, useRouter } from "expo-router";
 import { Check, MessageSquare, Phone, PersonStanding } from "lucide-react-native";
 import { useState } from "react";
@@ -93,6 +94,7 @@ function readyIn(order: api.Order, now: number): { label: string; value: string 
 }
 
 function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts; now: number }) {
+  const replaceEnabled = usePlatformSettings((state) => state.settings?.expressFileReplacementEnabled === true);
   const colors = useThemeColors();
   const router = useRouter();
   const pay = counterPay(order);
@@ -123,7 +125,7 @@ function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts
             Order received
           </Text>
           <Text className="text-center text-body-lg text-text-secondary">
-            {name} accepted your order and is printing it now.
+            {name} {replaceEnabled && order.expressOrder?.status === "accepted" ? "accepted your order." : "accepted your order and is printing it now."}
           </Text>
         </View>
         <View className="gap-2 rounded-card bg-surface-variant px-4 py-3">

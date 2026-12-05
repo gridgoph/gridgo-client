@@ -11,6 +11,7 @@ import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { TourTarget } from "@/components/TourTarget";
 import { findCategory } from "@/lib/productCategories";
+import { nextDeadline } from "@/lib/requestStepPrefetch";
 import * as api from "@/lib/api";
 import {
   basketDates,
@@ -184,8 +185,7 @@ export default function WhenScreen() {
   useEffect(() => {
     if (!subcategory || locked) return;
     let alive = true;
-    api
-      .deadlineDays(subcategory)
+    nextDeadline.take(subcategory, () => api.deadlineDays(subcategory))
       .then((answer) => {
         if (!alive) return;
         setAnsweredDays(answer.days);

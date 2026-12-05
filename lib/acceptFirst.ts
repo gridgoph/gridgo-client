@@ -65,7 +65,18 @@ export function acceptFirstStage(
   clockKnown: boolean = serverClockKnown(),
 ): AcceptFirstStage {
   const express = order.expressOrder;
-  if (!express || !isAcceptFirst(express)) return "later";
+  if (!express) return "later";
+  // A replacement can reopen the map after acceptance or refund settlement.
+  // Its current reroute takes priority over any superseded initial pay window.
+  const replacement = express.fileReplacement;
+  const unpricedResend = replacement?.latest?.shopAnswer === "no_shop_price" && !replacement.refund;
+  if (unpricedResend || replacement?.refund?.status === "paid") {
+    const reroute = express.reroute?.status;
+    if (reroute === "discussion_choice") return "discussion_choice";
+    if (reroute === "discussion_map") return "discussion_map";
+    if (reroute === "moved" && express.request?.nextOrderId) return "follow";
+  }
+  if (!isAcceptFirst(express)) return "later";
   if (express.status === "moved" || (order.state === "cancelled" && express.reroute?.status === "moved")) {
     return express.request?.nextOrderId || express.reroute?.nextOrderId ? "follow" : "later";
   }
@@ -424,6 +435,21 @@ export function defaultPayMethod(
   if (options.defaultMethod === "cash_at_pickup" && cash.available) return "cash_at_pickup";
   if (options.defaultMethod === "qr_ph" && qr.available) return "qr_ph";
   return cash.available ? "cash_at_pickup" : qr.available ? "qr_ph" : null;
+}
+
+export function unavailableQrLine(qr: ExpressPayOption | undefined): string {
+  switch (qr?.reason) {
+    case "manual_review_closed":
+      return qr.reviewHours
+        ? `Receipt review is closed. Review hours are ${reviewHoursLine(qr.reviewHours)} (Davao time).`
+        : "Receipt review is closed for this amount.";
+    case "home_printer_order_limit":
+      return "This amount is above the home printer’s QR payment limit.";
+    case "payment_not_required":
+      return "This order has no payment due.";
+    default:
+      return "QR Ph is unavailable for this order right now.";
+  }
 }
 
 /** The line under Send receipt: when the shop starts, for this amount. */

@@ -1,5 +1,5 @@
 import { Check, ChevronRight, MapPin, Package, Plus, Truck, type LucideIcon } from "lucide-react-native";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -13,6 +13,7 @@ import { Screen } from "@/components/Screen";
 import { SkeletonLine } from "@/components/Skeleton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
+import { nextAddresses, nextSettings } from "@/lib/requestStepPrefetch";
 import * as api from "@/lib/api";
 import type { ClientAddress, FulfilmentMode, OrderPoint } from "@/lib/api";
 import { withoutRemoved } from "@/lib/addressDeletion";
@@ -82,19 +83,22 @@ export default function FulfilmentScreen() {
 
   // Fresh availability, hours and fee on every visit.
   useFocusEffect(useCallback(() => {
-    void loadSettings({ refresh: true }).catch(() => undefined);
-  }, [loadSettings]));
+    void nextSettings.take("", refreshSettings).catch(() => undefined);
+  }, [refreshSettings]));
 
   // Re-read on focus, so an address added on the pin editor is in the list
   // when the client comes back to choose it.
+  const addressRead = useRef(0);
   const loadAddresses = useCallback(() => {
-    return api
-      .listAddresses()
+    const read = ++addressRead.current;
+    return nextAddresses.take("", () => api.listAddresses())
       .then((list) => {
+        if (read !== addressRead.current) return;
         setAddresses(list);
         setLoadError(null);
       })
       .catch((error) => {
+        if (read !== addressRead.current) return;
         setAddresses((current) => current ?? []);
         setLoadError(
           userFacingError(error, "GRIDGO could not read your saved addresses. You can still add one."),
@@ -104,6 +108,13 @@ export default function FulfilmentScreen() {
   useFocusEffect(
     useCallback(() => {
       void loadAddresses();
+      const unsubscribe = useAddressDeletion.subscribe((state, previous) => {
+        if (state.version !== previous.version) void loadAddresses();
+      });
+      return () => {
+        unsubscribe();
+        addressRead.current++;
+      };
     }, [loadAddresses]),
   );
 
@@ -130,9 +141,6 @@ export default function FulfilmentScreen() {
       setDropoff(null);
     }
   }
-  useEffect(() => {
-    if (deletions) void loadAddresses();
-  }, [deletions, loadAddresses]);
   const listed = addresses ? withoutRemoved(addresses, removed) : null;
 
   // Delivery with nothing picked yet starts on the client's default address,

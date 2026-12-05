@@ -24,7 +24,7 @@ jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   getProductCategories: jest.fn(),
   productCategoriesNow: jest.fn(),
-  listCatalogShops: jest.fn(),
+  catalogBoardPage: jest.fn(),
   getCatalogShop: jest.fn(),
 }));
 
@@ -50,7 +50,7 @@ beforeEach(() => {
   api.getProductCategories.mockResolvedValue(PLANS_TREE);
   api.productCategoriesNow.mockReturnValue(PLANS_TREE);
   clearProductCategoryCache();
-  api.listCatalogShops.mockResolvedValue([PLANS_SHOP]);
+  api.catalogBoardPage.mockResolvedValue({ shops: [PLANS_SHOP] });
   api.getCatalogShop.mockResolvedValue(PLANS_BOARD);
   clearBoardCache();
   usePlatformSettings.getState().reset();

@@ -83,7 +83,9 @@ describe("loading this account's ranking", () => {
         ),
     );
 
-    await Promise.all([usePriorities.getState().load(), usePriorities.getState().load()]);
+    const first = usePriorities.getState().load();
+    expect(usePriorities.getState().load()).toBe(first);
+    await first;
 
     expect(api.getPreferences).toHaveBeenCalledTimes(1);
   });

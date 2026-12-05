@@ -1,24 +1,10 @@
-/**
- * Reading every shop's board for one category, once.
- *
- * The public catalog is two calls deep: a list of approved shops, then each
- * shop's own board. Both the category screen (which subcategories can be
- * ordered today?) and the match screen (which shop, and what does it list?)
- * need the same answer, seconds apart, so asking twice would cost a client on
- * mobile data twice for nothing.
- *
- * The cache is in memory and short-lived. A shop can take a listing down, and a
- * board held for the length of a session would keep offering it — so it is held
- * only long enough to carry a client from choosing what to print to seeing who
- * prints it, and every screen that shows a price re-reads it on focus.
- */
-
 import * as api from "@/lib/api";
 import { canonicalCategoryCode } from "@/lib/productCategories";
 
 export type CategoryBoards = {
   categoryCode: string;
   shops: api.ShopSummary[];
+  nextCursor: string | null;
   boards: api.ShopBoard[];
   /**
    * Boards listed but not read, counted rather than dropped. Each is "Board N"
@@ -35,66 +21,57 @@ const cache = new Map<string, Entry>();
 /** Long enough to cross two screens, short enough to notice a taken-down listing. */
 export const BOARDS_TTL_MS = 60_000;
 
-/**
- * How many shops' boards are read at once.
- *
- * One page of the shop list (`GET /catalog/shops` pages at 20, followed by
- * `listCatalogShops`). Twelve stopped short of a page, so a product listed
- * only on the thirteenth board was called off press (ux-findings-1030 #3).
- * Reading the whole directory would be a round trip per listed shop before
- * anything is drawn, so the read stays one page and the cap is stated
- * wherever it could hide a shop — the match screen says how many shops it
- * looked at.
- */
+/** Docs and the match explanation read up to the original twenty boards. */
 export const MAX_BOARDS = 20;
 
-/**
- * Every shop's board, for one category or — with an empty code — for all of
- * them.
- */
-export async function loadCategoryBoards(
-  categoryCode: string,
-  { force = false, maxBoards = MAX_BOARDS }: { force?: boolean; maxBoards?: number } = {},
-): Promise<CategoryBoards> {
-  // The cap is part of the key. A short read and a full category read are
-  // different answers, and serving one from the other's entry would shorten
-  // the category screen.
-  const key = `${categoryCode}|${maxBoards}`;
-  const held = cache.get(key);
-  if (!force && held && Date.now() - held.at < BOARDS_TTL_MS) return held.value;
-
-  const value = read(categoryCode, maxBoards);
-  cache.set(key, { at: Date.now(), value });
-  // A failed read must not be cached, or one flaky moment breaks the category
-  // for the next minute.
-  value.catch(() => {
-    if (cache.get(key)?.value === value) cache.delete(key);
-  });
-  return value;
-}
-
-async function read(categoryCode: string, maxBoards: number): Promise<CategoryBoards> {
-  const shops = await api.listCatalogShops(canonicalCategoryCode(categoryCode) || categoryCode);
-  const page = shops.slice(0, maxBoards);
-
-  const results = await Promise.all(
-    page.map(async (shop) => {
-      try {
-        return await api.getCatalogShop(shop.supplierId);
-      } catch {
-        return null;
-      }
-    }),
-  );
-
+async function readPage(categoryCode: string, cursor: string | null, embedded: boolean): Promise<CategoryBoards> {
+  const page = await api.catalogBoardPage(categoryCode, cursor, embedded);
+  const shops = embedded ? page.shops : page.shops.slice(0, MAX_BOARDS);
+  const results = await Promise.all(shops.map(async (shop) => {
+    if (Array.isArray(shop.services)) return { ...shop, services: shop.services };
+    // Summary pages, including those from older servers, need individual boards.
+    return api.getCatalogShop(shop.supplierId).catch(() => null);
+  }));
   const boards: api.ShopBoard[] = [];
   const unreadable: string[] = [];
   results.forEach((board, index) => {
     if (board) boards.push(board);
     else unreadable.push(`Board ${index + 1}`);
   });
+  return { categoryCode, shops, boards, unreadable, nextCursor: page.nextCursor ?? null };
+}
 
-  return { categoryCode, shops, boards, unreadable };
+function loadPage(category: string, cursor: string | null, force: boolean, embedded: boolean) {
+  const key = JSON.stringify([category, cursor, embedded]);
+  const held = cache.get(key);
+  if (!force && held && Date.now() - held.at < BOARDS_TTL_MS) return held.value;
+  const value = readPage(category, cursor, embedded);
+  cache.set(key, { at: Date.now(), value });
+  const evict = () => {
+    if (cache.get(key)?.value === value) cache.delete(key);
+  };
+  void value.then((page) => {
+    if (page.unreadable.length) evict();
+  }, evict);
+  return value;
+}
+
+/** Docs and match need a bounded sample in two network round trips. */
+export function loadCategoryBoards(categoryCode: string): Promise<CategoryBoards> {
+  return loadPage(canonicalCategoryCode(categoryCode) || categoryCode, null, false, false);
+}
+
+/** The wall can publish each page before asking for the next cursor. */
+export async function* categoryBoardPages(categoryCode: string, force = false) {
+  const category = canonicalCategoryCode(categoryCode) || categoryCode;
+  const visited = new Set<string | null>();
+  let cursor: string | null = null;
+  do {
+    visited.add(cursor);
+    const page = await loadPage(category, cursor, force, true);
+    cursor = visited.has(page.nextCursor) ? null : page.nextCursor;
+    yield { ...page, nextCursor: cursor };
+  } while (cursor);
 }
 
 /** Drop everything held, e.g. after signing out. */
@@ -150,7 +127,7 @@ export function pickListingFor(
   subcategoryCode: string,
 ): api.CatalogItem | null {
   const items = boards.flatMap((board) => listingsFor(board, subcategoryCode));
-  return items[0] ?? null;
+  return items.sort((a, b) => fromPriceKey(a) - fromPriceKey(b))[0] ?? null;
 }
 
 /** How many shops list one subcategory, for the "see next shop" count. */

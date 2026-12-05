@@ -7,7 +7,7 @@ import { liveGeneration, subscribeLive, type LiveResource } from "@/lib/live";
 export function useLiveRefresh(
   resources: readonly LiveResource[],
   refresh: () => void | Promise<unknown>,
-  { refreshOnFocus = true }: { refreshOnFocus?: boolean } = {},
+  { refreshOnFocus = true, focusDelayMs = 80 }: { refreshOnFocus?: boolean; focusDelayMs?: number } = {},
 ): void {
   const latest = useRef(refresh);
   useLayoutEffect(() => {
@@ -52,13 +52,13 @@ export function useLiveRefresh(
         if (resource !== "*" && !key.split(",").includes(resource)) return;
         if (!timer) timer = setTimeout(() => void flush(), 80);
       });
-      if (refreshOnFocus) timer = setTimeout(() => void flush(), 80);
+      if (refreshOnFocus) timer = setTimeout(() => void flush(), focusDelayMs);
       return () => {
         active = false;
         unsubscribe();
         if (timer) clearTimeout(timer);
       };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Account changes must replace the focused subscription even when its resources are unchanged.
-    }, [key, ownerGeneration, refreshOnFocus]),
+    }, [key, ownerGeneration, refreshOnFocus, focusDelayMs]),
   );
 }

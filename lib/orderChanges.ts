@@ -61,7 +61,7 @@ export type ChangeRequestView =
   /** The top-up is with Operations. Nothing to do. */
   | { kind: "checking"; change: OrderChangeRequest; itemName: string | null };
 
-type ChangeSource = Pick<Order, "changeRequests"> & Partial<Pick<Order, "shopRecovery" | "shopMoves">>;
+type ChangeSource = Pick<Order, "changeRequests"> & Partial<Pick<Order, "shopRecovery" | "shopMoves" | "expressOrder">>;
 
 /**
  * The shop's own requests. "Pay the rest" for a move to another shop is also
@@ -74,7 +74,9 @@ function shopChanges(order: ChangeSource): OrderChangeRequest[] {
 
 /** The one request still open on this order (the server allows one at a time). */
 export function openChangeRequest(order: ChangeSource): OrderChangeRequest | null {
-  const open = shopChanges(order).filter((row) => OPEN.includes(row.status));
+  // The Express screen owns this supplement, including its sample-proof-only review flow.
+  const replacementId = order.expressOrder?.fileReplacement?.payment?.changeId;
+  const open = shopChanges(order).filter((row) => row.id !== replacementId && OPEN.includes(row.status));
   return open.at(-1) ?? null;
 }
 

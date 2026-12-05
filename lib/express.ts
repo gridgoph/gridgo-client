@@ -54,6 +54,13 @@ export type ExpressOrientation = "auto" | "portrait" | "landscape";
 export type ExpressPlanType = "whiteprint" | "blue_ink" | "blue_paper";
 export type ExpressPlanSize = "20x30" | "24x36" | "30x40" | "a2" | "a1" | "a0";
 
+export const EXPRESS_DOCUMENT_TYPES = [
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "image/png",
+  "image/jpeg",
+];
+
 /** Plan sizes in millimetres, portrait. */
 export const PLAN_MM: Record<ExpressPlanSize, { width: number; height: number }> = {
   "20x30": { width: 508, height: 762 },

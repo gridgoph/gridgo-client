@@ -1,6 +1,7 @@
 import { ConnectionError, isConnectionFailure, noteForDevelopers } from "@/lib/connectionError";
 import { noteServerDate } from "@/lib/serverClock";
 import { withRequestDeadline } from "@/lib/requestDeadline";
+import { nextAddresses } from "@/lib/requestStepPrefetch";
 import { liveGeneration, assertLiveGeneration } from "@/lib/live";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
@@ -138,6 +139,7 @@ export type OrderPoint = {
 export type InstallmentCode = "downpayment" | "balance";
 
 export type PaymentInstallment = {
+  simulated?: boolean;
   /** Null until a supplier accepts and the exact money exists. */
   amountMinor: number | null;
   method: string;
@@ -518,6 +520,7 @@ export type CashRepaymentBody = {
 export type ShopLogo = { fileId: string; url?: string; downloadUrl?: string | null; downloadUrlExpiresAt?: string | null };
 
 export type Order = {
+  groupOrder?: { id: string } | null;
   cash?: OrderCash;
   id: string;
   /**
@@ -818,6 +821,9 @@ export type ShopRating = { average: number; count: number };
 
 /** Platform-wide operational settings. The issue window is one of them. */
 export type PlatformSettings = {
+  approvalProofRequired?: boolean;
+  expressFileReplacementEnabled?: boolean;
+  expressFileReplacementAcknowledgementRequired?: boolean;
   cash?: { enabled: boolean; limitMinor: number; noShowWaitSeconds?: number };
   /** Express Light colour's upper limit in basis points (CEB14BA0; default 2500). */
   expressLightColourMaxBps?: number;
@@ -2453,8 +2459,6 @@ export type ShopBoard = {
   hours?: ShopHours | null;
 };
 
-const CATALOG_SHOP_PAGE_CAP = 25;
-
 /** What `POST /me/catalog-quotes` prices: one configured listing, nothing saved. */
 export type CatalogQuoteInput = {
   catalogItemId: string;
@@ -2501,26 +2505,16 @@ export async function catalogQuote(input: CatalogQuoteInput): Promise<CatalogQuo
   return result.quote;
 }
 
-/** Approved shops with at least one complete listing. Follows catalog pages. */
-export async function listCatalogShops(
-  categoryCode?: string | null,
-): Promise<ShopSummary[]> {
-  const shops: ShopSummary[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < CATALOG_SHOP_PAGE_CAP; page += 1) {
-    const params = new URLSearchParams();
-    if (categoryCode) params.set("categoryCode", categoryCode);
-    if (cursor) params.set("cursor", cursor);
-    const query = params.toString() ? `?${params.toString()}` : "";
-    const pageBody = await request<{
-      shops?: ShopSummary[];
-      nextCursor?: string | null;
-    }>(`/catalog/shops${query}`);
-    shops.push(...(pageBody.shops ?? []));
-    if (!pageBody.nextCursor) break;
-    cursor = pageBody.nextCursor;
-  }
-  return shops;
+/** The wall asks for four embedded boards; wider reads use a 20-shop summary page. */
+export function catalogBoardPage(categoryCode: string, cursor: string | null, includeBoards = true) {
+  const params = new URLSearchParams();
+  if (includeBoards) params.set("includeBoards", "true");
+  if (categoryCode) params.set("categoryCode", categoryCode);
+  if (cursor) params.set("cursor", cursor);
+  return request<{
+    shops: (ShopSummary & Partial<Pick<ShopBoard, "services">>)[];
+    nextCursor?: string | null;
+  }>(`/catalog/shops?${params}`);
 }
 
 /** One shop's whole board. */
@@ -3517,6 +3511,7 @@ export async function saveAddress(input: {
     method: "POST",
     body: JSON.stringify(input),
   });
+  nextAddresses.clear();
   return result.address;
 }
 
@@ -3533,6 +3528,7 @@ export async function deleteAddress(addressId: string): Promise<{ defaultCleared
     `/me/addresses/${encodeURIComponent(addressId)}`,
     { method: "DELETE" },
   );
+  nextAddresses.clear();
   return { defaultCleared: result.defaultCleared === true };
 }
 
@@ -7295,7 +7291,40 @@ export type ExpressPrintSetting = {
   planType?: "whiteprint" | "blue_ink" | "blue_paper" | (string & {});
 };
 
+export type ExpressReplacementQuote = {
+  mode: "resend" | "paid_reaccept";
+  quoteStatus: "priced" | "awaiting_shop" | "no_shop_price";
+  product?: ExpressProductUnit;
+  oldUnitCount: number;
+  newUnitCount?: number;
+  quotedTotalMinor?: number;
+  differenceMinor?: number;
+  canSend?: boolean;
+  requiresPayment?: boolean;
+};
+
+export type ExpressReplacementPayment = {
+  id: string;
+  changeId: string;
+  status: string;
+  amountMinor: number;
+  version: number;
+  payBy: string;
+  simulated?: boolean;
+};
+
+export type ExpressFileReplacement = {
+  changesLeft: number;
+  locked: boolean;
+  acknowledgedAt?: string | null;
+  latest: { id: string; shopAnswer: string } | null;
+  pending: { id: string; answerBy: string } | null;
+  payment?: ExpressReplacementPayment | null;
+  refund?: { id: string; status: string; amountMinor: number; simulated?: boolean };
+};
+
 export type ExpressOrder = {
+  fileReplacement?: ExpressFileReplacement;
   status: ExpressStatus;
   originalSupplierId: string;
   currentSupplierId: string | null;
@@ -7575,10 +7604,39 @@ export async function cancelExpressRequest(orderId: string): Promise<ExpressActi
   return request(`/orders/${encodeURIComponent(orderId)}/express/cancel`, { method: "POST", body: "{}" });
 }
 
+type ReplacementInput = { lineItemId: string; file: ExpressDraftFile };
+
+function replacementPath(orderId: string) {
+  return `/orders/${encodeURIComponent(orderId)}/express/file-replacement`;
+}
+
+export async function quoteExpressReplacement(orderId: string, body: ReplacementInput) {
+  const result = await request<{ preview: ExpressReplacementQuote }>(`${replacementPath(orderId)}/preview`, {
+    method: "POST", body: JSON.stringify(body),
+  });
+  return result.preview;
+}
+
+export function sendExpressReplacement(
+  orderId: string,
+  body: ReplacementInput & { approval?: ApprovalBody; expectedTotalMinor?: number; confirmNoShopPrice?: boolean; fileReplacementAcknowledged?: boolean },
+  key: string,
+) {
+  return request<ExpressActionResult>(replacementPath(orderId), {
+    method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(body),
+  });
+}
+
+export function cancelExpressReplacementPayment(orderId: string, id: string) {
+  return request<ExpressActionResult>(`${replacementPath(orderId)}/cancel-payment`, {
+    method: "POST", body: JSON.stringify({ id }),
+  });
+}
+
 /** `POST /orders/:id/express/pay` — cash at pickup, or the GRIDGO QR with its receipt. */
 export async function payExpress(
   orderId: string,
-  body: { method: "cash_at_pickup" } | { method: "qr_ph"; reference: string; proofFileId: string },
+  body: ({ method: "cash_at_pickup" } | { method: "qr_ph"; reference: string; proofFileId: string }) & { fileReplacementAcknowledged?: boolean },
 ): Promise<ExpressActionResult> {
   return request(`/orders/${encodeURIComponent(orderId)}/express/pay`, { method: "POST", body: JSON.stringify(body) });
 }

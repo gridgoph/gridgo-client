@@ -1,6 +1,7 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react-native";
 
 import FulfilmentScreen from "@/app/request/fulfilment";
+import { nextAddresses } from "@/lib/requestStepPrefetch";
 import { useAddressDeletion } from "@/store/addressDeletion";
 import { useJobFulfilment } from "@/store/jobFulfilment";
 import { usePlatformSettings } from "@/store/platformSettings";
@@ -60,4 +61,15 @@ it("drops a deleted address from the choice and stops preselecting it", async ()
   // Not redrawn as a stray "New address" either.
   expect(screen.queryByText("New address")).toBeNull();
   expect(screen.getByRole("radio", { name: /Deliver to Work/ }).props.accessibilityState.checked).toBe(true);
+});
+
+it("uses the product tap's saved addresses on first focus after an earlier deletion", async () => {
+  useAddressDeletion.setState({ version: 3, removed: [HOME.id] });
+  usePlatformSettings.getState().adopt(CHECKOUT_SETTINGS);
+  api.getSettings.mockResolvedValue(CHECKOUT_SETTINGS);
+  api.listAddresses.mockClear();
+  nextAddresses.start("", async () => [WORK]);
+  await renderInSafeArea(<FulfilmentScreen />);
+  expect(await screen.findByRole("radio", { name: /Deliver to Work/ })).toBeTruthy();
+  expect(api.listAddresses).not.toHaveBeenCalled();
 });

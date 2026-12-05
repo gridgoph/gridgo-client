@@ -4,7 +4,6 @@ import * as api from "@/lib/api";
 import type { LegalVersion } from "@/lib/api";
 import {
   type LegalGateStatus,
-  isLegalUnsupported,
   isLegalVersionChanged,
   LEGAL_VERSION_CHANGED,
 } from "@/lib/legal";
@@ -19,9 +18,9 @@ import { legalContext } from "@/lib/legalContext";
  * - `blocked` — a document is waiting. Ordinary navigation is closed and the
  *   agreement screen is the only way on; legal text, privacy requests and
  *   sign-out stay open.
- * - `clear` — nothing waiting, or the read failed. A failed read lets the
- *   client in and asks again on the next return: an outage must never lock a
- *   person out of their orders.
+ * - `clear` — GRIDGO confirmed nothing is waiting for this client.
+ * - `slow` — the initial read is still running; retry is available.
+ * - `unavailable` — confirmation failed; offer retry.
  */
 export type { LegalGateStatus };
 
@@ -48,13 +47,19 @@ const initial = {
   error: null,
 };
 
+let ownerGeneration = 0;
+let generation = 0;
 let inflight: { userId: string; promise: Promise<void> } | null = null;
 
-/**
- * How long a first read may hold the launch. Past it the client goes in, and a
- * late "blocked" answer still closes the app behind them.
- */
+/** Offer a retry after this wait. A late answer still counts until the next attempt. */
 export const LEGAL_FIRST_READ_MS = 5_000;
+
+function consentStatus(answer: api.LegalPending): LegalGateStatus {
+  if (!Array.isArray(answer.pending)) return "unavailable";
+  if (answer.blocking === false && answer.pending.length === 0) return "clear";
+  if (answer.blocking === true && answer.pending.length) return "blocked";
+  return "unavailable";
+}
 
 export const useLegalConsent = create<LegalConsentState>((set, get) => ({
   ...initial,
@@ -63,31 +68,42 @@ export const useLegalConsent = create<LegalConsentState>((set, get) => ({
     if (inflight?.userId === userId) return inflight.promise;
     // A different account starts from nothing: another person's answer must
     // never open, or close, this one's app.
-    if (get().userId !== userId) set({ ...initial, userId });
-    const failOpen = setTimeout(() => {
-      if (get().userId === userId && get().status === "unknown") set({ status: "clear" });
+    if (get().userId !== userId) {
+      ownerGeneration++;
+      set({ ...initial, userId });
+    }
+    const read = ++generation;
+    const current = () => read === generation && get().userId === userId;
+    if (get().status === "unavailable" || get().status === "slow") set({ status: "unknown" });
+    // Only a definitive response changes a confirmed session. Losing the
+    // network on return from a picker must not remove the open order.
+    const unavailable = () => {
+      if (get().status !== "clear") set({ status: "unavailable" });
+    };
+    const retryTimer = setTimeout(() => {
+      if (!current()) return;
+      inflight = null;
+      if (get().status === "unknown") set({ status: "slow" });
     }, LEGAL_FIRST_READ_MS);
     const promise = (async () => {
       try {
         const answer = await api.getLegalPending();
-        if (get().userId !== userId) return;
-        const pending = answer.pending ?? [];
-        set({
-          status: answer.blocking && pending.length ? "blocked" : "clear",
-          pending,
-          notices: answer.notices ?? [],
-        });
-      } catch (error) {
-        if (get().userId !== userId) return;
-        if (isLegalUnsupported(error)) {
-          set({ status: "clear", pending: [], notices: [] });
+        if (!current()) return;
+        const status = consentStatus(answer);
+        if (status === "unavailable") {
+          unavailable();
           return;
         }
-        // Keep a known answer; only an unanswered first read fails open.
-        if (get().status === "unknown") set({ status: "clear" });
+        set({
+          status,
+          pending: answer.pending ?? [],
+          notices: answer.notices ?? [],
+        });
+      } catch {
+        if (current()) unavailable();
       } finally {
-        clearTimeout(failOpen);
-        if (inflight?.userId === userId) inflight = null;
+        clearTimeout(retryTimer);
+        if (current()) inflight = null;
       }
     })();
     inflight = { userId, promise };
@@ -95,23 +111,28 @@ export const useLegalConsent = create<LegalConsentState>((set, get) => ({
   },
 
   accept: async () => {
-    const { pending, accepting, userId } = get();
-    if (accepting || !userId || pending.length === 0) return pending.length === 0;
+    const { pending, accepting, userId, status } = get();
+    if (accepting || !userId || status !== "blocked" || !pending.length) return false;
+    const owner = ownerGeneration;
+    const current = () => owner === ownerGeneration;
     set({ accepting: true, error: null });
     try {
-      const answer = await api.acceptLegalVersions(
-        pending.map((doc) => doc.id),
-        await legalContext(),
-      );
-      if (get().userId !== userId) return false;
-      const left = answer.pending ?? [];
+      const context = await legalContext();
+      if (!current()) return false;
+      const answer = await api.acceptLegalVersions(pending.map((doc) => doc.id), context);
+      if (!current()) return false;
+      // An older pending read cannot supersede the acceptance response.
+      generation++;
+      inflight = null;
+      const status = consentStatus(answer);
       set({
-        status: answer.blocking && left.length ? "blocked" : "clear",
-        pending: left,
+        status,
+        pending: answer.pending ?? [],
         notices: answer.notices ?? [],
       });
-      return left.length === 0;
+      return status === "clear";
     } catch (error) {
+      if (!current()) return false;
       if (isLegalVersionChanged(error)) {
         // Fetch the new text and ask again; never agree on the client's behalf.
         set({ error: LEGAL_VERSION_CHANGED });
@@ -124,11 +145,13 @@ export const useLegalConsent = create<LegalConsentState>((set, get) => ({
       });
       return false;
     } finally {
-      set({ accepting: false });
+      if (current()) set({ accepting: false });
     }
   },
 
   reset: () => {
+    ownerGeneration++;
+    generation++;
     inflight = null;
     set(initial);
   },

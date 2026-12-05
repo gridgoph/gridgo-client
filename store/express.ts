@@ -558,7 +558,7 @@ export function planOrientationRefused(error: unknown, state: Pick<ExpressState,
 }
 
 /** A print setting saved on an order or a group, back as an editable print. */
-function savedPrint(
+export function savedPrint(
   file: api.StoredFile,
   setting: {
     copies: number;

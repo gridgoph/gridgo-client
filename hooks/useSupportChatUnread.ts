@@ -13,13 +13,13 @@ function unreadFromMe(me: { unreadCount?: number; threads?: { unreadCount: numbe
 }
 
 /** Keeps the header badge honest across every Operations conversation. */
-export function useSupportChatUnread(): void {
+export function useSupportChatUnread(ready = true): void {
   const owner = useSession((s) => s.user?.id ?? null);
   const held = useSession((s) => accountHold(s.user) != null);
   const setUnreadCount = useSupportChatStore((s) => s.setUnreadCount);
 
   useEffect(() => {
-    if (!owner || held) {
+    if (!owner || held || !ready) {
       setUnreadCount(0);
       return;
     }
@@ -39,5 +39,5 @@ export function useSupportChatUnread(): void {
       cancelled = true;
       stream.close();
     };
-  }, [owner, held, setUnreadCount]);
+  }, [owner, held, ready, setUnreadCount]);
 }

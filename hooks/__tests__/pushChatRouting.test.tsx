@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import { usePushNotifications } from "../usePushNotifications";
 import { getOrder, getSupportChatThread, markNotificationRead } from "@/lib/api";
+import { clearLegalGate } from "@/test/legalGate";
 import { useSession } from "@/store/session";
 
 /**
@@ -62,6 +63,7 @@ beforeEach(() => {
   jest.mocked(markNotificationRead).mockReset().mockResolvedValue({ id: "n-support", threadId: THREAD } as never);
   jest.mocked(getSupportChatThread).mockReset().mockResolvedValue({ thread: { id: THREAD }, messages: [] } as never);
   useSession.setState({ user: null });
+  clearLegalGate("client");
 });
 
 it("opens a rider's message in that delivery's chat from the background", async () => {

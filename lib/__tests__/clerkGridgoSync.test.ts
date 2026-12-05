@@ -1,5 +1,5 @@
 import { ApiError, type User } from "@/lib/api";
-import { invalidateClerkGridgoSync, syncClerkToGridgo } from "@/lib/clerkGridgoSync";
+import { alreadyJoinedClerkSession, invalidateClerkGridgoSync, syncClerkToGridgo } from "@/lib/clerkGridgoSync";
 import { useSession } from "@/store/session";
 import { useEnrollmentConsent } from "@/store/enrollmentConsent";
 
@@ -56,6 +56,15 @@ describe("clerkGridgoSync", () => {
     expect(useSession.getState().justProvisioned).toBe(false);
     expect(signOut).not.toHaveBeenCalled();
     expect(mockSetTokenProvider).toHaveBeenCalled();
+  });
+
+  it("reuses only this verified session until a rejoin is requested", async () => {
+    mockMe.mockResolvedValue(client);
+    await syncClerkToGridgo({ getToken, signOut, sessionId: "sess_1" });
+    expect(alreadyJoinedClerkSession("sess_1")).toBe(true);
+    expect(alreadyJoinedClerkSession("sess_2")).toBe(false);
+    useSession.getState().requestClerkSync();
+    expect(alreadyJoinedClerkSession("sess_1")).toBe(false);
   });
 
   it("does not treat an already-mapped client as first-run onboarding", async () => {
