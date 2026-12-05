@@ -1,6 +1,9 @@
-import { Check, CircleSlash, House, Lock, Star, X } from "lucide-react-native";
+import { Check, CircleSlash, House, Lock, MessageCircleQuestion, Star, X } from "lucide-react-native";
 import { useState } from "react";
+import type { Href } from "expo-router";
 import { Image, Text, View } from "react-native";
+
+import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -8,6 +11,7 @@ import { formatPhp, type ExpressShop } from "@/lib/api";
 import { distanceLabel, type ExpressFulfilment } from "@/lib/express";
 import { isHomePrinter } from "@/lib/homePrinter";
 import {
+  ASK_THIS_SHOP,
   cardFacts,
   cardPriceWords,
   cardTotal,
@@ -21,7 +25,9 @@ import {
   pinPesos,
   topShopLabel,
   unavailableWords,
+  walkWords,
 } from "@/lib/printerMap";
+import { useArtworkRights } from "@/store/artworkRights";
 
 /** The small blue tick a verified printer carries, on its logo or house. */
 function Tick({ size = 18 }: { size?: number }) {
@@ -377,3 +383,84 @@ export function UnavailableCard({ card, onRegular, onClose }: { card: ExpressSho
     </View>
   );
 }
+
+/**
+ * An Ask price shop's card (gridgo-api#530): who it is, whether it is open
+ * and how far, and "Ask this shop". It has no price, so none is shown: the
+ * shop has a minute to send its own, and the client agrees before paying.
+ * A fresh request carries the artwork rights tick, because Pay is skipped.
+ */
+export function AskPriceCard({
+  card,
+  fulfilment,
+  rightsScope,
+  sending,
+  error,
+  onAsk,
+  onOpenPolicy,
+  onClose,
+}: {
+  card: ExpressShop;
+  fulfilment: ExpressFulfilment;
+  /** The rights tick's scope; null when the request already carries it (a reroute). */
+  rightsScope: string | null;
+  sending?: boolean;
+  error?: string | null;
+  onAsk: () => void;
+  onOpenPolicy: (href: Href) => void;
+  onClose: () => void;
+}) {
+  const colors = useThemeColors();
+  const home = isHomePrinter(card);
+  const name = home ? "Home printer" : card.name;
+  const open = isOpenPrinter({ ...card, selectable: true });
+  const rights = useArtworkRights((state) => (rightsScope ? state.agreed[rightsScope] === true : true));
+  const facts = [
+    open ? "Open now" : closedWords(card, fulfilment),
+    home ? homeDistanceWords(card.distanceMeters) : distanceLabel(card.distanceMeters),
+    fulfilment === "pickup" && !home ? walkWords(card.walkingTimeMinutes) : null,
+  ].filter(Boolean).join(" · ");
+  const ready = open && rights && !sending;
+  return (
+    <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${name}, no price yet`}>
+      <View className="flex-row items-center gap-3">
+        <ShopMark card={card} />
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 text-text-primary" numberOfLines={1}>
+            {name}
+          </Text>
+          <Text className="text-body text-text-secondary" numberOfLines={1}>
+            {facts}
+          </Text>
+        </View>
+        <CloseButton onPress={onClose} />
+      </View>
+      <View className="flex-row items-start gap-2 rounded-field bg-surface-variant px-3 py-2.5" accessible accessibilityLabel={`No price yet. ${ASK_PRICE_LINE}`}>
+        <MessageCircleQuestion size={16} color={colors.textSecondary} strokeWidth={2.25} style={{ marginTop: 2 }} aria-hidden />
+        <View className="min-w-0 flex-1">
+          <Text className="text-body font-bold text-text-primary">No price yet</Text>
+          <Text className="text-body text-text-secondary">{ASK_PRICE_LINE}</Text>
+        </View>
+      </View>
+      {rightsScope ? <ArtworkRightsBox scope={rightsScope} onOpen={onOpenPolicy} disabled={sending} /> : null}
+      {error ? (
+        <Text className="text-body text-error" accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
+      <Pressable
+        onPress={onAsk}
+        disabled={!ready}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !ready }}
+        accessibilityHint={open && !rights ? "Tick that you may print these files first" : undefined}
+        className={ready ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
+      >
+        <Text className="text-button text-action-yellow-on">{sending ? "Asking…" : open ? ASK_THIS_SHOP : closedWords(card, fulfilment)}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** What an Ask price card promises, before anything is sent. */
+export const ASK_PRICE_LINE = "The shop gets 1 minute to send its price for your files. You agree before you pay.";

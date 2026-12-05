@@ -47,7 +47,7 @@ import {
   printerChoiceMissing,
   usesShopPrices,
 } from "@/lib/whoPrints";
-import { isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
+import { isAskPrice, isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -496,6 +496,27 @@ export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
 }
 
 /**
+ * The `POST /express/ask-price` body for an Ask price pin (gridgo-api#530):
+ * the draft's own place, product and prepared files, no listing id, and the
+ * accept-first and Looks right flags. Null while the files are not prepared.
+ */
+export function askPriceBody(state: ExpressState, card: ExpressShop): Omit<Parameters<typeof api.askExpressPrice>[0], "artworkRights"> | null {
+  if (!state.prints.length || !isAskPrice(card)) return null;
+  if (!previewsSettled(state, state.prints)) return null;
+  const where = placeBody(state);
+  if (!where) return null;
+  return {
+    supplierId: card.supplierId,
+    ...where,
+    ...(state.printVersion === 2 ? { productType: orderProduct(state.prints) } : {}),
+    files: draftFiles(state.prints, null, state),
+    acceptFirst: true,
+    looksRight: true,
+    sort: mapSort(state.printerSort),
+  };
+}
+
+/**
  * A shop's listing id goes on the draft only when it has one. A shop set up
  * through the guided sign-up has one listing per paper and colour, so its
  * first listing is usually the wrong one; without an id GRIDGO picks the
@@ -661,11 +682,13 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
     const read = await api.readExpressRerouteShops(orderId);
     if (seq !== printersSeq) return;
     const state = useExpress.getState();
-    const shops = sortShops(read.shops.filter((card) => !isExpressUnavailable(card)), mapSort(state.printerSort));
+    const shops = sortShops(read.shops.filter((card) => !isExpressUnavailable(card) && !isAskPrice(card)), mapSort(state.printerSort));
+    // Shops that can only be asked for a price stay on the map, never in the instant choices.
+    const asking = read.shops.filter(isAskPrice);
     useExpressShops.getState().remember(shops);
     useExpress.setState({
       whoPrints: "on",
-      printers: { shops, sort: mapSort(state.printerSort), expanded: false, expandedZones: [], expansionReason: null, fareBands: [] },
+      printers: { shops: [...shops, ...asking], sort: mapSort(state.printerSort), expanded: false, expandedZones: [], expansionReason: null, fareBands: [] },
       printersFor: printsKey(state.prints),
       shops,
       printersLoading: false,
@@ -936,7 +959,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
       if (seq !== printersSeq) return;
       // Only printers that can take the job are anyone's choice; the map
       // reads the greyed ones from `printers` itself (gridgo-client#498).
-      const available = read.shops.filter((card) => !isExpressUnavailable(card));
+      // Ask price pins are asked from their own card, never picked for Pay (gridgo-api#530).
+      const available = read.shops.filter((card) => !isExpressUnavailable(card) && !isAskPrice(card));
       useExpressShops.getState().remember(available);
       const current = get();
       const fresh = current.supplierId ? available.find((row) => row.supplierId === current.supplierId) : undefined;

@@ -12,12 +12,14 @@ import { SkeletonBlock } from "@/components/Skeleton";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
+import { askNoDealLine, isAskPriceOrder } from "@/lib/askPrice";
 import {
   canAnswer,
   discussionBarLine,
   noDealSheet,
   offerCard,
   offerOutcomeLine,
+  priceDiscussionOf,
   priceErrorLine,
   samePriceOffered,
 } from "@/lib/priceDiscussion";
@@ -123,7 +125,7 @@ export function PriceOfferCard({
   // P1-R4 at 390 px: 16 px radius, 2 px yellow edge on the paler wash, 14/14 padding, 48 px decisions.
   return (
     <View className="rounded-card border-2 border-action-yellow bg-action-yellow-wash px-3.5 pb-3.5 pt-3.5" testID="price-offer-card">
-      <Text className="text-overline font-bold text-text-primary" accessibilityLabel={`New price from ${shop}`}>
+      <Text className="text-overline font-bold text-text-primary" accessibilityLabel={card.heading}>
         {card.eyebrow}
       </Text>
       {card.reason || card.note ? (
@@ -145,7 +147,7 @@ export function PriceOfferCard({
       </View>
       <View className="mt-1 flex-row items-baseline justify-between gap-3 border-t border-action-yellow-rule pt-1">
         <Text className="font-bold text-text-primary" style={{ fontSize: 18, lineHeight: 24 }}>
-          New total
+          {card.totalLabel}
         </Text>
         <Text className="font-bold text-text-primary" style={{ fontSize: 18, lineHeight: 24 }} testID="price-offer-total">
           {card.total}
@@ -258,7 +260,9 @@ export function NoDealSheet({
   // A Modal draws over every screen: only the focused one (chat, or the waiting screen under it) shows the sheet.
   const focused = useScreenFocused();
   const express = order.expressOrder;
-  const words = noDealSheet({ shop, totalMinor: express?.money?.totalMinor ?? null });
+  // After an Ask price there was never a price: the sheet says why none came (gridgo-api#530).
+  const askLine = isAskPriceOrder(order) ? askNoDealLine(shop, priceDiscussionOf(order)?.status) : null;
+  const words = noDealSheet({ shop, totalMinor: express?.money?.totalMinor ?? null, askLine });
   const nearest = samePriceOffered(express);
   const replacement = replacementOutcome(order);
   const refunded = express?.fileReplacement?.refund?.status === "paid";

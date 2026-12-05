@@ -151,9 +151,22 @@ const isVerified = (card: ExpressShop) => card.verificationLevel === "verified";
  * unable to take this Express job (gridgo-client#498). It is greyed, never
  * priced or picked, and offers the regular way to order instead.
  */
-export function isExpressUnavailable(card: Pick<ExpressShop, "expressAvailable">): boolean {
-  return card.expressAvailable === false;
+export function isExpressUnavailable(card: Pick<ExpressShop, "expressAvailable" | "askPrice">): boolean {
+  return card.expressAvailable === false && !isAskPrice(card);
 }
+
+/**
+ * Ask price (gridgo-api#530): an approved, open shop with no live rate for
+ * this print. GRIDGO sends it only while Ask price is switched on, so the
+ * pin is the whole switch. Never priced, never sent through Pay: the client
+ * asks it, and the shop has a minute to enter its own prices.
+ */
+export function isAskPrice(card: Pick<ExpressShop, "askPrice">): boolean {
+  return card.askPrice === true;
+}
+
+/** What an Ask price pin and its card say instead of a price. */
+export const ASK_THIS_SHOP = "Ask this shop";
 
 /**
  * A shop that offers this print while the files are still being prepared
@@ -193,6 +206,13 @@ export function unavailablePinLabel(card: Pick<ExpressShop, "unavailableReason">
     default:
       return "No Express";
   }
+}
+
+/** The bottom bar when only Ask price shops can take the job. */
+export function askFootLine(count: number): string {
+  return count === 1
+    ? "1 shop prints this but has no price yet. Tap its pin to ask it."
+    : `${count} shops print this but have no price yet. Tap a pin to ask one.`;
 }
 
 /** The bottom bar when no printer can take the job but greyed shops are on the map. */
@@ -383,6 +403,23 @@ export function printerPins(
     const area = home ? homeArea(card) : null;
     const point = home ? (area ? input.areas[area] : null) : card.location;
     if (!isGeoPoint(point)) continue;
+    if (isAskPrice(card)) {
+      // No price exists yet, so the pin never shows one.
+      const open = isOpenPrinter({ ...card, selectable: true });
+      pins.push({
+        id: card.supplierId,
+        kind: home ? "home" : "shop",
+        lat: point.lat,
+        lng: point.lng,
+        label: open ? ASK_THIS_SHOP : "Closed",
+        open,
+        verified: isVerified(card),
+        selected: card.supplierId === input.selectedId,
+        area,
+        title: `${home ? `Home printer in ${area}` : card.name}, ${open ? "no price yet. Ask this shop for its price" : "closed"}`,
+      });
+      continue;
+    }
     if (isExpressUnavailable(card)) {
       const why = unavailablePinLabel(card);
       pins.push({
