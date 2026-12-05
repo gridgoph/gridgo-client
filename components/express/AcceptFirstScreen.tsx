@@ -1061,7 +1061,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
   const settings = usePlatformSettings((state) => state.settings);
   const simulated = order.payments?.initial?.simulated === true;
   const qr = simulated ? null : paymentQrFromSettings(settings);
-  const proof = usePaymentProof(order.id, useAcceptFirstPayment, "payment_proof", order.id);
+  const proof = usePaymentProof(order.id, useAcceptFirstPayment, "payment_proof", order.id, payByOf(express));
   const reference = useAcceptFirstPayment((state) => state.reference);
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const action = useRequestAction((result) => {

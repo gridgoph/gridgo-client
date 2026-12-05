@@ -15,6 +15,7 @@
 import type { Order } from "@/lib/api";
 import { acceptFirstStage, isAcceptFirst, payChoices } from "@/lib/acceptFirst";
 import { expressView } from "@/lib/expressOrder";
+import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { payCountdown } from "@/lib/whoPrints";
 
 /**
@@ -79,6 +80,17 @@ export function receiptStillDue(order: Order, now: number, clockKnown: boolean):
     return { payBy: express.payBy ?? express.payment?.options?.payBy ?? null };
   }
   return expressView(order, null, now, clockKnown).phase === "pay_now" ? { payBy: express.payBy ?? null } : null;
+}
+
+/**
+ * Whether GRIDGO's pay window has closed right now: GRIDGO's time, read at
+ * the call rather than from the last rendered second, against its `payBy`.
+ * Unknown time never closes it here; GRIDGO's cancel does (review of #519).
+ */
+export function payWindowClosed(payBy: string | null | undefined): boolean {
+  if (!payBy || !serverClockKnown()) return false;
+  const deadline = Date.parse(payBy);
+  return Number.isFinite(deadline) && deadline <= serverNow().getTime();
 }
 
 /** The time left to pay, as the card says it; null without GRIDGO's clock. */

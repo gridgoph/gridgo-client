@@ -14,6 +14,7 @@ import {
   useCheckoutPayment,
   type PaymentProofState,
 } from "@/store/checkoutPayment";
+import { payWindowClosed } from "@/lib/pickerResume";
 import { usePickerResume } from "@/store/pickerResume";
 
 export type { PaymentProofState };
@@ -40,6 +41,8 @@ export function usePaymentProof(
    * the picker can offer the payment back on Home (gridgo-client#548).
    */
   resumeOrderId: string | null = null,
+  /** That order's pay window (GRIDGO's `payBy`): a screenshot that answers after it is dropped. */
+  resumePayBy: string | null = null,
 ) {
   const bound = paymentStore((state) => state.cartId === cartId);
   const proof = paymentStore((state) => state.proof);
@@ -188,7 +191,9 @@ export function usePaymentProof(
       : null;
     // Another picker is open, or the account or draft changed during the wait: no picker.
     if (resumeOrderId && !attempt) return;
-    const panelLive = () => !resumeOrderId || panelMounted.current;
+    // Mounted, and still inside GRIDGO's pay window by GRIDGO's time now, not
+    // by the last second the screen drew.
+    const panelLive = () => !resumeOrderId || (panelMounted.current && !payWindowClosed(resumePayBy));
     if (!isCurrent() || !panelLive()) {
       if (attempt) void usePickerResume.getState().settled(attempt);
       return;
@@ -249,7 +254,7 @@ export function usePaymentProof(
       key: null,
     };
     await sendProof(isCurrent);
-  }, [cartId, paymentStore, readReference, resumeOrderId, setProof, sendProof]);
+  }, [cartId, paymentStore, readReference, resumeOrderId, resumePayBy, setProof, sendProof]);
 
   const reset = useCallback(() => {
     const state = paymentStore.getState();
