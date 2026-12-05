@@ -42,32 +42,21 @@ export default function NewGroupScreen() {
   const [backupPhone, setBackupPhone] = useState("");
   const [attempted, setAttempted] = useState(false);
 
-  // Saved places are read on focus, so one added from here is offered on return.
-  useFocusEffect(
-    useCallback(() => {
-      useExpressGroup.getState().clearError();
-      let alive = true;
-      api
-        .listAddresses()
-        .then((rows) => {
-          if (!alive) return;
-          setAddresses(rows);
-        })
-        .catch(() => alive && setAddresses([]));
-      return () => {
-        alive = false;
-      };
-    }, []),
-  );
-
-  // Three sources, never written over one another (lib/expressPlace.ts):
-  // a place the client picked by hand wins; otherwise a delivery goes to the
-  // saved place, and a pick-up starts from the phone's position (asked for
-  // once, the first time Pick up is chosen; the saved place if refused).
-  // A late answer only fills its own slot, so it can never replace a choice.
+  // Two sources, in the order lib/expressPlace.ts sets for Express: a place
+  // the client picked (by hand or "Use my location") wins; otherwise a
+  // delivery goes to the saved place, and a pick-up starts from the phone's
+  // measured position, else the saved place (asked for once, the first time
+  // Pick up is chosen while this screen is in front). A late answer only
+  // fills its own slot, so it can never replace a choice.
   const [pickupDefault, setPickupDefault] = useState<Place | null>(null);
   const askedHere = useRef(false);
-  const live = useRef<{ mounted: boolean; mode: Mode | null; picked: boolean; tap: number }>({ mounted: true, mode: null, picked: false, tap: 0 });
+  const live = useRef<{ mounted: boolean; focused: boolean; mode: Mode | null; picked: boolean; tap: number }>({
+    mounted: true,
+    focused: true,
+    mode: null,
+    picked: false,
+    tap: 0,
+  });
   useEffect(() => {
     const now = live.current;
     now.mounted = true;
@@ -77,6 +66,50 @@ export default function NewGroupScreen() {
     };
   }, []);
   const place = chosenPlace ?? (mode === "delivery" ? savedPlaceFrom(addresses ?? []) : mode === "pickup" ? pickupDefault : null);
+
+  /** The pick-up default, asked for only while this screen is in front and still wants it. */
+  const askPickupDefault = useCallback(() => {
+    const now = live.current;
+    if (now.mode !== "pickup" || now.picked || askedHere.current || !now.focused) return;
+    askedHere.current = true;
+    setLocating(true);
+    const stillWanted = () => now.mounted && now.focused && now.mode === "pickup" && !now.picked;
+    void resolveDefaultPlace(true, defaultPlaceDeps(() => api.listAddresses()), stillWanted).then((found) => {
+      if (!now.mounted) return;
+      setLocating(false);
+      if (found.kind === "undecided") {
+        // Covered or left pick-up before the dialog: ask again when it is back.
+        askedHere.current = false;
+      } else if (found.kind === "none") {
+        if (stillWanted()) setLocateNote(found.note);
+      } else {
+        setPickupDefault(found.place);
+      }
+    });
+  }, []);
+
+  // Saved places are read on focus, so one added from here is offered on return.
+  // Coming back (from Add a place) also resumes a pick-up default not yet asked for.
+  useFocusEffect(
+    useCallback(() => {
+      useExpressGroup.getState().clearError();
+      live.current.focused = true;
+      askPickupDefault();
+      let alive = true;
+      api
+        .listAddresses()
+        .then((rows) => {
+          if (!alive) return;
+          setAddresses(rows);
+        })
+        .catch(() => alive && setAddresses([]));
+      const now = live.current;
+      return () => {
+        alive = false;
+        now.focused = false;
+      };
+    }, [askPickupDefault]),
+  );
 
   /** A place picked by hand: any "Use my location" still out is dropped. */
   const pickPlace = (next: Place) => {
@@ -90,22 +123,7 @@ export default function NewGroupScreen() {
     live.current.mode = next;
     // A location tap was for the mode it was made in.
     live.current.tap++;
-    if (next !== "pickup" || live.current.picked || askedHere.current) return;
-    askedHere.current = true;
-    setLocating(true);
-    const stillWanted = () => live.current.mounted && live.current.mode === "pickup" && !live.current.picked;
-    void resolveDefaultPlace(true, defaultPlaceDeps(() => api.listAddresses()), stillWanted).then((found) => {
-      if (!live.current.mounted) return;
-      setLocating(false);
-      if (found.kind === "undecided") {
-        // Left pick-up before the dialog: ask again next time it is chosen.
-        askedHere.current = false;
-      } else if (found.kind === "none") {
-        if (stillWanted()) setLocateNote(found.note);
-      } else {
-        setPickupDefault(found.place);
-      }
-    });
+    askPickupDefault();
   };
 
   const delivery = mode === "delivery";

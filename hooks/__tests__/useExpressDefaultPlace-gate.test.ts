@@ -63,7 +63,9 @@ it("does not raise the dialog after the client backs out of Express", async () =
 });
 
 it("does not raise the dialog after the flow resets", async () => {
-  const { answer } = await reachStepWithProbeOpen();
+  const { hook, answer } = await reachStepWithProbeOpen();
+  // A reset puts the flow back on Files.
+  await hook.rerender({ enabled: true, needed: false });
   await act(async () => useExpress.getState().reset());
   await act(async () => answer());
   await settle();
@@ -98,4 +100,23 @@ it("does not raise the dialog once the flow became a sample or a group member's 
   await settle();
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   expect(useExpress.getState().place).toBeNull();
+});
+
+// Re-review of #543: a reset while Express stays mounted (group "Add my files"
+// resets the store before pushing Express) left the next draft with no default.
+it("gives the next draft its own default after a reset while mounted", async () => {
+  const { hook, answer } = await reachStepWithProbeOpen();
+  // The group's files: disabled, then the store resets under the mounted route.
+  await hook.rerender({ enabled: false, needed: true });
+  await act(async () => useExpress.getState().reset());
+  await act(async () => answer());
+  await settle();
+  expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+
+  await hook.rerender({ enabled: true, needed: false });
+  await settle();
+  await hook.rerender({ enabled: true, needed: true });
+  await settle();
+  expect(Location.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1);
+  expect(useExpress.getState().place).toMatchObject({ lat: 7.07, lng: 125.61, measured: true });
 });

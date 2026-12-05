@@ -17,7 +17,9 @@ type Phase = "idle" | "reading" | "undecided" | "done";
  * request's own place) is never replaced.
  */
 export function useExpressDefaultPlace(enabled: boolean, needed: boolean): void {
-  const phase = useRef<Phase>("idle");
+  // A reset while this screen stays mounted starts a new draft: it gets its own default.
+  const draft = useExpress((state) => state.draftId);
+  const phase = useRef<{ draft: number; phase: Phase }>({ draft, phase: "idle" });
   const live = useRef({ mounted: true, enabled, needed });
 
   useEffect(() => {
@@ -31,12 +33,16 @@ export function useExpressDefaultPlace(enabled: boolean, needed: boolean): void 
   useEffect(() => {
     live.current.enabled = enabled;
     live.current.needed = needed;
+    if (phase.current.draft !== draft) phase.current = { draft, phase: "idle" };
+    const mark = (next: Phase) => {
+      if (phase.current.draft === draft) phase.current.phase = next;
+    };
     const run = (ask: boolean) => {
       if (useExpress.getState().place) {
-        phase.current = "done";
+        mark("done");
         return;
       }
-      phase.current = "reading";
+      mark("reading");
       const flow = expressFlow();
       const current = () => live.current.mounted && live.current.enabled && expressFlow() === flow && !useExpress.getState().place;
       const stillWanted = () => current() && live.current.needed;
@@ -45,19 +51,19 @@ export function useExpressDefaultPlace(enabled: boolean, needed: boolean): void 
         if (expressFlow() !== flow) return;
         useExpress.getState().setLocating(false);
         if (found.kind === "undecided") {
-          phase.current = "undecided";
+          mark("undecided");
           // The client reached the step while the quiet read was out.
           if (!ask && stillWanted()) run(true);
           return;
         }
-        phase.current = "done";
+        mark("done");
         if (!live.current.mounted) return;
         if (found.kind === "none") useExpress.getState().adoptDefaultPlace(null, found.note);
         else useExpress.getState().adoptDefaultPlace(found.place);
       });
     };
     if (!enabled) return;
-    if (phase.current === "idle") run(false);
-    else if (phase.current === "undecided" && needed) run(true);
-  }, [enabled, needed]);
+    if (phase.current.phase === "idle") run(false);
+    else if (phase.current.phase === "undecided" && needed) run(true);
+  }, [enabled, needed, draft]);
 }

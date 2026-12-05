@@ -57,10 +57,8 @@ describe("precision", () => {
       const answer = jest.fn();
       const pending = (kind === "request" ? requestCurrentLocation() : peekCurrentLocation()).then(answer);
       await jest.advanceTimersByTimeAsync(PRECISE_FIX_TIMEOUT_MS);
-      // A peek is quiet: it never opens Android's location-settings dialog.
-      expect(Location.getCurrentPositionAsync).toHaveBeenLastCalledWith(
-        kind === "request" ? { accuracy: 3 } : { accuracy: 3, mayShowUserSettingsDialog: false },
-      );
+      // Regular ordering's reads keep Expo's own settings-dialog behaviour; only Express's default is quiet.
+      expect(Location.getCurrentPositionAsync).toHaveBeenLastCalledWith({ accuracy: 3 });
       expect(answer).not.toHaveBeenCalled();
       await jest.advanceTimersByTimeAsync(FALLBACK_FIX_TIMEOUT_MS);
       expect(answer).toHaveBeenCalledWith({ status: "unavailable", message: LOCATION_UNAVAILABLE });

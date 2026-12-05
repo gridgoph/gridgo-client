@@ -10,7 +10,8 @@
  * which asks once, at the step that first needs the place, and only while
  * the phone has not decided yet — a decided "no" is never asked again. Every
  * other read is quiet: it uses the position only when access is already
- * granted.
+ * granted. Express's default (`locateForDefault`) also keeps Android's
+ * location-settings dialog shut; regular ordering's reads are unchanged.
  */
 
 import { Platform } from "react-native";
@@ -184,7 +185,8 @@ export async function peekCurrentLocation(): Promise<DeviceLocationResult | null
   try {
     const permission = await Location.getForegroundPermissionsAsync();
     if (!permission.granted) return null;
-    return readPosition(true);
+    // Regular ordering's drop-off editor: unchanged, Express reads through `locateForDefault`.
+    return readPosition();
   } catch {
     return null;
   }

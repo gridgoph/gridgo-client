@@ -145,13 +145,14 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const locateMe = async () => {
     const mine = ++tap.current;
     const flow = expressFlow();
-    const before = useExpress.getState().place;
+    // Only a newer client choice outranks this tap; a default landing meanwhile does not (lib/expressPlace.ts).
+    const choice = useExpress.getState().placeChoice;
     setLocating(true);
     setNote(null);
     const result = await requestCurrentLocation();
     setLocating(false);
     // The client chose another place, closed the sheet or left Express while the phone answered.
-    if (mine !== tap.current || expressFlow() !== flow || useExpress.getState().place !== before) return;
+    if (mine !== tap.current || expressFlow() !== flow || useExpress.getState().placeChoice !== choice) return;
     if (result.status !== "ok") {
       setNote(result.message);
       return;

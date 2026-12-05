@@ -1,14 +1,24 @@
 /**
- * Express's default place: where the shop map and the totals are worked out
- * from before the client picks one.
+ * Express's place: where the shop map and the totals are worked out from.
  *
- * The phone's current position comes first. While the phone has not decided
- * on location access, the quiet read answers `undecided` and the flow asks at
- * the step that first needs the place. Denied, unavailable or a read that
- * timed out falls back to the saved place, as before; with none, the flow
- * keeps the plain message and the client searches or taps the map. A place
- * the client chose by hand is never replaced: the caller only fills an empty
- * place.
+ * Precedence, highest first — every setter follows it:
+ *   1. The client's own choice in this draft, newest wins: a "Use my
+ *      location" tap, a saved place picked, a pin dropped on the map, a
+ *      place saved for Express, a request's own place (`setPlace`,
+ *      `placeSource: "chosen"`). A tap still being read yields only to a
+ *      newer client choice (`placeChoice`), a closed sheet or a new draft —
+ *      never to a default landing meanwhile.
+ *   2. The measured current location, as the default (`adoptDefaultPlace`
+ *      with a `measured` place). It never replaces (1).
+ *   3. The saved place, as the fallback when location is refused,
+ *      unavailable or timed out. It never replaces (1) or (2).
+ *   With none of them, the plain message stays and the client searches or
+ *   taps the map; no place is invented.
+ *
+ * While the phone has not decided on location access, the quiet read answers
+ * `undecided` and the flow asks once, at the step that first needs the place.
+ * The group order (`app/express/group/new.tsx`) keeps the same order in its
+ * own state: its hand-picked place over its pick-up default.
  */
 
 import type * as api from "@/lib/api";

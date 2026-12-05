@@ -22,8 +22,8 @@ it("keeps the saved place chosen while the phone was still finding the location"
   const onClose = jest.fn();
   await renderScreen(<PlaceSheet open onClose={onClose} />);
 
-  fireEvent.press(await screen.findByText("Use my location"));
-  fireEvent.press(await screen.findByText("Home"));
+  await fireEvent.press(await screen.findByText("Use my location"));
+  await fireEvent.press(await screen.findByText("Home"));
   await act(async () => answer({ status: "ok", point: { lat: 7.07, lng: 125.61 } }));
 
   expect(useExpress.getState().place).toEqual({ lat: 7.06, lng: 125.6, label: "City Hall, San Pedro St", addressId: "addr_1" });
