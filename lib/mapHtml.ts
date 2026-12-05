@@ -288,8 +288,10 @@ export function buildMapHtml(model: MapModel): string {
     .pchip.is-unavailable.is-selected .pchip-icon { background: #A0A0A0; }
     .dark-attr .pchip.is-unavailable.is-selected { background: #1E1E1E; color: #F0F0F0; border-color: #F0F0F0; }
     /* A shop with no price yet (gridgo-api#530): smaller and quieter than a priced pin, never over it. */
-    .pchip.is-ask { font-size: 13px; font-weight: 600; padding-top: 2px; padding-bottom: 2px; }
-    .pchip.is-ask .pchip-icon { width: 24px; height: 24px; background: #4A4A4A; }
+    .pchip.is-ask { height: 28px; gap: 4px; padding: 2px 9px 2px 2px; font: 600 12px/1 system-ui, -apple-system, sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,0.14); }
+    .pchip.is-ask .pchip-icon { width: 22px; height: 22px; background: #4A4A4A; }
+    .pchip.is-ask .pchip-icon svg { width: 12px; height: 12px; }
+    .pchip.is-ask .pchip-tick { width: 12px; height: 12px; right: -3px; top: -3px; }
     .dark-attr .pchip.is-ask .pchip-icon { background: #808080; }
     .pchip.is-ask.is-closed .pchip-icon { background: #A0A0A0; }
     .pchip-icon svg { width: 16px; height: 16px; display: block; }
