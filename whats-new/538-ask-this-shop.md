@@ -1,2 +1,2 @@
 Kind: feature
-- Shops without Express prices now show on the map. Tap Ask this shop to get their price, then agree before you pay.
+- A shop on the Express map with no price yet can show Ask this shop: ask it, then agree to its price before you pay.

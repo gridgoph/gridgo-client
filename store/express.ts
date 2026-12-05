@@ -150,6 +150,15 @@ type ExpressState = {
    * same files on "Who prints it?", and the chosen shop is sent the request
    * through the reroute route instead of a new order.
    */
+  /**
+   * The Ask price send still without a definitive answer (gridgo-api#530):
+   * the exact body and Idempotency-Key that went out, kept across step
+   * changes so a retry of the same files and shop is the same request.
+   * `draftKey` is the draft part of the body, which decides "the same send".
+   */
+  askSend: { supplierId: string; draftKey: string; body: Parameters<typeof api.askExpressPrice>[0]; key: string } | null;
+  /** The shop an Ask is being sent to right now; every map send waits on it. */
+  asking: string | null;
   /** Picking the next shop for a waiting request; `excluded` are shops already asked, kept off the map. */
   rerouteFor: {
     orderId: string;
@@ -311,6 +320,8 @@ const INITIAL = {
   sample: false,
   group: null as { id: string } | null,
   rerouteFor: null as ExpressState["rerouteFor"],
+  askSend: null as ExpressState["askSend"],
+  asking: null as string | null,
   printVersion: 2 as 1 | 2,
   planPreset: null as ExpressPlanType | null,
   planOrientation: true,
@@ -967,7 +978,9 @@ export const useExpress = create<ExpressState>((set, get) => ({
       // A picked printer that closed, or can no longer take this job, is let
       // go; one this sort hides is kept.
       const greyed = read.shops.some((row) => row.supplierId === current.supplierId && isExpressUnavailable(row));
-      const lost = fresh?.selectable === false || greyed;
+      // A priced pick that comes back as Ask price has no price any more: it can never open Pay.
+      const unpriced = read.shops.some((row) => row.supplierId === current.supplierId && isAskPrice(row));
+      const lost = fresh?.selectable === false || greyed || unpriced;
       set({
         whoPrints: "on",
         printers: read,

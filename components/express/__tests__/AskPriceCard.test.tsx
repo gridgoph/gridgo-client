@@ -31,6 +31,6 @@ it("asks the shop once the rights are ticked", async () => {
   useArtworkRights.getState().setAgreed("express", true);
   const onAsk = jest.fn();
   await render(<AskPriceCard {...props} onAsk={onAsk} />);
-  fireEvent.press(screen.getByRole("button", { name: "Ask this shop" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Ask this shop" }));
   expect(onAsk).toHaveBeenCalledTimes(1);
 });

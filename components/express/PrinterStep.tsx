@@ -236,10 +236,15 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
   // waiting request's next shop is picked from real choices only.
   const greyed = ready && !rerouting ? forPaper(printers?.shops ?? [], shopPrices).filter(isExpressUnavailable) : [];
   // Shops with no live rate that GRIDGO lets the client ask (gridgo-api#530).
-  // Only GRIDGO sends them, so with Ask price off there are none to draw.
-  const asking = ready
+  // Only GRIDGO sends them, so with Ask price off there are none to draw. They
+  // are offered on a fresh request and on a price discussion's own map, the
+  // only reroute GRIDGO lets pick one. The map's filters narrow them like any
+  // printer; a price range hides them, having no price to judge.
+  const askOffered = ready && (!rerouting || scoped);
+  const askable = askOffered
     ? forPaper(printers?.shops ?? [], shopPrices).filter((card) => isAskPrice(card) && !excluded?.includes(card.supplierId))
     : [];
+  const asking = applyFilters(askable, filters);
   const minimumMinor = printers?.expressDeliveryMinimumMinor ?? DELIVERY_MINIMUM_MINOR;
   const underMinimum = !shopPrices && !rerouting && underDeliveryMinimum(visible, fulfilment, minimumMinor);
   const pages = orderPages(all);
@@ -371,7 +376,15 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
         </Pressable>
       </View>
     );
-  } else if (printers && !visible.length && all.length) {
+  } else if (printers && !visible.length && asking.length) {
+    // Only shops with no price yet can take it: they are asked, never priced here.
+    foot = (
+      <View className="gap-1 pb-1" accessibilityLiveRegion="polite">
+        <Text className="text-center text-h3 text-text-primary">Ask a shop for its price</Text>
+        <Text className="text-center text-body text-text-secondary">{askFootLine(asking.length)}</Text>
+      </View>
+    );
+  } else if (printers && !visible.length && (all.length || askable.length)) {
     // Filters only ever narrow: say which ones emptied the map, and undo them in one tap.
     const names = activeFilterNames(filters);
     foot = (
@@ -383,14 +396,6 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
         <Pressable onPress={() => setFilters(NO_FILTERS)} accessibilityRole="button" className="gg-btn-secondary">
           <Text className="text-button text-text-primary">{names.length === 1 ? `Turn off ${names[0]}` : "Clear all filters"}</Text>
         </Pressable>
-      </View>
-    );
-  } else if (printers && !visible.length && asking.length) {
-    // Only shops with no price yet can take it: they are asked, never priced here.
-    foot = (
-      <View className="gap-1 pb-1" accessibilityLiveRegion="polite">
-        <Text className="text-center text-h3 text-text-primary">Ask a shop for its price</Text>
-        <Text className="text-center text-body text-text-secondary">{askFootLine(asking.length)}</Text>
       </View>
     );
   } else if (printers && !visible.length && greyed.length) {

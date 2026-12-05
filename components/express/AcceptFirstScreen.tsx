@@ -567,8 +567,8 @@ function NoDealPanel({ order, shop }: PanelProps) {
   const ask = isAskPriceOrder(order);
   return (
     <View className="gap-1 pb-2">
-      <Text className="text-h3 font-bold text-text-primary">{ask ? askNoDealTitle(shop.name) : `No deal with ${shop.name}`}</Text>
-      <Text className="text-body text-text-secondary">{order.expressOrder?.fileReplacement?.refund?.status === "paid" ? "Your refund is complete. Choose another printer." : ask ? askNoDealLine(shop.name, priceDiscussionOf(order)?.status) : "Choose where your order goes. Nothing is charged."}</Text>
+      <Text className="text-h3 font-bold text-text-primary">{ask ? askNoDealTitle(shop.name, priceDiscussionOf(order)) : `No deal with ${shop.name}`}</Text>
+      <Text className="text-body text-text-secondary">{order.expressOrder?.fileReplacement?.refund?.status === "paid" ? "Your refund is complete. Choose another printer." : ask ? askNoDealLine(shop.name, priceDiscussionOf(order)) : "Choose where your order goes. Nothing is charged."}</Text>
     </View>
   );
 }
@@ -582,9 +582,11 @@ function NoDealMapPanel({ order, shop, context, onResult }: PanelProps) {
   return (
     <>
       <View className="gap-1">
-        <Text className="text-h3 font-bold text-text-primary">{ask ? askNoDealTitle(shop.name) : `No deal with ${shop.name}`}</Text>
+        <Text className="text-h3 font-bold text-text-primary">{ask ? askNoDealTitle(shop.name, priceDiscussionOf(order)) : `No deal with ${shop.name}`}</Text>
         <Text className="text-body text-text-secondary">
-          Pick another shop on the map. {shop.name} is hidden for this order. {order.expressOrder?.fileReplacement?.refund?.status === "paid" ? "Your refund is complete." : "Nothing is charged."}
+          {ask && order.expressOrder?.fileReplacement?.refund?.status !== "paid"
+            ? `${askNoDealLine(shop.name, priceDiscussionOf(order))} Pick another shop on the map.`
+            : `Pick another shop on the map. ${shop.name} is hidden for this order. ${order.expressOrder?.fileReplacement?.refund?.status === "paid" ? "Your refund is complete." : "Nothing is charged."}`}
         </Text>
       </View>
       <PrimaryButton label={map.busy ? "Opening the map…" : "Find a shop"} onPress={() => void map.open()} busy={map.busy} />

@@ -261,7 +261,7 @@ export function NoDealSheet({
   const focused = useScreenFocused();
   const express = order.expressOrder;
   // After an Ask price there was never a price: the sheet says why none came (gridgo-api#530).
-  const askLine = isAskPriceOrder(order) ? askNoDealLine(shop, priceDiscussionOf(order)?.status) : null;
+  const askLine = isAskPriceOrder(order) ? askNoDealLine(shop, priceDiscussionOf(order)) : null;
   const words = noDealSheet({ shop, totalMinor: express?.money?.totalMinor ?? null, askLine });
   const nearest = samePriceOffered(express);
   const replacement = replacementOutcome(order);

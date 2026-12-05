@@ -1,7 +1,7 @@
 import { acceptFirstStage } from "@/lib/acceptFirst";
-import { askErrorLine, askNoDealLine, awaitingPrices, isAskPriceOrder } from "@/lib/askPrice";
+import { askErrorLine, askNoDealLine, askNoDealTitle, awaitingPrices, isAskPriceOrder } from "@/lib/askPrice";
 import { discussionBarLine, noDealInTimeLine, noDealSheet, offerCard } from "@/lib/priceDiscussion";
-import { askFootLine, isAskPrice, isExpressUnavailable, printerPins } from "@/lib/printerMap";
+import { applyFilters, askFootLine, isAskPrice, isExpressUnavailable, NO_FILTERS, printerPins } from "@/lib/printerMap";
 import { acceptFirstOrder } from "@/test/acceptFirstFixtures";
 import { DOCUMENTS, discussion, priceOffer, sentDiscussion } from "@/test/priceDiscussionFixtures";
 import { printerCard } from "@/test/whoPrintsFixtures";
@@ -24,6 +24,12 @@ describe("the map", () => {
   it("says a closed Ask price shop is closed", () => {
     const [pin] = printerPins([askPin({ isOpenNow: false, openStatus: "closed" })], { selectedId: null, areas: {}, minimumMinor: null });
     expect(pin).toMatchObject({ label: "Closed", open: false });
+  });
+
+  it("narrows Ask pins with the map's filters; a price range hides them, having no price", () => {
+    const unverified = askPin({ supplierId: "ask_2", verificationLevel: "starter" });
+    expect(applyFilters([askPin(), unverified], { ...NO_FILTERS, verified: true }).map((card) => card.supplierId)).toEqual(["ask_1"]);
+    expect(applyFilters([askPin()], { ...NO_FILTERS, maxMinor: 5000 })).toEqual([]);
   });
 
   it("keeps a shop GRIDGO greys as greyed", () => {
@@ -49,6 +55,9 @@ describe("the order", () => {
     expect(isAskPriceOrder(order)).toBe(true);
     expect(awaitingPrices(order)).toBe(true);
     expect(acceptFirstStage(order, Date.now(), true)).toBe("waiting");
+    // A later attempt (picked on a price discussion's map) waits the same way.
+    const second = { ...order, expressOrder: { ...order.expressOrder, request: { requestId: "r", attempt: 2, previousOrderId: "o", nextOrderId: null, shopInRound: 2, shopsPerRound: 3 } } } as never;
+    expect(acceptFirstStage(second, Date.now(), true)).toBe("waiting");
   });
 
   it("is an Ask price by its discussion's source too", () => {
@@ -72,16 +81,26 @@ describe("the order", () => {
     expect(discussionBarLine(sentDiscussion(), DOCUMENTS)).toBe("No deal in time? We send it to the nearest shop at your price.");
   });
 
-  it("says why no price came", () => {
-    expect(askNoDealLine("Bajada", "declined")).toBe("Bajada said not now. Nothing is charged.");
-    expect(askNoDealLine("Bajada", "timed_out")).toBe("Bajada did not send prices in time. Nothing is charged.");
+  it("says why there was no deal, reading the ending and the price together", () => {
+    const priced = priceOffer({ source: "ask_price", oldPrice: null });
+    expect(askNoDealLine("Bajada", { status: "declined", offer: null })).toBe("Bajada said not now. Nothing is charged.");
+    // The shop's minute ran out with no prices…
+    expect(askNoDealLine("Bajada", { status: "timed_out", offer: null })).toBe("Bajada did not send prices in time. Nothing is charged.");
+    // …versus the client's own window running out on a price the shop did send.
+    expect(askNoDealLine("Bajada", { status: "timed_out", offer: priced })).toBe("Time ran out on Bajada's price. Nothing is charged.");
+    expect(askNoDealLine("Bajada", { status: "disagreed", offer: priced })).toBe("You said no to Bajada's price. Nothing is charged.");
     expect(askNoDealLine("Bajada", null)).toBe("Bajada could not give you a price now. Nothing is charged.");
-    const sheet = noDealSheet({ shop: "Bajada", totalMinor: null, askLine: askNoDealLine("Bajada", "declined") });
+    expect(askNoDealTitle("Bajada", { offer: null })).toBe("No price from Bajada");
+    expect(askNoDealTitle("Bajada", { offer: priced })).toBe("No deal with Bajada");
+    const sheet = noDealSheet({ shop: "Bajada", totalMinor: null, askLine: askNoDealLine("Bajada", { status: "declined", offer: null }) });
     expect([sheet.title, sheet.line]).toEqual(["Where should it go?", "Bajada said not now. Nothing is charged."]);
   });
 
-  it("refreshes a stale pin in plain words", () => {
+  it("says each refusal plainly, including an approval Express cannot collect yet", () => {
     expect(askErrorLine("express_ask_price_unavailable")).toMatch(/can't be asked right now/);
+    expect(askErrorLine("approval_proof_required")).toBe(
+      "This order needs an approval that Express can't collect yet. Choose a shop with a price, or order the regular way.",
+    );
     expect(askErrorLine(null)).toMatch(/connection/);
   });
 });
