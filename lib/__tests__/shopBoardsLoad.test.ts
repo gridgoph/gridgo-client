@@ -1,5 +1,6 @@
 import type { ShopBoard, ShopSummary } from "@/lib/api";
 import {
+  categoryBoardPages,
   clearBoardCache,
   loadCategoryBoards,
   MAX_BOARDS,
@@ -76,14 +77,15 @@ describe("loadCategoryBoards", () => {
       .mockResolvedValueOnce({ shops: [board("one", "posters")], nextCursor: "one" })
       .mockResolvedValueOnce({ shops: [board("two", "flyers")], nextCursor: null });
 
-    const first = await loadCategoryBoards("marketing_collateral", { pages: 1 });
+    const pages = categoryBoardPages("marketing_collateral");
+    const first = (await pages.next()).value!;
     expect(first.nextCursor).toBe("one");
     expect(api.catalogBoardPage).toHaveBeenCalledTimes(1);
 
-    const both = await loadCategoryBoards("marketing_collateral", { pages: 2 });
+    const second = (await pages.next()).value!;
     expect(api.catalogBoardPage).toHaveBeenLastCalledWith("marketing_collateral", "one", true);
-    expect(both.boards.map((shop) => shop.supplierId)).toEqual(["one", "two"]);
-    expect(both.nextCursor).toBeNull();
+    expect([...first.boards, ...second.boards].map((shop) => shop.supplierId)).toEqual(["one", "two"]);
+    expect(second.nextCursor).toBeNull();
     expect(api.getCatalogShop).not.toHaveBeenCalled();
   });
 

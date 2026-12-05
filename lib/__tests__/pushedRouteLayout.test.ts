@@ -212,7 +212,7 @@ describe("root layout for a direct Home link", () => {
       jest.spyOn(api, "getLegalPending").mockReturnValue(new Promise((resolve) => { finish = resolve; }));
       await render(createElement(RootLayout));
       await act(() => jest.advanceTimersByTime(LEGAL_FIRST_READ_MS));
-      expect(useLegalConsent.getState().status).toBe("unavailable");
+      expect(useLegalConsent.getState().status).toBe("slow");
       expect(screen.queryByTestId("route:(tabs)")).toBeNull();
       expect(screen.getByTestId("route:legal/review")).toBeTruthy();
       await act(() => finish({ blocking: true, pending: [{ id: "terms-v2" } as api.LegalVersion], notices: [] }));

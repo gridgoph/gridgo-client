@@ -28,7 +28,7 @@ import { findCategory, type ProductCategory, type ProductSubcategory } from "@/l
 import { expressPlanHref, planExpressFor, showsOperationsQuotes } from "@/lib/planExpress";
 import { isQuotedProduct, newQuoteHref } from "@/lib/quoteRequests";
 import {
-  loadCategoryBoards,
+  categoryBoardPages,
   orderableSubcategories,
   pickListingFor,
 } from "@/lib/shopBoards";
@@ -72,53 +72,48 @@ function Category({ categoryCode }: { categoryCode: string }) {
   const [boards, setBoards] = useState<api.ShopBoard[] | null>(null);
   const [boardsError, setBoardsError] = useState<string | null>(null);
 
-  const pages = useRef(1);
   const [more, setMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
   const boardSequence = useRef(0);
-  const showPage = useCallback((read: Awaited<ReturnType<typeof loadCategoryBoards>>) => {
-    setBoards(read.boards);
-    setMore(Boolean(read.nextCursor));
-    setBoardsError(read.unreadable.length ? "Some prices could not be loaded. Try again to see the remaining prints." : null);
-  }, []);
-  const loadBoards = useCallback(async () => {
-    const sequence = ++boardSequence.current;
-    if (!categoryCode) return;
-    void api.getProductCategories().then((tree) => {
-      if (sequence === boardSequence.current) setCategories(tree);
-    }).catch(() => undefined);
-    try {
-      const read = await loadCategoryBoards(categoryCode, { pages: pages.current });
-      if (sequence !== boardSequence.current) return;
-      showPage(read);
-    } catch (e) {
-      if (sequence !== boardSequence.current) return;
-      setBoardsError(
-        userFacingError(e, "GRIDGO could not read today's prices, so this list may be short."),
-      );
-    } finally {
-      if (sequence === boardSequence.current) setLoadingMore(false);
-    }
-  }, [categoryCode, showPage]);
-
-  // Focus and catalog invalidations share one queue. A hint arriving during
-  // the first board read schedules a fresh read after that wall is visible.
-  useLiveRefresh(["catalog", "services", "availability"], loadBoards, { focusDelayMs: 0 });
-
-  // The wall's photo links expire five minutes after the read. Coming back to
-  // the app on an old read re-reads the boards, and a tile failing on an
-  // expired link re-reads them past the cache, instead of latching "This photo
-  // will not load".
-  const heldListings = useMemo(() => (boards ? boardListings(boards) : null), [boards]);
-  const rereadBoards = useCallback(async ({ force }: { force: boolean }) => {
+  const visiblePages = useRef(0);
+  const loadBoards = useCallback(async ({ force = false } = {}) => {
     if (!categoryCode) return null;
-    const sequence = boardSequence.current;
-    const read = await loadCategoryBoards(categoryCode, { force, pages: pages.current });
-    if (sequence !== boardSequence.current) return null;
-    showPage(read);
-    return boardListings(read.boards);
-  }, [categoryCode, showPage]);
-  const onStalePhoto = usePhotoLinkRefresh(heldListings, rereadBoards);
+    const sequence = ++boardSequence.current;
+    const current = () => sequence === boardSequence.current;
+    void api.getProductCategories().then((tree) => {
+      if (current()) setCategories(tree);
+    }).catch(() => undefined);
+    const collected: api.ShopBoard[] = [];
+    let pageCount = 0;
+    let missing = false;
+    try {
+      for await (const page of categoryBoardPages(categoryCode, force)) {
+        if (!current()) return null;
+        pageCount++;
+        collected.push(...page.boards);
+        missing ||= page.unreadable.length > 0;
+        // A retry or photo refresh keeps the wall already on screen while
+        // rebuilding its earlier pages from the cache.
+        if (pageCount >= visiblePages.current || !page.nextCursor) {
+          visiblePages.current = pageCount;
+          setBoards([...collected]);
+          setMore(Boolean(page.nextCursor));
+          setBoardsError(missing ? "Try again to see the remaining prints and prices." : null);
+        }
+        if (page.nextCursor) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          if (!current()) return null;
+        }
+      }
+      return boardListings(collected);
+    } catch (e) {
+      if (current()) setBoardsError(userFacingError(e, "Try again to see the remaining prints and prices."));
+      return null;
+    }
+  }, [categoryCode]);
+
+  useLiveRefresh(["catalog", "services", "availability"], loadBoards, { focusDelayMs: 0 });
+  const heldListings = useMemo(() => (boards ? boardListings(boards) : null), [boards]);
+  const onStalePhoto = usePhotoLinkRefresh(heldListings, loadBoards);
 
   useFocusEffect(useCallback(() => {
     return () => { boardSequence.current++; };
@@ -187,7 +182,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
           {category.bestFor || category.name}
         </Text>
 
-        {boardsError ? (
+        {boardsError && !boards ? (
           <View className="mt-6">
             <ErrorState
               label="Prices not loaded"
@@ -338,17 +333,14 @@ function Category({ categoryCode }: { categoryCode: string }) {
           </View>
         ) : null}
 
-        {more && !boardsError ? (
-          <SecondaryButton
-            label={loadingMore ? "Loading prints…" : "Show more prints"}
-            disabled={loadingMore}
-            onPress={() => {
-              if (loadingMore) return;
-              pages.current++;
-              setLoadingMore(true);
-              void loadBoards();
-            }}
-          />
+        {boards && boardsError ? (
+          <View className="mt-4">
+            <ErrorState label="More prints could not load" body={boardsError} onRetry={() => void loadBoards()} />
+          </View>
+        ) : more ? (
+          <Text className="mt-4 text-body text-text-secondary" accessibilityLiveRegion="polite">
+            Loading more prints…
+          </Text>
         ) : null}
 
         {shownQuoted.length ? (

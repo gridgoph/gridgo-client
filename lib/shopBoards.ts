@@ -56,25 +56,22 @@ function loadPage(category: string, cursor: string | null, force: boolean, embed
   return value;
 }
 
-export async function loadCategoryBoards(
-  categoryCode: string,
-  { force = false, pages }: { force?: boolean; pages?: number } = {},
-): Promise<CategoryBoards> {
+/** Docs and match need a bounded sample in two network round trips. */
+export function loadCategoryBoards(categoryCode: string): Promise<CategoryBoards> {
+  return loadPage(canonicalCategoryCode(categoryCode) || categoryCode, null, false, false);
+}
+
+/** The wall can publish each page before asking for the next cursor. */
+export async function* categoryBoardPages(categoryCode: string, force = false) {
   const category = canonicalCategoryCode(categoryCode) || categoryCode;
-  // Docs and the match fallback need a wider sample. One summary page, then
-  // parallel detail reads, keeps their critical path independent of shop count.
-  if (pages === undefined) return loadPage(category, null, force, false);
-  const result: CategoryBoards = { categoryCode, shops: [], boards: [], unreadable: [], nextCursor: null };
   const visited = new Set<string | null>();
+  let cursor: string | null = null;
   do {
-    visited.add(result.nextCursor);
-    const page = await loadPage(category, result.nextCursor, force, true);
-    result.shops.push(...page.shops);
-    result.boards.push(...page.boards);
-    result.unreadable.push(...page.unreadable);
-    result.nextCursor = visited.has(page.nextCursor) ? null : page.nextCursor;
-  } while (result.nextCursor && visited.size < pages);
-  return result;
+    visited.add(cursor);
+    const page = await loadPage(category, cursor, force, true);
+    cursor = visited.has(page.nextCursor) ? null : page.nextCursor;
+    yield { ...page, nextCursor: cursor };
+  } while (cursor);
 }
 
 /** Drop everything held, e.g. after signing out. */

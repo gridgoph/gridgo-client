@@ -19,7 +19,8 @@ import { legalContext } from "@/lib/legalContext";
  *   agreement screen is the only way on; legal text, privacy requests and
  *   sign-out stay open.
  * - `clear` — GRIDGO confirmed nothing is waiting for this client.
- * - `unavailable` — confirmation failed or is taking too long; offer retry.
+ * - `slow` — the initial read is still running; retry is available.
+ * - `unavailable` — confirmation failed; offer retry.
  */
 export type { LegalGateStatus };
 
@@ -73,7 +74,7 @@ export const useLegalConsent = create<LegalConsentState>((set, get) => ({
     }
     const read = ++generation;
     const current = () => read === generation && get().userId === userId;
-    if (get().status === "unavailable") set({ status: "unknown" });
+    if (get().status === "unavailable" || get().status === "slow") set({ status: "unknown" });
     // Only a definitive response changes a confirmed session. Losing the
     // network on return from a picker must not remove the open order.
     const unavailable = () => {
@@ -82,7 +83,7 @@ export const useLegalConsent = create<LegalConsentState>((set, get) => ({
     const retryTimer = setTimeout(() => {
       if (!current()) return;
       inflight = null;
-      unavailable();
+      if (get().status === "unknown") set({ status: "slow" });
     }, LEGAL_FIRST_READ_MS);
     const promise = (async () => {
       try {

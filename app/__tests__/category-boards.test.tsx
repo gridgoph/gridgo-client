@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -205,24 +205,39 @@ describe("CategoryScreen with a 13-board directory", () => {
   });
 });
 
-it("keeps later prints out of the quote list until the client asks for the next page", async () => {
+it("shows the first priced card while the rest load, then adds later prints and the lowest price", async () => {
   mockOpenCategory = "marketing_collateral";
-  const pageBoard = (code: string) => ({
-    ...SHOP,
-    supplierId: code,
-    services: [{ ...BOARD.services[0], items: [listing(code, 500)] }],
+  const pageBoard = (id: string, code: string, price: number) => ({
+    ...SHOP, supplierId: id,
+    services: [{ ...BOARD.services[0], items: [listing(code, price)] }],
   });
+  const later = { shops: [pageBoard("two", "flyers", 500), pageBoard("three", "brochures", 100)], nextCursor: null };
+  let finish!: (value: typeof later) => void;
   api.catalogBoardPage
-    .mockResolvedValueOnce({ shops: [pageBoard("brochures")], nextCursor: "more" })
-    .mockResolvedValueOnce({ shops: [pageBoard("flyers")], nextCursor: null });
+    .mockResolvedValueOnce({ shops: [pageBoard("one", "brochures", 500)], nextCursor: "more" })
+    .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
   await renderInSafeArea(<CategoryScreen />);
-  const more = await screen.findByRole("button", { name: "Show more prints" });
+  expect(await screen.findByLabelText(/^Brochures.*₱5.50/)).toBeTruthy();
   expect(screen.queryByText(/None of them is on a press today/)).toBeNull();
   expect(screen.queryByLabelText(/^Flyers/)).toBeNull();
-  await fireEvent.press(more);
+  await act(() => finish(later));
   expect(await screen.findByLabelText(/^Flyers.*₱/)).toBeTruthy();
-  expect(screen.getByLabelText(/^Brochures.*₱/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Show more prints" })).toBeNull();
+  expect(screen.getByLabelText(/^Brochures.*₱1.10/)).toBeTruthy();
+  expect(screen.getByText(/None of them is on a press today/)).toBeTruthy();
+});
+
+it("retains the priced wall and retries a failed cursor from the end of the list", async () => {
+  api.catalogBoardPage
+    .mockResolvedValueOnce({ shops: [BOARD], nextCursor: "more" })
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ shops: [], nextCursor: null });
+  await renderInSafeArea(<CategoryScreen />);
+  expect(await screen.findByText("More prints could not load")).toBeTruthy();
+  expect(screen.queryByText("Prices not loaded")).toBeNull();
+  expect(screen.getByLabelText(/^Custom apparel.*₱/i)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText(/None of them is on a press today/)).toBeTruthy();
+  expect(api.catalogBoardPage).toHaveBeenLastCalledWith("corporate_event_merch", "more", true);
 });
 
 it("keeps priced cards and offers a retry before drawing any negative availability claim", async () => {

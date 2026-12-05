@@ -65,31 +65,28 @@ export default function LegalReviewScreen() {
         contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}
       >
         <View className="gg-page gap-7">
+          <View className="gap-3">
+            <View className="h-12 w-12 items-center justify-center rounded-pill bg-surface-variant">
+              <ShieldCheck size={24} color={colors.textPrimary} aria-hidden />
+            </View>
+            <Text className="text-h1 text-text-primary" accessibilityRole="header">
+              {status === "blocked" ? gateHeading(pending) : "Checking your agreement"}
+            </Text>
+            <Text className="text-body-lg text-text-secondary" accessibilityLiveRegion="polite">
+              {status === "blocked" ? gateBody(pending) : status === "unavailable"
+                ? "GRIDGO could not confirm your agreement. Check your connection and try again."
+                : "GRIDGO is checking whether you have updated terms to review."}
+            </Text>
+          </View>
           {status !== "blocked" ? (
             <View className="gap-3">
-              {status === "unavailable" ? (
-                <ErrorState
-                  label="Agreement status unavailable"
-                  body="GRIDGO could not confirm your agreement. Check your connection and try again."
-                  onRetry={() => { if (userId) void useLegalConsent.getState().load(userId); }}
-                />
-              ) : (
-                <Text className="text-body text-text-secondary">Checking your agreement…</Text>
-              )}
+              {status === "unavailable" || status === "slow" ? (
+                <PrimaryButton label="Try again" onPress={() => { if (userId) void useLegalConsent.getState().load(userId); }} />
+              ) : null}
               <SecondaryButton label="Legal documents" onPress={() => router.push("/legal" as Href)} />
             </View>
           ) : (
             <>
-              <View className="gap-3">
-                <View className="h-12 w-12 items-center justify-center rounded-pill bg-surface-variant">
-                  <ShieldCheck size={24} color={colors.textPrimary} aria-hidden />
-                </View>
-                <Text className="text-h1 text-text-primary" accessibilityRole="header">
-                  {gateHeading(pending)}
-                </Text>
-                <Text className="text-body-lg text-text-secondary">{gateBody(pending)}</Text>
-              </View>
-
               <View className="gap-2">
                 <Text className="text-caption text-text-muted">
                   Needs your agreement
@@ -148,7 +145,7 @@ export default function LegalReviewScreen() {
               <View className="min-w-0 flex-1 gap-0.5">
                 <Text className="text-body-lg font-medium text-text-primary">Your data</Text>
                 <Text className="text-caption text-text-muted">
-                  See, correct or delete what GRIDGO holds, without agreeing first
+                  See, correct or delete the personal data GRIDGO holds
                 </Text>
               </View>
               <ChevronRight size={20} color={colors.textMuted} aria-hidden />

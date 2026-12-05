@@ -130,7 +130,7 @@ export default function DocsScreen() {
           <Text className="text-body text-text-secondary">{DOCS_LINE}</Text>
 
           {error ? (
-            <ErrorState label="Products not loaded" body={error} onRetry={() => void load()} />
+            <ErrorState label={boards?.length ? "Some products did not load" : "Products not loaded"} body={error} onRetry={() => void load()} />
           ) : null}
 
           <ExpressRow

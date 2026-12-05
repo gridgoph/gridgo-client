@@ -27,6 +27,14 @@ beforeEach(() => {
   useSession.setState({ user: { id: "user_1", role: "client", name: "Client", email: "a@example.test" } });
 });
 
+it("offers a retry while consent is slow and keeps the connection error for a failed read", async () => {
+  useLegalConsent.setState({ userId: "user_1", status: "slow" });
+  await renderScreen(<LegalReviewScreen />);
+  expect(screen.getByRole("header", { name: "Checking your agreement" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(screen.queryByText(/could not confirm/)).toBeNull();
+});
+
 it("offers retry, legal documents, privacy and sign-out when confirmation fails", async () => {
   useLegalConsent.setState({ userId: "user_1", status: "unavailable" });
   const read = jest.spyOn(api, "getLegalPending").mockResolvedValue({ blocking: false, pending: [], notices: [] });

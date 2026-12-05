@@ -78,7 +78,7 @@ describe("the agreement gate", () => {
       pendingRead.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
       const first = useLegalConsent.getState().load("user_1");
       jest.advanceTimersByTime(LEGAL_FIRST_READ_MS);
-      expect(useLegalConsent.getState().status).toBe("unavailable");
+      expect(useLegalConsent.getState().status).toBe("slow");
       pendingRead.mockResolvedValueOnce({ blocking: true, pending: [terms] });
       await useLegalConsent.getState().load("user_1");
       finish({ blocking: false, pending: [] });

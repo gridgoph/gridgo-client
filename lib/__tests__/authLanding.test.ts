@@ -255,8 +255,9 @@ describe("terms waiting to be agreed", () => {
     });
   });
 
-  it("draws nothing until the pending read answers, then goes on", () => {
-    expect(authLanding({ ...base, legal: "unknown" })).toEqual({ kind: "pending" });
+  it("shows progress while checking consent and offers review if the answer is slow", () => {
+    expect(authLanding({ ...base, legal: "unknown" })).toEqual({ kind: "checking_agreement" });
+    expect(authLanding({ ...base, legal: "slow" })).toEqual({ kind: "legal_review" });
     expect(authLanding({ ...base, legal: "clear" })).toEqual({ kind: "home" });
   });
 

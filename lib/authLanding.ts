@@ -11,7 +11,7 @@
  * - a Clerk identity GRIDGO has not mapped yet → complete profile, which is
  *   also where a Google sign-up agrees to the terms before GRIDGO enrolls it;
  * - a client with terms still to agree to → the agreement screen, ahead of
- *   everything else (`store/legalConsent.ts`); until that read answers, nothing;
+ *   everything else (`store/legalConsent.ts`); show progress until that read answers;
  * - a client who has not ranked quality, speed, cost and distance → onboarding,
  *   whose last page is that ranking (gridgo-client#159);
  * - any other signed-in client → Home.
@@ -36,6 +36,7 @@ export type AuthLanding =
   | { kind: "complete_profile" }
   /** Terms to agree to before anything else opens. */
   | { kind: "legal_review" }
+  | { kind: "checking_agreement" }
   /** Unranked: the feature pages, the notification ask, then the ranking. */
   | { kind: "onboarding" }
   | { kind: "home" }
@@ -90,8 +91,8 @@ export function authLanding(state: AuthLandingState): AuthLanding {
   if (state.user && needsClientProfile(state.user)) return { kind: "complete_profile" };
   if (!state.user && state.pendingClerkProfile) return { kind: "complete_profile" };
   if (state.user) {
-    if (state.legal === "unknown") return { kind: "pending" };
-    if (state.legal === "blocked" || state.legal === "unavailable") return { kind: "legal_review" };
+    if (state.legal === "unknown") return { kind: "checking_agreement" };
+    if (state.legal === "blocked" || state.legal === "unavailable" || state.legal === "slow") return { kind: "legal_review" };
     if (!state.prioritiesReady) return { kind: "pending" };
     if (!state.hasRanked) return { kind: "onboarding" };
     return { kind: "home" };
