@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.817 (Improvement)
+
+- Express now finds printers near where you are. It asks for your location once, and uses your saved place if you say no.
+
 ## 1.0.807 (New feature)
 
 - A shop on the Express map with no price yet can show Ask this shop: ask it, then agree to its price before you pay.
