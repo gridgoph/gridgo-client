@@ -302,7 +302,13 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   // Nothing for these inputs yet: the last place's printers wait, dimmed.
   const searching = ready && !answered && !failed;
   // The same place read again: the list stays, its count waits for the answer.
-  const refreshing = ready && status === "refreshing" && !pricing;
+  const refreshing = ready && status === "refreshing";
+  // Counts, prices and the Send on a card follow only an answered search:
+  // never a list being read again, nor one whose latest read failed.
+  const settled = ready && status === "answered";
+  // With a card open, a failed read of the same place is said over it, with Try again.
+  const cardTrouble = priceTrouble ?? (failedNow ? searchError : null);
+  const retryCard = priceTrouble ? retryPrices : () => void retryPrinters();
   const all = ready ? forPaper(shops ?? [], shopPrices).filter((card) => !excluded?.includes(card.supplierId)) : [];
   const visible = applyFilters(all, filters);
   // Approved shops that cannot take this job, greyed after the rest so the
@@ -378,7 +384,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   };
 
   // At the tap: the card must still be this search's answer.
-  const cardCurrent = () => printersAnswered(useExpress.getState()) && printerSearch(useExpress.getState()).status !== "failed";
+  const cardCurrent = () => printersAnswered(useExpress.getState()) && printerSearch(useExpress.getState()).status === "answered";
   const send = () => {
     // A pending card has no price to send yet; its Send waits for the preview.
     if (!selected || isPricePending(selected) || !cardCurrent()) return;
@@ -550,7 +556,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       <CountFoot title={said} lines={[detail, asking.length ? askMoreLine(asking.length) : null].filter((line): line is string => line != null)} start={delivering && !shopPrices} />
     );
   }
-  if (selected || spot) said = null;
+  if (spot) said = null;
+  else if (selected) said = failedNow && searchError ? `Printers not updated. ${searchError}` : null;
   // Said once each: arriving on a map already answered says nothing new.
   // What is said changes once per state of the search; arriving on a map
   // already answered says nothing new. On the web, where announcing is a
@@ -656,6 +663,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                 fulfilment={fulfilment}
                 rightsScope={rerouting ? null : EXPRESS_RIGHTS_SCOPE}
                 sending={asker.busy}
+                held={!settled}
                 error={asker.error}
                 onAsk={() => {
                   if (cardCurrent()) void asker.ask(selected);
@@ -670,7 +678,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
             </View>
           ) : selected && ratingsOpen ? (
             <View>
-              {priceTrouble ? <PriceTrouble line={priceTrouble} onRetry={retryPrices} inset /> : null}
+              {cardTrouble ? <PriceTrouble line={cardTrouble} onRetry={retryCard} inset /> : null}
               {rerouting && pick.error ? (
                 <Text className="mx-4 mb-2 rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
                   {pick.error}
@@ -680,6 +688,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                 card={selected}
                 fulfilment={fulfilment}
                 sending={pick.busy || asker.busy}
+                held={!settled}
                 onSend={send}
                 onClose={() => setRatingsOpen(false)}
                 onLayout={setFootHeight}
@@ -688,7 +697,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
             </View>
           ) : selected ? (
             <View className="gap-2 px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
-              {priceTrouble ? <PriceTrouble line={priceTrouble} onRetry={retryPrices} /> : null}
+              {cardTrouble ? <PriceTrouble line={cardTrouble} onRetry={retryCard} /> : null}
               {rerouting && pick.error ? (
                 <Text className="rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
                   {pick.error}
@@ -701,6 +710,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                 feeVisible={feeVisible}
                 revealedOn="accept"
                 sending={pick.busy || asker.busy}
+                held={!settled}
                 onSend={send}
                 onClose={() => setSelectedId(null)}
                 onRatings={() => setRatingsOpen(true)}
@@ -717,7 +727,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         onClose={closePanel("sort")}
         sort={sort}
         pages={pages}
-        count={answered && !failed ? visible.length : null}
+        count={settled ? visible.length : null}
         onSort={(next) => useExpress.getState().setPrinterSort(next)}
       />
       <FiltersPanel
@@ -726,7 +736,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         cards={all}
         filters={filters}
         onApply={setFilters}
-        counting={answered && !failed}
+        counting={settled}
       />
       <FulfilmentPanel
         open={panel === "fulfilment"}

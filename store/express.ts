@@ -806,15 +806,17 @@ function sendExpressUpload(key: string) {
  * request, read whether or not this phone still has the request's place.
  * Sort and filters apply on the phone; the asked shops are already left out.
  */
-let scopedRead: { orderId: string; promise: Promise<void> } | null = null;
+let scopedRead: { orderId: string; flow: number; promise: Promise<void> } | null = null;
 
 function loadScopedPrinters(orderId: string): Promise<void> {
-  // One read per request at a time: the route, the step and a quick second Try again share it.
-  if (scopedRead?.orderId === orderId) return scopedRead.promise;
+  // One read per request at a time within this flow: the route and a quick
+  // second Try again share it. A flow reopened for the same order (closed and
+  // opened again) never joins the retired flow's read, whose answer it drops.
+  if (scopedRead?.orderId === orderId && scopedRead.flow === flowSeq) return scopedRead.promise;
   const promise = readScopedPrinters(orderId).finally(() => {
     if (scopedRead?.promise === promise) scopedRead = null;
   });
-  scopedRead = { orderId, promise };
+  scopedRead = { orderId, flow: flowSeq, promise };
   return promise;
 }
 
@@ -1500,6 +1502,9 @@ useExpress.subscribe((state, previous) => {
     if (printerRequestKey(state) === printerRequestKey(previous)) return;
     cancelPrinterRead();
     pendingReadKey = null;
-    if (state.printersLoading || state.printerRequest) useExpress.setState({ printersLoading: false, printerRequest: null });
+    // Its failure, too, was the old inputs': the new ones have not been asked yet.
+    if (state.printersLoading || state.printerRequest || state.shopsError) {
+      useExpress.setState({ printersLoading: false, printerRequest: null, shopsError: null });
+    }
   }
 });

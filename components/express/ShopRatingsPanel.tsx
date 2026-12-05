@@ -138,11 +138,14 @@ export function ShopRatingsPanel({
   card,
   fulfilment,
   sending,
+  held,
   onSend,
   onClose,
   onLayout,
   maxHeight,
 }: {
+  /** The map's printers are being read again, or that read failed: Send waits (gridgo-client#546). */
+  held?: boolean;
   card: api.ExpressShop;
   fulfilment: ExpressFulfilment;
   sending?: boolean;
@@ -162,7 +165,7 @@ export function ShopRatingsPanel({
   const home = isHomePrinter(card);
   const name = home ? "Home printer" : card.name;
   const open = isOpenPrinter(card);
-  const canSend = open && cardTotal(card) != null && !sending;
+  const canSend = open && cardTotal(card) != null && !sending && !held;
   const label = sending ? "Sending…" : open ? `Send to ${home ? "home printer" : card.name}` : closedWords(card, fulfilment);
 
   // Bumped by Try again; the read below runs once per shop and per attempt.

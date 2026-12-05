@@ -1,6 +1,6 @@
 import * as api from "@/lib/api";
 import { sortShops } from "@/lib/printerMap";
-import { retryPrinters, useExpress } from "@/store/express";
+import { printerSearch, retryPrinters, useExpress } from "@/store/express";
 import { mapOrder } from "@/test/priceDiscussionFixtures";
 
 jest.mock("@/lib/api", () => ({
@@ -83,4 +83,21 @@ it("sends one read of the request's choices however often it is asked at once", 
   // Once it answered, Try again reads again.
   void retryPrinters();
   expect(api.readExpressRerouteShops).toHaveBeenCalledTimes(2);
+});
+
+// Re-review of #547: "Find a shop myself" closed and reopened for the same order mid-read.
+it("reads again for a flow reopened on the same order, and never stays searching", async () => {
+  const answers: ((value: { orderId: string; shops: api.ExpressShop[] }) => void)[] = [];
+  jest.mocked(api.readExpressRerouteShops).mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+  await useExpress.getState().startRequestPick(mapOrder(), null);
+  void useExpress.getState().loadPrinters();
+  useExpress.getState().reset();
+  await useExpress.getState().startRequestPick(mapOrder(), null);
+  const reopened = useExpress.getState().loadPrinters();
+  expect(api.readExpressRerouteShops).toHaveBeenCalledTimes(2);
+  answers[0]({ orderId: "order_1", shops: [FAR] });
+  answers[1]({ orderId: "order_1", shops: [NEAR] });
+  await reopened;
+  expect(printerSearch(useExpress.getState()).status).toBe("answered");
+  expect(useExpress.getState().shops?.map((row) => row.supplierId)).toEqual(["near"]);
 });
