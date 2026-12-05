@@ -298,7 +298,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   // Shops already asked on this request stay off the map (a price discussion's shop, 14BC3220).
   // The latest read for these inputs failed: with no list of theirs to keep, the map is empty.
   const failedNow = ready && status === "failed";
-  const failed = failedNow && !(answered && shops?.length);
+  // Kept means any printer this place listed: priced, Ask price or greyed.
+  const failed = failedNow && !(answered && (shops?.length || printers?.shops.length));
   // Nothing for these inputs yet: the last place's printers wait, dimmed.
   const searching = ready && !answered && !failed;
   // The same place read again: the list stays, its count waits for the answer.
@@ -671,6 +672,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                 onOpenPolicy={(href) => router.push(href)}
                 onClose={() => setSelectedId(null)}
               />
+              {/* Same as a priced card: a failed read of this place is said over it, with Try again. */}
+              {failedNow && searchError ? <PriceTrouble line={searchError} onRetry={() => void retryPrinters()} inset /> : null}
             </View>
           ) : selected && isExpressUnavailable(selected) ? (
             <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
