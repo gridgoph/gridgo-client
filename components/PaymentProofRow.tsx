@@ -17,6 +17,7 @@ import { uploadStage, uploadStageLine } from "@/lib/upload/policy";
  * sends the same picture without the picker.
  */
 export function PaymentProofRow({
+  simulated = false,
   state,
   disabled = false,
   reading,
@@ -26,6 +27,7 @@ export function PaymentProofRow({
   onReset,
   onRetry,
 }: {
+  simulated?: boolean;
   state: ReturnType<typeof usePaymentProof>["state"];
   reading: boolean;
   disabled?: boolean;
@@ -47,7 +49,7 @@ export function PaymentProofRow({
     <View className={error ? "gg-card gap-3 border-error" : "gg-card gap-3"}>
       <View className="flex-row items-center justify-between gap-3">
         <Text className="min-w-0 flex-1 text-body-lg font-medium text-text-primary">
-          Payment screenshot
+          {simulated ? "Sample receipt" : "Payment screenshot"}
         </Text>
         {reading ? (
           <View className="flex-row items-center gap-2">
@@ -85,7 +87,7 @@ export function PaymentProofRow({
         {error
           ? error
           : state.phase === "empty"
-          ? "The screenshot of your QR transfer, so Operations can match it."
+          ? (simulated ? "Upload a sample receipt for this review order." : "The screenshot of your QR transfer, so Operations can match it.")
           : state.phase === "sending"
             ? uploadStageLine(stage, state.progress, { slow, noun: "screenshot" })
             : stored
@@ -95,7 +97,7 @@ export function PaymentProofRow({
 
       {sending ? <UploadBar stage={stage} progress={state.progress} /> : null}
 
-      <WhyWeAsk>GRIDGO uses this screenshot only to match your payment to your order.</WhyWeAsk>
+      {!simulated && <WhyWeAsk>GRIDGO uses this screenshot only to match your payment to your order.</WhyWeAsk>}
 
       <View className="flex-row gap-2">
         {retryable ? (

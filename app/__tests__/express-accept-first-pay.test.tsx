@@ -1,11 +1,12 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
-import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
+import { AcceptFirstScreen, useAcceptFirstPayment } from "@/components/express/AcceptFirstScreen";
 import * as api from "@/lib/api";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useExpressShops } from "@/store/expressShops";
-import { acceptedOrder, FIXED_NOW, QR_OPTION, seedRequest, SHOP_A } from "@/test/acceptFirstFixtures";
+import { acceptedOrder, FIXED_NOW, QR_OPTION, seedRequest, SHOP_A, SHOP_B } from "@/test/acceptFirstFixtures";
 import { renderScreen } from "@/test/renderScreen";
-import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
+import { feeSettings, setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
 
 jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
@@ -90,3 +91,52 @@ it("cash at pickup is the default when offered: the breakdown, then one Confirm"
 function markHomePrinter() {
   useExpressShops.getState().remember([{ ...SHOP_A, printerType: "home", barangay: "Sample Village", location: null }]);
 }
+
+it.each(["unpaid resend", "reroute"])("takes sample proof on the accepted review %s successor", async (path) => {
+  usePlatformSettings.getState().adopt({
+    ...feeSettings(false),
+    paymentQr: { imageUrl: "https://example.test/platform-qr.png" },
+  } as api.PlatformSettings);
+  const order = acceptedOrder([CASH, QR_OPTION], {
+    request: { requestId: "order_1", previousOrderId: "order_1", nextOrderId: null, attempt: 2, shopsPerRound: 3, shopInRound: 2 },
+    currentSupplierId: path === "reroute" ? "shop_b" : "shop_a",
+    fileReplacement: { changesLeft: 1, pending: null, latest: null, locked: false },
+  }, {
+    id: "successor",
+    supplierId: path === "reroute" ? "shop_b" : "shop_a",
+    payments: { initial: { status: "not_submitted", simulated: true } as api.PaymentInstallment },
+  });
+  if (path === "reroute") {
+    useExpressShops.getState().remember([{ ...SHOP_B, printerType: "home", location: null }]);
+  }
+  jest.mocked(api.payExpress).mockResolvedValue({ orderId: order.id, state: "payment_authorized", expressOrder: order.expressOrder! });
+  await renderScreen(screenFor(order));
+  if (path === "reroute") await fireEvent.press(screen.getByRole("button", { name: "Continue to sample proof" }));
+  expect(screen.getByText("Add sample receipt")).toBeTruthy();
+  expect(screen.queryByLabelText("GRIDGO payment QR")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Save/ })).toBeNull();
+  expect(screen.queryByText("Pay GRIDGO")).toBeNull();
+  await act(async () => {
+    useAcceptFirstPayment.getState().setProof({ phase: "stored", fileId: "sample", fileName: "sample.png", localUri: null, error: null, progress: 1 });
+  });
+  await fireEvent.changeText(screen.getByLabelText("Sample reference"), "SAMPLE-1234");
+  await fireEvent.press(screen.getByRole("button", { name: "Send sample receipt" }));
+  expect(api.payExpress).toHaveBeenCalledWith("successor", { method: "qr_ph", reference: "SAMPLE-1234", proofFileId: "sample" });
+});
+
+it.each([true, false])("shows the closed review hours on a successor with no payable method (simulated %s)", async (simulated) => {
+  const order = acceptedOrder([
+    { method: "cash_at_pickup", available: false, reason: simulated ? "review_data_money_forbidden" : "cash_disabled" },
+    { ...QR_OPTION, available: false, reason: "manual_review_closed" },
+  ], {
+    request: { requestId: "order_1", previousOrderId: "order_1", nextOrderId: null, attempt: 2, shopInRound: 2, shopsPerRound: 3 },
+  }, {
+    id: "large-successor", totalMinor: 36000,
+    payments: { initial: { status: "not_submitted", simulated } as api.PaymentInstallment },
+  });
+  await renderScreen(screenFor(order));
+  expect(screen.getByText("Payment unavailable")).toBeTruthy();
+  expect(screen.getByText("Receipt review is closed. Review hours are 8 AM – 5 PM (Davao time).")).toBeTruthy();
+  expect(screen.queryByLabelText("GRIDGO payment QR")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Add|Send.*receipt|Save|Pay.*QR/i })).toBeNull();
+});

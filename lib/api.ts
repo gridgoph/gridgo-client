@@ -139,6 +139,7 @@ export type OrderPoint = {
 export type InstallmentCode = "downpayment" | "balance";
 
 export type PaymentInstallment = {
+  simulated?: boolean;
   /** Null until a supplier accepts and the exact money exists. */
   amountMinor: number | null;
   method: string;
@@ -519,6 +520,7 @@ export type CashRepaymentBody = {
 export type ShopLogo = { fileId: string; url?: string; downloadUrl?: string | null; downloadUrlExpiresAt?: string | null };
 
 export type Order = {
+  groupOrder?: { id: string } | null;
   cash?: OrderCash;
   id: string;
   /**
@@ -819,6 +821,9 @@ export type ShopRating = { average: number; count: number };
 
 /** Platform-wide operational settings. The issue window is one of them. */
 export type PlatformSettings = {
+  approvalProofRequired?: boolean;
+  expressFileReplacementEnabled?: boolean;
+  expressFileReplacementAcknowledgementRequired?: boolean;
   cash?: { enabled: boolean; limitMinor: number; noShowWaitSeconds?: number };
   /** Express Light colour's upper limit in basis points (CEB14BA0; default 2500). */
   expressLightColourMaxBps?: number;
@@ -7286,7 +7291,40 @@ export type ExpressPrintSetting = {
   planType?: "whiteprint" | "blue_ink" | "blue_paper" | (string & {});
 };
 
+export type ExpressReplacementQuote = {
+  mode: "resend" | "paid_reaccept";
+  quoteStatus: "priced" | "awaiting_shop" | "no_shop_price";
+  product?: ExpressProductUnit;
+  oldUnitCount: number;
+  newUnitCount?: number;
+  quotedTotalMinor?: number;
+  differenceMinor?: number;
+  canSend?: boolean;
+  requiresPayment?: boolean;
+};
+
+export type ExpressReplacementPayment = {
+  id: string;
+  changeId: string;
+  status: string;
+  amountMinor: number;
+  version: number;
+  payBy: string;
+  simulated?: boolean;
+};
+
+export type ExpressFileReplacement = {
+  changesLeft: number;
+  locked: boolean;
+  acknowledgedAt?: string | null;
+  latest: { id: string; shopAnswer: string } | null;
+  pending: { id: string; answerBy: string } | null;
+  payment?: ExpressReplacementPayment | null;
+  refund?: { id: string; status: string; amountMinor: number; simulated?: boolean };
+};
+
 export type ExpressOrder = {
+  fileReplacement?: ExpressFileReplacement;
   status: ExpressStatus;
   originalSupplierId: string;
   currentSupplierId: string | null;
@@ -7566,10 +7604,39 @@ export async function cancelExpressRequest(orderId: string): Promise<ExpressActi
   return request(`/orders/${encodeURIComponent(orderId)}/express/cancel`, { method: "POST", body: "{}" });
 }
 
+type ReplacementInput = { lineItemId: string; file: ExpressDraftFile };
+
+function replacementPath(orderId: string) {
+  return `/orders/${encodeURIComponent(orderId)}/express/file-replacement`;
+}
+
+export async function quoteExpressReplacement(orderId: string, body: ReplacementInput) {
+  const result = await request<{ preview: ExpressReplacementQuote }>(`${replacementPath(orderId)}/preview`, {
+    method: "POST", body: JSON.stringify(body),
+  });
+  return result.preview;
+}
+
+export function sendExpressReplacement(
+  orderId: string,
+  body: ReplacementInput & { approval?: ApprovalBody; expectedTotalMinor?: number; confirmNoShopPrice?: boolean; fileReplacementAcknowledged?: boolean },
+  key: string,
+) {
+  return request<ExpressActionResult>(replacementPath(orderId), {
+    method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(body),
+  });
+}
+
+export function cancelExpressReplacementPayment(orderId: string, id: string) {
+  return request<ExpressActionResult>(`${replacementPath(orderId)}/cancel-payment`, {
+    method: "POST", body: JSON.stringify({ id }),
+  });
+}
+
 /** `POST /orders/:id/express/pay` — cash at pickup, or the GRIDGO QR with its receipt. */
 export async function payExpress(
   orderId: string,
-  body: { method: "cash_at_pickup" } | { method: "qr_ph"; reference: string; proofFileId: string },
+  body: ({ method: "cash_at_pickup" } | { method: "qr_ph"; reference: string; proofFileId: string }) & { fileReplacementAcknowledged?: boolean },
 ): Promise<ExpressActionResult> {
   return request(`/orders/${encodeURIComponent(orderId)}/express/pay`, { method: "POST", body: JSON.stringify(body) });
 }
