@@ -176,6 +176,25 @@ it("lets a late answer from a closed Express flow touch nothing in the next one"
   expect(mockReplace).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "ord_b" } });
 });
 
+it("sends nothing more from the old map while it is replaced by the waiting screen", async () => {
+  // Hold the frame that replaces the route: the map is still on screen and tappable.
+  const frames: (() => void)[] = [];
+  const raf = global.requestAnimationFrame;
+  global.requestAnimationFrame = ((fn: () => void) => frames.push(fn)) as never;
+  try {
+    answers.push(() => json(201, { order: { id: "ord_ask" } }));
+    await ask();
+    expect(frames).toHaveLength(1);
+    await ask();
+    expect(sent).toHaveLength(1);
+    expect(mockReplace).not.toHaveBeenCalled();
+    frames[0]();
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+  } finally {
+    global.requestAnimationFrame = raf;
+  }
+});
+
 it("never picks an Ask price shop on a reroute GRIDGO does not allow it on", async () => {
   useExpress.setState({ rerouteFor: { orderId: "order_1", requestId: "order_1" } });
   await ask();

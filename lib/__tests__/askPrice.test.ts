@@ -87,8 +87,8 @@ describe("the order", () => {
     expect(card.eyebrow).toBe("PRICE FROM BAJADA COPY CENTRE");
     expect(card.totalLabel).toBe("Total");
     expect(card.printing.was).toBeNull();
-    // Its own page rate, to compare with the priced pins just left.
-    expect(card.perUnit).toBe("₱4.50 per page");
+    // No rate: the offer's rate leaves out GRIDGO's fee, so it would disagree with the total.
+    expect(card.perUnit).toBeNull();
     const usual = offerCard(priceOffer(), { shop: "Lantaw Prints", product: DOCUMENTS, showFee: true });
     expect([usual.heading, usual.totalLabel]).toEqual(["New price from Lantaw Prints", "New total"]);
   });

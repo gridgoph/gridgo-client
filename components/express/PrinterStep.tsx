@@ -304,7 +304,7 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
       void pick.send(selected).finally(() => releaseMapSend(flow));
       return;
     }
-    if (useExpress.getState().asking) return;
+    if (useExpress.getState().asking || useExpress.getState().leaving) return;
     useExpress.getState().chooseShop(selected.supplierId, selected);
     useExpress.getState().goTo("pay");
   };

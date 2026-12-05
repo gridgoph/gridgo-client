@@ -176,13 +176,9 @@ export function offerCard(
     reason: offer.reason ? (PRICE_REASON_LABELS[offer.reason] ?? null) : null,
     note: offer.note,
     printing: { label, was: oldPrinting != null ? formatPhp(oldPrinting) : null, now: formatPhp(newPrinting) },
-    // A first price (Ask price) has nothing to compare: its own rate, as a priced shop's card says it.
-    perUnit:
-      input.showFee && newUnit != null
-        ? oldUnit != null
-          ? `${formatPhp(oldUnit)} → ${formatPhp(newUnit)} per ${unit}`
-          : `${formatPhp(newUnit)} per ${unit}`
-        : null,
+    // A first price (Ask price) draws no rate: the offer's rate is the shop's
+    // own, without GRIDGO's fee, so it would disagree with the total paid.
+    perUnit: input.showFee && oldUnit != null && newUnit != null ? `${formatPhp(oldUnit)} → ${formatPhp(newUnit)} per ${unit}` : null,
     fee:
       input.showFee && feeKnown
         ? {

@@ -276,7 +276,9 @@ export function expressFlow(): number {
  * second tap finds it taken. Answers this flow's id, or null when a send is out.
  */
 export function claimMapSend(supplierId: string): number | null {
-  if (useExpress.getState().asking) return null;
+  // Leaving: a send already landed and its screen is on the way, so the old map takes no other.
+  const state = useExpress.getState();
+  if (state.asking || state.leaving) return null;
   useExpress.setState({ asking: supplierId });
   return flowSeq;
 }
