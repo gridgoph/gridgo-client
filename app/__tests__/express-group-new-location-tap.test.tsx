@@ -28,13 +28,6 @@ function setUp() {
   jest.mocked(api.createExpressGroup).mockResolvedValue({ group: groupFixture({ id: "grp_new" }), inviteToken: "tok" });
 }
 
-/** The pick-up default's location read, answered when the test says. */
-function heldDefault() {
-  let answer: (value: deviceLocation.DeviceLocationResult) => void = () => undefined;
-  const locate = jest.spyOn(deviceLocation, "locateForDefault").mockImplementation(() => new Promise((resolve) => (answer = resolve)));
-  return { locate, answer: (value: deviceLocation.DeviceLocationResult) => act(async () => answer(value)) };
-}
-
 // Review of #543: "Use my location" tapped, then a saved place picked before
 // the phone answered. The late answer must not replace the saved place.
 it("keeps the saved place picked while Use my location was still finding the phone", async () => {
