@@ -20,6 +20,7 @@ import { HomeSmartTile } from "@/components/HomeSmartTile";
 import { HomeTesterSlot } from "@/components/HomeTesterSlot";
 import { MemberConfirmedCard, MemberMatchCard } from "@/components/MemberMatchCard";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { PickerResumeCard, usePickerResumeCard } from "@/components/PickerResumeCard";
 import { SeasonBanner } from "@/components/SeasonBanner";
 import { TourTarget } from "@/components/TourTarget";
 import { LegalNoticeBanner, useLegalNoticeShowing } from "@/components/legal/LegalNoticeBanner";
@@ -234,6 +235,7 @@ export default function HomeScreen() {
     if (samples) useHomeLayout.getState().noteFeatured(samples.length);
   }, [samples]);
   const legalShowing = useLegalNoticeShowing();
+  const resumeCard = usePickerResumeCard();
   const heldNotice = useHomeLayout((s) => s.notice);
 
   // One notice, decided before it is drawn (UX review C-01): while the orders
@@ -256,7 +258,10 @@ export default function HomeScreen() {
   ) : legalShowing ? (
     <LegalNoticeBanner />
   ) : null;
-  const settledNotice = waiting ? (
+  // Back from a picker Android closed GRIDGO behind (gridgo-client#548): the step it was on.
+  const settledNotice = resumeCard ? (
+    <PickerResumeCard view={resumeCard} />
+  ) : waiting ? (
     <View className="gg-card-flush">
       <HomeActionRow updating={updating} order={waiting} onPress={() => router.push(orderDetailPath(waiting))} />
       {jobs.needsYou.length > 1 ? (

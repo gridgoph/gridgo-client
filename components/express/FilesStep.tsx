@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { CircleAlert, CircleCheck, FileText, FolderOpen, Image as ImageIcon, Smartphone, X } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { GroupOrderCard } from "@/components/express/GroupOrderCard";
@@ -9,8 +9,7 @@ import { UploadRow } from "@/components/upload/UploadRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
 import { EXPRESS_DOCUMENT_TYPES, EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } from "@/lib/express";
-import { FILES_PICK_LOST } from "@/lib/pickerResume";
-import { planFilesLine, planTypeParam } from "@/lib/planExpress";
+import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { measureFileSize } from "@/lib/upload/fileSize";
@@ -93,44 +92,38 @@ export function FilesStep() {
   const uploads = useExpress((state) => state.uploads);
   const [pickError, setPickError] = useState<string | null>(null);
   const full = files.length + uploads.length >= EXPRESS_MAX_FILES;
-
-  // The restarted app back from a picker Android closed it behind (gridgo-client#548):
-  // the files already stored come back; the one being picked is asked for again,
-  // because the document picker keeps no answer for a new process.
-  useEffect(() => {
-    const record = usePickerResume.getState().consume((row) => row.kind === "express_files");
-    if (!record || record.kind !== "express_files") return;
-    usePickerResume.getState().setLost("express_files");
-    const plan = planTypeParam(record.planPreset);
-    if (plan) useExpress.getState().presetPlan(plan);
-    void (async () => {
-      for (const fileId of record.fileIds) await useExpress.getState().addSavedFile(fileId);
-    })();
-    return () => usePickerResume.getState().setLost(null);
-  }, []);
-  const pickLost = usePickerResume((state) => state.lost === "express_files");
-  const shownError = pickError ?? (pickLost ? FILES_PICK_LOST : null);
+  // Files that did not come back with "Continue your Express files" (gridgo-client#548).
+  const restoreNote = usePickerResume((state) => state.filesNote);
+  const shownError = pickError ?? restoreNote;
 
   const pickFromPhone = async () => {
     setPickError(null);
-    usePickerResume.getState().setLost(null);
+    usePickerResume.getState().setFilesNote(null);
     const picker = getDocumentPickerNative();
     if (!picker) {
       setPickError(FILE_PICKER_NEEDS_REBUILD);
       return;
     }
-    // A group member's or a sample's files are not this client's own flow to come back to.
+    // Written down before the picker opens: Android may close GRIDGO behind it
+    // (gridgo-client#548). A group member's or a sample's files are not the
+    // client's own flow to come back to.
     const current = useExpress.getState();
     const resumable = !current.group && !current.sample && !current.rerouteFor;
-    if (resumable) {
-      await usePickerResume.getState().open({
-        kind: "express_files",
-        fileIds: current.files.map((file) => file.fileId),
-        planPreset: current.planPreset,
-      });
-    }
+    const attempt = resumable
+      ? await usePickerResume.getState().begin({
+          kind: "express_files",
+          fileIds: current.files.map((file) => file.fileId),
+          planPreset: current.planPreset,
+        })
+      : null;
+    if (resumable && !attempt) return;
     try {
-      const result = await picker.getDocumentAsync({ type: EXPRESS_DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
+      let result: Awaited<ReturnType<typeof picker.getDocumentAsync>>;
+      try {
+        result = await picker.getDocumentAsync({ type: EXPRESS_DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
+      } finally {
+        if (attempt) void usePickerResume.getState().end(attempt);
+      }
       if (result.canceled) return;
       for (const asset of result.assets ?? []) {
         if (!asset?.uri) continue;
@@ -141,8 +134,6 @@ export function FilesStep() {
       }
     } catch {
       setPickError("The picker did not open. Try again.");
-    } finally {
-      if (resumable) usePickerResume.getState().close();
     }
   };
 

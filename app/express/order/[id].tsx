@@ -95,7 +95,7 @@ function SampleExpressOrder() {
 
 function ExpressOrderScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, receipt } = useLocalSearchParams<{ id: string; receipt?: string }>();
   const [order, setOrder] = useState<api.Order | null>(null);
   const [refunds, setRefunds] = useState<api.Refund[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -321,6 +321,7 @@ function ExpressOrderScreen() {
           now={now}
           onResult={adopt}
           onShowOrder={() => setViewedReceiptOrder(order.id)}
+          openReceipt={receipt === "1"}
           fresh={fresh}
           readFailed={readFailed}
           onRead={() => void load()}
@@ -405,7 +406,7 @@ function ExpressOrderScreen() {
       {replacementCard}
 
       {view.phase === "pay_now" ? (
-        <PaymentPanel order={order} installment="downpayment" onSubmitted={setOrder} resumeExpress />
+        <PaymentPanel order={order} installment="downpayment" onSubmitted={setOrder} expressResume />
       ) : null}
       {canRepick || chooseAgain ? (
         <View className="gap-2">

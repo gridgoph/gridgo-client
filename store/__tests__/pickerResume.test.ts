@@ -1,59 +1,119 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AppState } from "react-native";
 
+import * as api from "@/lib/api";
+import type { PickerResumeTarget } from "@/lib/pickerResume";
 import { usePickerResume } from "@/store/pickerResume";
+import { acceptedOrder, QR_OPTION } from "@/test/acceptFirstFixtures";
+
+jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), getOrder: jest.fn() }));
 
 const KEY = "gridgo.client.pickerResume.v1";
+const RECEIPT: PickerResumeTarget = { kind: "express_receipt", orderId: "order_1" };
+const FILES: PickerResumeTarget = { kind: "express_files", fileIds: ["f1"], planPreset: null };
 
-function signIn(id: string) {
-  usePickerResume.setState({ userId: id });
+/** A new process: memory is gone, AsyncStorage is not. The session then names the account. */
+function restart(owner = "u1") {
+  usePickerResume.setState({ owner: null, attempt: null, offer: null, offerOrder: null, restored: null, filesNote: null });
+  usePickerResume.getState().setOwner(owner);
 }
 
-/** A new process: memory is gone, AsyncStorage is not. */
-function restart() {
-  usePickerResume.setState({ picking: false, restored: null, lost: null });
+/** Opens a picker whose answer never comes: Android ends the process behind it. */
+async function killedBehindPicker(target: PickerResumeTarget) {
+  expect(await usePickerResume.getState().begin(target)).toBeTruthy();
 }
 
-describe("picker resume store", () => {
-  beforeEach(async () => {
-    await AsyncStorage.clear();
-    restart();
-    signIn("u1");
-  });
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  jest.mocked(api.getOrder).mockReset();
+  restart();
+});
 
-  it("is on disk before the picker opens, and gone once it answers", async () => {
-    await usePickerResume.getState().open({ kind: "express_receipt", orderId: "ord_1" });
-    expect(usePickerResume.getState().picking).toBe(true);
-    expect(JSON.parse((await AsyncStorage.getItem(KEY)) as string)).toMatchObject({ kind: "express_receipt", orderId: "ord_1", userId: "u1" });
+it("is on disk before the picker opens, and only this attempt's answer removes it", async () => {
+  const attempt = (await usePickerResume.getState().begin(FILES)) as string;
+  expect(usePickerResume.getState().attempt).toBe(attempt);
+  expect(JSON.parse((await AsyncStorage.getItem(KEY)) as string)).toMatchObject({ ...FILES, attemptId: attempt, userId: "u1" });
 
-    usePickerResume.getState().close();
-    expect(usePickerResume.getState().picking).toBe(false);
-    await Promise.resolve();
-    expect(await AsyncStorage.getItem(KEY)).toBeNull();
-  });
+  await usePickerResume.getState().end("pick_someone_else");
+  expect(await AsyncStorage.getItem(KEY)).not.toBeNull();
+  await usePickerResume.getState().end(attempt);
+  expect(usePickerResume.getState().attempt).toBeNull();
+  expect(await AsyncStorage.getItem(KEY)).toBeNull();
+});
 
-  it("gives a restarted app the step once, for the same account", async () => {
-    await usePickerResume.getState().open({ kind: "express_files", fileIds: ["f1"], planPreset: null });
-    restart();
+it("opens one picker at a time: a second quick tap is refused and cannot clear the first one's step", async () => {
+  const first = await usePickerResume.getState().begin(RECEIPT);
+  expect(await usePickerResume.getState().begin(RECEIPT)).toBeNull();
+  expect(JSON.parse((await AsyncStorage.getItem(KEY)) as string).attemptId).toBe(first);
+});
 
-    const record = await usePickerResume.getState().take("u1");
-    expect(record).toMatchObject({ kind: "express_files", fileIds: ["f1"] });
-    expect(await usePickerResume.getState().take("u1")).toBeNull();
+it("lets the map back when GRIDGO is in front again, even if the picker never answers", async () => {
+  await usePickerResume.getState().begin(RECEIPT);
+  const listener = jest.mocked(AppState.addEventListener).mock.calls.map((call) => call[1]);
+  for (const handler of listener) (handler as (state: string) => void)("active");
+  expect(usePickerResume.getState().attempt).toBeNull();
+  // The step stays written down: only the picker's answer removes it.
+  expect(await AsyncStorage.getItem(KEY)).not.toBeNull();
+});
 
-    expect(usePickerResume.getState().consume((row) => row.kind === "express_receipt")).toBeNull();
-    expect(usePickerResume.getState().consume((row) => row.kind === "express_files")).toEqual(record);
-    expect(usePickerResume.getState().restored).toBeNull();
-  });
+it("offers a closed run's Files step once: two taps claim it once, and it is gone from disk first", async () => {
+  await killedBehindPicker(FILES);
+  restart();
+  await usePickerResume.getState().load();
+  expect(usePickerResume.getState().offer).toMatchObject(FILES);
 
-  it("drops a step another account opened", async () => {
-    await usePickerResume.getState().open({ kind: "express_receipt", orderId: "ord_1" });
-    restart();
-    expect(await usePickerResume.getState().take("u2")).toBeNull();
-    expect(await AsyncStorage.getItem(KEY)).toBeNull();
-  });
+  const [a, b] = await Promise.all([usePickerResume.getState().claim(), usePickerResume.getState().claim()]);
+  expect([a, b].filter(Boolean)).toHaveLength(1);
+  expect(await AsyncStorage.getItem(KEY)).toBeNull();
+  expect(usePickerResume.getState().consumeFiles()).toMatchObject(FILES);
+  expect(usePickerResume.getState().consumeFiles()).toBeNull();
 
-  it("leaves this run's own record alone while its picker is still open", async () => {
-    await usePickerResume.getState().open({ kind: "express_receipt", orderId: "ord_1" });
-    expect(await usePickerResume.getState().take("u1")).toBeNull();
-    expect(await AsyncStorage.getItem(KEY)).not.toBeNull();
-  });
+  restart();
+  await usePickerResume.getState().load();
+  expect(usePickerResume.getState().offer).toBeNull();
+});
+
+it("does not open the step when the record could not be removed", async () => {
+  await killedBehindPicker(FILES);
+  restart();
+  await usePickerResume.getState().load();
+  jest.mocked(AsyncStorage.removeItem).mockRejectedValueOnce(new Error("disk"));
+  expect(await usePickerResume.getState().claim()).toBeNull();
+  expect(usePickerResume.getState().restored).toBeNull();
+});
+
+it("never offers another account's step, and forgets it", async () => {
+  await killedBehindPicker(RECEIPT);
+  restart("u2");
+  await usePickerResume.getState().load();
+  expect(usePickerResume.getState().offer).toBeNull();
+  expect(await AsyncStorage.getItem(KEY)).toBeNull();
+  expect(api.getOrder).not.toHaveBeenCalled();
+});
+
+it("reads the receipt's order again before offering it, and a sign-out during the read leaves nothing", async () => {
+  await killedBehindPicker(RECEIPT);
+  restart();
+  let answer!: (order: api.Order) => void;
+  jest.mocked(api.getOrder).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  const loading = usePickerResume.getState().load();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(api.getOrder).toHaveBeenCalledWith("order_1");
+
+  usePickerResume.getState().signedOut();
+  answer(acceptedOrder([QR_OPTION]));
+  await loading;
+  expect(usePickerResume.getState()).toMatchObject({ owner: null, offer: null, offerOrder: null });
+  expect(await AsyncStorage.getItem(KEY)).toBeNull();
+});
+
+it("a dismissed card is gone for good", async () => {
+  await killedBehindPicker(FILES);
+  restart();
+  await usePickerResume.getState().load();
+  await usePickerResume.getState().dismiss();
+  expect(usePickerResume.getState().offer).toBeNull();
+  restart();
+  await usePickerResume.getState().load();
+  expect(usePickerResume.getState().offer).toBeNull();
 });

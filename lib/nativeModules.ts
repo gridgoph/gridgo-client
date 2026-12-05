@@ -13,7 +13,6 @@
 import { canPickOnWeb, pickFileOnWeb } from "@/lib/webFilePick";
 
 type DocumentPickerNative = typeof import("expo-document-picker");
-type ImageLibraryNative = typeof import("expo-image-picker");
 type DateTimePickerNative = typeof import("@react-native-community/datetimepicker");
 type FileSystemLegacyNative = typeof import("expo-file-system/legacy");
 type MediaLibraryNative = typeof import("expo-media-library/legacy");
@@ -22,7 +21,6 @@ type SharingNative = typeof import("expo-sharing");
 type ImageManipulatorNative = typeof import("expo-image-manipulator");
 
 let documentPickerNative: DocumentPickerNative | null | undefined;
-let imageLibraryNative: ImageLibraryNative | null | undefined;
 let dateTimePickerNative: DateTimePickerNative | null | undefined;
 let fileSystemLegacyNative: FileSystemLegacyNative | null | undefined;
 let mediaLibraryNative: MediaLibraryNative | null | undefined;
@@ -110,28 +108,6 @@ export function getDocumentPickerNative(): DocumentPickerNative | null {
     return documentPickerNative;
   } catch {
     documentPickerNative = null;
-    return null;
-  }
-}
-
-/**
- * The photo library picker, for a receipt screenshot. Unlike the document
- * picker it keeps its answer when Android closes GRIDGO behind it
- * (`getPendingResultAsync`, gridgo-client#548). Null on web, where the
- * browser's own file input is the picker.
- */
-export function getImageLibraryNative(): ImageLibraryNative | null {
-  if (imageLibraryNative !== undefined) return imageLibraryNative;
-  if (canPickOnWeb() || (!inJest() && !optionalNative("ExponentImagePicker"))) {
-    imageLibraryNative = null;
-    return null;
-  }
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    imageLibraryNative = require("expo-image-picker") as ImageLibraryNative;
-    return imageLibraryNative;
-  } catch {
-    imageLibraryNative = null;
     return null;
   }
 }

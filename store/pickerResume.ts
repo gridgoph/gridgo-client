@@ -1,40 +1,67 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { create } from "zustand";
 
-import { parsePickerResume, resumeFor, type PickerResumeRecord, type PickerResumeTarget } from "@/lib/pickerResume";
+import * as api from "@/lib/api";
+import {
+  parsePickerResume,
+  resumeFor,
+  type PickerResumeRecord,
+  type PickerResumeTarget,
+} from "@/lib/pickerResume";
 
 const KEY = "gridgo.client.pickerResume.v1";
 
+/**
+ * Every read and remove of the record runs one after another, so two claims
+ * can never both see it and a remove always lands before the next read.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+let attemptSeq = 0;
+
 type PickerResumeState = {
+  /** The signed-in account (set by the session's identity subscriber). */
+  owner: string | null;
   /**
-   * The signed-in account, set by the tab shell (`app/(tabs)/_layout.tsx`).
-   * Held here rather than read from the session so that every upload screen
-   * can use this store without loading the session.
+   * The picker attempt now in front, if any. While it is set, a heavy map
+   * behind it steps aside; it is released on every exit (answer, error, the
+   * app coming back to the foreground, sign-out).
    */
-  userId: string | null;
-  /** A system picker is in front: what is heavy behind it (a map) steps aside. */
-  picking: boolean;
-  /** Read back by a restarted app and not yet taken by the step it names. */
+  attempt: string | null;
+  /** A record from a closed run, offered on Home. */
+  offer: PickerResumeRecord | null;
+  /** The receipt offer's order, read again before the card shows. */
+  offerOrder: api.Order | null;
+  /** A claimed Files record, waiting for the Express route to take it. */
   restored: PickerResumeRecord | null;
-  /** A restored step whose pick did not come back: it says so until the next pick. */
-  lost: PickerResumeRecord["kind"] | null;
-  /**
-   * Before a picker opens: write down where it was opened from, and give the
-   * screen behind it one frame to let go of a map. Awaited, so the record is
-   * on disk before Android can close GRIDGO.
-   */
-  open: (target: PickerResumeTarget) => Promise<void>;
-  /** The picker answered (a pick, a cancel or an error): nothing to come back to. */
-  close: () => void;
-  /** On the signed-in shell's start: who is signed in, and the step to return to, read once and removed. */
-  take: (userId: string, now?: number) => Promise<PickerResumeRecord | null>;
-  /** The shell is gone (signed out): no picker is written down for nobody. */
+  /** A line for the Files step after a restore (files that did not come back). */
+  filesNote: string | null;
+
+  /** Before a picker opens: write the step down. Null when another picker is already open. */
+  begin: (target: PickerResumeTarget) => Promise<string | null>;
+  /** That attempt's picker answered: its record goes, the map comes back. */
+  end: (attemptId: string) => Promise<void>;
+  /** Back in the foreground: nothing is in front of GRIDGO any more. */
+  release: () => void;
+  /** Home's start: read a record a closed run left, and (for a receipt) its order. */
+  load: (now?: number) => Promise<void>;
+  /** The card was tapped: the record is removed first, then returned. Null if it could not be. */
+  claim: () => Promise<PickerResumeRecord | null>;
+  /** The card was closed, or the step is no longer there to come back to. */
+  dismiss: () => Promise<void>;
+  /** The Express route takes a claimed Files record, once. */
+  consumeFiles: () => PickerResumeRecord | null;
+  setFilesNote: (note: string | null) => void;
+  /** The identity changed: nothing in memory belongs to the new account. */
+  setOwner: (owner: string | null) => void;
+  /** A real sign-out: memory and the stored record both go. */
   signedOut: () => void;
-  /** The step named in `restored` takes it, once. */
-  consume: (matches: (record: PickerResumeRecord) => boolean) => PickerResumeRecord | null;
-  /** Mark the restored step's pick as lost (`lost`), or clear it. */
-  setLost: (kind: PickerResumeRecord["kind"] | null) => void;
 };
 
 function nextFrame(): Promise<void> {
@@ -44,40 +71,109 @@ function nextFrame(): Promise<void> {
   });
 }
 
+const native = () => Platform.OS !== "web";
+
+const CLEARED = { attempt: null, offer: null, offerOrder: null, restored: null, filesNote: null } as const;
+
 export const usePickerResume = create<PickerResumeState>()((set, get) => ({
-  userId: null,
-  picking: false,
-  restored: null,
-  lost: null,
-  open: async (target) => {
-    set({ picking: true, lost: null });
-    const userId = get().userId;
-    // A browser tab is not closed behind its file dialog; and the dialog must open within the tap.
-    if (Platform.OS === "web" || !userId) return;
-    const record: PickerResumeRecord = { ...target, userId, at: Date.now() };
-    await Promise.all([AsyncStorage.setItem(KEY, JSON.stringify(record)).catch(() => undefined), nextFrame()]);
+  owner: null,
+  ...CLEARED,
+
+  begin: async (target) => {
+    if (get().attempt) return null;
+    const attemptId = `pick_${Date.now()}_${++attemptSeq}`;
+    set({ attempt: attemptId });
+    const owner = get().owner;
+    // A browser tab is not closed behind its file dialog, and the dialog must open within the tap.
+    if (!native() || !owner) return attemptId;
+    const record: PickerResumeRecord = { ...target, attemptId, userId: owner, at: Date.now() };
+    await Promise.all([
+      serial(() => AsyncStorage.setItem(KEY, JSON.stringify(record))).catch(() => undefined),
+      nextFrame(),
+    ]);
+    return attemptId;
   },
-  close: () => {
-    set({ picking: false });
-    if (Platform.OS !== "web") void AsyncStorage.removeItem(KEY).catch(() => undefined);
+
+  end: async (attemptId) => {
+    if (get().attempt === attemptId) set({ attempt: null });
+    if (!native()) return;
+    await serial(async () => {
+      const record = parsePickerResume(await AsyncStorage.getItem(KEY));
+      if (record?.attemptId === attemptId) await AsyncStorage.removeItem(KEY);
+    }).catch(() => undefined);
   },
-  take: async (userId, now = Date.now()) => {
-    set({ userId });
-    // Same process, picker still open: the record is this run's own.
-    if (Platform.OS === "web" || get().picking) return null;
-    const raw = await AsyncStorage.getItem(KEY).catch(() => null);
-    if (!raw) return null;
-    await AsyncStorage.removeItem(KEY).catch(() => undefined);
-    const record = resumeFor(parsePickerResume(raw), userId, now);
-    set({ restored: record });
-    return record;
+
+  release: () => set({ attempt: null }),
+
+  load: async (now = Date.now()) => {
+    const owner = get().owner;
+    if (!native() || !owner || get().attempt) return;
+    const record = await serial(async () => {
+      const raw = await AsyncStorage.getItem(KEY);
+      if (!raw) return null;
+      const usable = resumeFor(parsePickerResume(raw), owner, now);
+      // Another account's, too old or unreadable: nothing to offer, ever.
+      if (!usable) await AsyncStorage.removeItem(KEY);
+      return usable;
+    }).catch(() => null);
+    // Signed out, another account, or a picker opened while reading: not this offer.
+    if (!record || get().owner !== owner || get().attempt) return;
+    set({ offer: record, offerOrder: null });
+    if (record.kind !== "express_receipt") return;
+    try {
+      const order = await api.getOrder(record.orderId);
+      if (get().offer?.attemptId === record.attemptId && get().owner === owner) set({ offerOrder: order });
+    } catch {
+      // Unconfirmed: no card this time; the record waits for the next Home.
+    }
   },
-  consume: (matches) => {
+
+  claim: async () => {
+    const offer = get().offer;
+    if (!offer) return null;
+    const removed = await serial(async () => {
+      const current = parsePickerResume(await AsyncStorage.getItem(KEY));
+      if (current?.attemptId !== offer.attemptId) return false;
+      await AsyncStorage.removeItem(KEY);
+      return true;
+    }).catch(() => false);
+    if (!removed || get().offer?.attemptId !== offer.attemptId || get().owner !== offer.userId) return null;
+    set({ offer: null, offerOrder: null, restored: offer.kind === "express_files" ? offer : null, filesNote: null });
+    return offer;
+  },
+
+  dismiss: async () => {
+    const offer = get().offer;
+    if (!offer) return;
+    set({ offer: null, offerOrder: null });
+    await serial(async () => {
+      const current = parsePickerResume(await AsyncStorage.getItem(KEY));
+      if (current?.attemptId === offer.attemptId) await AsyncStorage.removeItem(KEY);
+    }).catch(() => undefined);
+  },
+
+  consumeFiles: () => {
     const record = get().restored;
-    if (!record || !matches(record)) return null;
+    if (!record || record.kind !== "express_files" || record.userId !== get().owner) return null;
     set({ restored: null });
     return record;
   },
-  setLost: (kind) => set({ lost: kind }),
-  signedOut: () => set({ userId: null, restored: null, lost: null }),
+
+  setFilesNote: (note) => set({ filesNote: note }),
+
+  setOwner: (owner) => {
+    if (owner === get().owner) return;
+    set({ owner, ...CLEARED });
+  },
+
+  signedOut: () => {
+    set({ owner: null, ...CLEARED });
+    if (native()) void serial(() => AsyncStorage.removeItem(KEY)).catch(() => undefined);
+  },
 }));
+
+// The picker is gone once GRIDGO is in front again, answered or not: a picker
+// whose answer never arrives (the activity was recreated) must not hold the map down.
+AppState?.addEventListener?.("change", (state) => {
+  if (state === "active") usePickerResume.getState().release();
+});

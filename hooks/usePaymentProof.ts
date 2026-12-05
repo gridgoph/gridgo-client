@@ -3,9 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 import * as api from "@/lib/api";
 import { artworkErrorMessage, normalizeFileName } from "@/lib/artworkUpload";
 import { PROOF_ACCEPTED, PROOF_MAX_MIB, PROOF_MIME_TYPES } from "@/lib/checkout";
-import { FILE_PICKER_NEEDS_REBUILD } from "@/lib/nativeModules";
-import { RECEIPT_PICK_LOST } from "@/lib/pickerResume";
-import { openReceiptPicker, pendingReceipt, type ReceiptAsset, type ReceiptPick } from "@/lib/receiptPicker";
+import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { liveGeneration } from "@/lib/live";
 import { OCR_IDLE, referenceFromOcr } from "@/lib/receiptOcr";
 import { recognizeReceiptFromUri } from "@/lib/receiptOcrRecognize";
@@ -16,7 +14,6 @@ import {
   useCheckoutPayment,
   type PaymentProofState,
 } from "@/store/checkoutPayment";
-import { usePickerResume } from "@/store/pickerResume";
 
 export type { PaymentProofState };
 
@@ -32,13 +29,7 @@ export type { PaymentProofState };
  * State lives in `useCheckoutPayment` so leaving checkout to set an address
  * does not throw the screenshot and the reference away.
  */
-export function usePaymentProof(
-  cartId: string | null,
-  paymentStore = useCheckoutPayment,
-  purpose = "payment_proof",
-  /** The Express order whose pay panel this is: a restarted app returns to it (gridgo-client#548). */
-  resumeOrderId: string | null = null,
-) {
+export function usePaymentProof(cartId: string | null, paymentStore = useCheckoutPayment, purpose = "payment_proof") {
   const bound = paymentStore((state) => state.cartId === cartId);
   const proof = paymentStore((state) => state.proof);
   const ocr = paymentStore((state) => state.ocr);
@@ -143,45 +134,6 @@ export function usePaymentProof(
     await sendProof(isCurrent);
   }, [cartId, paymentStore, sendProof]);
 
-  /** A picked screenshot: checked, read for its reference, then sent. */
-  const accept = useCallback(
-    async (asset: ReceiptAsset | null, isCurrent: () => boolean) => {
-      if (!asset?.uri) {
-        setProof({
-          ...EMPTY_PROOF,
-          phase: "failed",
-          error: "That file could not be read. Take the screenshot again, or pick it from Photos.",
-        });
-        return;
-      }
-
-      const fileName = normalizeFileName(asset.name);
-      if (typeof asset.size === "number" && asset.size > PROOF_MAX_MIB * 1024 * 1024) {
-        setProof({
-          ...EMPTY_PROOF,
-          phase: "failed",
-          fileName,
-          error: `A receipt screenshot has to be under ${PROOF_MAX_MIB} MB. Send the screenshot rather than the whole photo.`,
-        });
-        return;
-      }
-
-      readReference(asset.uri, isCurrent);
-      lastRef.current = {
-        asset: {
-          uri: asset.uri,
-          name: fileName,
-          mimeType: asset.mimeType,
-          file: asset.file,
-          size: asset.size,
-        },
-        key: null,
-      };
-      await sendProof(isCurrent);
-    },
-    [readReference, setProof, sendProof],
-  );
-
   const pick = useCallback(async () => {
     const owner = liveGeneration();
     let generation = paymentStore.getState().generation;
@@ -196,11 +148,23 @@ export function usePaymentProof(
       handleRef.current = null;
       lastRef.current = null;
     };
-    // Written down before the picker opens: Android may close GRIDGO behind it (gridgo-client#548).
-    if (resumeOrderId) await usePickerResume.getState().open({ kind: "express_receipt", orderId: resumeOrderId });
-    let result: ReceiptPick;
+    const DocumentPicker = getDocumentPickerNative();
+    if (!DocumentPicker) {
+      beginProof();
+      setProof({
+        ...EMPTY_PROOF,
+        phase: "failed",
+        error: FILE_PICKER_NEEDS_REBUILD,
+      });
+      return;
+    }
+    let result: Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>;
     try {
-      result = await openReceiptPicker(PROOF_MIME_TYPES);
+      result = await DocumentPicker.getDocumentAsync({
+        type: PROOF_MIME_TYPES,
+        multiple: false,
+        copyToCacheDirectory: true,
+      });
     } catch {
       if (!isCurrent()) return;
       beginProof();
@@ -210,48 +174,44 @@ export function usePaymentProof(
         error: "The picker did not open. Try again, and check GRIDGO has access to your photos.",
       });
       return;
-    } finally {
-      if (resumeOrderId) usePickerResume.getState().close();
     }
-    if (result.status === "unavailable") {
-      beginProof();
+    if (!isCurrent() || result.canceled) return;
+    beginProof();
+
+    const asset = result.assets?.[0];
+    if (!asset?.uri) {
       setProof({
         ...EMPTY_PROOF,
         phase: "failed",
-        error: FILE_PICKER_NEEDS_REBUILD,
+        error: "That file could not be read. Take the screenshot again, or pick it from Photos.",
       });
       return;
     }
-    if (!isCurrent() || result.status === "canceled") return;
-    beginProof();
-    await accept(result.asset, isCurrent);
-  }, [cartId, paymentStore, resumeOrderId, setProof, accept]);
 
-  // Android closed GRIDGO behind the picker and this is the restarted app back
-  // on the same order: the photo picker kept the screenshot, so it is added as
-  // if the pick had just returned; without it the client is told to add it again.
-  useEffect(() => {
-    if (!resumeOrderId || !cartId) return;
-    const record = usePickerResume
-      .getState()
-      .consume((row) => row.kind === "express_receipt" && row.orderId === resumeOrderId);
-    if (!record) return;
-    const owner = liveGeneration();
-    const generation = paymentStore.getState().beginProof();
-    const isCurrent = () => {
-      const state = paymentStore.getState();
-      return state.cartId === cartId && state.generation === generation && liveGeneration() === owner;
+    const fileName = normalizeFileName(asset.name);
+    if (typeof asset.size === "number" && asset.size > PROOF_MAX_MIB * 1024 * 1024) {
+      setProof({
+        ...EMPTY_PROOF,
+        phase: "failed",
+        fileName,
+        error: `A receipt screenshot has to be under ${PROOF_MAX_MIB} MB. Send the screenshot rather than the whole photo.`,
+      });
+      return;
+    }
+
+    readReference(asset.uri, isCurrent);
+    lastRef.current = {
+      asset: {
+        uri: asset.uri,
+        name: fileName,
+        mimeType: asset.mimeType ?? null,
+        file: "file" in asset ? (asset as { file?: Blob }).file : undefined,
+        size: typeof asset.size === "number" ? asset.size : null,
+      },
+      key: null,
     };
-    void (async () => {
-      const asset = await pendingReceipt();
-      if (!isCurrent()) return;
-      if (asset) {
-        await accept(asset, isCurrent);
-        return;
-      }
-      setProof({ ...EMPTY_PROOF, phase: "failed", error: RECEIPT_PICK_LOST });
-    })();
-  }, [resumeOrderId, cartId, paymentStore, accept, setProof]);
+    await sendProof(isCurrent);
+  }, [cartId, paymentStore, readReference, setProof, sendProof]);
 
   const reset = useCallback(() => {
     const state = paymentStore.getState();

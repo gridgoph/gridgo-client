@@ -236,6 +236,13 @@ type ExpressState = {
   retryUpload: (key: string) => void;
   addFile: (file: api.StoredFile) => void;
   addSavedFile: (fileId: string) => Promise<string | null>;
+  /**
+   * A fresh flow takes back the files a closed run had stored (gridgo-client#548).
+   * Every write checks it is still this flow and `stillOwner()`; leaving, a
+   * reset or a sign-out stops it. Resolves the count that did not come back,
+   * or null when it was stopped.
+   */
+  restoreFiles: (fileIds: string[], planPreset: ExpressPlanType | null, stillOwner: () => boolean) => Promise<number | null>;
   removeFile: (fileId: string) => void;
   dismissUpload: (key: string) => void;
   showFile: (fileId: string) => void;
@@ -994,6 +1001,26 @@ export const useExpress = create<ExpressState>((set, get) => ({
     } catch (error) {
       return userFacingError(error, "That file could not be opened. Pick it again.");
     }
+  },
+
+  restoreFiles: async (fileIds, planPreset, stillOwner) => {
+    const flow = flowSeq;
+    const live = () => flow === flowSeq && stillOwner() && !get().sample && !get().group && !get().rerouteFor;
+    if (!live()) return null;
+    if (planPreset) get().presetPlan(planPreset);
+    let failed = 0;
+    for (const fileId of fileIds) {
+      try {
+        const file = await api.getFile(fileId);
+        if (!live()) return null;
+        if (expressLimitProblem(file)) failed++;
+        else get().addFile(file);
+      } catch {
+        if (!live()) return null;
+        failed++;
+      }
+    }
+    return failed;
   },
 
   removeFile: (fileId) => {
