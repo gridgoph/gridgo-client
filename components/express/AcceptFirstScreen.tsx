@@ -83,6 +83,8 @@ import { createPaymentDraft } from "@/store/checkoutPayment";
 import { useExpress } from "@/store/express";
 import { useExpressRequest, type ExpressRequestContext } from "@/store/expressRequest";
 import { useExpressShops } from "@/store/expressShops";
+import { CheckboxRow } from "@/components/form/CheckboxRow";
+import { needsReplacementAcknowledgement, replacementRule } from "@/lib/expressReplacement";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 /**
@@ -110,6 +112,7 @@ type Props = {
   /** Leave the panels for the order screen (View order). */
   onShowOrder: () => void;
   /** A read since the screen came into focus confirmed the order; price choices wait for it (14BC3220). */
+  replacementCard?: React.ReactNode;
   fresh?: boolean;
   readFailed?: boolean;
   onRead?: () => void;
@@ -152,7 +155,7 @@ export function shopOf(
  * moving on, asking about a higher price, three shops tried, accepted and
  * paying, or GRIDGO checking the receipt. The screen never scrolls.
  */
-export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, fresh = true, readFailed = false, onRead }: Props) {
+export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, fresh = true, readFailed = false, onRead, replacementCard }: Props) {
   const express = order.expressOrder as api.ExpressOrder;
   const stage = acceptFirstStage(order, now);
   const requestId = express.request?.requestId ?? order.id;
@@ -188,6 +191,7 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
           onResult={onResult}
           onShowOrder={onShowOrder}
         />
+        {replacementCard}
       </BottomPanel>
       {stage === "discussion_choice" ? (
         <NoDealSheet
@@ -533,11 +537,11 @@ function DiscussingPanel({ order, now, shop, onResult }: PanelProps) {
 }
 
 /** Under the no-deal sheet: what it is about, in case the sheet is behind a dialog or loading. */
-function NoDealPanel({ shop }: PanelProps) {
+function NoDealPanel({ order, shop }: PanelProps) {
   return (
     <View className="gap-1 pb-2">
       <Text className="text-h3 font-bold text-text-primary">No deal with {shop.name}</Text>
-      <Text className="text-body text-text-secondary">Choose where your order goes. Nothing is charged.</Text>
+      <Text className="text-body text-text-secondary">{order.expressOrder?.fileReplacement?.refund?.status === "paid" ? "Your refund is complete. Choose another printer." : "Choose where your order goes. Nothing is charged."}</Text>
     </View>
   );
 }
@@ -552,7 +556,7 @@ function NoDealMapPanel({ order, shop, context, onResult }: PanelProps) {
       <View className="gap-1">
         <Text className="text-h3 font-bold text-text-primary">No deal with {shop.name}</Text>
         <Text className="text-body text-text-secondary">
-          Pick another shop on the map. {shop.name} is hidden for this order. Nothing is charged.
+          Pick another shop on the map. {shop.name} is hidden for this order. {order.expressOrder?.fileReplacement?.refund?.status === "paid" ? "Your refund is complete." : "Nothing is charged."}
         </Text>
       </View>
       <PrimaryButton label={map.busy ? "Opening the map…" : "Find a shop"} onPress={() => void map.open()} busy={map.busy} />
@@ -582,6 +586,8 @@ function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelP
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
   const known = useExpressShops((state) => state.shops);
+  const resent = previous?.expressOrder?.fileReplacement?.latest?.shopAnswer === "resent"
+    || (!!previous && previous.supplierId === order.supplierId && (express.fileReplacement?.changesLeft ?? 2) < 2);
   const before = previous ? shopOf(previous.supplierId, context, known).name : "The first shop";
   const action = useRequestAction(onResult);
   const mine = usePickMyself(order, context);
@@ -595,7 +601,7 @@ function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelP
     <>
       <View className="flex-row gap-2 rounded-card px-3 py-2.5" style={{ backgroundColor: `${colors.warning}26` }} accessibilityLiveRegion="polite">
         <AlertCircle size={18} color={colors.warning} strokeWidth={2} aria-hidden />
-        <Text className="min-w-0 flex-1 text-body text-text-primary">{refusalLine(before, refusalOf(previous?.expressOrder))}</Text>
+        <Text className="min-w-0 flex-1 text-body text-text-primary">{resent ? "Your replacement was sent to the same shop." : refusalLine(before, refusalOf(previous?.expressOrder))}</Text>
       </View>
       <View className="flex-row items-center gap-4">
         <CountdownRing
@@ -604,7 +610,7 @@ function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelP
         />
         <View className="min-w-0 flex-1">
           <Text className="text-caption font-bold uppercase text-brand">
-            {nextInSortLabel(context?.sort)} · {shopOfRound(express)}
+            {resent ? "Replacement file" : nextInSortLabel(context?.sort)} · {shopOfRound(express)}
           </Text>
           <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
             Asking {shop.name}
@@ -874,7 +880,19 @@ function useMoneyRows(order: api.Order, home: boolean) {
   });
 }
 
+function useReplacementRule(order: api.Order) {
+  const settings = usePlatformSettings((state) => state.settings);
+  const required = needsReplacementAcknowledgement(settings, order);
+  const [checked, setChecked] = useState(false);
+  return {
+    disabled: required && !checked,
+    body: required && checked ? { fileReplacementAcknowledged: true } : {},
+    field: required ? <CheckboxRow label={replacementRule} checked={checked} onChange={setChecked} /> : null,
+  };
+}
+
 function CashPanel({ order, now, shop, method, onMethod, onResult }: PanelProps) {
+  const rule = useReplacementRule(order);
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
   const options = express.payment?.options ?? null;
@@ -915,12 +933,13 @@ function CashPanel({ order, now, shop, method, onMethod, onResult }: PanelProps)
           <MethodTile label="QR Ph" line={null} selected={method === "qr_ph"} available onPress={() => onMethod("qr_ph")} />
         ) : null}
       </View>
+      {rule.field}
       <ErrorLine text={action.error} />
       <PrimaryButton
         label={action.busy ? "Confirming…" : `Confirm · pay ${shortPesos(amount)} at pickup`}
         busy={Boolean(action.busy)}
-        disabled={!cash.available}
-        onPress={() => void action.run("cash", () => api.payExpress(order.id, { method: "cash_at_pickup" }))}
+        disabled={!cash.available || rule.disabled}
+        onPress={() => void action.run("cash", () => api.payExpress(order.id, { method: "cash_at_pickup", ...rule.body }))}
       />
       <PayClock payBy={payByOf(express)} now={now} lead="Confirm within" tail="to keep your slot in line." />
     </>
@@ -991,6 +1010,7 @@ function MethodSwitch({ method, cashOpen, onMethod }: { method: "cash_at_pickup"
  * QR, then the receipt with its reference read off the screenshot.
  */
 function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelProps) {
+  const rule = useReplacementRule(order);
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
   const options = express.payment?.options ?? null;
@@ -1016,7 +1036,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
     setSentAttempt(attempt);
     if (qrOption) qrTerms.set(order.id, { instantMaxMinor: qrOption.instantMaxMinor, reviewHours: qrOption.reviewHours });
     void action.run("qr", () =>
-      api.payExpress(order.id, { method: "qr_ph", reference: reference.trim(), proofFileId: proof.state.fileId as string }),
+      api.payExpress(order.id, { ...rule.body, method: "qr_ph", reference: reference.trim(), proofFileId: proof.state.fileId as string }),
     );
   };
   return (
@@ -1087,11 +1107,12 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
           invalid={reference.length > 0 && !referenceOk}
         />
       ) : null}
+      {rule.field}
       <ErrorLine text={sentAttempt === attempt ? action.error : null} />
       <PrimaryButton
         label={action.busy ? "Sending…" : "Send receipt"}
         busy={Boolean(action.busy)}
-        disabled={!stored || !referenceOk}
+        disabled={!stored || !referenceOk || rule.disabled}
         onPress={send}
       />
       <Text className="text-center text-caption text-text-secondary">{qrReleaseLine(qrOption, amount)}</Text>

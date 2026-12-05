@@ -20,6 +20,7 @@ import { OCR_READING, OCR_UNREADABLE } from "@/lib/receiptOcr";
 import type { PaymentDraftStore } from "@/store/checkoutPayment";
 
 type Props = {
+  simulated?: boolean;
   /** One draft per transfer: a new ask never carries the last screenshot over. */
   draftKey: string;
   draft: PaymentDraftStore;
@@ -47,7 +48,7 @@ export function QrTopUpForm(props: Props) {
   return <QrTopUpFields key={props.draftKey} {...props} />;
 }
 
-function QrTopUpFields({ draftKey: owner, draft, amountMinor: amount, rejectionReason, paymentKind, afterConfirmed, primary, send, onConflict }: Props) {
+function QrTopUpFields({ simulated = false, draftKey: owner, draft, amountMinor: amount, rejectionReason, paymentKind, afterConfirmed, primary, send, onConflict }: Props) {
   const proof = usePaymentProof(owner, draft);
   useFocusEffect(useCallback(() => { draft.getState().bind(owner); }, [draft, owner]));
   const reference = draft((state) => (state.cartId === owner ? state.reference : ""));
@@ -66,7 +67,7 @@ function QrTopUpFields({ draftKey: owner, draft, amountMinor: amount, rejectionR
     (current) => { setSettings(current); setSettingsError(null); },
     () => { setSettingsError("The payment QR could not load. Try again before making a transfer."); },
   ), []);
-  useEffect(() => { void loadSettings(); }, [loadSettings]);
+  useEffect(() => { if (!simulated) void loadSettings(); }, [loadSettings, simulated]);
 
   const check = checkPaymentReference(reference);
   const ocrReading = proof.ocr.status === "reading";
@@ -104,35 +105,40 @@ function QrTopUpFields({ draftKey: owner, draft, amountMinor: amount, rejectionR
       {rejectionReason ? (
         <ErrorState
           label="Payment not confirmed"
-          body={`${sentence(rejectionReason)} Check your wallet before paying again, and send a new screenshot.`}
+          body={simulated ? `${sentence(rejectionReason)} Send a new sample receipt.` : `${sentence(rejectionReason)} Check your wallet before paying again, and send a new screenshot.`}
         />
       ) : null}
       {settingsError ? <ErrorState label="QR unavailable" body={settingsError} onRetry={() => void loadSettings()} /> : null}
-      <SecondaryButton
-        label={!settings && !settingsError ? "Loading payment QR…" : "Show payment QR"}
-        disabled={!settings || frozen}
-        onPress={() => setShowQr(true)}
-      />
-      <QrPaySheet
-        open={showQr}
-        onClose={() => setShowQr(false)}
-        downpaymentMinor={amount}
-        downpaymentPercent={FULL_PAYMENT_PERCENT}
-        paymentKind={paymentKind}
-        imageUrl={paymentQrFromSettings(settings)?.imageUrl}
-      />
+      {!simulated && (
+        <>
+          <SecondaryButton
+            label={!settings && !settingsError ? "Loading payment QR…" : "Show payment QR"}
+            disabled={!settings || frozen}
+            onPress={() => setShowQr(true)}
+          />
+          <QrPaySheet
+            open={showQr}
+            onClose={() => setShowQr(false)}
+            downpaymentMinor={amount}
+            downpaymentPercent={FULL_PAYMENT_PERCENT}
+            paymentKind={paymentKind}
+            imageUrl={paymentQrFromSettings(settings)?.imageUrl}
+          />
+        </>
+      )}
       <PaymentProofRow
+        simulated={simulated}
         state={proof.state}
         reading={ocrReading}
         disabled={frozen}
-        error={touched && !proof.state.fileId ? "Add the receipt screenshot from your wallet to continue." : null}
+        error={touched && !proof.state.fileId ? (simulated ? "Add a sample receipt to continue." : "Add the receipt screenshot from your wallet to continue.") : null}
         onPick={() => void proof.pick()}
         onView={() => setViewingProof(true)}
         onReset={proof.reset}
         onRetry={() => void proof.retry()}
       />
       <FormField
-        label="Payment reference"
+        label={simulated ? "Sample reference" : "Payment reference"}
         error={touched && !check.ok && !ocrReading ? check.reason : null}
         helper={ocrReading ? OCR_READING : proof.ocr.status === "unreadable" ? OCR_UNREADABLE : "Check this number against your receipt. You can correct any digit before sending."}
       >
@@ -140,7 +146,7 @@ function QrTopUpFields({ draftKey: owner, draft, amountMinor: amount, rejectionR
           value={reference}
           onChangeText={setReference}
           onBlur={() => setTouched(true)}
-          accessibilityLabel="Payment reference"
+          accessibilityLabel={simulated ? "Sample reference" : "Payment reference"}
           placeholder="Reference from your receipt"
           autoCapitalize="characters"
           autoCorrect={false}
@@ -163,12 +169,12 @@ function QrTopUpFields({ draftKey: owner, draft, amountMinor: amount, rejectionR
         />
       )}
       <Text className="text-caption text-text-muted">
-        Uploading a receipt does not confirm payment. Operations checks the transfer against the GRIDGO wallet.
+        {simulated ? "Review order. Use a sample receipt and reference. No money moves." : "Uploading a receipt does not confirm payment. Operations checks the transfer against the GRIDGO wallet."}
       </Text>
 
       <ConfirmDialog
         visible={confirming}
-        question="Send this payment for checking?"
+        question={simulated ? "Send this sample proof for checking?" : "Send this payment for checking?"}
         body={`Amount: ${formatPhp(amount)}. Reference: ${reference.trim()}. Confirm that this matches your receipt. ${afterConfirmed}`}
         confirmLabel="Send receipt for checking"
         cancelLabel="Edit details"

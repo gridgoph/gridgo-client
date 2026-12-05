@@ -65,7 +65,16 @@ export function acceptFirstStage(
   clockKnown: boolean = serverClockKnown(),
 ): AcceptFirstStage {
   const express = order.expressOrder;
-  if (!express || !isAcceptFirst(express)) return "later";
+  if (!express) return "later";
+  // A settled replacement refund reopens reroute on the cancelled attempt,
+  // including paid orders that predate the accept-first flow.
+  if (express.fileReplacement?.refund?.status === "paid") {
+    const reroute = express.reroute?.status;
+    if (reroute === "discussion_choice") return "discussion_choice";
+    if (reroute === "discussion_map") return "discussion_map";
+    if (reroute === "moved" && express.request?.nextOrderId) return "follow";
+  }
+  if (!isAcceptFirst(express)) return "later";
   if (express.status === "moved" || (order.state === "cancelled" && express.reroute?.status === "moved")) {
     return express.request?.nextOrderId || express.reroute?.nextOrderId ? "follow" : "later";
   }

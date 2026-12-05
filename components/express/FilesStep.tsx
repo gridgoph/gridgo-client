@@ -8,19 +8,12 @@ import { GuideTarget } from "@/components/GuideTarget";
 import { UploadRow } from "@/components/upload/UploadRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
-import { EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } from "@/lib/express";
+import { EXPRESS_DOCUMENT_TYPES, EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } from "@/lib/express";
 import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { measureFileSize } from "@/lib/upload/fileSize";
 import { useExpress } from "@/store/express";
-
-const DOCUMENT_TYPES = [
-  "application/pdf",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "image/png",
-  "image/jpeg",
-];
 
 function FileRow({ file, divided }: { file: StoredFile; divided: boolean }) {
   const colors = useThemeColors();
@@ -107,7 +100,7 @@ export function FilesStep() {
       return;
     }
     try {
-      const result = await picker.getDocumentAsync({ type: DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
+      const result = await picker.getDocumentAsync({ type: EXPRESS_DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
       if (result.canceled) return;
       for (const asset of result.assets ?? []) {
         if (!asset?.uri) continue;

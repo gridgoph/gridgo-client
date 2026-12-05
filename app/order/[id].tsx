@@ -953,7 +953,11 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
 
         {refundRecord}
 
-        {actionZoneView}
+        {order.expressOrder?.fileReplacement?.latest?.shopAnswer === "awaiting_payment" ? (
+          <SecondaryButton label="View replacement top-up" onPress={() => router.push({
+            pathname: "/express/order/[id]", params: { id: order.id },
+          })} />
+        ) : actionZoneView}
         {isCashOrder(order) && !cashDebt ? <CashOrderCard order={order} detail={cashDetail} /> : null}
 
         {survey}

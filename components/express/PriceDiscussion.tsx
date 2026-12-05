@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { replacementOutcome } from "@/lib/expressReplacement";
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { CountdownPill } from "@/components/express/AcceptFirstParts";
 import { Pressable } from "@/components/Pressable";
@@ -259,6 +260,8 @@ export function NoDealSheet({
   const express = order.expressOrder;
   const words = noDealSheet({ shop, totalMinor: express?.money?.totalMinor ?? null });
   const nearest = samePriceOffered(express);
+  const replacement = replacementOutcome(order);
+  const refunded = express?.fileReplacement?.refund?.status === "paid";
 
   const run = async (key: "same_price" | "find_shop" | "cancel") => {
     if (busy) return;
@@ -293,12 +296,12 @@ export function NoDealSheet({
               {words.title}
             </Text>
             <Text className="text-text-secondary" style={{ fontSize: 15, lineHeight: 21 }}>
-              {words.line}
+              {replacement ? `${replacement} ${refunded ? "The refund is complete." : "Choose where to send your file."}` : words.line}
             </Text>
           </View>
           {asking ? (
             <View className="mt-4 gap-3">
-              <Text className="text-body-lg text-text-primary">Cancel this request? Nothing is charged.</Text>
+              <Text className="text-body-lg text-text-primary">{refunded ? "Close the search for another printer?" : "Cancel this request? Nothing is charged."}</Text>
               <Pressable
                 onPress={() => void run("cancel")}
                 disabled={busy != null}

@@ -5,6 +5,8 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { ErrorState } from "@/components/ErrorState";
+import { ReplacementCard } from "@/components/express/ReplacementCard";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import { PickupPinScreen, useShopFacts } from "@/components/express/PickupPinScreens";
 import { RatingPrompt } from "@/components/express/ShopRating";
@@ -139,7 +141,9 @@ function ExpressOrderScreen() {
 
   useLiveRefresh(["orders", "dispatch"], load, { refreshOnFocus: false });
 
-  const stage = order?.expressOrder && isAcceptFirst(order.expressOrder) ? acceptFirstStage(order, now) : "later";
+  useLiveRefresh(["settings"], () => usePlatformSettings.getState().load({ refresh: true }));
+
+  const stage = order ? acceptFirstStage(order, now) : "later";
   const nextId = order?.expressOrder?.request?.nextOrderId ?? order?.expressOrder?.reroute?.nextOrderId ?? null;
 
   // A moved attempt hands over to the live one: same request, the next shop.
@@ -166,7 +170,9 @@ function ExpressOrderScreen() {
   }, [previousId, previous?.id]);
 
   // The shop's minute and GRIDGO's check end on the server; a missed live update must not strand the panel.
-  const polled = POLLED_STAGES.includes(stage);
+  const replacement = order?.expressOrder?.fileReplacement;
+  const polled = POLLED_STAGES.includes(stage) || !!replacement?.pending
+    || replacement?.latest?.shopAnswer === "awaiting_payment" || replacement?.refund?.status === "owed";
   const pin = order ? pinStage(order) : "other";
   const pollEvery = polled ? POLL_MS : pin !== "other" ? PIN_POLL_MS : null;
   useEffect(() => {
@@ -240,6 +246,21 @@ function ExpressOrderScreen() {
     );
   }
 
+  const replacementCard = <ReplacementCard order={order} now={now} onResult={adopt} refresh={load} />;
+
+  if (replacement?.pending || replacement?.latest?.shopAnswer === "awaiting_payment" || replacement?.refund?.status === "owed") {
+    return (
+      <FormScreen contentContainerStyle={{ padding: 16, gap: 16 }}>
+        {headerEscape}
+        <Text className="text-h2 font-bold text-text-primary">File replacement</Text>
+        {replacementCard}
+        <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
+          <Text className="text-body text-text-secondary underline">Order details</Text>
+        </Pressable>
+      </FormScreen>
+    );
+  }
+
   // "I'm on my way" orders (83C6494A): Order received, Ready, then the PIN. A receipt
   // still being checked keeps its own panel until View order.
   if (pin !== "other" && (stage === "later" || showOrder)) {
@@ -247,6 +268,7 @@ function ExpressOrderScreen() {
       <>
         {headerEscape}
         <PickupPinScreen order={order} stage={pin} now={now} onResult={adopt} />
+        {replacementCard}
       </>
     );
   }
@@ -264,6 +286,7 @@ function ExpressOrderScreen() {
           fresh={fresh}
           readFailed={readFailed}
           onRead={() => void load()}
+          replacementCard={replacementCard}
         />
       </>
     );
@@ -288,7 +311,7 @@ function ExpressOrderScreen() {
   const payLeft = clockKnown && view.phase === "pay_now" ? (payCountdown(express.payBy, now)?.label ?? null) : null;
   const canRepick = view.phase === "repick" || view.phase === "pay_expired";
   // A cancelled request that cost nothing goes back to the map with the same files and settings (UX review C-16).
-  const chooseAgain = view.phase === "cancelled" && !express.refundRequired;
+  const chooseAgain = view.phase === "cancelled" && !express.refundRequired && !replacement?.refund;
   const refund = refunds ? refundEntry(order, refunds, now) : null;
   const countdown = clockKnown && (view.phase === "sending" || view.phase === "moved") ? acceptCountdown(express.acceptBy, now) : null;
   const point = mappablePickup(order.pickup ?? known?.location ?? null, home);
@@ -329,6 +352,8 @@ function ExpressOrderScreen() {
       {headerEscape}
       <ExpressHero phase={view.phase} title={view.title} line={view.line} countdown={countdown} payCountdown={payLeft} />
       {view.railIndex != null ? <ExpressRail index={view.railIndex} pickup={pickup} /> : null}
+
+      {replacementCard}
 
       {view.phase === "pay_now" ? (
         <PaymentPanel order={order} installment="downpayment" onSubmitted={setOrder} />
@@ -395,7 +420,7 @@ function ExpressOrderScreen() {
         </Pressable>
       ) : null}
 
-      {view.phase === "cancelled" && express.refundRequired && refund?.kind === "eligible" ? (
+      {view.phase === "cancelled" && express.refundRequired && !replacement?.refund && refund?.kind === "eligible" ? (
         <Pressable
           onPress={() => router.push({ pathname: "/order/refund-request", params: { orderId: order.id } })}
           accessibilityRole="button"
@@ -404,7 +429,7 @@ function ExpressOrderScreen() {
           <Text className="text-button text-text-primary">Get your money back</Text>
         </Pressable>
       ) : null}
-      {refund?.kind === "open" ? (
+      {!replacement?.refund && refund?.kind === "open" ? (
         <Pressable
           onPress={() => router.push({ pathname: "/order/refund", params: { orderId: order.id, refundId: refund.refund.id } })}
           accessibilityRole="button"
