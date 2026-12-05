@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
 import { PrinterStep } from "@/components/express/PrinterStep";
+import * as api from "@/lib/api";
 import { printerQuery, retryPrinters, useExpress } from "@/store/express";
 import { renderScreen } from "@/test/renderScreen";
 import { printerCard, printersRead, seedWhoPrints } from "@/test/whoPrintsFixtures";
@@ -9,6 +10,8 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jes
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   listAddresses: jest.fn(async () => []),
+  // The read for this place is still out.
+  readExpressPrinters: jest.fn(() => new Promise(() => undefined)),
 }));
 jest.mock("@/store/express", () => ({
   ...jest.requireActual("@/store/express"),
@@ -36,6 +39,8 @@ it("says it is looking for printers, never 0 printers, before the first read ans
   expect(screen.getByText("Looking for printers near you…")).toBeTruthy();
   expect(screen.queryByText(/^0 printers/)).toBeNull();
   expect(mapModel()).toContain('"searching":true');
+  // Nothing was out: looking asks for this place's printers itself.
+  expect(api.readExpressPrinters).toHaveBeenCalledTimes(1);
 });
 
 it("says what it is looking for under Deliver and for shop-priced A3", async () => {

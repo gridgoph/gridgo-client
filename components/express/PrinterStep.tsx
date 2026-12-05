@@ -317,6 +317,12 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
   const filterCount = activeFilterCount(filters);
   const directory = !printers && !rerouting && !filterCount ? locations : undefined;
   const setFilters = useExpress.getState().setPrinterFilters;
+  // Looking with no read out (the first frame on a new place, a read
+  // dropped by a change) asks for one, so the search always has an answer
+  // coming. The store sends each read once.
+  useEffect(() => {
+    if (searching && !loading && !preparing) void useExpress.getState().loadPrinters();
+  }, [searching, loading, preparing]);
   // A pressed spot belongs to this map; leaving the step lets it go.
   useEffect(() => () => useExpressSpot.getState().clear(), []);
   // A panel's own close only closes that panel: one panel handing over to

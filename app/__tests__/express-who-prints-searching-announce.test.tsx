@@ -10,6 +10,8 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jes
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   listAddresses: jest.fn(async () => []),
+  // The read for this place is still out.
+  readExpressPrinters: jest.fn(() => new Promise(() => undefined)),
 }));
 
 const HOME = { lat: 7.07, lng: 125.61, label: "Home", addressId: "addr_1" };
