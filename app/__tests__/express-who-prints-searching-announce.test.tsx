@@ -2,7 +2,9 @@ import { AccessibilityInfo } from "react-native";
 import { act, screen } from "@testing-library/react-native";
 
 import { PrinterStep } from "@/components/express/PrinterStep";
-import { printerQuery, useExpress } from "@/store/express";
+import { useExpressPrinterRead } from "@/hooks/useExpressPrinterRead";
+import * as api from "@/lib/api";
+import { holdPrinterReads } from "@/test/heldPrinterReads";
 import { renderScreen } from "@/test/renderScreen";
 import { printerCard, printersRead, seedWhoPrints } from "@/test/whoPrintsFixtures";
 
@@ -10,24 +12,24 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jes
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   listAddresses: jest.fn(async () => []),
-  // The read for this place is still out.
-  readExpressPrinters: jest.fn(() => new Promise(() => undefined)),
+  readExpressPrinters: jest.fn(),
 }));
 
 const HOME = { lat: 7.07, lng: 125.61, label: "Home", addressId: "addr_1" };
-const ONE = [printerCard({ price: { totalMinor: 4050, printedPages: 4, perPageMinor: 900, perPageMixed: false } })];
 
-function queryFor(place: typeof HOME) {
-  return printerQuery({ ...useExpress.getState(), place, fulfilment: "pickup" });
+function Route() {
+  useExpressPrinterRead(true);
+  return <PrinterStep />;
 }
 
-// gridgo-client#546: its own file, so no earlier tree hears the same store change.
+// gridgo-client#546: its own file, so no other tree hears the same store change.
 it("tells a screen reader it is looking, then the result, once each", async () => {
   const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
-  seedWhoPrints({ fulfilment: "pickup", place: HOME, printers: null, shops: null, printersLoading: true });
-  await renderScreen(<PrinterStep />);
-  const read = printersRead(ONE);
-  await act(async () => useExpress.setState({ printers: read, shops: read.shops, printersLoading: false, printersQuery: queryFor(HOME) }));
+  const reads = holdPrinterReads(jest.mocked(api.readExpressPrinters));
+  seedWhoPrints({ fulfilment: "pickup", place: HOME, printers: null, shops: null });
+  await renderScreen(<Route />);
+  const priced = printerCard({ price: { totalMinor: 4050, printedPages: 4, perPageMinor: 900, perPageMixed: false } });
+  await act(async () => reads[0].resolve(printersRead([priced])));
   await screen.findByText("1 printer near you · prices are your total");
   expect(announce.mock.calls.map(([text]) => text)).toEqual([
     "Looking for printers near you…",

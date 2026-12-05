@@ -1,4 +1,5 @@
 import * as api from "@/lib/api";
+import { holdPrinterReads } from "@/test/heldPrinterReads";
 import { choicesKey, defaultPrint, defaultPrintV2 } from "@/lib/express";
 import { specKey } from "@/lib/expressPreview";
 import {
@@ -9,6 +10,7 @@ import {
   printerQuery,
   printersAnswered,
   printersBody,
+  printerSearch,
   PRINTERS_READ_TIMEOUT_MS,
   PRINTERS_SLOW,
   useExpress,
@@ -169,6 +171,57 @@ describe("the printer read", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  // Review of #547: an old read must not land between a change and the read that replaces it.
+  describe("a read for inputs that changed before its replacement started", () => {
+    function pickedAndOut() {
+      seed({ whoPrints: "on", fareLimit: null, supplierId: "shop_1", chosenShop: card() });
+      const reads = holdPrinterReads(jest.mocked(api.readExpressPrinters));
+      void useExpress.getState().loadPrinters();
+      expect(printerSearch(useExpress.getState()).status).toBe("searching");
+      return reads;
+    }
+
+    it("is dropped the moment the sort changes, and cannot let go of the pick", async () => {
+      const reads = pickedAndOut();
+      useExpress.getState().setPrinterSort("cheapest");
+      expect(reads[0].aborted).toBe(true);
+      // The old answer says the pick can no longer take it: landing, it would have let it go.
+      reads[0].resolve(read([card({ expressAvailable: false, unavailableReason: "express_off" })]));
+      await Promise.resolve();
+      expect(useExpress.getState()).toMatchObject({ supplierId: "shop_1", printers: null, printersLoading: false, printerRequest: null });
+      expect(printerSearch(useExpress.getState()).status).toBe("searching");
+    });
+
+    it("publishes no error once the place has changed", async () => {
+      const reads = pickedAndOut();
+      useExpress.getState().setPlace({ ...HOME, lat: 7.1, addressId: "addr_2" });
+      reads[0].reject(new api.ApiError(500, { error: "boom" }));
+      await Promise.resolve();
+      expect(useExpress.getState()).toMatchObject({ shopsError: null, printerRequest: null });
+    });
+
+    it("cannot overwrite the replacement's answer when it settles after it", async () => {
+      const reads = pickedAndOut();
+      useExpress.getState().setPrinterSort("cheapest");
+      const replacement = useExpress.getState().loadPrinters();
+      expect(reads).toHaveLength(2);
+      reads[1].resolve(read([card()]));
+      await replacement;
+      reads[0].resolve(read([]));
+      await Promise.resolve();
+      expect(useExpress.getState().shops).toEqual([card()]);
+      expect(printerSearch(useExpress.getState()).status).toBe("answered");
+    });
+  });
+
+  it("sends one read for the same inputs however often it is asked", async () => {
+    seed();
+    const reads = holdPrinterReads(jest.mocked(api.readExpressPrinters));
+    void useExpress.getState().loadPrinters();
+    void useExpress.getState().loadPrinters();
+    expect(reads).toHaveLength(1);
   });
 
   it("lets a picked printer go once it closed", async () => {

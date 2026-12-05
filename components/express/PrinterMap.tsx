@@ -27,6 +27,7 @@ export function PrinterMap({
   pending = null,
   onLongPress,
   searching = false,
+  paused = false,
 }: {
   place: ExpressPlace | null;
   cards: ExpressShop[];
@@ -44,10 +45,12 @@ export function PrinterMap({
   onLongPress?: (point: { lat: number; lng: number }) => void;
   /** Still looking for this place's printers: rings round the place, any old pins dimmed (gridgo-client#546). */
   searching?: boolean;
+  /** The screen is covered or the app is in the background: the rings rest, as under reduce motion. */
+  paused?: boolean;
 }) {
   const colors = useThemeColors();
   const theme = useThemeName() === "dark" ? "dark" : "light";
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReducedMotion() || paused;
   const areas = useBarangayAreas((state) => state.centres);
   const names = homeAreas(cards).join("|");
 
