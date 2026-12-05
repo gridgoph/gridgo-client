@@ -47,7 +47,8 @@ export function SortPanel({
   onClose: () => void;
   sort: MapSort;
   pages: number | null;
-  count: number;
+  /** Null while the search for this place has not answered: no count to show (gridgo-client#546). */
+  count: number | null;
   onSort: (sort: MapSort) => void;
 }) {
   return (
@@ -72,7 +73,7 @@ export function SortPanel({
         <Text className="pt-3 text-body text-text-secondary">{SORT_NOTE}</Text>
         <Pressable onPress={onClose} accessibilityRole="button" className="gg-btn-primary mt-4">
           <Text className="text-button text-action-yellow-on">
-            Show {count} print {count === 1 ? "shop" : "shops"}
+            {count == null ? "Show print shops" : `Show ${count} print ${count === 1 ? "shop" : "shops"}`}
           </Text>
         </Pressable>
       </View>
@@ -400,11 +401,18 @@ export function FiltersPanel({
   cards,
   filters,
   onApply,
+  counting = true,
 }: {
   open: boolean;
   onClose: () => void;
   cards: ExpressShop[];
   filters: MapFilters;
+  /**
+   * False while the search for this place has not answered: the filters
+   * still apply, but no count, histogram or price stands in for an answer
+   * that has not come (gridgo-client#546).
+   */
+  counting?: boolean;
   onApply: (filters: MapFilters) => void;
 }) {
   const colors = useThemeColors();
@@ -468,7 +476,7 @@ export function FiltersPanel({
                     <CheckRow
                       key={option.value}
                       label={option.label}
-                      detail={`${count} ${count === 1 ? "printer" : "printers"}`}
+                      detail={counting ? `${count} ${count === 1 ? "printer" : "printers"}` : undefined}
                       checked={list.includes(option.value)}
                       onPress={() =>
                         setDraft(
@@ -518,7 +526,7 @@ export function FiltersPanel({
                       <CheckRow
                         key={option.key}
                         label={option.label}
-                        detail={`${option.count} ${option.count === 1 ? "printer" : "printers"}`}
+                        detail={counting ? `${option.count} ${option.count === 1 ? "printer" : "printers"}` : undefined}
                         checked={option.on}
                         onPress={() => setDraft(option.apply(draft))}
                       />
@@ -559,7 +567,11 @@ export function FiltersPanel({
                       ]}
                     />
                   </View>
-                  <PriceRange cards={cards} filters={draft} onChange={setDraft} short={short} />
+                  {counting ? (
+                    <PriceRange cards={cards} filters={draft} onChange={setDraft} short={short} />
+                  ) : (
+                    <Text className="text-body text-text-secondary">Prices show once GRIDGO has found the printers.</Text>
+                  )}
                   <View>
                     <GroupRow title="Services" value={servicesValue} onPress={() => setGroup("services")} />
                     <View className="border-b border-outline-subtle">
@@ -584,7 +596,7 @@ export function FiltersPanel({
             className={dark ? "gg-btn-primary px-8" : "min-h-12 items-center justify-center rounded-pill bg-accent px-8"}
           >
             <Text className={dark ? "text-button text-action-yellow-on" : "text-button text-accent-on"}>
-              Show {showing} {showing === 1 ? "printer" : "printers"}
+              {counting ? `Show ${showing} ${showing === 1 ? "printer" : "printers"}` : "Show printers"}
             </Text>
           </Pressable>
         </View>

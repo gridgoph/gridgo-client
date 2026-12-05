@@ -535,6 +535,18 @@ export function mapTitle(count: number, fulfilment: ExpressFulfilment, shopPrice
   return `${count} ${count === 1 ? "printer" : "printers"} near you · ${pending ?? "prices are your total"}`;
 }
 
+/**
+ * The bottom bar's headline while the read for this place has not answered
+ * (gridgo-client#546): what the map is looking for, never a count.
+ */
+export function searchingTitle(fulfilment: ExpressFulfilment, shopPrices: boolean, what = "A3", again = false): string {
+  // Read again for the same place (back from Pay, Try again): the list it keeps is being updated.
+  const verb = again ? "Updating" : "Looking for";
+  if (shopPrices) return `${verb} shops that print ${what}…`;
+  if (fulfilment === "delivery") return `${verb} printers that deliver to you…`;
+  return `${verb} printers near you…`;
+}
+
 /** "GRIDGO adds 20% (min ₱5)", from the fee rule a quote carries; null when it carries none. */
 export function feeRuleWords(cards: ExpressShop[]): string | null {
   const rule = cards.map((card) => card.quote?.gridgoFeeRule).find((value) => value != null);

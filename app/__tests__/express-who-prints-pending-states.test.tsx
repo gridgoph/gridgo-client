@@ -25,10 +25,10 @@ function seedPreparing(overrides: Parameters<typeof seedWhoPrints>[0] = {}) {
 
 // No test here presses anything: see "Running and testing" in AGENTS.md.
 
-it("says it is finding printers, never 0 printers, while an older GRIDGO prepares the pages", async () => {
+it("says it is looking for printers, never 0 printers, while an older GRIDGO prepares the pages", async () => {
   seedPreparing({ shopsWhilePreparing: false });
   await renderScreen(<PrinterStep />);
-  expect(screen.getByText("Finding printers…")).toBeTruthy();
+  expect(screen.getByText("Looking for printers near you…")).toBeTruthy();
   expect(screen.queryByText(/^0 printers/)).toBeNull();
 });
 
@@ -100,7 +100,7 @@ it("never shows the previous print's shops, count or prices under a changed prin
     shops: a4Cards,
   });
   await renderScreen(<PrinterStep />);
-  expect(screen.getByText("Finding printers…")).toBeTruthy();
+  expect(screen.getByText("Looking for shops that print A3…")).toBeTruthy();
   expect(screen.queryByText(/shops? prints? A3/)).toBeNull();
   expect(screen.getByTestId("printer-map").props.source.html as string).not.toContain("A4 Only Print");
 

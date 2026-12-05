@@ -1,6 +1,6 @@
 import * as api from "@/lib/api";
 import { sortShops } from "@/lib/printerMap";
-import { useExpress } from "@/store/express";
+import { printerSearch, retryPrinters, useExpress } from "@/store/express";
 import { mapOrder } from "@/test/priceDiscussionFixtures";
 
 jest.mock("@/lib/api", () => ({
@@ -65,4 +65,39 @@ it("sorts a list GRIDGO did not sort by the map's own sorts", () => {
   expect(sortShops([FAR, NEAR], "nearest").map((row) => row.supplierId)).toEqual(["near", "far"]);
   expect(sortShops([NEAR, FAR], "top_rated").map((row) => row.supplierId)).toEqual(["far", "near"]);
   expect(sortShops([NEAR, FAR], "fewest_jobs").map((row) => row.supplierId)).toEqual(["far", "near"]);
+});
+
+// Review of #547: the route and the step, or two quick Try agains, share one read of the request's choices.
+it("sends one read of the request's choices however often it is asked at once", async () => {
+  let answer: (value: { orderId: string; shops: api.ExpressShop[] }) => void = () => undefined;
+  jest.mocked(api.readExpressRerouteShops).mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  await useExpress.getState().startRequestPick(mapOrder(), null);
+  const first = useExpress.getState().loadPrinters();
+  void useExpress.getState().loadPrinters();
+  void retryPrinters();
+  void retryPrinters();
+  expect(api.readExpressRerouteShops).toHaveBeenCalledTimes(1);
+  answer({ orderId: "order_1", shops: [NEAR] });
+  await first;
+  expect(useExpress.getState().shops?.map((row) => row.supplierId)).toEqual(["near"]);
+  // Once it answered, Try again reads again.
+  void retryPrinters();
+  expect(api.readExpressRerouteShops).toHaveBeenCalledTimes(2);
+});
+
+// Re-review of #547: "Find a shop myself" closed and reopened for the same order mid-read.
+it("reads again for a flow reopened on the same order, and never stays searching", async () => {
+  const answers: ((value: { orderId: string; shops: api.ExpressShop[] }) => void)[] = [];
+  jest.mocked(api.readExpressRerouteShops).mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+  await useExpress.getState().startRequestPick(mapOrder(), null);
+  void useExpress.getState().loadPrinters();
+  useExpress.getState().reset();
+  await useExpress.getState().startRequestPick(mapOrder(), null);
+  const reopened = useExpress.getState().loadPrinters();
+  expect(api.readExpressRerouteShops).toHaveBeenCalledTimes(2);
+  answers[0]({ orderId: "order_1", shops: [FAR] });
+  answers[1]({ orderId: "order_1", shops: [NEAR] });
+  await reopened;
+  expect(printerSearch(useExpress.getState()).status).toBe("answered");
+  expect(useExpress.getState().shops?.map((row) => row.supplierId)).toEqual(["near"]);
 });

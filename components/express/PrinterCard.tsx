@@ -121,6 +121,8 @@ function Rating({ card, onPress }: { card: ExpressShop; onPress?: () => void }) 
 
 /** Why a pending card's Send is off, for a screen reader. */
 export const SEND_WAITS_FOR_PRICE = "You can send once the price is ready";
+/** Why Send is off while the map's printers are being read again (gridgo-client#546). */
+export const SEND_WAITS_FOR_SEARCH = "You can send once the printers are updated";
 
 function SendButton({
   card,
@@ -128,15 +130,18 @@ function SendButton({
   onSend,
   wide,
   sending,
+  held,
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
   onSend: () => void;
   wide?: boolean;
   sending?: boolean;
+  held?: boolean;
 }) {
-  // A card whose price waits on the files' preparation is never sent (gridgo-api#543).
-  const open = isOpenPrinter(card) && !isPricePending(card) && cardTotal(card) != null && !sending;
+  // A card whose price waits on the files' preparation is never sent (gridgo-api#543),
+  // nor one while the map's printers are being read again.
+  const open = isOpenPrinter(card) && !isPricePending(card) && cardTotal(card) != null && !sending && !held;
   const label = sending ? "Sending…" : isOpenPrinter(card) ? "Send order" : closedWords(card, fulfilment);
   return (
     <Pressable
@@ -145,7 +150,7 @@ function SendButton({
       accessibilityRole="button"
       accessibilityState={{ disabled: !open }}
       // "Send order, dimmed" alone does not say why (UX review of #529).
-      accessibilityHint={isPricePending(card) && !sending ? SEND_WAITS_FOR_PRICE : undefined}
+      accessibilityHint={held && !sending ? SEND_WAITS_FOR_SEARCH : isPricePending(card) && !sending ? SEND_WAITS_FOR_PRICE : undefined}
       className={`${open ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}${wide ? "" : " px-6"}`}
     >
       <Text className="text-button text-action-yellow-on">{label}</Text>
@@ -159,6 +164,7 @@ export function ShopCard({
   fulfilment,
   shopPrices,
   sending,
+  held,
   onSend,
   onClose,
   onRatings,
@@ -167,6 +173,8 @@ export function ShopCard({
   fulfilment: ExpressFulfilment;
   shopPrices: boolean;
   sending?: boolean;
+  /** The map's printers are being read again, or that read failed: Send waits. */
+  held?: boolean;
   onSend: () => void;
   onClose: () => void;
   onRatings?: () => void;
@@ -204,7 +212,7 @@ export function ShopCard({
           {price.perPage ? ` · ${price.perPage}` : null}
           {!price.total && isPricePending(card) ? FINDING_PRICE : null}
         </Text>
-        <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} />
+        <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} />
       </View>
     </View>
   );
@@ -238,6 +246,7 @@ export function HomeCard({
   feeVisible,
   revealedOn,
   sending,
+  held,
   onSend,
   onClose,
   onRatings,
@@ -247,6 +256,8 @@ export function HomeCard({
   feeVisible: boolean;
   revealedOn: "accept" | "payment";
   sending?: boolean;
+  /** The map's printers are being read again, or that read failed: Send waits. */
+  held?: boolean;
   onSend: () => void;
   onClose: () => void;
   onRatings?: () => void;
@@ -317,7 +328,7 @@ export function HomeCard({
         <Lock size={15} color={colors.printerHome} strokeWidth={2.25} style={{ marginTop: 2 }} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-secondary">{after}</Text>
       </View>
-      <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} wide />
+      <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} wide />
     </View>
   );
 }
@@ -330,6 +341,8 @@ export function PrinterCard(props: {
   feeVisible: boolean;
   revealedOn: "accept" | "payment";
   sending?: boolean;
+  /** The map's printers are being read again, or that read failed: Send waits. */
+  held?: boolean;
   onSend: () => void;
   onClose: () => void;
   onRatings?: () => void;
@@ -395,11 +408,14 @@ export function AskPriceCard({
   fulfilment,
   rightsScope,
   sending,
+  held,
   error,
   onAsk,
   onOpenPolicy,
   onClose,
 }: {
+  /** The map's printers are being read again, or that read failed: Ask waits (gridgo-client#546). */
+  held?: boolean;
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
   /** The rights tick's scope; null when the request already carries it (a reroute). */
@@ -423,7 +439,7 @@ export function AskPriceCard({
   // GRIDGO sends the delivery fare on its own; only the printing price waits on the shop (EXPRESS_API.md, Ask price).
   const fare = fulfilment === "delivery" && typeof card.deliveryFareMinor === "number" ? card.deliveryFareMinor : null;
   const priceLine = fare != null ? `Delivery ${pinPesos(fare)}. ${ASK_PRICE_LINE}` : ASK_PRICE_LINE;
-  const ready = open && rights && !sending;
+  const ready = open && rights && !sending && !held;
   return (
     <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${name}, no price yet`}>
       <View className="flex-row items-center gap-3">
@@ -456,7 +472,7 @@ export function AskPriceCard({
         disabled={!ready}
         accessibilityRole="button"
         accessibilityState={{ disabled: !ready }}
-        accessibilityHint={open && !rights ? "Tick that you may print these files first" : undefined}
+        accessibilityHint={held && !sending ? SEND_WAITS_FOR_SEARCH : open && !rights ? "Tick that you may print these files first" : undefined}
         className={ready ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
       >
         <Text className="text-button text-action-yellow-on">{sending ? "Asking…" : open ? ASK_THIS_SHOP : closedWords(card, fulfilment)}</Text>
