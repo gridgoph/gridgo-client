@@ -136,6 +136,7 @@ export function NotificationCard({ group, read, onOpen, onMarkRead, applicationN
   );
   const surveyRewardMinor = usePromotions((state) => surveyRewardAmount(state.data));
   const presented = presentNotification(notification, {
+    jobRows: group.items,
     showServiceFee,
     applicationNoticeId,
     surveyRewardEligible,
@@ -325,6 +326,7 @@ export function NotificationCard({ group, read, onOpen, onMarkRead, applicationN
                 {earlier.length ? (
                   <EarlierUpdates
                     items={earlier}
+                    jobRows={group.items}
                     expanded={expanded}
                     onToggle={() => setExpanded((open) => !open)}
                   />
@@ -383,10 +385,12 @@ function Callout({ callout }: { callout: NotificationCallout }) {
  */
 function EarlierUpdates({
   items,
+  jobRows,
   expanded,
   onToggle,
 }: {
   items: Notification[];
+  jobRows: Notification[];
   expanded: boolean;
   onToggle: () => void;
 }) {
@@ -395,7 +399,7 @@ function EarlierUpdates({
     ? "Hide earlier updates"
     : `Show ${items.length} earlier ${items.length === 1 ? "update" : "updates"}`;
   const Chevron = expanded ? ChevronUp : ChevronDown;
-  const rows = expanded ? timelineRows(items) : [];
+  const rows = expanded ? timelineRows(items, undefined, jobRows) : [];
   // The connector is muted ink, not `outline`: in Dark that is within a shade
   // of the unread card's surface and the line disappeared between the points.
   // It is pinned to each row's edges rather than grown with `flex-1`, which

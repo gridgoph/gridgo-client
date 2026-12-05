@@ -12,6 +12,7 @@ import { isOfficerMemberNotification, opensPartnership } from "@/lib/organizatio
 import { orderReference } from "@/lib/orderReference";
 import { isApplicationNotification } from "@/lib/organization";
 import { refundNotificationCopy } from "@/lib/refunds";
+import { replacementNotificationCopy } from "@/lib/replacementCancel";
 import { isSurveyNotification, surveyNotificationCallout, surveyNotificationCopy } from "@/lib/survey";
 import { exactTime, voucherNotificationCopy } from "@/lib/vouchers";
 import { formatTimelineStamp } from "@/lib/relativeTime";
@@ -557,11 +558,13 @@ export type PresentOptions = {
   surveyRewardProgram?: string | null;
   /** Today's survey reward amount (`rewards.surveyMinor`); the default when unread. */
   surveyRewardMinor?: number;
+  /** The same job's other rows: a replacement refund is told apart only by the refusal beside it. */
+  jobRows?: Notification[];
 };
 
 export function presentNotification(
   notification: Notification,
-  { showServiceFee = false, applicationNoticeId = null, surveyRewardEligible = null, surveyRewardProgram = null, surveyRewardMinor }: PresentOptions = {},
+  { showServiceFee = false, applicationNoticeId = null, surveyRewardEligible = null, surveyRewardProgram = null, surveyRewardMinor, jobRows = [] }: PresentOptions = {},
 ): PresentedNotification {
   const applicationAsk = notification.type === "approval_rejected" && notification.id === applicationNoticeId;
   const eventState = notification.eventState ?? notification.orderState;
@@ -577,6 +580,7 @@ export function presentNotification(
   // Office, and members never pay GRIDGO: no office stage and no payment ask.
   if (isGroupNotification(notification.type)) return presentGroup(notification);
   const refund =
+    replacementNotificationCopy(notification, jobRows) ??
     deliveryPinNotificationCopy(notification.type) ??
     changeNotificationCopy(notification.type) ??
     refundNotificationCopy(notification.type) ??
@@ -806,7 +810,7 @@ export function partitionInbox(
   const needYou: NotificationGroup[] = [];
   const updates: NotificationGroup[] = [];
   for (const group of groupInbox(items)) {
-    if (presentNotification(group.latest, options).lane === "need_you") needYou.push(group);
+    if (presentNotification(group.latest, { ...options, jobRows: group.items }).lane === "need_you") needYou.push(group);
     else updates.push(group);
   }
   return { needYou, updates };
@@ -850,6 +854,7 @@ function dayLabel(ms: number, now: number): string {
 export function timelineRows(
   items: Notification[],
   now: number = Date.now(),
+  jobRows: Notification[] = items,
 ): TimelineRow[] {
   const rows: TimelineRow[] = [];
   let lastDay: string | null = null;
@@ -873,7 +878,7 @@ export function timelineRows(
     rows.push({
       kind: "entry",
       key: item.id,
-      title: presentNotification(item).title,
+      title: presentNotification(item, { jobRows }).title,
       time: time && time !== lastTime ? time : null,
       exact: formatTimelineStamp(item.at),
     });

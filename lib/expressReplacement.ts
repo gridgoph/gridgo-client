@@ -2,6 +2,7 @@ import { formatPhp, type ExpressReplacementQuote, type Order, type PlatformSetti
 import { openChangeRequest } from "@/lib/orderChanges";
 import { acceptFirstStage, refusalOf } from "@/lib/acceptFirst";
 import { formatTimelineStamp } from "@/lib/relativeTime";
+import { replacementCauseLine } from "@/lib/replacementCancel";
 
 export const replacementRule =
   "I understand that printing locks my file, I can send up to two changes before then, and if the shop refuses a change or doesn't answer in 1 minute, this order is cancelled and refunded in full.";
@@ -183,7 +184,9 @@ export function isReplacementRefund(order: Order | null | undefined, refundId: s
 export function replacementRefundHeadline(
   refund: Refund,
   amount: number | null | undefined,
+  shopAnswer?: string | null,
 ): { headline: string; detail: string } | null {
+  const cause = replacementCauseLine(shopAnswer);
   if (refund.status === "paid" && noCashRefund(refund)) {
     return {
       headline: "Refund completed. No money was sent",
@@ -194,14 +197,14 @@ export function replacementRefundHeadline(
   if (noCashRefund(refund)) {
     return {
       headline: "Your order is cancelled",
-      detail: `The shop couldn't take your new file, so this order is cancelled. ${voucherRemedyLine}`,
+      detail: `${cause} ${voucherRemedyLine}`,
     };
   }
   return {
     headline: amount != null ? `GRIDGO is returning ${formatPhp(amount)}` : "GRIDGO is refunding this order",
     detail: refund.destination
-      ? "The shop couldn't take your new file, so this order is cancelled. Operations is checking your receiving QR, then sends the money."
-      : "The shop couldn't take your new file, so this order is cancelled. Add your receiving QR so Operations can send the money.",
+      ? `${cause} Operations is checking your receiving QR, then sends the money.`
+      : `${cause} Add your receiving QR so Operations can send the money.`,
   };
 }
 
@@ -214,7 +217,11 @@ export function replacementRefundView(order: Order | null | undefined, refund: R
   if (!isReplacementRefund(order, refund.id)) return null;
   const noCash = noCashRefund(refund);
   return {
-    copy: replacementRefundHeadline(refund, order?.expressOrder?.fileReplacement?.refund?.amountMinor),
+    copy: replacementRefundHeadline(
+      refund,
+      order?.expressOrder?.fileReplacement?.refund?.amountMinor,
+      order?.expressOrder?.fileReplacement?.latest?.shopAnswer,
+    ),
     noCash,
     // No transfer happens on a voucher remedy, so the Requested → Sent rail does not apply.
     showRail: !noCash,

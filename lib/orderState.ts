@@ -12,6 +12,7 @@ import { cashDebtOutstanding } from "@/lib/cash";
  * Tone/icon strings match `StatusChip` props without importing UI from lib.
  */
 
+import { replacementCancelled, replacementCancelledLine } from "@/lib/replacementCancel";
 import { FILE_CHECK_AFTER_PAYMENT } from "@/lib/checkout";
 import type { Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
@@ -149,6 +150,8 @@ export function orderStateMeta(
   // The state is still "In production" on the server while the shop question
   // is open, but nothing is being printed; the chip must not say otherwise.
   if (shopChangeStopsJob(order)) return PAUSED_META;
+  // A refused or unanswered paid replacement cancels the order; the server's state still says paid.
+  if (replacementCancelled(order)) return REPLACEMENT_CANCELLED_META;
   // A file change holds production while the top-up or the shop's answer is open (EFF9504F).
   if (fileChangeOpen(order)) return FILE_CHANGE_META;
   // Placed out of hours, or held by a closure: nothing moves until GRIDGO
@@ -159,6 +162,7 @@ export function orderStateMeta(
   return getOrderStateMeta(order.state, order.fulfillmentMode, paysInFull(order));
 }
 
+const REPLACEMENT_CANCELLED_META: OrderStateMeta = { label: "Cancelled · refund in progress", tone: "error", icon: "circle-x" };
 const FILE_CHANGE_META: OrderStateMeta = { label: "File change in progress", tone: "info", icon: "clock" };
 
 /** An Express file replacement holds work: a top-up window, its check, or the shop's answer. */
@@ -399,6 +403,9 @@ const PAID_IN_FULL_WAITING_ON: Record<string, string> = {
 };
 
 export function orderWaitingOn(order: Order): string | null {
+  // Ahead of the refund hold: GRIDGO raised this refund, the client asked for nothing, nothing is paused.
+  const replacementLine = replacementCancelledLine(order);
+  if (replacementLine) return replacementLine;
   if (cashDebtOutstanding(order)) return "Cash is unavailable until Operations confirms online repayment of this order and its delivery fare. Redelivery is at your cost.";
   if (order.refundDisposition === "cancelled") {
     return "This job was cancelled for your refund. Open the refund to see when the money is sent.";
