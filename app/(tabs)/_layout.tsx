@@ -5,9 +5,11 @@ import { GridgoTabBar } from "@/components/GridgoTabBar";
 import { isBarTab, TABS } from "@/constants/tabs";
 import { useMembershipMatches } from "@/hooks/useMembershipMatches";
 import { useThemeColors } from "@/hooks/useTheme";
+import { resumeRoute } from "@/lib/pickerResume";
 import { useOrganization } from "@/store/organization";
 import { usePendingGroupInvite } from "@/store/pendingGroupInvite";
 import { usePendingJoin } from "@/store/pendingJoin";
+import { usePickerResume } from "@/store/pickerResume";
 import { useSession } from "@/store/session";
 
 /**
@@ -60,6 +62,19 @@ export default function TabsLayout() {
     });
     return () => cancelAnimationFrame(frame);
   }, [userId, pendingJoin, router]);
+
+  // Android closed GRIDGO behind a file picker: back to the step it was opened from (gridgo-client#548).
+  useEffect(() => {
+    if (!userId) return;
+    void usePickerResume
+      .getState()
+      .take(userId)
+      .then((record) => {
+        if (!record || useSession.getState().user?.id !== userId) return;
+        router.push(resumeRoute(record));
+      });
+    return () => usePickerResume.getState().signedOut();
+  }, [userId, router]);
 
   useMembershipMatches();
 

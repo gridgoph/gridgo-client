@@ -36,6 +36,7 @@ import { TextField } from "@/components/form/TextField";
 import { Pressable } from "@/components/Pressable";
 import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
+import { usePickerResume } from "@/store/pickerResume";
 import { useThemeColors } from "@/hooks/useTheme";
 import { serverClockKnown } from "@/lib/serverClock";
 import * as api from "@/lib/api";
@@ -224,6 +225,9 @@ export function MapBackdrop({
 }) {
   const place = context?.place ?? null;
   const knownShops = useExpressShops((state) => state.shops);
+  // A map is the heaviest thing on the phone: it steps aside while a picker is in front (gridgo-client#548).
+  const picking = usePickerResume((state) => state.picking);
+  if (picking) return <View testID="express-map-resting" className="flex-1 bg-surface-variant" />;
   if (pickupPoint) {
     return (
       <DeliveryMap
@@ -1052,7 +1056,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
   const settings = usePlatformSettings((state) => state.settings);
   const simulated = order.payments?.initial?.simulated === true;
   const qr = simulated ? null : paymentQrFromSettings(settings);
-  const proof = usePaymentProof(order.id, useAcceptFirstPayment);
+  const proof = usePaymentProof(order.id, useAcceptFirstPayment, "payment_proof", order.id);
   const reference = useAcceptFirstPayment((state) => state.reference);
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const action = useRequestAction((result) => {

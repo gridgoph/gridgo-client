@@ -405,7 +405,7 @@ function ExpressOrderScreen() {
       {replacementCard}
 
       {view.phase === "pay_now" ? (
-        <PaymentPanel order={order} installment="downpayment" onSubmitted={setOrder} />
+        <PaymentPanel order={order} installment="downpayment" onSubmitted={setOrder} resumeExpress />
       ) : null}
       {canRepick || chooseAgain ? (
         <View className="gap-2">
