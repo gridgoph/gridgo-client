@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { Check, LocateFixed, MapPin, Plus } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { ChoiceChips } from "@/components/express/ExpressChrome";
@@ -10,6 +10,7 @@ import { FormScreen } from "@/components/FormScreen";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { requestCurrentLocation } from "@/lib/deviceLocation";
+import { defaultPlaceDeps, MY_LOCATION_LABEL, resolveDefaultPlace, savedPlaceFrom } from "@/lib/expressPlace";
 import { DEFAULT_GROUP_TIME_LIMIT, GROUP_TIME_LIMITS, type GroupTimeLimit } from "@/lib/expressGroup";
 import { useExpressGroup } from "@/store/expressGroup";
 
@@ -32,7 +33,7 @@ export default function NewGroupScreen() {
   const busy = useExpressGroup((state) => state.busy === "create");
   const error = useExpressGroup((state) => state.error);
   const [mode, setMode] = useState<Mode | null>(null);
-  const [place, setPlace] = useState<Place | null>(null);
+  const [chosenPlace, setChosenPlace] = useState<Place | null>(null);
   const [addresses, setAddresses] = useState<api.ClientAddress[] | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateNote, setLocateNote] = useState<string | null>(null);
@@ -41,27 +42,89 @@ export default function NewGroupScreen() {
   const [backupPhone, setBackupPhone] = useState("");
   const [attempted, setAttempted] = useState(false);
 
+  // Two sources, in the order lib/expressPlace.ts sets for Express: a place
+  // the client picked (by hand or "Use my location") wins; otherwise a
+  // delivery goes to the saved place, and a pick-up starts from the phone's
+  // measured position, else the saved place (asked for once, the first time
+  // Pick up is chosen while this screen is in front). A late answer only
+  // fills its own slot, so it can never replace a choice.
+  const [pickupDefault, setPickupDefault] = useState<Place | null>(null);
+  const askedHere = useRef(false);
+  const live = useRef<{ mounted: boolean; focused: boolean; mode: Mode | null; picked: boolean; tap: number }>({
+    mounted: true,
+    focused: true,
+    mode: null,
+    picked: false,
+    tap: 0,
+  });
+  useEffect(() => {
+    const now = live.current;
+    now.mounted = true;
+    return () => {
+      now.mounted = false;
+      now.tap++;
+    };
+  }, []);
+  const place = chosenPlace ?? (mode === "delivery" ? savedPlaceFrom(addresses ?? []) : mode === "pickup" ? pickupDefault : null);
+
+  /** The pick-up default, asked for only while this screen is in front and still wants it. */
+  const askPickupDefault = useCallback(() => {
+    const now = live.current;
+    if (now.mode !== "pickup" || now.picked || askedHere.current || !now.focused) return;
+    askedHere.current = true;
+    setLocating(true);
+    const stillWanted = () => now.mounted && now.focused && now.mode === "pickup" && !now.picked;
+    void resolveDefaultPlace(true, defaultPlaceDeps(() => api.listAddresses()), stillWanted).then((found) => {
+      if (!now.mounted) return;
+      setLocating(false);
+      if (found.kind === "undecided") {
+        // Covered or left pick-up before the dialog: ask again when it is back.
+        askedHere.current = false;
+      } else if (found.kind === "none") {
+        if (stillWanted()) setLocateNote(found.note);
+      } else {
+        setPickupDefault(found.place);
+      }
+    });
+  }, []);
+
   // Saved places are read on focus, so one added from here is offered on return.
+  // Coming back (from Add a place) also resumes a pick-up default not yet asked for.
   useFocusEffect(
     useCallback(() => {
       useExpressGroup.getState().clearError();
+      live.current.focused = true;
+      askPickupDefault();
       let alive = true;
       api
         .listAddresses()
         .then((rows) => {
           if (!alive) return;
           setAddresses(rows);
-          const saved = rows.find((row) => row.isDefault) ?? rows[0];
-          setPlace((current) =>
-            current ?? (saved ? { lat: saved.point.lat, lng: saved.point.lng, label: saved.addressLine || saved.label, addressId: saved.id } : null),
-          );
         })
         .catch(() => alive && setAddresses([]));
+      const now = live.current;
       return () => {
         alive = false;
+        now.focused = false;
       };
-    }, []),
+    }, [askPickupDefault]),
   );
+
+  /** A place picked by hand: any "Use my location" still out is dropped. */
+  const pickPlace = (next: Place) => {
+    live.current.tap++;
+    live.current.picked = true;
+    setChosenPlace(next);
+  };
+
+  const chooseMode = (next: Mode) => {
+    setMode(next);
+    live.current.mode = next;
+    // A location tap was for the mode it was made in.
+    live.current.tap++;
+    askPickupDefault();
+  };
 
   const delivery = mode === "delivery";
   const wantsBackup = delivery && (backupName.trim() !== "" || backupPhone.trim() !== "");
@@ -78,15 +141,19 @@ export default function NewGroupScreen() {
         : null;
 
   const locateMe = async () => {
+    const mine = ++live.current.tap;
     setLocating(true);
     setLocateNote(null);
     const result = await requestCurrentLocation();
+    if (!live.current.mounted) return;
     setLocating(false);
+    // Another place was picked or the mode changed while the phone answered.
+    if (mine !== live.current.tap) return;
     if (result.status !== "ok") {
       setLocateNote(result.message);
       return;
     }
-    setPlace({ lat: result.point.lat, lng: result.point.lng, label: "My location", addressId: null });
+    pickPlace({ lat: result.point.lat, lng: result.point.lng, label: MY_LOCATION_LABEL, addressId: null });
   };
 
   const start = async () => {
@@ -138,7 +205,7 @@ export default function NewGroupScreen() {
             { value: "delivery", label: "Deliver", detail: "To your address" },
           ]}
           value={(mode ?? "") as Mode}
-          onChange={setMode}
+          onChange={chooseMode}
         />
       </View>
 
@@ -165,7 +232,7 @@ export default function NewGroupScreen() {
               <Pressable
                 key={address.id}
                 onPress={() =>
-                  setPlace({ lat: address.point.lat, lng: address.point.lng, label: address.addressLine || address.label, addressId: address.id })
+                  pickPlace({ lat: address.point.lat, lng: address.point.lng, label: address.addressLine || address.label, addressId: address.id })
                 }
                 accessibilityRole="radio"
                 accessibilityState={{ selected: chosen }}

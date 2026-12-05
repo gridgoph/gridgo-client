@@ -15,7 +15,6 @@ import { useStartPrintJob } from "@/hooks/useStartPrintJob";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
-import { peekCurrentLocation } from "@/lib/deviceLocation";
 import {
   DOCS_CATEGORY_CODE,
   DOCS_LINE,
@@ -30,6 +29,7 @@ import {
   type DocsRow,
 } from "@/lib/docsPage";
 import { EXPRESS_FILES_HREF } from "@/lib/expressGuide";
+import { defaultPlaceDeps, resolveDefaultPlace, savedPlaceFrom } from "@/lib/expressPlace";
 import { unitLine } from "@/lib/listing";
 import { findCategory, type ProductCategory } from "@/lib/productCategories";
 import { loadCategoryBoards } from "@/lib/shopBoards";
@@ -44,13 +44,17 @@ const GLYPHS: Record<DocsGlyph, LucideIcon> = {
   id: IdCard,
 };
 
-/** The near place the Express count is read from: a saved place, else a location already shared. */
+/**
+ * The near place the Express count is read from, as Express itself defaults
+ * (lib/expressPlace.ts): the phone's position when location is allowed, else
+ * a saved place. Never asks here: Express asks at the step that needs it.
+ */
 async function nearPoint(): Promise<{ lat: number; lng: number } | null> {
-  const addresses = await api.listAddresses().catch(() => [] as api.ClientAddress[]);
-  const saved = addresses.find((row) => row.isDefault) ?? addresses[0];
-  if (saved) return saved.point;
-  const here = await peekCurrentLocation().catch(() => null);
-  return here?.status === "ok" ? here.point : null;
+  const found = await resolveDefaultPlace(false, defaultPlaceDeps(() => api.listAddresses())).catch(() => null);
+  if (found?.kind === "here" || found?.kind === "saved") return { lat: found.place.lat, lng: found.place.lng };
+  if (found?.kind !== "undecided") return null;
+  const saved = savedPlaceFrom(await api.listAddresses().catch(() => [] as api.ClientAddress[]));
+  return saved ? { lat: saved.lat, lng: saved.lng } : null;
 }
 
 /**
