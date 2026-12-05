@@ -413,6 +413,12 @@ export function refundHeadline(refund: Refund): { headline: string; detail: stri
         detail: `A transfer was started but its result is not confirmed. They check GRIDGO's wallet history before doing anything else, so the refund is never sent twice. If it has already reached ${account}, it shows here once recorded.`,
       };
     case "paid":
+      if (refund.settlement?.noCashSettlement) {
+        return {
+          headline: "Refund completed. No money was sent",
+          detail: "This order was paid with a voucher, so there was no cash to return. Operations recorded the voucher remedy.",
+        };
+      }
       return {
         headline: `${refund.payment ? formatPhp(refund.payment.amountMinor) : amount ?? "Your refund"} was sent to ${account}`,
         detail: "Operations recorded the transfer. Check your wallet for it; the transfer evidence is below.",

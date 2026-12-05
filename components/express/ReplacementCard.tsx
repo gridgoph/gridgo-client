@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { Lock } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Modal, Text, View } from "react-native";
 
 import { CountdownRing } from "@/components/express/AcceptFirstParts";
@@ -16,9 +16,11 @@ import { userFacingError } from "@/lib/copy";
 import {
   canReplaceFile,
   changesLeftLine,
+  noCashRefund,
   pendingRefusalLine,
   printingLocked,
   replacementOutcome,
+  voucherRemedyLine,
 } from "@/lib/expressReplacement";
 import { serverClockKnown } from "@/lib/serverClock";
 import { payCountdown } from "@/lib/whoPrints";
@@ -34,9 +36,11 @@ type Props = {
   refresh: () => void;
   /** Inside another panel (the Pay sheet): no card of its own (finding 12). */
   plain?: boolean;
+  /** The order screen's own refund read; the card never reads refunds itself. */
+  refunds?: api.Refund[] | null;
 };
 
-export function ReplacementCard({ order, now, enabled, onDisabled, onResult, refresh, plain = false }: Props) {
+export function ReplacementCard({ order, now, enabled, onDisabled, onResult, refresh, plain = false, refunds = null }: Props) {
   const router = useRouter();
   const colors = useThemeColors();
   const [open, setOpen] = useState(false);
@@ -57,23 +61,12 @@ export function ReplacementCard({ order, now, enabled, onDisabled, onResult, ref
   const change = order.changeRequests?.find((row) => row.id === payment?.changeId);
   const rejected = payment && change?.rejectionReason ? change.rejectionReason : null;
   const refund = record?.refund;
+  // Derived on every parent read, so a QR added on another screen clears the ask (review finding 2).
+  const liveRefund = refund && !refund.simulated ? (refunds?.find((row) => row.id === refund.id) ?? null) : null;
+  // A voucher-only order: nothing to return in cash, and no QR to ask for (review finding 1).
+  const noCash = !!refund && !refund.simulated && (noCashRefund(liveRefund) || refund.amountMinor === 0);
   // Operations cannot send anything until the client adds a receiving QR (finding 9).
-  const [destination, setDestination] = useState<"unknown" | "missing" | "added">("unknown");
-  const liveRefundId = refund && !refund.simulated && refund.status !== "paid" ? refund.id : null;
-  useEffect(() => {
-    if (!liveRefundId) return;
-    let live = true;
-    api
-      .listOrderRefunds(order.id)
-      .then((rows) => {
-        const row = rows.find((item) => item.id === liveRefundId);
-        if (live && row) setDestination(row.destination ? "added" : "missing");
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [order.id, liveRefundId]);
+  const needsQr = !!liveRefund && !noCash && refund?.status !== "paid" && !liveRefund.destination;
   // Without a record the API has not sent a count yet, and the order still has both changes.
   const changesLeft = record?.changesLeft ?? 2;
   const showRule = enabled && !locked && !pending && !payment && !refund && (available || changesLeft === 0);
@@ -111,11 +104,17 @@ export function ReplacementCard({ order, now, enabled, onDisabled, onResult, ref
       )}
       {refund && (
         <>
-          <Text className="text-body text-text-secondary">
-            {refund.simulated ? "Simulated refund" : "Refund"} {refund.status === "paid" ? "completed" : "owed"} ·{" "}
-            {api.formatPhp(refund.amountMinor)}
-          </Text>
-          {refund.status !== "paid" && destination === "missing" ? (
+          {noCash ? (
+            <Text className="text-body text-text-secondary">
+              {refund.status === "paid" ? "Voucher remedy completed. No money was sent." : voucherRemedyLine}
+            </Text>
+          ) : (
+            <Text className="text-body text-text-secondary">
+              {refund.simulated ? "Simulated refund" : "Refund"} {refund.status === "paid" ? "completed" : "owed"} ·{" "}
+              {api.formatPhp(refund.amountMinor)}
+            </Text>
+          )}
+          {noCash ? null : refund.status !== "paid" && needsQr ? (
             <>
               <Text className="text-body text-text-primary">
                 Add your receiving QR so GRIDGO can return {api.formatPhp(refund.amountMinor)}.

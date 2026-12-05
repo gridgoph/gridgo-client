@@ -5731,6 +5731,8 @@ export type RefundSettlement = {
   /** Operations' decision note. Written for the client to read. */
   reason: string;
   approvedAt: string;
+  /** A voucher remedy with no client cash: `paid` means closed, and no transfer exists. */
+  noCashSettlement?: boolean;
 };
 
 /** The transfer Operations recorded. Its screenshot is evidence, not a receipt. */
@@ -5772,6 +5774,8 @@ export type Refund = {
   kind: string;
   reason: string;
   evidenceFileIds: string[];
+  /** A voucher-paid order with no client cash: settled without a receiving QR or a transfer. */
+  noCashSettlementEligible?: boolean;
   destination: RefundDestination | null;
   beforeProduction: boolean;
   late: boolean;

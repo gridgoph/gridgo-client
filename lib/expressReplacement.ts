@@ -154,7 +154,7 @@ export function replacementOutcome(order: Order) {
 export function replacementQuoteText(quote: ExpressReplacementQuote): string | null {
   if (quote.quoteStatus === "no_shop_price") {
     return quote.mode === "paid_reaccept"
-      ? "This shop has no price for this file. Continuing requests a full refund before you choose another printer."
+      ? "This shop has no price for this file. Continuing cancels this order now and starts a full refund. You choose another printer once the refund is settled."
       : "This shop has no price for this file. Continue to choose another printer.";
   }
   if (quote.canSend === false) return "The top-up is unavailable for this file.";
@@ -164,7 +164,7 @@ export function replacementQuoteText(quote: ExpressReplacementQuote): string | n
 
 export function replacementSendLabel(quote: ExpressReplacementQuote) {
   if (quote.quoteStatus === "no_shop_price") {
-    return quote.mode === "paid_reaccept" ? "Request refund and reroute" : "Find another printer";
+    return quote.mode === "paid_reaccept" ? "Cancel order and get a refund" : "Find another printer";
   }
   if (quote.canSend !== true && quote.quoteStatus !== "awaiting_shop") return null;
   return quote.requiresPayment ? "Continue to top-up" : "Send replacement to shop";
@@ -185,6 +185,12 @@ export function replacementRefundHeadline(
   amount: number | null | undefined,
 ): { headline: string; detail: string } | null {
   if (!["requested", "reviewed"].includes(refund.status)) return null;
+  if (noCashRefund(refund)) {
+    return {
+      headline: "Your order is cancelled",
+      detail: `The shop couldn't take your new file, so this order is cancelled. ${voucherRemedyLine}`,
+    };
+  }
   return {
     headline: amount != null ? `GRIDGO is returning ${formatPhp(amount)}` : "GRIDGO is refunding this order",
     detail: refund.destination
@@ -198,3 +204,24 @@ export const replacementRefundReason = "The shop couldn't take your new file, so
 export function replacementRefundHistoryLabel(kind: string): string | null {
   return kind === "requested" ? "Order cancelled · refund started" : null;
 }
+
+/**
+ * When a change slot is used (review finding 4): on send, on Operations
+ * confirming a top-up (cancelling or letting it expire keeps the slot), or on
+ * confirming a no-price decision.
+ */
+export function replacementSlotNote(quote: ExpressReplacementQuote, changesLeft: number): string | null {
+  if (!replacementSendLabel(quote)) return null;
+  const left = `1 of your ${changesLeft} ${changesLeft === 1 ? "change" : "changes"} left`;
+  if (quote.quoteStatus === "no_shop_price") return `Confirming uses ${left}.`;
+  if (quote.requiresPayment) return `Uses ${left} once Operations confirms your top-up. Cancelling the top-up keeps it.`;
+  return `Sending uses ${left}.`;
+}
+
+/** No client cash on this order: a voucher remedy, settled with no QR and no transfer (review finding 1). */
+export function noCashRefund(refund: Refund | null | undefined): boolean {
+  return refund?.noCashSettlementEligible === true || refund?.settlement?.noCashSettlement === true;
+}
+
+export const voucherRemedyLine =
+  "You paid with a voucher, so no money is sent back. Operations closes this with a voucher remedy, then you can choose another printer.";

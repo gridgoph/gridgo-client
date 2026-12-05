@@ -164,3 +164,10 @@ describe("clientEmailUnavailableMessage", () => {
     expect(clientEmailUnavailableMessage).not.toMatch(/rider|supplier|operations|client/i);
   });
 });
+
+// Review finding 5: only the replacement refund's own refusal is mapped; other refusals keep the caller's copy.
+it("explains why a GRIDGO-raised replacement refund cannot be withdrawn", () => {
+  expect(userFacingError(new ApiError(409, { error: "express_file_replacement_full_refund_required" }), "fallback")).toBe(
+    "GRIDGO started this refund because the shop couldn't take your new file, so it can't be withdrawn.",
+  );
+});

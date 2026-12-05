@@ -34,6 +34,7 @@ import {
 import { formatTimelineStamp } from "@/lib/relativeTime";
 import {
   isReplacementRefund,
+  noCashRefund,
   replacementRefundHeadline,
   replacementRefundHistoryLabel,
   replacementRefundReason,
@@ -92,6 +93,7 @@ export default function RefundScreen() {
 
   const systemRaised = !!refund && isReplacementRefund(order, refund.id);
   const canWithdraw = !!refund && canWithdrawRefund(refund) && !systemRaised;
+  const noCash = noCashRefund(refund);
   const withdraw = async () => {
     if (!refund || !canWithdraw) return;
     setBusy(true);
@@ -108,14 +110,7 @@ export default function RefundScreen() {
       setWithdrawing(false);
     } catch (caught) {
       setWithdrawing(false);
-      setActionError(
-        refundErrorMessage(
-          caught,
-          caught instanceof api.ApiError
-            ? "This request can no longer be withdrawn. Where it stands is shown above."
-            : "The request was not withdrawn. Check your connection and try again.",
-        ),
-      );
+      setActionError(refundErrorMessage(caught, "The request was not withdrawn. Check your connection and try again."));
       void load();
     } finally {
       setBusy(false);
@@ -253,6 +248,8 @@ export default function RefundScreen() {
           </View>
         ) : null}
 
+        {/* A voucher remedy moves no money, so there is no account to ask for (review). */}
+        {noCash ? null : (
         <View className="gap-3">
           <Text className="text-overline text-text-muted">YOUR RECEIVING ACCOUNT</Text>
           {refund.destination ? (
@@ -283,6 +280,7 @@ export default function RefundScreen() {
             />
           ) : null}
         </View>
+        )}
 
         <View className="gap-3">
           <Text className="text-overline text-text-muted">

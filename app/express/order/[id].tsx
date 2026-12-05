@@ -274,7 +274,7 @@ function ExpressOrderScreen() {
   }
 
   const replacementCard = (
-    <ReplacementCard order={order} now={now} enabled={replacementEnabled} onDisabled={replacementDisabled} onResult={adopt} refresh={load} />
+    <ReplacementCard order={order} now={now} enabled={replacementEnabled} onDisabled={replacementDisabled} onResult={adopt} refresh={load} refunds={refunds} />
   );
 
   if (replacement?.pending || replacement?.latest?.shopAnswer === "awaiting_payment" || replacement?.refund?.status === "owed") {
@@ -332,6 +332,7 @@ function ExpressOrderScreen() {
               onDisabled={replacementDisabled}
               onResult={adopt}
               refresh={load}
+              refunds={refunds}
               plain
             />
           }

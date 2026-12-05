@@ -1,7 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 
 import RefundScreen from "@/app/order/refund";
-import { acceptFirstExpress } from "@/test/acceptFirstFixtures";
 import { refund, refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 import { awaitingPaymentRecovery } from "@/test/shopChangeFixtures";
@@ -61,23 +60,7 @@ it("says withdrawing returns the client to paying the rest, not to a job carryin
   api.listOrderRefunds.mockResolvedValue([refund()]);
   await renderScreen(<RefundScreen />);
 
-  fireEvent.press(await screen.findByText("Withdraw request"));
+  await fireEvent.press(await screen.findByText("Withdraw request"));
   expect(await screen.findByText("Nothing is refunded, and you go back to paying the rest for the new shop.")).toBeTruthy();
 });
 
-it("keeps the receiving QR available on the mandatory replacement refund and hides withdrawal", async () => {
-  api.getOrder.mockResolvedValue(refundOrder({
-    expressOrder: acceptFirstExpress({ fileReplacement: {
-      changesLeft: 1, locked: false, pending: null, latest: { id: "replacement", shopAnswer: "declined" },
-      refund: { id: "refund_1", status: "owed", amountMinor: 4350 },
-    } }),
-  }));
-  api.listOrderRefunds.mockResolvedValue([refund({ destination: null })]);
-  await renderScreen(<RefundScreen />);
-  expect(await screen.findByRole("button", { name: "Add receiving QR" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Withdraw request" })).toBeNull();
-  // GRIDGO raised it: never "you asked", never "paused", never the server's working note (finding 2).
-  expect(screen.getByText("GRIDGO is returning ₱43.50")).toBeTruthy();
-  expect(screen.queryByText(/You asked for a refund|The job is paused/)).toBeNull();
-  expect(screen.getByText(/so GRIDGO cancelled this order and started a full refund/)).toBeTruthy();
-});

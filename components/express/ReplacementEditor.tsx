@@ -22,6 +22,7 @@ import {
   needsReplacementAcknowledgement,
   replacementPriceLines,
   replacementRisk,
+  replacementSlotNote,
   replacementRule,
   replacementQuoteText,
   replacementSendLabel,
@@ -104,6 +105,7 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
   const quoteNote = price && replacementQuoteText(price);
   const risk = price && replacementRisk(price);
   const changesLeft = express?.fileReplacement?.changesLeft ?? 2;
+  const slotNote = price ? replacementSlotNote(price, changesLeft) : null;
   const current = lines.find((line) => line.id === lineId);
   const currentPages = setting?.pages?.total;
   const source = pageImageSource(quote?.preview, 0);
@@ -334,14 +336,10 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
           {quoteNote && <Text className="text-body text-text-primary">{quoteNote}</Text>}
         </View>
       )}
-      {risk && (
+      {(risk || slotNote) && (
         <View className="gap-1">
-          <Text className="text-body text-text-primary">{risk}</Text>
-          {sendLabel && (
-            <Text className="text-caption text-text-secondary">
-              Sending uses 1 of your {changesLeft} {changesLeft === 1 ? "change" : "changes"} left.
-            </Text>
-          )}
+          {risk && <Text className="text-body text-text-primary">{risk}</Text>}
+          {slotNote && <Text className="text-caption text-text-secondary">{slotNote}</Text>}
         </View>
       )}
       {needsApproval && <CheckboxRow label={APPROVAL_STATEMENT} checked={checked} onChange={setChecked} />}

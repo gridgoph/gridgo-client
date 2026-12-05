@@ -1,4 +1,4 @@
-import type { ExpressFileReplacement, ExpressReplacementQuote, Order } from "@/lib/api";
+import type { ExpressFileReplacement, ExpressReplacementQuote, Order, Refund } from "@/lib/api";
 import { openChangeRequest } from "@/lib/orderChanges";
 import { acceptFirstStage } from "@/lib/acceptFirst";
 import {
@@ -9,8 +9,8 @@ import {
   replacementRefundHeadline,
   replacementRisk,
   replacementSendLabel,
+  replacementSlotNote,
 } from "@/lib/expressReplacement";
-import type { Refund } from "@/lib/api";
 import { mapOrder } from "@/test/priceDiscussionFixtures";
 import { acceptFirstOrder, acceptedOrder, QR_OPTION } from "@/test/acceptFirstFixtures";
 
@@ -63,7 +63,7 @@ it("says why printing waits while a file change is open (finding 6)", () => {
 
 it("requires a separate decision for a missing price and never offers an unavailable top-up", () => {
   const unpriced = { ...paid, canSend: false, quoteStatus: "no_shop_price" } as const;
-  expect(replacementSendLabel(unpriced)).toBe("Request refund and reroute");
+  expect(replacementSendLabel(unpriced)).toBe("Cancel order and get a refund");
   expect(replacementSendLabel({ ...unpriced, mode: "resend" })).toBe("Find another printer");
   expect(replacementSendLabel({ ...paid, canSend: false, requiresPayment: true })).toBeNull();
   expect(replacementSendLabel({ ...paid, mode: "resend", canSend: undefined, quoteStatus: "awaiting_shop" })).toBe(
@@ -139,4 +139,14 @@ it.each(["discussion_map", "discussion_choice"] as const)("prefers a replacement
     reroute: { ...mapOrder().expressOrder!.reroute!, status },
   });
   expect(acceptFirstStage(order, Date.now())).toBe(status);
+});
+
+it("words a paid no-price decision as cancelling this order (review finding 3)", () => {
+  const unpriced = { ...paid, canSend: false, quoteStatus: "no_shop_price" } as const;
+  expect(replacementSendLabel(unpriced)).toBe("Cancel order and get a refund");
+  expect(replacementSlotNote(unpriced, 2)).toBe("Confirming uses 1 of your 2 changes left.");
+  expect(replacementSlotNote({ ...paid, requiresPayment: true, differenceMinor: 50 }, 1)).toBe(
+    "Uses 1 of your 1 change left once Operations confirms your top-up. Cancelling the top-up keeps it.",
+  );
+  expect(replacementSlotNote({ ...paid, quotedTotalMinor: 1100 }, 2)).toBe("Sending uses 1 of your 2 changes left.");
 });
