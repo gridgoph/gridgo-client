@@ -2,7 +2,8 @@ import type { ExpressFileReplacement, ExpressReplacementQuote, Order } from "@/l
 import { openChangeRequest } from "@/lib/orderChanges";
 import { acceptFirstStage } from "@/lib/acceptFirst";
 import { replacementOutcome, replacementQuoteText, replacementSendLabel } from "@/lib/expressReplacement";
-import { acceptFirstOrder } from "@/test/acceptFirstFixtures";
+import { mapOrder } from "@/test/priceDiscussionFixtures";
+import { acceptFirstOrder, acceptedOrder, QR_OPTION } from "@/test/acceptFirstFixtures";
 
 const paid: ExpressReplacementQuote = { mode: "paid_reaccept", quoteStatus: "priced", oldUnitCount: 12, canSend: true };
 
@@ -82,4 +83,12 @@ it("keeps the Express top-up out of the ordinary change payment form", () => {
     },
   );
   expect(openChangeRequest(order)).toBeNull();
+});
+
+it.each(["discussion_map", "discussion_choice"] as const)("prefers a replacement %s over an obsolete initial Pay window", (status) => {
+  const order = acceptedOrder([QR_OPTION], {
+    fileReplacement: { changesLeft: 1, locked: false, pending: null, latest: { id: "replace", shopAnswer: "no_shop_price" } },
+    reroute: { ...mapOrder().expressOrder!.reroute!, status },
+  });
+  expect(acceptFirstStage(order, Date.now())).toBe(status);
 });

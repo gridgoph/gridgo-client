@@ -11,19 +11,19 @@ import { canReplaceFile, printingLocked, replacementOutcome } from "@/lib/expres
 import { serverClockKnown } from "@/lib/serverClock";
 import { payCountdown } from "@/lib/whoPrints";
 import { useChangePayment } from "@/store/checkoutPayment";
-import { usePlatformSettings } from "@/store/platformSettings";
 import { ReplacementEditor } from "./ReplacementEditor";
 
 type Props = {
   order: api.Order;
   now: number;
+  enabled: boolean;
+  onDisabled: () => void;
   onResult: (result: api.ExpressActionResult) => void;
   refresh: () => void;
 };
 
-export function ReplacementCard({ order, now, onResult, refresh }: Props) {
+export function ReplacementCard({ order, now, enabled, onDisabled, onResult, refresh }: Props) {
   const router = useRouter();
-  const enabled = usePlatformSettings((state) => state.settings?.expressFileReplacementEnabled === true);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
@@ -162,7 +162,10 @@ export function ReplacementCard({ order, now, onResult, refresh }: Props) {
                 />
               </>
             ) : (
-              <ReplacementEditor order={order} onResult={finish} refresh={refresh} />
+              <ReplacementEditor order={order} onResult={finish} refresh={refresh} onDisabled={() => {
+                setOpen(false);
+                onDisabled();
+              }} />
             )}
             {error && (
               <Text accessibilityRole="alert" className="text-body text-error">

@@ -66,9 +66,11 @@ export function acceptFirstStage(
 ): AcceptFirstStage {
   const express = order.expressOrder;
   if (!express) return "later";
-  // A settled replacement refund reopens reroute on the cancelled attempt,
-  // including paid orders that predate the accept-first flow.
-  if (express.fileReplacement?.refund?.status === "paid") {
+  // A replacement can reopen the map after acceptance or refund settlement.
+  // Its current reroute takes priority over any superseded initial pay window.
+  const replacement = express.fileReplacement;
+  const unpricedResend = replacement?.latest?.shopAnswer === "no_shop_price" && !replacement.refund;
+  if (unpricedResend || replacement?.refund?.status === "paid") {
     const reroute = express.reroute?.status;
     if (reroute === "discussion_choice") return "discussion_choice";
     if (reroute === "discussion_map") return "discussion_map";

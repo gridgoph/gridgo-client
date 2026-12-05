@@ -84,8 +84,9 @@ export default function RefundScreen() {
     }, [load]),
   );
 
+  const canWithdraw = !!refund && canWithdrawRefund(refund) && order?.expressOrder?.fileReplacement?.refund?.id !== refund.id;
   const withdraw = async () => {
-    if (!refund) return;
+    if (!refund || !canWithdraw) return;
     setBusy(true);
     setActionError(null);
     try {
@@ -282,7 +283,7 @@ export default function RefundScreen() {
               </View>
             ) : null}
           </View>
-          {canWithdrawRefund(refund) ? (
+          {canWithdraw ? (
             <SecondaryButton label="Withdraw request" disabled={busy} onPress={() => setWithdrawing(true)} />
           ) : null}
         </View>
@@ -310,7 +311,7 @@ export default function RefundScreen() {
       </View>
 
       <ConfirmDialog
-        visible={withdrawing}
+        visible={withdrawing && canWithdraw}
         question="Withdraw this refund request?"
         body={
           shopRecoveryWithdrawNote(order, refund.id) ??

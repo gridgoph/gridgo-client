@@ -68,9 +68,10 @@ type Props = {
   order: api.Order;
   onResult: (result: api.ExpressActionResult) => void;
   refresh: () => void;
+  onDisabled: () => void;
 };
 
-export function ReplacementEditor({ order, onResult, refresh }: Props) {
+export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Props) {
   const lines = order.productionItems ?? [];
   const [lineId, setLineId] = useState(lines[0]?.id);
   const [file, setFile] = useState<api.StoredFile | null>(null);
@@ -112,6 +113,10 @@ export function ReplacementEditor({ order, onResult, refresh }: Props) {
       await work(controller.signal);
     } catch (failure) {
       if (!controller.signal.aborted) {
+        if (failure instanceof api.ApiError && failure.status === 404 && apiErrorCode(failure) === "express_file_replacement_disabled") {
+          onDisabled();
+          return;
+        }
         if (
           apiErrorCode(failure) === "express_file_replacement_quote_changed" ||
           apiErrorCode(failure) === "express_file_replacement_no_shop_price"
@@ -127,12 +132,6 @@ export function ReplacementEditor({ order, onResult, refresh }: Props) {
                 ? failure.message
                 : "Try again.",
           );
-        }
-        if (apiErrorCode(failure) === "express_file_replacement_disabled") {
-          void usePlatformSettings
-            .getState()
-            .load({ refresh: true })
-            .catch(() => undefined);
         }
         if (failure instanceof api.ApiError && [404, 409].includes(failure.status)) refresh();
       }

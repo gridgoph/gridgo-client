@@ -107,7 +107,7 @@ function ExpressOrderScreen() {
   const [repickError, setRepickError] = useState<string | null>(null);
   const [previous, setPrevious] = useState<api.Order | null>(() => (id ? (previousAttempts.get(id) ?? null) : null));
   // "View order" leaves the accept-first panels for this screen's usual view.
-  const [showOrder, setShowOrder] = useState(false);
+  const [viewedReceiptOrder, setViewedReceiptOrder] = useState<string | null>(null);
   const now = useServerNow(1000);
   const shops = useExpressShops((state) => state.shops);
   const colors = useThemeColors();
@@ -141,7 +141,33 @@ function ExpressOrderScreen() {
 
   useLiveRefresh(["orders", "dispatch"], load, { refreshOnFocus: false });
 
-  useLiveRefresh(["settings"], () => usePlatformSettings.getState().load({ refresh: true }));
+  // Persisted settings can predate a rollout change. Only a read on this focus
+  // can expose a new replacement. Decisions and open payments remain accessible.
+  const [replacementEnabled, setReplacementEnabled] = useState(false);
+  const settingsRead = useRef(0);
+  const readSettings = useCallback(async () => {
+    const sequence = ++settingsRead.current;
+    try {
+      const settings = await api.getSettings();
+      if (settingsRead.current !== sequence) return;
+      usePlatformSettings.getState().adopt(settings);
+      setReplacementEnabled(settings.expressFileReplacementEnabled === true);
+    } catch {
+      if (settingsRead.current === sequence) setReplacementEnabled(false);
+    }
+  }, []);
+  useLiveRefresh(["settings"], readSettings, { refreshOnFocus: false });
+  useFocusEffect(useCallback(() => {
+    void readSettings();
+    return () => {
+      settingsRead.current++;
+      setReplacementEnabled(false);
+    };
+  }, [readSettings]));
+  const replacementDisabled = () => {
+    setReplacementEnabled(false);
+    void readSettings();
+  };
 
   const stage = order ? acceptFirstStage(order, now) : "later";
   const nextId = order?.expressOrder?.request?.nextOrderId ?? order?.expressOrder?.reroute?.nextOrderId ?? null;
@@ -246,7 +272,9 @@ function ExpressOrderScreen() {
     );
   }
 
-  const replacementCard = <ReplacementCard order={order} now={now} onResult={adopt} refresh={load} />;
+  const replacementCard = (
+    <ReplacementCard order={order} now={now} enabled={replacementEnabled} onDisabled={replacementDisabled} onResult={adopt} refresh={load} />
+  );
 
   if (replacement?.pending || replacement?.latest?.shopAnswer === "awaiting_payment" || replacement?.refund?.status === "owed") {
     return (
@@ -263,7 +291,8 @@ function ExpressOrderScreen() {
 
   // "I'm on my way" orders (83C6494A): Order received, Ready, then the PIN. A receipt
   // still being checked keeps its own panel until View order.
-  if (pin !== "other" && (stage === "later" || showOrder)) {
+  const showDetails = stage === "printing_receipt" && viewedReceiptOrder === order.id;
+  if (pin !== "other" && (stage === "later" || showDetails)) {
     return (
       <>
         {headerEscape}
@@ -273,7 +302,7 @@ function ExpressOrderScreen() {
     );
   }
 
-  if (stage !== "later" && stage !== "follow" && !showOrder) {
+  if (stage !== "later" && stage !== "follow" && !showDetails) {
     return (
       <>
         {headerEscape}
@@ -282,7 +311,7 @@ function ExpressOrderScreen() {
           previous={previous}
           now={now}
           onResult={adopt}
-          onShowOrder={() => setShowOrder(true)}
+          onShowOrder={() => setViewedReceiptOrder(order.id)}
           fresh={fresh}
           readFailed={readFailed}
           onRead={() => void load()}

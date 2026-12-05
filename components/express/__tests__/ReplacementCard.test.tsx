@@ -15,7 +15,7 @@ jest.mock("@/lib/api", () => ({
 }));
 
 const record: api.ExpressFileReplacement = { changesLeft: 2, locked: false, latest: null, pending: null };
-const props = { now: Date.now(), onResult: jest.fn(), refresh: jest.fn() };
+const props = { enabled: false, onDisabled: jest.fn(), now: Date.now(), onResult: jest.fn(), refresh: jest.fn() };
 const order = acceptFirstOrder(
   {
     productionItems: [{ id: "line-1" } as api.ProductionItem],
@@ -28,9 +28,7 @@ it("only offers a new replacement when settings enable it and printing has not s
   usePlatformSettings.setState({ settings: null });
   const ui = await renderScreen(<ReplacementCard order={order} {...props} />);
   expect(screen.queryByText("Replace file")).toBeNull();
-  await act(async () =>
-    usePlatformSettings.setState({ settings: { expressFileReplacementEnabled: true } as api.PlatformSettings }),
-  );
+  await ui.rerender(<ReplacementCard order={order} {...props} enabled />);
   expect(await screen.findByText("Replace file")).toBeTruthy();
   await ui.rerender(
     <ReplacementCard

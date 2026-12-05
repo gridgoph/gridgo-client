@@ -139,6 +139,7 @@ export type OrderPoint = {
 export type InstallmentCode = "downpayment" | "balance";
 
 export type PaymentInstallment = {
+  simulated?: boolean;
   /** Null until a supplier accepts and the exact money exists. */
   amountMinor: number | null;
   method: string;

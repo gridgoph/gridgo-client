@@ -61,7 +61,7 @@ it("quotes the prepared upload for the selected line and sends the exact higher 
   const response = { orderId: order.id, state: order.state, expressOrder: order.expressOrder! };
   jest.mocked(api.sendExpressReplacement).mockResolvedValue(response);
   const onResult = jest.fn();
-  await renderScreen(<ReplacementEditor order={order} onResult={onResult} refresh={jest.fn()} />);
+  await renderScreen(<ReplacementEditor order={order} onResult={onResult} refresh={jest.fn()} onDisabled={jest.fn()} />);
   await fireEvent.press(screen.getByRole("button", { name: "Choose new file" }));
   await fireEvent.press(await screen.findByRole("button", { name: "Preview file and price" }));
   expect(await screen.findByText("New price · ₱43.50")).toBeTruthy();
