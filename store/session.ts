@@ -25,6 +25,8 @@ import { useOrderRanking } from "@/store/orderRanking";
 import { setLiveOwner } from "@/lib/live";
 import { clearRecentOrders } from "@/lib/recentOrders";
 import { usePriorities } from "@/store/priorities";
+import { clearRequestStepPrefetch } from "@/lib/requestStepPrefetch";
+import { useLegalConsent } from "@/store/legalConsent";
 import { clearBoardCache } from "@/lib/shopBoards";
 import { clearListingCache } from "@/lib/listingCache";
 import { clearMatchPrefetch } from "@/lib/matchPrefetch";
@@ -494,6 +496,8 @@ useSession.subscribe((state, previous) => {
   useArtworkAttachments.getState().reset();
   useMyFiles.getState().reset();
   useCoverSpine.getState().reset();
+  if (previous.user) useLegalConsent.getState().reset();
+  clearRequestStepPrefetch();
   clearBoardCache();
   clearRecentOrders();
   if (previous.user) useExpress.getState().reset();

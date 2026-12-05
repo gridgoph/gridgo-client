@@ -91,7 +91,7 @@ export function authLanding(state: AuthLandingState): AuthLanding {
   if (!state.user && state.pendingClerkProfile) return { kind: "complete_profile" };
   if (state.user) {
     if (state.legal === "unknown") return { kind: "pending" };
-    if (state.legal === "blocked") return { kind: "legal_review" };
+    if (state.legal === "blocked" || state.legal === "unavailable") return { kind: "legal_review" };
     if (!state.prioritiesReady) return { kind: "pending" };
     if (!state.hasRanked) return { kind: "onboarding" };
     return { kind: "home" };

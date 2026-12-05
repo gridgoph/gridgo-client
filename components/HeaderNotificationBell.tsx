@@ -31,9 +31,9 @@ export function HeaderNotificationBell() {
   const router = useRouter();
   const unread = useUnreadCount();
   const user = useSession((s) => s.user);
-  const legalBlocked = useLegalConsent((state) => legalGateFor(state, user?.id) === "blocked");
+  const legalClear = useLegalConsent((state) => legalGateFor(state, user?.id) === "clear");
 
-  if (!hasActiveSession(user) || legalBlocked) return null;
+  if (!hasActiveSession(user) || !legalClear) return null;
 
   return (
     <HeaderIconButton

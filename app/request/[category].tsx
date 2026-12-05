@@ -76,6 +76,11 @@ function Category({ categoryCode }: { categoryCode: string }) {
   const [more, setMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const boardSequence = useRef(0);
+  const showPage = useCallback((read: Awaited<ReturnType<typeof loadCategoryBoards>>) => {
+    setBoards(read.boards);
+    setMore(Boolean(read.nextCursor));
+    setBoardsError(read.unreadable.length ? "Some prices could not be loaded. Try again to see the remaining prints." : null);
+  }, []);
   const loadBoards = useCallback(async () => {
     const sequence = ++boardSequence.current;
     if (!categoryCode) return;
@@ -85,9 +90,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
     try {
       const read = await loadCategoryBoards(categoryCode, { pages: pages.current });
       if (sequence !== boardSequence.current) return;
-      setBoards(read.boards);
-      setMore(Boolean(read.nextCursor));
-      setBoardsError(null);
+      showPage(read);
     } catch (e) {
       if (sequence !== boardSequence.current) return;
       setBoardsError(
@@ -96,7 +99,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
     } finally {
       if (sequence === boardSequence.current) setLoadingMore(false);
     }
-  }, [categoryCode]);
+  }, [categoryCode, showPage]);
 
   // Focus and catalog invalidations share one queue. A hint arriving during
   // the first board read schedules a fresh read after that wall is visible.
@@ -112,10 +115,9 @@ function Category({ categoryCode }: { categoryCode: string }) {
     const sequence = boardSequence.current;
     const read = await loadCategoryBoards(categoryCode, { force, pages: pages.current });
     if (sequence !== boardSequence.current) return null;
-    setMore(Boolean(read.nextCursor));
-    setBoards(read.boards);
+    showPage(read);
     return boardListings(read.boards);
-  }, [categoryCode]);
+  }, [categoryCode, showPage]);
   const onStalePhoto = usePhotoLinkRefresh(heldListings, rereadBoards);
 
   useFocusEffect(useCallback(() => {
@@ -138,7 +140,8 @@ function Category({ categoryCode }: { categoryCode: string }) {
   const onBoards = listed
     ? category?.subcategories.filter((entry) => listed.has(entry.code)) ?? []
     : category?.subcategories ?? [];
-  const quotedByOperations = listed && !more
+  const complete = listed && !more && !boardsError;
+  const quotedByOperations = complete
     ? category?.subcategories.filter((entry) => !listed.has(entry.code)) ?? []
     : [];
 
@@ -230,7 +233,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
           </View>
         ) : null}
 
-        {boards && !more && huntMissed ? (
+        {complete && huntMissed ? (
           <View className="mt-3 gap-3 rounded-card border border-outline bg-surface p-4">
             <Text className="text-body text-text-secondary">
               Nothing in this category matches. Try a different word.
@@ -327,7 +330,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
           </View>
         ) : null}
 
-        {boards && !more && !hunting && huntedOnBoards.length === 0 && shownQuoted.length === 0 ? (
+        {complete && !hunting && huntedOnBoards.length === 0 && shownQuoted.length === 0 ? (
           <View className="mt-3 rounded-card border border-outline bg-surface p-4">
             <Text className="text-body text-text-secondary">
               Nothing here is on a press right now. Check back soon.
@@ -335,13 +338,13 @@ function Category({ categoryCode }: { categoryCode: string }) {
           </View>
         ) : null}
 
-        {more ? (
+        {more && !boardsError ? (
           <SecondaryButton
             label={loadingMore ? "Loading prints…" : "Show more prints"}
             disabled={loadingMore}
             onPress={() => {
               if (loadingMore) return;
-              if (!boardsError) pages.current++;
+              pages.current++;
               setLoadingMore(true);
               void loadBoards();
             }}

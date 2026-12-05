@@ -12,7 +12,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { useThemeColors } from "@/hooks/useTheme";
 import { gateBody, gateHeading, joinTitles } from "@/lib/legal";
-import { useLegalConsent } from "@/store/legalConsent";
+import { legalGateFor, useLegalConsent } from "@/store/legalConsent";
 import { useLegalNotices } from "@/store/legalNotices";
 import { useSession } from "@/store/session";
 
@@ -36,6 +36,7 @@ export default function LegalReviewScreen() {
   const insets = useSafeAreaInsets();
   const userId = useSession((state) => state.user?.id ?? null);
   const logout = useSession((state) => state.logout);
+  const status = useLegalConsent((state) => legalGateFor(state, userId));
   const pending = useLegalConsent((state) => state.pending);
   const notices = useLegalConsent((state) => state.notices);
   const accepting = useLegalConsent((state) => state.accepting);
@@ -64,59 +65,76 @@ export default function LegalReviewScreen() {
         contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}
       >
         <View className="gg-page gap-7">
-          <View className="gap-3">
-            <View className="h-12 w-12 items-center justify-center rounded-pill bg-surface-variant">
-              <ShieldCheck size={24} color={colors.textPrimary} aria-hidden />
+          {status !== "blocked" ? (
+            <View className="gap-3">
+              {status === "unavailable" ? (
+                <ErrorState
+                  label="Agreement status unavailable"
+                  body="GRIDGO could not confirm your agreement. Check your connection and try again."
+                  onRetry={() => { if (userId) void useLegalConsent.getState().load(userId); }}
+                />
+              ) : (
+                <Text className="text-body text-text-secondary">Checking your agreement…</Text>
+              )}
+              <SecondaryButton label="Legal documents" onPress={() => router.push("/legal" as Href)} />
             </View>
-            <Text className="text-h1 text-text-primary" accessibilityRole="header">
-              {gateHeading(pending)}
-            </Text>
-            <Text className="text-body-lg text-text-secondary">{gateBody(pending)}</Text>
-          </View>
-
-          <View className="gap-2">
-            <Text className="text-caption text-text-muted">
-              Needs your agreement
-            </Text>
-            <View className="gg-card-flush">
-              {pending.map((doc, index) => (
-                <LegalDocumentRow key={doc.id} doc={doc} divided={index > 0} showChange />
-              ))}
-            </View>
-          </View>
-
-          {notices.length ? (
-            <View className="gap-2">
-              <Text className="text-caption text-text-muted">
-                Also updated, to read when you like
-              </Text>
-              <View className="gg-card-flush">
-                {notices.map((doc, index) => (
-                  <LegalDocumentRow key={doc.id} doc={doc} divided={index > 0} />
-                ))}
+          ) : (
+            <>
+              <View className="gap-3">
+                <View className="h-12 w-12 items-center justify-center rounded-pill bg-surface-variant">
+                  <ShieldCheck size={24} color={colors.textPrimary} aria-hidden />
+                </View>
+                <Text className="text-h1 text-text-primary" accessibilityRole="header">
+                  {gateHeading(pending)}
+                </Text>
+                <Text className="text-body-lg text-text-secondary">{gateBody(pending)}</Text>
               </View>
-            </View>
-          ) : null}
 
-          <View className="gap-4">
-            <CheckboxRow
-              checked={agreed}
-              onChange={(next) => setAgreedTo(next ? signature : null)}
-              disabled={accepting}
-              label={`I have read and agree to the ${joinTitles(pending)}`}
-            />
-            {error ? <ErrorState label="Not agreed yet" body={error} /> : null}
-            <PrimaryButton
-              label={accepting ? "Saving your agreement…" : "Agree and continue"}
-              disabled={!agreed || accepting || pending.length === 0}
-              onPress={() => void agree()}
-            />
-            {!agreed ? (
-              <Text className="text-caption text-text-muted">
-                Tick the box to continue. GRIDGO records which versions you agreed to and when.
-              </Text>
-            ) : null}
-          </View>
+              <View className="gap-2">
+                <Text className="text-caption text-text-muted">
+                  Needs your agreement
+                </Text>
+                <View className="gg-card-flush">
+                  {pending.map((doc, index) => (
+                    <LegalDocumentRow key={doc.id} doc={doc} divided={index > 0} showChange />
+                  ))}
+                </View>
+              </View>
+
+              {notices.length ? (
+                <View className="gap-2">
+                  <Text className="text-caption text-text-muted">
+                    Also updated, to read when you like
+                  </Text>
+                  <View className="gg-card-flush">
+                    {notices.map((doc, index) => (
+                      <LegalDocumentRow key={doc.id} doc={doc} divided={index > 0} />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              <View className="gap-4">
+                <CheckboxRow
+                  checked={agreed}
+                  onChange={(next) => setAgreedTo(next ? signature : null)}
+                  disabled={accepting}
+                  label={`I have read and agree to the ${joinTitles(pending)}`}
+                />
+                {error ? <ErrorState label="Not agreed yet" body={error} /> : null}
+                <PrimaryButton
+                  label={accepting ? "Saving your agreement…" : "Agree and continue"}
+                  disabled={!agreed || accepting || pending.length === 0}
+                  onPress={() => void agree()}
+                />
+                {!agreed ? (
+                  <Text className="text-caption text-text-muted">
+                    Tick the box to continue. GRIDGO records which versions you agreed to and when.
+                  </Text>
+                ) : null}
+              </View>
+            </>
+          )}
 
           <View className="gap-3">
             <Pressable
@@ -137,7 +155,6 @@ export default function LegalReviewScreen() {
             </Pressable>
             <SecondaryButton
               label="Sign out"
-              disabled={accepting}
               onPress={() => {
                 void logout();
                 router.replace("/(auth)/welcome");

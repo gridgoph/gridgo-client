@@ -110,9 +110,9 @@ function AppNavigation() {
   // Terms waiting to be agreed close the ordinary app; the agreement screen,
   // the documents, privacy requests and sign-out stay open (`docs/LEGAL_API.md`).
   const legal = useLegalConsent((state) => legalGateFor(state, user?.id));
-  const legalBlocked = legal === "blocked";
+  const legalClear = legal === "clear";
   const prioritiesReady = usePriorities((state) => state.loaded);
-  const accountReadsReady = isSignedIn && legal === "clear" && prioritiesReady;
+  const accountReadsReady = isSignedIn && legalClear && prioritiesReady;
 
   useClerkApiSession();
 
@@ -214,7 +214,9 @@ function AppNavigation() {
             >
               {/* Launch + public routes stay reachable; index maps session → entry. */}
               <Stack.Screen name="index" options={{ headerShown: false }} />
-              <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+              <Stack.Protected guard={!isSignedIn || legalClear}>
+                <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+              </Stack.Protected>
               <Stack.Screen name="complete-profile" options={{ headerShown: false }} />
               <Stack.Screen
                 name="sso-callback"
@@ -264,7 +266,7 @@ function AppNavigation() {
                 and it has no back: the guard below has closed what it would go
                 back to.
               */}
-              <Stack.Protected guard={isSignedIn && legalBlocked}>
+              <Stack.Protected guard={isSignedIn && !legalClear}>
                 <Stack.Screen
                   name="legal/review"
                   options={{ headerShown: false, title: "Terms", gestureEnabled: false }}
@@ -291,7 +293,7 @@ function AppNavigation() {
                 />
               </Stack.Protected>
 
-              <Stack.Protected guard={isSignedIn && !legalBlocked}>
+              <Stack.Protected guard={isSignedIn && legalClear}>
                 {/*
                   The tab shell draws its own per-tab headers, so its header is
                   hidden — but it still carries a title. Every screen pushed above

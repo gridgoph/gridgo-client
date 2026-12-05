@@ -2500,9 +2500,10 @@ export async function catalogQuote(input: CatalogQuoteInput): Promise<CatalogQuo
   return result.quote;
 }
 
-/** Four complete boards per page. Older servers return shop summaries here. */
-export function catalogBoardPage(categoryCode: string, cursor: string | null) {
-  const params = new URLSearchParams({ includeBoards: "true" });
+/** The wall asks for four embedded boards; wider reads use a 20-shop summary page. */
+export function catalogBoardPage(categoryCode: string, cursor: string | null, includeBoards = true) {
+  const params = new URLSearchParams();
+  if (includeBoards) params.set("includeBoards", "true");
   if (categoryCode) params.set("categoryCode", categoryCode);
   if (cursor) params.set("cursor", cursor);
   return request<{

@@ -59,32 +59,31 @@ describe("the agreement gate", () => {
     expect(legalGateFor(useLegalConsent.getState(), "user_2")).toBe("unknown");
   });
 
-  it("lets the client in when the API has no legal library", async () => {
-    pendingRead.mockRejectedValue(new ApiError(404, { error: "not_found" }));
-    await useLegalConsent.getState().load("user_1");
-    expect(useLegalConsent.getState().status).toBe("clear");
-  });
+  it.each([new ApiError(404, { error: "not_found" }), new TypeError("Network request failed")])(
+    "requires a confirmed answer after a failed read",
+    async (error) => {
+      pendingRead.mockRejectedValueOnce(error);
+      await useLegalConsent.getState().load("user_1");
+      expect(useLegalConsent.getState().status).toBe("unavailable");
+      pendingRead.mockResolvedValueOnce({ blocking: false, pending: [] });
+      await useLegalConsent.getState().load("user_1");
+      expect(useLegalConsent.getState().status).toBe("clear");
+    },
+  );
 
-  it("fails open on an outage, but keeps a known answer", async () => {
-    pendingRead.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await useLegalConsent.getState().load("user_1");
-    expect(useLegalConsent.getState().status).toBe("clear");
-
-    pendingRead.mockResolvedValueOnce({ blocking: true, pending: [terms], notices: [] });
-    await useLegalConsent.getState().load("user_1");
-    pendingRead.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await useLegalConsent.getState().load("user_1");
-    expect(useLegalConsent.getState().status).toBe("blocked");
-  });
-
-  it("does not hold the launch past its first-read limit", async () => {
+  it("lets a retry supersede a timed-out read", async () => {
     jest.useFakeTimers();
     try {
-      pendingRead.mockReturnValue(new Promise(() => undefined));
-      void useLegalConsent.getState().load("user_1");
-      expect(useLegalConsent.getState().status).toBe("unknown");
+      let finish!: (value: unknown) => void;
+      pendingRead.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+      const first = useLegalConsent.getState().load("user_1");
       jest.advanceTimersByTime(LEGAL_FIRST_READ_MS);
-      expect(useLegalConsent.getState().status).toBe("clear");
+      expect(useLegalConsent.getState().status).toBe("unavailable");
+      pendingRead.mockResolvedValueOnce({ blocking: true, pending: [terms] });
+      await useLegalConsent.getState().load("user_1");
+      finish({ blocking: false, pending: [] });
+      await first;
+      expect(useLegalConsent.getState().status).toBe("blocked");
     } finally {
       jest.useRealTimers();
     }
@@ -101,6 +100,21 @@ describe("the agreement gate", () => {
       device: "client-test",
     });
     expect(useLegalConsent.getState().status).toBe("clear");
+  });
+
+  it("ignores a late acceptance when the same client signs back in", async () => {
+    pendingRead.mockResolvedValue({ blocking: true, pending: [terms], notices: [] });
+    await useLegalConsent.getState().load("user_1");
+    let finish!: (answer: unknown) => void;
+    acceptCall.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const first = useLegalConsent.getState().accept();
+    await Promise.resolve();
+    expect(acceptCall).toHaveBeenCalledTimes(1);
+    useLegalConsent.getState().reset();
+    await useLegalConsent.getState().load("user_1");
+    finish({ blocking: false, pending: [], notices: [] });
+    expect(await first).toBe(false);
+    expect(useLegalConsent.getState().status).toBe("blocked");
   });
 
   it("re-reads and asks again when a newer version took effect mid-read", async () => {

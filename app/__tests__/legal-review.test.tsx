@@ -1,8 +1,10 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import LegalReviewScreen from "@/app/legal/review";
 import type { LegalVersion } from "@/lib/api";
 import { useLegalConsent } from "@/store/legalConsent";
+import * as api from "@/lib/api";
+import { useSession } from "@/store/session";
 import { renderScreen } from "@/test/renderScreen";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
@@ -19,6 +21,23 @@ const version = (documentId: string, title: string, n: number): LegalVersion => 
   material: n > 1,
   status: n === 1 ? "placeholder" : "live",
   changeSummary: n > 1 ? "Clearer delivery terms" : "Launch placeholder",
+});
+
+beforeEach(() => {
+  useSession.setState({ user: { id: "user_1", role: "client", name: "Client", email: "a@example.test" } });
+});
+
+it("offers retry, legal documents, privacy and sign-out when confirmation fails", async () => {
+  useLegalConsent.setState({ userId: "user_1", status: "unavailable" });
+  const read = jest.spyOn(api, "getLegalPending").mockResolvedValue({ blocking: false, pending: [], notices: [] });
+  await renderScreen(<LegalReviewScreen />);
+  expect(screen.getByRole("button", { name: "Legal documents" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Your data" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(useLegalConsent.getState().status).toBe("clear");
+  read.mockRestore();
 });
 
 /**

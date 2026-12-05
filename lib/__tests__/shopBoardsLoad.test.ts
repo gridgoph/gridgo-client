@@ -81,7 +81,7 @@ describe("loadCategoryBoards", () => {
     expect(api.catalogBoardPage).toHaveBeenCalledTimes(1);
 
     const both = await loadCategoryBoards("marketing_collateral", { pages: 2 });
-    expect(api.catalogBoardPage).toHaveBeenLastCalledWith("marketing_collateral", "one");
+    expect(api.catalogBoardPage).toHaveBeenLastCalledWith("marketing_collateral", "one", true);
     expect(both.boards.map((shop) => shop.supplierId)).toEqual(["one", "two"]);
     expect(both.nextCursor).toBeNull();
     expect(api.getCatalogShop).not.toHaveBeenCalled();
@@ -91,6 +91,8 @@ describe("loadCategoryBoards", () => {
     directory(13);
     const read = await loadCategoryBoards("marketing_collateral");
 
+    expect(api.catalogBoardPage).toHaveBeenCalledTimes(1);
+    expect(api.catalogBoardPage).toHaveBeenCalledWith("marketing_collateral", null, false);
     expect(api.getCatalogShop).toHaveBeenCalledTimes(13);
     expect(read.boards).toHaveLength(13);
     expect(orderableSubcategories(read.boards).has("flyers")).toBe(true);

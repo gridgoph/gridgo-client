@@ -225,6 +225,18 @@ it("keeps later prints out of the quote list until the client asks for the next 
   expect(screen.queryByRole("button", { name: "Show more prints" })).toBeNull();
 });
 
+it("keeps priced cards and offers a retry before drawing any negative availability claim", async () => {
+  api.catalogBoardPage.mockResolvedValue({ shops: [BOARD, { ...SHOP, supplierId: "missing" }] });
+  api.getCatalogShop.mockClear().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(BOARD);
+  await renderInSafeArea(<CategoryScreen />);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByLabelText(/^Custom apparel.*₱/i)).toBeTruthy();
+  expect(screen.queryByText(/None of them is on a press today/)).toBeNull();
+  await fireEvent.press(retry);
+  expect(await screen.findByText(/None of them is on a press today/)).toBeTruthy();
+  expect(api.getCatalogShop).toHaveBeenCalledTimes(2);
+});
+
 // Presses, so it goes last in this file.
 describe("CategoryScreen with signage on a board", () => {
   it("still offers a quote for custom work (gridgo-api#226)", async () => {

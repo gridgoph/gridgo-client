@@ -1,6 +1,7 @@
 import { deleteAddress, saveAddress, type ClientAddress } from "@/lib/api";
 import { setLiveOwner } from "@/lib/live";
-import { nextAddresses } from "@/lib/requestStepPrefetch";
+import { useSession } from "@/store/session";
+import { nextAddresses, nextDeadline, nextSettings } from "@/lib/requestStepPrefetch";
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -26,4 +27,17 @@ it.each(["save", "delete", "account switch"])("discards the held addresses after
   else setLiveOwner("other");
   await nextAddresses.take("", load);
   expect(load).toHaveBeenCalledTimes(2);
+});
+
+it("releases all three prefetch slots at sign-out and ignores a late saved-address response", async () => {
+  useSession.setState({ user: { id: "first", role: "client", name: "First", email: "a@example.test" } });
+  let finish!: (value: ClientAddress[]) => void;
+  nextAddresses.start("", () => new Promise((resolve) => { finish = resolve; }));
+  const clear = [nextAddresses, nextDeadline, nextSettings].map((slot) => jest.spyOn(slot, "clear"));
+  useSession.setState({ user: null });
+  for (const spy of clear) expect(spy).toHaveBeenCalledTimes(1);
+  finish([{ id: "previous-address" } as ClientAddress]);
+  const fresh = jest.fn(async () => []);
+  expect(await nextAddresses.take("", fresh)).toEqual([]);
+  expect(fresh).toHaveBeenCalledTimes(1);
 });

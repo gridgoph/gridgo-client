@@ -29,3 +29,9 @@ function nextStep<T>() {
 export const nextDeadline = nextStep<DeadlineDays>();
 export const nextAddresses = nextStep<ClientAddress[]>();
 export const nextSettings = nextStep<PlatformSettings | null>();
+
+export function clearRequestStepPrefetch(): void {
+  nextDeadline.clear();
+  nextAddresses.clear();
+  nextSettings.clear();
+}

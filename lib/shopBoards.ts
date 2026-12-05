@@ -24,11 +24,12 @@ export const BOARDS_TTL_MS = 60_000;
 /** Docs and the match explanation read up to the original twenty boards. */
 export const MAX_BOARDS = 20;
 
-async function readPage(categoryCode: string, cursor: string | null): Promise<CategoryBoards> {
-  const { shops, nextCursor } = await api.catalogBoardPage(categoryCode, cursor);
+async function readPage(categoryCode: string, cursor: string | null, embedded: boolean): Promise<CategoryBoards> {
+  const page = await api.catalogBoardPage(categoryCode, cursor, embedded);
+  const shops = embedded ? page.shops : page.shops.slice(0, MAX_BOARDS);
   const results = await Promise.all(shops.map(async (shop) => {
     if (Array.isArray(shop.services)) return { ...shop, services: shop.services };
-    // A summary-only server ignored includeBoards. Only read this page.
+    // Summary pages, including those from older servers, need individual boards.
     return api.getCatalogShop(shop.supplierId).catch(() => null);
   }));
   const boards: api.ShopBoard[] = [];
@@ -37,37 +38,41 @@ async function readPage(categoryCode: string, cursor: string | null): Promise<Ca
     if (board) boards.push(board);
     else unreadable.push(`Board ${index + 1}`);
   });
-  return { categoryCode, shops, boards, unreadable, nextCursor: nextCursor ?? null };
+  return { categoryCode, shops, boards, unreadable, nextCursor: page.nextCursor ?? null };
 }
 
-function loadPage(category: string, cursor: string | null, force: boolean) {
-  const key = JSON.stringify([category, cursor]);
+function loadPage(category: string, cursor: string | null, force: boolean, embedded: boolean) {
+  const key = JSON.stringify([category, cursor, embedded]);
   const held = cache.get(key);
   if (!force && held && Date.now() - held.at < BOARDS_TTL_MS) return held.value;
-  const value = readPage(category, cursor);
+  const value = readPage(category, cursor, embedded);
   cache.set(key, { at: Date.now(), value });
-  value.catch(() => {
+  const evict = () => {
     if (cache.get(key)?.value === value) cache.delete(key);
-  });
+  };
+  void value.then((page) => {
+    if (page.unreadable.length) evict();
+  }, evict);
   return value;
 }
 
 export async function loadCategoryBoards(
   categoryCode: string,
-  { force = false, pages = Infinity }: { force?: boolean; pages?: number } = {},
+  { force = false, pages }: { force?: boolean; pages?: number } = {},
 ): Promise<CategoryBoards> {
   const category = canonicalCategoryCode(categoryCode) || categoryCode;
+  // Docs and the match fallback need a wider sample. One summary page, then
+  // parallel detail reads, keeps their critical path independent of shop count.
+  if (pages === undefined) return loadPage(category, null, force, false);
   const result: CategoryBoards = { categoryCode, shops: [], boards: [], unreadable: [], nextCursor: null };
   const visited = new Set<string | null>();
   do {
     visited.add(result.nextCursor);
-    const page = await loadPage(category, result.nextCursor, force);
+    const page = await loadPage(category, result.nextCursor, force, true);
     result.shops.push(...page.shops);
     result.boards.push(...page.boards);
     result.unreadable.push(...page.unreadable);
     result.nextCursor = visited.has(page.nextCursor) ? null : page.nextCursor;
-    // The wall explicitly asks for pages. Other callers need a bounded sample.
-    if (pages === Infinity && result.shops.length >= MAX_BOARDS) break;
   } while (result.nextCursor && visited.size < pages);
   return result;
 }

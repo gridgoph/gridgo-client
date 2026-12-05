@@ -249,6 +249,7 @@ describe("terms waiting to be agreed", () => {
 
   it("puts the agreement screen ahead of Home and onboarding", () => {
     expect(authLanding({ ...base, legal: "blocked" })).toEqual({ kind: "legal_review" });
+    expect(authLanding({ ...base, legal: "unavailable" })).toEqual({ kind: "legal_review" });
     expect(authLanding({ ...base, hasRanked: false, legal: "blocked" })).toEqual({
       kind: "legal_review",
     });

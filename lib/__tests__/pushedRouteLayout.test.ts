@@ -1,12 +1,16 @@
 import { ExpressHeaderActions } from "@/components/express/ExpressChrome";
 import { createElement, type ReactNode } from "react";
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 import { Platform } from "react-native";
 
+import * as api from "@/lib/api";
+import { useLegalGate } from "@/hooks/useLegalGate";
+import { LEGAL_FIRST_READ_MS, useLegalConsent } from "@/store/legalConsent";
 import RootLayout from "@/app/_layout";
 import { HeaderThemeButton } from "@/components/HeaderThemeButton";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { PushedStackHeader } from "@/components/PushedStackHeader";
+import { clearLegalGate } from "@/test/legalGate";
 import { colors, typography } from "@/constants/theme";
 
 let mockUser: { id: string } | null = null;
@@ -66,6 +70,8 @@ jest.mock("expo-router", () => {
 });
 
 describe("pushed route layout contract", () => {
+  beforeEach(() => clearLegalGate("client"));
+
   it("pushes every screen onto the root stack, never a nested one", () => {
     // iOS draws a back item only for a screen below it in the same stack, so a
     // nested stack's first screen gets an empty slot where the chevron belongs
@@ -149,6 +155,49 @@ describe("pushed route layout contract", () => {
       }
     } finally {
       jest.restoreAllMocks();
+    }
+  });
+});
+
+describe("root layout for a direct Home link", () => {
+  beforeEach(() => {
+    useLegalConsent.setState({ userId: "previous-client", status: "clear" });
+    mockUser = { id: "current-client" };
+    jest.mocked(useLegalGate).mockImplementation(jest.requireActual("@/hooks/useLegalGate").useLegalGate);
+  });
+
+  afterEach(() => {
+    jest.mocked(useLegalGate).mockReset();
+    jest.restoreAllMocks();
+  });
+
+  it("only registers the tabs once this client's legal read confirms consent", async () => {
+    let finish!: (answer: api.LegalPending) => void;
+    jest.spyOn(api, "getLegalPending").mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await render(createElement(RootLayout));
+    expect(screen.queryByTestId("route:(tabs)")).toBeNull();
+    expect(screen.getByTestId("route:legal/index")).toBeTruthy();
+    expect(screen.getByTestId("route:privacy/request")).toBeTruthy();
+    await act(() => finish({ blocking: false, pending: [], notices: [] }));
+    expect(screen.getByTestId("route:(tabs)")).toBeTruthy();
+  });
+
+  it("keeps Home closed through a timeout and a late blocking answer", async () => {
+    jest.useFakeTimers();
+    try {
+      let finish!: (answer: api.LegalPending) => void;
+      jest.spyOn(api, "getLegalPending").mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+      await render(createElement(RootLayout));
+      await act(() => jest.advanceTimersByTime(LEGAL_FIRST_READ_MS));
+      expect(useLegalConsent.getState().status).toBe("unavailable");
+      expect(screen.queryByTestId("route:(tabs)")).toBeNull();
+      expect(screen.getByTestId("route:legal/review")).toBeTruthy();
+      await act(() => finish({ blocking: true, pending: [{ id: "terms-v2" } as api.LegalVersion], notices: [] }));
+      expect(useLegalConsent.getState().status).toBe("blocked");
+      expect(screen.queryByTestId("route:(tabs)")).toBeNull();
+      expect(screen.queryByTestId("route:order/[id]")).toBeNull();
+    } finally {
+      jest.useRealTimers();
     }
   });
 });

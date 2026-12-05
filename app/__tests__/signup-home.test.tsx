@@ -122,7 +122,6 @@ function renderInSafeArea(ui: ReactElement) {
 
 describe("SignupScreen finalize", () => {
   beforeEach(() => {
-    clearLegalGate();
     signUpState.status = "missing_requirements";
     signUpState.unverifiedFields = ["email_address"];
     signUpState.missingFields = [];
@@ -149,6 +148,7 @@ describe("SignupScreen finalize", () => {
       justProvisioned: false,
       clerkSyncNonce: 0,
     });
+    clearLegalGate();
     useSignupFlow.getState().reset();
     // Ticked by the person in real life; preset here (one press per test).
     useSignupFlow.getState().setConsent({ agreed: true, adult: true, guardian: false, marketing: false });
