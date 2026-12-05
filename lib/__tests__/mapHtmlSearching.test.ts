@@ -21,7 +21,7 @@ describe("printer map while looking for printers", () => {
   it("spreads rings from the place with transform and opacity only, still under reduce motion", () => {
     const html = buildMapHtml(printerMapModel({ ...base, searching: true }));
     expect(html).toContain("class=\"psearch' + (m.reduceMotion ? ' is-still' : '')");
-    expect(html).toMatch(/@keyframes psearch \{[^}]*transform: scale\(0\.15\); opacity: 0;/);
+    expect(html).toMatch(/@keyframes psearch \{[^}]*transform: scale\(0\.12\); opacity: 0;/);
     expect(html).toContain(".psearch.is-still .psearch-ring { animation: none;");
     expect(html).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.psearch \.psearch-ring \{ animation: none;/);
   });

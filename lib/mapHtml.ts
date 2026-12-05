@@ -331,18 +331,19 @@ export function buildMapHtml(model: MapModel): string {
     }
     @media (prefers-reduced-motion: reduce) { .pchip { transition: none; } }
     /* Looking for printers (gridgo-client#546): rings spread from the place, transform and opacity only. */
-    .psearch { position: relative; width: 168px; height: 168px; pointer-events: none; }
+    .psearch { position: relative; width: 200px; height: 200px; pointer-events: none; }
     .psearch-ring {
       position: absolute; inset: 0; border-radius: 999px; box-sizing: border-box;
-      border: 2px solid rgba(47,111,237,0.55); background: rgba(47,111,237,0.10);
-      transform: scale(0.15); opacity: 0;
-      animation: psearch 2.4s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+      border: 2px solid rgba(47,111,237,0.85); background: rgba(47,111,237,0.16);
+      transform: scale(0.12); opacity: 0;
+      animation: psearch 2.4s ease-out infinite;
     }
     .psearch-ring + .psearch-ring { animation-delay: 1.2s; }
-    .dark-attr .psearch-ring { border-color: rgba(66,165,245,0.7); background: rgba(66,165,245,0.12); }
+    .dark-attr .psearch-ring { border-color: rgba(66,165,245,0.9); background: rgba(66,165,245,0.18); }
     @keyframes psearch {
-      0% { transform: scale(0.15); opacity: 0; }
-      15% { opacity: 1; }
+      0% { transform: scale(0.12); opacity: 0; }
+      12% { transform: scale(0.25); opacity: 1; }
+      60% { transform: scale(0.7); opacity: 0.6; }
       100% { transform: scale(1); opacity: 0; }
     }
     .psearch.is-still .psearch-ring { animation: none; transform: scale(0.6); opacity: 0.8; }
@@ -709,8 +710,8 @@ export function buildMapHtml(model: MapModel): string {
             icon: L.divIcon({
               className: '',
               html: '<div class="psearch' + (m.reduceMotion ? ' is-still' : '') + '"><div class="psearch-ring"></div><div class="psearch-ring"></div></div>',
-              iconSize: [168, 168],
-              iconAnchor: [84, 84]
+              iconSize: [200, 200],
+              iconAnchor: [100, 100]
             }),
             interactive: false,
             keyboard: false,
