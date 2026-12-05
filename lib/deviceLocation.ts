@@ -235,12 +235,15 @@ export async function locationAccess(): Promise<LocationAccess> {
  * opens Android's location-settings dialog.
  */
 export async function locateForDefault(ask: boolean, stillWanted: () => boolean = () => true): Promise<DeviceLocationResult | null> {
+  // A permission ask made while this check was out (a "Use my location" tap) answers for it too.
+  const askedBefore = lastAsk;
   const access = await locationAccess();
   if (access === "denied") return { status: "denied", message: LOCATION_DENIED };
   if (access === "unavailable") {
     return { status: "unavailable", message: getLocationNative() ? LOCATION_UNAVAILABLE : LOCATION_NEEDS_REBUILD };
   }
   if (access === "undecided") {
+    if (lastAsk && lastAsk !== askedBefore) return readAfter(lastAsk, true);
     if (!ask || !stillWanted()) return null;
     return askThenRead(true);
   }
@@ -253,6 +256,37 @@ export async function requestCurrentLocation(): Promise<DeviceLocationResult> {
   return askThenRead(false);
 }
 
+/**
+ * One permission request at a time on the phone. Express's automatic ask and
+ * a "Use my location" tap share it: a second asker joins the request already
+ * out instead of queuing a second system dialog. A tap made after that request
+ * answered asks again, as a retry should.
+ */
+let pendingAsk: Promise<boolean> | null = null;
+/** The newest request (pending or answered): an automatic check that was out while it ran takes its answer. */
+let lastAsk: Promise<boolean> | null = null;
+
+function askPermission(Location: NonNullable<ReturnType<typeof getLocationNative>>): Promise<boolean> {
+  if (pendingAsk) return pendingAsk;
+  const asking = Location.requestForegroundPermissionsAsync().then((permission) => Boolean(permission.granted));
+  pendingAsk = asking;
+  lastAsk = asking;
+  const clear = () => {
+    if (pendingAsk === asking) pendingAsk = null;
+  };
+  asking.then(clear, clear);
+  return asking;
+}
+
+async function readAfter(asking: Promise<boolean>, quiet: boolean): Promise<DeviceLocationResult> {
+  try {
+    if (!(await asking)) return { status: "denied", message: LOCATION_DENIED };
+    return readPosition(quiet);
+  } catch {
+    return { status: "unavailable", message: LOCATION_UNAVAILABLE };
+  }
+}
+
 async function askThenRead(quiet: boolean): Promise<DeviceLocationResult> {
   const geo = browserGeolocation();
   if (geo) return readBrowserPosition(geo);
@@ -261,11 +295,7 @@ async function askThenRead(quiet: boolean): Promise<DeviceLocationResult> {
     return { status: "unavailable", message: LOCATION_NEEDS_REBUILD };
   }
   try {
-    const permission = await Location.requestForegroundPermissionsAsync();
-    if (!permission.granted) {
-      return { status: "denied", message: LOCATION_DENIED };
-    }
-    return readPosition(quiet);
+    return readAfter(askPermission(Location), quiet);
   } catch {
     return { status: "unavailable", message: LOCATION_UNAVAILABLE };
   }
