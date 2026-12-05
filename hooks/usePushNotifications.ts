@@ -112,7 +112,7 @@ async function resolvePushDestination(data: PushData, target: string): Promise<s
 export function usePushNotifications(): void {
   const router = useRouter();
   const navigation = useRootNavigationState();
-  const segments = useSegments();
+  const segments: readonly string[] = useSegments();
   const user = useSession((s) => s.user);
   const signedIn = hasActiveSession(user);
   const held = accountHold(user) != null;
