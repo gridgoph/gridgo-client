@@ -5,11 +5,13 @@ import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PlaceSheet } from "@/components/express/PaySheets";
-import { PrinterCard, UnavailableCard } from "@/components/express/PrinterCard";
+import { EXPRESS_RIGHTS_SCOPE } from "@/components/express/PayStep";
+import { AskPriceCard, PrinterCard, UnavailableCard } from "@/components/express/PrinterCard";
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { ShopRatingsPanel } from "@/components/express/ShopRatingsPanel";
 import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
 import { Pressable } from "@/components/Pressable";
+import { useAskShop } from "@/hooks/useAskShop";
 import { useRequestPick } from "@/hooks/useRequestPick";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation } from "@/lib/api";
@@ -18,10 +20,13 @@ import {
   activeFilterCount,
   activeFilterNames,
   applyFilters,
+  askFootLine,
+  askMoreLine,
   DELIVERY_MINIMUM_MINOR,
   feeRuleWords,
   filtersHideAllLine,
   forPaper,
+  isAskPrice,
   isExpressUnavailable,
   isPricePending,
   mapDetail,
@@ -40,7 +45,7 @@ import {
 import { REGULAR_PLANS_HREF } from "@/lib/planExpress";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { usesShopPrices } from "@/lib/whoPrints";
-import { currentPrinters, previewsSettled, retryPrinters, useExpress } from "@/store/express";
+import { claimMapSend, currentPrinters, previewsSettled, releaseMapSend, retryPrinters, useExpress } from "@/store/express";
 import { PINNED_SPOT_LABEL, useExpressSpot, type ExpressSpot } from "@/store/expressSpot";
 import { usePlatformSettings } from "@/store/platformSettings";
 
@@ -208,6 +213,7 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
   const rerouting = useExpress((state) => state.rerouteFor != null);
   const excluded = useExpress((state) => state.rerouteFor?.excluded);
   const pick = useRequestPick();
+  const asker = useAskShop();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // The selected shop's ratings, opened from the stars on its card.
   const [ratingsOpen, setRatingsOpen] = useState(false);
@@ -230,11 +236,24 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
   // the printers that can take it; these only ever explain the map. A
   // waiting request's next shop is picked from real choices only.
   const greyed = ready && !rerouting ? forPaper(printers?.shops ?? [], shopPrices).filter(isExpressUnavailable) : [];
+  // Shops with no live rate that GRIDGO lets the client ask (gridgo-api#530).
+  // Only GRIDGO sends them, so with Ask price off there are none to draw. They
+  // are offered on a fresh request and on a price discussion's own map, the
+  // only reroute GRIDGO lets pick one. The map's filters narrow them like any
+  // printer; a price range hides them, having no price to judge.
+  const askOffered = ready && (!rerouting || scoped);
+  const askable = askOffered
+    ? forPaper(printers?.shops ?? [], shopPrices).filter((card) => isAskPrice(card) && !excluded?.includes(card.supplierId))
+    : [];
+  const asking = applyFilters(askable, filters);
   const minimumMinor = printers?.expressDeliveryMinimumMinor ?? DELIVERY_MINIMUM_MINOR;
   const underMinimum = !shopPrices && !rerouting && underDeliveryMinimum(visible, fulfilment, minimumMinor);
   const pages = orderPages(all);
   const selected = selectedId
-    ? (visible.find((card) => card.supplierId === selectedId) ?? greyed.find((card) => card.supplierId === selectedId) ?? null)
+    ? (visible.find((card) => card.supplierId === selectedId) ??
+      asking.find((card) => card.supplierId === selectedId) ??
+      greyed.find((card) => card.supplierId === selectedId) ??
+      null)
     : null;
   const feeVisible = serviceFeeVisibleToClient(settings);
   const filterCount = activeFilterCount(filters);
@@ -279,9 +298,13 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
     // A pending card has no price to send yet; its Send waits for the preview.
     if (!selected || isPricePending(selected)) return;
     if (rerouting) {
-      void pick.send(selected);
+      // The map's one send: none while an Ask is out, and no Ask while this one is.
+      const flow = claimMapSend(selected.supplierId);
+      if (flow == null) return;
+      void pick.send(selected).finally(() => releaseMapSend(flow));
       return;
     }
+    if (useExpress.getState().asking || useExpress.getState().leaving) return;
     useExpress.getState().chooseShop(selected.supplierId, selected);
     useExpress.getState().goTo("pay");
   };
@@ -358,7 +381,15 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
         </Pressable>
       </View>
     );
-  } else if (printers && !visible.length && all.length) {
+  } else if (printers && !visible.length && asking.length) {
+    // Only shops with no price yet can take it: they are asked, never priced here.
+    foot = (
+      <View className="gap-1 pb-1" accessibilityLiveRegion="polite">
+        <Text className="text-center text-h3 text-text-primary">Ask a shop for its price</Text>
+        <Text className="text-center text-body text-text-secondary">{askFootLine(asking.length)}</Text>
+      </View>
+    );
+  } else if (printers && !visible.length && (all.length || askable.length)) {
     // Filters only ever narrow: say which ones emptied the map, and undo them in one tap.
     const names = activeFilterNames(filters);
     foot = (
@@ -410,6 +441,21 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
           {mapTitle(visible.length, fulfilment, shopPrices, shopPricedWhat(prints), pricing)}
         </Text>
         <Text className={delivering && !shopPrices ? "text-body text-text-secondary" : "text-center text-body text-text-secondary"}>{detail}</Text>
+        {asking.length ? (
+          <Text className={delivering && !shopPrices ? "text-body text-text-secondary" : "text-center text-body text-text-secondary"}>{askMoreLine(asking.length)}</Text>
+        ) : null}
+      </View>
+    );
+  }
+  // An Ask refused for a shop that has left the map: its card went with its
+  // pin, so the reason is said here, over whatever the map says now.
+  if (asker.error && !(selected && isAskPrice(selected))) {
+    foot = (
+      <View className="gap-3">
+        <Text className="rounded-field bg-surface-variant px-3 py-2 text-body text-error" accessibilityRole="alert">
+          {asker.error}
+        </Text>
+        {foot}
       </View>
     );
   }
@@ -450,7 +496,7 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
         <PrinterMap
           place={place}
           locations={directory}
-          cards={ready ? [...visible, ...greyed] : []}
+          cards={ready ? [...visible, ...asking, ...greyed] : []}
           selectedId={selected?.supplierId ?? null}
           minimumMinor={underMinimum ? minimumMinor : null}
           padBottom={footHeight}
@@ -462,6 +508,7 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
             useExpressSpot.getState().clear();
             setSelectedId(id);
             setRatingsOpen(false);
+            asker.clearError();
           }}
         />
         <Pressable
@@ -475,6 +522,19 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
         <View className="absolute bottom-0 left-0 right-0">
           {spot && !rerouting ? (
             <FootPanel onLayout={setFootHeight}>{foot}</FootPanel>
+          ) : selected && isAskPrice(selected) ? (
+            <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
+              <AskPriceCard
+                card={selected}
+                fulfilment={fulfilment}
+                rightsScope={rerouting ? null : EXPRESS_RIGHTS_SCOPE}
+                sending={asker.busy}
+                error={asker.error}
+                onAsk={() => void asker.ask(selected)}
+                onOpenPolicy={(href) => router.push(href)}
+                onClose={() => setSelectedId(null)}
+              />
+            </View>
           ) : selected && isExpressUnavailable(selected) ? (
             <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
               <UnavailableCard card={selected} onRegular={orderRegular} onClose={() => setSelectedId(null)} />
@@ -490,7 +550,7 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
               <ShopRatingsPanel
                 card={selected}
                 fulfilment={fulfilment}
-                sending={pick.busy}
+                sending={pick.busy || asker.busy}
                 onSend={send}
                 onClose={() => setRatingsOpen(false)}
                 onLayout={setFootHeight}
@@ -511,7 +571,7 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
                 shopPrices={shopPrices}
                 feeVisible={feeVisible}
                 revealedOn="accept"
-                sending={pick.busy}
+                sending={pick.busy || asker.busy}
                 onSend={send}
                 onClose={() => setSelectedId(null)}
                 onRatings={() => setRatingsOpen(true)}

@@ -287,6 +287,13 @@ export function buildMapHtml(model: MapModel): string {
     .pchip.is-unavailable.is-selected { opacity: 1; background: #ffffff; color: #1a1a1a; border: 2px solid #1a1a1a; transform: translate(-50%, -50%); }
     .pchip.is-unavailable.is-selected .pchip-icon { background: #A0A0A0; }
     .dark-attr .pchip.is-unavailable.is-selected { background: #1E1E1E; color: #F0F0F0; border-color: #F0F0F0; }
+    /* A shop with no price yet (gridgo-api#530): smaller and quieter than a priced pin, never over it. */
+    .pchip.is-ask { height: 28px; gap: 4px; padding: 2px 9px 2px 2px; font: 600 12px/1 system-ui, -apple-system, sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,0.14); }
+    .pchip.is-ask .pchip-icon { width: 22px; height: 22px; background: #4A4A4A; }
+    .pchip.is-ask .pchip-icon svg { width: 12px; height: 12px; }
+    .pchip.is-ask .pchip-tick { width: 12px; height: 12px; right: -3px; top: -3px; }
+    .dark-attr .pchip.is-ask .pchip-icon { background: #808080; }
+    .pchip.is-ask.is-closed .pchip-icon { background: #A0A0A0; }
     .pchip-icon svg { width: 16px; height: 16px; display: block; }
     .pchip-tick {
       position: absolute; right: -4px; top: -4px; width: 15px; height: 15px; border-radius: 999px;
@@ -511,7 +518,7 @@ export function buildMapHtml(model: MapModel): string {
 
     function printerIcon(p) {
       var home = p.kind === 'home';
-      var cls = 'pchip' + (home ? ' is-home' : '') + (p.open ? '' : ' is-closed') + (p.unavailable ? ' is-unavailable' : '')
+      var cls = 'pchip' + (home ? ' is-home' : '') + (p.open ? '' : ' is-closed') + (p.unavailable ? ' is-unavailable' : '') + (p.ask ? ' is-ask' : '')
         + (p.selected ? ' is-selected' : '');
       return L.divIcon({
         className: '',
@@ -535,7 +542,7 @@ export function buildMapHtml(model: MapModel): string {
           title: p.title,
           interactive: !p.locationOnly,
           keyboard: !p.locationOnly,
-          zIndexOffset: p.selected ? 1000 : (p.kind === 'home' ? -100 : (p.open ? 100 : 0))
+          zIndexOffset: p.selected ? 1000 : (p.kind === 'home' ? -100 : (p.ask ? 50 : (p.open ? 100 : 0)))
         }).addTo(map);
         if (!p.locationOnly) marker.on('click', function () { notify({ type: 'printer', id: p.id }); });
         markers.push(marker);

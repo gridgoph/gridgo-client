@@ -9,6 +9,7 @@
  * words on it. The server decides every state; nothing here guesses one.
  */
 
+import { awaitingPrices } from "@/lib/askPrice";
 import { serverClockKnown } from "@/lib/serverClock";
 import type {
   ExpressMoney,
@@ -91,6 +92,9 @@ export function acceptFirstStage(
     if (reroute === "discussion_map") return "discussion_map";
     const discussion = express.priceDiscussion?.status;
     if (discussion === "discussing" || discussion === "price_sent") return "discussing";
+    // An Ask price shop setting its prices waits on GRIDGO's minute on any
+    // attempt: it never moves on by itself, and it has no price to compare (gridgo-api#530).
+    if (awaitingPrices(order)) return "waiting";
     return (express.request?.attempt ?? 1) > 1 ? "rerouted" : "waiting";
   }
   if (PAY_STATES.includes(order.state) && express.payment?.status === "not_submitted") {

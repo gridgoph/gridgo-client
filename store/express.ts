@@ -47,7 +47,7 @@ import {
   printerChoiceMissing,
   usesShopPrices,
 } from "@/lib/whoPrints";
-import { isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
+import { isAskPrice, isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -150,6 +150,15 @@ type ExpressState = {
    * same files on "Who prints it?", and the chosen shop is sent the request
    * through the reroute route instead of a new order.
    */
+  /**
+   * Ask price sends still without a definitive answer (gridgo-api#530), by
+   * the draft part of their body (files, place and shop): the exact body and
+   * Idempotency-Key that went out, kept across step changes so a retry of
+   * the same send is the same request, whatever was sent in between.
+   */
+  askSends: Record<string, { body: Parameters<typeof api.askExpressPrice>[0]; key: string }>;
+  /** The shop the map's one send is out to right now (`claimMapSend`). */
+  asking: string | null;
   /** Picking the next shop for a waiting request; `excluded` are shops already asked, kept off the map. */
   rerouteFor: {
     orderId: string;
@@ -255,6 +264,29 @@ export const PREVIEW_POLL_LIMIT = 80;
 export const PREVIEW_STALLED = "Your pages are taking longer than usual to prepare.";
 let uploadSeq = 0;
 let draftSeq = 0;
+/** One Express flow, from opening to reset: a late answer checks it is still the flow that sent. */
+let flowSeq = 0;
+
+export function expressFlow(): number {
+  return flowSeq;
+}
+
+/**
+ * Claims the map's one send (Ask price or a priced pick), synchronously, so a
+ * second tap finds it taken. Answers this flow's id, or null when a send is out.
+ */
+export function claimMapSend(supplierId: string): number | null {
+  // Leaving: a send already landed and its screen is on the way, so the old map takes no other.
+  const state = useExpress.getState();
+  if (state.asking || state.leaving) return null;
+  useExpress.setState({ asking: supplierId });
+  return flowSeq;
+}
+
+/** Lets the claim go, unless the flow it belonged to is gone (a new flow owns the guard now). */
+export function releaseMapSend(flow: number): void {
+  if (flow === flowSeq) useExpress.setState({ asking: null });
+}
 let printersSeq = 0;
 let printerRead: { key: string; controller: AbortController } | null = null;
 const comparisons = new Map<string, AbortController>();
@@ -311,6 +343,8 @@ const INITIAL = {
   sample: false,
   group: null as { id: string } | null,
   rerouteFor: null as ExpressState["rerouteFor"],
+  askSends: {} as ExpressState["askSends"],
+  asking: null as string | null,
   printVersion: 2 as 1 | 2,
   planPreset: null as ExpressPlanType | null,
   planOrientation: true,
@@ -496,6 +530,27 @@ export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
 }
 
 /**
+ * The `POST /express/ask-price` body for an Ask price pin (gridgo-api#530):
+ * the draft's own place, product and prepared files, no listing id, and the
+ * accept-first and Looks right flags. Null while the files are not prepared.
+ */
+export function askPriceBody(state: ExpressState, card: ExpressShop): Omit<Parameters<typeof api.askExpressPrice>[0], "artworkRights"> | null {
+  if (!state.prints.length || !isAskPrice(card)) return null;
+  if (!previewsSettled(state, state.prints)) return null;
+  const where = placeBody(state);
+  if (!where) return null;
+  return {
+    supplierId: card.supplierId,
+    ...where,
+    ...(state.printVersion === 2 ? { productType: orderProduct(state.prints) } : {}),
+    files: draftFiles(state.prints, null, state),
+    acceptFirst: true,
+    looksRight: true,
+    sort: mapSort(state.printerSort),
+  };
+}
+
+/**
  * A shop's listing id goes on the draft only when it has one. A shop set up
  * through the guided sign-up has one listing per paper and colour, so its
  * first listing is usually the wrong one; without an id GRIDGO picks the
@@ -661,11 +716,13 @@ async function loadScopedPrinters(orderId: string): Promise<void> {
     const read = await api.readExpressRerouteShops(orderId);
     if (seq !== printersSeq) return;
     const state = useExpress.getState();
-    const shops = sortShops(read.shops.filter((card) => !isExpressUnavailable(card)), mapSort(state.printerSort));
+    const shops = sortShops(read.shops.filter((card) => !isExpressUnavailable(card) && !isAskPrice(card)), mapSort(state.printerSort));
+    // Shops that can only be asked for a price stay on the map, never in the instant choices.
+    const asking = read.shops.filter(isAskPrice);
     useExpressShops.getState().remember(shops);
     useExpress.setState({
       whoPrints: "on",
-      printers: { shops, sort: mapSort(state.printerSort), expanded: false, expandedZones: [], expansionReason: null, fareBands: [] },
+      printers: { shops: [...shops, ...asking], sort: mapSort(state.printerSort), expanded: false, expandedZones: [], expansionReason: null, fareBands: [] },
       printersFor: printsKey(state.prints),
       shops,
       printersLoading: false,
@@ -936,14 +993,17 @@ export const useExpress = create<ExpressState>((set, get) => ({
       if (seq !== printersSeq) return;
       // Only printers that can take the job are anyone's choice; the map
       // reads the greyed ones from `printers` itself (gridgo-client#498).
-      const available = read.shops.filter((card) => !isExpressUnavailable(card));
+      // Ask price pins are asked from their own card, never picked for Pay (gridgo-api#530).
+      const available = read.shops.filter((card) => !isExpressUnavailable(card) && !isAskPrice(card));
       useExpressShops.getState().remember(available);
       const current = get();
       const fresh = current.supplierId ? available.find((row) => row.supplierId === current.supplierId) : undefined;
       // A picked printer that closed, or can no longer take this job, is let
       // go; one this sort hides is kept.
       const greyed = read.shops.some((row) => row.supplierId === current.supplierId && isExpressUnavailable(row));
-      const lost = fresh?.selectable === false || greyed;
+      // A priced pick that comes back as Ask price has no price any more: it can never open Pay.
+      const unpriced = read.shops.some((row) => row.supplierId === current.supplierId && isAskPrice(row));
+      const lost = fresh?.selectable === false || greyed || unpriced;
       set({
         whoPrints: "on",
         printers: read,
@@ -1248,6 +1308,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     cancelPrinterRead();
     cancelFromPriceReads();
     previewSeq++;
+    flowSeq++;
     pendingReadKey = null;
     set({ ...INITIAL });
   },

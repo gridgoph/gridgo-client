@@ -83,17 +83,22 @@ export function listedPriceLine(discussion: ExpressPriceDiscussion, product: Exp
   return each != null ? `Listed price ${formatPhp(listed)} (${formatPhp(each)} per ${product?.unit || "page"})` : `Listed price ${formatPhp(listed)}`;
 }
 
-/** What happens if the five minutes run out, as the bar says it once a card is in (P1-R4). */
-export function noDealInTimeLine(product: ExpressProductUnit | null): string {
-  return mapOnly(product)
+/**
+ * What happens if the five minutes run out, as the bar says it once a card is
+ * in (P1-R4). After an Ask price there is no earlier price to keep, so no deal
+ * always opens the map (gridgo-api#530).
+ */
+export function noDealInTimeLine(product: ExpressProductUnit | null, askPrice = false): string {
+  return askPrice || mapOnly(product)
     ? "No deal in time? You pick another shop on the map."
     : "No deal in time? We send it to the nearest shop at your price.";
 }
 
 /** The yellow bar's line after "Discussing price ·". */
 export function discussionBarLine(discussion: ExpressPriceDiscussion, product: ExpressProductUnit | null): string {
-  if (discussion.status === "price_sent") return noDealInTimeLine(product);
-  return listedPriceLine(discussion, product) ?? noDealInTimeLine(product);
+  const ask = discussion.source === "ask_price";
+  if (discussion.status === "price_sent") return noDealInTimeLine(product, ask);
+  return listedPriceLine(discussion, product) ?? noDealInTimeLine(product, ask);
 }
 
 /** Whether this card is the one the client can still answer. The clock is GRIDGO's to close. */
@@ -124,6 +129,8 @@ export type OfferRow = {
 
 export type OfferCard = {
   eyebrow: string;
+  /** The eyebrow as it is spoken: "Price from Bajada Copy Centre". */
+  heading: string;
   reason: string | null;
   note: string | null;
   printing: OfferRow;
@@ -133,6 +140,8 @@ export type OfferCard = {
   extras: OfferRow | null;
   delivery: OfferRow | null;
   total: string;
+  /** "New total", or "Total" on an Ask price card, which has no earlier total. */
+  totalLabel: string;
   agreeLabel: string;
 };
 
@@ -159,11 +168,16 @@ export function offerCard(
   const extras = offer.extrasMinor ?? 0;
   const delivery = offer.deliveryFeeMinor ?? 0;
   const total = formatPhp(offer.totalMinor);
+  // An Ask price card is the shop's first price, so nothing about it is new (gridgo-api#530).
+  const heading = `${offer.source === "ask_price" ? "Price" : "New price"} from ${input.shop}`;
   return {
-    eyebrow: `NEW PRICE FROM ${input.shop.toUpperCase()}`,
+    eyebrow: heading.toUpperCase(),
+    heading,
     reason: offer.reason ? (PRICE_REASON_LABELS[offer.reason] ?? null) : null,
     note: offer.note,
     printing: { label, was: oldPrinting != null ? formatPhp(oldPrinting) : null, now: formatPhp(newPrinting) },
+    // A first price (Ask price) draws no rate: the offer's rate is the shop's
+    // own, without GRIDGO's fee, so it would disagree with the total paid.
     perUnit: input.showFee && oldUnit != null && newUnit != null ? `${formatPhp(oldUnit)} → ${formatPhp(newUnit)} per ${unit}` : null,
     fee:
       input.showFee && feeKnown
@@ -176,6 +190,7 @@ export function offerCard(
     extras: extras > 0 ? { label: "Extras", was: null, now: formatPhp(extras) } : null,
     delivery: delivery > 0 ? { label: "Delivery", was: null, now: formatPhp(delivery) } : null,
     total,
+    totalLabel: offer.source === "ask_price" ? "Total" : "New total",
     agreeLabel: `Agree · ${total}`,
   };
 }
@@ -201,13 +216,16 @@ export function offerOutcomeLine(status: ExpressPriceDiscussion["status"] | null
   }
 }
 
-/** The no-deal sheet (P1-R5). */
-export function noDealSheet(input: { shop: string; totalMinor: number | null }) {
+/** The no-deal sheet (P1-R5). After an Ask price, `askLine` says why no price came. */
+export function noDealSheet(input: { shop: string; totalMinor: number | null; askReason?: string | null }) {
+  // After an Ask price the reason leads: there was never a price to keep (gridgo-api#530).
   return {
-    title: "No problem. Where should it go?",
-    line: input.totalMinor != null
-      ? `No deal with ${input.shop}. Your price stays ${formatPhp(input.totalMinor)}. Nothing is charged.`
-      : `No deal with ${input.shop}. Nothing is charged.`,
+    title: input.askReason ?? "No problem. Where should it go?",
+    line:
+      (input.askReason ? "Pick another shop. Nothing is charged." : null) ??
+      (input.totalMinor != null
+        ? `No deal with ${input.shop}. Your price stays ${formatPhp(input.totalMinor)}. Nothing is charged.`
+        : `No deal with ${input.shop}. Nothing is charged.`),
     nearest: {
       title: "Send to nearest shop at my price",
       line: "Next open shop near you, same printing price. They get 1 minute to accept.",

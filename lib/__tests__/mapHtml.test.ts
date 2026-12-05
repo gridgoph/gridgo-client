@@ -123,3 +123,13 @@ describe("delivery map model", () => {
     expect(html).toContain("paddingBottomRight");
   });
 });
+
+// gridgo-api#530 (UX review C1): an Ask price pin is smaller and quieter than a priced pin, and drawn under it.
+describe("Ask price pins", () => {
+  it("styles an Ask pin compactly and stacks it under the priced pins", () => {
+    const html = buildMapHtml(model);
+    expect(html).toContain("(p.ask ? ' is-ask' : '')");
+    expect(html).toMatch(/\.pchip\.is-ask \{ height: 28px;[^}]*font: 600 12px/);
+    expect(html).toContain("(p.ask ? 50 : (p.open ? 100 : 0))");
+  });
+});

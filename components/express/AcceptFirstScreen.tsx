@@ -39,6 +39,7 @@ import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { useThemeColors } from "@/hooks/useTheme";
 import { serverClockKnown } from "@/lib/serverClock";
 import * as api from "@/lib/api";
+import { ASK_STEPS, ASK_WAIT_LINE, askedPinCard, askNoDealLine, askNoDealTitle, isAskPriceOrder } from "@/lib/askPrice";
 import {
   acceptFirstStage,
   candidateRows,
@@ -264,10 +265,12 @@ export function MapBackdrop({
   // Offered a pricier shop, the map lights that shop, not the one that said no (UX review C-07).
   const offered = order.expressOrder?.reroute?.status === "price_check" ? (order.expressOrder.reroute.candidate?.supplierId ?? null) : null;
   const current = offered ?? order.supplierId ?? order.expressOrder?.currentSupplierId ?? null;
+  // The asked shop is the chosen shop now, never a call to ask it (gridgo-api#530).
+  const cards = (context?.cards ?? []).map((card) => (card.supplierId === current && card.askPrice === true ? askedPinCard(card, order) : card));
   return (
     <PrinterMap
       place={place}
-      cards={context?.cards ?? []}
+      cards={cards}
       selectedId={current}
       minimumMinor={null}
       padBottom={0}
@@ -415,28 +418,40 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
   const facts = shopFactsLine({ zone: shop.card?.zone?.label ?? null, rating: shop.card?.rating ?? null });
   // A home printer is named for what it is, so its first word is no name to message.
   const short = shop.home ? "printer" : shop.name.split(" ")[0];
+  // Ask price (gridgo-api#530): the shop has GRIDGO's minute to send its prices, and none exists yet.
+  const ask = isAskPriceOrder(order);
   return (
     <>
       <View className="flex-row items-center gap-4">
         <CountdownRing label={clock} fraction={clockFraction(express.acceptBy, window, now)} />
         <View className="min-w-0 flex-1">
           <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
-            Asking {shop.name}
+            {ask ? `Asking ${shop.name} for prices` : `Asking ${shop.name}`}
           </Text>
           {facts ? <Text className="text-body text-text-secondary">{facts}</Text> : null}
         </View>
       </View>
       <StepList
-        steps={[
-          { label: "Sent to the shop", state: "done" },
-          { label: "Shop is checking your files", state: "current" },
-          { label: "You pay once they accept", state: "next" },
-        ]}
+        steps={
+          ask
+            ? [
+                { label: ASK_STEPS[0], state: "done" },
+                { label: ASK_STEPS[1], state: "current" },
+                { label: ASK_STEPS[2], state: "next" },
+              ]
+            : [
+                { label: "Sent to the shop", state: "done" },
+                { label: "Shop is checking your files", state: "current" },
+                { label: "You pay once they accept", state: "next" },
+              ]
+        }
       />
       <View className="flex-row gap-2">
         <RotateCw size={16} color={colors.brand} strokeWidth={2} aria-hidden />
         <Text className="min-w-0 flex-1 text-caption text-text-secondary">
-          No answer in 1 minute, or they say no? We send it to the next nearest open shop automatically. Nothing is charged.
+          {ask
+            ? ASK_WAIT_LINE
+            : "No answer in 1 minute, or they say no? We send it to the next nearest open shop automatically. Nothing is charged."}
         </Text>
       </View>
       <View className="flex-row gap-2">
@@ -457,7 +472,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
         </View>
       </View>
       <Text className="-mt-1 text-right text-caption text-text-muted">{CALL_LATER}</Text>
-      <PrimaryButton label="Pay · after they accept" onPress={() => undefined} disabled />
+      <PrimaryButton label={ask ? "Pay · after you agree a price" : "Pay · after they accept"} onPress={() => undefined} disabled />
       <ErrorLine text={action.error} />
       <Pressable
         onPress={() => setAsking(true)}
@@ -520,7 +535,7 @@ function DiscussingPanel({ order, now, shop, onResult }: PanelProps) {
         )}
         <View className="min-w-0 flex-1">
           <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
-            {priced ? `New price from ${shop.name}` : `${sentenceStart(shop.name)} wants to discuss the price`}
+            {priced ? `${isAskPriceOrder(order) ? "Price" : "New price"} from ${shop.name}` : `${sentenceStart(shop.name)} wants to discuss the price`}
           </Text>
           <Text className="text-body text-text-secondary">
             {priced ? "Agree or disagree in the chat." : "Chat with the shop about your print."}
@@ -529,7 +544,7 @@ function DiscussingPanel({ order, now, shop, onResult }: PanelProps) {
       </View>
       <View className="flex-row gap-2">
         <RotateCw size={16} color={colors.brand} strokeWidth={2} aria-hidden />
-        <Text className="min-w-0 flex-1 text-caption text-text-secondary">{`${noDealInTimeLine(product)} Nothing is charged.`}</Text>
+        <Text className="min-w-0 flex-1 text-caption text-text-secondary">{`${noDealInTimeLine(product, isAskPriceOrder(order))} Nothing is charged.`}</Text>
       </View>
       <PrimaryButton label={priced ? "See the new price" : "Open chat"} onPress={openChat} />
       <ErrorLine text={action.error} />
@@ -551,10 +566,11 @@ function DiscussingPanel({ order, now, shop, onResult }: PanelProps) {
 
 /** Under the no-deal sheet: what it is about, in case the sheet is behind a dialog or loading. */
 function NoDealPanel({ order, shop }: PanelProps) {
+  const ask = isAskPriceOrder(order);
   return (
     <View className="gap-1 pb-2">
-      <Text className="text-h3 font-bold text-text-primary">No deal with {shop.name}</Text>
-      <Text className="text-body text-text-secondary">{order.expressOrder?.fileReplacement?.refund?.status === "paid" ? "Your refund is complete. Choose another printer." : "Choose where your order goes. Nothing is charged."}</Text>
+      <Text className="text-h3 font-bold text-text-primary">{ask ? askNoDealTitle(shop.name, priceDiscussionOf(order)) : `No deal with ${shop.name}`}</Text>
+      <Text className="text-body text-text-secondary">{order.expressOrder?.fileReplacement?.refund?.status === "paid" ? "Your refund is complete. Choose another printer." : ask ? askNoDealLine(shop.name, priceDiscussionOf(order)) : "Choose where your order goes. Nothing is charged."}</Text>
     </View>
   );
 }
@@ -564,12 +580,15 @@ function NoDealMapPanel({ order, shop, context, onResult }: PanelProps) {
   const map = useNoDealMap(order, true, context?.place ?? null);
   const action = useRequestAction(onResult);
   const [asking, setAsking] = useState(false);
+  const ask = isAskPriceOrder(order);
   return (
     <>
       <View className="gap-1">
-        <Text className="text-h3 font-bold text-text-primary">No deal with {shop.name}</Text>
+        <Text className="text-h3 font-bold text-text-primary">{ask ? askNoDealTitle(shop.name, priceDiscussionOf(order)) : `No deal with ${shop.name}`}</Text>
         <Text className="text-body text-text-secondary">
-          Pick another shop on the map. {shop.name} is hidden for this order. {order.expressOrder?.fileReplacement?.refund?.status === "paid" ? "Your refund is complete." : "Nothing is charged."}
+          {ask && order.expressOrder?.fileReplacement?.refund?.status !== "paid"
+            ? `${askNoDealLine(shop.name, priceDiscussionOf(order))} Pick another shop on the map.`
+            : `Pick another shop on the map. ${shop.name} is hidden for this order. ${order.expressOrder?.fileReplacement?.refund?.status === "paid" ? "Your refund is complete." : "Nothing is charged."}`}
         </Text>
       </View>
       <PrimaryButton label={map.busy ? "Opening the map…" : "Find a shop"} onPress={() => void map.open()} busy={map.busy} />
