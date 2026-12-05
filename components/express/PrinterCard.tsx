@@ -420,6 +420,9 @@ export function AskPriceCard({
     home ? homeDistanceWords(card.distanceMeters) : distanceLabel(card.distanceMeters),
     fulfilment === "pickup" && !home ? walkWords(card.walkingTimeMinutes) : null,
   ].filter(Boolean).join(" · ");
+  // GRIDGO sends the delivery fare on its own; only the printing price waits on the shop (EXPRESS_API.md, Ask price).
+  const fare = fulfilment === "delivery" && typeof card.deliveryFareMinor === "number" ? card.deliveryFareMinor : null;
+  const priceLine = fare != null ? `Delivery ${pinPesos(fare)}. ${ASK_PRICE_LINE}` : ASK_PRICE_LINE;
   const ready = open && rights && !sending;
   return (
     <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${name}, no price yet`}>
@@ -435,11 +438,11 @@ export function AskPriceCard({
         </View>
         <CloseButton onPress={onClose} />
       </View>
-      <View className="flex-row items-start gap-2 rounded-field bg-surface-variant px-3 py-2.5" accessible accessibilityLabel={`No price yet. ${ASK_PRICE_LINE}`}>
+      <View className="flex-row items-start gap-2 rounded-field bg-surface-variant px-3 py-2.5" accessible accessibilityLabel={`No price yet. ${priceLine}`}>
         <MessageCircleQuestion size={16} color={colors.textSecondary} strokeWidth={2.25} style={{ marginTop: 2 }} aria-hidden />
         <View className="min-w-0 flex-1">
           <Text className="text-body font-bold text-text-primary">No price yet</Text>
-          <Text className="text-body text-text-secondary">{ASK_PRICE_LINE}</Text>
+          <Text className="text-body text-text-secondary">{priceLine}</Text>
         </View>
       </View>
       {rightsScope ? <ArtworkRightsBox scope={rightsScope} onOpen={onOpenPolicy} disabled={sending} /> : null}

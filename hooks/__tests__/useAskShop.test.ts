@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { useAskShop } from "@/hooks/useAskShop";
 import * as api from "@/lib/api";
 import { ASK_UNCERTAIN } from "@/lib/askPrice";
+import { useArtworkRights } from "@/store/artworkRights";
 import { useExpress } from "@/store/express";
 import { PLACE, seedPreview } from "@/test/expressPreviewFixtures";
 import { printerCard } from "@/test/whoPrintsFixtures";
@@ -74,7 +75,7 @@ it("sends the prepared files, the rights consent and the handover to ask-price, 
   expect(sent[0].body).not.toHaveProperty("catalogItemId");
   expect(sent[0].key).toBeTruthy();
   expect(mockReplace).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "ord_ask" } });
-  expect(useExpress.getState().askSend).toBeNull();
+  expect(useExpress.getState().askSends).toEqual({});
 });
 
 it("retries an unconfirmed send with the very same body and key, even after going back to Preview", async () => {
@@ -118,8 +119,61 @@ it("reads the map again when the pin went stale, and says so once it has", async
   const result = await ask();
   expect(loadPrinters).toHaveBeenCalledTimes(1);
   expect(mockReplace).not.toHaveBeenCalled();
-  expect(result.current.error).toBe("That shop can't be asked right now. The map is up to date again.");
-  expect(useExpress.getState().askSend).toBeNull();
+  expect(result.current.error).toBe("That shop can't be asked right now. Pick another shop.");
+  expect(useExpress.getState().askSends).toEqual({});
+});
+
+it("keeps an unconfirmed send's key when another shop is asked and refused in between", async () => {
+  const other = { ...card, supplierId: "ask_2", name: "Matina Print Stop" };
+  answers.push(() => json(503, { error: "unavailable" }));
+  await ask();
+  answers.push(() => json(409, { error: "file_not_ready" }));
+  const { result } = await renderHook(() => useAskShop());
+  await act(async () => {
+    await result.current.ask(other);
+  });
+  answers.push(() => json(201, { order: { id: "ord_ask" } }));
+  await ask();
+  expect(sent.map((row) => row.body.supplierId)).toEqual(["ask_1", "ask_2", "ask_1"]);
+  expect(sent[1].key).not.toBe(sent[0].key);
+  expect(sent[2].key).toBe(sent[0].key);
+  expect(sent[2].body).toEqual(sent[0].body);
+});
+
+it("lets a late answer from a closed Express flow touch nothing in the next one", async () => {
+  const release: ((response: Response) => void)[] = [];
+  const deferred = () => new Promise<Response>((resolve) => release.push(resolve));
+  answers.push(deferred, deferred);
+  const a = await renderHook(() => useAskShop());
+  let tapA: Promise<void> = Promise.resolve();
+  await act(async () => {
+    tapA = a.result.current.ask(card);
+  });
+  // The client backs out of Express (the route resets it) and starts draft B on Printer.
+  seedPreview();
+  useExpress.setState({ step: "printer", shops: [], printerSort: "nearest" });
+  useArtworkRights.getState().setAgreed("express", true);
+  const b = await renderHook(() => useAskShop());
+  let tapB: Promise<void> = Promise.resolve();
+  await act(async () => {
+    tapB = b.result.current.ask(card);
+  });
+  const bSends = useExpress.getState().askSends;
+  await act(async () => {
+    release[0](json(201, { order: { id: "ord_a" } }));
+    await tapA;
+  });
+  expect(mockReplace).not.toHaveBeenCalled();
+  expect(useExpress.getState().asking).toBe("ask_1");
+  expect(useExpress.getState().leaving).toBe(false);
+  expect(useExpress.getState().askSends).toBe(bSends);
+  expect(useArtworkRights.getState().agreed.express).toBe(true);
+  await act(async () => {
+    release[1](json(201, { order: { id: "ord_b" } }));
+    await tapB;
+  });
+  expect(mockReplace).toHaveBeenCalledTimes(1);
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "ord_b" } });
 });
 
 it("never picks an Ask price shop on a reroute GRIDGO does not allow it on", async () => {

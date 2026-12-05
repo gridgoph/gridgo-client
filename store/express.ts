@@ -151,13 +151,13 @@ type ExpressState = {
    * through the reroute route instead of a new order.
    */
   /**
-   * The Ask price send still without a definitive answer (gridgo-api#530):
-   * the exact body and Idempotency-Key that went out, kept across step
-   * changes so a retry of the same files and shop is the same request.
-   * `draftKey` is the draft part of the body, which decides "the same send".
+   * Ask price sends still without a definitive answer (gridgo-api#530), by
+   * the draft part of their body (files, place and shop): the exact body and
+   * Idempotency-Key that went out, kept across step changes so a retry of
+   * the same send is the same request, whatever was sent in between.
    */
-  askSend: { supplierId: string; draftKey: string; body: Parameters<typeof api.askExpressPrice>[0]; key: string } | null;
-  /** The shop an Ask is being sent to right now; every map send waits on it. */
+  askSends: Record<string, { body: Parameters<typeof api.askExpressPrice>[0]; key: string }>;
+  /** The shop the map's one send is out to right now (`claimMapSend`). */
   asking: string | null;
   /** Picking the next shop for a waiting request; `excluded` are shops already asked, kept off the map. */
   rerouteFor: {
@@ -264,6 +264,27 @@ export const PREVIEW_POLL_LIMIT = 80;
 export const PREVIEW_STALLED = "Your pages are taking longer than usual to prepare.";
 let uploadSeq = 0;
 let draftSeq = 0;
+/** One Express flow, from opening to reset: a late answer checks it is still the flow that sent. */
+let flowSeq = 0;
+
+export function expressFlow(): number {
+  return flowSeq;
+}
+
+/**
+ * Claims the map's one send (Ask price or a priced pick), synchronously, so a
+ * second tap finds it taken. Answers this flow's id, or null when a send is out.
+ */
+export function claimMapSend(supplierId: string): number | null {
+  if (useExpress.getState().asking) return null;
+  useExpress.setState({ asking: supplierId });
+  return flowSeq;
+}
+
+/** Lets the claim go, unless the flow it belonged to is gone (a new flow owns the guard now). */
+export function releaseMapSend(flow: number): void {
+  if (flow === flowSeq) useExpress.setState({ asking: null });
+}
 let printersSeq = 0;
 let printerRead: { key: string; controller: AbortController } | null = null;
 const comparisons = new Map<string, AbortController>();
@@ -320,7 +341,7 @@ const INITIAL = {
   sample: false,
   group: null as { id: string } | null,
   rerouteFor: null as ExpressState["rerouteFor"],
-  askSend: null as ExpressState["askSend"],
+  askSends: {} as ExpressState["askSends"],
   asking: null as string | null,
   printVersion: 2 as 1 | 2,
   planPreset: null as ExpressPlanType | null,
@@ -1285,6 +1306,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     cancelPrinterRead();
     cancelFromPriceReads();
     previewSeq++;
+    flowSeq++;
     pendingReadKey = null;
     set({ ...INITIAL });
   },

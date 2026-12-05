@@ -32,6 +32,13 @@ it("asks the client to ask a shop when only unpriced shops can take it", async (
   expect(screen.getByText("2 shops print this but have no price yet. Tap a pin to ask one.")).toBeTruthy();
 });
 
+it("tells the client, under the priced printers, how many more shops can be asked", async () => {
+  const priced = printerCard({ supplierId: "shop_1" });
+  seedWhoPrints({ printers: printersRead([priced, askPin()]), shops: [priced], fulfilment: "pickup" });
+  await renderScreen(<PrinterStep />);
+  expect(screen.getByText("+1 shop you can ask for a price")).toBeTruthy();
+});
+
 it("draws nothing of Ask price when GRIDGO sends no Ask pins", async () => {
   seedOnlyAsk([]);
   await renderScreen(<PrinterStep />);

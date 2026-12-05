@@ -21,6 +21,7 @@ import {
   activeFilterNames,
   applyFilters,
   askFootLine,
+  askMoreLine,
   DELIVERY_MINIMUM_MINOR,
   feeRuleWords,
   filtersHideAllLine,
@@ -44,7 +45,7 @@ import {
 import { REGULAR_PLANS_HREF } from "@/lib/planExpress";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { usesShopPrices } from "@/lib/whoPrints";
-import { currentPrinters, previewsSettled, retryPrinters, useExpress } from "@/store/express";
+import { claimMapSend, currentPrinters, previewsSettled, releaseMapSend, retryPrinters, useExpress } from "@/store/express";
 import { PINNED_SPOT_LABEL, useExpressSpot, type ExpressSpot } from "@/store/expressSpot";
 import { usePlatformSettings } from "@/store/platformSettings";
 
@@ -297,9 +298,13 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
     // A pending card has no price to send yet; its Send waits for the preview.
     if (!selected || isPricePending(selected)) return;
     if (rerouting) {
-      void pick.send(selected);
+      // The map's one send: none while an Ask is out, and no Ask while this one is.
+      const flow = claimMapSend(selected.supplierId);
+      if (flow == null) return;
+      void pick.send(selected).finally(() => releaseMapSend(flow));
       return;
     }
+    if (useExpress.getState().asking) return;
     useExpress.getState().chooseShop(selected.supplierId, selected);
     useExpress.getState().goTo("pay");
   };
@@ -436,6 +441,21 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
           {mapTitle(visible.length, fulfilment, shopPrices, shopPricedWhat(prints), pricing)}
         </Text>
         <Text className={delivering && !shopPrices ? "text-body text-text-secondary" : "text-center text-body text-text-secondary"}>{detail}</Text>
+        {asking.length ? (
+          <Text className={delivering && !shopPrices ? "text-body text-text-secondary" : "text-center text-body text-text-secondary"}>{askMoreLine(asking.length)}</Text>
+        ) : null}
+      </View>
+    );
+  }
+  // An Ask refused for a shop that has left the map: its card went with its
+  // pin, so the reason is said here, over whatever the map says now.
+  if (asker.error && !(selected && isAskPrice(selected))) {
+    foot = (
+      <View className="gap-3">
+        <Text className="rounded-field bg-surface-variant px-3 py-2 text-body text-error" accessibilityRole="alert">
+          {asker.error}
+        </Text>
+        {foot}
       </View>
     );
   }
@@ -530,7 +550,7 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
               <ShopRatingsPanel
                 card={selected}
                 fulfilment={fulfilment}
-                sending={pick.busy}
+                sending={pick.busy || asker.busy}
                 onSend={send}
                 onClose={() => setRatingsOpen(false)}
                 onLayout={setFootHeight}
@@ -551,7 +571,7 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
                 shopPrices={shopPrices}
                 feeVisible={feeVisible}
                 revealedOn="accept"
-                sending={pick.busy}
+                sending={pick.busy || asker.busy}
                 onSend={send}
                 onClose={() => setSelectedId(null)}
                 onRatings={() => setRatingsOpen(true)}

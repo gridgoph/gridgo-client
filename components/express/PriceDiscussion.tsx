@@ -12,7 +12,7 @@ import { SkeletonBlock } from "@/components/Skeleton";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
-import { askNoDealLine, isAskPriceOrder } from "@/lib/askPrice";
+import { askNoDealReason, isAskPriceOrder } from "@/lib/askPrice";
 import {
   canAnswer,
   discussionBarLine,
@@ -261,8 +261,8 @@ export function NoDealSheet({
   const focused = useScreenFocused();
   const express = order.expressOrder;
   // After an Ask price there was never a price: the sheet says why none came (gridgo-api#530).
-  const askLine = isAskPriceOrder(order) ? askNoDealLine(shop, priceDiscussionOf(order)) : null;
-  const words = noDealSheet({ shop, totalMinor: express?.money?.totalMinor ?? null, askLine });
+  const askReason = isAskPriceOrder(order) ? askNoDealReason(shop, priceDiscussionOf(order)) : null;
+  const words = noDealSheet({ shop, totalMinor: express?.money?.totalMinor ?? null, askReason });
   const nearest = samePriceOffered(express);
   const replacement = replacementOutcome(order);
   const refunded = express?.fileReplacement?.refund?.status === "paid";

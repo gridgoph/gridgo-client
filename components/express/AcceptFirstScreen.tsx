@@ -39,7 +39,7 @@ import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { useThemeColors } from "@/hooks/useTheme";
 import { serverClockKnown } from "@/lib/serverClock";
 import * as api from "@/lib/api";
-import { ASK_STEPS, ASK_WAIT_LINE, askNoDealLine, askNoDealTitle, isAskPriceOrder } from "@/lib/askPrice";
+import { ASK_STEPS, ASK_WAIT_LINE, askedPinCard, askNoDealLine, askNoDealTitle, isAskPriceOrder } from "@/lib/askPrice";
 import {
   acceptFirstStage,
   candidateRows,
@@ -265,10 +265,12 @@ export function MapBackdrop({
   // Offered a pricier shop, the map lights that shop, not the one that said no (UX review C-07).
   const offered = order.expressOrder?.reroute?.status === "price_check" ? (order.expressOrder.reroute.candidate?.supplierId ?? null) : null;
   const current = offered ?? order.supplierId ?? order.expressOrder?.currentSupplierId ?? null;
+  // The asked shop is the chosen shop now, never a call to ask it (gridgo-api#530).
+  const cards = (context?.cards ?? []).map((card) => (card.supplierId === current && card.askPrice === true ? askedPinCard(card, order) : card));
   return (
     <PrinterMap
       place={place}
-      cards={context?.cards ?? []}
+      cards={cards}
       selectedId={current}
       minimumMinor={null}
       padBottom={0}

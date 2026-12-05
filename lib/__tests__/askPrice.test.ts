@@ -1,7 +1,7 @@
 import { acceptFirstStage } from "@/lib/acceptFirst";
-import { askErrorLine, askNoDealLine, askNoDealTitle, awaitingPrices, isAskPriceOrder } from "@/lib/askPrice";
+import { askedPinCard, askErrorLine, askNoDealLine, askNoDealReason, askNoDealTitle, awaitingPrices, isAskPriceOrder } from "@/lib/askPrice";
 import { discussionBarLine, noDealInTimeLine, noDealSheet, offerCard } from "@/lib/priceDiscussion";
-import { applyFilters, askFootLine, isAskPrice, isExpressUnavailable, NO_FILTERS, printerPins } from "@/lib/printerMap";
+import { applyFilters, askFootLine, askMoreLine, isAskPrice, isExpressUnavailable, NO_FILTERS, printerPins } from "@/lib/printerMap";
 import { acceptFirstOrder } from "@/test/acceptFirstFixtures";
 import { DOCUMENTS, discussion, priceOffer, sentDiscussion } from "@/test/priceDiscussionFixtures";
 import { printerCard } from "@/test/whoPrintsFixtures";
@@ -16,7 +16,8 @@ describe("the map", () => {
     expect(isAskPrice(card)).toBe(true);
     expect(isExpressUnavailable(card)).toBe(false);
     const [pin] = printerPins([card], { selectedId: null, areas: {}, minimumMinor: null });
-    expect(pin).toMatchObject({ id: "ask_1", label: "Ask this shop", open: true });
+    // Short and flagged, so the map draws it smaller and under the priced pins.
+    expect(pin).toMatchObject({ id: "ask_1", label: "Ask price", open: true, ask: true });
     expect(pin.unavailable).toBeUndefined();
     expect(pin.title).not.toMatch(/₱/);
   });
@@ -30,6 +31,8 @@ describe("the map", () => {
     const unverified = askPin({ supplierId: "ask_2", verificationLevel: "starter" });
     expect(applyFilters([askPin(), unverified], { ...NO_FILTERS, verified: true }).map((card) => card.supplierId)).toEqual(["ask_1"]);
     expect(applyFilters([askPin()], { ...NO_FILTERS, maxMinor: 5000 })).toEqual([]);
+    // Open now reads the pin's own open state, never its not-for-instant-checkout flag.
+    expect(applyFilters([askPin(), askPin({ supplierId: "ask_3", isOpenNow: false, openStatus: "closed" })], { ...NO_FILTERS, openNow: true }).map((card) => card.supplierId)).toEqual(["ask_1"]);
   });
 
   it("keeps a shop GRIDGO greys as greyed", () => {
@@ -39,6 +42,19 @@ describe("the map", () => {
   it("says how many shops can be asked when none has a price", () => {
     expect(askFootLine(1)).toBe("1 shop prints this but has no price yet. Tap its pin to ask it.");
     expect(askFootLine(3)).toBe("3 shops print this but have no price yet. Tap a pin to ask one.");
+    expect(askMoreLine(0)).toBeNull();
+    expect(askMoreLine(1)).toBe("+1 shop you can ask for a price");
+    expect(askMoreLine(3)).toBe("+3 shops you can ask for a price");
+  });
+
+  it("draws the asked shop as the chosen shop, with the agreed total once agreed", () => {
+    const pinOf = (order: Parameters<typeof askedPinCard>[1]) =>
+      printerPins([askedPinCard(askPin(), order)], { selectedId: "ask_1", areas: {}, minimumMinor: null })[0];
+    const waiting = acceptFirstOrder({}, { askPrice: true, priceDiscussion: { status: "awaiting_prices", source: "ask_price", offer: null } as never });
+    expect(pinOf(waiting)).toMatchObject({ label: "", selected: true });
+    expect(pinOf(waiting).ask).toBeUndefined();
+    const agreed = acceptFirstOrder({}, { askPrice: true, priceDiscussion: sentDiscussion({ status: "agreed", source: "ask_price", offer: priceOffer({ totalMinor: 1700 }) }) });
+    expect(pinOf(agreed).label).toBe("₱17");
   });
 });
 
@@ -71,6 +87,8 @@ describe("the order", () => {
     expect(card.eyebrow).toBe("PRICE FROM BAJADA COPY CENTRE");
     expect(card.totalLabel).toBe("Total");
     expect(card.printing.was).toBeNull();
+    // Its own page rate, to compare with the priced pins just left.
+    expect(card.perUnit).toBe("₱4.50 per page");
     const usual = offerCard(priceOffer(), { shop: "Lantaw Prints", product: DOCUMENTS, showFee: true });
     expect([usual.heading, usual.totalLabel]).toEqual(["New price from Lantaw Prints", "New total"]);
   });
@@ -92,8 +110,9 @@ describe("the order", () => {
     expect(askNoDealLine("Bajada", null)).toBe("Bajada could not give you a price now. Nothing is charged.");
     expect(askNoDealTitle("Bajada", { offer: null })).toBe("No price from Bajada");
     expect(askNoDealTitle("Bajada", { offer: priced })).toBe("No deal with Bajada");
-    const sheet = noDealSheet({ shop: "Bajada", totalMinor: null, askLine: askNoDealLine("Bajada", { status: "declined", offer: null }) });
-    expect([sheet.title, sheet.line]).toEqual(["Where should it go?", "Bajada said not now. Nothing is charged."]);
+    // The sheet leads with the reason.
+    const sheet = noDealSheet({ shop: "Bajada", totalMinor: null, askReason: askNoDealReason("Bajada", { status: "declined", offer: null }) });
+    expect([sheet.title, sheet.line]).toEqual(["Bajada said not now", "Pick another shop. Nothing is charged."]);
   });
 
   it("says each refusal plainly, including an approval Express cannot collect yet", () => {

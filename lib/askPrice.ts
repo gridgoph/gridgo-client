@@ -14,7 +14,7 @@
   - No price is said before the shop enters one.
 */
 
-import type { ExpressOrder, ExpressPriceDiscussion, Order } from "@/lib/api";
+import type { ExpressOrder, ExpressPriceDiscussion, ExpressShop, Order } from "@/lib/api";
 
 /** Whether this attempt was an Ask price: the order's flag, else its discussion's source. */
 export function isAskPriceOrder(order: Pick<Order, "expressOrder"> | null | undefined): boolean {
@@ -52,19 +52,44 @@ export function askNoDealLine(
   shop: string,
   discussion: Pick<ExpressPriceDiscussion, "status" | "offer"> | null | undefined,
 ): string {
+  return `${askNoDealReason(shop, discussion)}. Nothing is charged.`;
+}
+
+/** The reason alone, as the no-deal sheet's heading says it. */
+export function askNoDealReason(
+  shop: string,
+  discussion: Pick<ExpressPriceDiscussion, "status" | "offer"> | null | undefined,
+): string {
   const priced = discussion?.offer != null;
   switch (discussion?.status) {
     case "disagreed":
-      return `You said no to ${shop}'s price. Nothing is charged.`;
+      return `You said no to ${shop}'s price`;
     case "timed_out":
-      return priced
-        ? `Time ran out on ${shop}'s price. Nothing is charged.`
-        : `${shop} did not send prices in time. Nothing is charged.`;
+      return priced ? `Time ran out on ${shop}'s price` : `${shop} did not send prices in time`;
     case "declined":
-      return priced ? `${shop} withdrew its price. Nothing is charged.` : `${shop} said not now. Nothing is charged.`;
+      return priced ? `${shop} withdrew its price` : `${shop} said not now`;
     default:
-      return `${shop} could not give you a price now. Nothing is charged.`;
+      return `${shop} could not give you a price now`;
   }
+}
+
+/**
+ * The asked shop's card as the waiting and Pay screens' map draws it: the
+ * chosen shop, no longer a call to ask. Its pin carries the agreed total once
+ * the client agreed, and only the shop's mark before that.
+ */
+export function askedPinCard(card: ExpressShop, order: Pick<Order, "expressOrder">): ExpressShop {
+  const discussion = order.expressOrder?.priceDiscussion;
+  const agreed = discussion?.status === "agreed" ? (discussion.offer?.totalMinor ?? null) : null;
+  return {
+    ...card,
+    askPrice: false,
+    expressAvailable: true,
+    selectable: true,
+    pricePending: false,
+    quote: null,
+    price: agreed != null ? { totalMinor: agreed, printedPages: 0, perPageMinor: 0, perPageMixed: false } : null,
+  };
 }
 
 /** An Ask whose answer was lost: GRIDGO may have it, and the retry is the same request. */
@@ -83,7 +108,7 @@ export function askNoDealTitle(shop: string, discussion?: Pick<ExpressPriceDiscu
 export function askErrorLine(code: string | null): string {
   switch (code) {
     case "express_ask_price_unavailable":
-      return "That shop can't be asked right now. The map is up to date again.";
+      return "That shop can't be asked right now. Pick another shop.";
     case "approval_proof_required":
       // Express cannot collect a signed approval yet (gridgo-api#530 follow-up).
       return "This order needs an approval that Express can't collect yet. Choose a shop with a price, or order the regular way.";

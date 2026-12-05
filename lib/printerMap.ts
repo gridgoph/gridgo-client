@@ -141,7 +141,8 @@ function priceOn(card: ExpressShop, basis: PriceBasis): number | null {
 }
 
 export function isOpenPrinter(card: ExpressShop): boolean {
-  return card.selectable !== false && card.isOpenNow !== false && card.openStatus !== "closed";
+  // An Ask price pin is never selectable for instant checkout; whether it is open is its own open state (gridgo-api#530).
+  return (card.selectable !== false || isAskPrice(card)) && card.isOpenNow !== false && card.openStatus !== "closed";
 }
 
 const isVerified = (card: ExpressShop) => card.verificationLevel === "verified";
@@ -165,8 +166,16 @@ export function isAskPrice(card: Pick<ExpressShop, "askPrice">): boolean {
   return card.askPrice === true;
 }
 
-/** What an Ask price pin and its card say instead of a price. */
+/** What an Ask price card's button says. */
 export const ASK_THIS_SHOP = "Ask this shop";
+/** What an Ask price pin says instead of a price: short, so it never covers a priced pin. */
+export const ASK_PIN_LABEL = "Ask price";
+
+/** Under the map's headline while priced printers are there too: the shops that can only be asked. */
+export function askMoreLine(count: number): string | null {
+  if (count < 1) return null;
+  return `+${count} ${count === 1 ? "shop" : "shops"} you can ask for a price`;
+}
 
 /**
  * A shop that offers this print while the files are still being prepared
@@ -366,6 +375,8 @@ export type PrinterPin = {
   unavailable?: boolean;
   /** Location-only pins cannot open a file-specific offer. */
   locationOnly?: boolean;
+  /** A shop with no price yet (gridgo-api#530): a quieter pin, drawn under the priced ones. */
+  ask?: boolean;
 };
 
 export function directoryPins(rows: ExpressPrinterLocation[], areas: Record<string, GeoPoint | null | undefined>): PrinterPin[] {
@@ -411,8 +422,9 @@ export function printerPins(
         kind: home ? "home" : "shop",
         lat: point.lat,
         lng: point.lng,
-        label: open ? ASK_THIS_SHOP : "Closed",
+        label: open ? ASK_PIN_LABEL : "Closed",
         open,
+        ask: true,
         verified: isVerified(card),
         selected: card.supplierId === input.selectedId,
         area,

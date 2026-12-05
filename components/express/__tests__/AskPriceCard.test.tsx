@@ -27,6 +27,13 @@ it("names the shop, its open state and distance, says there is no price yet, and
   expect(screen.getByRole("button", { name: "Ask this shop" })).toBeDisabled();
 });
 
+it("says GRIDGO's delivery fare when delivering, and still no printing price", async () => {
+  useArtworkRights.getState().setAgreed("express", false);
+  await render(<AskPriceCard {...props} fulfilment="delivery" card={{ ...card, deliveryFareMinor: 8900 }} onAsk={jest.fn()} />);
+  expect(screen.getByText(/^Delivery ₱89\. The shop gets 1 minute/)).toBeTruthy();
+  expect(screen.getAllByText(/₱/)).toHaveLength(1);
+});
+
 it("asks the shop once the rights are ticked", async () => {
   useArtworkRights.getState().setAgreed("express", true);
   const onAsk = jest.fn();

@@ -176,7 +176,13 @@ export function offerCard(
     reason: offer.reason ? (PRICE_REASON_LABELS[offer.reason] ?? null) : null,
     note: offer.note,
     printing: { label, was: oldPrinting != null ? formatPhp(oldPrinting) : null, now: formatPhp(newPrinting) },
-    perUnit: input.showFee && oldUnit != null && newUnit != null ? `${formatPhp(oldUnit)} → ${formatPhp(newUnit)} per ${unit}` : null,
+    // A first price (Ask price) has nothing to compare: its own rate, as a priced shop's card says it.
+    perUnit:
+      input.showFee && newUnit != null
+        ? oldUnit != null
+          ? `${formatPhp(oldUnit)} → ${formatPhp(newUnit)} per ${unit}`
+          : `${formatPhp(newUnit)} per ${unit}`
+        : null,
     fee:
       input.showFee && feeKnown
         ? {
@@ -215,11 +221,12 @@ export function offerOutcomeLine(status: ExpressPriceDiscussion["status"] | null
 }
 
 /** The no-deal sheet (P1-R5). After an Ask price, `askLine` says why no price came. */
-export function noDealSheet(input: { shop: string; totalMinor: number | null; askLine?: string | null }) {
+export function noDealSheet(input: { shop: string; totalMinor: number | null; askReason?: string | null }) {
+  // After an Ask price the reason leads: there was never a price to keep (gridgo-api#530).
   return {
-    title: input.askLine ? "Where should it go?" : "No problem. Where should it go?",
+    title: input.askReason ?? "No problem. Where should it go?",
     line:
-      input.askLine ??
+      (input.askReason ? "Pick another shop. Nothing is charged." : null) ??
       (input.totalMinor != null
         ? `No deal with ${input.shop}. Your price stays ${formatPhp(input.totalMinor)}. Nothing is charged.`
         : `No deal with ${input.shop}. Nothing is charged.`),
