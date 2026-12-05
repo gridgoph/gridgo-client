@@ -74,22 +74,32 @@ export const useLegalConsent = create<LegalConsentState>((set, get) => ({
     const read = ++generation;
     const current = () => read === generation && get().userId === userId;
     if (get().status === "unavailable") set({ status: "unknown" });
+    // Only a definitive response changes a confirmed session. Losing the
+    // network on return from a picker must not remove the open order.
+    const unavailable = () => {
+      if (get().status !== "clear") set({ status: "unavailable" });
+    };
     const retryTimer = setTimeout(() => {
       if (!current()) return;
       inflight = null;
-      set({ status: "unavailable" });
+      unavailable();
     }, LEGAL_FIRST_READ_MS);
     const promise = (async () => {
       try {
         const answer = await api.getLegalPending();
         if (!current()) return;
+        const status = consentStatus(answer);
+        if (status === "unavailable") {
+          unavailable();
+          return;
+        }
         set({
-          status: consentStatus(answer),
+          status,
           pending: answer.pending ?? [],
           notices: answer.notices ?? [],
         });
       } catch {
-        if (current()) set({ status: "unavailable" });
+        if (current()) unavailable();
       } finally {
         clearTimeout(retryTimer);
         if (current()) inflight = null;

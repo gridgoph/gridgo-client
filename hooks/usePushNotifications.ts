@@ -9,7 +9,7 @@ import {
   useSegments,
   type Href,
 } from "expo-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
 
 import {
@@ -31,6 +31,7 @@ import { useNotifications } from "@/store/notifications";
 import { useSeasonWindows } from "@/store/seasonWindows";
 import { getNotificationsNative, pushSupported, subscribePushTokenRotation, usePush } from "@/store/push";
 import { cancelLegacyTesterReminders } from "@/store/testerProgram";
+import { legalGateFor, useLegalConsent } from "@/store/legalConsent";
 import { useSession } from "@/store/session";
 
 /**
@@ -112,19 +113,20 @@ export function usePushNotifications(): void {
   const router = useRouter();
   const navigation = useRootNavigationState();
   const segments = useSegments();
+  const user = useSession((s) => s.user);
+  const signedIn = hasActiveSession(user);
+  const held = accountHold(user) != null;
+  const legalClear = useLegalConsent((s) => legalGateFor(s, user?.id) === "clear");
   const protectedReady = Boolean(
-    navigation?.key &&
-    segments[0] &&
-    segments[0] !== "(auth)" &&
-    segments[0] !== "sso-callback",
+    signedIn && !held && legalClear && navigation?.key && segments[0] &&
+    segments[0] !== "(auth)" && segments[0] !== "sso-callback" &&
+    segments[0] !== "complete-profile" &&
+    !(segments[0] === "legal" && segments[1] === "review"),
   );
   const readyRef = useRef(protectedReady);
   useLayoutEffect(() => {
     readyRef.current = protectedReady;
   }, [protectedReady]);
-  const user = useSession((s) => s.user);
-  const signedIn = hasActiveSession(user);
-  const held = accountHold(user) != null;
 
   /**
    * A tap that arrived before there was anywhere to send it.
@@ -139,12 +141,16 @@ export function usePushNotifications(): void {
    * device check after builds.
    */
   const tapSequence = useRef(0);
-  const pending = useRef<{data: PushData; target: string; ownerId: string | null; sequence: number} | null>(null);
+  const [pending, setPending] = useState<{
+    data: PushData;
+    ownerId: string | null;
+    sequence: number;
+  } | null>(null);
   useEffect(() => {
     const unsubscribe = useSession.subscribe((state, previous) => {
       if (previous.user?.id && previous.user.id !== state.user?.id) {
         tapSequence.current++;
-        pending.current = null;
+        setPending(null);
       }
     });
     return () => {
@@ -153,8 +159,8 @@ export function usePushNotifications(): void {
       unsubscribe();
     };
   }, []);
-  /** Taps already routed (`pushTapKey`), so a tap opens its screen once. */
-  const routed = useRef(new Set<string>());
+  /** Both native listeners may deliver the same tap, including while it waits. */
+  const seen = useRef(new Set<string>());
 
   useEffect(() => {
     // Older builds scheduled "Day N of 14" tester reminders weeks ahead; they
@@ -202,43 +208,20 @@ export function usePushNotifications(): void {
     const route = (identifier: string, data: unknown, title?: string | null) => {
       const parsed = parsePushData(data);
       const key = pushTapKey(identifier, parsed);
-      if (routed.current.has(key)) return;
-      routed.current.add(key);
+      if (seen.current.has(key)) return;
+      seen.current.add(key);
       const sequence = ++tapSequence.current;
       const release = releaseNoticeDestination(data, title, appInstallChannel());
       if (release) {
-        pending.current = null;
+        setPending(null);
         // An update is public and can rescue a signed-out install too. A store
         // install opens its store, never the APK download.
         void openReleaseDestination(release, (url) => Linking.openURL(url));
         void Notifications?.clearLastNotificationResponseAsync?.().catch(() => undefined);
         return;
       }
-      pending.current = null;
-      const target = pushTargetRoute(parsed);
-      // Public and not tied to an account, so it need not wait for a session.
       if (parsed.type === SEASON_PUSH_TYPE) void useSeasonWindows.getState().reveal();
-      // An incoming call opens over its order, ringing only if it still is.
-      // A cold start rings from the order screen's own read once it mounts.
-      if (parsed.type === CALL_INCOMING_TYPE && parsed.orderId && hasActiveSession(useSession.getState().user)) {
-        useCall.getState().checkOrder(parsed.orderId);
-      }
-      if (!hasActiveSession(useSession.getState().user) || !readyRef.current) {
-        pending.current = {data: parsed, target, ownerId: useSession.getState().user?.id ?? null, sequence};
-        return;
-      }
-      // The push carries no order state by design, so the screen fetches the
-      // order itself. Re-read the list too, once the tap is resolved: the record
-      // behind this push is already in it, a support tap has just marked it
-      // read, and its unread badge should not survive the tap.
-      // `pushTargetRoute` returns a route this app declares; typed routes
-      // cannot see that through a string it built at runtime.
-      const ownerId = useSession.getState().user?.id;
-      void (async () => {
-        const destination = await resolvePushDestination(parsed, target);
-        void useNotifications.getState().refresh();
-        if (sequence === tapSequence.current && ownerId && ownerId === useSession.getState().user?.id && readyRef.current) router.push(destination as Href);
-      })();
+      setPending({ data: parsed, ownerId: useSession.getState().user?.id ?? null, sequence });
     };
 
     try {
@@ -303,24 +286,32 @@ export function usePushNotifications(): void {
     } catch {
       return;
     }
-  }, [router]);
+  }, []);
 
   useEffect(() => {
-    if (!signedIn || !protectedReady || !pending.current) return;
-    const entry = pending.current;
     const ownerId = user?.id;
-    if (entry.ownerId && entry.ownerId !== ownerId) {pending.current=null;return;}
+    if (!pending || !protectedReady || !ownerId) return;
+    const current = () => (
+      pending.sequence === tapSequence.current && readyRef.current &&
+      (!pending.ownerId || pending.ownerId === ownerId) &&
+      useSession.getState().user?.id === ownerId &&
+      legalGateFor(useLegalConsent.getState(), ownerId) === "clear"
+    );
     let cancelled = false;
-    const frame = requestAnimationFrame(() => {
-      void (async () => {
-        const destination = await resolvePushDestination(entry.data, entry.target);
-        if (cancelled || entry.sequence !== tapSequence.current || ownerId !== useSession.getState().user?.id || !readyRef.current || pending.current !== entry) return;
-        router.push(destination as Href);
-        pending.current = null;
-        void useNotifications.getState().refresh();
-        void getNotificationsNative()?.clearLastNotificationResponseAsync?.().catch(() => undefined);
-      })();
+    const frame = requestAnimationFrame(async () => {
+      if (cancelled || !current()) return;
+      const { data } = pending;
+      if (data.type === CALL_INCOMING_TYPE && data.orderId) useCall.getState().checkOrder(data.orderId);
+      const destination = await resolvePushDestination(data, pushTargetRoute(data));
+      if (cancelled || !current()) return;
+      router.push(destination as Href);
+      setPending(null);
+      void useNotifications.getState().refresh();
+      void getNotificationsNative()?.clearLastNotificationResponseAsync?.().catch(() => undefined);
     });
-    return () => {cancelled=true;cancelAnimationFrame(frame);};
-  }, [signedIn, protectedReady, router, user?.id]);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [pending, protectedReady, router, user?.id]);
 }

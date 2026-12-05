@@ -182,6 +182,29 @@ describe("root layout for a direct Home link", () => {
     expect(screen.getByTestId("route:(tabs)")).toBeTruthy();
   });
 
+  it("keeps a confirmed client's order mounted during a slow and failed foreground recheck", async () => {
+    jest.useFakeTimers();
+    try {
+      const read = jest.spyOn(api, "getLegalPending").mockResolvedValue({ blocking: false, pending: [], notices: [] });
+      await render(createElement(RootLayout));
+      const order = screen.getByTestId("route:order/[id]");
+      let fail!: (error: Error) => void;
+      read.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
+      const refresh = useLegalConsent.getState().load("current-client");
+      await act(() => jest.advanceTimersByTime(LEGAL_FIRST_READ_MS));
+      expect(screen.getByTestId("route:order/[id]")).toBe(order);
+      await act(async () => { fail(new Error("offline")); await refresh; });
+      expect(screen.getByTestId("route:order/[id]")).toBe(order);
+      expect(screen.queryByTestId("route:legal/review")).toBeNull();
+      read.mockResolvedValueOnce({ blocking: true, pending: [{ id: "terms-v2" } as api.LegalVersion], notices: [] });
+      await act(() => useLegalConsent.getState().load("current-client"));
+      expect(screen.queryByTestId("route:order/[id]")).toBeNull();
+      expect(screen.getByTestId("route:legal/review")).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("keeps Home closed through a timeout and a late blocking answer", async () => {
     jest.useFakeTimers();
     try {
