@@ -32,6 +32,12 @@ import {
   refundRejectionReason,
 } from "@/lib/refunds";
 import { formatTimelineStamp } from "@/lib/relativeTime";
+import {
+  replacementRefundHistoryLabel,
+  replacementRefundReason,
+  voucherRemedyBreakdown,
+  replacementRefundView,
+} from "@/lib/expressReplacement";
 import { shopRecoveryWithdrawNote } from "@/lib/shopRecovery";
 
 /**
@@ -84,7 +90,11 @@ export default function RefundScreen() {
     }, [load]),
   );
 
-  const canWithdraw = !!refund && canWithdrawRefund(refund) && order?.expressOrder?.fileReplacement?.refund?.id !== refund.id;
+  const replacement = refund ? replacementRefundView(order, refund) : null;
+  const systemRaised = !!replacement;
+  const canWithdraw = !!refund && canWithdrawRefund(refund) && !systemRaised;
+  // Scoped to the replacement refund: ordinary voucher refunds keep today's screen.
+  const noCash = replacement?.noCash === true;
   const withdraw = async () => {
     if (!refund || !canWithdraw) return;
     setBusy(true);
@@ -142,9 +152,13 @@ export default function RefundScreen() {
 
   const meta = refundMeta(refund);
   const credit = isDeliveryCredit(refund);
-  const { headline, detail } = refundHeadline(refund);
+  const { headline, detail } = replacement?.copy ?? refundHeadline(refund);
   const rejection = refundRejectionReason(refund);
-  const history = [...refund.history].reverse().map(refundHistoryRow);
+  const history = [...refund.history].reverse().map((entry) => {
+    const row = refundHistoryRow(entry);
+    const label = systemRaised ? replacementRefundHistoryLabel(entry.kind) : null;
+    return label ? { ...row, label } : row;
+  });
 
   return (
     <FormScreen>
@@ -158,7 +172,7 @@ export default function RefundScreen() {
           <Text className="text-caption text-text-muted">For {order.title}</Text>
         </View>
 
-        <RefundStageRail status={refund.status} />
+        {replacement?.showRail === false ? null : <RefundStageRail status={refund.status} />}
 
         {error ? <ErrorState label="Not up to date" body={error} onRetry={() => void load()} /> : null}
         {actionError ? <ErrorState label="Not done" body={actionError} /> : null}
@@ -197,7 +211,7 @@ export default function RefundScreen() {
 
         {/* A confirmed cancellation already has its exact amount; until
             Operations settles it, that is the figure the client agreed to. */}
-        {!refund.settlement && refund.cancellationQuote && isRefundActive(refund) ? (
+        {!noCash && !refund.settlement && refund.cancellationQuote && isRefundActive(refund) ? (
           <View className="gap-3">
             <Text className="text-overline text-text-muted">WHAT COMES BACK</Text>
             <RefundBreakdownCard settlement={refund.cancellationQuote.refund} order={order} />
@@ -211,9 +225,14 @@ export default function RefundScreen() {
         {refund.settlement ? (
           <View className="gap-3">
             <Text className="text-overline text-text-muted">
-              {refund.status === "paid" ? "WHAT WAS REFUNDED" : "WHAT COMES BACK"}
+              {noCash ? "YOUR PAYMENT" : refund.status === "paid" ? "WHAT WAS REFUNDED" : "WHAT COMES BACK"}
             </Text>
-            {credit ? (
+            {noCash ? (
+              /* A voucher remedy returns no cash: a ₱0.00 "partial refund" would read as money lost. */
+              <View className="gg-card">
+                <Text className="text-body text-text-primary">{voucherRemedyBreakdown}</Text>
+              </View>
+            ) : credit ? (
               /* A credit only: the rest of the order is untouched. */
               <View className="gg-card gap-2">
                 <SpecRow label={creditCopy(refund).label} value={formatPhp(refund.settlement.totalMinor)} />
@@ -233,6 +252,8 @@ export default function RefundScreen() {
           </View>
         ) : null}
 
+        {/* A voucher remedy moves no money, so there is no account to ask for (review). */}
+        {noCash ? null : (
         <View className="gap-3">
           <Text className="text-overline text-text-muted">YOUR RECEIVING ACCOUNT</Text>
           {refund.destination ? (
@@ -263,18 +284,25 @@ export default function RefundScreen() {
             />
           ) : null}
         </View>
+        )}
 
         <View className="gap-3">
-          <Text className="text-overline text-text-muted">{credit ? "WHY THIS CREDIT" : "YOUR REQUEST"}</Text>
+          <Text className="text-overline text-text-muted">
+            {credit ? "WHY THIS CREDIT" : systemRaised ? "WHY THIS REFUND" : "YOUR REQUEST"}
+          </Text>
           <View className="gg-card gap-3">
             <View className="gap-1">
-              <Text className="text-body-lg font-medium text-text-primary">{refundKindLabel(refund.kind)}</Text>
+              <Text className="text-body-lg font-medium text-text-primary">
+                {systemRaised ? "Order cancelled" : refundKindLabel(refund.kind)}
+              </Text>
               <Text className="text-caption text-text-muted">
-                {credit ? creditCopy(refund).when : "Sent"} {formatTimelineStamp(refund.createdAt)}
+                {credit ? creditCopy(refund).when : systemRaised ? "Started" : "Sent"} {formatTimelineStamp(refund.createdAt)}
                 {refund.filingDeadlineAt ? ` · deadline was ${formatDeadline(refund.filingDeadlineAt)}` : ""}
               </Text>
             </View>
-            <Text className="text-body text-text-primary">{refund.reason}</Text>
+            <Text className="text-body text-text-primary">{systemRaised
+              ? replacementRefundReason(order?.expressOrder?.fileReplacement?.latest?.shopAnswer, noCash)
+              : refund.reason}</Text>
             {refund.evidenceFileIds.length ? (
               <View className="flex-row flex-wrap gap-2">
                 {refund.evidenceFileIds.map((fileId, index) => (

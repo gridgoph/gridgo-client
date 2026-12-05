@@ -1,4 +1,5 @@
 import { RotateCcw } from "lucide-react-native";
+import { replacementCancelled } from "@/lib/replacementCancel";
 import { Pressable, Text, View } from "react-native";
 
 import { OrderReference } from "@/components/OrderReference";
@@ -48,7 +49,12 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
   // A cancelled job will not be ready, so it carries no ready date.
   const express = order.expressOrder ?? null;
   // An Express job reads its time on the clock, and has none until a shop takes it (UX review C-09).
-  const expressReady = express && order.state !== "cancelled" && order.state !== "supplier_assigned" ? readyLine(order.promiseBy) : null;
+  // A refused or unanswered replacement cancelled it: no ready time, and the money is on its way back.
+  const cancelledByReplacement = replacementCancelled(order);
+  const expressReady =
+    express && !cancelledByReplacement && order.state !== "cancelled" && order.state !== "supplier_assigned"
+      ? readyLine(order.promiseBy)
+      : null;
   const readyBy = express || order.state === "cancelled" ? null : readyByDate(order.promiseBy);
   // Before a supplier accepts there is no exact price, so the card carries the
   // platform's range and marks it as one. It must never round an estimate into
@@ -61,7 +67,11 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
       : range
         ? formatPriceRange(range.subtotalMinMinor, range.subtotalMaxMinor)
         : "Not priced yet";
-  const moneyNote = exactTotal != null ? paymentStatusLabel(order.paymentStatus, paysInFull(order)) : "Estimate";
+  const moneyNote = cancelledByReplacement
+    ? "Refund in progress"
+    : exactTotal != null
+      ? paymentStatusLabel(order.paymentStatus, paysInFull(order))
+      : "Estimate";
   const sampleLink = orderSampleLink(order);
   const sampleTag = sampleLink?.tag ?? null;
   const spec = (express ? expressSpecLine(express) : null) ?? [

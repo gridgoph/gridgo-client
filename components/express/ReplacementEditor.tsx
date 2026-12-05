@@ -20,6 +20,9 @@ import {
 import { pageImageSource, previewFile } from "@/lib/expressPreview";
 import {
   needsReplacementAcknowledgement,
+  replacementPriceLines,
+  replacementRisk,
+  replacementSlotNote,
   replacementRule,
   replacementQuoteText,
   replacementSendLabel,
@@ -80,6 +83,7 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
   const [viewing, setViewing] = useState(false);
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [repriced, setRepriced] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const active = useRef<AbortController | null>(null);
   const upload = useRef<api.UploadHandle | null>(null);
@@ -97,6 +101,13 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
   const warnings = file && print ? expressWarnings(file, print) : [];
   const price = quote?.price;
   const sendLabel = price && replacementSendLabel(price);
+  const priceLines = price && replacementPriceLines(price);
+  const quoteNote = price && replacementQuoteText(price);
+  const risk = price && replacementRisk(price);
+  const changesLeft = express?.fileReplacement?.changesLeft ?? 2;
+  const slotNote = price ? replacementSlotNote(price, changesLeft) : null;
+  const current = lines.find((line) => line.id === lineId);
+  const currentPages = setting?.pages?.total;
   const source = pageImageSource(quote?.preview, 0);
   const pageImage = useExpressPageImage(source);
   const needsApproval =
@@ -113,17 +124,31 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
       await work(controller.signal);
     } catch (failure) {
       if (!controller.signal.aborted) {
+        const changed =
+          apiErrorCode(failure) === "express_file_replacement_quote_changed" ||
+          apiErrorCode(failure) === "express_file_replacement_no_shop_price";
         if (failure instanceof api.ApiError && failure.status === 404 && apiErrorCode(failure) === "express_file_replacement_disabled") {
           onDisabled();
           return;
         }
-        if (
-          apiErrorCode(failure) === "express_file_replacement_quote_changed" ||
-          apiErrorCode(failure) === "express_file_replacement_no_shop_price"
-        ) {
+        if (changed && quote && lineId) {
+          // The prepared file is still good: ask for today's price again and show it.
+          const stale = quote;
+          setChecked(false);
+          try {
+            const fresh = await api.quoteExpressReplacement(order.id, { lineItemId: lineId, file: stale.file });
+            if (!controller.signal.aborted) {
+              setQuote({ ...stale, price: fresh, key: api.newIdempotencyKey() });
+              setRepriced(true);
+            }
+          } catch {
+            setQuote(null);
+            setError("The price changed. Preview the file again before sending.");
+          }
+        } else if (changed) {
           setQuote(null);
           setChecked(false);
-          setError("The price changed. Check the preview again before sending.");
+          setError("The price changed. Preview the file again before sending.");
         } else {
           setError(
             failure instanceof api.ApiError
@@ -133,7 +158,7 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
                 : "Try again.",
           );
         }
-        if (failure instanceof api.ApiError && [404, 409].includes(failure.status)) refresh();
+        if (failure instanceof api.ApiError && [404, 409].includes(failure.status) && !changed) refresh();
       }
     } finally {
       active.current = null;
@@ -142,6 +167,7 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
   }
 
   function pick() {
+    setRepriced(false);
     void run("Opening files…", async (signal) => {
       const picker = getDocumentPickerNative();
       if (!picker) throw new Error(FILE_PICKER_NEEDS_REBUILD);
@@ -185,7 +211,10 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
         if (preview?.status === "ready") {
           const preparedFile = { ...input, previewKey: preview.analysisKey };
           const result = await api.quoteExpressReplacement(order.id, { lineItemId: lineId, file: preparedFile });
-          if (!signal.aborted) setQuote({ preview, price: result, file: preparedFile, key: api.newIdempotencyKey() });
+          if (!signal.aborted) {
+            setRepriced(false);
+            setQuote({ preview, price: result, file: preparedFile, key: api.newIdempotencyKey() });
+          }
           return;
         }
         if (preview?.status !== "pending") {
@@ -224,6 +253,17 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
 
   return (
     <View className="gap-3">
+      {current && !file && (
+        <View className="gap-1">
+          <Text className="text-body text-text-secondary">
+            Replacing {current.itemName}
+            {currentPages ? ` · ${currentPages} ${currentPages === 1 ? "page" : "pages"}` : ""}
+          </Text>
+          <Text className="text-body text-text-primary">
+            Choose the new file. You see its price before anything is sent to the shop.
+          </Text>
+        </View>
+      )}
       {lines.length > 1 && (
         <View className="gap-2">
           <Text className="text-body font-bold text-text-primary">Which file are you replacing?</Text>
@@ -283,19 +323,23 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
         </View>
       )}
       {price && (
-        <View className="gg-card gap-2">
+        <View className="gg-card gap-2" accessibilityLiveRegion="polite">
+          {repriced && <Text className="text-caption font-bold text-text-primary">Price updated</Text>}
           {price.newUnitCount != null && price.product && (
             <Text className="text-body text-text-secondary">
               {price.oldUnitCount} → {price.newUnitCount} {price.product.unit}
               {price.newUnitCount === 1 ? "" : "s"}
             </Text>
           )}
-          {price.quotedTotalMinor != null && (
-            <Text className="text-h3 font-bold text-text-primary">
-              New price · {api.formatPhp(price.quotedTotalMinor)}
-            </Text>
-          )}
-          <Text className="text-body text-text-primary">{replacementQuoteText(price)}</Text>
+          {priceLines && <Text className="text-h3 font-bold text-text-primary">{priceLines.heading}</Text>}
+          {priceLines?.detail && <Text className="text-body text-text-primary">{priceLines.detail}</Text>}
+          {quoteNote && <Text className="text-body text-text-primary">{quoteNote}</Text>}
+        </View>
+      )}
+      {(risk || slotNote) && (
+        <View className="gap-1">
+          {risk && <Text className="text-body text-text-primary">{risk}</Text>}
+          {slotNote && <Text className="text-caption text-text-secondary">{slotNote}</Text>}
         </View>
       )}
       {needsApproval && <CheckboxRow label={APPROVAL_STATEMENT} checked={checked} onChange={setChecked} />}

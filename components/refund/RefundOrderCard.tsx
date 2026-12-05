@@ -3,7 +3,8 @@ import { Text, View } from "react-native";
 import { RefundStageRail } from "@/components/refund/RefundStageRail";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
-import type { Refund } from "@/lib/api";
+import type { Order, Refund } from "@/lib/api";
+import { replacementRefundView } from "@/lib/expressReplacement";
 import { isDeliveryCredit, refundEntryNote, refundHeadline, refundMeta, type RefundEntry } from "@/lib/refunds";
 
 /**
@@ -13,9 +14,11 @@ import { isDeliveryCredit, refundEntryNote, refundHeadline, refundMeta, type Ref
  * request is open the job has nothing else to ask of the client, so this is
  * the order's whole action zone.
  */
-export function RefundOrderCard({ refund, onOpen }: { refund: Refund; onOpen: () => void }) {
+export function RefundOrderCard({ refund, order, onOpen }: { refund: Refund; order?: Order | null; onOpen: () => void }) {
   const meta = refundMeta(refund);
-  const { headline, detail } = refundHeadline(refund);
+  // A refund GRIDGO raised for a refused file replacement reads as that, never as the client's request.
+  const replacement = replacementRefundView(order, refund);
+  const { headline, detail } = replacement?.copy ?? refundHeadline(refund);
   const credit = isDeliveryCredit(refund);
   return (
     <View className="gg-card gap-4">
@@ -26,7 +29,7 @@ export function RefundOrderCard({ refund, onOpen }: { refund: Refund; onOpen: ()
         <Text className="text-h3 text-text-primary">{headline}</Text>
         <Text className="text-body text-text-secondary">{detail}</Text>
       </View>
-      <RefundStageRail status={refund.status} />
+      {replacement?.showRail === false ? null : <RefundStageRail status={refund.status} />}
       <SecondaryButton
         label={credit ? (refund.destination ? "View credit" : "Add receiving QR") : "View refund"}
         onPress={onOpen}
