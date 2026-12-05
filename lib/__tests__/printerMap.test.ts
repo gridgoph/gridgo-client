@@ -175,7 +175,8 @@ it("draws the pins on the map page and reads a tap back", () => {
     minimumMinor: null,
   });
   const model = printerMapModel({ theme: "dark", place: { lat: 7.07, lng: 125.61, label: "Home" }, printers: pins, routeColor: "#FFDE58", padBottom: 140, recenterKey: 0 });
-  expect(model).toMatchObject({ dropoff: { lat: 7.07, lng: 125.61 }, selfDot: true, padBottom: 140, frame: ["a", "home_1"] });
+  // A saved place is a pin, not "you are here": the phone did not measure it.
+  expect(model).toMatchObject({ dropoff: { lat: 7.07, lng: 125.61 }, selfDot: false, padBottom: 140, frame: ["a", "home_1"] });
   expect(model.pickable).toBeFalsy();
   const html = buildMapHtml(model);
   expect(html).toContain("drawPrinters(m, bounds)");
@@ -246,4 +247,11 @@ it("keeps the nearest six open printers in frame when file-aware cards replace t
   expect(frame).toEqual(framedPrinterIds(cards, printerPins(cards, { selectedId: null, areas: {}, minimumMinor: null })));
   expect(framedDirectoryIds(pins.filter((pin) => !pin.open), place)).toEqual(["0", "9"]);
   expect(framedDirectoryIds(pins, null)).toHaveLength(6);
+});
+
+it("draws the 'you are here' dot only for a point the phone measured", () => {
+  const base = { theme: "light" as const, printers: [], routeColor: "#FFDE58", padBottom: 0, recenterKey: 0 };
+  expect(printerMapModel({ ...base, place: { lat: 7.07, lng: 125.61, label: "My location", measured: true } }).selfDot).toBe(true);
+  expect(printerMapModel({ ...base, place: { lat: 7.07, lng: 125.61, label: "Dropped pin" } }).selfDot).toBe(false);
+  expect(printerMapModel({ ...base, place: { lat: 7.07, lng: 125.61, label: "Home", measured: false } }).selfDot).toBe(false);
 });

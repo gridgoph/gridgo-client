@@ -114,7 +114,7 @@ export default function ExpressScreen() {
   // Where the client is: the phone's position by default, asked for once at
   // the first step that prices from it (lib/expressPlace.ts); the saved place
   // when location is refused. Pay's place row still asks on a tap.
-  useExpressDefaultPlace(!sample && !group && !rerouteFor, step !== "files");
+  useExpressDefaultPlace(!sample && !group && !rerouteFor, step !== "files" && focused);
 
   // A plan card opened this: the files added here open as that plan.
   useEffect(() => {

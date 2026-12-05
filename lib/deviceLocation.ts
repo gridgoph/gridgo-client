@@ -82,13 +82,22 @@ function resultFrom(reading: Reading): DeviceLocationResult | null {
 }
 
 /**
+ * A read nobody tapped for must not open Android's "turn on location
+ * accuracy" settings dialog either: Expo shows it by default whenever a
+ * provider is off.
+ */
+function quietRead(quiet: boolean): { mayShowUserSettingsDialog?: boolean } {
+  return quiet ? { mayShowUserSettingsDialog: false } : {};
+}
+
+/**
  * A satellite fix first, because delivery is priced from this pin: the
  * Balanced reading this used before is the cell/Wi-Fi guess, often 100 m
  * or more off in Davao — the next street, or the next barangay. Indoors a
  * satellite fix can take a long time, so after `PRECISE_FIX_TIMEOUT_MS`
  * the rougher reading is used and its radius says how rough it is.
  */
-async function readPosition(): Promise<DeviceLocationResult> {
+async function readPosition(quiet = false): Promise<DeviceLocationResult> {
   const Location = getLocationNative();
   if (!Location) {
     return { status: "unavailable", message: LOCATION_NEEDS_REBUILD };
@@ -98,7 +107,7 @@ async function readPosition(): Promise<DeviceLocationResult> {
   if (precise != null) {
     try {
       const reading = await withTimeout(
-        Location.getCurrentPositionAsync({ accuracy: precise }) as Promise<Reading>,
+        Location.getCurrentPositionAsync({ accuracy: precise, ...quietRead(quiet) }) as Promise<Reading>,
         PRECISE_FIX_TIMEOUT_MS,
       );
       const result = resultFrom(reading);
@@ -109,7 +118,7 @@ async function readPosition(): Promise<DeviceLocationResult> {
   }
   try {
     const reading = await withTimeout(
-      Location.getCurrentPositionAsync({ accuracy: rough }) as Promise<Reading>,
+      Location.getCurrentPositionAsync({ accuracy: rough, ...quietRead(quiet) }) as Promise<Reading>,
       FALLBACK_FIX_TIMEOUT_MS,
     );
     return resultFrom(reading) ?? { status: "unavailable", message: LOCATION_UNAVAILABLE };
@@ -175,7 +184,7 @@ export async function peekCurrentLocation(): Promise<DeviceLocationResult | null
   try {
     const permission = await Location.getForegroundPermissionsAsync();
     if (!permission.granted) return null;
-    return readPosition();
+    return readPosition(true);
   } catch {
     return null;
   }
@@ -219,20 +228,30 @@ export async function locationAccess(): Promise<LocationAccess> {
  * access is granted; a decided "no" answers denied without a dialog. While
  * access is undecided, `ask` raises the system dialog; without `ask` the
  * answer is null — not yet — so the caller can ask at the step that needs it.
+ * `stillWanted` is checked right before the dialog: a client who left the
+ * step, or picked a place meanwhile, is not asked (null again). No read here
+ * opens Android's location-settings dialog.
  */
-export async function locateForDefault(ask: boolean): Promise<DeviceLocationResult | null> {
+export async function locateForDefault(ask: boolean, stillWanted: () => boolean = () => true): Promise<DeviceLocationResult | null> {
   const access = await locationAccess();
   if (access === "denied") return { status: "denied", message: LOCATION_DENIED };
   if (access === "unavailable") {
     return { status: "unavailable", message: getLocationNative() ? LOCATION_UNAVAILABLE : LOCATION_NEEDS_REBUILD };
   }
-  if (access === "undecided") return ask ? requestCurrentLocation() : null;
+  if (access === "undecided") {
+    if (!ask || !stillWanted()) return null;
+    return askThenRead(true);
+  }
   const geo = browserGeolocation();
-  return geo ? readBrowserPosition(geo) : readPosition();
+  return geo ? readBrowserPosition(geo) : readPosition(true);
 }
 
 /** Request permission (on tap) and, if granted, read the position. */
 export async function requestCurrentLocation(): Promise<DeviceLocationResult> {
+  return askThenRead(false);
+}
+
+async function askThenRead(quiet: boolean): Promise<DeviceLocationResult> {
   const geo = browserGeolocation();
   if (geo) return readBrowserPosition(geo);
   const Location = getLocationNative();
@@ -244,7 +263,7 @@ export async function requestCurrentLocation(): Promise<DeviceLocationResult> {
     if (!permission.granted) {
       return { status: "denied", message: LOCATION_DENIED };
     }
-    return readPosition();
+    return readPosition(quiet);
   } catch {
     return { status: "unavailable", message: LOCATION_UNAVAILABLE };
   }

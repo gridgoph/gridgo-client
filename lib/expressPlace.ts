@@ -17,7 +17,8 @@ import { LOCATION_UNAVAILABLE, locateForDefault, type DeviceLocationResult } fro
 /** The label every flow gives a place read from the phone. */
 export const MY_LOCATION_LABEL = "My location";
 
-export type DefaultPlaceSpot = { lat: number; lng: number; label: string; addressId: string | null };
+/** `measured`: read from the phone just now, so the map may draw it as "you are here". */
+export type DefaultPlaceSpot = { lat: number; lng: number; label: string; addressId: string | null; measured?: boolean };
 
 export type DefaultPlace =
   | { kind: "here"; place: DefaultPlaceSpot }
@@ -32,19 +33,29 @@ export function savedPlaceFrom(addresses: api.ClientAddress[]): DefaultPlaceSpot
 }
 
 export type DefaultPlaceDeps = {
-  locate: (ask: boolean) => Promise<DeviceLocationResult | null>;
+  locate: (ask: boolean, stillWanted: () => boolean) => Promise<DeviceLocationResult | null>;
   addresses: () => Promise<api.ClientAddress[]>;
 };
 
-export async function resolveDefaultPlace(ask: boolean, deps: DefaultPlaceDeps): Promise<DefaultPlace> {
-  const here = await deps.locate(ask).catch(() => null);
+/**
+ * `undecided` means nothing was asked: the phone has not decided, and either
+ * `ask` was off or `stillWanted` said the caller no longer needs a place.
+ */
+export async function resolveDefaultPlace(
+  ask: boolean,
+  deps: DefaultPlaceDeps,
+  stillWanted: () => boolean = () => true,
+): Promise<DefaultPlace> {
+  const here = await deps
+    .locate(ask, stillWanted)
+    .catch((): DeviceLocationResult => ({ status: "unavailable", message: LOCATION_UNAVAILABLE }));
   if (here?.status === "ok") {
-    return { kind: "here", place: { lat: here.point.lat, lng: here.point.lng, label: MY_LOCATION_LABEL, addressId: null } };
+    return { kind: "here", place: { lat: here.point.lat, lng: here.point.lng, label: MY_LOCATION_LABEL, addressId: null, measured: true } };
   }
-  if (here === null && !ask) return { kind: "undecided" };
+  if (here === null) return { kind: "undecided" };
   const saved = savedPlaceFrom(await deps.addresses().catch(() => [] as api.ClientAddress[]));
   if (saved) return { kind: "saved", place: saved };
-  return { kind: "none", note: here?.message ?? LOCATION_UNAVAILABLE };
+  return { kind: "none", note: here.message };
 }
 
 /** The live dependencies: the phone, and the account's saved places. */

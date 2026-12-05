@@ -32,20 +32,20 @@ it("uses the phone's position at once when location is already allowed", async (
   await renderHook(() => useExpressDefaultPlace(true, false));
   await settle();
   expect(locate).toHaveBeenCalledTimes(1);
-  expect(locate).toHaveBeenCalledWith(false);
-  expect(useExpress.getState().place).toEqual({ lat: 7.07, lng: 125.61, label: MY_LOCATION_LABEL, addressId: null });
+  expect(locate).toHaveBeenCalledWith(false, expect.any(Function));
+  expect(useExpress.getState().place).toEqual({ lat: 7.07, lng: 125.61, label: MY_LOCATION_LABEL, addressId: null, measured: true });
 });
 
 it("asks once, at the step that needs the place, while the phone has not decided", async () => {
   locate.mockImplementation(async (ask) => (ask ? HERE : null));
   const hook = await renderHook(({ needed }: { needed: boolean }) => useExpressDefaultPlace(true, needed), { initialProps: { needed: false } });
   await settle();
-  expect(locate.mock.calls).toEqual([[false]]);
+  expect(locate.mock.calls.map(([ask]) => ask)).toEqual([false]);
   expect(useExpress.getState().place).toBeNull();
 
   await hook.rerender({ needed: true });
   await settle();
-  expect(locate.mock.calls).toEqual([[false], [true]]);
+  expect(locate.mock.calls.map(([ask]) => ask)).toEqual([false, true]);
   expect(useExpress.getState().place?.label).toBe(MY_LOCATION_LABEL);
 
   // Moving between steps never asks again.
@@ -59,7 +59,7 @@ it("falls back to the saved place when the dialog is refused, and does not ask a
   locate.mockImplementation(async (ask) => (ask ? { status: "denied", message: deviceLocation.LOCATION_DENIED } : null));
   const hook = await renderHook(({ needed }: { needed: boolean }) => useExpressDefaultPlace(true, needed), { initialProps: { needed: true } });
   await settle();
-  expect(locate.mock.calls).toEqual([[false], [true]]);
+  expect(locate.mock.calls.map(([ask]) => ask)).toEqual([false, true]);
   expect(useExpress.getState().place).toEqual(SAVED);
   await hook.rerender({ needed: false });
   await hook.rerender({ needed: true });
@@ -84,7 +84,7 @@ it("keeps a place the client chose by hand, and asks nothing", async () => {
   await act(async () => useExpress.getState().setPlace(MINE));
   await hook.rerender({ needed: true });
   await settle();
-  expect(locate.mock.calls).toEqual([[false]]);
+  expect(locate.mock.calls.map(([ask]) => ask)).toEqual([false]);
   expect(useExpress.getState().place).toEqual(MINE);
 });
 

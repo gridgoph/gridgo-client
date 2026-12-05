@@ -73,7 +73,8 @@ export type ExpressUpload = {
 };
 
 /** Where the client is: the point shops are measured from, and the drop-off when delivering. */
-export type ExpressPlace = { lat: number; lng: number; label: string; addressId: string | null };
+/** `measured`: read from the phone, so the map may draw it as "you are here"; a saved or pinned place is a pin. */
+export type ExpressPlace = { lat: number; lng: number; label: string; addressId: string | null; measured?: boolean };
 
 type DraftState =
   | { status: "idle" }

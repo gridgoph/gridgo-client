@@ -885,13 +885,14 @@ export function parseMapMessage(data: unknown): MapMessage | null {
 
 /**
  * Express "Who prints it?" (gridgo-client#478, 1A336F51): the client's place
- * as a blue dot and every printer as a price chip round it. The view frames
+ * — a blue "you are here" dot only when the phone measured it, else the
+ * ordinary drop-off pin for a saved or pinned place — and every printer as a price chip round it. The view frames
  * the place and the pins; `recenterKey` brings it back after a pan. A tap on
  * a chip is posted back and opens that printer's card.
  */
 export function printerMapModel(input: {
   theme: MapTheme;
-  place: (GeoPoint & { label?: string }) | null;
+  place: (GeoPoint & { label?: string; measured?: boolean }) | null;
   printers: PrinterPin[];
   routeColor: string;
   padBottom: number;
@@ -917,7 +918,8 @@ export function printerMapModel(input: {
     printers: input.printers,
     // Refit when the framed set changes, not when one is tapped.
     frame: (input.frame ?? input.printers.map((pin) => pin.id)).slice().sort(),
-    selfDot: true,
+    // A saved address is not where the client is: only a measured point is "you are here".
+    selfDot: input.place?.measured === true,
     padBottom: input.padBottom,
     controlsBottom: input.padBottom,
     recenterKey: input.recenterKey,

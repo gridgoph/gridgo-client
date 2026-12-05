@@ -57,7 +57,10 @@ describe("precision", () => {
       const answer = jest.fn();
       const pending = (kind === "request" ? requestCurrentLocation() : peekCurrentLocation()).then(answer);
       await jest.advanceTimersByTimeAsync(PRECISE_FIX_TIMEOUT_MS);
-      expect(Location.getCurrentPositionAsync).toHaveBeenLastCalledWith({ accuracy: 3 });
+      // A peek is quiet: it never opens Android's location-settings dialog.
+      expect(Location.getCurrentPositionAsync).toHaveBeenLastCalledWith(
+        kind === "request" ? { accuracy: 3 } : { accuracy: 3, mayShowUserSettingsDialog: false },
+      );
       expect(answer).not.toHaveBeenCalled();
       await jest.advanceTimersByTimeAsync(FALLBACK_FIX_TIMEOUT_MS);
       expect(answer).toHaveBeenCalledWith({ status: "unavailable", message: LOCATION_UNAVAILABLE });
@@ -210,5 +213,40 @@ describe("locateForDefault (Express's default place)", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe("locateForDefault never opens a dialog it was not meant to", () => {
+  const HERE = { coords: { latitude: 7.073, longitude: 125.613 } };
+
+  it("keeps Android's location-settings dialog shut on both reads", async () => {
+    Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: true, status: "granted" });
+    Location.getCurrentPositionAsync.mockRejectedValueOnce(new Error("provider off")).mockResolvedValueOnce(HERE);
+    await expect(locateForDefault(false)).resolves.toEqual({ status: "ok", point: { lat: 7.073, lng: 125.613 } });
+    expect(Location.getCurrentPositionAsync.mock.calls).toEqual([
+      [{ accuracy: 5, mayShowUserSettingsDialog: false }],
+      [{ accuracy: 3, mayShowUserSettingsDialog: false }],
+    ]);
+  });
+
+  it("keeps it shut after the permission dialog is allowed too", async () => {
+    Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: false, status: "undetermined", canAskAgain: true });
+    Location.requestForegroundPermissionsAsync.mockResolvedValue({ granted: true, status: "granted" });
+    Location.getCurrentPositionAsync.mockResolvedValue(HERE);
+    await locateForDefault(true);
+    expect(Location.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 5, mayShowUserSettingsDialog: false });
+  });
+
+  it("leaves a tap on Use my location as it was", async () => {
+    Location.requestForegroundPermissionsAsync.mockResolvedValue({ granted: true, status: "granted" });
+    Location.getCurrentPositionAsync.mockResolvedValue(HERE);
+    await requestCurrentLocation();
+    expect(Location.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 5 });
+  });
+
+  it("does not raise the permission dialog once the place is no longer wanted", async () => {
+    Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: false, status: "undetermined", canAskAgain: true });
+    await expect(locateForDefault(true, () => false)).resolves.toBeNull();
+    expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   });
 });

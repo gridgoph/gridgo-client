@@ -521,7 +521,7 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
         <Pressable
           onPress={() => setRecenterKey((key) => key + 1)}
           accessibilityRole="button"
-          accessibilityLabel="Back to where you are"
+          accessibilityLabel={place?.measured ? "Back to where you are" : "Back to your place"}
           className="absolute right-4 top-4 h-14 w-14 items-center justify-center rounded-pill bg-surface shadow-sheet"
         >
           <Navigation size={22} color={colors.textPrimary} fill={colors.textPrimary} strokeWidth={2} aria-hidden />
