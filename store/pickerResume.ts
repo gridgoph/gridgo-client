@@ -38,7 +38,7 @@ function removeIfAttempt(attemptId: string): Promise<boolean> {
 
 let attemptSeq = 0;
 
-type PickerAttempt = { id: string; launched: boolean };
+type PickerAttempt = { id: string; orderId: string; launched: boolean };
 
 type PickerResumeState = {
   /** The signed-in account (set by the session's identity subscriber). */
@@ -104,7 +104,7 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     if (get().attempt) return null;
     const generation = liveGeneration();
     const attemptId = `pick_${Date.now()}_${++attemptSeq}`;
-    set({ attempt: { id: attemptId, launched: false } });
+    set({ attempt: { id: attemptId, orderId: target.orderId, launched: false } });
     const owner = get().owner;
     // A browser tab is not closed behind its file dialog, and the dialog must open within the tap.
     if (native() && owner) {
@@ -125,7 +125,7 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
 
   launched: (attemptId) => {
     const attempt = get().attempt;
-    if (attempt?.id === attemptId) set({ attempt: { id: attemptId, launched: true } });
+    if (attempt?.id === attemptId) set({ attempt: { ...attempt, launched: true } });
   },
 
   settled: async (attemptId) => {

@@ -55,6 +55,20 @@ export function usePaymentProof(
     bind(cartId);
   }, [bind, cartId]);
 
+  // An Express receipt attempt lives exactly as long as its pay panel
+  // (gridgo-client#548): when the panel goes (left, or "Time to pay ran out"),
+  // the attempt ends, its record goes, a picker still being prepared never
+  // opens, and a screenshot that answers later is dropped.
+  const panelMounted = useRef(false);
+  useEffect(() => {
+    panelMounted.current = true;
+    return () => {
+      panelMounted.current = false;
+      const attempt = usePickerResume.getState().attempt;
+      if (resumeOrderId && attempt?.orderId === resumeOrderId) void usePickerResume.getState().settled(attempt.id);
+    };
+  }, [resumeOrderId]);
+
   const readReference = useCallback(
     (uri: string, isCurrent: () => boolean) => {
       setOcr({ status: "reading", reference: null });
@@ -174,7 +188,8 @@ export function usePaymentProof(
       : null;
     // Another picker is open, or the account or draft changed during the wait: no picker.
     if (resumeOrderId && !attempt) return;
-    if (!isCurrent()) {
+    const panelLive = () => !resumeOrderId || panelMounted.current;
+    if (!isCurrent() || !panelLive()) {
       if (attempt) void usePickerResume.getState().settled(attempt);
       return;
     }
@@ -198,7 +213,7 @@ export function usePaymentProof(
       });
       return;
     }
-    if (!isCurrent() || result.canceled) return;
+    if (!isCurrent() || result.canceled || !panelLive()) return;
     beginProof();
 
     const asset = result.assets?.[0];
