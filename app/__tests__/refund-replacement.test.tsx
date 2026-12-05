@@ -88,6 +88,27 @@ it("completes a no-cash settlement without claiming a transfer", async () => {
   expect(await screen.findByText("Refund completed. No money was sent")).toBeTruthy();
   expect(screen.queryByText(/was sent to/)).toBeNull();
   expect(screen.queryByText("YOUR RECEIVING ACCOUNT")).toBeNull();
+  // No transfer happened, so no rail may mark or announce a Sent stop (re-review finding 1).
+  expect(screen.queryByLabelText(/Refund stage .*Sent/)).toBeNull();
+  expect(screen.queryByText("Sent")).toBeNull();
+});
+
+/* Rollout scoping (re-review finding 2): an ordinary voucher refund keeps today's screen. */
+it("leaves an ordinary voucher refund with no replacement record exactly as before", async () => {
+  api.getOrder.mockResolvedValue(refundOrder());
+  api.listOrderRefunds.mockResolvedValue([refund({ destination: null, noCashSettlementEligible: true })]);
+  await renderScreen(<RefundScreen />);
+  expect(await screen.findByText("Your refund request is with Operations")).toBeTruthy();
+  expect(screen.getByText("YOUR RECEIVING ACCOUNT")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add receiving QR" })).toBeTruthy();
+});
+
+it("keeps the ordinary paid headline for a settled voucher refund with no replacement record", async () => {
+  api.getOrder.mockResolvedValue(refundOrder());
+  api.listOrderRefunds.mockResolvedValue([refund({ status: "paid", settlement: settled(0, true) })]);
+  await renderScreen(<RefundScreen />);
+  expect(await screen.findByText(/was sent to your GCash account$/)).toBeTruthy();
+  expect(screen.getByLabelText("Refund stage 4 of 4: Sent")).toBeTruthy();
 });
 
 it("still says a cash refund was sent once Operations records the transfer", async () => {

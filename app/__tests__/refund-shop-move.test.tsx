@@ -63,4 +63,3 @@ it("says withdrawing returns the client to paying the rest, not to a job carryin
   await fireEvent.press(await screen.findByText("Withdraw request"));
   expect(await screen.findByText("Nothing is refunded, and you go back to paying the rest for the new shop.")).toBeTruthy();
 });
-

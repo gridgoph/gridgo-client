@@ -184,6 +184,12 @@ export function replacementRefundHeadline(
   refund: Refund,
   amount: number | null | undefined,
 ): { headline: string; detail: string } | null {
+  if (refund.status === "paid" && noCashRefund(refund)) {
+    return {
+      headline: "Refund completed. No money was sent",
+      detail: "This order was paid with a voucher, so there was no cash to return. Operations recorded the voucher remedy.",
+    };
+  }
   if (!["requested", "reviewed"].includes(refund.status)) return null;
   if (noCashRefund(refund)) {
     return {
@@ -196,6 +202,22 @@ export function replacementRefundHeadline(
     detail: refund.destination
       ? "The shop couldn't take your new file, so this order is cancelled. Operations is checking your receiving QR, then sends the money."
       : "The shop couldn't take your new file, so this order is cancelled. Add your receiving QR so Operations can send the money.",
+  };
+}
+
+/**
+ * The replacement-only reading of a refund, for every client surface that
+ * draws one (refund screen, order-details card). Null for any other refund, so
+ * ordinary refunds keep today's copy while the rollout switch is off.
+ */
+export function replacementRefundView(order: Order | null | undefined, refund: Refund) {
+  if (!isReplacementRefund(order, refund.id)) return null;
+  const noCash = noCashRefund(refund);
+  return {
+    copy: replacementRefundHeadline(refund, order?.expressOrder?.fileReplacement?.refund?.amountMinor),
+    noCash,
+    // No transfer happens on a voucher remedy, so the Requested → Sent rail does not apply.
+    showRail: !noCash,
   };
 }
 

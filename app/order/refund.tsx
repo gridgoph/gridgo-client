@@ -33,11 +33,9 @@ import {
 } from "@/lib/refunds";
 import { formatTimelineStamp } from "@/lib/relativeTime";
 import {
-  isReplacementRefund,
-  noCashRefund,
-  replacementRefundHeadline,
   replacementRefundHistoryLabel,
   replacementRefundReason,
+  replacementRefundView,
 } from "@/lib/expressReplacement";
 import { shopRecoveryWithdrawNote } from "@/lib/shopRecovery";
 
@@ -91,9 +89,11 @@ export default function RefundScreen() {
     }, [load]),
   );
 
-  const systemRaised = !!refund && isReplacementRefund(order, refund.id);
+  const replacement = refund ? replacementRefundView(order, refund) : null;
+  const systemRaised = !!replacement;
   const canWithdraw = !!refund && canWithdrawRefund(refund) && !systemRaised;
-  const noCash = noCashRefund(refund);
+  // Scoped to the replacement refund: ordinary voucher refunds keep today's screen.
+  const noCash = replacement?.noCash === true;
   const withdraw = async () => {
     if (!refund || !canWithdraw) return;
     setBusy(true);
@@ -151,9 +151,7 @@ export default function RefundScreen() {
 
   const meta = refundMeta(refund);
   const credit = isDeliveryCredit(refund);
-  const { headline, detail } =
-    (systemRaised && replacementRefundHeadline(refund, order.expressOrder?.fileReplacement?.refund?.amountMinor)) ||
-    refundHeadline(refund);
+  const { headline, detail } = replacement?.copy ?? refundHeadline(refund);
   const rejection = refundRejectionReason(refund);
   const history = [...refund.history].reverse().map((entry) => {
     const row = refundHistoryRow(entry);
@@ -173,7 +171,7 @@ export default function RefundScreen() {
           <Text className="text-caption text-text-muted">For {order.title}</Text>
         </View>
 
-        <RefundStageRail status={refund.status} />
+        {replacement?.showRail === false ? null : <RefundStageRail status={refund.status} />}
 
         {error ? <ErrorState label="Not up to date" body={error} onRetry={() => void load()} /> : null}
         {actionError ? <ErrorState label="Not done" body={actionError} /> : null}

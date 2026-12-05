@@ -598,7 +598,7 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
   /* A settled, refused or withdrawn refund stays on the job's record. */
   const refundRecord =
     existingRefund && actionZone !== "refund" ? (
-      <RefundOrderCard refund={existingRefund} onOpen={openRefund} />
+      <RefundOrderCard refund={existingRefund} order={order} onOpen={openRefund} />
     ) : null;
 
   /* One action zone at a time — the single yellow control lives here. */
@@ -613,7 +613,7 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
         <CashOrderCard order={order} detail={cashDetail} onRetry={() => void load()}
           onRepay={() => router.push({ pathname: "/order/cash-repayment", params: { orderId: order.id } })} />
       ) : actionZone === "refund" && existingRefund ? (
-        <RefundOrderCard refund={existingRefund} onOpen={openRefund} />
+        <RefundOrderCard refund={existingRefund} order={order} onOpen={openRefund} />
       ) : actionZone === "recovery" && recovery ? (
         <ShopRecoveryCard order={order} view={recovery} onChanged={() => void load()} />
       ) : actionZone === "reschedule" && reschedule ? (
