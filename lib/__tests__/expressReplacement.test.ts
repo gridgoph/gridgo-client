@@ -1,7 +1,16 @@
 import type { ExpressFileReplacement, ExpressReplacementQuote, Order } from "@/lib/api";
 import { openChangeRequest } from "@/lib/orderChanges";
 import { acceptFirstStage } from "@/lib/acceptFirst";
-import { replacementOutcome, replacementQuoteText, replacementSendLabel } from "@/lib/expressReplacement";
+import {
+  changesLeftLine,
+  fileChangeEntry,
+  replacementOutcome,
+  replacementPriceLines,
+  replacementRefundHeadline,
+  replacementRisk,
+  replacementSendLabel,
+} from "@/lib/expressReplacement";
+import type { Refund } from "@/lib/api";
 import { mapOrder } from "@/test/priceDiscussionFixtures";
 import { acceptFirstOrder, acceptedOrder, QR_OPTION } from "@/test/acceptFirstFixtures";
 
@@ -9,8 +18,47 @@ const paid: ExpressReplacementQuote = { mode: "paid_reaccept", quoteStatus: "pri
 
 it.each([1100, 4350])("sends a lower or equal quote of %i to the shop without a top-up", (quotedTotalMinor) => {
   const quote = { ...paid, quotedTotalMinor, differenceMinor: 0 };
-  expect(replacementQuoteText(quote)).toMatch(/original charge stays the same/);
+  expect(replacementPriceLines(quote)?.heading).toBe("Nothing more to pay");
   expect(replacementSendLabel(quote)).toBe("Send replacement to shop");
+});
+
+it("leads a lower quote with what was paid and says the difference is not returned (finding 3)", () => {
+  const lines = replacementPriceLines({ ...paid, paidTotalMinor: 1700, quotedTotalMinor: 1100, differenceMinor: 0 });
+  expect(lines).toEqual({
+    heading: "Nothing more to pay",
+    detail: "You paid ₱17.00. This file would cost ₱11.00, but the difference is not returned.",
+  });
+  expect(lines?.heading).not.toMatch(/11\.00/);
+});
+
+it("says what a refusal costs on every sendable quote (finding 1)", () => {
+  expect(replacementRisk({ ...paid, quotedTotalMinor: 1100 })).toMatch(/cancelled and refunded in full/);
+  expect(replacementRisk({ ...paid, requiresPayment: true, differenceMinor: 50 })).toMatch(/everything you paid is refunded/);
+  expect(replacementRisk({ ...paid, mode: "resend" })).toMatch(/you choose another printer/);
+  expect(replacementRisk({ ...paid, quoteStatus: "no_shop_price" })).toBeNull();
+});
+
+it("counts the changes left and says when none are left (finding 7)", () => {
+  expect(changesLeftLine(2)).toBe("You can change the file until printing starts · 2 changes left");
+  expect(changesLeftLine(1)).toMatch(/1 change left$/);
+  expect(changesLeftLine(0)).toBe("No file changes left.");
+});
+
+it("never tells a client they asked for a refund GRIDGO raised (finding 2)", () => {
+  const refund = { status: "requested", destination: null } as unknown as Refund;
+  expect(replacementRefundHeadline(refund, 3250)).toEqual({
+    headline: "GRIDGO is returning ₱32.50",
+    detail: "The shop couldn't take your new file, so this order is cancelled. Add your receiving QR so Operations can send the money.",
+  });
+  expect(replacementRefundHeadline({ ...refund, status: "paid" }, 3250)).toBeNull();
+});
+
+it("says why printing waits while a file change is open (finding 6)", () => {
+  const order = acceptFirstOrder({}, {
+    fileReplacement: { changesLeft: 1, locked: false, latest: null, pending: { id: "r", answerBy: "" } },
+  });
+  expect(fileChangeEntry(order)?.line).toMatch(/^Printing waits for the shop/);
+  expect(fileChangeEntry(acceptFirstOrder({}, {}))).toBeNull();
 });
 
 it("requires a separate decision for a missing price and never offers an unavailable top-up", () => {

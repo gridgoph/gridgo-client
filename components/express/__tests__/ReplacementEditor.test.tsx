@@ -53,6 +53,7 @@ it("quotes the prepared upload for the selected line and sends the exact higher 
     quoteStatus: "priced",
     oldUnitCount: 2,
     newUnitCount: 12,
+    paidTotalMinor: 1100,
     quotedTotalMinor: 4350,
     differenceMinor: 3250,
     requiresPayment: true,
@@ -64,8 +65,10 @@ it("quotes the prepared upload for the selected line and sends the exact higher 
   await renderScreen(<ReplacementEditor order={order} onResult={onResult} refresh={jest.fn()} onDisabled={jest.fn()} />);
   await fireEvent.press(screen.getByRole("button", { name: "Choose new file" }));
   await fireEvent.press(await screen.findByRole("button", { name: "Preview file and price" }));
-  expect(await screen.findByText("New price · ₱43.50")).toBeTruthy();
-  expect(screen.getByText("Difference to pay · ₱32.50")).toBeTruthy();
+  expect(await screen.findByText("Pay ₱32.50 more")).toBeTruthy();
+  expect(screen.getByText("You paid ₱11.00. This file costs ₱43.50.")).toBeTruthy();
+  // What a refusal costs is said before anything is sent (finding 1).
+  expect(screen.getByText(/this order is cancelled and everything you paid is refunded/)).toBeTruthy();
   expect(api.sendExpressReplacement).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole("button", { name: "Continue to top-up" }));
   expect(api.sendExpressReplacement).toHaveBeenCalledWith(

@@ -6,6 +6,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { ErrorState } from "@/components/ErrorState";
 import { ReplacementCard } from "@/components/express/ReplacementCard";
+import { SentStepLine } from "@/components/express/AcceptFirstParts";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import { PickupPinScreen, useShopFacts } from "@/components/express/PickupPinScreens";
@@ -277,15 +278,23 @@ function ExpressOrderScreen() {
   );
 
   if (replacement?.pending || replacement?.latest?.shopAnswer === "awaiting_payment" || replacement?.refund?.status === "owed") {
+    // Keep the order's own header and steps: this is the same order, mid-change (finding 4).
+    const owed = replacement.refund?.status === "owed";
     return (
-      <FormScreen contentContainerStyle={{ padding: 16, gap: 16 }}>
+      <View className="flex-1 bg-canvas">
+        <Stack.Screen options={{ title: "Express order" }} />
         {headerEscape}
-        <Text className="text-h2 font-bold text-text-primary">File replacement</Text>
+        {!owed && <SentStepLine current="done" />}
+        <FormScreen contentContainerStyle={{ padding: 16, gap: 16 }}>
+        <Text className="text-h2 font-bold text-text-primary" accessibilityRole="header">
+          {owed ? "Order cancelled" : replacement.pending ? "Waiting for the shop" : "Changing your file"}
+        </Text>
         {replacementCard}
         <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
           <Text className="text-body text-text-secondary underline">Order details</Text>
         </Pressable>
-      </FormScreen>
+        </FormScreen>
+      </View>
     );
   }
 
@@ -315,7 +324,17 @@ function ExpressOrderScreen() {
           fresh={fresh}
           readFailed={readFailed}
           onRead={() => void load()}
-          replacementCard={replacementCard}
+          replacementCard={
+            <ReplacementCard
+              order={order}
+              now={now}
+              enabled={replacementEnabled}
+              onDisabled={replacementDisabled}
+              onResult={adopt}
+              refresh={load}
+              plain
+            />
+          }
         />
       </>
     );

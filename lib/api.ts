@@ -7305,6 +7305,8 @@ export type ExpressReplacementQuote = {
   product?: ExpressProductUnit;
   oldUnitCount: number;
   newUnitCount?: number;
+  /** paid_reaccept only: what the client has already paid on this order. */
+  paidTotalMinor?: number;
   quotedTotalMinor?: number;
   differenceMinor?: number;
   canSend?: boolean;

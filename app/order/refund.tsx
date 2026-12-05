@@ -32,6 +32,12 @@ import {
   refundRejectionReason,
 } from "@/lib/refunds";
 import { formatTimelineStamp } from "@/lib/relativeTime";
+import {
+  isReplacementRefund,
+  replacementRefundHeadline,
+  replacementRefundHistoryLabel,
+  replacementRefundReason,
+} from "@/lib/expressReplacement";
 import { shopRecoveryWithdrawNote } from "@/lib/shopRecovery";
 
 /**
@@ -84,7 +90,8 @@ export default function RefundScreen() {
     }, [load]),
   );
 
-  const canWithdraw = !!refund && canWithdrawRefund(refund) && order?.expressOrder?.fileReplacement?.refund?.id !== refund.id;
+  const systemRaised = !!refund && isReplacementRefund(order, refund.id);
+  const canWithdraw = !!refund && canWithdrawRefund(refund) && !systemRaised;
   const withdraw = async () => {
     if (!refund || !canWithdraw) return;
     setBusy(true);
@@ -101,7 +108,14 @@ export default function RefundScreen() {
       setWithdrawing(false);
     } catch (caught) {
       setWithdrawing(false);
-      setActionError(refundErrorMessage(caught, "The request was not withdrawn. Check your connection and try again."));
+      setActionError(
+        refundErrorMessage(
+          caught,
+          caught instanceof api.ApiError
+            ? "This request can no longer be withdrawn. Where it stands is shown above."
+            : "The request was not withdrawn. Check your connection and try again.",
+        ),
+      );
       void load();
     } finally {
       setBusy(false);
@@ -142,9 +156,15 @@ export default function RefundScreen() {
 
   const meta = refundMeta(refund);
   const credit = isDeliveryCredit(refund);
-  const { headline, detail } = refundHeadline(refund);
+  const { headline, detail } =
+    (systemRaised && replacementRefundHeadline(refund, order.expressOrder?.fileReplacement?.refund?.amountMinor)) ||
+    refundHeadline(refund);
   const rejection = refundRejectionReason(refund);
-  const history = [...refund.history].reverse().map(refundHistoryRow);
+  const history = [...refund.history].reverse().map((entry) => {
+    const row = refundHistoryRow(entry);
+    const label = systemRaised ? replacementRefundHistoryLabel(entry.kind) : null;
+    return label ? { ...row, label } : row;
+  });
 
   return (
     <FormScreen>
@@ -265,16 +285,20 @@ export default function RefundScreen() {
         </View>
 
         <View className="gap-3">
-          <Text className="text-overline text-text-muted">{credit ? "WHY THIS CREDIT" : "YOUR REQUEST"}</Text>
+          <Text className="text-overline text-text-muted">
+            {credit ? "WHY THIS CREDIT" : systemRaised ? "WHY THIS REFUND" : "YOUR REQUEST"}
+          </Text>
           <View className="gg-card gap-3">
             <View className="gap-1">
-              <Text className="text-body-lg font-medium text-text-primary">{refundKindLabel(refund.kind)}</Text>
+              <Text className="text-body-lg font-medium text-text-primary">
+                {systemRaised ? "Order cancelled" : refundKindLabel(refund.kind)}
+              </Text>
               <Text className="text-caption text-text-muted">
-                {credit ? creditCopy(refund).when : "Sent"} {formatTimelineStamp(refund.createdAt)}
+                {credit ? creditCopy(refund).when : systemRaised ? "Started" : "Sent"} {formatTimelineStamp(refund.createdAt)}
                 {refund.filingDeadlineAt ? ` · deadline was ${formatDeadline(refund.filingDeadlineAt)}` : ""}
               </Text>
             </View>
-            <Text className="text-body text-text-primary">{refund.reason}</Text>
+            <Text className="text-body text-text-primary">{systemRaised ? replacementRefundReason : refund.reason}</Text>
             {refund.evidenceFileIds.length ? (
               <View className="flex-row flex-wrap gap-2">
                 {refund.evidenceFileIds.map((fileId, index) => (

@@ -36,7 +36,7 @@ it("only offers a new replacement when settings enable it and printing has not s
       {...props}
     />,
   );
-  expect(screen.getByText("Printing started, file locked")).toBeTruthy();
+  expect(screen.getByText("File locked. Printing has started.")).toBeTruthy();
   expect(screen.queryByText("Replace file")).toBeNull();
 });
 

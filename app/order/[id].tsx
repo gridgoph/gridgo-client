@@ -103,6 +103,7 @@ import {
 import { canRate } from "@/lib/rating";
 import { readyEarlyLabel } from "@/lib/readyTime";
 import { approvalSummaryLine } from "@/lib/approvalProof";
+import { fileChangeEntry } from "@/lib/expressReplacement";
 import { currentRefund, refundEntry } from "@/lib/refunds";
 import { appliedChangeLine, deliveryPinNeedsClient } from "@/lib/deliveryPin";
 import { changeItemName, changeNeedsClient, changeRequestView, paidChanges } from "@/lib/orderChanges";
@@ -602,6 +603,7 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
 
   /* One action zone at a time — the single yellow control lives here. */
   // The pin card draws itself (below the progress docket); here it only takes the yellow.
+  const fileChange = fileChangeEntry(order);
   const actionZoneView = actionZone && actionZone !== "pin" ? (
     <Animated.View
       key={`${order.state}:${actionZone}:${recovery?.kind ?? reschedule?.kind ?? changeView?.kind ?? ""}`}
@@ -953,10 +955,14 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
 
         {refundRecord}
 
-        {order.expressOrder?.fileReplacement?.latest?.shopAnswer === "awaiting_payment" ? (
-          <SecondaryButton label="View replacement top-up" onPress={() => router.push({
-            pathname: "/express/order/[id]", params: { id: order.id },
-          })} />
+        {fileChange ? (
+          <View className="gg-card gap-2">
+            <Text className="text-body-lg font-medium text-text-primary">File change in progress</Text>
+            <Text className="text-body text-text-secondary">{fileChange.line}</Text>
+            <SecondaryButton label={fileChange.action} onPress={() => router.push({
+              pathname: "/express/order/[id]", params: { id: order.id },
+            })} />
+          </View>
         ) : actionZoneView}
         {isCashOrder(order) && !cashDebt ? <CashOrderCard order={order} detail={cashDetail} /> : null}
 

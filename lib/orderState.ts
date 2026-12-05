@@ -149,12 +149,22 @@ export function orderStateMeta(
   // The state is still "In production" on the server while the shop question
   // is open, but nothing is being printed; the chip must not say otherwise.
   if (shopChangeStopsJob(order)) return PAUSED_META;
+  // A file change holds production while the top-up or the shop's answer is open (EFF9504F).
+  if (fileChangeOpen(order)) return FILE_CHANGE_META;
   // Placed out of hours, or held by a closure: nothing moves until GRIDGO
   // opens, and the chip says so in GRIDGO's own words (gridgo-api#203).
   if (orderReviewView(order)) {
     return { label: waitingForReviewLabel(order.review), tone: "info", icon: "clock" };
   }
   return getOrderStateMeta(order.state, order.fulfillmentMode, paysInFull(order));
+}
+
+const FILE_CHANGE_META: OrderStateMeta = { label: "File change in progress", tone: "info", icon: "clock" };
+
+/** An Express file replacement holds work: a top-up window, its check, or the shop's answer. */
+function fileChangeOpen(order: Partial<Pick<Order, "expressOrder">>): boolean {
+  const record = order.expressOrder?.fileReplacement;
+  return !!record && (!!record.pending || record.latest?.shopAnswer === "awaiting_payment");
 }
 
 /** States where the client watches delivery (never controls it). */
@@ -409,6 +419,7 @@ export function orderWaitingOn(order: Order): string | null {
   }
   const shopChange = shopRecoveryWaitingOn(order) ?? rescheduleWaitingOn(order) ?? changeWaitingOn(order);
   if (shopChange) return shopChange;
+  if (fileChangeOpen(order)) return "Printing waits until your file change is finished.";
   // Ahead of the payment check, so the line under a "Waiting for review" chip
   // says what it is waiting for: GRIDGO opening.
   const reviewWait = orderReviewView(order);

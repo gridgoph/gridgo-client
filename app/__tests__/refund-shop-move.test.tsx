@@ -76,4 +76,8 @@ it("keeps the receiving QR available on the mandatory replacement refund and hid
   await renderScreen(<RefundScreen />);
   expect(await screen.findByRole("button", { name: "Add receiving QR" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Withdraw request" })).toBeNull();
+  // GRIDGO raised it: never "you asked", never "paused", never the server's working note (finding 2).
+  expect(screen.getByText("GRIDGO is returning ₱43.50")).toBeTruthy();
+  expect(screen.queryByText(/You asked for a refund|The job is paused/)).toBeNull();
+  expect(screen.getByText(/so GRIDGO cancelled this order and started a full refund/)).toBeTruthy();
 });
