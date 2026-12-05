@@ -105,7 +105,7 @@ function QrTopUpFields({ simulated = false, draftKey: owner, draft, amountMinor:
       {rejectionReason ? (
         <ErrorState
           label="Payment not confirmed"
-          body={simulated ? `${sentence(rejectionReason)} Send a new sample receipt.` : `${sentence(rejectionReason)} Check your wallet before paying again, and send a new screenshot.`}
+          body={simulated ? sentence(rejectionReason) : `${sentence(rejectionReason)} Check your wallet before paying again, and send a new screenshot.`}
         />
       ) : null}
       {settingsError ? <ErrorState label="QR unavailable" body={settingsError} onRetry={() => void loadSettings()} /> : null}

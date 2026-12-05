@@ -5731,6 +5731,8 @@ export type RefundSettlement = {
   /** Operations' decision note. Written for the client to read. */
   reason: string;
   approvedAt: string;
+  /** A voucher remedy with no client cash: `paid` means closed, and no transfer exists. */
+  noCashSettlement?: boolean;
 };
 
 /** The transfer Operations recorded. Its screenshot is evidence, not a receipt. */
@@ -5772,6 +5774,8 @@ export type Refund = {
   kind: string;
   reason: string;
   evidenceFileIds: string[];
+  /** A voucher-paid order with no client cash: settled without a receiving QR or a transfer. */
+  noCashSettlementEligible?: boolean;
   destination: RefundDestination | null;
   beforeProduction: boolean;
   late: boolean;
@@ -7093,6 +7097,14 @@ export type ExpressPrinterFacts = {
   pricePending?: boolean;
   /** Delivery's minimum on a pending card: null until prices settle. */
   deliveryMinimumMet?: boolean | null;
+  /**
+   * Ask price (gridgo-api#530, `docs/EXPRESS_API.md#ask-price`): an approved,
+   * open shop with no live rate for this print. No quote, no catalogue item,
+   * `selectable: false` for instant checkout; the client can only ask it.
+   */
+  askPrice?: boolean;
+  /** The product and unit an Ask price pin is asked about. */
+  product?: ExpressProductUnit | null;
 };
 
 export type ExpressUnavailableReason =
@@ -7297,6 +7309,8 @@ export type ExpressReplacementQuote = {
   product?: ExpressProductUnit;
   oldUnitCount: number;
   newUnitCount?: number;
+  /** paid_reaccept only: what the client has already paid on this order. */
+  paidTotalMinor?: number;
   quotedTotalMinor?: number;
   differenceMinor?: number;
   canSend?: boolean;
@@ -7574,6 +7588,7 @@ export async function rerouteExpress(
   body:
     | { action: "accept"; expectedTotalMinor: number }
     | { action: "pick"; supplierId: string; expectedTotalMinor: number }
+    | { action: "pick"; supplierId: string; askPrice: true }
     | { action: "search_away" | "keep_trying" | "same_price" | "find_shop" },
 ): Promise<ExpressActionResult> {
   return request(`/orders/${encodeURIComponent(orderId)}/express/reroute`, { method: "POST", body: JSON.stringify(body) });
@@ -7585,7 +7600,36 @@ export async function rerouteExpress(
  * asked left out. Only while `reroute.status` is `discussion_map`.
  */
 export async function readExpressRerouteShops(orderId: string): Promise<{ orderId: string; shops: ExpressShop[] }> {
-  return request(`/orders/${encodeURIComponent(orderId)}/express/reroute/shops`);
+  // `acceptFirst` adds the shops that can only be asked for a price (gridgo-api#530).
+  return request(`/orders/${encodeURIComponent(orderId)}/express/reroute/shops?acceptFirst=true`);
+}
+
+/**
+ * `POST /express/ask-price` (gridgo-api#530) — send prepared files to a shop
+ * with no live rate. The shop has a minute to enter its prices; nothing is
+ * priced or paid until the client agrees to its card. `409
+ * express_ask_price_unavailable` means the pin is stale: read the map again.
+ */
+export async function askExpressPrice(
+  body: Omit<ExpressDraftBody, "selection" | "fareLimit" | "shopsOnly" | "verifiedOnly"> & {
+    supplierId: string;
+    acceptFirst: true;
+    looksRight: true;
+    artworkRights?: ArtworkRightsBody | null;
+  },
+  idempotencyKey: string,
+): Promise<{ order: Order }> {
+  const { artworkRights, ...draft } = body;
+  return request("/express/ask-price", {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    // The same consent and pickup handover as an Express checkout; never a payment.
+    body: JSON.stringify({
+      ...draft,
+      ...(artworkRights ? { legalConsentVersion: LEGAL_CONSENT_VERSION, artworkRights } : {}),
+      expressPickupPin: "on_my_way",
+    }),
+  });
 }
 
 /** `POST /orders/:id/express/price-offer/respond` — Agree opens Pay; Disagree opens the no-deal choice. */

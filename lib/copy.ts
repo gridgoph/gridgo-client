@@ -117,6 +117,8 @@ export function userFacingError(error: unknown, fallback: string): string {
     if (coverSpine) return coverSpine;
 
     switch (code) {
+      case "express_file_replacement_full_refund_required":
+        return "GRIDGO started this refund because the shop couldn't take your new file, so it can't be withdrawn.";
       // ---- a quoted job's basket (gridgo-api#226) ----
       case "quote_line_locked":
         return "A quoted job keeps the product and quantity it was priced for. Cancel the quote and request a new one to change them.";
