@@ -1,11 +1,16 @@
 /**
- * The phone's current position, asked for only when the client taps
- * **Use my location**.
+ * The phone's current position.
  *
  * A pin GRIDGO did not measure is a pin we invented, and delivery is priced
  * from it — so a denial, a missing native module, or a failed read returns
- * copy and no point. Quiet pre-pin is allowed only when permission is already
- * granted and the map is empty; it never raises the system dialog.
+ * copy and no point.
+ *
+ * The system dialog is raised in two places only: a tap on **Use my
+ * location**, and Express's default place (`locateForDefault` with `ask`),
+ * which asks once, at the step that first needs the place, and only while
+ * the phone has not decided yet — a decided "no" is never asked again. Every
+ * other read is quiet: it uses the position only when access is already
+ * granted.
  */
 
 import { Platform } from "react-native";
@@ -174,6 +179,56 @@ export async function peekCurrentLocation(): Promise<DeviceLocationResult | null
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether GRIDGO may read the position: decided yes, decided no, not asked
+ * yet, or no way to tell (no native module, a failed read).
+ */
+export type LocationAccess = "granted" | "undecided" | "denied" | "unavailable";
+
+async function browserAccess(): Promise<LocationAccess> {
+  try {
+    const permissions = (navigator as unknown as {
+      permissions?: { query: (input: { name: string }) => Promise<{ state: string }> };
+    }).permissions;
+    // Without the Permissions API the browser's own prompt decides, once.
+    if (!permissions) return "undecided";
+    const state = (await permissions.query({ name: "geolocation" }))?.state;
+    return state === "granted" ? "granted" : state === "denied" ? "denied" : "undecided";
+  } catch {
+    return "undecided";
+  }
+}
+
+export async function locationAccess(): Promise<LocationAccess> {
+  if (browserGeolocation()) return browserAccess();
+  const Location = getLocationNative();
+  if (!Location) return "unavailable";
+  try {
+    const permission = await Location.getForegroundPermissionsAsync();
+    if (permission.granted) return "granted";
+    return permission.status === "undetermined" ? "undecided" : "denied";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/**
+ * The position a flow starts from by default (Express's place). Read when
+ * access is granted; a decided "no" answers denied without a dialog. While
+ * access is undecided, `ask` raises the system dialog; without `ask` the
+ * answer is null — not yet — so the caller can ask at the step that needs it.
+ */
+export async function locateForDefault(ask: boolean): Promise<DeviceLocationResult | null> {
+  const access = await locationAccess();
+  if (access === "denied") return { status: "denied", message: LOCATION_DENIED };
+  if (access === "unavailable") {
+    return { status: "unavailable", message: getLocationNative() ? LOCATION_UNAVAILABLE : LOCATION_NEEDS_REBUILD };
+  }
+  if (access === "undecided") return ask ? requestCurrentLocation() : null;
+  const geo = browserGeolocation();
+  return geo ? readBrowserPosition(geo) : readPosition();
 }
 
 /** Request permission (on tap) and, if granted, read the position. */

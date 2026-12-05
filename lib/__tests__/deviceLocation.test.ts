@@ -1,8 +1,10 @@
 import {
   LOCATION_DENIED,
+  LOCATION_NEEDS_REBUILD,
   LOCATION_UNAVAILABLE,
   FALLBACK_FIX_TIMEOUT_MS,
   PRECISE_FIX_TIMEOUT_MS,
+  locateForDefault,
   peekCurrentLocation,
   requestCurrentLocation,
 } from "@/lib/deviceLocation";
@@ -150,5 +152,63 @@ describe("on the web build", () => {
     const getCurrentPosition = jest.fn((_ok: unknown, fail: (e: { code: number }) => void) => fail({ code: 1 }));
     Object.defineProperty(nav, "geolocation", { value: { getCurrentPosition }, configurable: true });
     await expect(requestCurrentLocation()).resolves.toEqual({ status: "denied", message: LOCATION_DENIED });
+  });
+});
+
+describe("locateForDefault (Express's default place)", () => {
+  const HERE = { coords: { latitude: 7.073, longitude: 125.613 } };
+
+  it("reads the position without a dialog when location is allowed", async () => {
+    Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: true, status: "granted" });
+    Location.getCurrentPositionAsync.mockResolvedValue(HERE);
+    await expect(locateForDefault(true)).resolves.toEqual({ status: "ok", point: { lat: 7.073, lng: 125.613 } });
+    expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it("answers not yet, without a dialog, while the phone has not decided and nothing asked", async () => {
+    Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: false, status: "undetermined", canAskAgain: true });
+    await expect(locateForDefault(false)).resolves.toBeNull();
+    expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+    expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled();
+  });
+
+  it("raises the dialog while undecided when asked, and reads once it is allowed", async () => {
+    Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: false, status: "undetermined", canAskAgain: true });
+    Location.requestForegroundPermissionsAsync.mockResolvedValue({ granted: true, status: "granted" });
+    Location.getCurrentPositionAsync.mockResolvedValue(HERE);
+    await expect(locateForDefault(true)).resolves.toEqual({ status: "ok", point: { lat: 7.073, lng: 125.613 } });
+    expect(Location.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("never asks again once the phone said no", async () => {
+    Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: false, status: "denied", canAskAgain: true });
+    await expect(locateForDefault(true)).resolves.toEqual({ status: "denied", message: LOCATION_DENIED });
+    expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+    expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled();
+  });
+
+  it("says unavailable, with no point, when the permission read fails", async () => {
+    Location.getForegroundPermissionsAsync.mockRejectedValue(new Error("no services"));
+    await expect(locateForDefault(true)).resolves.toEqual({ status: "unavailable", message: LOCATION_UNAVAILABLE });
+    expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it("says a rebuild is needed when the native module is missing", async () => {
+    jest.mocked(nativeModules.getLocationNative).mockReturnValueOnce(null).mockReturnValueOnce(null);
+    await expect(locateForDefault(true)).resolves.toEqual({ status: "unavailable", message: LOCATION_NEEDS_REBUILD });
+  });
+
+  it("gives up with no point when the read times out", async () => {
+    jest.useFakeTimers();
+    try {
+      Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: true, status: "granted" });
+      Location.getCurrentPositionAsync.mockImplementation(() => new Promise(() => undefined));
+      const answer = jest.fn();
+      void locateForDefault(true).then(answer);
+      await jest.advanceTimersByTimeAsync(PRECISE_FIX_TIMEOUT_MS + FALLBACK_FIX_TIMEOUT_MS);
+      expect(answer).toHaveBeenCalledWith({ status: "unavailable", message: LOCATION_UNAVAILABLE });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

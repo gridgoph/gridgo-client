@@ -8,13 +8,12 @@ import { FilesStep } from "@/components/express/FilesStep";
 import { PayFooter, PayStep } from "@/components/express/PayStep";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
 import { PrinterStep } from "@/components/express/PrinterStep";
+import { useExpressDefaultPlace } from "@/hooks/useExpressDefaultPlace";
 import { useExpressPrinterRead } from "@/hooks/useExpressPrinterRead";
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { usePrinterLocations } from "@/hooks/usePrinterLocations";
 import { FormScreen } from "@/components/FormScreen";
 import { GuideTarget } from "@/components/GuideTarget";
-import * as api from "@/lib/api";
-import { peekCurrentLocation } from "@/lib/deviceLocation";
 import { expressFileProblem, looksRightHolds } from "@/lib/express";
 import { groupFiles } from "@/lib/expressGroup";
 import { planTypeParam } from "@/lib/planExpress";
@@ -106,36 +105,16 @@ export default function ExpressScreen() {
     if (previous) useExpress.getState().goTo(previous);
   });
 
-  // Where the client is, without asking: the default saved place, else a
-  // location the phone already shares. Pay's place row asks on a tap.
   useEffect(() => {
     void usePlatformSettings.getState().load().catch(() => undefined);
     // Whether the Files step offers a group order; an API without groups hides it.
     if (!useExpress.getState().group) void useExpressGroup.getState().loadMine();
-    if (sample || useExpress.getState().group || useExpress.getState().place) return;
-    let alive = true;
-    void (async () => {
-      const addresses = await api.listAddresses().catch(() => [] as api.ClientAddress[]);
-      const saved = addresses.find((row) => row.isDefault) ?? addresses[0];
-      if (!alive || useExpress.getState().place) return;
-      if (saved) {
-        useExpress.getState().setPlace({
-          lat: saved.point.lat,
-          lng: saved.point.lng,
-          label: saved.addressLine || saved.label,
-          addressId: saved.id,
-        });
-        return;
-      }
-      const here = await peekCurrentLocation();
-      if (alive && here?.status === "ok" && !useExpress.getState().place) {
-        useExpress.getState().setPlace({ lat: here.point.lat, lng: here.point.lng, label: "My location", addressId: null });
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [sample]);
+  }, []);
+
+  // Where the client is: the phone's position by default, asked for once at
+  // the first step that prices from it (lib/expressPlace.ts); the saved place
+  // when location is refused. Pay's place row still asks on a tap.
+  useExpressDefaultPlace(!sample && !group && !rerouteFor, step !== "files");
 
   // A plan card opened this: the files added here open as that plan.
   useEffect(() => {

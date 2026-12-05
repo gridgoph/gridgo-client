@@ -188,6 +188,8 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
   const spot = useExpressSpot((state) => state.spot);
   const fulfilment = useExpress((state) => state.fulfilment);
   const place = useExpress((state) => state.place);
+  const locating = useExpress((state) => state.locating);
+  const placeNote = useExpress((state) => state.placeNote);
   const prints = useExpress((state) => state.prints);
   const perPage = useExpress((state) => state.printVersion === 2);
   // A read for the previous print is not this print's list: absent until the new one lands.
@@ -326,8 +328,13 @@ export function PrinterStep({ locations }: { locations?: ExpressPrinterLocation[
       <View className="gap-3">
         <Text className="text-center text-h3 text-text-primary">{delivering ? "Where should it go?" : "Where are you?"}</Text>
         <Text className="text-center text-body text-text-secondary">
-          {delivering ? "Choose a saved place to see printers and totals." : "Set where you are to see printers near you."}
+          {delivering
+            ? "Choose a saved place to see printers and totals."
+            : locating
+              ? "Finding where you are…"
+              : "Set where you are to see printers near you."}
         </Text>
+        {placeNote && !delivering ? <Text className="text-center text-caption text-text-muted">{placeNote}</Text> : null}
         <Pressable onPress={() => setPanel("place")} accessibilityRole="button" className="gg-btn-primary">
           <Text className="text-button text-action-yellow-on">Choose a place</Text>
         </Pressable>

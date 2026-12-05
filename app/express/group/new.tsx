@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { Check, LocateFixed, MapPin, Plus } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { ChoiceChips } from "@/components/express/ExpressChrome";
@@ -10,6 +10,7 @@ import { FormScreen } from "@/components/FormScreen";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { requestCurrentLocation } from "@/lib/deviceLocation";
+import { defaultPlaceDeps, MY_LOCATION_LABEL, resolveDefaultPlace, savedPlaceFrom } from "@/lib/expressPlace";
 import { DEFAULT_GROUP_TIME_LIMIT, GROUP_TIME_LIMITS, type GroupTimeLimit } from "@/lib/expressGroup";
 import { useExpressGroup } from "@/store/expressGroup";
 
@@ -32,7 +33,7 @@ export default function NewGroupScreen() {
   const busy = useExpressGroup((state) => state.busy === "create");
   const error = useExpressGroup((state) => state.error);
   const [mode, setMode] = useState<Mode | null>(null);
-  const [place, setPlace] = useState<Place | null>(null);
+  const [chosenPlace, setChosenPlace] = useState<Place | null>(null);
   const [addresses, setAddresses] = useState<api.ClientAddress[] | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateNote, setLocateNote] = useState<string | null>(null);
@@ -51,10 +52,6 @@ export default function NewGroupScreen() {
         .then((rows) => {
           if (!alive) return;
           setAddresses(rows);
-          const saved = rows.find((row) => row.isDefault) ?? rows[0];
-          setPlace((current) =>
-            current ?? (saved ? { lat: saved.point.lat, lng: saved.point.lng, label: saved.addressLine || saved.label, addressId: saved.id } : null),
-          );
         })
         .catch(() => alive && setAddresses([]));
       return () => {
@@ -62,6 +59,36 @@ export default function NewGroupScreen() {
       };
     }, []),
   );
+
+  // The default place, as Express's (lib/expressPlace.ts): a delivery goes to
+  // the saved place; a pick-up starts from the phone's position, asked for
+  // once when pick up is chosen, else the saved place. A place the client
+  // chose by hand is kept.
+  const autoPlace = useRef<Place | null>(null);
+  const askedHere = useRef(false);
+  const place = chosenPlace ?? (mode === "delivery" ? savedPlaceFrom(addresses ?? []) : null);
+
+  const chooseMode = (next: Mode) => {
+    setMode(next);
+    if (chosenPlace && chosenPlace !== autoPlace.current) return;
+    if (next === "delivery") {
+      // A rider needs a saved place: the phone's position steps aside for it.
+      if (chosenPlace && !chosenPlace.addressId) setChosenPlace(null);
+      return;
+    }
+    if (chosenPlace || askedHere.current) return;
+    askedHere.current = true;
+    setLocating(true);
+    void resolveDefaultPlace(true, defaultPlaceDeps(() => api.listAddresses())).then((found) => {
+      setLocating(false);
+      if (found.kind === "here" || found.kind === "saved") {
+        autoPlace.current = found.place;
+        setChosenPlace((current) => current ?? found.place);
+      } else if (found.kind === "none") {
+        setLocateNote(found.note);
+      }
+    });
+  };
 
   const delivery = mode === "delivery";
   const wantsBackup = delivery && (backupName.trim() !== "" || backupPhone.trim() !== "");
@@ -86,7 +113,7 @@ export default function NewGroupScreen() {
       setLocateNote(result.message);
       return;
     }
-    setPlace({ lat: result.point.lat, lng: result.point.lng, label: "My location", addressId: null });
+    setChosenPlace({ lat: result.point.lat, lng: result.point.lng, label: MY_LOCATION_LABEL, addressId: null });
   };
 
   const start = async () => {
@@ -138,7 +165,7 @@ export default function NewGroupScreen() {
             { value: "delivery", label: "Deliver", detail: "To your address" },
           ]}
           value={(mode ?? "") as Mode}
-          onChange={setMode}
+          onChange={chooseMode}
         />
       </View>
 
@@ -165,7 +192,7 @@ export default function NewGroupScreen() {
               <Pressable
                 key={address.id}
                 onPress={() =>
-                  setPlace({ lat: address.point.lat, lng: address.point.lng, label: address.addressLine || address.label, addressId: address.id })
+                  setChosenPlace({ lat: address.point.lat, lng: address.point.lng, label: address.addressLine || address.label, addressId: address.id })
                 }
                 accessibilityRole="radio"
                 accessibilityState={{ selected: chosen }}

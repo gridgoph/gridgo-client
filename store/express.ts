@@ -90,6 +90,10 @@ type ExpressState = {
   activeFileId: string | null;
   fulfilment: ExpressFulfilment;
   place: ExpressPlace | null;
+  /** The phone's position is being read for the default place. */
+  locating: boolean;
+  /** Why no default place was found (location off, no saved place): said where the place is asked for. */
+  placeNote: string | null;
   shops: ExpressShop[] | null;
   shopsError: string | null;
   sort: ExpressShopSort;
@@ -216,6 +220,9 @@ type ExpressState = {
   setTicked: (ticked: boolean) => void;
   setFulfilment: (fulfilment: ExpressFulfilment) => void;
   setPlace: (place: ExpressPlace) => void;
+  /** The default place, only into an empty place: a place chosen by hand is kept. */
+  adoptDefaultPlace: (place: ExpressPlace | null, note?: string | null) => void;
+  setLocating: (locating: boolean) => void;
   loadShops: () => Promise<void>;
   setSort: (sort: ExpressShopSort) => void;
   chooseShop: (supplierId: string, card?: ExpressShop) => void;
@@ -318,6 +325,8 @@ const INITIAL = {
   activeFileId: null,
   fulfilment: "pickup" as ExpressFulfilment,
   place: null,
+  locating: false,
+  placeNote: null as string | null,
   shops: null,
   shopsError: null,
   sort: "nearest" as ExpressShopSort,
@@ -923,9 +932,17 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (get().whoPrints === "off" && get().place) void get().loadShops();
   },
 
+  adoptDefaultPlace: (place, note = null) => {
+    if (get().place) return;
+    if (place) get().setPlace(place);
+    else set({ placeNote: note });
+  },
+
+  setLocating: (locating) => set({ locating }),
+
   setPlace: (place) => {
     const previous = get().place;
-    set({ place });
+    set({ place, placeNote: null });
     // "Who prints it?" reads its own list once files are ready; the older sheet reads here.
     if (get().whoPrints !== "off") return;
     if (!previous || previous.lat !== place.lat || previous.lng !== place.lng) void get().loadShops();

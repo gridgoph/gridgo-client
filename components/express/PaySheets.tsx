@@ -11,6 +11,7 @@ import { Sheet } from "@/components/Sheet";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { requestCurrentLocation } from "@/lib/deviceLocation";
+import { MY_LOCATION_LABEL } from "@/lib/expressPlace";
 import { distanceLabel, readyLine, SORT_OPTIONS, sortExpressShops } from "@/lib/express";
 import { homeDistanceLine, isHomePrinter, printerName } from "@/lib/homePrinter";
 import { checkPaymentReference } from "@/lib/payment";
@@ -139,7 +140,7 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
       setNote(result.message);
       return;
     }
-    useExpress.getState().setPlace({ lat: result.point.lat, lng: result.point.lng, label: "My location", addressId: null });
+    useExpress.getState().setPlace({ lat: result.point.lat, lng: result.point.lng, label: MY_LOCATION_LABEL, addressId: null });
     onClose();
   };
 
