@@ -42,7 +42,7 @@ jest.mock("@/lib/api", () => {
     getProductCategories: jest.fn(),
     productCategoriesNow: jest.fn(() => seed),
     listCatalog: jest.fn(),
-    listCatalogShops: jest.fn(),
+    catalogBoardPage: jest.fn(),
     getCatalogShop: jest.fn(),
   };
 });
@@ -139,7 +139,7 @@ beforeEach(() => {
   api.productCategoriesNow.mockReturnValue(PRODUCT_CATEGORY_SEED);
   clearProductCategoryCache();
   api.listCatalog.mockResolvedValue(CATALOG);
-  api.listCatalogShops.mockResolvedValue([SHOP]);
+  api.catalogBoardPage.mockResolvedValue({ shops: [SHOP] });
   api.getCatalogShop.mockResolvedValue(BOARD);
   // The boards are cached for a minute across screens, so each test starts
   // from a cold read rather than the previous test's shop.
@@ -238,7 +238,7 @@ describe("CategoryScreen", () => {
     // under it does not already say in words. (Specialized & Prototyping hides
     // its quotes for now, gridgo-client#505, so another category stands in.)
     mockOpenCategory = "recognition_awards_signage";
-    api.listCatalogShops.mockResolvedValue([]);
+    api.catalogBoardPage.mockResolvedValue({ shops: [] });
     await renderInSafeArea(<CategoryScreen />);
 
     expect(await screen.findByText(/None of them is on a press today/)).toBeTruthy();
@@ -248,7 +248,7 @@ describe("CategoryScreen", () => {
 
   it("says so when Specialized & Prototyping has nothing on a press and its quotes are hidden", async () => {
     mockOpenCategory = "specialized_prototyping";
-    api.listCatalogShops.mockResolvedValue([]);
+    api.catalogBoardPage.mockResolvedValue({ shops: [] });
     await renderInSafeArea(<CategoryScreen />);
 
     expect(await screen.findByText(/Nothing here is on a press right now/)).toBeTruthy();

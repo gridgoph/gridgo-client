@@ -24,6 +24,7 @@ import { useReorderJob } from "@/store/reorderJob";
 import { useOrderRanking } from "@/store/orderRanking";
 import { setLiveOwner } from "@/lib/live";
 import { clearRecentOrders } from "@/lib/recentOrders";
+import { usePriorities } from "@/store/priorities";
 import { clearBoardCache } from "@/lib/shopBoards";
 import { clearListingCache } from "@/lib/listingCache";
 import { clearMatchPrefetch } from "@/lib/matchPrefetch";
@@ -90,7 +91,7 @@ type SessionState = {
    * because the screen that corrects the name is one tap away and this card is
    * where a wrong one gets noticed.
    */
-  refresh: () => Promise<void>;
+  refresh: (options?: { joinPending?: boolean }) => Promise<void>;
   beginClerkSync: (options?: { google?: boolean }) => void;
   /** Google cancelled, failed, or adopted — Welcome may show again. */
   clearSsoInFlight: () => void;
@@ -127,6 +128,7 @@ type SessionState = {
 };
 
 let accountReadSequence = 0;
+let pendingAccount: { sequence: number; read: Promise<void> } | null = null;
 let identityLogout: (() => Promise<void>) | null = null;
 
 export const useSession = create<SessionState>((set) => ({
@@ -192,25 +194,32 @@ export const useSession = create<SessionState>((set) => ({
     accountReadSequence++;
     set((state) => (state.user?.id === user.id ? { user } : {}));
   },
-  refresh: async () => {
-    const sequence = ++accountReadSequence;
+  refresh: ({ joinPending = false } = {}) => {
+    if (joinPending && pendingAccount?.sequence === accountReadSequence) return pendingAccount.read;
     const ownerId = useSession.getState().user?.id;
-    if (!ownerId) return;
-    try {
-      const user = await api.getAccount();
-      if (sequence !== accountReadSequence) return;
-      // Signing out while this was in flight wins. Restoring the previous
-      // person here is the same bug the launch bridge guards `signingOut` for.
-      useSession.setState((state) =>
-        state.user?.id === user.id ? { user } : {},
-      );
-    } catch (error) {
-      if (sequence !== accountReadSequence) return;
-      // A 401 goes through the unauthorized handler, and anything else but a
-      // 403 leaves the account as last known rather than emptying the card
-      // because one request did not land.
-      applyForbidden(error, ownerId);
-    }
+    if (!ownerId) return Promise.resolve();
+    const sequence = ++accountReadSequence;
+    const read = (async () => {
+      try {
+        const user = await api.getAccount();
+        if (sequence !== accountReadSequence) return;
+        // Signing out while this was in flight wins. Restoring the previous
+        // person here is the same bug the launch bridge guards `signingOut` for.
+        useSession.setState((state) =>
+          state.user?.id === user.id ? { user } : {},
+        );
+      } catch (error) {
+        if (sequence !== accountReadSequence) return;
+        // A 401 goes through the unauthorized handler, and anything else but a
+        // 403 leaves the account as last known rather than emptying the card
+        // because one request did not land.
+        applyForbidden(error, ownerId);
+      }
+    })().finally(() => {
+      if (pendingAccount?.sequence === sequence) pendingAccount = null;
+    });
+    pendingAccount = { sequence, read };
+    return read;
   },
   beginClerkSync: (options) =>
     set((state) =>
@@ -468,6 +477,8 @@ useSession.subscribe((state, previous) => {
       void useVouchers.getState().load();
     return;
   }
+  // The launch hook resets on sign-out. A direct account swap skips that leg.
+  if (id && previous.user) usePriorities.getState().reset();
   if (id) {
     useCart.getState().claim(id);
     claimAppleRevocation(id);

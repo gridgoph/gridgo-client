@@ -3,6 +3,8 @@ import { useRouter } from "expo-router";
 
 import * as api from "@/lib/api";
 import { clearMatchSelections } from "@/lib/matchSelection";
+import { nextAddresses, nextDeadline, nextSettings } from "@/lib/requestStepPrefetch";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useJobDeadline } from "@/store/jobDeadline";
 import { useJobFulfilment } from "@/store/jobFulfilment";
 import { jobRankingNow, useOrderRanking } from "@/store/orderRanking";
@@ -28,8 +30,7 @@ export function useStartPrintJob() {
   return useCallback(
     (categoryCode: string, subcategoryCode: string) => {
       // The deadline comes before the match, because it decides which shops are
-      // offered at all rather than how they are ranked. Nothing is prefetched
-      // here: a match run without the date would be a different match. A new
+      // offered at all rather than how they are ranked. A new
       // job is asked its own ranking again, and no pick from an earlier match
       // may ride along onto it.
       useJobDeadline.getState().clear();
@@ -37,6 +38,9 @@ export function useStartPrintJob() {
       useOrderRanking.getState().clear();
       useReorderJob.getState().clear();
       clearMatchSelections();
+      nextDeadline.start(subcategoryCode, () => api.deadlineDays(subcategoryCode));
+      nextAddresses.start("", () => api.listAddresses());
+      nextSettings.start("", () => usePlatformSettings.getState().load({ refresh: true }));
       void api.recordFunnel({ kind: "product_viewed", productCode: subcategoryCode });
       router.push({
         pathname: "/request/when",

@@ -60,7 +60,8 @@ function board(items: CatalogItem[]): ShopBoard {
 describe("pickListingFor", () => {
   it("quotes the cheapest listing in that subcategory", () => {
     const boards = [
-      board([item("flyers", 50_000), item("flyers", 40_000)]),
+      board([item("flyers", 50_000)]),
+      board([item("flyers", 40_000)]),
     ];
     expect(pickListingFor(boards, "flyers")?.fromPriceMinor).toBe(40_000);
   });

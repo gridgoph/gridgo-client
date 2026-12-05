@@ -48,6 +48,7 @@ const initial = {
   error: null,
 };
 
+let generation = 0;
 let inflight: { userId: string; promise: Promise<void> } | null = null;
 
 /**
@@ -64,13 +65,15 @@ export const useLegalConsent = create<LegalConsentState>((set, get) => ({
     // A different account starts from nothing: another person's answer must
     // never open, or close, this one's app.
     if (get().userId !== userId) set({ ...initial, userId });
+    const read = ++generation;
+    const current = () => read === generation && get().userId === userId;
     const failOpen = setTimeout(() => {
-      if (get().userId === userId && get().status === "unknown") set({ status: "clear" });
+      if (current() && get().status === "unknown") set({ status: "clear" });
     }, LEGAL_FIRST_READ_MS);
     const promise = (async () => {
       try {
         const answer = await api.getLegalPending();
-        if (get().userId !== userId) return;
+        if (!current()) return;
         const pending = answer.pending ?? [];
         set({
           status: answer.blocking && pending.length ? "blocked" : "clear",
@@ -78,7 +81,7 @@ export const useLegalConsent = create<LegalConsentState>((set, get) => ({
           notices: answer.notices ?? [],
         });
       } catch (error) {
-        if (get().userId !== userId) return;
+        if (!current()) return;
         if (isLegalUnsupported(error)) {
           set({ status: "clear", pending: [], notices: [] });
           return;
@@ -87,7 +90,7 @@ export const useLegalConsent = create<LegalConsentState>((set, get) => ({
         if (get().status === "unknown") set({ status: "clear" });
       } finally {
         clearTimeout(failOpen);
-        if (inflight?.userId === userId) inflight = null;
+        if (current()) inflight = null;
       }
     })();
     inflight = { userId, promise };
@@ -129,6 +132,7 @@ export const useLegalConsent = create<LegalConsentState>((set, get) => ({
   },
 
   reset: () => {
+    generation++;
     inflight = null;
     set(initial);
   },

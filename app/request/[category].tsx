@@ -72,6 +72,9 @@ function Category({ categoryCode }: { categoryCode: string }) {
   const [boards, setBoards] = useState<api.ShopBoard[] | null>(null);
   const [boardsError, setBoardsError] = useState<string | null>(null);
 
+  const pages = useRef(1);
+  const [more, setMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const boardSequence = useRef(0);
   const loadBoards = useCallback(async () => {
     const sequence = ++boardSequence.current;
@@ -80,22 +83,24 @@ function Category({ categoryCode }: { categoryCode: string }) {
       if (sequence === boardSequence.current) setCategories(tree);
     }).catch(() => undefined);
     try {
-      const read = await loadCategoryBoards(categoryCode);
+      const read = await loadCategoryBoards(categoryCode, { pages: pages.current });
       if (sequence !== boardSequence.current) return;
       setBoards(read.boards);
+      setMore(Boolean(read.nextCursor));
       setBoardsError(null);
     } catch (e) {
       if (sequence !== boardSequence.current) return;
-      setBoards(null);
       setBoardsError(
         userFacingError(e, "GRIDGO could not read today's prices, so this list may be short."),
       );
+    } finally {
+      if (sequence === boardSequence.current) setLoadingMore(false);
     }
   }, [categoryCode]);
 
   // Focus and catalog invalidations share one queue. A hint arriving during
   // the first board read schedules a fresh read after that wall is visible.
-  useLiveRefresh(["catalog", "services", "availability"], loadBoards);
+  useLiveRefresh(["catalog", "services", "availability"], loadBoards, { focusDelayMs: 0 });
 
   // The wall's photo links expire five minutes after the read. Coming back to
   // the app on an old read re-reads the boards, and a tile failing on an
@@ -104,7 +109,10 @@ function Category({ categoryCode }: { categoryCode: string }) {
   const heldListings = useMemo(() => (boards ? boardListings(boards) : null), [boards]);
   const rereadBoards = useCallback(async ({ force }: { force: boolean }) => {
     if (!categoryCode) return null;
-    const read = await loadCategoryBoards(categoryCode, { force });
+    const sequence = boardSequence.current;
+    const read = await loadCategoryBoards(categoryCode, { force, pages: pages.current });
+    if (sequence !== boardSequence.current) return null;
+    setMore(Boolean(read.nextCursor));
     setBoards(read.boards);
     return boardListings(read.boards);
   }, [categoryCode]);
@@ -130,7 +138,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
   const onBoards = listed
     ? category?.subcategories.filter((entry) => listed.has(entry.code)) ?? []
     : category?.subcategories ?? [];
-  const quotedByOperations = listed
+  const quotedByOperations = listed && !more
     ? category?.subcategories.filter((entry) => !listed.has(entry.code)) ?? []
     : [];
 
@@ -222,7 +230,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
           </View>
         ) : null}
 
-        {boards && huntMissed ? (
+        {boards && !more && huntMissed ? (
           <View className="mt-3 gap-3 rounded-card border border-outline bg-surface p-4">
             <Text className="text-body text-text-secondary">
               Nothing in this category matches. Try a different word.
@@ -319,12 +327,25 @@ function Category({ categoryCode }: { categoryCode: string }) {
           </View>
         ) : null}
 
-        {boards && !hunting && huntedOnBoards.length === 0 && shownQuoted.length === 0 ? (
+        {boards && !more && !hunting && huntedOnBoards.length === 0 && shownQuoted.length === 0 ? (
           <View className="mt-3 rounded-card border border-outline bg-surface p-4">
             <Text className="text-body text-text-secondary">
               Nothing here is on a press right now. Check back soon.
             </Text>
           </View>
+        ) : null}
+
+        {more ? (
+          <SecondaryButton
+            label={loadingMore ? "Loading prints…" : "Show more prints"}
+            disabled={loadingMore}
+            onPress={() => {
+              if (loadingMore) return;
+              if (!boardsError) pages.current++;
+              setLoadingMore(true);
+              void loadBoards();
+            }}
+          />
         ) : null}
 
         {shownQuoted.length ? (

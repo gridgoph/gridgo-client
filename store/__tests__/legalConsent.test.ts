@@ -40,6 +40,19 @@ describe("the agreement gate", () => {
     expect(useLegalConsent.getState().pending).toEqual([terms]);
   });
 
+  it("coalesces reads and ignores a previous sign-in's late clear for the same account", async () => {
+    let finish!: (answer: unknown) => void;
+    pendingRead.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const first = useLegalConsent.getState().load("user_1");
+    expect(useLegalConsent.getState().load("user_1")).toBe(first);
+    useLegalConsent.getState().reset();
+    pendingRead.mockResolvedValueOnce({ blocking: true, pending: [terms] });
+    await useLegalConsent.getState().load("user_1");
+    finish({ blocking: false, pending: [] });
+    await first;
+    expect(useLegalConsent.getState().status).toBe("blocked");
+  });
+
   it("is unknown for any other account", async () => {
     pendingRead.mockResolvedValue({ blocking: true, pending: [terms], notices: [] });
     await useLegalConsent.getState().load("user_1");

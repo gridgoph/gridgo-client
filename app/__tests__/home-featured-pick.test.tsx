@@ -28,7 +28,7 @@ jest.mock("@/lib/api", () => {
     getProductCategories: jest.fn(async () => []),
     getCart: jest.fn(async () => null),
     getFeaturedPrints: jest.fn(async () => ({ items: [] })),
-    listCatalogShops: jest.fn(async () => []),
+    catalogBoardPage: jest.fn(async () => ({ shops: [] })),
   };
 });
 
@@ -93,7 +93,7 @@ beforeEach(() => {
   api.listOrders.mockResolvedValue([]);
   api.getFeaturedPrints.mockReset();
   api.getFeaturedPrints.mockResolvedValue(FEATURED);
-  api.listCatalogShops.mockReset();
+  api.catalogBoardPage.mockReset();
   useCart.getState().reset();
   useRequestDraft.getState().reset();
   useSession.setState({

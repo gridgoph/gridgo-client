@@ -41,7 +41,7 @@ jest.mock("@/lib/api", () => {
     getProductCategories: jest.fn(),
     productCategoriesNow: jest.fn(() => seed),
     listCatalog: jest.fn(),
-    listCatalogShops: jest.fn(),
+    catalogBoardPage: jest.fn(),
     getCatalogShop: jest.fn(),
   };
 });
@@ -138,7 +138,7 @@ beforeEach(() => {
   api.productCategoriesNow.mockReturnValue(PRODUCT_CATEGORY_SEED);
   clearProductCategoryCache();
   api.listCatalog.mockResolvedValue(CATALOG);
-  api.listCatalogShops.mockResolvedValue([SHOP]);
+  api.catalogBoardPage.mockResolvedValue({ shops: [SHOP] });
   api.getCatalogShop.mockResolvedValue(BOARD);
   // The boards are cached for a minute across screens, so each test starts
   // from a cold read rather than the previous test's shop.
@@ -174,7 +174,7 @@ function thirteenBoards() {
     supplierId: `shop_${index}`,
     categories: ["marketing_collateral"],
   }));
-  api.listCatalogShops.mockResolvedValue(shops);
+  api.catalogBoardPage.mockResolvedValue({ shops: shops });
   api.getCatalogShop.mockImplementation(async (supplierId: string) => {
     const index = Number(supplierId.split("_")[1]);
     return {
@@ -203,6 +203,26 @@ describe("CategoryScreen with a 13-board directory", () => {
     // Flyers is not among the products said to be quoted by Operations.
     expect(screen.getByText(/None of them is on a press today/)).toBeTruthy();
   });
+});
+
+it("keeps later prints out of the quote list until the client asks for the next page", async () => {
+  mockOpenCategory = "marketing_collateral";
+  const pageBoard = (code: string) => ({
+    ...SHOP,
+    supplierId: code,
+    services: [{ ...BOARD.services[0], items: [listing(code, 500)] }],
+  });
+  api.catalogBoardPage
+    .mockResolvedValueOnce({ shops: [pageBoard("brochures")], nextCursor: "more" })
+    .mockResolvedValueOnce({ shops: [pageBoard("flyers")], nextCursor: null });
+  await renderInSafeArea(<CategoryScreen />);
+  const more = await screen.findByRole("button", { name: "Show more prints" });
+  expect(screen.queryByText(/None of them is on a press today/)).toBeNull();
+  expect(screen.queryByLabelText(/^Flyers/)).toBeNull();
+  await fireEvent.press(more);
+  expect(await screen.findByLabelText(/^Flyers.*₱/)).toBeTruthy();
+  expect(screen.getByLabelText(/^Brochures.*₱/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Show more prints" })).toBeNull();
 });
 
 // Presses, so it goes last in this file.

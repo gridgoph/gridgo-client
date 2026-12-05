@@ -43,6 +43,7 @@ import { useAppUpdateCheck } from "@/hooks/useAppUpdateCheck";
 import { usePlayUpdateCheck } from "@/hooks/usePlayUpdateCheck";
 import { useClerkApiSession } from "@/hooks/useClerkApiSession";
 import { useClientPreferences } from "@/hooks/useClientPreferences";
+import { usePriorities } from "@/store/priorities";
 import { useLegalGate } from "@/hooks/useLegalGate";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
@@ -108,9 +109,10 @@ function AppNavigation() {
   const isSignedIn = hasActiveSession(user);
   // Terms waiting to be agreed close the ordinary app; the agreement screen,
   // the documents, privacy requests and sign-out stay open (`docs/LEGAL_API.md`).
-  const legalBlocked = useLegalConsent(
-    (state) => legalGateFor(state, user?.id) === "blocked",
-  );
+  const legal = useLegalConsent((state) => legalGateFor(state, user?.id));
+  const legalBlocked = legal === "blocked";
+  const prioritiesReady = usePriorities((state) => state.loaded);
+  const accountReadsReady = isSignedIn && legal === "clear" && prioritiesReady;
 
   useClerkApiSession();
 
@@ -129,14 +131,7 @@ function AppNavigation() {
   usePushNotifications();
   useLiveNotifications();
   useUpdateNudge();
-  useSupportChatUnread();
-  // Light or dark, as saved on the account (client#335).
-  useAccountTheme();
-
-  // GRIDGO's charges, read as soon as a session exists: every price the app
-  // draws is the shop's figure plus GRIDGO's charge, from the first match row.
-  useGridgoCharges();
-
+  useSupportChatUnread(accountReadsReady);
   // A newer sideloaded release, looked for on launch and on return to the
   // foreground. Not tied to a session: an old build is old signed out too.
   useAppUpdateCheck();
@@ -202,6 +197,7 @@ function AppNavigation() {
       <KeyboardProvider>
         <ThemeProvider value={navigationTheme(scheme)}>
           <SessionShell>
+            {accountReadsReady ? <AccountBackgroundReads /> : null}
             <Stack
               key={user?.id ?? "signed-out"}
               screenOptions={{
@@ -684,9 +680,11 @@ function AppNavigation() {
               <PushExplainerSheet ready={!introPlaying && fontsReady} />
             </OverlayErrorBoundary>
             {/* The Founding 30 / Friend Pass claim: after both prompts above, ahead of the tour. */}
-            <OverlayErrorBoundary name="promotion-claim">
-              <PromotionClaimSheet ready={!introPlaying && fontsReady} />
-            </OverlayErrorBoundary>
+            {accountReadsReady ? (
+              <OverlayErrorBoundary name="promotion-claim">
+                <PromotionClaimSheet ready={!introPlaying && fontsReady} />
+              </OverlayErrorBoundary>
+            ) : null}
             {/* The first-order tour. Waits behind both prompts; it checks that itself. */}
             <OverlayErrorBoundary name="tour">
               <TourOverlay ready={!introPlaying && fontsReady} />
@@ -715,4 +713,12 @@ function AppNavigation() {
     </SafeAreaProvider>
     </GestureHandlerRootView>
   );
+}
+
+/** The phone already has the last theme and rate. Refresh them after the
+ * account gates so these reads cannot queue ahead of consent or ranking. */
+function AccountBackgroundReads() {
+  useAccountTheme();
+  useGridgoCharges();
+  return null;
 }

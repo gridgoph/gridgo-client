@@ -45,6 +45,9 @@ export type PrioritiesState = {
   reset: () => void;
 };
 
+let loadGeneration = 0;
+let pendingRead: Promise<void> | null = null;
+
 export const usePriorities = create<PrioritiesState>()((set, get) => ({
   ranking: null,
   loaded: false,
@@ -53,34 +56,43 @@ export const usePriorities = create<PrioritiesState>()((set, get) => ({
   saving: false,
   saveError: null,
 
-  load: async () => {
-    if (get().loading) return;
+  load: () => {
+    if (pendingRead) return pendingRead;
+    const generation = loadGeneration;
     set({ loading: true });
-    try {
-      const preferences = await api.getPreferences();
-      set({
-        // An unanswered account carries the default ranking and version 0.
-        // An order saved before cost existed is a real choice, kept and
-        // completed rather than thrown away -- being sent back to redo a screen
-        // you already finished is the worst possible answer to a new factor.
-        ranking: preferences.version > 0 ? completeRanking(preferences.ranking) : null,
-        loaded: true,
-        error: null,
-      });
-    } catch (error) {
-      // A failed read still counts as loaded, and deliberately so: the landing
-      // ladder draws nothing while this is outstanding, so leaving it false
-      // would hold a client on a blank screen until they killed the app. The
-      // ranking screen is the safe place to land instead — it is where they
-      // were going on a first run anyway, and it says so plainly if saving
-      // fails too.
-      set({
-        loaded: true,
-        error: userFacingError(error, "GRIDGO could not read your matching preference."),
-      });
-    } finally {
-      set({ loading: false });
-    }
+    pendingRead = (async () => {
+      try {
+        const preferences = await api.getPreferences();
+        if (generation !== loadGeneration) return;
+        set({
+          // An unanswered account carries the default ranking and version 0.
+          // An order saved before cost existed is a real choice, kept and
+          // completed rather than thrown away -- being sent back to redo a screen
+          // you already finished is the worst possible answer to a new factor.
+          ranking: preferences.version > 0 ? completeRanking(preferences.ranking) : null,
+          loaded: true,
+          error: null,
+        });
+      } catch (error) {
+        if (generation !== loadGeneration) return;
+        // A failed read still counts as loaded, and deliberately so: the landing
+        // ladder draws nothing while this is outstanding, so leaving it false
+        // would hold a client on a blank screen until they killed the app. The
+        // ranking screen is the safe place to land instead — it is where they
+        // were going on a first run anyway, and it says so plainly if saving
+        // fails too.
+        set({
+          loaded: true,
+          error: userFacingError(error, "GRIDGO could not read your matching preference."),
+        });
+      } finally {
+        if (generation === loadGeneration) {
+          pendingRead = null;
+          set({ loading: false });
+        }
+      }
+    })();
+    return pendingRead;
   },
 
   save: async (ranking) => {
@@ -112,7 +124,9 @@ export const usePriorities = create<PrioritiesState>()((set, get) => ({
 
   clearSaveError: () => set({ saveError: null }),
 
-  reset: () =>
+  reset: () => {
+    loadGeneration++;
+    pendingRead = null;
     set({
       ranking: null,
       loaded: false,
@@ -120,7 +134,8 @@ export const usePriorities = create<PrioritiesState>()((set, get) => ({
       error: null,
       saving: false,
       saveError: null,
-    }),
+    });
+  },
 }));
 
 /** True once the client has actually put every factor in order. */
