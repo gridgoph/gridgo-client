@@ -312,6 +312,10 @@ export default function HomeScreen() {
   const noticeSettledEmpty = orders !== null && !retiredDraft && !settledNotice;
   const noticeShown = orders !== null && !retiredDraft && settledNotice !== null;
   const floorTarget = noticeShown ? settledHeight : 0;
+  // Back on Home after an order changed, the read is out again and the room is
+  // held again: it must be let go again once the notice lands, or it stays as a
+  // blank band over Featured prints (prodqa 1206, Light Home).
+  if (!noticeSettled && floorReleased) setFloorReleased(false);
   useEffect(() => {
     if (!noticeSettled) {
       noticeFloor.setValue(reservedNotice);
