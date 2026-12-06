@@ -1,4 +1,4 @@
-import { priceNoticeNeedsYou, priceNoticeStamp } from "@/lib/priceDiscussion";
+import { offerNoticeSuperseded, priceNoticeNeedsYou, priceNoticeStamp, SUPERSEDED_OFFER_NOTICE } from "@/lib/priceDiscussion";
 import { groupNotificationCopy, isGroupNotification } from "@/lib/expressGroup";
 import { formatPhp, type Notification } from "@/lib/api";
 import { PLAY_OPTIN_PUSH_TYPE } from "@/lib/playOptin";
@@ -587,7 +587,11 @@ export function presentNotification(
     refundNotificationCopy(notification.type) ??
     shopRecoveryNotificationCopy(notification) ??
     rescheduleNotificationCopy(notification.type);
-  const overlay = refund
+  // A price card a later lower price answered no longer asks the client to decide (review of #558).
+  const superseded = offerNoticeSuperseded(notification, jobRows);
+  const overlay = superseded
+    ? { ...SUPERSEDED_OFFER_NOTICE, hint: notification.orderId ? "Opens this job" : null }
+    : refund
     ? { ...refund, hint: notification.orderId ? "Opens this job" : null }
     : notification.type === "order_rate_reminder"
       ? rateReminderCopy()
@@ -636,7 +640,7 @@ export function presentNotification(
     (isDeliveryPinAsk(notification.type) && calloutFor(notification, false, false) != null) ||
     (isChangeAsk(notification.type) && calloutFor(notification, false, false) != null) ||
     applicationAsk ||
-    priceNoticeNeedsYou(notification.type, notification.orderState);
+    (!superseded && priceNoticeNeedsYou(notification.type, notification.orderState));
 
   const railKind = eventState
     ? fulfilmentRailKind(collect ? "pickup" : notification.fulfillmentMode)
@@ -647,7 +651,7 @@ export function presentNotification(
 
   return {
     stamp:
-      priceNoticeStamp(notification.type) ??
+      (superseded ? priceNoticeStamp("express_price_lowered") : priceNoticeStamp(notification.type)) ??
       (collect ? collectStamp(eventState, hold && eventState === notification.orderState) : deliveryStamp(eventState)),
     title: overlay.title,
     body: overlay.body,

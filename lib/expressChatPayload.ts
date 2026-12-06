@@ -4,8 +4,8 @@
   live in lib/expressChat.ts.
 */
 
-import type { ExpressPriceDiscussion, ExpressPriceOffer } from "@/lib/api";
-import { readPriceDiscussion, readPriceOffer } from "@/lib/priceDiscussionPayload";
+import type { ExpressPriceChange, ExpressPriceDiscussion, ExpressPriceOffer } from "@/lib/api";
+import { readPriceChange, readPriceDiscussion, readPriceOffer } from "@/lib/priceDiscussionPayload";
 
 export type ExpressChatStatus = "open" | "read_only" | "unavailable";
 
@@ -23,7 +23,7 @@ export type ExpressChatInfo = {
   priceDiscussion: ExpressPriceDiscussion | null;
 };
 
-const SYSTEM_EVENTS = ["accepted", "ready", "price_discussion_started", "price_offer"] as const;
+const SYSTEM_EVENTS = ["accepted", "ready", "price_discussion_started", "price_offer", "price_lowered"] as const;
 export type ExpressSystemEvent = (typeof SYSTEM_EVENTS)[number];
 
 export type ExpressChatAttachment = { fileId: string; contentType: string | null };
@@ -41,6 +41,8 @@ export type ExpressChatMessage = {
   systemEvent: ExpressSystemEvent | null;
   /** The shop's price card, on its `price_offer` line. */
   priceOffer: ExpressPriceOffer | null;
+  /** The shop's lower price, on its `price_lowered` line (gridgo-api#570). */
+  priceChange: ExpressPriceChange | null;
   /** Files the server withheld because they held a number or payment QR. */
   hiddenFiles: number;
   attachments: ExpressChatAttachment[];
@@ -94,6 +96,7 @@ export function expressMessageFrom(raw: unknown): ExpressChatMessage | null {
     senderShop: text(row.senderShop),
     systemEvent: SYSTEM_EVENTS.find((event) => event === row.systemEvent) ?? null,
     priceOffer: row.systemEvent === "price_offer" ? readPriceOffer(row.priceOffer) : null,
+    priceChange: row.systemEvent === "price_lowered" ? readPriceChange(row.priceChange) : null,
     hiddenFiles: Array.isArray(row.hiddenAttachments) ? row.hiddenAttachments.length : 0,
     attachments: files.flatMap((entry) => {
       if (!entry || typeof entry !== "object") return [];
