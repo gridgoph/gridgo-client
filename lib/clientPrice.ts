@@ -13,8 +13,9 @@
  * own rounding: a client buys from GRIDGO the way they buy from any shop, so
  * GRIDGO's charge sits inside every figure they read — the listing's "From",
  * the match card, and Printing on checkout, order detail and the receipt,
- * where Printing + Delivery = Total. The `Service fee · N%` row names the
- * rate and carries no peso amount (`ServiceFeeRow explainOnly`), because
+ * where Printing + Delivery = Total. The `Service fee` row names a rate only
+ * from the order's own flat snapshot and carries no peso amount
+ * (`ServiceFeeRow explainOnly`), because
  * GRIDGO's cut in pesos appears on no client screen.
  *
  * The order-level figure the server charges is `itemSubtotalMinor +
@@ -26,6 +27,7 @@
 
 import type { CartLineRecord } from "@/lib/api";
 import { colourLineReason, linePricedByColour } from "@/lib/colourPricing";
+import { isAddProductsListing, minimumOrderPiecesOf, unitDisplayNoun } from "@/lib/listing";
 import { SHOP_PAUSED_LINE, shopPaused } from "@/lib/shopHours";
 // Compatibility exports for existing consumers; all markup lives in one helper.
 export {
@@ -49,6 +51,20 @@ export function unpricedLineReason(line: CartLineRecord): string {
   if (linePricedByColour(line)) return colourLineReason(line.colourPricing);
   const minimum = line.listing?.minimumOrderQuantity ?? null;
   if (minimum != null && line.quantity < minimum) {
+    if (line.listing && isAddProductsListing(line.listing)) {
+      const pieces = minimumOrderPiecesOf(line.listing);
+      const { singular, plural } = unitDisplayNoun(
+        line.listing.unitName,
+        line.listing.pricingUnit === "per_package" ? line.listing.packageQty : null,
+      );
+      if (line.listing.pricingUnit === "per_package" && pieces != null) {
+        const units = minimum === 1 ? `1 ${singular}` : `${minimum} ${plural}`;
+        return `No price at this quantity — minimum order is ${pieces} pieces (${units}).`;
+      }
+      if (pieces != null) {
+        return `No price at this quantity — minimum order is ${pieces} ${plural}.`;
+      }
+    }
     return `No price at this quantity — this shop takes orders of ${minimum} and up.`;
   }
   if (line.listing?.pricingUnit === "per_page" && !line.documentPages) return "Upload your document to read its pages and calculate the price.";

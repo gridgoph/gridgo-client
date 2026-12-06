@@ -218,6 +218,51 @@ export function ShopCard({
   );
 }
 
+/**
+ * One printer in the panel under the map (dev end-to-end run, 6 Dec): the
+ * panel named a count and nobody behind it until a pin was tapped. A row is
+ * the same choice as its pin — it opens that shop's card, where Send is.
+ */
+export function PrinterRow({
+  card,
+  fulfilment,
+  shopPrices,
+  onPress,
+}: {
+  card: ExpressShop;
+  fulfilment: ExpressFulfilment;
+  shopPrices: boolean;
+  onPress: () => void;
+}) {
+  const price = cardPriceWords(card, shopPrices);
+  const facts = cardFacts(card, fulfilment);
+  const priceWords = price.total ? `${price.total} total` : isPricePending(card) ? FINDING_PRICE : null;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[card.name, priceWords, facts].filter(Boolean).join(", ")}
+      accessibilityHint="Opens this printer's card"
+      className="min-h-11 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"
+    >
+      <ShopMark card={card} />
+      <View className="min-w-0 flex-1">
+        <Text className="text-body-lg font-medium text-text-primary" numberOfLines={1}>
+          {card.name}
+        </Text>
+        <Text className="text-caption text-text-secondary" numberOfLines={1}>
+          {facts}
+        </Text>
+      </View>
+      {priceWords ? (
+        <Text className={price.total ? "text-body-lg font-bold text-text-primary" : "text-caption text-text-muted"}>
+          {price.total ?? priceWords}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
 function Tag({ label, tone }: { label: string; tone: "home" | "info" }) {
   return (
     <View className={tone === "home" ? "rounded-pill bg-printer-home-tint px-3 py-1" : "rounded-pill bg-surface-variant px-3 py-1"}>

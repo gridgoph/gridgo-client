@@ -1,9 +1,10 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { AppState, Pressable, ScrollView, Text, View } from "react-native";
 
 import { useScreenFocused } from "@/hooks/useScreenFocused";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { ReplacementCard } from "@/components/express/ReplacementCard";
 import { SentStepLine } from "@/components/express/AcceptFirstParts";
@@ -30,6 +31,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
+import { CLOSE_AS_FINE_BODY, CLOSE_AS_FINE_FAILED } from "@/lib/issueWindow";
 import { GUIDE_SAMPLE_ORDER_ID, SAMPLE_PICKUP_CODE, SAMPLE_SHOP } from "@/lib/expressGuide";
 import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptFirst";
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
@@ -41,6 +43,7 @@ import { refundEntry } from "@/lib/refunds";
 import { payCountdown } from "@/lib/whoPrints";
 import { useExpress } from "@/store/express";
 import { useExpressShops } from "@/store/expressShops";
+import { useReceiptSends } from "@/store/expressReceipt";
 import { useRatingPrompt } from "@/store/ratingPrompt";
 
 /**
@@ -56,7 +59,7 @@ import { useRatingPrompt } from "@/store/ratingPrompt";
 const previousAttempts = new Map<string, api.Order>();
 
 /** Accept-first stages that wait on a shop or on GRIDGO: re-read even if a live update is missed. */
-const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment", "discussing", "discussion_choice", "discussion_map"];
+const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment", "resend_checking", "discussing", "discussion_choice", "discussion_map"];
 const POLL_MS = 5000;
 /** The shop's steps after acceptance (printing, ready, handed over) come slower. */
 const PIN_POLL_MS = 15000;
@@ -95,7 +98,7 @@ function SampleExpressOrder() {
 
 function ExpressOrderScreen() {
   const router = useRouter();
-  const { id, receipt } = useLocalSearchParams<{ id: string; receipt?: string }>();
+  const { id, receipt, from } = useLocalSearchParams<{ id: string; receipt?: string; from?: string }>();
   const [order, setOrder] = useState<api.Order | null>(null);
   const [refunds, setRefunds] = useState<api.Refund[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +106,10 @@ function ExpressOrderScreen() {
   const [fresh, setFresh] = useState(false);
   const [readFailed, setReadFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [closingAsFine, setClosingAsFine] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  // Set before the first await, so a second quick press cannot send a second request.
+  const confirmSent = useRef(false);
   const [justRated, setJustRated] = useState(false);
   const [repicking, setRepicking] = useState(false);
   const [repickError, setRepickError] = useState<string | null>(null);
@@ -117,6 +124,8 @@ function ExpressOrderScreen() {
   const load = useCallback(async () => {
     if (!id) return;
     const sequence = ++readSequence.current;
+    // A receipt whose answer never came waits for a read that started after it (store/expressReceipt).
+    const token = useReceiptSends.getState().readStarted(id);
     try {
       const current = await api.getOrder(id);
       if (sequence !== readSequence.current) return;
@@ -126,6 +135,7 @@ function ExpressOrderScreen() {
         return;
       }
       setOrder(current);
+      useReceiptSends.getState().readSucceeded(id, token);
       setError(null);
       setFresh(true);
       setReadFailed(false);
@@ -133,6 +143,7 @@ function ExpressOrderScreen() {
       if (sequence === readSequence.current) setRefunds(refundList);
     } catch (failure) {
       if (sequence !== readSequence.current) return;
+      useReceiptSends.getState().readFailed(id, token);
       setError(userFacingError(failure, "This order did not load. Try again."));
       // What was confirmed before may be gone now: the choices wait again, with Try again.
       setFresh(false);
@@ -141,6 +152,13 @@ function ExpressOrderScreen() {
   }, [id, router]);
 
   useLiveRefresh(["orders", "dispatch"], load, { refreshOnFocus: false });
+  // Back from the background: GRIDGO's time and the order are read again before anything is sent.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active") void load();
+    });
+    return () => subscription.remove();
+  }, [load]);
 
   // Persisted settings can predate a rollout change. Only a read on this focus
   // can expose a new replacement. Decisions and open payments remain accessible.
@@ -250,7 +268,11 @@ function ExpressOrderScreen() {
     />
   ) : null;
 
-  const details = () => router.push({ pathname: "/order/[id]", params: { id: id ?? "", full: "1" } });
+  // One receipt destination: opened from order details, Order details goes back to it rather than stacking another.
+  const details = () =>
+    from === "order" && router.canGoBack()
+      ? router.back()
+      : router.push({ pathname: "/order/[id]", params: { id: id ?? "", full: "1", from: "express" } });
 
   if (error && !order) {
     return (
@@ -325,6 +347,11 @@ function ExpressOrderScreen() {
           fresh={fresh}
           readFailed={readFailed}
           onRead={() => void load()}
+          onDetails={details}
+          onFollow={(next) => {
+            previousAttempts.set(next, order);
+            router.replace({ pathname: "/express/order/[id]", params: { id: next } });
+          }}
           replacementCard={
             <ReplacementCard
               order={order}
@@ -384,13 +411,19 @@ function ExpressOrderScreen() {
   };
 
   const confirm = async () => {
+    if (confirmSent.current) return;
+    confirmSent.current = true;
     setConfirming(true);
+    setCloseError(null);
     try {
       setOrder(await api.confirmDelivery(order.id));
     } catch (failure) {
-      setError(userFacingError(failure, "That did not go through. Try again."));
+      // Offline, or GRIDGO refused (an open issue, a payout hold): said beside All good, which stays usable.
+      setCloseError(userFacingError(failure, CLOSE_AS_FINE_FAILED));
     } finally {
+      confirmSent.current = false;
       setConfirming(false);
+      setClosingAsFine(false);
     }
   };
 
@@ -492,13 +525,29 @@ function ExpressOrderScreen() {
       {done && windowOpen ? (
         <View className="gap-2">
           <Pressable
-            onPress={() => void confirm()}
+            onPress={() => setClosingAsFine(true)}
             disabled={confirming}
             accessibilityRole="button"
             className="gg-btn-secondary"
           >
             <Text className="text-button text-text-primary">{confirming ? "Saving…" : "All good"}</Text>
           </Pressable>
+          {closeError ? (
+            <Text className="text-caption text-error" accessibilityRole="alert">
+              {closeError}
+            </Text>
+          ) : null}
+          {/* The same close-as-fine step a delivery asks (prodqa 1206): it ends the check window. */}
+          <ConfirmDialog
+            visible={closingAsFine}
+            question={`Close ${order.title} as fine?`}
+            body={CLOSE_AS_FINE_BODY}
+            confirmLabel="Yes, everything is fine"
+            cancelLabel="Not yet"
+            busy={confirming}
+            onConfirm={() => void confirm()}
+            onCancel={() => setClosingAsFine(false)}
+          />
           <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
             <Text className="text-body font-medium text-text-primary underline">Something wrong? Report a problem</Text>
           </Pressable>

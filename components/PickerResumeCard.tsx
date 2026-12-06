@@ -11,7 +11,10 @@ import { payLeftLabel, receiptResumeLine, receiptStillDue, RECEIPT_RESUME_TITLE 
 import { serverClockKnown } from "@/lib/serverClock";
 import { usePickerResume } from "@/store/pickerResume";
 
-export type PickerResumeCardView = { title: string; line: string };
+export type PickerResumeCardView = { title: string; line: string; orderId: string };
+
+/** With nothing to count down, the clock only needs to be roughly current. */
+const IDLE_TICK_MS = 60 * 60 * 1000;
 
 /**
  * An Express payment a closed run was on when Android ended it behind the
@@ -25,7 +28,9 @@ export function usePickerResumeCard(): PickerResumeCardView | null {
   const owner = usePickerResume((state) => state.owner);
   const offer = usePickerResume((state) => state.offer);
   const order = usePickerResume((state) => state.offerOrder);
-  const now = useServerNow(1000);
+  // Home calls this hook itself: tick each second only while there is a payment to count down,
+  // or the whole of Home renders every second for nothing.
+  const now = useServerNow(offer && order ? 1000 : IDLE_TICK_MS);
   const clockKnown = serverClockKnown();
 
   const refresh = useCallback(() => usePickerResume.getState().load(), []);
@@ -44,7 +49,7 @@ export function usePickerResumeCard(): PickerResumeCardView | null {
   }, [stale]);
 
   if (!offer || !due) return null;
-  return { title: RECEIPT_RESUME_TITLE, line: receiptResumeLine(payLeftLabel(due.payBy, now, clockKnown)) };
+  return { title: RECEIPT_RESUME_TITLE, line: receiptResumeLine(payLeftLabel(due.payBy, now, clockKnown)), orderId: offer.orderId };
 }
 
 /** One tap opens the order's QR receipt; the record is removed before it does. */

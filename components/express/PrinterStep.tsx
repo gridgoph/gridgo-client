@@ -1,12 +1,12 @@
 import { useRouter } from "expo-router";
-import { ChevronDown, Navigation, SlidersHorizontal } from "lucide-react-native";
-import { useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Platform, ScrollView, Text, View } from "react-native";
+import { ChevronDown, Navigation, SlidersHorizontal, X } from "lucide-react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, BackHandler, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PlaceSheet } from "@/components/express/PaySheets";
 import { EXPRESS_RIGHTS_SCOPE } from "@/components/express/PayStep";
-import { AskPriceCard, PrinterCard, UnavailableCard } from "@/components/express/PrinterCard";
+import { AskPriceCard, PrinterCard, PrinterRow, UnavailableCard } from "@/components/express/PrinterCard";
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { ShopRatingsPanel } from "@/components/express/ShopRatingsPanel";
 import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
@@ -17,6 +17,8 @@ import { useAskShop } from "@/hooks/useAskShop";
 import { useRequestPick } from "@/hooks/useRequestPick";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation } from "@/lib/api";
+import { placeListLocationNote, requestCurrentLocation } from "@/lib/deviceLocation";
+import { MY_LOCATION_LABEL } from "@/lib/expressPlace";
 import { OUTSIDE_DAVAO, READING_PLACE } from "@/lib/geocode";
 import {
   activeFilterCount,
@@ -51,6 +53,7 @@ import { usesShopPrices } from "@/lib/whoPrints";
 import {
   claimMapSend,
   currentPrinters,
+  expressFlow,
   previewsSettled,
   printerRequestKey,
   printersAnswered,
@@ -105,6 +108,13 @@ function Chip({
 }
 
 /** The panel at the map's foot: always the same surface, whatever it says. */
+/** Rows under the count: enough to choose from, with the map still in view on a phone. */
+const LISTED_PRINTERS = 2;
+
+function morePrintersLine(more: number): string {
+  return `${more} more ${more === 1 ? "printer is" : "printers are"} on the map. Tap a pin to see ${more === 1 ? "it" : "them"}.`;
+}
+
 function FootPanel({ children, onLayout }: { children: ReactNode; onLayout: (height: number) => void }) {
   const insets = useSafeAreaInsets();
   return (
@@ -204,6 +214,8 @@ function CountFoot({
         <View className={start ? "gap-1 py-0.5" : "items-center gap-1 py-0.5"} aria-hidden>
           <SkeletonLine width="w-full" paused={paused} />
           <SkeletonLine width="w-2/3" paused={paused} />
+          {/* The answer is three lines: a third bar keeps the sheet from growing when it lands (UX review of #547). */}
+          <SkeletonLine width="w-1/2" paused={paused} />
         </View>
       ) : (
         lines.map((line) => (
@@ -238,6 +250,18 @@ function PriceTrouble({ line, onRetry, inset = false }: { line: string; onRetry:
  * that printer's card, whose Send order takes the order on to Pay. Nothing
  * scrolls the page: every choice is a panel over the map.
  */
+/**
+ * Locate attempts on the map. Each tap remembers the epoch it was made in; a
+ * Pick up/Deliver or step change, or the route losing focus, moves it on, so a
+ * reply for the old attempt is dropped even if the client is back by then.
+ */
+let locateEpoch = 0;
+
+/** Cancel the map's locate attempt now: called on a mode change and on navigation blur. */
+export function cancelPrinterLocate(): void {
+  locateEpoch++;
+}
+
 export function PrinterStep({ locations, focused = true }: { locations?: ExpressPrinterLocation[]; focused?: boolean }) {
   const colors = useThemeColors();
   const router = useRouter();
@@ -288,6 +312,10 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const [panel, setPanel] = useState<"sort" | "filters" | "fulfilment" | "place" | null>(null);
   const [footHeight, setFootHeight] = useState(140);
   const [recenterKey, setRecenterKey] = useState(0);
+  // The locate arrow's own answer when the phone will not say where it is.
+  const [locateNote, setLocateNote] = useState<string | null>(null);
+  const [locatingMe, setLocatingMe] = useState(false);
+  const locateTap = useRef(0);
 
   const shopPrices = usesShopPrices(prints);
   const delivering = fulfilment === "delivery";
@@ -348,7 +376,70 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     setCardFor(requestKey);
     setSelectedId(null);
     setRatingsOpen(false);
+    setLocateNote(null);
   }
+  // Picking up measures shops from the client, so the arrow asks the phone
+  // where that is (on this tap only). It used to re-frame the saved place,
+  // which with location off looked like a button that did nothing (dev
+  // end-to-end run, 6 Dec). Delivering, it goes back to the drop-off.
+  const asksForLocation = !delivering && !rerouting;
+  const locate = async () => {
+    setLocateNote(null);
+    if (!asksForLocation) {
+      setRecenterKey((key) => key + 1);
+      return;
+    }
+    const mine = ++locateTap.current;
+    const attempt = locateEpoch;
+    const flow = expressFlow();
+    const choice = useExpress.getState().placeChoice;
+    setLocatingMe(true);
+    const result = await requestCurrentLocation();
+    if (mine !== locateTap.current) return;
+    setLocatingMe(false);
+    // Cancelled by a mode, step or focus change, or left Express, or chose
+    // another place while the phone answered: the answer is for nothing on
+    // screen. The store is checked as it is now too, before any render.
+    const now = useExpress.getState();
+    if (attempt !== locateEpoch || expressFlow() !== flow || now.placeChoice !== choice || now.step !== "printer" || now.fulfilment !== "pickup") return;
+    if (result.status !== "ok") {
+      setLocateNote(placeListLocationNote(result));
+      return;
+    }
+    useExpress.getState().setPlace({ lat: result.point.lat, lng: result.point.lng, label: MY_LOCATION_LABEL, addressId: null, measured: true });
+    setRecenterKey((key) => key + 1);
+  };
+  useEffect(
+    () => () => {
+      locateTap.current++;
+    },
+    [],
+  );
+  // The mode or step changing cancels a locate attempt in the same call that
+  // changes it, not in a later effect (review B2).
+  useEffect(
+    () =>
+      useExpress.subscribe((state, previous) => {
+        if (state.fulfilment !== previous.fulfilment || state.step !== previous.step) cancelPrinterLocate();
+      }),
+    [],
+  );
+  // Losing focus cancels it too: the route also cancels on navigation blur.
+  useEffect(() => {
+    if (!focused) cancelPrinterLocate();
+  }, [focused]);
+  // Android Back closes the note first, like its Close control; only then
+  // does Back step out of the map (review B5). Only while the map is focused:
+  // with Alerts on top, Back is Alerts'.
+  useEffect(() => {
+    if (!locateNote || !focused) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setLocateNote(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [locateNote, focused]);
+
   // A pressed spot belongs to this map; leaving the step lets it go.
   useEffect(() => () => useExpressSpot.getState().clear(), []);
   // A panel's own close only closes that panel: one panel handing over to
@@ -489,7 +580,16 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-primary">
           <Text className="text-button text-action-yellow-on">Switch to Pick up · no minimum</Text>
         </Pressable>
-        <Pressable onPress={() => useExpress.getState().goTo("preview")} accessibilityRole="button" className="gg-touch items-center justify-center">
+        <Pressable
+          onPress={() => {
+            // Pages and copies are on Preview's settings; a longer document
+            // would otherwise open on its colour-by-page view.
+            useExpress.getState().goTo("preview");
+            useExpress.getState().setPreviewView("settings");
+          }}
+          accessibilityRole="button"
+          className="gg-touch items-center justify-center"
+        >
           <Text className="text-body-lg font-medium text-text-secondary underline">Go back and add pages</Text>
         </Pressable>
       </View>
@@ -533,12 +633,24 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     );
   } else if (printers && !visible.length) {
     said = "No printer can take these files right now";
+    // Only a fresh request can still change how it is got: a delivery already
+    // placed (the reroute map) keeps its mode, like the mode chip (review of #555).
+    const offerPickup = delivering && !rerouting;
     foot = (
       <View className="gap-3">
         <Text className="text-center text-h3 text-text-primary">No printer can take these files right now</Text>
         <Text className="text-center text-body text-text-secondary">
-          {delivering ? "Try Pick up, or try again in a little while." : "Try again in a little while."}
+          {offerPickup ? "Try Pick up, or try again in a little while." : "Try again in a little while."}
         </Text>
+        {/* A real zero is not a dead end (UX review of #547). */}
+        {offerPickup ? (
+          <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-secondary">
+            <Text className="text-button text-text-primary">Switch to Pick up</Text>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={() => void retryPrinters()} accessibilityRole="button" className={offerPickup ? "gg-touch items-center justify-center" : "gg-btn-secondary"}>
+          <Text className={offerPickup ? "text-body-lg font-medium text-text-secondary underline" : "text-button text-text-primary"}>Try again</Text>
+        </Pressable>
       </View>
     );
   } else {
@@ -553,8 +665,31 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       revealedOn: "accept",
     });
     said = mapTitle(visible.length, fulfilment, shopPrices, shopPricedWhat(prints), pricing);
+    // The printers themselves, not only their count: a row opens the card a pin opens.
+    const listed = visible.slice(0, LISTED_PRINTERS);
     foot = (
-      <CountFoot title={said} lines={[detail, asking.length ? askMoreLine(asking.length) : null].filter((line): line is string => line != null)} start={delivering && !shopPrices} />
+      <View className="gap-3">
+        <CountFoot title={said} lines={[detail, asking.length ? askMoreLine(asking.length) : null].filter((line): line is string => line != null)} start={delivering && !shopPrices} />
+        <View className="gap-2">
+          {listed.map((card) => (
+            <PrinterRow
+              key={card.supplierId}
+              card={card}
+              fulfilment={fulfilment}
+              shopPrices={shopPrices}
+              onPress={() => {
+                useExpressSpot.getState().clear();
+                setSelectedId(card.supplierId);
+                setRatingsOpen(false);
+                asker.clearError();
+              }}
+            />
+          ))}
+          {visible.length > listed.length ? (
+            <Text className="text-caption text-text-muted">{morePrintersLine(visible.length - listed.length)}</Text>
+          ) : null}
+        </View>
+      </View>
     );
   }
   if (spot) said = null;
@@ -647,13 +782,23 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           }}
         />
         <Pressable
-          onPress={() => setRecenterKey((key) => key + 1)}
+          onPress={() => void locate()}
+          disabled={locatingMe}
           accessibilityRole="button"
-          accessibilityLabel={place?.measured ? "Back to where you are" : "Back to your place"}
+          accessibilityLabel={place?.measured ? "Back to where you are" : asksForLocation ? "Find where you are" : "Back to your place"}
+          accessibilityState={{ busy: locatingMe }}
           className="absolute right-4 top-4 h-14 w-14 items-center justify-center rounded-pill bg-surface shadow-sheet"
         >
-          <Navigation size={22} color={colors.textPrimary} fill={colors.textPrimary} strokeWidth={2} aria-hidden />
+          <Navigation size={22} color={locatingMe ? colors.textMuted : colors.textPrimary} fill={locatingMe ? colors.textMuted : colors.textPrimary} strokeWidth={2} aria-hidden />
         </Pressable>
+        {locateNote ? (
+          <View className="absolute left-4 right-20 top-4 flex-row items-start gap-2 rounded-card border border-outline bg-surface py-2 pl-3 pr-1 shadow-sheet" accessibilityRole="alert">
+            <Text className="min-w-0 flex-1 py-1 text-body text-text-primary">{locateNote}</Text>
+            <Pressable onPress={() => setLocateNote(null)} accessibilityRole="button" accessibilityLabel="Close" className="h-11 w-11 items-center justify-center">
+              <X size={18} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+            </Pressable>
+          </View>
+        ) : null}
         <View className="absolute bottom-0 left-0 right-0">
           {spot && !rerouting ? (
             <FootPanel onLayout={setFootHeight}>{foot}</FootPanel>

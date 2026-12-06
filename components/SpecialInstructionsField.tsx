@@ -5,6 +5,7 @@ import {
   NOTE_HELP,
   NOTE_PRICE_HINT,
   specialInstructionsCount,
+  specialInstructionsExample,
   specialInstructionsProblem,
 } from "@/lib/orderChanges";
 
@@ -14,6 +15,8 @@ type Props = {
   disabled?: boolean;
   /** Red outline after a continue tap while the note is still too long. */
   invalid?: boolean;
+  /** The item's subcategory, so the example fits what is being printed. */
+  subcategoryCode?: string | null;
 };
 
 /**
@@ -25,7 +28,7 @@ type Props = {
  * No `maxLength`: a pasted note longer than the limit would be cut silently.
  * The count turns to an error instead, and saving waits until it fits.
  */
-export function SpecialInstructionsField({ value, onChange, disabled, invalid }: Props) {
+export function SpecialInstructionsField({ value, onChange, disabled, invalid, subcategoryCode }: Props) {
   const problem = specialInstructionsProblem(value);
   const over = problem != null;
   return (
@@ -41,7 +44,7 @@ export function SpecialInstructionsField({ value, onChange, disabled, invalid }:
         multilineMinHeight={104}
         editable={disabled ? false : undefined}
         accessibilityLabel="Special instructions for this item"
-        placeholder="For example: names to print on each shirt size, or a staple on the left"
+        placeholder={specialInstructionsExample(subcategoryCode)}
         invalid={invalid || over}
       />
       <View className="flex-row items-start justify-between gap-3">

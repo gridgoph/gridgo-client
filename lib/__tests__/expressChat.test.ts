@@ -212,7 +212,7 @@ describe("extras in the total", () => {
     expect(rows.map((row) => [row.label, row.value, row.tag ?? null])).toEqual([
       ["Printing · 36 pages × ₱3 · shop price", "₱108", null],
       ["Staple by set · 3 ×", "₱3", "added by shop"],
-      ["GRIDGO fee · 20% (min ₱5)", "₱22.50", null],
+      ["GRIDGO fee", "₱22.50", null],
       ["Total", "₱133.50", null],
     ]);
   });

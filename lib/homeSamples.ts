@@ -66,6 +66,8 @@ function cardOf(value: unknown): FeaturedPrint | null {
   if (!id || !name || !categoryCode || !subcategoryCode) return null;
   if (!Number.isSafeInteger(price) || (price as number) < 0) return null;
   const unit = PRICING_UNITS.find((known) => known === value.pricingUnit) ?? "per_unit";
+  const unitName = text(value.unitName);
+  const minimumOrderPieces = wholeOrNull(value.minimumOrderPieces);
   return {
     id,
     name,
@@ -76,6 +78,8 @@ function cardOf(value: unknown): FeaturedPrint | null {
     packageQty: wholeOrNull(value.packageQty),
     measureUnit: MEASURE_UNITS.find((known) => known === value.measureUnit) ?? null,
     minimumOrderQuantity: wholeOrNull(value.minimumOrderQuantity),
+    ...(unitName ? { unitName } : {}),
+    ...(minimumOrderPieces != null ? { minimumOrderPieces } : {}),
     photos: photosOf(value.photos),
   };
 }
@@ -166,6 +170,8 @@ export function sameFeaturedPrints(held: readonly HomeSample[], next: readonly H
       card.packageQty === other.packageQty &&
       card.measureUnit === other.measureUnit &&
       card.minimumOrderQuantity === other.minimumOrderQuantity &&
+      card.unitName === other.unitName &&
+      card.minimumOrderPieces === other.minimumOrderPieces &&
       card.photos.length === other.photos.length &&
       card.photos.every((photo, at) => photo.fileId === other.photos[at].fileId)
     );

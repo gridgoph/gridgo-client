@@ -119,6 +119,9 @@ function OptionRow({
       onPress={onPress}
       accessibilityRole={required ? "radio" : "checkbox"}
       accessibilityState={{ checked: selected }}
+      // React Native Web drops accessibilityState.checked: without this the
+      // web build's radios never said which one was chosen.
+      aria-checked={selected}
       accessibilityLabel={`${option.label}, ${groupName}`}
       accessibilityHint={delta == null ? undefined : modifierSpoken(delta, priceUnit)}
       className={

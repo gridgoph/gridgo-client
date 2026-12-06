@@ -128,7 +128,13 @@ import {
   gridgoOfficeCoordLine,
   gridgoOfficeMapUrl,
 } from "@/lib/gridgoOffice";
-import { samplePhotoUri } from "@/lib/listing";
+import {
+  isAddProductsListing,
+  quantityLine,
+  samplePhotoUri,
+  unitDisplayNoun,
+  unitLine,
+} from "@/lib/listing";
 import { readyByDate, READY_TIME_EXPLANATION } from "@/lib/readyTime";
 import { checkoutNoticeView, openingHoursLines, upcomingClosures } from "@/lib/operatingHours";
 import { type OrderStepId } from "@/lib/orderSteps";
@@ -1589,11 +1595,14 @@ export default function CheckoutScreen() {
             {/* The fee is on the printing figure, so it is unknown while
                 that is — never ₱0.00 for a basket with an unpriced line.
                 Operations can hide the name of the fee without changing the
-                pesos. */}
+                pesos. No rate: gridgo-api prices a basket by a fee table it
+                does not send clients (docs/SERVICE_FEE_API.md), and the live
+                `serviceFeeRateBps` is a legacy flat rate that read "10%" on a
+                45% charge. */}
             {serviceFeeVisibleToClient(settings) ? (
               <ServiceFeeRow
                 explainOnly
-                rateBps={settings?.serviceFeeRateBps ?? null}
+                rateBps={null}
                 pendingLabel={settings ? "Not yet" : "GRIDGO could not read its current charges"}
               />
             ) : null}
@@ -1816,9 +1825,22 @@ function LineRow({
         warning: oneColourWarning(line.colourPricing),
       }
     : null;
-  const unit = line.quantityMode ? quantityUnit(line.quantityMode, 1) : null;
+  const addProductsUnit = line.listing && isAddProductsListing(line.listing) ? line.listing : null;
+  const unit = line.quantityMode
+    ? quantityUnit(line.quantityMode, 1)
+    : addProductsUnit
+      ? unitDisplayNoun(
+          addProductsUnit.unitName,
+          addProductsUnit.pricingUnit === "per_package" ? addProductsUnit.packageQty : null,
+        ).singular
+      : null;
+  const minQuantity = addProductsUnit?.minimumOrderQuantity ?? 1;
   // A sample is one piece, and a batch from one keeps its sample's specs (gridgo-api#222).
   const sampleCaption = sampleLineCaption(line);
+  const cartUnitCaption =
+    addProductsUnit && !sampleCaption && !colour && !line.documentPages
+      ? `${quantityLine(addProductsUnit, line.quantity)} · ${unitLine(addProductsUnit)}`
+      : null;
   const fixedQuantity = lineQuantityFixed(line);
   // GRIDGO refuses any change but quantity on a batch from a sample, so nothing offers one.
   const specsLocked = lineSpecsLocked(line);
@@ -1884,6 +1906,9 @@ function LineRow({
                   {clientAmount == null ? "—" : formatPhp(clientAmount)}
                 </Text>
               )}
+              {cartUnitCaption ? (
+                <Text className="text-caption text-text-muted">{cartUnitCaption}</Text>
+              ) : null}
               <Text
                 className={
                   lineHasArtwork(line) ? "text-caption text-text-muted" : "text-caption text-warning"
@@ -1926,8 +1951,8 @@ function LineRow({
             <IconAction
               icon="minus"
               label={unit ? `One fewer ${unit} of ${name}` : `One fewer ${name}`}
-              disabled={busy || line.quantity <= 1}
-              onPress={() => onQuantity(line.quantity - 1)}
+              disabled={busy || line.quantity <= minQuantity}
+              onPress={() => onQuantity(Math.max(minQuantity, line.quantity - 1))}
             />
             <Text className="min-w-8 text-center text-body font-medium text-text-primary">
               {line.quantity}

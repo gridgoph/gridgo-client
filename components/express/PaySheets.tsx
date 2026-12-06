@@ -10,7 +10,7 @@ import { PaymentProofRow } from "@/components/PaymentProofRow";
 import { Sheet } from "@/components/Sheet";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { requestCurrentLocation } from "@/lib/deviceLocation";
+import { placeListLocationNote, requestCurrentLocation } from "@/lib/deviceLocation";
 import { MY_LOCATION_LABEL } from "@/lib/expressPlace";
 import { distanceLabel, readyLine, SORT_OPTIONS, sortExpressShops } from "@/lib/express";
 import { homeDistanceLine, isHomePrinter, printerName } from "@/lib/homePrinter";
@@ -154,7 +154,7 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
     // The client chose another place, closed the sheet or left Express while the phone answered.
     if (mine !== tap.current || expressFlow() !== flow || useExpress.getState().placeChoice !== choice) return;
     if (result.status !== "ok") {
-      setNote(result.message);
+      setNote(placeListLocationNote(result));
       return;
     }
     useExpress.getState().setPlace({ lat: result.point.lat, lng: result.point.lng, label: MY_LOCATION_LABEL, addressId: null, measured: true });
@@ -163,7 +163,8 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
   return (
     <Sheet open={open} onClose={onClose} title={fulfilment === "delivery" ? "Deliver to" : "Find shops near"}>
-      <View className="px-4 pb-2 pt-3 gap-2">
+      {/* Many saved places scroll inside the sheet rather than running off its foot. */}
+      <ScrollView testID="place-sheet-list" style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8, paddingTop: 12, gap: 8 }}>
         {fulfilment === "pickup" ? (
           <Pressable
             onPress={() => void locateMe()}
@@ -216,7 +217,7 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
           <Plus size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
           <Text className="text-body font-medium text-text-primary">Add a place</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     </Sheet>
   );
 }

@@ -7,6 +7,7 @@ import {
   locateForDefault,
   peekCurrentLocation,
   requestCurrentLocation,
+  placeListLocationNote,
 } from "@/lib/deviceLocation";
 import * as nativeModules from "@/lib/nativeModules";
 
@@ -57,8 +58,10 @@ describe("precision", () => {
       const answer = jest.fn();
       const pending = (kind === "request" ? requestCurrentLocation() : peekCurrentLocation()).then(answer);
       await jest.advanceTimersByTimeAsync(PRECISE_FIX_TIMEOUT_MS);
-      // Regular ordering's reads keep Expo's own settings-dialog behaviour; only Express's default is quiet.
-      expect(Location.getCurrentPositionAsync).toHaveBeenLastCalledWith({ accuracy: 3 });
+      // Regular ordering's satellite read keeps Expo's own settings dialog; the
+      // fallback after it stays quiet, so one read opens it at most once.
+      expect(Location.getCurrentPositionAsync).toHaveBeenNthCalledWith(1, { accuracy: 5 });
+      expect(Location.getCurrentPositionAsync).toHaveBeenLastCalledWith({ accuracy: 3, mayShowUserSettingsDialog: false });
       expect(answer).not.toHaveBeenCalled();
       await jest.advanceTimersByTimeAsync(FALLBACK_FIX_TIMEOUT_MS);
       expect(answer).toHaveBeenCalledWith({ status: "unavailable", message: LOCATION_UNAVAILABLE });
@@ -95,7 +98,7 @@ describe("precision", () => {
         point: { lat: 7.07, lng: 125.61 },
         accuracyMeters: 150,
       });
-      expect(Location.getCurrentPositionAsync).toHaveBeenLastCalledWith({ accuracy: 3 });
+      expect(Location.getCurrentPositionAsync).toHaveBeenLastCalledWith({ accuracy: 3, mayShowUserSettingsDialog: false });
     } finally {
       jest.useRealTimers();
     }
@@ -242,9 +245,35 @@ describe("locateForDefault never opens a dialog it was not meant to", () => {
     expect(Location.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 5 });
   });
 
+  it("opens Android's location settings dialog at most once per tap (review B5)", async () => {
+    // The provider is off: the satellite read offers the dialog and is refused,
+    // so the rougher read that follows must not offer it again.
+    Location.requestForegroundPermissionsAsync.mockResolvedValue({ granted: true, status: "granted" });
+    Location.getCurrentPositionAsync.mockRejectedValueOnce(new Error("provider off")).mockRejectedValueOnce(new Error("provider off"));
+    await expect(requestCurrentLocation()).resolves.toMatchObject({ status: "unavailable" });
+    expect(Location.getCurrentPositionAsync.mock.calls).toEqual([
+      [{ accuracy: 5 }],
+      [{ accuracy: 3, mayShowUserSettingsDialog: false }],
+    ]);
+  });
+
   it("does not raise the permission dialog once the place is no longer wanted", async () => {
     Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: false, status: "undetermined", canAskAgain: true });
     await expect(locateForDefault(true, () => false)).resolves.toBeNull();
     expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("placeListLocationNote (prodqa 1206)", () => {
+  it("points at the saved places a sheet without a search field actually lists", () => {
+    const denied = placeListLocationNote({ status: "denied", message: LOCATION_DENIED });
+    expect(denied).toBe("Location is off for GRIDGO. Choose a saved place, or allow location in the phone's settings.");
+    expect(denied).not.toMatch(/Search/);
+    expect(placeListLocationNote({ status: "unavailable", message: LOCATION_UNAVAILABLE })).toBe(
+      "This phone cannot share a location. Choose a saved place.",
+    );
+    expect(placeListLocationNote({ status: "unavailable", message: LOCATION_NEEDS_REBUILD })).toBe(
+      "Pinning your location needs a rebuilt GRIDGO app on this phone. Choose a saved place.",
+    );
   });
 });

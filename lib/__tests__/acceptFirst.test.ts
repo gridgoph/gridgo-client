@@ -5,7 +5,6 @@ import {
   clockFraction,
   clockLabel,
   defaultPayMethod,
-  feeRuleLabel,
   moneyRows,
   nextInSortLabel,
   offeredShopPin,
@@ -87,21 +86,22 @@ describe("titles", () => {
 });
 
 describe("money", () => {
-  it("states printing as pages × the shop's price, the fee rule, then the total", () => {
+  it("states printing as pages × the shop's price, GRIDGO's fee as sent, then the total", () => {
     expect(moneyRows(MONEY, { showFee: true, delivery: false, home: false })).toEqual([
       { label: "Printing · 12 pages × ₱3 · shop price", value: "₱36" },
-      { label: "GRIDGO fee · 20% (min ₱5)", value: "₱7.50" },
+      { label: "GRIDGO fee", value: "₱7.50" },
       { label: "Total", value: "₱43.50", strong: true },
     ]);
   });
 
-  it("says the minimum when the minimum is what applied", () => {
-    const one = { ...MONEY, printingMinor: 100, gridgoFeeMinor: 500, totalMinor: 600, printedPages: 1, feeRule: { ...MONEY.feeRule, applied: "minimum" as const } };
-    expect(moneyRows(one, { showFee: true, delivery: false, home: false })).toEqual([
-      { label: "Printing · 1 page × ₱1 · shop price", value: "₱1" },
-      { label: "GRIDGO fee · min ₱5", value: "₱5" },
-      { label: "Total", value: "₱6", strong: true },
-    ]);
+  // Review B4: the server rounds printing plus fee up to the next ₱0.50, so
+  // "min ₱5" sat beside ₱5.49 and "20% (min ₱5)" beside ₱5.50 on ₱26 printing.
+  // The row is the fee's name and GRIDGO's amount, never a rule it does not produce.
+  it("names no rule beside a fee the rule does not produce", () => {
+    const minimum = { ...MONEY, printingMinor: 501, gridgoFeeMinor: 549, totalMinor: 1050, printedPages: 1, feeRule: { ...MONEY.feeRule, applied: "minimum" as const } };
+    expect(moneyRows(minimum, { showFee: true, delivery: false, home: false })[1]).toEqual({ label: "GRIDGO fee", value: "₱5.49" });
+    const rate = { ...MONEY, printingMinor: 2600, gridgoFeeMinor: 550, totalMinor: 3150, printedPages: 13 };
+    expect(moneyRows(rate, { showFee: true, delivery: false, home: false })[1]).toEqual({ label: "GRIDGO fee", value: "₱5.50" });
   });
 
   it("keeps the fee inside Printing when Operations switched it off", () => {
@@ -113,17 +113,18 @@ describe("money", () => {
   it("adds the rider for a delivery", () => {
     const rows = moneyRows({ ...MONEY, deliveryFeeMinor: 3900, totalMinor: 8250 }, { showFee: true, delivery: true, home: true });
     expect(rows).toContainEqual({ label: "Delivery · rider", value: "₱39" });
-    expect(rows[1].label).toBe("GRIDGO fee · 20%");
+    expect(rows[1].label).toBe("GRIDGO fee");
   });
 
   it("shows a pricier shop's new total against the old one", () => {
     const rows = candidateRows(
       { supplierId: "b", name: "B", printerType: "shop", distanceMeters: 450, readyAt: null, printingMinor: 4800, gridgoFeeMinor: 1000, deliveryFeeMinor: 0, totalMinor: 5800, previousTotalMinor: 4350 },
-      { pages: 12, showFee: true, feeRate: feeRuleLabel(MONEY.feeRule, true) },
+      { pages: 12, showFee: true },
     );
+    // Not labelled with the previous shop's rule: the candidate's fee is its own (review B4).
     expect(rows).toEqual([
       { label: "12 pages × ₱4", value: "₱48" },
-      { label: "GRIDGO fee · 20%", value: "₱10" },
+      { label: "GRIDGO fee", value: "₱10" },
       { label: "New total", value: "₱58", strong: true, note: "was ₱43.50" },
     ]);
   });

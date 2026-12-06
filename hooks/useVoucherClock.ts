@@ -4,13 +4,24 @@ import { AppState } from "react-native";
 import { effectiveOffsetMs } from "@/lib/serverClock";
 import { useVouchers } from "@/store/vouchers";
 
+/** The phone's clock, read lazily by React (initial state and the tick change). */
+const readPhoneClock = () => Date.now();
+
 /**
  * GRIDGO's time now, redrawn every `tickMs`. The wallet's countdowns run on
  * this so a phone with a wrong clock still counts down to GRIDGO's expiry.
  */
 export function useServerNow(tickMs: number): number {
   const offsetMs = useVouchers((state) => state.offsetMs);
-  const [phoneNow, setPhoneNow] = useState(() => Date.now());
+  const [phoneNow, setPhoneNow] = useState(readPhoneClock);
+  // A caller that idles on a slow tick and then needs seconds (Home's payment to
+  // resume) must not draw its first frame from the time saved while idle: read
+  // the clock again as the tick changes, before that frame commits (review of #555).
+  const [tickedAt, setTickedAt] = useState(tickMs);
+  if (tickedAt !== tickMs) {
+    setTickedAt(tickMs);
+    setPhoneNow(readPhoneClock);
+  }
   useEffect(() => {
     const timer = setInterval(() => setPhoneNow(Date.now()), tickMs);
     return () => clearInterval(timer);

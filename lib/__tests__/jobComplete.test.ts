@@ -127,6 +127,16 @@ describe("summarizeJobComplete", () => {
     expect(view.facts[0]).toEqual({ label: "Collected", value: expect.any(String) });
   });
 
+  it("says an Express pick-up was collected at the shop, not at GRIDGO Office (prodqa 1206)", () => {
+    const view = summarizeJobComplete(
+      { ...order, fulfillmentMode: "pickup", expressOrder: { status: "picked_up" } as unknown as Order["expressOrder"] },
+      [],
+    );
+
+    expect(view.body).toMatch(/^Your order was collected at the shop and/);
+    expect(view.body).not.toMatch(/GRIDGO Office/);
+  });
+
   it("does not say the payment is settled unless the record says paid", () => {
     const view = summarizeJobComplete({ ...order, paymentStatus: "downpayment_confirmed" }, []);
 

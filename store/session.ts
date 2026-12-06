@@ -1,3 +1,4 @@
+import { clearExpressReceipts } from "@/store/expressReceipt";
 import { useCashRepayment } from "@/store/cashRepayment";
 import { useArtworkAttachments } from "@/store/artworkAttachments";
 import { useMyFiles } from "@/store/myFiles";
@@ -490,6 +491,7 @@ useSession.subscribe((state, previous) => {
     claimAppleRevocation(id);
   }
   useCheckoutPayment.getState().reset();
+  clearExpressReceipts();
   // Groups are read per account; held invite tokens survive a launch restore.
   useExpressGroup.setState({ available: "unknown", mine: null, byId: {}, tracking: {}, loadError: {}, gone: {}, busy: null, error: null });
   useOrderPayment.getState().reset();

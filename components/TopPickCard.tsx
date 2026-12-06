@@ -11,7 +11,7 @@ import type { MatchListing, MatchResult } from "@/lib/api";
 import { nearReadyLine } from "@/lib/deadlineCalendar";
 import { ratingLabel, zoneLine } from "@/lib/distanceZone";
 import { startsFromBase } from "@/lib/gridgoPrice";
-import { samplePhotoUri, unitLine } from "@/lib/listing";
+import { minimumTag, samplePhotoUri, unitLine } from "@/lib/listing";
 import { matchBadge, placeLabel, placeOrdinal, readyInLine } from "@/lib/match";
 import { printerCapLine } from "@/lib/printerWidth";
 import { readyByDate } from "@/lib/readyTime";
@@ -70,6 +70,7 @@ export function TopPickCard({ match, listing, onPress, onStalePhoto }: Props) {
   // Out of hours the date already waits for GRIDGO's review; say from when.
   const reviewStarts = reviewStartsLine(listing.review ?? match.operatingStatus);
   const cap = printerCapLine(listing);
+  const minTag = minimumTag(listing);
   const zone = match.distanceZone ?? listing.distanceZone;
   const rating = match.rating ?? listing.rating;
   // The listing's own copy of the shop's hours; the match's `shop` block is
@@ -80,6 +81,7 @@ export function TopPickCard({ match, listing, onPress, onStalePhoto }: Props) {
     `Top pick${badge ? `, ${match.matchReason?.label}` : ""}`,
     listing.name,
     `${from.toLowerCase()}${gridgoPriceLabel(listing.fromPriceMinor, rate, listing.clientFromPriceMinor)} ${unitLine(listing)}`,
+    minTag,
     hours ? shopHoursSpoken(hours) : null,
     placeLabel(placeInLine),
     readyBy ? `ready by ${readyBy}` : null,
@@ -131,6 +133,7 @@ export function TopPickCard({ match, listing, onPress, onStalePhoto }: Props) {
                 suffix={` ${unitLine(listing)}`}
                 className="text-body-lg font-bold text-text-primary"
               />
+              {minTag ? <Text className="text-caption text-text-muted">{minTag}</Text> : null}
               {cap ? <Text className="text-caption text-text-muted">{cap}</Text> : null}
               {hours ? (
                 <View className="mt-1">

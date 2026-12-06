@@ -20,6 +20,7 @@ import { ShopHoursLine } from "@/components/ShopHoursLine";
 import { SkeletonBlock, SkeletonLine } from "@/components/Skeleton";
 import { SpecialInstructionsField } from "@/components/SpecialInstructionsField";
 import { StepTrailBar } from "@/components/StepTrail";
+import { TableOptionPicker } from "@/components/TableOptionPicker";
 import { TourTarget } from "@/components/TourTarget";
 import { usePhotoLinkRefresh } from "@/hooks/usePhotoLinkRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -49,9 +50,12 @@ import {
   boundValue,
   fileFormats,
   formatSentence,
+  isAddProductsListing,
   isSelectionComplete,
   linkFormats,
+  listingSummaryLine,
   clientUnitDisplayMinor,
+  minimumOrderNote,
   quantityLine,
   clientLineEstimateMinor,
   printTimeLine,
@@ -61,6 +65,16 @@ import {
   unitPriceMinor,
   type ListingSelection,
 } from "@/lib/listing";
+import {
+  axisSelectionFromOption,
+  EMPTY_AXIS_SELECTION,
+  pickTableAxis,
+  sanitizeAxisSelection,
+  tableAxisList,
+  tableChoiceModel,
+  type TableAxisKey,
+  type TableAxisSelection,
+} from "@/lib/tableChoices";
 import { userFacingError } from "@/lib/copy";
 import {
   firstListingProblem,
@@ -165,6 +179,7 @@ export default function ListingScreen() {
   );
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState<ListingSelection>(() => recovered?.selection ?? {});
+  const [tableAxes, setTableAxes] = useState<Record<string, TableAxisSelection>>({});
   const [quantity, setQuantity] = useState(() => recovered?.quantity ?? startingQuantity(quantityParam));
   // How big it is. Only three of the six pricing units ask for this, and the
   // listing itself decides which — a client ordering flyers never sees it.
@@ -188,6 +203,7 @@ export default function ListingScreen() {
   const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
   const pageOffset = useRef(0);
   const fieldLocalY = useRef<Partial<Record<ListingProblemKey, number>>>({});
+  const groupContainerY = useRef<Record<string, number>>({});
   const measureInputRefs = useRef<Partial<Record<ListingProblemKey, TextInput | null>>>({});
   const registerMeasureInput = useCallback(
     (key: "measure:width" | "measure:height" | "measure:length", node: TextInput | null) => {
@@ -280,6 +296,7 @@ export default function ListingScreen() {
   }>({});
   if (restoredFrom.lineId !== editing?.id || restoredFrom.itemId !== item?.id) {
     setRestoredFrom({ lineId: editing?.id, itemId: item?.id });
+    setTableAxes({});
     if (recovered && item) {
       // The unfinished answers are newer than the saved line; only the floor
       // still applies, in case the shop raised it meanwhile.
@@ -456,6 +473,11 @@ export default function ListingScreen() {
 
   const specs = specGroups(item);
   const addOns = addOnGroups(item);
+  const specSteps = specs.map((group) => {
+    const model = tableChoiceModel(item, group);
+    return { group, model, count: model ? tableAxisList(model).length : 1 };
+  });
+  const totalSpecSteps = specSteps.reduce((sum, entry) => sum + entry.count, 0);
   const complete = isSelectionComplete(item, selection);
   const paperGroup = paperGroupId(item);
   const advice = layoutAdvice(layoutCheck, {
@@ -464,10 +486,23 @@ export default function ListingScreen() {
     paperPicked: paperGroup ? Boolean(selection[paperGroup]) : true,
   });
   const shopUnit = unitPriceMinor(item, selection);
-  // The header's price of one, at GRIDGO's figures when the listing carries
-  // them; an older payload is marked up from the shop's.
-  const clientUnit = clientUnitDisplayMinor(item, selection);
   const kind = measurementKind(item);
+  // The header's price of one, at GRIDGO's figures when the listing carries
+  // them; an older payload is marked up from the shop's. For an Add products
+  // listing with a complete pick, wait for the server quote rather than
+  // summing base + modifier locally (which diverges under bracket fees).
+  const quoteDrivesHeader = isAddProductsListing(item) && complete && kind !== "pages";
+  const headerPending = quoteDrivesHeader && (quoteStatus === "pending" || quoteStatus === "idle");
+  const clientUnit = quoteDrivesHeader
+    ? quoteStatus === "priced"
+      ? (quoted?.clientUnitRateMinor ?? null)
+      : null
+    : clientUnitDisplayMinor(item, selection);
+  const headerSupplierUnit = quoteDrivesHeader
+    ? quoteStatus === "unsupported"
+      ? shopUnit
+      : null
+    : shopUnit;
   const measurement = kind === "pages" ? null : toMeasurement(kind, measured);
   // Only an API without the quote route falls back to working the line out
   // here (shop first, then GRIDGO's fee). Null — a measured listing with no
@@ -480,7 +515,10 @@ export default function ListingScreen() {
   const runMinimum = belowMinimumOrder(item, quantity);
   const uploads = fileFormats(item);
   const links = linkFormats(item);
+  const summaryLine = listingSummaryLine(item);
   const pressTime = printTimeLine(item);
+  const metaLine = summaryLine ?? pressTime;
+  const minNote = minimumOrderNote(item);
   const capLine = printerCapLine(item);
   const hours = shopHoursView(item.shopHours);
   // Closed for now takes no new orders: GRIDGO would refuse the line at
@@ -504,6 +542,7 @@ export default function ListingScreen() {
   const problems = listingProblems({
     item,
     selection,
+    tableAxes,
     layout,
     measured,
     quantity,
@@ -514,6 +553,8 @@ export default function ListingScreen() {
   const shownProblems = showMissing ? problems : [];
   const groupError = (groupId: string) =>
     listingProblemMessage(shownProblems, `group:${groupId}`);
+  const axisErrorFor = (groupId: string) => (axis: TableAxisKey) =>
+    listingProblemMessage(shownProblems, `axis:${groupId}:${axis}`);
 
   // A listing picked on the match goes in by its pick token, so GRIDGO keeps
   // the job's date on the line through checkout. A basket row reopened to
@@ -557,6 +598,7 @@ export default function ListingScreen() {
     const blocking = firstListingProblem({
       item,
       selection,
+      tableAxes,
       layout,
       measured,
       quantity,
@@ -747,14 +789,15 @@ export default function ListingScreen() {
           <View className="mt-3 flex-row items-baseline gap-2">
             <GridgoPrice
               clientMinor={clientUnit}
-              supplierMinor={shopUnit}
+              supplierMinor={headerSupplierUnit}
+              pending={headerPending}
               className="text-h1 text-text-primary"
               waitingWidth="w-28"
             />
             <Text className="text-body text-text-secondary">{unitLine(item)}</Text>
           </View>
-          {pressTime ? (
-            <Text className="mt-1 text-body text-text-secondary">{pressTime}</Text>
+          {metaLine ? (
+            <Text className="mt-1 text-body text-text-secondary">{metaLine}</Text>
           ) : null}
           {/* The widest this press goes. A peer of the press-time line: both are
               facts about the press a client plans the job around. */}
@@ -800,33 +843,86 @@ export default function ListingScreen() {
             <Text className="mt-6 text-body text-text-secondary">{REORDER_SHEET_NOTE}</Text>
           ) : null}
 
-          {specs.map((group, position) => (
-            <View
-              key={group.id}
-              className="mt-8"
-              testID={`listing-field-group:${group.id}`}
-              collapsable={false}
-              onLayout={(event) => {
-                fieldLocalY.current[`group:${group.id}`] = event.nativeEvent.layout.y;
-              }}
-            >
-              <OptionGroupPicker
-                group={group}
-                priceUnit={unitLine(item)}
-                step={position + 1}
-                selectedId={selection[group.id]}
-                error={groupError(group.id)}
-                onSelect={(optionId) =>
-                  setSelection((current) => {
-                    const next = { ...current };
-                    if (optionId) next[group.id] = optionId;
-                    else delete next[group.id];
-                    return next;
-                  })
-                }
-              />
-            </View>
-          ))}
+          {specSteps.map(({ group, model }, index) => {
+            const stepStart =
+              1 + specSteps.slice(0, index).reduce((sum, entry) => sum + entry.count, 0);
+            if (model) {
+              const currentAxes = sanitizeAxisSelection(
+                model,
+                tableAxes[group.id] ?? axisSelectionFromOption(model, selection[group.id]),
+              );
+              return (
+                <View
+                  key={group.id}
+                  className="mt-8"
+                  testID={`listing-field-group:${group.id}`}
+                  collapsable={false}
+                  onLayout={(event) => {
+                    const y = event.nativeEvent.layout.y;
+                    groupContainerY.current[group.id] = y;
+                    fieldLocalY.current[`group:${group.id}`] = y;
+                  }}
+                >
+                  <TableOptionPicker
+                    model={model}
+                    stepStart={stepStart}
+                    axes={currentAxes}
+                    selectedOptionId={selection[group.id]}
+                    axisError={axisErrorFor(group.id)}
+                    onAxisLayout={(axis, y) => {
+                      fieldLocalY.current[`axis:${group.id}:${axis}`] =
+                        (groupContainerY.current[group.id] ?? 0) + y;
+                    }}
+                    onPickAxis={(axis, key) => {
+                      const pickedAxis = pickTableAxis(model, currentAxes, axis, key);
+                      setTableAxes((current) => ({ ...current, [group.id]: pickedAxis.next }));
+                      setSelection((current) => {
+                        const next = { ...current };
+                        if (pickedAxis.optionId) next[group.id] = pickedAxis.optionId;
+                        else delete next[group.id];
+                        return next;
+                      });
+                    }}
+                    onClearUnavailable={() => {
+                      setTableAxes((current) => ({ ...current, [group.id]: EMPTY_AXIS_SELECTION }));
+                      setSelection((current) => {
+                        const next = { ...current };
+                        delete next[group.id];
+                        return next;
+                      });
+                    }}
+                  />
+                </View>
+              );
+            }
+            return (
+              <View
+                key={group.id}
+                className="mt-8"
+                testID={`listing-field-group:${group.id}`}
+                collapsable={false}
+                onLayout={(event) => {
+                  fieldLocalY.current[`group:${group.id}`] = event.nativeEvent.layout.y;
+                }}
+              >
+                <OptionGroupPicker
+                  group={group}
+                  priceUnit={unitLine(item)}
+                  step={stepStart}
+                  selectedId={selection[group.id]}
+                  error={groupError(group.id)}
+                  onSelect={(optionId) =>
+                    setSelection((current) => {
+                      const next = { ...current };
+                      if (optionId) next[group.id] = optionId;
+                      else delete next[group.id];
+                      return next;
+                    })
+                  }
+                />
+              </View>
+            );
+          })}
 
           {/* How the file sits on the paper: only where the shop offers the choice. */}
           {offered.length ? (
@@ -842,7 +938,7 @@ export default function ListingScreen() {
                 layouts={offered}
                 selected={layout}
                 onSelect={setLayout}
-                step={specs.length + 1}
+                step={totalSpecSteps + 1}
                 disabled={busy}
                 scaleNote={advice.scale}
                 error={listingProblemMessage(shownProblems, "layout")}
@@ -878,6 +974,7 @@ export default function ListingScreen() {
               onChange={setNote}
               disabled={busy}
               invalid={Boolean(listingProblemMessage(shownProblems, "note"))}
+              subcategoryCode={item?.subcategoryCode ?? null}
             />
           </View>
 
@@ -1000,13 +1097,14 @@ export default function ListingScreen() {
               caption={quantityLine(item, quantity)}
               error={listingProblemMessage(shownProblems, "quantity")}
             />
-            {orderFloor(item) > 1 && !listingProblemMessage(shownProblems, "quantity") ? (
+            {!listingProblemMessage(shownProblems, "quantity") &&
+            (minNote || orderFloor(item) > 1) ? (
               <Text
                 className={
                   runMinimum ? "text-caption text-warning" : "text-caption text-text-muted"
                 }
               >
-                This shop takes orders of {orderFloor(item)} and up.
+                {minNote ?? `This shop takes orders of ${orderFloor(item)} and up.`}
               </Text>
             ) : null}
           </View>
@@ -1296,7 +1394,8 @@ function Stepper({
   error?: string | null;
 }) {
   const atMin = value <= min;
-  const atMax = value >= MAX_QUANTITY;
+  const max = Math.max(MAX_QUANTITY, min);
+  const atMax = value >= max;
 
   return (
     <View className={error ? "gap-2 rounded-field border border-error p-3" : "gap-2"}>
@@ -1312,12 +1411,12 @@ function Stepper({
           icon="plus"
           disabled={atMax}
           label="One more"
-          onPress={() => onChange(Math.min(MAX_QUANTITY, value + 1))}
+          onPress={() => onChange(Math.min(max, value + 1))}
         />
       </View>
       <Text className="text-caption text-text-muted">
         {caption}
-        {atMax ? ` · ${MAX_QUANTITY} is the most you can order in one line` : ""}
+        {atMax ? ` · ${max} is the most you can order in one line` : ""}
       </Text>
       {error ? (
         <Text accessibilityRole="alert" className="text-caption text-error">

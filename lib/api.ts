@@ -2102,7 +2102,13 @@ export type CatalogOption = {
   clientPriceModifierMinor?: number | null;
   /** A multiplier option scales the rate instead of adding to it. */
   priceMultiplierBps?: number | null;
-  specBinding: { fieldCode: string; value?: string; valueCode?: string } | null;
+  specBinding: {
+    fieldCode: string;
+    value?: string;
+    valueCode?: string;
+    /** Row/column(/extra) keys for an Add products price-table box. */
+    axes?: { row: string; column: string; extra?: string } | null;
+  } | null;
   sortOrder: number;
 };
 
@@ -2277,6 +2283,38 @@ export type CoverSpineRecord =
       spineSummary?: null;
     };
 
+/** One labelled row, column or extra-axis entry on an Add products table. */
+export type CatalogTableAxisEntry = {
+  key: string;
+  label: string;
+  hint: string | null;
+};
+
+/** One row on an Add products table, with any shop-chosen display name. */
+export type CatalogTableRow = CatalogTableAxisEntry & {
+  shopName: string | null;
+};
+
+/** A third axis on an Add products table (for example Stickers sheet size). */
+export type CatalogTableExtraAxis = {
+  key: string;
+  label: string;
+  values: CatalogTableAxisEntry[];
+};
+
+/**
+ * The price-table layout saved with an Add products listing
+ * (`gridgo-api/docs/PRODUCT_TEMPLATES_API.md#new-fields-on-the-listing`).
+ */
+export type CatalogTable = {
+  rowHeader: string;
+  /** Optional future server header for the column axis. */
+  columnHeader?: string | null;
+  rows: CatalogTableRow[];
+  columns: CatalogTableAxisEntry[];
+  extraAxis: CatalogTableExtraAxis | null;
+};
+
 export type CatalogItem = {
   id: string;
   supplierId: string;
@@ -2312,8 +2350,21 @@ export type CatalogItem = {
   minimumWidthMilli: number | null;
   minimumHeightMilli: number | null;
   minimumLengthMilli: number | null;
-  /** The least the shop will run at all. */
+  /** The least the shop will run at all, in ordered units (packs for a pack unit). */
   minimumOrderQuantity: number | null;
+  /**
+   * Add products listings only (`gridgo-api/src/add-products-projection.js`):
+   * the display unit noun ("pack", "box", "set", "shirt", "sheet", "page",
+   * "pc", "dozen", or the shop's own word). Absent on legacy listings.
+   */
+  unitName?: string | null;
+  /**
+   * Add products listings only: minimum order expressed in pieces
+   * (`minimumOrderQuantity * packageQty` for packages, else `minimumOrderQuantity`).
+   */
+  minimumOrderPieces?: number | null;
+  /** Add products listings only: row/column(/extra) layout saved with the listing. */
+  table?: CatalogTable | null;
   /**
    * The widest job this press prints, in whole feet (1–20). Tarpaulin &
    * Outdoor Banners only; null elsewhere and on a listing that has not set it.
@@ -2354,10 +2405,14 @@ export type CatalogItem = {
   turnaroundDays?: number | null;
   /** The soonest, in working days. Null when the listing has no range. */
   minimumTurnaroundDays?: number | null;
+  /** Production duration in minutes (same-day listings carry minutes with null days). */
+  turnaroundMinutes?: number | null;
+  minimumTurnaroundMinutes?: number | null;
   /** The shop's working-day length; how an older GRIDGO's hours become days. */
   productionDayMinutes?: number | null;
   /** An older GRIDGO's working hours; kept for the release gap. */
   turnaroundHours: number | null;
+  minimumTurnaroundHours?: number | null;
   rush: { turnaroundHours: number; priceMinor: number; clientPriceMinor?: number | null } | null;
   acceptedFormats: AcceptedFormat[];
   photos: CatalogPhoto[];
@@ -2564,6 +2619,8 @@ export type FeaturedPrint = {
   packageQty: number | null;
   measureUnit: MeasureUnit | null;
   minimumOrderQuantity: number | null;
+  unitName?: string | null;
+  minimumOrderPieces?: number | null;
   photos: Pick<CatalogPhoto, "fileId" | "sortOrder" | "url" | "downloadUrl" | "downloadUrlExpiresAt">[];
 };
 
@@ -2967,12 +3024,17 @@ export type OtherListing = Pick<
   | "minimumHeightMilli"
   | "minimumLengthMilli"
   | "minimumOrderQuantity"
+  | "unitName"
+  | "minimumOrderPieces"
+  | "table"
   | "printerMaxWidthFeet"
   | "priceTiers"
   | "speedTiers"
   | "pricingBasis"
   | "turnaroundDays"
   | "minimumTurnaroundDays"
+  | "turnaroundMinutes"
+  | "minimumTurnaroundMinutes"
   | "productionDayMinutes"
   | "turnaroundHours"
   | "rush"
@@ -7534,9 +7596,22 @@ export type ExpressPayOption = {
 
 export type ExpressPaymentState = {
   method: ExpressPayMethod | null;
-  release: { method: string; kind: string; at: string; receiptRejected?: unknown } | null;
+  release: {
+    method: string;
+    kind: string;
+    at: string;
+    /**
+     * Operations rejected the receipt after the shop had already started on it
+     * (gridgo-api#573). Cleared when a new receipt is confirmed.
+     */
+    receiptRejected?: { at: string; reason?: string | null; resubmittedAt?: string | null } | null;
+  } | null;
   review: { requestedAt: string; dueAt: string; overdueAt?: string } | null;
+  /** GRIDGO's lock while a payment is started (a QR shown, a method chosen): money may have moved. */
+  start?: Record<string, unknown> | null;
   status: string | null;
+  /** A receipt sent after the order closed, kept for Operations to reconcile by hand (gridgo-api#571). */
+  lateReceipt?: { at: string; reason: string; status: string } | null;
   /** Only while the payment is due: the choices and the window. */
   options: {
     amountMinor: number;
@@ -7682,7 +7757,25 @@ export async function payExpress(
   orderId: string,
   body: ({ method: "cash_at_pickup" } | { method: "qr_ph"; reference: string; proofFileId: string }) & { fileReplacementAcknowledged?: boolean },
 ): Promise<ExpressActionResult> {
-  return request(`/orders/${encodeURIComponent(orderId)}/express/pay`, { method: "POST", body: JSON.stringify(body) });
+  const result: unknown = await request(`/orders/${encodeURIComponent(orderId)}/express/pay`, { method: "POST", body: JSON.stringify(body) });
+  // A 2xx counts only as Express Pay's own answer for this order. An HTML page, an empty or
+  // mismatched body may come after GRIDGO took the payment: unknown until the order is read.
+  if (!isExpressPayResult(result, orderId)) throw new ExpressPayUnreadable(orderId);
+  return result;
+}
+
+/** A 2xx from Express Pay that is not its result for the order: the payment's fate is unknown. */
+export class ExpressPayUnreadable extends Error {
+  constructor(orderId: string) {
+    super(`GRIDGO's answer for ${orderId} could not be read.`);
+    this.name = "ExpressPayUnreadable";
+  }
+}
+
+function isExpressPayResult(value: unknown, orderId: string): value is ExpressActionResult {
+  if (!value || typeof value !== "object") return false;
+  const result = value as Partial<ExpressActionResult>;
+  return result.orderId === orderId && typeof result.state === "string" && Boolean(result.expressOrder) && typeof result.expressOrder === "object";
 }
 
 export type FriendPass = { link: string | null; signups: number; successful: number };

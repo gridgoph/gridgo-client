@@ -6,7 +6,7 @@ import { SamplePhoto } from "@/components/SamplePhoto";
 import { ShopHoursLine } from "@/components/ShopHoursLine";
 import { spacing, typography } from "@/constants/theme";
 import type { CatalogItem, CatalogPhoto } from "@/lib/api";
-import { printTimeLine, samplePhotoUri, unitLine } from "@/lib/listing";
+import { listingSummaryLine, minimumTag, printTimeLine, samplePhotoUri, unitLine } from "@/lib/listing";
 import type { ProductSubcategory } from "@/lib/productCategories";
 import { shopHoursSpoken, type ShopHoursView } from "@/lib/shopHours";
 import { useServiceFeeRateBps } from "@/store/platformSettings";
@@ -32,6 +32,8 @@ type Props = {
 export type SampleListing = Pick<CatalogItem, "pricingUnit" | "packageQty" | "measureUnit"> & {
   fromPriceMinor?: number | null;
   clientFromPriceMinor?: number | null;
+  unitName?: string | null;
+  minimumOrderPieces?: number | null;
   photos: readonly Partial<CatalogPhoto>[];
 };
 
@@ -58,13 +60,20 @@ type CardProps = Omit<Props, "subcategory" | "listing"> & {
 function moneyLine(
   listing: SampleListing | null,
   rate: number | null,
-): { clientMinor: number | null; supplierMinor: number | null; spoken: string; unit: string } | null {
+): {
+  clientMinor: number | null;
+  supplierMinor: number | null;
+  spoken: string;
+  unit: string;
+  minTag: string | null;
+} | null {
   if (!listing) return null;
   return {
     clientMinor: listing.clientFromPriceMinor ?? null,
     supplierMinor: listing.fromPriceMinor ?? null,
     spoken: `from ${gridgoPriceLabel(listing.fromPriceMinor, rate, listing.clientFromPriceMinor)}`,
     unit: unitLine(listing),
+    minTag: minimumTag(listing),
   };
 }
 
@@ -73,7 +82,12 @@ function sampleLabel(
   money: ReturnType<typeof moneyLine>,
   hours: ShopHoursView | null | undefined,
 ): string {
-  return [name, money ? `${money.spoken} ${money.unit}` : null, hours ? shopHoursSpoken(hours) : null]
+  return [
+    name,
+    money ? `${money.spoken} ${money.unit}` : null,
+    money?.minTag,
+    hours ? shopHoursSpoken(hours) : null,
+  ]
     .filter(Boolean)
     .join(", ");
 }
@@ -92,7 +106,7 @@ function sampleUrl(listing: SampleListing | null): string | null {
 export function CategorySampleRow({ subcategory, listing, onPress, onStalePhoto, hours }: Props) {
   const rate = useServiceFeeRateBps();
   const money = moneyLine(listing, rate);
-  const pressTime = printTimeLine(listing);
+  const summaryLine = listingSummaryLine(listing) ?? printTimeLine(listing);
 
   return (
     <View className="flex-row items-start gap-3 rounded-card border border-outline bg-surface py-1 pr-4">
@@ -123,9 +137,9 @@ export function CategorySampleRow({ subcategory, listing, onPress, onStalePhoto,
               {subcategory.examples}
             </Text>
           ) : null}
-          {pressTime ? (
+          {summaryLine ? (
             <Text className="text-caption text-text-muted">
-              {pressTime}
+              {summaryLine}
             </Text>
           ) : null}
           <ShopHoursLine view={hours ?? null} />
@@ -293,7 +307,7 @@ export function CategorySampleCard({
                     waitingWidth="w-20"
                   />
                   <Text className="text-text-muted" numberOfLines={1} style={captionSlot}>
-                    {money.unit}
+                    {money.minTag ? `${money.unit} · ${money.minTag}` : money.unit}
                   </Text>
                 </>
               ) : null}

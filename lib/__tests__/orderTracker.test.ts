@@ -14,6 +14,8 @@ import {
   stepTitle,
   trackerOf,
   trackerProductLine,
+  firstPaymentDueAfterRejection,
+  trackerOffered,
   usesPickupPin,
 } from "@/lib/orderTracker";
 
@@ -142,6 +144,17 @@ describe("the pickup PIN flow", () => {
     expect(paid).toMatchObject({ label: "Paid", value: "₱43.50", summary: "Paid", cash: false });
   });
 
+  // Review of #555 (B1): Pay is done only when GRIDGO confirmed the money or nothing is due.
+  it("marks Pay done only for confirmed money or nothing due", () => {
+    const order = (method: string, status: string, totalMinor = 4350) =>
+      ({ totalMinor, expressOrder: express({ payment: { method, status }, money: { totalMinor } }), payments: { initial: { status } } }) as never;
+    expect(counterPay(order("qr_ph", "confirmed")).paid).toBe(true);
+    expect(counterPay(order("qr_ph", "pending_confirmation")).paid).toBe(false);
+    expect(counterPay(order("qr_ph", "rejected")).paid).toBe(false);
+    expect(counterPay(order("cash_at_pickup", "pending_confirmation")).paid).toBe(false);
+    expect(counterPay(order("qr_ph", "not_submitted", 0))).toMatchObject({ paid: true, label: "Nothing to pay", summary: "Nothing to pay" });
+  });
+
   it("writes the print the way the report does", () => {
     expect(printLine({ expressOrder: express() })).toBe("12 pages · A4 · B&W");
     expect(
@@ -172,4 +185,39 @@ it("puts the day on a ready time that is not today", () => {
   const ready = trackerOf({ tracker })!.steps[3];
   expect(stepDetail(ready, { pin: false, now: Date.parse("2026-11-27T06:55:00.000Z") })).toBe("about 3:30 PM");
   expect(stepDetail(ready, { pin: false, now: Date.parse("2026-11-26T06:55:00.000Z") })).toBe("about Fri, Nov 27, 3:30 PM");
+});
+
+describe("trackerOffered (prodqa 1206)", () => {
+  const live = trackerOf({ tracker })!;
+  it("offers Track order while the job moves", () => {
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: null })).toBe(true);
+  });
+  it("holds it back while the first payment is still being checked: nothing has started", () => {
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: "downpayment" })).toBe(false);
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: "balance" })).toBe(true);
+  });
+  it("holds it back while the first payment is due again after a rejection (dev run, 6 Dec)", () => {
+    const pay = (initial: { status: string; rejectedAt?: string; rejectionReason?: string }) => ({
+      state: "awaiting_initial_payment",
+      payments: { initial: { amountMinor: 16150, method: "qr_manual", reference: null, submittedAt: null, confirmedAt: null, ...initial } },
+    });
+    // Operations' rejection restores not_submitted and records why (gridgo-api).
+    const rejected = pay({ status: "not_submitted", rejectedAt: "2026-12-06T05:00:00.000Z", rejectionReason: "No match" });
+    expect(firstPaymentDueAfterRejection(rejected)).toBe(true);
+    expect(firstPaymentDueAfterRejection(pay({ status: "rejected" }))).toBe(true);
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: null, firstPaymentRejected: true })).toBe(false);
+  });
+  it("keeps it on a first-time unpaid order: the shop has accepted and nothing was refused", () => {
+    const firstTime = {
+      state: "awaiting_initial_payment",
+      payments: { initial: { amountMinor: 16150, method: "qr_manual", status: "not_submitted", reference: null, submittedAt: null, confirmedAt: null } },
+    };
+    expect(firstPaymentDueAfterRejection(firstTime)).toBe(false);
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: null, firstPaymentRejected: false })).toBe(true);
+  });
+  it("holds it back on a paused or finished job", () => {
+    expect(trackerOffered(live, { paused: true, paymentUnderReview: null })).toBe(false);
+    expect(trackerOffered({ ...live, status: "delivered" }, { paused: false, paymentUnderReview: null })).toBe(false);
+    expect(trackerOffered(null, { paused: false, paymentUnderReview: null })).toBe(false);
+  });
 });

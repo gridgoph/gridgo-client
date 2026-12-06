@@ -18,6 +18,17 @@ const HOUR_MS = 60 * 60 * 1000;
 /** Only used to word the policy before `GET /settings` answers. */
 export const DEFAULT_ISSUE_WINDOW_HOURS = 24;
 
+/**
+ * What closing a job as fine really does, for delivery and Express pickup alike.
+ * It promises no payout: on most plans Operations releases the shop's last share later.
+ */
+export const CLOSE_AS_FINE_BODY =
+  "This tells GRIDGO the order is fine. The check window closes now, and a problem can no longer be reported on it.";
+
+/** A confirmation that did not go through: the window is still open. */
+export const CLOSE_AS_FINE_FAILED =
+  "GRIDGO could not close this job just now. Check your connection and try again — the window stays open meanwhile.";
+
 /** "24 hours", "2 days" — the window's length, as a person would say it. */
 export function issueWindowLengthLabel(hours: number): string {
   if (hours >= 48 && hours % 24 === 0) return `${hours / 24} days`;

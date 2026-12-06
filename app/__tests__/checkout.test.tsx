@@ -256,7 +256,7 @@ describe("CheckoutScreen", () => {
   it("shows GRIDGO printing, delivery and total without adding the fee twice", async () => {
     await renderInSafeArea(<CheckoutScreen />);
     await screen.findByText("WHAT GRIDGO IS PRINTING");
-    await screen.findByText("Service fee · 10%");
+    await screen.findByText("Service fee");
 
     // ₱40 shop + live 10% = ₱44 GRIDGO printing + the under-5km delivery band.
     expect(screen.getByText("Printing")).toBeTruthy();
@@ -267,7 +267,10 @@ describe("CheckoutScreen", () => {
     expect(screen.getAllByText("₱69.00")).toHaveLength(2);
 
     expect(screen.getByText("View more")).toBeTruthy();
-    await fireEvent.press(await screen.findByLabelText("Service fee · 10%. View more"));
+    // No rate: GRIDGO sends the basket no rule a client can read, and the
+    // live setting is a legacy flat rate that does not price a new basket.
+    expect(screen.queryByText(/Service fee ·/)).toBeNull();
+    await fireEvent.press(await screen.findByLabelText("Service fee. View more"));
     expect(
       screen.getByText("The fee directly goes into improving app operations and customer care."),
     ).toBeTruthy();
@@ -289,7 +292,7 @@ describe("CheckoutScreen", () => {
     await screen.findByText("WHAT GRIDGO IS PRINTING");
     expect((await screen.findAllByText("₱44.00")).length).toBeGreaterThan(0);
 
-    expect(screen.queryByText("Service fee · 10%")).toBeNull();
+    expect(screen.queryByText(/Service fee/)).toBeNull();
     expect(screen.queryByText("View more")).toBeNull();
     expectNoServiceFee(screen);
     // The receipt note stops naming the fee too.
@@ -318,7 +321,7 @@ describe("CheckoutScreen", () => {
     useCart.setState({ cart: two });
     await renderInSafeArea(<CheckoutScreen />);
     await screen.findByText("PRINT RUN 1 OF 2");
-    await screen.findByText("Service fee · 10%");
+    await screen.findByText("Service fee");
 
     expect(screen.getByText("Flyers")).toBeTruthy();
     expect(screen.getByText("Cards")).toBeTruthy();
@@ -487,7 +490,7 @@ describe("CheckoutScreen", () => {
     useCart.setState({ cartId: "cart_1", cart: collecting, loading: false, busy: false, error: null });
     await renderInSafeArea(<CheckoutScreen />);
     await screen.findByText("WHAT GRIDGO IS PRINTING");
-    await screen.findByText("Service fee · 10%");
+    await screen.findByText("Service fee");
 
     expect(screen.getByText("GRIDGO Office")).toBeTruthy();
     expect(screen.getByText("Poblacion District, Davao City")).toBeTruthy();

@@ -14,6 +14,7 @@ import type { ExpressOrder, ExpressPrintSetting, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { metresLine } from "@/lib/acceptFirst";
 import { orderLine } from "@/lib/printerMap";
+import { paymentInstallment } from "@/lib/payment";
 
 export type TrackerStepKey = "sent" | "accepted" | "printing" | "ready" | "picked_up" | "delivered";
 export type TrackerStepStatus = "done" | "current" | "upcoming" | "cancelled";
@@ -76,6 +77,31 @@ function readStep(raw: unknown): TrackerStep | null {
 }
 
 /** The tracker, or null when GRIDGO sent none. */
+/**
+ * The first payment is due again because Operations refused the last one: the
+ * order went back to waiting on it (gridgo-api restores `not_submitted` and
+ * records `rejectedAt` / `rejectionReason`). A first-time payment is not this.
+ */
+export function firstPaymentDueAfterRejection(order: Pick<Order, "payments">): boolean {
+  const initial = paymentInstallment(order, "downpayment");
+  if (!initial || !["not_submitted", "rejected"].includes(initial.status)) return false;
+  return initial.status === "rejected" || Boolean(initial.rejectedAt || initial.rejectionReason);
+}
+
+/**
+ * Whether the order view offers Track order. A paused job has nothing moving
+ * (UX review C-24), a finished one has nothing left, and nothing has started
+ * while the first payment is being checked (prodqa 1206) or is due again after
+ * Operations refused it (dev run, 6 Dec). A first-time unpaid order keeps it.
+ */
+export function trackerOffered(
+  tracker: Pick<Tracker, "status"> | null,
+  context: { paused: boolean; paymentUnderReview: "downpayment" | "balance" | null; firstPaymentRejected?: boolean },
+): boolean {
+  if (!tracker || context.paused || context.paymentUnderReview === "downpayment" || context.firstPaymentRejected) return false;
+  return !["picked_up", "delivered", "cancelled"].includes(tracker.status);
+}
+
 export function trackerOf(order: { tracker?: unknown } | null | undefined): Tracker | null {
   const raw = obj(order?.tracker);
   if (!raw || !Array.isArray(raw.steps)) return null;
@@ -236,6 +262,12 @@ export type CounterPay = {
   /** The order received summary's Pay row: "Cash at pickup", "Paid", "GRIDGO is checking". */
   summary: string;
   cash: boolean;
+  /**
+   * The one rule every Express pickup screen marks Pay done by: GRIDGO confirmed
+   * the money, or nothing is due. A receipt still being checked, a rejected one
+   * and cash still owed at the counter leave Pay current.
+   */
+  paid: boolean;
 };
 
 /**
@@ -245,14 +277,16 @@ export type CounterPay = {
  */
 export function counterPay(order: Pick<Order, "totalMinor" | "expressOrder" | "payments">): CounterPay {
   const express = order.expressOrder;
-  const amount = formatPhp(express?.money?.totalMinor ?? order.totalMinor ?? 0);
+  const dueMinor = express?.money?.totalMinor ?? order.totalMinor ?? 0;
+  const amount = formatPhp(dueMinor);
   const record = order.payments?.initial ?? order.payments?.downpayment;
   const confirmed = record?.status === "confirmed" || express?.payment?.status === "confirmed";
   if (express?.payment?.method === "cash_at_pickup" && !confirmed) {
-    return { label: "Pay at the counter", value: `${amount} cash`, summary: "Cash at pickup", cash: true };
+    return { label: "Pay at the counter", value: `${amount} cash`, summary: "Cash at pickup", cash: true, paid: false };
   }
-  if (confirmed) return { label: "Paid", value: amount, summary: "Paid", cash: false };
-  return { label: "Payment sent · GRIDGO is checking", value: amount, summary: "GRIDGO is checking", cash: false };
+  if (confirmed) return { label: "Paid", value: amount, summary: "Paid", cash: false, paid: true };
+  if (dueMinor <= 0) return { label: "Nothing to pay", value: amount, summary: "Nothing to pay", cash: false, paid: true };
+  return { label: "Payment sent · GRIDGO is checking", value: amount, summary: "GRIDGO is checking", cash: false, paid: false };
 }
 
 /** "12 pages · A4 · B&W" from the order's own settings and GRIDGO's page count. */
