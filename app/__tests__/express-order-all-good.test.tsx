@@ -2,6 +2,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 
 import ExpressOrderRoute from "@/app/express/order/[id]";
 import * as api from "@/lib/api";
+import { CLOSE_AS_FINE_BODY } from "@/lib/issueWindow";
 import { acceptedA3Order } from "@/test/expressOrderA3";
 import { renderScreen } from "@/test/renderScreen";
 
@@ -30,5 +31,8 @@ it("asks before closing a picked-up Express order as fine", async () => {
   await renderScreen(<ExpressOrderRoute />);
   fireEvent.press(await screen.findByRole("button", { name: "All good" }));
   expect(await screen.findByText("Yes, everything is fine")).toBeTruthy();
+  // Review of #555 (B2): it says what closing does, and promises no payout.
+  expect(screen.getByText(CLOSE_AS_FINE_BODY)).toBeTruthy();
+  expect(CLOSE_AS_FINE_BODY).not.toMatch(/paid|payout/i);
   expect(api.confirmDelivery).not.toHaveBeenCalled();
 });

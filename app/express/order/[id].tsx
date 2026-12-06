@@ -31,6 +31,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
+import { CLOSE_AS_FINE_BODY, CLOSE_AS_FINE_FAILED } from "@/lib/issueWindow";
 import { GUIDE_SAMPLE_ORDER_ID, SAMPLE_PICKUP_CODE, SAMPLE_SHOP } from "@/lib/expressGuide";
 import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptFirst";
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
@@ -105,6 +106,9 @@ function ExpressOrderScreen() {
   const [readFailed, setReadFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [closingAsFine, setClosingAsFine] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  // Set before the first await, so a second quick press cannot send a second request.
+  const confirmSent = useRef(false);
   const [justRated, setJustRated] = useState(false);
   const [repicking, setRepicking] = useState(false);
   const [repickError, setRepickError] = useState<string | null>(null);
@@ -386,12 +390,17 @@ function ExpressOrderScreen() {
   };
 
   const confirm = async () => {
+    if (confirmSent.current) return;
+    confirmSent.current = true;
     setConfirming(true);
+    setCloseError(null);
     try {
       setOrder(await api.confirmDelivery(order.id));
     } catch (failure) {
-      setError(userFacingError(failure, "That did not go through. Try again."));
+      // Offline, or GRIDGO refused (an open issue, a payout hold): said beside All good, which stays usable.
+      setCloseError(userFacingError(failure, CLOSE_AS_FINE_FAILED));
     } finally {
+      confirmSent.current = false;
       setConfirming(false);
       setClosingAsFine(false);
     }
@@ -502,11 +511,16 @@ function ExpressOrderScreen() {
           >
             <Text className="text-button text-text-primary">{confirming ? "Saving…" : "All good"}</Text>
           </Pressable>
+          {closeError ? (
+            <Text className="text-caption text-error" accessibilityRole="alert">
+              {closeError}
+            </Text>
+          ) : null}
           {/* The same close-as-fine step a delivery asks (prodqa 1206): it ends the check window. */}
           <ConfirmDialog
             visible={closingAsFine}
             question={`Close ${order.title} as fine?`}
-            body="This confirms the order arrived as agreed. The check window closes now, your supplier is paid for the job, and neither a problem nor a refund can be asked for on it from the app."
+            body={CLOSE_AS_FINE_BODY}
             confirmLabel="Yes, everything is fine"
             cancelLabel="Not yet"
             busy={confirming}
