@@ -13,7 +13,8 @@
  */
 
 import type { Order } from "@/lib/api";
-import { orderNeedsClient, orderTotalMinor } from "@/lib/orderState";
+import { needsClientNow, type ServerClock } from "@/lib/actionable";
+import { orderTotalMinor } from "@/lib/orderState";
 import { balanceDue, downpaymentDue } from "@/lib/payment";
 
 /** Open the right screen directly when the list already tells us the order type. */
@@ -113,12 +114,13 @@ export function sortBlurb(sort: OrderSort): string {
   }
 }
 
-export function matchesFilter(order: Order, filter: OrderFilter): boolean {
+export function matchesFilter(order: Order, filter: OrderFilter, clock?: ServerClock): boolean {
   switch (filter) {
     case "all":
       return true;
     case "needs_you":
-      return orderNeedsClient(order);
+      // The same set Home counts: an Express payment past its minutes is not waiting on anyone.
+      return needsClientNow(order, clock);
     case "payment_due":
       return hasPaymentDue(order);
     case "active":
@@ -129,10 +131,10 @@ export function matchesFilter(order: Order, filter: OrderFilter): boolean {
 }
 
 /** How many jobs each filter would show, for the counts on the chips. */
-export function filterCounts(orders: Order[]): Record<OrderFilter, number> {
+export function filterCounts(orders: Order[], clock?: ServerClock): Record<OrderFilter, number> {
   const counts = {} as Record<OrderFilter, number>;
   for (const filter of ORDER_FILTERS) {
-    counts[filter] = orders.filter((order) => matchesFilter(order, filter)).length;
+    counts[filter] = orders.filter((order) => matchesFilter(order, filter, clock)).length;
   }
   return counts;
 }
@@ -203,9 +205,10 @@ export function sortOrders(orders: Order[], sort: OrderSort): Order[] {
 export function visibleOrders(
   orders: Order[],
   { filter, sort, query }: { filter: OrderFilter; sort: OrderSort; query: string },
+  clock?: ServerClock,
 ): Order[] {
   return sortOrders(
-    orders.filter((order) => matchesFilter(order, filter) && matchesQuery(order, query)),
+    orders.filter((order) => matchesFilter(order, filter, clock) && matchesQuery(order, query)),
     sort,
   );
 }

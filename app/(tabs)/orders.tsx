@@ -5,6 +5,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Pressable } from "@/components/Pressable";
 import { TabScreen } from "@/components/TabScreen";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -21,6 +22,7 @@ import {
   DEFAULT_ORDER_SORT,
   ORDER_CONTROLS_MIN,
   emptyResultBody,
+  filterLabel,
   filterCounts,
   orderDetailPath,
   visibleOrders,
@@ -29,7 +31,8 @@ import {
 } from "@/lib/orderList";
 import { useVisibleOrders } from "@/hooks/useVisibleOrders";
 import { refreshRecentOrders } from "@/lib/recentOrders";
-import { orderNeedsClient } from "@/lib/orderState";
+import { useActionableClock } from "@/hooks/useActionableClock";
+import { needsClientNow } from "@/lib/actionable";
 import { useSession } from "@/store/session";
 
 /**
@@ -95,10 +98,12 @@ function OrdersList() {
     }, [load]),
   );
 
-  const counts = useMemo(() => filterCounts(orders), [orders]);
+  // One set with Home: an Express payment past its minutes is not waiting on the client (review of #555).
+  const clock = useActionableClock(snapshot);
+  const counts = useMemo(() => filterCounts(orders, clock), [orders, clock]);
   const visible = useMemo(
-    () => visibleOrders(orders, { filter, sort, query }),
-    [orders, filter, sort, query],
+    () => visibleOrders(orders, { filter, sort, query }, clock),
+    [orders, filter, sort, query, clock],
   );
 
   /*
@@ -107,9 +112,11 @@ function OrdersList() {
     heading that says so is a heading that says nothing.
   */
   const splitByOwner = filter !== "needs_you" && filter !== "payment_due";
-  const needsClient = splitByOwner ? visible.filter(orderNeedsClient) : [];
-  const everythingElse = splitByOwner ? visible.filter((o) => !orderNeedsClient(o)) : visible;
+  const needsClient = splitByOwner ? visible.filter((o) => needsClientNow(o, clock)) : [];
+  const everythingElse = splitByOwner ? visible.filter((o) => !needsClientNow(o, clock)) : visible;
   const showControls = orders.length >= ORDER_CONTROLS_MIN;
+  // No filter bar under four jobs, but Home's shortcut can still leave a filter on: say so, and undo it.
+  const narrowed = !showControls && (filter !== "all" || query.trim() !== "");
 
   return (
     <TabScreen>
@@ -150,6 +157,24 @@ function OrdersList() {
                 onSortChange={setSort}
                 shown={visible.length}
               />
+            </View>
+          ) : null}
+
+          {!loading && narrowed && visible.length ? (
+            <View className="mt-6 flex-row items-center justify-between gap-3">
+              <Text className="min-w-0 flex-1 text-caption text-text-secondary">
+                Showing {filterLabel(filter).toLowerCase()} · {visible.length} of {orders.length}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  setFilter("all");
+                  setQuery("");
+                }}
+                accessibilityRole="button"
+                className="gg-touch justify-center"
+              >
+                <Text className="text-body font-medium text-text-primary underline">Show all jobs</Text>
+              </Pressable>
             </View>
           ) : null}
 

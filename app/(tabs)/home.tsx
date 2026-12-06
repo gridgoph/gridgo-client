@@ -37,8 +37,8 @@ import { MY_ORGS_ROUTE } from "@/lib/memberships";
 import { PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
 import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/homeSamples";
 import { sentOrderCount } from "@/lib/push";
+import { useActionableClock } from "@/hooks/useActionableClock";
 import { homeJobs, homeNotice, moreNeedingYou } from "@/lib/homeJobs";
-import { serverClockKnown } from "@/lib/serverClock";
 import { orderDetailPath } from "@/lib/orderList";
 import { useVisibleOrders } from "@/hooks/useVisibleOrders";
 import { refreshRecentOrders } from "@/lib/recentOrders";
@@ -214,7 +214,8 @@ export default function HomeScreen() {
   // Whether a promise is overdue moves with the day, not the second.
   const tileNow = useServerNow(60_000);
   // GRIDGO's time, as the pay screen reads it: an Express payment past its minutes holds nothing.
-  const homeClock = { now: tileNow, known: serverClockKnown() };
+  // Wakes once more at the first payment deadline, so the notice lets go the moment it closes.
+  const homeClock = useActionableClock(orders);
   const notice = homeNotice(jobs, homeClock);
   const waiting = notice?.order ?? null;
   // An order the client must decide on leads the tile with that decision (UX review C-24).

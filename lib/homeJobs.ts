@@ -16,7 +16,7 @@
 import type { Order } from "@/lib/api";
 import { sortOrders } from "@/lib/orderList";
 import { isTrackingState, orderNeedsClient } from "@/lib/orderState";
-import { downpaymentDue } from "@/lib/payment";
+import { expressPaymentOnTimer, needsClientNow, type ServerClock } from "@/lib/actionable";
 
 /** Cards and rows Home draws per group. Orders is one tap away for the rest. */
 export const HOME_IN_PROGRESS_LIMIT = 3;
@@ -68,29 +68,10 @@ export function homeJobs(orders: Order[]): HomeJobs {
   };
 }
 
-/** GRIDGO's time, as the pay screen reads it. Unknown: a phone clock never closes a window. */
-export type HomeClock = { now: number; known: boolean };
-
-function payBy(order: Order): string | null {
-  return order.expressOrder?.payBy ?? order.expressOrder?.payment?.options?.payBy ?? null;
-}
-
-/** An Express price held for minutes: the one job on Home with a clock on it. */
-function expressPaymentOnTimer(order: Order): boolean {
-  return Boolean(payBy(order)) && downpaymentDue(order);
-}
-
-/**
- * An Express payment whose time ran out: the pay screen already says so, and
- * GRIDGO sweeps the state a little later, so Home must not still ask for it.
- */
-function expressPaymentExpired(order: Order, clock: HomeClock | undefined): boolean {
-  const deadline = payBy(order);
-  return Boolean(clock?.known && deadline && expressPaymentOnTimer(order) && Date.parse(deadline) <= clock.now);
-}
+export type HomeClock = ServerClock;
 
 function stillNeedsYou(jobs: HomeJobs, clock: HomeClock | undefined): Order[] {
-  return jobs.needsYou.filter((order) => !expressPaymentExpired(order, clock));
+  return jobs.needsYou.filter((order) => needsClientNow(order, clock));
 }
 
 /** Jobs still waiting on the client besides the one a card already shows. */
