@@ -535,20 +535,23 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     );
   } else if (printers && !visible.length) {
     said = "No printer can take these files right now";
+    // Only a fresh request can still change how it is got: a delivery already
+    // placed (the reroute map) keeps its mode, like the mode chip (review of #555).
+    const offerPickup = delivering && !rerouting;
     foot = (
       <View className="gap-3">
         <Text className="text-center text-h3 text-text-primary">No printer can take these files right now</Text>
         <Text className="text-center text-body text-text-secondary">
-          {delivering ? "Try Pick up, or try again in a little while." : "Try again in a little while."}
+          {offerPickup ? "Try Pick up, or try again in a little while." : "Try again in a little while."}
         </Text>
         {/* A real zero is not a dead end (UX review of #547). */}
-        {delivering ? (
+        {offerPickup ? (
           <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-secondary">
             <Text className="text-button text-text-primary">Switch to Pick up</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={() => void retryPrinters()} accessibilityRole="button" className={delivering ? "gg-touch items-center justify-center" : "gg-btn-secondary"}>
-          <Text className={delivering ? "text-body-lg font-medium text-text-secondary underline" : "text-button text-text-primary"}>Try again</Text>
+        <Pressable onPress={() => void retryPrinters()} accessibilityRole="button" className={offerPickup ? "gg-touch items-center justify-center" : "gg-btn-secondary"}>
+          <Text className={offerPickup ? "text-body-lg font-medium text-text-secondary underline" : "text-button text-text-primary"}>Try again</Text>
         </Pressable>
       </View>
     );
