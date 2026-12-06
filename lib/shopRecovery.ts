@@ -223,12 +223,17 @@ export function acceptChoice(
   };
 }
 
-/** What a full refund means on this order, said before they choose it. */
-export function shopRecoveryRefundNote(order: Pick<Order, "payments">): string {
+/**
+ * What a full refund means on this order, said before they choose it. Null
+ * while nothing is confirmed but a receipt the client sent waits on
+ * Operations (finding N1): they did pay, so "you have not paid" would be false,
+ * and nothing is said in its place.
+ */
+export function shopRecoveryRefundNote(order: Pick<Order, "payments">): string | null {
   const paid = confirmedPaidMinor(order);
-  return paid > 0
-    ? `All ${formatPhp(paid)} you paid comes back. Operations sends it to your receiving QR.`
-    : "You have not paid for this yet, so the order is cancelled and nothing is charged.";
+  if (paid > 0) return `All ${formatPhp(paid)} you paid comes back. Operations sends it to your receiving QR.`;
+  const receiptWaiting = Object.values(order.payments ?? {}).some((installment) => installment?.status === "pending_confirmation");
+  return receiptWaiting ? null : "You have not paid for this yet, so the order is cancelled and nothing is charged.";
 }
 
 export const SHOP_RECOVERY_ACCEPT_NOTE =

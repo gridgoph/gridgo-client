@@ -228,7 +228,7 @@ export function ShopRecoveryCard({ order, view, onChanged }: Props) {
           <DecisionChoice
             primary={view.kind === "no_match"}
             label={view.kind === "no_match" || view.kind === "operations" ? "Get a full refund" : "Get a full refund instead"}
-            note={view.kind === "operations" ? `Prefer not to wait? ${refundNote}` : refundNote}
+            note={view.kind === "operations" && refundNote ? `Prefer not to wait? ${refundNote}` : refundNote}
             disabled={busy}
             onPress={() => setConfirmRefund(true)}
           />
@@ -238,7 +238,7 @@ export function ShopRecoveryCard({ order, view, onChanged }: Props) {
       <ConfirmDialog
         visible={confirmRefund}
         question="Cancel this order for a full refund?"
-        body={`${refundNote} This cannot be undone.`}
+        body={refundNote ? `${refundNote} This cannot be undone.` : "This cannot be undone."}
         confirmLabel="Get a full refund"
         cancelLabel="Go back"
         tone="destructive"

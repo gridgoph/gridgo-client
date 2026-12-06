@@ -33,6 +33,8 @@ it("shows the shop could not take it and the refund, not the printing tracker", 
   await renderScreen(<ExpressOrderRoute />);
   expect(await screen.findByText(SHOP_RECOVERY_HEADLINE)).toBeTruthy();
   expect(screen.getByText("Get a full refund")).toBeTruthy();
+  // The receipt the client sent is still with Operations: never "you have not paid".
+  expect(screen.queryByText(/not paid|nothing is charged/)).toBeNull();
   expect(screen.queryByText(/is printing/)).toBeNull();
   expect(screen.queryByText("Printing now")).toBeNull();
   expect(screen.queryByText("View order")).toBeNull();

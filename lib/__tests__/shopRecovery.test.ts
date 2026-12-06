@@ -70,6 +70,18 @@ describe("the refund note", () => {
     const unpaid = refundOrder({ payments: {} });
     expect(shopRecoveryRefundNote(unpaid)).toMatch(/cancelled and nothing is charged/);
   });
+
+  // Finding N1 (firstmate, interim): a client who sent a receipt is never told they have not paid.
+  it("says nothing while a receipt the client sent waits on Operations", () => {
+    const sent = refundOrder({ payments: { initial: { label: "Full payment", status: "pending_confirmation", amountMinor: 1150, reference: "REF1", submittedAt: "2026-10-05T09:00:00+08:00", confirmedAt: null } } as never });
+    expect(shopRecoveryRefundNote(sent)).toBeNull();
+  });
+
+  it("still says it when nothing was sent, and names a confirmed payment as before", () => {
+    const notSent = refundOrder({ payments: { initial: { label: "Full payment", status: "not_submitted", amountMinor: 1150, confirmedAt: null } } as never });
+    expect(shopRecoveryRefundNote(notSent)).toMatch(/cancelled and nothing is charged/);
+    expect(shopRecoveryRefundNote(refundOrder())).toMatch(/All ₱1,150\.00 you paid comes back/);
+  });
 });
 
 describe("the one action", () => {
