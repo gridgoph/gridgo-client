@@ -123,7 +123,7 @@ import { EMPTY_TAXONOMY, taxonomyLabel, type Taxonomy } from "@/lib/taxonomy";
 import { zoneName, type Zone } from "@/lib/zones";
 import { readsAcknowledgementReceipt } from "@/lib/acknowledgementReceipt";
 import { sampleBatchHref } from "@/lib/sampleFirst";
-import { trackerOf, trackerOffered } from "@/lib/orderTracker";
+import { firstPaymentDueAfterRejection, trackerOf, trackerOffered } from "@/lib/orderTracker";
 
 /**
  * One print job, end to end.
@@ -572,9 +572,14 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
   // The live tracker (83C6494A): who took each step, the press count and the ready time.
   const liveTracker = trackerOf(order);
   // A paused job has nothing moving to track (UX review C-24): its decision leads instead.
-  // So does an order still before its first payment, by its own state, whatever
-  // the payment record's shape (prodqa 1206; due again after a rejection, dev run 6 Dec).
-  const trackable = trackerOffered(liveTracker, { paused: Boolean(shopDecision), paymentUnderReview: underReview, orderState: order.state });
+  // The order's own state says so too, whatever the payment record's shape (prodqa 1206).
+  // So does a first payment due again after Operations refused it (dev run, 6 Dec).
+  const firstPaymentChecking = order.state === "initial_payment_review" ? "downpayment" : underReview;
+  const trackable = trackerOffered(liveTracker, {
+    paused: Boolean(shopDecision),
+    paymentUnderReview: firstPaymentChecking,
+    firstPaymentRejected: firstPaymentDueAfterRejection(order),
+  });
   const latestProgress = (
     <>
       <LatestProgressCard
