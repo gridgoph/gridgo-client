@@ -192,4 +192,33 @@ describe("inbox reads", () => {
     expect(badge()).toBe(1);
   });
 
+  // Third confirmation of review B1: the batch-end read queued behind the
+  // deadline read belongs to the account that queued it.
+  it.each([["switches account", "user_other"], ["signs out", null]] as const)(
+    "sends no queued read for the old account when the client %s before the deadline read returns",
+    async (_case, next) => {
+      jest.useFakeTimers();
+      try {
+        const mark = deferred<Notification>();
+        api.markNotificationRead.mockImplementation(() => mark.promise);
+        const readA = deferred<{ notifications: Notification[]; snapshot: string }>();
+        api.listNotifications.mockImplementationOnce(() => readA.promise);
+        const marking = useNotifications.getState().markManyRead(["a", "b", "c"]);
+        void useNotifications.getState().refresh();
+        await jest.advanceTimersByTimeAsync(HELD_READ_MAX_MS);
+        mark.resolve({ ...row("a"), read: true });
+        await marking;
+        useNotifications.getState().setOwner(next);
+        api.listNotifications.mockResolvedValue({ notifications: [other("x")], snapshot: "x" });
+        if (next) await useNotifications.getState().refresh();
+        readA.resolve({ notifications: ["a", "b", "c"].map(row), snapshot: "c" });
+        await jest.advanceTimersByTimeAsync(0);
+        // GET A, then only the new account's own read; nothing after sign-out.
+        expect(api.listNotifications).toHaveBeenCalledTimes(next ? 2 : 1);
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
 });

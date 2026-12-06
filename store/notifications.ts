@@ -319,7 +319,11 @@ function flushHeld(held: ReadHold, stillOwed: boolean): void {
   const waiters = held.waiters.splice(0);
   // Never two inbox reads at once from a hold: the batch-end read waits for
   // the deadline read still out, then runs once.
-  const reading = held.reading ? held.reading.then(readInbox) : readInbox();
+  // A read queued behind it is sent only if its account is still the
+  // current one: a switch or sign-out in between settles it unsent.
+  const reading = held.reading
+    ? held.reading.then(() => (held.generation === generation ? readInbox() : undefined))
+    : readInbox();
   held.reading = reading;
   void reading.finally(() => {
     if (held.reading === reading) held.reading = null;
