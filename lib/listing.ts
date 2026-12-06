@@ -206,12 +206,58 @@ export function clientLineTotalMinor(
 }
 
 /**
+ * True when a listing was saved through the shop "Add products" flow and
+ * carries the server's `unitName` noun (`gridgo-api/src/add-products-projection.js`).
+ */
+export function isAddProductsListing(
+  item: { unitName?: string | null } | null | undefined,
+): item is { unitName: string } {
+  return typeof item?.unitName === "string" && item.unitName.trim().length > 0;
+}
+
+const KNOWN_UNIT_NOUNS: Record<string, { singular: string; plural: string }> = {
+  pc: { singular: "piece", plural: "pieces" },
+  piece: { singular: "piece", plural: "pieces" },
+  pack: { singular: "pack", plural: "packs" },
+  box: { singular: "box", plural: "boxes" },
+  set: { singular: "set", plural: "sets" },
+  shirt: { singular: "shirt", plural: "shirts" },
+  sheet: { singular: "sheet", plural: "sheets" },
+  page: { singular: "page", plural: "pages" },
+  dozen: { singular: "dozen", plural: "dozen" },
+};
+
+/** Singular and plural display words for a server `unitName`. */
+export function unitDisplayNoun(unitName: string): { singular: string; plural: string } {
+  const trimmed = unitName.trim();
+  const known = KNOWN_UNIT_NOUNS[trimmed.toLowerCase()];
+  if (known) return known;
+  if (/s$/i.test(trimmed)) return { singular: trimmed, plural: trimmed };
+  if (/(?:sh|ch|x|z)$/i.test(trimmed)) return { singular: trimmed, plural: `${trimmed}es` };
+  return { singular: trimmed, plural: `${trimmed}s` };
+}
+
+/**
  * What the price on the sheet is the price of — the listing's own unit, in
- * the client's words. Mirrors the six `pricingUnit` values the API stores.
+ * the client's words. Uses `unitName` for Add products listings and falls back
+ * to the six `pricingUnit` values for legacy listings and older servers.
  */
 export function unitLine(
-  item: Pick<CatalogItem, "pricingUnit" | "packageQty" | "measureUnit">,
+  item: Pick<CatalogItem, "pricingUnit" | "packageQty" | "measureUnit"> & {
+    unitName?: string | null;
+  },
 ): string {
+  if (isAddProductsListing(item)) {
+    const raw = item.unitName.trim();
+    const { singular } = unitDisplayNoun(raw);
+    if (item.pricingUnit === "per_package") {
+      if (raw.toLowerCase() === "dozen" && (!item.packageQty || item.packageQty === 12)) {
+        return "per dozen";
+      }
+      return item.packageQty ? `per ${singular} of ${item.packageQty}` : `per ${singular}`;
+    }
+    return `per ${singular}`;
+  }
   switch (item.pricingUnit) {
     case "per_package":
       return item.packageQty ? `per pack of ${item.packageQty}` : "per pack";
@@ -236,7 +282,7 @@ export function startingPriceLine(
   item: Pick<
     CatalogItem,
     "fromPriceMinor" | "clientFromPriceMinor" | "pricingUnit" | "packageQty" | "measureUnit"
-  >,
+  > & { unitName?: string | null },
   serviceFeeRateBps: number,
 ): string {
   return `From ${formatPhp(clientFromPriceMinorOf(item, serviceFeeRateBps) as number)} ${unitLine(item)}`;
@@ -250,7 +296,7 @@ export function clientStartingPriceLine(
   item: Pick<
     CatalogItem,
     "fromPriceMinor" | "clientFromPriceMinor" | "pricingUnit" | "packageQty" | "measureUnit"
-  >,
+  > & { unitName?: string | null },
   serviceFeeRateBps?: number | null,
 ): string {
   const price = clientFromPriceMinorOf(item, serviceFeeRateBps);
@@ -261,20 +307,82 @@ export function clientStartingPriceLine(
  * How many actual printed things a quantity comes to.
  * Null for per-unit pricing, where the quantity already is the count.
  */
-export function pieceCount(item: CatalogItem, quantity: number): number | null {
+export function pieceCount(
+  item: Pick<CatalogItem, "pricingUnit" | "packageQty">,
+  quantity: number,
+): number | null {
   if (item.pricingUnit !== "per_package" || !item.packageQty) return null;
   return item.packageQty * Math.max(1, Math.floor(quantity));
 }
 
 /** "3 packs · 300 pieces" — the line under a quantity stepper. */
-export function quantityLine(item: CatalogItem, quantity: number): string {
+export function quantityLine(
+  item: Pick<CatalogItem, "pricingUnit" | "packageQty"> & { unitName?: string | null },
+  quantity: number,
+): string {
   const count = Math.max(1, Math.floor(quantity));
+  if (isAddProductsListing(item)) {
+    const { singular, plural } = unitDisplayNoun(item.unitName);
+    const units = count === 1 ? `1 ${singular}` : `${count} ${plural}`;
+    if (item.pricingUnit === "per_package") {
+      const pieces = pieceCount(item, count);
+      return pieces ? `${units} · ${pieces} pieces` : units;
+    }
+    return units;
+  }
   if (item.pricingUnit !== "per_package") {
     return count === 1 ? "1 piece" : `${count} pieces`;
   }
   const pieces = pieceCount(item, count);
   const packs = count === 1 ? "1 pack" : `${count} packs`;
   return pieces ? `${packs} · ${pieces} pieces` : packs;
+}
+
+/**
+ * The server's projected minimum order in pieces (`minimumOrderPieces`), or
+ * null when absent or not a positive integer. Never invented locally.
+ */
+export function minimumOrderPiecesOf(
+  item: { minimumOrderPieces?: number | null } | null | undefined,
+): number | null {
+  const pieces = item?.minimumOrderPieces;
+  return typeof pieces === "number" && Number.isSafeInteger(pieces) && pieces > 0 ? pieces : null;
+}
+
+/** "min 100" when the server sent a minimum above 1 piece, else null. */
+export function minimumTag(
+  item: { minimumOrderPieces?: number | null } | null | undefined,
+): string | null {
+  const pieces = minimumOrderPiecesOf(item);
+  return pieces != null && pieces > 1 ? `min ${pieces}` : null;
+}
+
+/**
+ * Plain-words minimum note under the quantity stepper on an Add products
+ * listing ("Minimum order: 200 pieces (2 packs)."). Null for legacy listings
+ * or when no bulk minimum applies.
+ */
+export function minimumOrderNote(
+  item:
+    | (Pick<CatalogItem, "pricingUnit" | "packageQty" | "minimumOrderQuantity"> & {
+        unitName?: string | null;
+        minimumOrderPieces?: number | null;
+      })
+    | null
+    | undefined,
+): string | null {
+  if (!item || !isAddProductsListing(item)) return null;
+  const pieces = minimumOrderPiecesOf(item);
+  if (pieces == null || pieces <= 1) return null;
+  const { singular, plural } = unitDisplayNoun(item.unitName);
+  if (item.pricingUnit === "per_package" && item.packageQty && item.minimumOrderQuantity) {
+    const units =
+      item.minimumOrderQuantity === 1
+        ? `1 ${singular}`
+        : `${item.minimumOrderQuantity} ${plural}`;
+    return `Minimum order: ${pieces} pieces (${units}).`;
+  }
+  return `Minimum order: ${pieces} ${plural}.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -333,6 +441,60 @@ export function printTimeLine(item: Parameters<typeof productionDays>[0] | null 
   return window.min != null
     ? `Prints in ${window.min}–${window.max} working days`
     : `Prints in ${workingDaysLabel(window.max)}`;
+}
+
+type SummaryListingInput = Pick<CatalogItem, "pricingUnit" | "packageQty" | "measureUnit"> & {
+  unitName?: string | null;
+  minimumOrderPieces?: number | null;
+  turnaroundDays?: number | null;
+  minimumTurnaroundDays?: number | null;
+  turnaroundMinutes?: number | null;
+  turnaroundHours?: number | null;
+  minimumTurnaroundHours?: number | null;
+  productionDayMinutes?: number | null;
+};
+
+function compactUnitSummary(item: SummaryListingInput): string {
+  if (isAddProductsListing(item) && item.pricingUnit === "per_package" && item.packageQty) {
+    const code = item.unitName.trim().toLowerCase();
+    if (code === "pack" || code === "box") return `per ${item.packageQty}`;
+  }
+  return unitLine(item);
+}
+
+function compactTimeSummary(item: SummaryListingInput): string | null {
+  const dayMinutes = positive(item.productionDayMinutes) ?? DEFAULT_WORKDAY_MINUTES;
+  const minutes =
+    positive(item.turnaroundMinutes) ??
+    (positive(item.turnaroundHours) != null ? (item.turnaroundHours as number) * 60 : null);
+  if (item.turnaroundDays == null && minutes != null && minutes < dayMinutes) {
+    return "same day";
+  }
+  const window = productionDays({
+    turnaroundDays: item.turnaroundDays,
+    minimumTurnaroundDays: item.minimumTurnaroundDays,
+    turnaroundHours: item.turnaroundHours ?? null,
+    minimumTurnaroundHours: item.minimumTurnaroundHours,
+    productionDayMinutes: item.productionDayMinutes,
+  });
+  if (!window) return null;
+  if (window.min != null) return `${window.min}–${window.max} days`;
+  return window.max === 1 ? "next day" : `${window.max} days`;
+}
+
+/**
+ * Combined summary line for an Add products listing: unit, minimum in pieces
+ * and production time ("per 100 · min 100 · 2–3 days", "per set · same day").
+ * Null for legacy listings without `unitName` so existing copy stays intact.
+ */
+export function listingSummaryLine(
+  item: SummaryListingInput | null | undefined,
+): string | null {
+  if (!item || !isAddProductsListing(item)) return null;
+  const parts = [compactUnitSummary(item), minimumTag(item), compactTimeSummary(item)].filter(
+    (part): part is string => Boolean(part),
+  );
+  return parts.length ? parts.join(" · ") : null;
 }
 
 // ---------------------------------------------------------------------------

@@ -27,6 +27,7 @@
 
 import type { CartLineRecord } from "@/lib/api";
 import { colourLineReason, linePricedByColour } from "@/lib/colourPricing";
+import { isAddProductsListing, minimumOrderPiecesOf, unitDisplayNoun } from "@/lib/listing";
 import { SHOP_PAUSED_LINE, shopPaused } from "@/lib/shopHours";
 // Compatibility exports for existing consumers; all markup lives in one helper.
 export {
@@ -50,6 +51,17 @@ export function unpricedLineReason(line: CartLineRecord): string {
   if (linePricedByColour(line)) return colourLineReason(line.colourPricing);
   const minimum = line.listing?.minimumOrderQuantity ?? null;
   if (minimum != null && line.quantity < minimum) {
+    if (line.listing && isAddProductsListing(line.listing)) {
+      const pieces = minimumOrderPiecesOf(line.listing);
+      const { singular, plural } = unitDisplayNoun(line.listing.unitName);
+      if (line.listing.pricingUnit === "per_package" && pieces != null) {
+        const units = minimum === 1 ? `1 ${singular}` : `${minimum} ${plural}`;
+        return `No price at this quantity — minimum order is ${pieces} pieces (${units}).`;
+      }
+      if (pieces != null) {
+        return `No price at this quantity — minimum order is ${pieces} ${plural}.`;
+      }
+    }
     return `No price at this quantity — this shop takes orders of ${minimum} and up.`;
   }
   if (line.listing?.pricingUnit === "per_page" && !line.documentPages) return "Upload your document to read its pages and calculate the price.";

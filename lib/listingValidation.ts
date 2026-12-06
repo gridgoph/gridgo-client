@@ -13,7 +13,7 @@
  */
 
 import type { CatalogItem, PrintLayoutCode } from "@/lib/api";
-import { addOnGroups, specGroups, type ListingSelection } from "@/lib/listing";
+import { addOnGroups, isAddProductsListing, minimumOrderPiecesOf, specGroups, unitDisplayNoun, type ListingSelection } from "@/lib/listing";
 import {
   belowMinimumOrder,
   EMPTY_MEASUREMENT,
@@ -22,6 +22,15 @@ import {
   type MeasurementDraft,
 } from "@/lib/measurement";
 import { specialInstructionsProblem } from "@/lib/orderChanges";
+import {
+  axisChoiceMessage,
+  axisSelectionFromOption,
+  sanitizeAxisSelection,
+  tableAxisList,
+  tableChoiceModel,
+  type TableAxisKey,
+  type TableAxisSelection,
+} from "@/lib/tableChoices";
 
 const SIZE_FIELDS = new Set(["size", "item_size", "dimensions"]);
 
@@ -30,6 +39,7 @@ export const LISTING_FIELD_SCROLL_GAP = 12;
 
 export type ListingProblemKey =
   | `group:${string}`
+  | `axis:${string}:${TableAxisKey}`
   | "layout"
   | "measure:width"
   | "measure:height"
@@ -45,6 +55,8 @@ export type ListingProblem = {
 export type ListingSheetInput = {
   item: CatalogItem;
   selection: ListingSelection;
+  /** Partial row/column(/extra) picks for Add products table groups. */
+  tableAxes?: Record<string, TableAxisSelection>;
   layout: PrintLayoutCode | null;
   measured: MeasurementDraft;
   quantity: number;
@@ -117,6 +129,24 @@ export function listingProblems(input: ListingSheetInput): ListingProblem[] {
   const measured = input.measured ?? EMPTY_MEASUREMENT;
 
   for (const group of specGroups(input.item)) {
+    const model = tableChoiceModel(input.item, group);
+    if (model) {
+      if (selectedInGroup(group, input.selection)) continue;
+      const axes = sanitizeAxisSelection(
+        model,
+        input.tableAxes?.[group.id] ?? axisSelectionFromOption(model, input.selection[group.id]),
+      );
+      const missingAxes = tableAxisList(model).filter(({ axis }) => !axes[axis]);
+      if (missingAxes.length > 0) {
+        for (const { axis, header } of missingAxes) {
+          problems.push({
+            key: `axis:${group.id}:${axis}`,
+            message: axisChoiceMessage(header),
+          });
+        }
+        continue;
+      }
+    }
     const problem = groupProblem(group, input.selection);
     if (problem) problems.push(problem);
   }
@@ -169,9 +199,20 @@ export function listingProblems(input: ListingSheetInput): ListingProblem[] {
 
   const minimum = belowMinimumOrder(input.item, input.quantity);
   if (minimum != null) {
+    let message = `This shop takes orders of ${minimum} and up. Change the quantity first.`;
+    if (isAddProductsListing(input.item)) {
+      const pieces = minimumOrderPiecesOf(input.item);
+      const { singular, plural } = unitDisplayNoun(input.item.unitName);
+      if (input.item.pricingUnit === "per_package" && pieces != null) {
+        const units = minimum === 1 ? `1 ${singular}` : `${minimum} ${plural}`;
+        message = `Minimum order is ${pieces} pieces (${units}). Change the quantity first.`;
+      } else if (pieces != null) {
+        message = `Minimum order is ${pieces} ${plural}. Change the quantity first.`;
+      }
+    }
     problems.push({
       key: "quantity",
-      message: `This shop takes orders of ${minimum} and up. Change the quantity first.`,
+      message,
     });
   }
 
