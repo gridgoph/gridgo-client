@@ -33,8 +33,8 @@ export function serviceFeeLabel(rateBps: number | null | undefined): string {
 /**
  * Whether the fee belongs on this breakdown.
  *
- * A priced order carries the snapshotted amount. Checkout carries the live
- * rate from settings even before the amount is known. Either is enough to
+ * A priced order carries the snapshotted amount, and a flat-priced one its
+ * snapshotted rate. Either is enough to
  * draw the row — hiding it is how the old "Print + Delivery only" sheet
  * buried the charge inside the total.
  */

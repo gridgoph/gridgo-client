@@ -13,8 +13,9 @@
  * own rounding: a client buys from GRIDGO the way they buy from any shop, so
  * GRIDGO's charge sits inside every figure they read — the listing's "From",
  * the match card, and Printing on checkout, order detail and the receipt,
- * where Printing + Delivery = Total. The `Service fee · N%` row names the
- * rate and carries no peso amount (`ServiceFeeRow explainOnly`), because
+ * where Printing + Delivery = Total. The `Service fee` row names a rate only
+ * from the order's own flat snapshot and carries no peso amount
+ * (`ServiceFeeRow explainOnly`), because
  * GRIDGO's cut in pesos appears on no client screen.
  *
  * The order-level figure the server charges is `itemSubtotalMinor +
