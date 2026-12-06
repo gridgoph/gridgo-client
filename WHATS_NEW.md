@@ -21,6 +21,12 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.874 (Fix)
+
+- Home puts a timed Express payment or a delivery on its way first, and Express pick-ups read as pick-ups.
+- Checkout no longer shows a wrong service fee rate, and the Express map lists nearby printers under the map.
+- If GRIDGO cannot confirm your Express payment, the order now shows why and lets you send a new receipt.
+
 ## 1.0.837 (Fix)
 
 - If your phone closes GRIDGO while you add an Express payment receipt, Home now offers to take you back to pay.
