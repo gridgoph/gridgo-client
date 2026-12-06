@@ -13,6 +13,8 @@ import { useNotificationNudge } from "@/store/notificationNudge";
 let generation = 0;
 let readSequence = 0;
 let appliedSequence = 0;
+/** The newest read whose answer reached the store: an older answer never replaces it. */
+let lastGoodRead = 0;
 /**
  * The longest a read asked for during this phone's own mark-read batch waits
  * for it. A PATCH may take up to the shared 20 s request deadline; a read
@@ -38,6 +40,8 @@ type ReadHold = {
   timer: ReturnType<typeof setTimeout> | null;
   /** Callers of a held read, answered when the read it became has finished. */
   waiters: (() => void)[];
+  /** The read this hold started and has not finished: the next one waits for it. */
+  reading: Promise<void> | null;
 };
 let hold: ReadHold | null = null;
 
@@ -222,7 +226,7 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
     set({ readIds: [...readIds, ...unread] });
     if (!hold || hold.generation !== currentGeneration) {
       dropHold();
-      hold = { generation: currentGeneration, batches: 0, pending: false, timer: null, waiters: [] };
+      hold = { generation: currentGeneration, batches: 0, pending: false, timer: null, waiters: [], reading: null };
     }
     const held = hold;
     held.batches++;
@@ -272,7 +276,10 @@ async function readInbox(): Promise<void> {
   set(hadItems ? { error: null } : { loading: true, error: null });
   try {
     const result = await api.listNotifications();
-    if (generation !== currentGeneration || sequence !== readSequence) return;
+    // A good answer is kept until a newer read succeeds: a newer read that
+    // fails never erases it, and an older one never replaces a newer one.
+    if (generation !== currentGeneration || sequence <= lastGoodRead) return;
+    lastGoodRead = sequence;
     appliedSequence++;
     const items = forThisInstall(result.notifications);
     const readIds = pruneReadIds(items, get().readIds);
@@ -310,7 +317,14 @@ function flushHeld(held: ReadHold, stillOwed: boolean): void {
   if (held.timer) clearTimeout(held.timer);
   held.timer = null;
   const waiters = held.waiters.splice(0);
-  void readInbox().finally(() => waiters.forEach((done) => done()));
+  // Never two inbox reads at once from a hold: the batch-end read waits for
+  // the deadline read still out, then runs once.
+  const reading = held.reading ? held.reading.then(readInbox) : readInbox();
+  held.reading = reading;
+  void reading.finally(() => {
+    if (held.reading === reading) held.reading = null;
+    waiters.forEach((done) => done());
+  });
 }
 
 /**

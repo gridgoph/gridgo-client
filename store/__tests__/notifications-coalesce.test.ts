@@ -150,4 +150,46 @@ describe("inbox reads", () => {
     expect(api.listNotifications).toHaveBeenCalledTimes(1);
   });
 
+  // Confirmation of review B1: a held read fires on its deadline (GET A, in
+  // flight), the PATCH ends, and the trailing read must not race it. A returns
+  // with a new unread card; a later read that fails must not erase it.
+  it("runs the batch-end read after the deadline read, and keeps its good snapshot", async () => {
+    jest.useFakeTimers();
+    try {
+      const mark = deferred<Notification>();
+      api.markNotificationRead.mockImplementation(() => mark.promise);
+      const readA = deferred<{ notifications: Notification[]; snapshot: string }>();
+      api.listNotifications.mockImplementationOnce(() => readA.promise).mockRejectedValueOnce(new Error("offline"));
+      const marking = useNotifications.getState().markManyRead(["a", "b", "c"]);
+      void useNotifications.getState().refresh();
+      await jest.advanceTimersByTimeAsync(HELD_READ_MAX_MS);
+      expect(api.listNotifications).toHaveBeenCalledTimes(1);
+      mark.resolve({ ...row("a"), read: true });
+      await marking;
+      await jest.advanceTimersByTimeAsync(0);
+      // Never two inbox reads at once from the hold.
+      expect(api.listNotifications).toHaveBeenCalledTimes(1);
+      const fresh = { ...row("d"), orderId: "ord_2" };
+      readA.resolve({ notifications: [fresh, ...["a", "b", "c"].map((id) => ({ ...row(id), read: true }))], snapshot: "d" });
+      await jest.advanceTimersByTimeAsync(0);
+      expect(api.listNotifications).toHaveBeenCalledTimes(2);
+      expect(useNotifications.getState().items.map((item) => item.id)).toContain("d");
+      expect(badge()).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("keeps an older read's good snapshot when a newer read fails", async () => {
+    const older = deferred<{ notifications: Notification[]; snapshot: string }>();
+    api.listNotifications.mockImplementationOnce(() => older.promise).mockRejectedValueOnce(new Error("offline"));
+    useNotifications.setState({ items: [], readIds: [] });
+    const first = useNotifications.getState().refresh();
+    await useNotifications.getState().refresh();
+    older.resolve({ notifications: [row("d")], snapshot: "d" });
+    await first;
+    expect(useNotifications.getState().items.map((item) => item.id)).toEqual(["d"]);
+    expect(badge()).toBe(1);
+  });
+
 });
