@@ -45,7 +45,7 @@ it("asks how the shop was, with Send rating and Not now", async () => {
   await renderScreen(<ExpressOrderRoute />);
   // The panel and the card it leaves behind on the page.
   expect((await screen.findAllByText(`How was ${SHOP_A.name}?`)).length).toBe(2);
-  expect(screen.getAllByText("Your stars show on their shop, so other students know who prints well.").length).toBe(2);
+  expect(screen.getAllByText("Your stars show on their shop, so others know who prints well.").length).toBe(2);
   expect(screen.getByRole("button", { name: "Not now" })).toBeTruthy();
 });
 

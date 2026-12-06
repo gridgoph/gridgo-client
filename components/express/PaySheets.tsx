@@ -10,7 +10,7 @@ import { PaymentProofRow } from "@/components/PaymentProofRow";
 import { Sheet } from "@/components/Sheet";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { requestCurrentLocation } from "@/lib/deviceLocation";
+import { placeListLocationNote, requestCurrentLocation } from "@/lib/deviceLocation";
 import { MY_LOCATION_LABEL } from "@/lib/expressPlace";
 import { distanceLabel, readyLine, SORT_OPTIONS, sortExpressShops } from "@/lib/express";
 import { homeDistanceLine, isHomePrinter, printerName } from "@/lib/homePrinter";
@@ -154,7 +154,7 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
     // The client chose another place, closed the sheet or left Express while the phone answered.
     if (mine !== tap.current || expressFlow() !== flow || useExpress.getState().placeChoice !== choice) return;
     if (result.status !== "ok") {
-      setNote(result.message);
+      setNote(placeListLocationNote(result));
       return;
     }
     useExpress.getState().setPlace({ lat: result.point.lat, lng: result.point.lng, label: MY_LOCATION_LABEL, addressId: null, measured: true });

@@ -9,7 +9,7 @@ import { TextField } from "@/components/form/TextField";
 import { FormScreen } from "@/components/FormScreen";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { requestCurrentLocation } from "@/lib/deviceLocation";
+import { placeListLocationNote, requestCurrentLocation } from "@/lib/deviceLocation";
 import { defaultPlaceDeps, MY_LOCATION_LABEL, resolveDefaultPlace, savedPlaceFrom } from "@/lib/expressPlace";
 import { DEFAULT_GROUP_TIME_LIMIT, GROUP_TIME_LIMITS, type GroupTimeLimit } from "@/lib/expressGroup";
 import { useExpressGroup } from "@/store/expressGroup";
@@ -150,7 +150,7 @@ export default function NewGroupScreen() {
     // Another place was picked or the mode changed while the phone answered.
     if (mine !== live.current.tap) return;
     if (result.status !== "ok") {
-      setLocateNote(result.message);
+      setLocateNote(placeListLocationNote(result));
       return;
     }
     pickPlace({ lat: result.point.lat, lng: result.point.lng, label: MY_LOCATION_LABEL, addressId: null });
