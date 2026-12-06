@@ -20,6 +20,7 @@ import { HomeSmartTile } from "@/components/HomeSmartTile";
 import { HomeTesterSlot } from "@/components/HomeTesterSlot";
 import { MemberConfirmedCard, MemberMatchCard } from "@/components/MemberMatchCard";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { PickerResumeCard, usePickerResumeCard } from "@/components/PickerResumeCard";
 import { SeasonBanner } from "@/components/SeasonBanner";
 import { TourTarget } from "@/components/TourTarget";
 import { LegalNoticeBanner, useLegalNoticeShowing } from "@/components/legal/LegalNoticeBanner";
@@ -234,6 +235,8 @@ export default function HomeScreen() {
     if (samples) useHomeLayout.getState().noteFeatured(samples.length);
   }, [samples]);
   const legalShowing = useLegalNoticeShowing();
+  // Back from a picker Android closed GRIDGO behind (gridgo-client#548).
+  const resumeCard = usePickerResumeCard();
   const heldNotice = useHomeLayout((s) => s.notice);
 
   // One notice, decided before it is drawn (UX review C-01): while the orders
@@ -448,7 +451,11 @@ export default function HomeScreen() {
 
           {searchOpen ? null : (
             <>
-              {retiredDraft ? (
+              {/* An Express payment Android closed GRIDGO on (gridgo-client#548): it has
+                  minutes left, so it waits on neither the orders read nor any other notice. */}
+              {resumeCard ? (
+                <PickerResumeCard view={resumeCard} />
+              ) : retiredDraft ? (
                 <RetiredDraftNotice onDismiss={dismissRetiredDraft} />
               ) : orders === null ? (
                 pendingNotice === "fallback" ? (

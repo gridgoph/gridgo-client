@@ -30,6 +30,8 @@ type Props = {
    */
   basket?: Basket | null;
   onSubmitted: (order: Order) => void;
+  /** An Express order: its step is written down before the picker opens (gridgo-client#548). */
+  expressResume?: boolean;
 };
 
 /** A new order/installment gets fresh local confirmation state. */
@@ -37,9 +39,15 @@ export function PaymentPanel(props: Props) {
   return <PaymentForm key={`${props.order.id}:${props.installment}`} {...props} />;
 }
 
-function PaymentForm({ order, installment, basket, onSubmitted }: Props) {
+function PaymentForm({ order, installment, basket, onSubmitted, expressResume = false }: Props) {
   const owner = `order:${order.id}:${installment}`;
-  const proof = usePaymentProof(owner, useOrderPayment);
+  const proof = usePaymentProof(
+    owner,
+    useOrderPayment,
+    "payment_proof",
+    expressResume ? order.id : null,
+    expressResume ? (order.expressOrder?.payBy ?? null) : null,
+  );
   // A stacked order screen can regain focus after another order owned the draft.
   useFocusEffect(useCallback(() => { useOrderPayment.getState().bind(owner); }, [owner]));
   const reference = useOrderPayment((state) => state.cartId === owner ? state.reference : "");
