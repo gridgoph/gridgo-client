@@ -833,3 +833,68 @@ export const OLD_SERVER_LISTING: CatalogItem = {
     },
   ],
 };
+
+/**
+ * Bracket-fee fixtures matching gridgo-api's default schedule (45% up to
+ * ₱2,000, 25% up to ₱20,000, 15% above): each box's `clientBasePriceMinor` and
+ * `clientPriceModifierMinor` are marked up independently from zero, so adding
+ * them diverges from the server's `POST /me/catalog-quotes` price above ₱2,000.
+ */
+export function bracketFeeListing({
+  id,
+  basePriceMinor,
+  clientBasePriceMinor,
+  chosenBoxPriceMinor,
+  clientModifierMinor,
+}: {
+  id: string;
+  basePriceMinor: number;
+  clientBasePriceMinor: number;
+  chosenBoxPriceMinor: number;
+  clientModifierMinor: number;
+}): CatalogItem {
+  return {
+    ...SHIRTS_DOZEN,
+    id,
+    minimumOrderQuantity: 1,
+    minimumOrderPieces: 12,
+    basePriceMinor,
+    clientBasePriceMinor,
+    fromPriceMinor: basePriceMinor,
+    clientFromPriceMinor: clientBasePriceMinor,
+    optionGroups: [
+      {
+        ...SHIRTS_DOZEN.optionGroups[0],
+        id: `${id}_template_variants`,
+        options: [
+          {
+            id: `${id}_base`,
+            label: "Plain shirt / Front only",
+            priceModifierMinor: 0,
+            clientPriceModifierMinor: 0,
+            priceMultiplierBps: null,
+            specBinding: {
+              fieldCode: "add_products_box",
+              value: "plain_shirt.front_only",
+              axes: { row: "plain_shirt", column: "front_only" },
+            },
+            sortOrder: 0,
+          },
+          {
+            id: `${id}_chosen`,
+            label: "Sport shirt / Front + back",
+            priceModifierMinor: chosenBoxPriceMinor - basePriceMinor,
+            clientPriceModifierMinor: clientModifierMinor,
+            priceMultiplierBps: null,
+            specBinding: {
+              fieldCode: "add_products_box",
+              value: "sport_shirt.front_back",
+              axes: { row: "sport_shirt", column: "front_back" },
+            },
+            sortOrder: 1,
+          },
+        ],
+      },
+    ],
+  };
+}

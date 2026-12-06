@@ -49,6 +49,18 @@ describe("Add products unit lines", () => {
     expect(unitLine(SHIRTS_DOZEN)).toBe("per dozen");
     expect(unitLine(CUSTOM_PACK_UNIT)).toBe("per ream of 500");
     expect(unitLine(CUSTOM_SINGLE_UNIT)).toBe("per roll");
+    // F4: strip leading "per " and never duplicate a trailing "of <packageQty>".
+    expect(unitLine({ ...CUSTOM_SINGLE_UNIT, unitName: "per roll" })).toBe("per roll");
+    expect(unitLine({ ...CUSTOM_SINGLE_UNIT, unitName: "Per Roll" })).toBe("per Roll");
+    expect(unitLine({ ...CUSTOM_PACK_UNIT, unitName: "Ream of 500", packageQty: 500 })).toBe("per Ream of 500");
+    expect(unitLine({ ...CUSTOM_PACK_UNIT, unitName: "per Ream of 500", packageQty: 500 })).toBe("per Ream of 500");
+    expect(quantityLine({ ...CUSTOM_SINGLE_UNIT, unitName: "per roll" }, 2)).toBe("2 rolls");
+    expect(quantityLine({ ...CUSTOM_PACK_UNIT, unitName: "Ream of 500", packageQty: 500 }, 2)).toBe(
+      "2 Reams · 1000 pieces",
+    );
+    expect(
+      minimumOrderNote({ ...CUSTOM_PACK_UNIT, unitName: "Ream of 500", packageQty: 500 }),
+    ).toBe("Minimum order: 500 pieces (1 Ream).");
   });
 
   it("carries the unit name onto starting price lines using GRIDGO client figures", () => {
@@ -137,25 +149,51 @@ describe("Table-axis choices (row × column × optional extraAxis)", () => {
     expect(tableChoiceModel(OLD_SERVER_LISTING, OLD_SERVER_LISTING.optionGroups[0])).toBeNull();
     // Without table metadata (e.g. partial listing before full read), falls back cleanly.
     expect(tableChoiceModel({ ...FLYERS_PARTIAL, table: null }, FLYERS_PARTIAL.optionGroups[0])).toBeNull();
+    // F5: null or blank rowHeader / extraAxis.label falls back cleanly instead of throwing.
+    expect(
+      tableChoiceModel(
+        { ...FLYERS_PARTIAL, table: { ...FLYERS_PARTIAL.table!, rowHeader: null as unknown as string } },
+        FLYERS_PARTIAL.optionGroups[0],
+      ),
+    ).toBeNull();
+    expect(
+      tableChoiceModel(
+        { ...FLYERS_PARTIAL, table: { ...FLYERS_PARTIAL.table!, rowHeader: "   " } },
+        FLYERS_PARTIAL.optionGroups[0],
+      ),
+    ).toBeNull();
+    expect(
+      tableChoiceModel(
+        {
+          ...STICKERS_EXTRA,
+          table: {
+            ...STICKERS_EXTRA.table!,
+            extraAxis: {
+              ...STICKERS_EXTRA.table!.extraAxis!,
+              label: null as unknown as string,
+            },
+          },
+        },
+        STICKERS_EXTRA.optionGroups[0],
+      ),
+    ).toBeNull();
   });
 
-  it("offers only priced rows and columns, filters in both directions, and resolves exact server prices", () => {
+  it("offers only priced rows and columns and filters in both directions without client-computed prices", () => {
     const model = tableChoiceModel(FLYERS_PARTIAL, FLYERS_PARTIAL.optionGroups[0])!;
 
     // At rest: Short is unpriced and never offered.
-    const rows = availableAxisChoices(model, FLYERS_PARTIAL, EMPTY_AXIS_SELECTION, "row", 1000);
+    const rows = availableAxisChoices(model, EMPTY_AXIS_SELECTION, "row");
     expect(rows.map((r) => r.key)).toEqual(["a6", "a5", "a4"]);
-    expect(rows.map((r) => r.priceMinMinor)).toEqual([33000, 71500, 99000]);
 
-    const cols = availableAxisChoices(model, FLYERS_PARTIAL, EMPTY_AXIS_SELECTION, "column", 1000);
+    const cols = availableAxisChoices(model, EMPTY_AXIS_SELECTION, "column");
     expect(cols.map((c) => c.key)).toEqual(["one_side", "two_sides"]);
 
     // Pick row A5 -> only Two sides is priced for A5.
     const afterRow = pickTableAxis(model, EMPTY_AXIS_SELECTION, "row", "a5");
     expect(afterRow.optionId).toBeNull();
-    const colsForA5 = availableAxisChoices(model, FLYERS_PARTIAL, afterRow.next, "column", 1000);
+    const colsForA5 = availableAxisChoices(model, afterRow.next, "column");
     expect(colsForA5.map((c) => c.key)).toEqual(["two_sides"]);
-    expect(colsForA5[0].priceMinMinor).toBe(71500);
 
     // Pick Two sides -> resolves exact server option sco_3 (A5 / Two sides).
     const afterPair = pickTableAxis(model, afterRow.next, "column", "two_sides");
@@ -166,13 +204,13 @@ describe("Table-axis choices (row × column × optional extraAxis)", () => {
     const afterSwitchRow = pickTableAxis(model, afterPair.next, "row", "a4");
     expect(afterSwitchRow.next.column).toBeNull();
     expect(afterSwitchRow.optionId).toBeNull();
-    expect(availableAxisChoices(model, FLYERS_PARTIAL, afterSwitchRow.next, "column", 1000).map((c) => c.key)).toEqual([
+    expect(availableAxisChoices(model, afterSwitchRow.next, "column").map((c) => c.key)).toEqual([
       "one_side",
     ]);
 
     // Reverse: pick Two sides from rest -> only A5 is offered.
     const afterColFirst = pickTableAxis(model, EMPTY_AXIS_SELECTION, "column", "two_sides");
-    expect(availableAxisChoices(model, FLYERS_PARTIAL, afterColFirst.next, "row", 1000).map((r) => r.key)).toEqual([
+    expect(availableAxisChoices(model, afterColFirst.next, "row").map((r) => r.key)).toEqual([
       "a5",
     ]);
   });
@@ -182,19 +220,19 @@ describe("Table-axis choices (row × column × optional extraAxis)", () => {
     expect(model.extraHeader).toBe("Sheet size");
 
     // Glossy paper and Clear have zero priced boxes and are never offered.
-    expect(
-      availableAxisChoices(model, STICKERS_EXTRA, EMPTY_AXIS_SELECTION, "row", 1000).map((r) => r.key),
-    ).toEqual(["matte_paper", "vinyl"]);
-    expect(
-      availableAxisChoices(model, STICKERS_EXTRA, EMPTY_AXIS_SELECTION, "extra", 1000).map((e) => e.key),
-    ).toEqual(["a4", "a3"]);
+    expect(availableAxisChoices(model, EMPTY_AXIS_SELECTION, "row").map((r) => r.key)).toEqual([
+      "matte_paper",
+      "vinyl",
+    ]);
+    expect(availableAxisChoices(model, EMPTY_AXIS_SELECTION, "extra").map((e) => e.key)).toEqual([
+      "a4",
+      "a3",
+    ]);
 
     // Picking A3 limits row to Vinyl and column to Die cut.
     const pickedA3 = pickTableAxis(model, EMPTY_AXIS_SELECTION, "extra", "a3");
-    expect(availableAxisChoices(model, STICKERS_EXTRA, pickedA3.next, "row", 1000).map((r) => r.key)).toEqual([
-      "vinyl",
-    ]);
-    expect(availableAxisChoices(model, STICKERS_EXTRA, pickedA3.next, "column", 1000).map((c) => c.key)).toEqual([
+    expect(availableAxisChoices(model, pickedA3.next, "row").map((r) => r.key)).toEqual(["vinyl"]);
+    expect(availableAxisChoices(model, pickedA3.next, "column").map((c) => c.key)).toEqual([
       "die_cut",
     ]);
     const pickedVinyl = pickTableAxis(model, pickedA3.next, "row", "vinyl");
@@ -204,7 +242,7 @@ describe("Table-axis choices (row × column × optional extraAxis)", () => {
 
   it("shows renamed rows with the shop's name and the type, and disambiguates repeated labels", () => {
     const model = tableChoiceModel(RENAMED_ROWS, RENAMED_ROWS.optionGroups[0])!;
-    const rows = availableAxisChoices(model, RENAMED_ROWS, EMPTY_AXIS_SELECTION, "row", 1000);
+    const rows = availableAxisChoices(model, EMPTY_AXIS_SELECTION, "row");
     expect(rows.map((r) => r.label)).toEqual(["Whiteprint (B&W lines)", "Blueprint (Blue paper)"]);
   });
 
@@ -233,9 +271,7 @@ describe("Table-axis choices (row × column × optional extraAxis)", () => {
       order: ["row"],
     });
     expect(clean).toEqual(EMPTY_AXIS_SELECTION);
-    expect(availableAxisChoices(model, shrunk, clean, "column", 1000).map((c) => c.key)).toEqual([
-      "one_side",
-    ]);
+    expect(availableAxisChoices(model, clean, "column").map((c) => c.key)).toEqual(["one_side"]);
   });
 
   it("preserves server unitName on Docs rows and featured prints when present", () => {

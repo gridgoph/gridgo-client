@@ -9,6 +9,7 @@ import { useListingDraft } from "@/store/listingDraft";
 import { useListingQuote } from "@/store/listingQuote";
 import { usePlatformSettings } from "@/store/platformSettings";
 import {
+  bracketFeeListing,
   FLYERS_MIN_200,
   FLYERS_PARTIAL,
   FLYERS_PER_PIECE,
@@ -562,5 +563,145 @@ describe("ListingScreen with Add products table choices", () => {
         expect.objectContaining({ catalogItemId: longItem.id, optionIds: ["sco_long_20"], quantity: 1 }),
       ),
     );
+  });
+
+  it.each([
+    {
+      label: "₱1,500 base / ₱3,000 box (45%/25% bracket)",
+      id: "sci_bracket_3000",
+      basePriceMinor: 150000,
+      clientBasePriceMinor: 217500,
+      chosenBoxPriceMinor: 300000,
+      clientModifierMinor: 217500,
+      wrongSumText: "₱4,350.00",
+      serverQuoteMinor: 415000,
+      serverQuoteText: "₱4,150.00",
+    },
+    {
+      label: "₱500 base / ₱2,500 box (45%/25% bracket)",
+      id: "sci_bracket_2500",
+      basePriceMinor: 50000,
+      clientBasePriceMinor: 72500,
+      chosenBoxPriceMinor: 250000,
+      clientModifierMinor: 290000,
+      wrongSumText: "₱3,625.00",
+      serverQuoteMinor: 352500,
+      serverQuoteText: "₱3,525.00",
+    },
+    {
+      label: "₱300 base / ₱900 box (within 45% bracket)",
+      id: "sci_bracket_900",
+      basePriceMinor: 30000,
+      clientBasePriceMinor: 43500,
+      chosenBoxPriceMinor: 90000,
+      clientModifierMinor: 87000,
+      wrongSumText: null,
+      serverQuoteMinor: 130500,
+      serverQuoteText: "₱1,305.00",
+    },
+  ])(
+    "shows no client-computed price on row/column choices and uses only the server bracket-fee quote: $label",
+    async ({
+      id,
+      basePriceMinor,
+      clientBasePriceMinor,
+      chosenBoxPriceMinor,
+      clientModifierMinor,
+      wrongSumText,
+      serverQuoteMinor,
+      serverQuoteText,
+    }) => {
+      const item = bracketFeeListing({
+        id,
+        basePriceMinor,
+        clientBasePriceMinor,
+        chosenBoxPriceMinor,
+        clientModifierMinor,
+      });
+      mockParams = { itemId: item.id };
+      rememberListing(item);
+      let resolveQuote!: (quote: unknown) => void;
+      api.catalogQuote.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveQuote = resolve;
+          }),
+      );
+
+      await renderInSafeArea(<ListingScreen />);
+      await screen.findByText("Add to my order");
+
+      // B1: zero peso figures inside the row or column choice cards.
+      expect(within(screen.getByTestId("table-axis-row")).queryByText(/₱/)).toBeNull();
+      expect(within(screen.getByTestId("table-axis-column")).queryByText(/₱/)).toBeNull();
+      if (wrongSumText) expect(screen.queryByText(wrongSumText)).toBeNull();
+
+      await fireEvent.press(screen.getByLabelText("Sport shirt, Shirt"));
+      await fireEvent.press(screen.getByLabelText("Front + back, Option"));
+
+      // While waiting on the server quote, never flash base + modifier (₱4,350 / ₱3,625).
+      if (wrongSumText) expect(screen.queryByText(wrongSumText)).toBeNull();
+
+      await waitFor(() =>
+        expect(api.catalogQuote).toHaveBeenCalledWith(
+          expect.objectContaining({
+            catalogItemId: item.id,
+            optionIds: [`${id}_chosen`],
+            quantity: 1,
+          }),
+        ),
+      );
+
+      await act(async () => {
+        resolveQuote({
+          catalogItemId: item.id,
+          version: 1,
+          serviceVersion: 1,
+          quantity: 1,
+          clientUnitRateMinor: serverQuoteMinor,
+          clientLineSubtotalMinor: serverQuoteMinor,
+          billableMilliUnits: 1000,
+          minimumMeasurementApplied: false,
+        });
+      });
+
+      // Header and commit bar both show the server's bracket-fee quote, never the client sum.
+      await waitFor(() =>
+        expect(within(screen.getByTestId("listing-printing")).getByText(serverQuoteText)).toBeTruthy(),
+      );
+      expect(screen.getAllByText(serverQuoteText)).toHaveLength(2);
+      if (wrongSumText) expect(screen.queryByText(wrongSumText)).toBeNull();
+    },
+  );
+
+  it("shows no peso figures on extra-axis choices and falls back to the flat picker if rowHeader is missing", async () => {
+    mockParams = { itemId: STICKERS_EXTRA.id };
+    rememberListing(STICKERS_EXTRA);
+
+    await renderInSafeArea(<ListingScreen />);
+    await screen.findByText("Add to my order");
+
+    expect(within(screen.getByTestId("table-axis-row")).queryByText(/₱/)).toBeNull();
+    expect(within(screen.getByTestId("table-axis-column")).queryByText(/₱/)).toBeNull();
+    expect(within(screen.getByTestId("table-axis-extra")).queryByText(/₱/)).toBeNull();
+
+    await cleanup();
+    clearListingCache();
+    useListingDraft.getState().clear();
+
+    const brokenHeader = {
+      ...FLYERS_PARTIAL,
+      id: "sci_missing_row_header",
+      table: { ...FLYERS_PARTIAL.table!, rowHeader: null as unknown as string },
+    };
+    mockParams = { itemId: brokenHeader.id };
+    rememberListing(brokenHeader);
+
+    await renderInSafeArea(<ListingScreen />);
+    await screen.findByText("Add to my order");
+
+    // Falls back safely to the flat OptionGroupPicker instead of throwing.
+    expect(screen.getByLabelText("A6 / One side, Option")).toBeTruthy();
+    expect(screen.queryByTestId("table-axis-row")).toBeNull();
   });
 });

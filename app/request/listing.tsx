@@ -486,14 +486,23 @@ export default function ListingScreen() {
     paperPicked: paperGroup ? Boolean(selection[paperGroup]) : true,
   });
   const shopUnit = unitPriceMinor(item, selection);
+  const kind = measurementKind(item);
   // The header's price of one, at GRIDGO's figures when the listing carries
   // them; an older payload is marked up from the shop's. For an Add products
-  // listing, once GRIDGO quotes the chosen pair, prefer its exact unit rate.
-  const clientUnit =
-    complete && quoteStatus === "priced" && quoted && isAddProductsListing(item)
-      ? quoted.clientUnitRateMinor
-      : clientUnitDisplayMinor(item, selection);
-  const kind = measurementKind(item);
+  // listing with a complete pick, wait for the server quote rather than
+  // summing base + modifier locally (which diverges under bracket fees).
+  const quoteDrivesHeader = isAddProductsListing(item) && complete && kind !== "pages";
+  const headerPending = quoteDrivesHeader && (quoteStatus === "pending" || quoteStatus === "idle");
+  const clientUnit = quoteDrivesHeader
+    ? quoteStatus === "priced"
+      ? (quoted?.clientUnitRateMinor ?? null)
+      : null
+    : clientUnitDisplayMinor(item, selection);
+  const headerSupplierUnit = quoteDrivesHeader
+    ? quoteStatus === "unsupported"
+      ? shopUnit
+      : null
+    : shopUnit;
   const measurement = kind === "pages" ? null : toMeasurement(kind, measured);
   // Only an API without the quote route falls back to working the line out
   // here (shop first, then GRIDGO's fee). Null — a measured listing with no
@@ -780,7 +789,8 @@ export default function ListingScreen() {
           <View className="mt-3 flex-row items-baseline gap-2">
             <GridgoPrice
               clientMinor={clientUnit}
-              supplierMinor={shopUnit}
+              supplierMinor={headerSupplierUnit}
+              pending={headerPending}
               className="text-h1 text-text-primary"
               waitingWidth="w-28"
             />
@@ -854,7 +864,6 @@ export default function ListingScreen() {
                   }}
                 >
                   <TableOptionPicker
-                    item={item}
                     model={model}
                     stepStart={stepStart}
                     axes={currentAxes}

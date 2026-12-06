@@ -13,9 +13,10 @@
  * - filter every dependent axis to pairs the shop actually priced, in either
  *   direction (picking a row limits columns and picking a column limits rows);
  * - never trap a client on a chosen pair: switching an earlier-picked axis
- *   keeps compatible later axes and clears only incompatible ones;
- * - compute each choice's display price from GRIDGO's client figures (or the
- *   live rate fallback for older payloads), never raw shop amounts.
+ *   keeps compatible later axes and clears only incompatible ones.
+ *
+ * Choices carry no client-computed peso sums: GRIDGO's fee schedule is
+ * bracketed, so a chosen pair's price comes only from `POST /me/catalog-quotes`.
  */
 
 import type {
@@ -26,7 +27,6 @@ import type {
   CatalogTableAxisEntry,
   CatalogTableRow,
 } from "@/lib/api";
-import { clientAmountMinor } from "@/lib/gridgoPrice";
 
 export type TableAxisKey = "row" | "column" | "extra";
 
@@ -49,9 +49,6 @@ export type TableAxisChoice = {
   key: string;
   label: string;
   hint: string | null;
-  /** Cheapest and priciest matching option at GRIDGO's client figure, or null if rate unread. */
-  priceMinMinor: number | null;
-  priceMaxMinor: number | null;
 };
 
 type BoundOption = {
@@ -116,9 +113,22 @@ export function tableChoiceModel(
 ): TableChoiceModel | null {
   const table = item?.table;
   if (!table || group.kind === "addon" || group.options.length === 0) return null;
+  if (!Array.isArray(table.rows) || !Array.isArray(table.columns)) return null;
+  const rowHeader = typeof table.rowHeader === "string" ? table.rowHeader.trim() : "";
+  if (!rowHeader) return null;
+
+  const hasExtra = Boolean(table.extraAxis);
+  let extraHeader: string | null = null;
+  if (hasExtra) {
+    const label = typeof table.extraAxis?.label === "string" ? table.extraAxis.label.trim() : "";
+    if (!label || !Array.isArray(table.extraAxis?.values) || table.extraAxis.values.length === 0) {
+      return null;
+    }
+    extraHeader = label;
+  }
+
   const rowKeys = new Set(table.rows.map((entry) => entry.key));
   const columnKeys = new Set(table.columns.map((entry) => entry.key));
-  const hasExtra = Boolean(table.extraAxis && table.extraAxis.values.length > 0);
   const extraKeys = hasExtra ? new Set(table.extraAxis!.values.map((entry) => entry.key)) : null;
 
   const bound: BoundOption[] = [];
@@ -131,13 +141,18 @@ export function tableChoiceModel(
     bound.push({ option, axes: { row: axes.row, column: axes.column, extra } });
   }
 
+  const columnHeader =
+    typeof table.columnHeader === "string" && table.columnHeader.trim()
+      ? table.columnHeader.trim()
+      : "Option";
+
   return {
     group,
     table,
     hasExtra,
-    rowHeader: table.rowHeader.trim() || "Size",
-    columnHeader: table.columnHeader?.trim() || "Option",
-    extraHeader: hasExtra ? (table.extraAxis!.label.trim() || "Option") : null,
+    rowHeader,
+    columnHeader,
+    extraHeader,
     rows: formattedRows(table.rows),
     columns: formattedEntries(table.columns),
     extras: hasExtra ? formattedEntries(table.extraAxis!.values) : [],
@@ -155,27 +170,6 @@ export function tableAxisList(model: TableChoiceModel): { axis: TableAxisKey; he
     list.push({ axis: "extra", header: model.extraHeader });
   }
   return list;
-}
-
-/**
- * GRIDGO's client unit price for one table box: `clientBasePriceMinor +
- * clientPriceModifierMinor` when the server sent client figures, else the
- * shop's `basePriceMinor + priceModifierMinor` marked up once.
- */
-export function tableOptionClientPriceMinor(
-  item: Pick<CatalogItem, "basePriceMinor" | "clientBasePriceMinor">,
-  option: Pick<CatalogOption, "priceModifierMinor" | "clientPriceModifierMinor">,
-  serviceFeeRateBps: number | null,
-): number | null {
-  if (
-    Number.isSafeInteger(item.clientBasePriceMinor) &&
-    Number.isSafeInteger(option.clientPriceModifierMinor)
-  ) {
-    return Math.max(0, (item.clientBasePriceMinor as number) + (option.clientPriceModifierMinor as number));
-  }
-  if (serviceFeeRateBps == null) return null;
-  const shopPrice = Math.max(0, item.basePriceMinor + option.priceModifierMinor);
-  return clientAmountMinor(shopPrice, serviceFeeRateBps);
 }
 
 function matchesConstraints(
@@ -199,10 +193,8 @@ function matchesConstraints(
  */
 export function availableAxisChoices(
   model: TableChoiceModel,
-  item: Pick<CatalogItem, "basePriceMinor" | "clientBasePriceMinor">,
   axes: TableAxisSelection,
   axis: TableAxisKey,
-  serviceFeeRateBps: number | null,
 ): TableAxisChoice[] {
   const pickedIndex = axes.order.indexOf(axis);
   const constrainBy =
@@ -212,26 +204,11 @@ export function availableAxisChoices(
 
   const choices: TableAxisChoice[] = [];
   for (const entry of entries) {
-    const matching = pool.filter((candidate) => candidate.axes[axis] === entry.key);
-    if (matching.length === 0) continue;
-    let priceMinMinor: number | null = null;
-    let priceMaxMinor: number | null = null;
-    let allPriced = true;
-    for (const candidate of matching) {
-      const price = tableOptionClientPriceMinor(item, candidate.option, serviceFeeRateBps);
-      if (price == null) {
-        allPriced = false;
-        break;
-      }
-      priceMinMinor = priceMinMinor == null ? price : Math.min(priceMinMinor, price);
-      priceMaxMinor = priceMaxMinor == null ? price : Math.max(priceMaxMinor, price);
-    }
+    if (!pool.some((candidate) => candidate.axes[axis] === entry.key)) continue;
     choices.push({
       key: entry.key,
       label: entry.label,
       hint: entry.hint,
-      priceMinMinor: allPriced ? priceMinMinor : null,
-      priceMaxMinor: allPriced ? priceMaxMinor : null,
     });
   }
   return choices;

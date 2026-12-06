@@ -227,14 +227,37 @@ const KNOWN_UNIT_NOUNS: Record<string, { singular: string; plural: string }> = {
   dozen: { singular: "dozen", plural: "dozen" },
 };
 
-/** Singular and plural display words for a server `unitName`. */
-export function unitDisplayNoun(unitName: string): { singular: string; plural: string } {
+/**
+ * Normalize a shop's `unitName`: strip any leading "per " the shop typed
+ * ("per roll" -> "roll") so unit lines never say "per per roll".
+ */
+function normalizedUnitName(unitName: string): string {
   const trimmed = unitName.trim();
-  const known = KNOWN_UNIT_NOUNS[trimmed.toLowerCase()];
+  const stripped = trimmed.replace(/^(?:per\s+)+/i, "").trim();
+  return stripped || trimmed;
+}
+
+function stripTrailingPackageCount(name: string, packageQty: number | null | undefined): string {
+  if (!packageQty) return name;
+  const stripped = name.replace(new RegExp(`\\s+of\\s+${packageQty}$`, "i"), "").trim();
+  return stripped || name;
+}
+
+function endsWithPackageCount(name: string, packageQty: number): boolean {
+  return new RegExp(`\\bof\\s+${packageQty}$`, "i").test(name);
+}
+
+/** Singular and plural display words for a server `unitName`. */
+export function unitDisplayNoun(
+  unitName: string,
+  packageQty?: number | null,
+): { singular: string; plural: string } {
+  const normalized = stripTrailingPackageCount(normalizedUnitName(unitName), packageQty);
+  const known = KNOWN_UNIT_NOUNS[normalized.toLowerCase()];
   if (known) return known;
-  if (/s$/i.test(trimmed)) return { singular: trimmed, plural: trimmed };
-  if (/(?:sh|ch|x|z)$/i.test(trimmed)) return { singular: trimmed, plural: `${trimmed}es` };
-  return { singular: trimmed, plural: `${trimmed}s` };
+  if (/s$/i.test(normalized)) return { singular: normalized, plural: normalized };
+  if (/(?:sh|ch|x|z)$/i.test(normalized)) return { singular: normalized, plural: `${normalized}es` };
+  return { singular: normalized, plural: `${normalized}s` };
 }
 
 /**
@@ -248,14 +271,20 @@ export function unitLine(
   },
 ): string {
   if (isAddProductsListing(item)) {
-    const raw = item.unitName.trim();
-    const { singular } = unitDisplayNoun(raw);
+    const raw = normalizedUnitName(item.unitName);
     if (item.pricingUnit === "per_package") {
       if (raw.toLowerCase() === "dozen" && (!item.packageQty || item.packageQty === 12)) {
         return "per dozen";
       }
-      return item.packageQty ? `per ${singular} of ${item.packageQty}` : `per ${singular}`;
+      if (item.packageQty) {
+        if (endsWithPackageCount(raw, item.packageQty)) return `per ${raw}`;
+        const { singular } = unitDisplayNoun(raw);
+        return `per ${singular} of ${item.packageQty}`;
+      }
+      const { singular } = unitDisplayNoun(raw);
+      return `per ${singular}`;
     }
+    const { singular } = unitDisplayNoun(raw);
     return `per ${singular}`;
   }
   switch (item.pricingUnit) {
@@ -322,7 +351,10 @@ export function quantityLine(
 ): string {
   const count = Math.max(1, Math.floor(quantity));
   if (isAddProductsListing(item)) {
-    const { singular, plural } = unitDisplayNoun(item.unitName);
+    const { singular, plural } = unitDisplayNoun(
+      item.unitName,
+      item.pricingUnit === "per_package" ? item.packageQty : null,
+    );
     const units = count === 1 ? `1 ${singular}` : `${count} ${plural}`;
     if (item.pricingUnit === "per_package") {
       const pieces = pieceCount(item, count);
@@ -374,7 +406,10 @@ export function minimumOrderNote(
   if (!item || !isAddProductsListing(item)) return null;
   const pieces = minimumOrderPiecesOf(item);
   if (pieces == null || pieces <= 1) return null;
-  const { singular, plural } = unitDisplayNoun(item.unitName);
+  const { singular, plural } = unitDisplayNoun(
+    item.unitName,
+    item.pricingUnit === "per_package" ? item.packageQty : null,
+  );
   if (item.pricingUnit === "per_package" && item.packageQty && item.minimumOrderQuantity) {
     const units =
       item.minimumOrderQuantity === 1
@@ -456,7 +491,7 @@ type SummaryListingInput = Pick<CatalogItem, "pricingUnit" | "packageQty" | "mea
 
 function compactUnitSummary(item: SummaryListingInput): string {
   if (isAddProductsListing(item) && item.pricingUnit === "per_package" && item.packageQty) {
-    const code = item.unitName.trim().toLowerCase();
+    const code = normalizedUnitName(item.unitName).toLowerCase();
     if (code === "pack" || code === "box") return `per ${item.packageQty}`;
   }
   return unitLine(item);

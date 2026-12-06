@@ -3,7 +3,6 @@ import { Pressable, Text, View } from "react-native";
 
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { useThemeColors } from "@/hooks/useTheme";
-import { formatPhp, type CatalogItem } from "@/lib/api";
 import {
   availableAxisChoices,
   tableAxisList,
@@ -12,10 +11,8 @@ import {
   type TableAxisSelection,
   type TableChoiceModel,
 } from "@/lib/tableChoices";
-import { useServiceFeeRateBps } from "@/store/platformSettings";
 
 type Props = {
-  item: Pick<CatalogItem, "basePriceMinor" | "clientBasePriceMinor">;
   model: TableChoiceModel;
   /** First step number for this table's axes (Row, Column, optional Extra). */
   stepStart: number;
@@ -39,10 +36,10 @@ type Props = {
  * Reuses the exact card, radio marker, typography and light/dark tokens of
  * `OptionGroupPicker`, splitting the flat priced-box options into Row, Column
  * and (when present) Extra controls so the client picks only pairs the shop
- * priced.
+ * priced. Choices show no client-computed peso figures; the chosen pair's
+ * price comes only from the server quote in the header and commit bar.
  */
 export function TableOptionPicker({
-  item,
   model,
   stepStart,
   axes,
@@ -52,7 +49,6 @@ export function TableOptionPicker({
   onPickAxis,
   onClearUnavailable,
 }: Props) {
-  const rate = useServiceFeeRateBps();
   const unavailable =
     Boolean(selectedOptionId) &&
     !model.group.options.some((option) => option.id === selectedOptionId);
@@ -70,7 +66,7 @@ export function TableOptionPicker({
       ) : null}
 
       {axisList.map(({ axis, header }, index) => {
-        const choices = availableAxisChoices(model, item, axes, axis, rate);
+        const choices = availableAxisChoices(model, axes, axis);
         const error = axisError(axis);
         const heading = `STEP ${stepStart + index} · ${header.toUpperCase()}`;
         return (
@@ -129,7 +125,6 @@ function AxisRow({
   first: boolean;
   onPress: () => void;
 }) {
-  const priceText = axisPriceLabel(choice);
   return (
     <Pressable
       onPress={onPress}
@@ -137,7 +132,6 @@ function AxisRow({
       accessibilityState={{ checked: selected }}
       aria-checked={selected}
       accessibilityLabel={`${choice.label}, ${header}`}
-      accessibilityHint={priceText ?? undefined}
       className={
         first
           ? "gg-touch flex-row items-center gap-3 px-4 py-3"
@@ -153,9 +147,6 @@ function AxisRow({
               <Text className="text-caption text-text-muted">{choice.hint}</Text>
             ) : null}
           </View>
-          {priceText ? (
-            <Text className="text-body text-text-primary">{priceText}</Text>
-          ) : null}
           {pressed ? (
             <View pointerEvents="none" className="gg-pressed absolute inset-0" />
           ) : null}
@@ -163,14 +154,6 @@ function AxisRow({
       )}
     </Pressable>
   );
-}
-
-function axisPriceLabel(choice: TableAxisChoice): string | null {
-  if (choice.priceMinMinor == null || choice.priceMaxMinor == null) return null;
-  if (choice.priceMinMinor === choice.priceMaxMinor) {
-    return formatPhp(choice.priceMinMinor);
-  }
-  return `From ${formatPhp(choice.priceMinMinor)}`;
 }
 
 function RadioMarker({ selected }: { selected: boolean }) {

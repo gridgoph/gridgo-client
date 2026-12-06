@@ -202,7 +202,10 @@ export function listingProblems(input: ListingSheetInput): ListingProblem[] {
     let message = `This shop takes orders of ${minimum} and up. Change the quantity first.`;
     if (isAddProductsListing(input.item)) {
       const pieces = minimumOrderPiecesOf(input.item);
-      const { singular, plural } = unitDisplayNoun(input.item.unitName);
+      const { singular, plural } = unitDisplayNoun(
+        input.item.unitName,
+        input.item.pricingUnit === "per_package" ? input.item.packageQty : null,
+      );
       if (input.item.pricingUnit === "per_package" && pieces != null) {
         const units = minimum === 1 ? `1 ${singular}` : `${minimum} ${plural}`;
         message = `Minimum order is ${pieces} pieces (${units}). Change the quantity first.`;

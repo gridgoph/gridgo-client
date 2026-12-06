@@ -53,7 +53,10 @@ export function unpricedLineReason(line: CartLineRecord): string {
   if (minimum != null && line.quantity < minimum) {
     if (line.listing && isAddProductsListing(line.listing)) {
       const pieces = minimumOrderPiecesOf(line.listing);
-      const { singular, plural } = unitDisplayNoun(line.listing.unitName);
+      const { singular, plural } = unitDisplayNoun(
+        line.listing.unitName,
+        line.listing.pricingUnit === "per_package" ? line.listing.packageQty : null,
+      );
       if (line.listing.pricingUnit === "per_package" && pieces != null) {
         const units = minimum === 1 ? `1 ${singular}` : `${minimum} ${plural}`;
         return `No price at this quantity — minimum order is ${pieces} pieces (${units}).`;

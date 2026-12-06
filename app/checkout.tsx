@@ -135,7 +135,6 @@ import {
   unitDisplayNoun,
   unitLine,
 } from "@/lib/listing";
-import { clientFigureMinor } from "@/lib/gridgoPrice";
 import { readyByDate, READY_TIME_EXPLANATION } from "@/lib/readyTime";
 import { checkoutNoticeView, openingHoursLines, upcomingClosures } from "@/lib/operatingHours";
 import { type OrderStepId } from "@/lib/orderSteps";
@@ -1830,26 +1829,17 @@ function LineRow({
   const unit = line.quantityMode
     ? quantityUnit(line.quantityMode, 1)
     : addProductsUnit
-      ? unitDisplayNoun(addProductsUnit.unitName).singular
+      ? unitDisplayNoun(
+          addProductsUnit.unitName,
+          addProductsUnit.pricingUnit === "per_package" ? addProductsUnit.packageQty : null,
+        ).singular
       : null;
   const minQuantity = addProductsUnit?.minimumOrderQuantity ?? 1;
   // A sample is one piece, and a batch from one keeps its sample's specs (gridgo-api#222).
   const sampleCaption = sampleLineCaption(line);
-  const unitRate = addProductsUnit
-    ? clientFigureMinor(
-        addProductsUnit.clientEffectivePriceMinor,
-        addProductsUnit.effectivePriceMinor,
-        serviceFeeRateBps,
-      )
-    : null;
   const cartUnitCaption =
     addProductsUnit && !sampleCaption && !colour && !line.documentPages
-      ? [
-          quantityLine(addProductsUnit, line.quantity),
-          unitRate != null
-            ? `${formatPhp(unitRate)} ${unitLine(addProductsUnit)}`
-            : unitLine(addProductsUnit),
-        ].join(" · ")
+      ? `${quantityLine(addProductsUnit, line.quantity)} · ${unitLine(addProductsUnit)}`
       : null;
   const fixedQuantity = lineQuantityFixed(line);
   // GRIDGO refuses any change but quantity on a batch from a sample, so nothing offers one.
