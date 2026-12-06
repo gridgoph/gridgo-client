@@ -75,7 +75,10 @@ export function receiptStillDue(order: Order, now: number, clockKnown: boolean):
   const express = order.expressOrder;
   if (!express) return null;
   if (isAcceptFirst(express)) {
-    if (acceptFirstStage(order, now, clockKnown) !== "pay") return null;
+    const stage = acceptFirstStage(order, now, clockKnown);
+    // A new receipt after a rejection has no window and no options: Express Pay takes QR (gridgo-api#573).
+    if (stage === "resend_receipt") return { payBy: null };
+    if (stage !== "pay") return null;
     if (!payChoices(express.payment?.options?.methods).qr.available) return null;
     return { payBy: express.payBy ?? express.payment?.options?.payBy ?? null };
   }

@@ -7534,9 +7534,20 @@ export type ExpressPayOption = {
 
 export type ExpressPaymentState = {
   method: ExpressPayMethod | null;
-  release: { method: string; kind: string; at: string; receiptRejected?: unknown } | null;
+  release: {
+    method: string;
+    kind: string;
+    at: string;
+    /**
+     * Operations rejected the receipt after the shop had already started on it
+     * (gridgo-api#573). Cleared when a new receipt is confirmed.
+     */
+    receiptRejected?: { at: string; reason?: string | null; resubmittedAt?: string | null } | null;
+  } | null;
   review: { requestedAt: string; dueAt: string; overdueAt?: string } | null;
   status: string | null;
+  /** A receipt sent after the order closed, kept for Operations to reconcile by hand (gridgo-api#571). */
+  lateReceipt?: { at: string; reason: string; status: string } | null;
   /** Only while the payment is due: the choices and the window. */
   options: {
     amountMinor: number;

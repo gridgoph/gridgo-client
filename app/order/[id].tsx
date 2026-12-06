@@ -35,6 +35,9 @@ import { VoucherDiscountRow } from "@/components/VoucherDiscountRow";
 import { MEMBER_PERK_LABEL } from "@/lib/memberships";
 import { VOUCHER_LABEL, VOUCHER_SHARE_LABEL } from "@/lib/vouchers";
 import { PaymentPanel, PaymentUnderReviewCard } from "@/components/PaymentPanel";
+import { ReceiptRejectedCard } from "@/components/express/ReceiptRejectedCard";
+import { receiptRejection } from "@/lib/expressResend";
+import { serverNow } from "@/lib/serverClock";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { ArtworkPanel } from "@/components/ArtworkPanel";
 import { DesignLinkRow } from "@/components/DesignLinkRow";
@@ -420,6 +423,10 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
   // The shop asked to change the job while printing it (report F9FCD485).
   const changeView = changeRequestView(order);
   const cashDebt = cashDebtOutstanding(order);
+  // An Express receipt Operations rejected: the new one goes through Express Pay, never the
+  // ordinary installment route, which refuses accept-first orders (gridgo-api#573).
+  const expressRejection = receiptRejection(order, serverNow().getTime());
+  const expressResend = expressRejection?.status === "send" ? expressRejection : null;
   const actionZone = order.refundHold && existingRefund
     ? "refund"
     : order.refundHold
@@ -434,6 +441,8 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
     ? "proof"
     : isClientCorrectionState(order.state)
       ? "correction"
+      : expressResend
+        ? "express_receipt"
       : payable
         ? "pay"
         : changeView
@@ -646,6 +655,12 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
           order={order}
           onUpdated={applyOrderUpdate}
           onOpen={(href) => router.push(href)}
+        />
+      ) : actionZone === "express_receipt" && expressResend ? (
+        <ReceiptRejectedCard
+          order={order}
+          rejection={expressResend}
+          onSend={() => router.push({ pathname: "/express/order/[id]", params: { id: order.id, receipt: "1" } })}
         />
       ) : actionZone === "pay" && payable ? (
         <PaymentPanel

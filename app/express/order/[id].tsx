@@ -58,7 +58,7 @@ import { useRatingPrompt } from "@/store/ratingPrompt";
 const previousAttempts = new Map<string, api.Order>();
 
 /** Accept-first stages that wait on a shop or on GRIDGO: re-read even if a live update is missed. */
-const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment", "discussing", "discussion_choice", "discussion_map"];
+const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment", "resend_checking", "discussing", "discussion_choice", "discussion_map"];
 const POLL_MS = 5000;
 /** The shop's steps after acceptance (printing, ready, handed over) come slower. */
 const PIN_POLL_MS = 15000;

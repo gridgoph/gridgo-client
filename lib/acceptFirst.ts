@@ -22,6 +22,7 @@ import type {
 } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { readyLine } from "@/lib/express";
+import { receiptRejection } from "@/lib/expressResend";
 
 export type AcceptFirstStage =
   /** The first shop has its minute. */
@@ -48,6 +49,12 @@ export type AcceptFirstStage =
   | "checking_payment"
   /** A QR receipt under the limit: the shop prints while GRIDGO confirms (2.1.2). */
   | "printing_receipt"
+  /** Operations rejected a receipt the shop had already started on: send a new one (gridgo-api#573). */
+  | "resend_receipt"
+  /** That new receipt is with GRIDGO. */
+  | "resend_checking"
+  /** The order closed before a new receipt was confirmed. */
+  | "resend_closed"
   /** This attempt moved; the live one is `nextOrderId`. */
   | "follow"
   /** Anything later (printing, ready, picked up, cancelled): the order screen as before. */
@@ -80,6 +87,11 @@ export function acceptFirstStage(
   if (!isAcceptFirst(express)) return "later";
   if (express.status === "moved" || (order.state === "cancelled" && express.reroute?.status === "moved")) {
     return express.request?.nextOrderId || express.reroute?.nextOrderId ? "follow" : "later";
+  }
+  // A receipt rejected after the shop started: the order keeps its state, the payment is owed again.
+  const rejection = receiptRejection(order, now, clockKnown);
+  if (rejection?.mode === "released") {
+    return rejection.status === "send" ? "resend_receipt" : rejection.status === "checking" ? "resend_checking" : "resend_closed";
   }
   // The five minutes ran out: GRIDGO cancels the order, and it says so with this event.
   if (order.state === "cancelled" && (express.events ?? []).some((event) => event.state === "payment_expired")) return "pay_expired";
@@ -138,6 +150,12 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
       return "Checking payment";
     case "printing_receipt":
       return "Printing";
+    case "resend_receipt":
+      return "Send a new receipt";
+    case "resend_checking":
+      return "Checking payment";
+    case "resend_closed":
+      return "Payment not confirmed";
     default:
       return "Express order";
   }
