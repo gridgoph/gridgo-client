@@ -1,4 +1,5 @@
 import { act, render } from "@testing-library/react-native";
+import { Profiler } from "react";
 import { Text } from "react-native";
 
 import { usePickerResumeCard } from "@/components/PickerResumeCard";
@@ -6,9 +7,7 @@ import { usePickerResumeCard } from "@/components/PickerResumeCard";
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }));
 jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => undefined }));
 
-let renders = 0;
 function Host() {
-  renders += 1;
   const card = usePickerResumeCard();
   return <Text>{card ? card.title : "none"}</Text>;
 }
@@ -17,12 +16,17 @@ function Host() {
 it("does not tick while there is no payment to resume", async () => {
   jest.useFakeTimers();
   try {
-    await render(<Host />);
-    const settled = renders;
+    const commits = jest.fn();
+    await render(
+      <Profiler id="home" onRender={commits}>
+        <Host />
+      </Profiler>,
+    );
+    const settled = commits.mock.calls.length;
     await act(async () => {
       jest.advanceTimersByTime(10_000);
     });
-    expect(renders - settled).toBe(0);
+    expect(commits.mock.calls.length - settled).toBe(0);
   } finally {
     jest.useRealTimers();
   }
