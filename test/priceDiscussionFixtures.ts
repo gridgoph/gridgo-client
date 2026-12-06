@@ -119,3 +119,62 @@ export function offerLine(offer: ExpressPriceOffer = priceOffer()) {
     attachments: [],
   };
 }
+
+/**
+ * A shop's applied price changes as gridgo-api#570 records them: an agreed
+ * card is `raised` (id = the card's), a lower price is `lowered` (id = its
+ * chat line's). Figures: ₱65.00 agreed, then ₱29.00, then ₱25.00.
+ */
+export function raisedChange(offer: ExpressPriceOffer = priceOffer()) {
+  return {
+    id: offer.id,
+    at: at(-20),
+    direction: "raised",
+    oldPrintingMinor: offer.oldPrice?.printingMinor ?? null,
+    newPrintingMinor: offer.newPrice.printingMinor,
+    perUnitMinor: offer.newPrice.perUnitMinor,
+    gridgoFeeMinor: offer.newPrice.gridgoFeeMinor,
+    extrasMinor: 0,
+    oldTotalMinor: 4350,
+    newTotalMinor: offer.totalMinor,
+    reason: offer.reason,
+    note: null,
+    changedBy: { role: "supplier", firstName: "Mila", shop: "Lantaw Prints" },
+    approvedBy: { role: "client" },
+  };
+}
+
+export function loweredChange(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "lower_1",
+    at: at(-10),
+    direction: "lowered",
+    oldPrintingMinor: 5400,
+    newPrintingMinor: 2400,
+    perUnitMinor: 200,
+    gridgoFeeMinor: 500,
+    extrasMinor: 0,
+    oldTotalMinor: 6500,
+    newTotalMinor: 2900,
+    reason: null,
+    note: null,
+    changedBy: { role: "supplier", firstName: "Mila", shop: "Lantaw Prints" },
+    approvedBy: null,
+    ...overrides,
+  };
+}
+
+/** The chat line a lower price posts; an older GRIDGO sends no `priceChange`. */
+export function loweredLine(change: ReturnType<typeof loweredChange> | null = loweredChange()) {
+  return {
+    id: (change?.id as string | undefined) ?? "lower_1",
+    body: "The shop lowered the price.",
+    mine: false,
+    senderFirstName: "Mila",
+    senderShop: "Lantaw Prints",
+    systemEvent: "price_lowered",
+    ...(change ? { priceChange: change } : {}),
+    createdAt: (change?.at as string | undefined) ?? at(-10),
+    attachments: [],
+  };
+}

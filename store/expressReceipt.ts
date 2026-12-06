@@ -1,5 +1,7 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 
+import { createPersistStorage } from "@/lib/persistStorage";
 import { createPaymentDraft } from "@/store/checkoutPayment";
 
 /**
@@ -98,8 +100,81 @@ export function needsCheckAgain(attempt: Attempt | undefined, reads: Reads | und
   return attempt?.phase === "uncertain" && blocked(attempt, reads) && (reads?.failed ?? 0) > attempt.since;
 }
 
+/** The receipt a draft holds, and the amount on screen when it was added. */
+export type ProofAmount = { fileId: string; amountMinor: number };
+
+type QrShownState = {
+  /** By payment attempt (`receiptAttemptKey`): the amount a QR was on screen with. */
+  shown: Record<string, number>;
+  /** By receipt draft (`receiptDraftKey`): the proof it holds and the amount it was added at. */
+  proofs: Record<string, ProofAmount>;
+  /** By attempt: "Pay cash instead", for the cash confirmation in progress only. Never saved. */
+  cashChosen: Record<string, boolean>;
+  /** The saved record is back from the phone's storage: no payment method is offered before. */
+  hydrated: boolean;
+  keyFor: typeof receiptAttemptKey;
+  record: (attemptKey: string, amountMinor: number) => void;
+  recordProof: (draftKey: string, fileId: string, amountMinor: number) => void;
+  chooseCash: (attemptKey: string) => void;
+  /** The cash answer no longer applies: a QR was shown again, or the cash confirmation was left. */
+  dropCash: (attemptKey: string) => void;
+  /** The attempt is over (sent, paid in cash) or replaced: its amounts go. */
+  settle: (attemptKey: string, draftKey?: string) => void;
+  forgetProof: (draftKey: string) => void;
+  reset: () => void;
+};
+
+const without = <T,>(record: Record<string, T>, key: string | undefined) => {
+  if (!key || !(key in record)) return record;
+  const next = { ...record };
+  delete next[key];
+  return next;
+};
+
+/**
+ * What the client was shown to pay (review of #558). Saved on the phone, as
+ * the picker's resume record is, so it outlasts a visit to Pay and the app
+ * being killed: a receipt added for ₱43.50 is never sent as ₱29.00, and cash
+ * after a QR always asks about a transfer already made. Kept whether or not
+ * GRIDGO held the price (`pay/start`).
+ */
+export const useQrShown = create<QrShownState>()(
+  persist(
+    (set, get) => ({
+      shown: {},
+      proofs: {},
+      cashChosen: {},
+      hydrated: false,
+      keyFor: receiptAttemptKey,
+      record: (attemptKey, amountMinor) => set({ shown: { ...get().shown, [attemptKey]: amountMinor } }),
+      recordProof: (draftKey, fileId, amountMinor) => set({ proofs: { ...get().proofs, [draftKey]: { fileId, amountMinor } } }),
+      chooseCash: (attemptKey) => set({ cashChosen: { ...get().cashChosen, [attemptKey]: true } }),
+      dropCash: (attemptKey) => {
+        if (get().cashChosen[attemptKey]) set({ cashChosen: without(get().cashChosen, attemptKey) });
+      },
+      settle: (attemptKey, draftKey) =>
+        set({ shown: without(get().shown, attemptKey), cashChosen: without(get().cashChosen, attemptKey), proofs: without(get().proofs, draftKey) }),
+      forgetProof: (draftKey) => set({ proofs: without(get().proofs, draftKey) }),
+      reset: () => set({ shown: {}, proofs: {}, cashChosen: {} }),
+    }),
+    {
+      name: "gridgo-express-qr-shown",
+      storage: createPersistStorage<Pick<QrShownState, "shown" | "proofs">>(),
+      partialize: (state) => ({ shown: state.shown, proofs: state.proofs }),
+      onRehydrateStorage: () => () => useQrShown.setState({ hydrated: true }),
+    },
+  ),
+);
+
+/** The proof's own amount, only for the receipt the draft holds now. */
+export function proofAmountFor(proofs: Record<string, ProofAmount>, draftKey: string, fileId: string | null): number | null {
+  const row = proofs[draftKey];
+  return row && fileId && row.fileId === fileId ? row.amountMinor : null;
+}
+
 /** An account change forgets every receipt draft and send. */
 export function clearExpressReceipts(): void {
   useAcceptFirstPayment.getState().clearAll();
   useReceiptSends.getState().reset();
+  useQrShown.getState().reset();
 }

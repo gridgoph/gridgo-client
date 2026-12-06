@@ -111,7 +111,9 @@ export function canReplaceFile(order: Order, enabled: boolean, now: number) {
     return false;
   const initial = order.payments?.initial;
   const stage = acceptFirstStage(order, now);
-  if (initial?.status === "not_submitted" && ["waiting", "rerouted", "discussing", "pay"].includes(stage)) return true;
+  // Unpaid: GRIDGO refuses a new file while a started payment holds the price (gridgo-api#570).
+  const paymentInProgress = express.payment?.start != null && !express.payment.release;
+  if (initial?.status === "not_submitted" && ["waiting", "rerouted", "discussing", "pay"].includes(stage)) return !paymentInProgress;
   return (
     order.state === "payment_authorized" &&
     express.status === "accepted" &&

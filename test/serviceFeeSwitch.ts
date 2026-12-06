@@ -14,6 +14,8 @@ export function feeSettings(visible: boolean, overrides: Partial<PlatformSetting
       { maxDistanceMeters: null, feeMinor: 7500 },
     ],
     serviceFeeVisibleToClient: visible,
+    // GRIDGO sends its price-lowering switch to every app (gridgo-api#570); off unless a test turns it on.
+    expressPriceLoweringEnabled: false,
     ...overrides,
   };
 }

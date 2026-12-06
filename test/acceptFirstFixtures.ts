@@ -1,5 +1,8 @@
+import * as api from "@/lib/api";
 import type { ExpressOrder, ExpressPayOption, Order } from "@/lib/api";
 import { printerCard } from "@/test/whoPrintsFixtures";
+import { useExpressPayStart } from "@/store/expressPayStart";
+import { useQrShown } from "@/store/expressReceipt";
 import { useExpressRequest } from "@/store/expressRequest";
 import { useExpressShops } from "@/store/expressShops";
 
@@ -112,8 +115,21 @@ export function acceptedOrder(methods: ExpressPayOption[], express: Partial<Expr
   );
 }
 
+/**
+ * `pay/start` as an older GRIDGO answers it: no such route, so Pay works as it
+ * always did (gridgo-api#570). A test about the hold serves its own answer.
+ */
+export function payStartAsOlderGridgo() {
+  useExpressPayStart.getState().reset();
+  useQrShown.getState().reset();
+  const start = jest.isMockFunction(api.startExpressPayment) ? jest.mocked(api.startExpressPayment) : jest.spyOn(api, "startExpressPayment");
+  start.mockReset();
+  start.mockRejectedValue(new api.ApiError(404, { error: "not_found" }));
+}
+
 /** What the client chose from at Send: the map's place, its printers and the sort. */
 export function seedRequest() {
+  payStartAsOlderGridgo();
   useExpressRequest.setState({
     requests: {
       order_1: { place: { lat: 7.07, lng: 125.61, label: "My location", addressId: null }, cards: [SHOP_A, SHOP_B], sort: "nearby" },
