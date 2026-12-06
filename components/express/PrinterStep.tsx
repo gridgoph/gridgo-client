@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PlaceSheet } from "@/components/express/PaySheets";
 import { EXPRESS_RIGHTS_SCOPE } from "@/components/express/PayStep";
-import { AskPriceCard, PrinterCard, UnavailableCard } from "@/components/express/PrinterCard";
+import { AskPriceCard, PrinterCard, PrinterRow, UnavailableCard } from "@/components/express/PrinterCard";
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { ShopRatingsPanel } from "@/components/express/ShopRatingsPanel";
 import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
@@ -105,6 +105,13 @@ function Chip({
 }
 
 /** The panel at the map's foot: always the same surface, whatever it says. */
+/** Rows under the count: enough to choose from, with the map still in view on a phone. */
+const LISTED_PRINTERS = 2;
+
+function morePrintersLine(more: number): string {
+  return `${more} more ${more === 1 ? "printer is" : "printers are"} on the map. Tap a pin to see ${more === 1 ? "it" : "them"}.`;
+}
+
 function FootPanel({ children, onLayout }: { children: ReactNode; onLayout: (height: number) => void }) {
   const insets = useSafeAreaInsets();
   return (
@@ -567,8 +574,31 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       revealedOn: "accept",
     });
     said = mapTitle(visible.length, fulfilment, shopPrices, shopPricedWhat(prints), pricing);
+    // The printers themselves, not only their count: a row opens the card a pin opens.
+    const listed = visible.slice(0, LISTED_PRINTERS);
     foot = (
-      <CountFoot title={said} lines={[detail, asking.length ? askMoreLine(asking.length) : null].filter((line): line is string => line != null)} start={delivering && !shopPrices} />
+      <View className="gap-3">
+        <CountFoot title={said} lines={[detail, asking.length ? askMoreLine(asking.length) : null].filter((line): line is string => line != null)} start={delivering && !shopPrices} />
+        <View className="gap-2">
+          {listed.map((card) => (
+            <PrinterRow
+              key={card.supplierId}
+              card={card}
+              fulfilment={fulfilment}
+              shopPrices={shopPrices}
+              onPress={() => {
+                useExpressSpot.getState().clear();
+                setSelectedId(card.supplierId);
+                setRatingsOpen(false);
+                asker.clearError();
+              }}
+            />
+          ))}
+          {visible.length > listed.length ? (
+            <Text className="text-caption text-text-muted">{morePrintersLine(visible.length - listed.length)}</Text>
+          ) : null}
+        </View>
+      </View>
     );
   }
   if (spot) said = null;
