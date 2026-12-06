@@ -137,6 +137,8 @@ type Props = {
   onRead?: () => void;
   /** Order details: back to it when it is underneath, else pushed (one receipt destination). */
   onDetails?: () => void;
+  /** Open the attempt this request moved to, only when the client asks (a kept receipt holds the screen). */
+  onFollow?: (nextOrderId: string) => void;
 };
 
 export type ShopFacts = {
@@ -176,7 +178,7 @@ export function shopOf(
  * moving on, asking about a higher price, three shops tried, accepted and
  * paying, or GRIDGO checking the receipt. The screen never scrolls.
  */
-export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, openReceipt = false, fresh = true, readFailed = false, onRead, onDetails, replacementCard }: Props) {
+export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, openReceipt = false, fresh = true, readFailed = false, onRead, onDetails, onFollow, replacementCard }: Props) {
   const express = order.expressOrder as api.ExpressOrder;
   const stage = acceptFirstStage(order, now);
   const requestId = express.request?.requestId ?? order.id;
@@ -221,6 +223,7 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
           openReceipt={openReceipt}
           onRead={onRead}
           onDetails={onDetails ?? (() => router.push({ pathname: "/order/[id]", params: { id: order.id, full: "1" } }))}
+          onFollow={onFollow ?? ((id) => router.replace({ pathname: "/express/order/[id]", params: { id } }))}
         />
         {replacementCard}
       </BottomPanel>
@@ -325,6 +328,7 @@ type PanelProps = {
   /** Read the order again: a refusal said it moved on. */
   onRead?: () => void;
   onDetails?: () => void;
+  onFollow?: (nextOrderId: string) => void;
 };
 
 function StagePanel(props: PanelProps) {
@@ -377,8 +381,15 @@ function StagePanel(props: PanelProps) {
   }
 }
 
-/** One request action at a time, with its error said in the panel. */
-function useRequestAction(onResult: (result: api.ExpressActionResult) => void) {
+/** A payment sent with no readable answer: whether GRIDGO has it is unknown until the order is read. */
+const PAY_UNCERTAIN = "The app could not tell whether GRIDGO got that. Checking your order now.";
+
+/**
+ * One request action at a time, with its error said in the panel. A payment
+ * passes `onUnknown`: then only a 4xx GRIDGO answered is a refusal, and any
+ * other failure (an unreadable 200, a 5xx, a timeout) reads the order.
+ */
+function useRequestAction(onResult: (result: api.ExpressActionResult) => void, onUnknown?: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Set before the first await: a second tap in the same frame sends nothing.
@@ -391,6 +402,11 @@ function useRequestAction(onResult: (result: api.ExpressActionResult) => void) {
     try {
       onResult(await action());
     } catch (failure) {
+      if (onUnknown && receiptOutcome(failure, () => true).kind === "uncertain") {
+        setError(PAY_UNCERTAIN);
+        onUnknown();
+        return;
+      }
       setError(rerouteErrorLine(apiErrorCode(failure)));
     } finally {
       running.current = false;
@@ -969,7 +985,7 @@ function useReplacementRule(order: api.Order) {
   };
 }
 
-function CashPanel({ order, now, shop, method, onMethod, onResult }: PanelProps) {
+function CashPanel({ order, now, shop, method, onMethod, onResult, onRead }: PanelProps) {
   const rule = useReplacementRule(order);
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
@@ -978,7 +994,7 @@ function CashPanel({ order, now, shop, method, onMethod, onResult }: PanelProps)
   // The pay stage draws AmountChecking when GRIDGO sends no figure.
   const amount = options?.amountMinor as number;
   const rows = useMoneyRows(order, false);
-  const action = useRequestAction(onResult);
+  const action = useRequestAction(onResult, () => onRead?.());
   const minimumApplied = express.money?.feeRule?.applied === "minimum" && order.fulfillmentMode !== "delivery";
   return (
     <>
@@ -1689,9 +1705,13 @@ function ResendCheckingPanel({ order, onDetails }: PanelProps) {
   );
 }
 
+const RECEIPT_KEPT_MOVED = "That receipt was for the earlier attempt. Your request moved to a new one, which you can open now.";
+
 /** A receipt GRIDGO kept for Operations to reconcile by hand: never Pay, never "nothing was charged". */
-function ReceiptKeptPanel({ onDetails }: PanelProps) {
+function ReceiptKeptPanel({ order, onDetails, onFollow }: PanelProps) {
   const colors = useThemeColors();
+  // The request moved on while GRIDGO kept this attempt's receipt: said first, then the way on.
+  const next = order.expressOrder?.request?.nextOrderId ?? order.expressOrder?.reroute?.nextOrderId ?? null;
   return (
     <>
       <View className="flex-row items-center gap-3" accessible accessibilityLiveRegion="polite">
@@ -1701,8 +1721,10 @@ function ReceiptKeptPanel({ onDetails }: PanelProps) {
         <View className="min-w-0 flex-1">
           <Text className="text-h3 font-bold text-text-primary">{RECEIPT_KEPT.title}</Text>
           <Text className="text-body text-text-secondary">{RECEIPT_KEPT.line}</Text>
+          {next ? <Text className="text-body text-text-secondary">{RECEIPT_KEPT_MOVED}</Text> : null}
         </View>
       </View>
+      {next ? <PrimaryButton label="Open the new attempt" onPress={() => onFollow?.(next)} /> : null}
       <SecondaryButton label="Order details" onPress={() => onDetails?.()} />
     </>
   );

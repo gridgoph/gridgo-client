@@ -76,6 +76,9 @@ export function acceptFirstStage(
 ): AcceptFirstStage {
   const express = order.expressOrder;
   if (!express) return "later";
+  // A receipt kept for Operations outranks everything, a moved attempt included: the client sees
+  // GRIDGO has it before being taken anywhere (the same predicate as order details).
+  if (receiptKept(order)) return "receipt_kept";
   // A replacement can reopen the map after acceptance or refund settlement.
   // Its current reroute takes priority over any superseded initial pay window.
   const replacement = express.fileReplacement;
@@ -90,8 +93,6 @@ export function acceptFirstStage(
   if (express.status === "moved" || (order.state === "cancelled" && express.reroute?.status === "moved")) {
     return express.request?.nextOrderId || express.reroute?.nextOrderId ? "follow" : "later";
   }
-  // A receipt kept for Operations outranks Pay, an expired window and a cancellation alike.
-  if (receiptKept(order)) return "receipt_kept";
   // A receipt rejected after the shop started: the order keeps its state, the payment is owed again.
   const rejection = receiptRejection(order, now, clockKnown);
   if (rejection?.mode === "released") {

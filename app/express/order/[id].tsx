@@ -348,6 +348,10 @@ function ExpressOrderScreen() {
           readFailed={readFailed}
           onRead={() => void load()}
           onDetails={details}
+          onFollow={(next) => {
+            previousAttempts.set(next, order);
+            router.replace({ pathname: "/express/order/[id]", params: { id: next } });
+          }}
           replacementCard={
             <ReplacementCard
               order={order}

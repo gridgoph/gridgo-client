@@ -225,14 +225,17 @@ export function receiptKept(order: Pick<Order, "expressOrder">): boolean {
 
 /**
  * Whether money may have moved on an accept-first attempt that stopped: a
- * method was started, a receipt was sent, rejected or kept. A QR transfer
+ * payment was started (GRIDGO's `payment.start` lock) or a method chosen, a
+ * receipt was sent, rejected or kept. A QR transfer
  * happens outside GRIDGO, so then the app never says nothing was charged.
  */
 export function mayHavePaid(order: Pick<Order, "expressOrder"> & Partial<Pick<Order, "payments">>): boolean {
   const payment = order.expressOrder?.payment;
   if (order.payments?.initial?.rejectedAt) return true;
   if (!payment) return false;
-  return Boolean(payment.lateReceipt || payment.release || payment.method || (payment.status && payment.status !== "not_submitted"));
+  return Boolean(
+    payment.start || payment.lateReceipt || payment.release || payment.method || (payment.status && payment.status !== "not_submitted"),
+  );
 }
 
 /** The order screen's way into an accept-first payment: never the ordinary installment form. */

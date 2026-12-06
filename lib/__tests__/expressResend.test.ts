@@ -203,3 +203,33 @@ describe("confirmation round: a kept receipt outranks everything (finding 6)", (
     expect(expressView(quiet, null, FIXED_NOW).line).toBe("Nothing was charged.");
   });
 });
+
+describe("closing review: a started payment and a moved attempt (1b, 6)", () => {
+  const cancelledWith = (payment: Partial<NonNullable<ExpressOrder["payment"]>>): Order => {
+    const order = { ...checkedRejection(), state: "cancelled" } as Order;
+    return {
+      ...order,
+      payments: { initial: { ...order.payments!.initial!, rejectedAt: null, rejectionReason: null } },
+      expressOrder: { ...order.expressOrder!, status: "cancelled", payment: { ...order.expressOrder!.payment!, method: null, status: null, options: null, ...payment } },
+    } as Order;
+  };
+
+  it("a cancelled order whose payment was started never says nothing was charged", () => {
+    const started = cancelledWith({ start: { method: "qr_ph", at: "2026-12-06T00:00:00.000Z" } } as Partial<NonNullable<ExpressOrder["payment"]>>);
+    expect(expressView(started, null, FIXED_NOW).line).toBe("This order was cancelled. If you already paid, message GRIDGO with your receipt.");
+  });
+
+  it("a cancelled order with no payment ever started keeps its wording", () => {
+    expect(expressView(cancelledWith({ start: null } as Partial<NonNullable<ExpressOrder["payment"]>>), null, FIXED_NOW).line).toBe("Nothing was charged.");
+  });
+
+  it("a kept receipt on a moved attempt is shown before following the move, here and on full details", () => {
+    const order = cancelledWith({ lateReceipt: { at: "x", reason: "cancelled", status: "ops_review" } });
+    const moved = {
+      ...order,
+      expressOrder: { ...order.expressOrder!, status: "moved", request: { ...order.expressOrder!.request!, nextOrderId: "order_2" } },
+    } as Order;
+    expect(acceptFirstStage(moved, FIXED_NOW, true)).toBe("receipt_kept");
+    expect(expressPaymentEntry(moved, FIXED_NOW, true)).toEqual({ kind: "kept" });
+  });
+});

@@ -155,7 +155,9 @@ export function expressView(
         // closed, a QR transfer may have left the client's bank: the app never says nothing was charged.
         if (receiptKept(order)) return { phase: "cancelled", title: "Cancelled", line: RECEIPT_KEPT.line, railIndex: null, cancellable: false };
         const payWindowClosed = (express.events ?? []).some((event) => event.state === "payment_expired");
-        const line = mayHavePaid(order) || payWindowClosed ? "If you already paid, message GRIDGO with your receipt." : "Nothing was charged.";
+        const line = mayHavePaid(order) || payWindowClosed
+          ? "This order was cancelled. If you already paid, message GRIDGO with your receipt."
+          : "Nothing was charged.";
         return { phase: "cancelled", title: "Cancelled", line, railIndex: null, cancellable: false };
       }
       return {
