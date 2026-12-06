@@ -143,6 +143,17 @@ describe("the pickup PIN flow", () => {
     expect(paid).toMatchObject({ label: "Paid", value: "₱43.50", summary: "Paid", cash: false });
   });
 
+  // Review of #555 (B1): Pay is done only when GRIDGO confirmed the money or nothing is due.
+  it("marks Pay done only for confirmed money or nothing due", () => {
+    const order = (method: string, status: string, totalMinor = 4350) =>
+      ({ totalMinor, expressOrder: express({ payment: { method, status }, money: { totalMinor } }), payments: { initial: { status } } }) as never;
+    expect(counterPay(order("qr_ph", "confirmed")).paid).toBe(true);
+    expect(counterPay(order("qr_ph", "pending_confirmation")).paid).toBe(false);
+    expect(counterPay(order("qr_ph", "rejected")).paid).toBe(false);
+    expect(counterPay(order("cash_at_pickup", "pending_confirmation")).paid).toBe(false);
+    expect(counterPay(order("qr_ph", "not_submitted", 0))).toMatchObject({ paid: true, label: "Nothing to pay", summary: "Nothing to pay" });
+  });
+
   it("writes the print the way the report does", () => {
     expect(printLine({ expressOrder: express() })).toBe("12 pages · A4 · B&W");
     expect(

@@ -249,6 +249,12 @@ export type CounterPay = {
   /** The order received summary's Pay row: "Cash at pickup", "Paid", "GRIDGO is checking". */
   summary: string;
   cash: boolean;
+  /**
+   * The one rule every Express pickup screen marks Pay done by: GRIDGO confirmed
+   * the money, or nothing is due. A receipt still being checked, a rejected one
+   * and cash still owed at the counter leave Pay current.
+   */
+  paid: boolean;
 };
 
 /**
@@ -258,14 +264,16 @@ export type CounterPay = {
  */
 export function counterPay(order: Pick<Order, "totalMinor" | "expressOrder" | "payments">): CounterPay {
   const express = order.expressOrder;
-  const amount = formatPhp(express?.money?.totalMinor ?? order.totalMinor ?? 0);
+  const dueMinor = express?.money?.totalMinor ?? order.totalMinor ?? 0;
+  const amount = formatPhp(dueMinor);
   const record = order.payments?.initial ?? order.payments?.downpayment;
   const confirmed = record?.status === "confirmed" || express?.payment?.status === "confirmed";
   if (express?.payment?.method === "cash_at_pickup" && !confirmed) {
-    return { label: "Pay at the counter", value: `${amount} cash`, summary: "Cash at pickup", cash: true };
+    return { label: "Pay at the counter", value: `${amount} cash`, summary: "Cash at pickup", cash: true, paid: false };
   }
-  if (confirmed) return { label: "Paid", value: amount, summary: "Paid", cash: false };
-  return { label: "Payment sent · GRIDGO is checking", value: amount, summary: "GRIDGO is checking", cash: false };
+  if (confirmed) return { label: "Paid", value: amount, summary: "Paid", cash: false, paid: true };
+  if (dueMinor <= 0) return { label: "Nothing to pay", value: amount, summary: "Nothing to pay", cash: false, paid: true };
+  return { label: "Payment sent · GRIDGO is checking", value: amount, summary: "GRIDGO is checking", cash: false, paid: false };
 }
 
 /** "12 pages · A4 · B&W" from the order's own settings and GRIDGO's page count. */

@@ -31,7 +31,8 @@ it("says the order is in, sums it up and promises the PIN only after I'm on my w
   jest.mocked(api.getOrder).mockResolvedValue(pinOrder());
   await renderScreen(<ExpressOrderRoute />);
   expect(await screen.findByText(`${SHOP_A.name} accepted your order and is printing it now.`)).toBeTruthy();
-  expect(screen.getByLabelText("All 4 steps done")).toBeTruthy();
+  // Cash is still owed at the counter, so Pay is the current step (review of #555, B1).
+  expect(screen.getByLabelText("Step 4 of 4: Pay")).toBeTruthy();
   expect(screen.getByText("12 pages · A4 · B&W")).toBeTruthy();
   expect(screen.getByText("~10 min")).toBeTruthy();
   expect(screen.getByText("Cash at pickup")).toBeTruthy();
