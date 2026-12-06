@@ -223,12 +223,41 @@ export function acceptChoice(
   };
 }
 
-/** What a full refund means on this order, said before they choose it. */
-export function shopRecoveryRefundNote(order: Pick<Order, "payments">): string {
+/**
+ * A receipt the client sent that Operations has not decided yet: an
+ * installment, an Express receipt kept after the order closed (gridgo-api#571),
+ * or the new shop's top-up. Read only from what the order carries.
+ */
+export function receiptBeingChecked(order: Pick<Order, "payments"> & Partial<Pick<Order, "expressOrder" | "changeRequests">>): boolean {
+  return (
+    Object.values(order.payments ?? {}).some((installment) => installment?.status === "pending_confirmation") ||
+    order.expressOrder?.payment?.lateReceipt?.status === "ops_review" ||
+    (order.changeRequests ?? []).some((change) => change.status === "pending_confirmation")
+  );
+}
+
+/**
+ * What a full refund means on this order, said before they choose it. Null
+ * while nothing is confirmed but a receipt the client sent waits on
+ * Operations (finding N1): they did pay, so "you have not paid" would be false,
+ * and nothing is said in its place.
+ */
+export function shopRecoveryRefundNote(
+  order: Pick<Order, "payments"> & Partial<Pick<Order, "expressOrder" | "changeRequests">>,
+): string | null {
   const paid = confirmedPaidMinor(order);
-  return paid > 0
-    ? `All ${formatPhp(paid)} you paid comes back. Operations sends it to your receiving QR.`
-    : "You have not paid for this yet, so the order is cancelled and nothing is charged.";
+  if (paid > 0) return `All ${formatPhp(paid)} you paid comes back. Operations sends it to your receiving QR.`;
+  return receiptBeingChecked(order) ? null : "You have not paid for this yet, so the order is cancelled and nothing is charged.";
+}
+
+/**
+ * The refund the client chose from this decision, while it is open or once it
+ * is sent: the order names it, so nothing else needs to have loaded for the
+ * order to read as stopped (review of #562).
+ */
+export function shopRecoveryRefundId(order: Partial<Pick<Order, "shopRecovery">>): string | null {
+  const recovery = order.shopRecovery;
+  return recovery && ["refund_requested", "refunded"].includes(recovery.status) ? recovery.refundRequestId ?? null : null;
 }
 
 export const SHOP_RECOVERY_ACCEPT_NOTE =
@@ -352,6 +381,16 @@ export function shopRecoveryNotificationCopy(
 export function shopRecoveryNotificationNeedsYou(notification: Pick<Notification, "type" | "body">): boolean {
   if (notification.type !== SHOP_RECOVERY_NOTIFICATION_TYPE) return false;
   return !/accepted a replacement|chose a full refund|reviewing/i.test(notification.body ?? "");
+}
+
+/**
+ * Whether the row says the shop's cancel still stands: the order did not carry
+ * on with a new shop. While it does, a survey about the order must not speak
+ * for the job (finding N1: gridgo-api writes `order_survey_available` in the
+ * same moment as the shop's cancel).
+ */
+export function shopRecoveryNotificationStopsJob(notification: Pick<Notification, "type" | "body">): boolean {
+  return notification.type === SHOP_RECOVERY_NOTIFICATION_TYPE && !/accepted a replacement/i.test(notification.body ?? "");
 }
 
 /** Whether this change request is the "pay the rest" for a shop move, which the recovery owns. */

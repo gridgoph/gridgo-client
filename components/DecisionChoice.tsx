@@ -5,8 +5,8 @@ import { SecondaryButton } from "@/components/SecondaryButton";
 
 type Props = {
   label: string;
-  /** What happens next if they choose this, said before they do. */
-  note: string;
+  /** What happens next if they choose this, said before they do. Null draws no line. */
+  note: string | null;
   primary?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -24,7 +24,7 @@ export function DecisionChoice({ label, note, primary, disabled, onPress }: Prop
       ) : (
         <SecondaryButton label={label} disabled={disabled} onPress={onPress} />
       )}
-      <Text className="px-1 text-caption text-text-muted">{note}</Text>
+      {note ? <Text className="px-1 text-caption text-text-muted">{note}</Text> : null}
     </View>
   );
 }
