@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { ChevronDown, Navigation, SlidersHorizontal, X } from "lucide-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Platform, ScrollView, Text, View } from "react-native";
+import { AccessibilityInfo, BackHandler, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PlaceSheet } from "@/components/express/PaySheets";
@@ -401,6 +401,16 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     },
     [],
   );
+  // Android Back closes the note first, like its Close control; only then
+  // does Back step out of the map (review B5).
+  useEffect(() => {
+    if (!locateNote) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setLocateNote(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [locateNote]);
 
   // A pressed spot belongs to this map; leaving the step lets it go.
   useEffect(() => () => useExpressSpot.getState().clear(), []);

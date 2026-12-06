@@ -117,6 +117,9 @@ async function readPosition(quiet = false): Promise<DeviceLocationResult> {
   }
   const precise = Location.Accuracy?.Highest ?? Location.Accuracy?.High;
   const rough = Location.Accuracy?.Balanced ?? Location.Accuracy?.Low ?? 2;
+  // The satellite read has already offered Android's settings dialog when a
+  // provider is off: one tap opens it at most once, so the fallback is quiet.
+  const offered = precise != null && !quiet;
   if (precise != null) {
     try {
       const reading = await withTimeout(
@@ -131,7 +134,7 @@ async function readPosition(quiet = false): Promise<DeviceLocationResult> {
   }
   try {
     const reading = await withTimeout(
-      Location.getCurrentPositionAsync({ accuracy: rough, ...quietRead(quiet) }) as Promise<Reading>,
+      Location.getCurrentPositionAsync({ accuracy: rough, ...quietRead(quiet || offered) }) as Promise<Reading>,
       FALLBACK_FIX_TIMEOUT_MS,
     );
     return resultFrom(reading) ?? { status: "unavailable", message: LOCATION_UNAVAILABLE };
