@@ -250,6 +250,18 @@ function PriceTrouble({ line, onRetry, inset = false }: { line: string; onRetry:
  * that printer's card, whose Send order takes the order on to Pay. Nothing
  * scrolls the page: every choice is a panel over the map.
  */
+/**
+ * Locate attempts on the map. Each tap remembers the epoch it was made in; a
+ * Pick up/Deliver or step change, or the route losing focus, moves it on, so a
+ * reply for the old attempt is dropped even if the client is back by then.
+ */
+let locateEpoch = 0;
+
+/** Cancel the map's locate attempt now: called on a mode change and on navigation blur. */
+export function cancelPrinterLocate(): void {
+  locateEpoch++;
+}
+
 export function PrinterStep({ locations, focused = true }: { locations?: ExpressPrinterLocation[]; focused?: boolean }) {
   const colors = useThemeColors();
   const router = useRouter();
@@ -304,9 +316,6 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const [locateNote, setLocateNote] = useState<string | null>(null);
   const [locatingMe, setLocatingMe] = useState(false);
   const locateTap = useRef(0);
-  // Each locate attempt belongs to the mode and focus it was made in: a change
-  // of either cancels it, even if the client is back before it lands (review B2).
-  const locateAttempt = useRef(0);
 
   const shopPrices = usesShopPrices(prints);
   const delivering = fulfilment === "delivery";
@@ -381,16 +390,18 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       return;
     }
     const mine = ++locateTap.current;
-    const attempt = locateAttempt.current;
+    const attempt = locateEpoch;
     const flow = expressFlow();
     const choice = useExpress.getState().placeChoice;
     setLocatingMe(true);
     const result = await requestCurrentLocation();
     if (mine !== locateTap.current) return;
     setLocatingMe(false);
-    // Cancelled by a mode or focus change, or left Express, or chose another
-    // place while the phone answered: the answer is for nothing on screen.
-    if (attempt !== locateAttempt.current || expressFlow() !== flow || useExpress.getState().placeChoice !== choice) return;
+    // Cancelled by a mode, step or focus change, or left Express, or chose
+    // another place while the phone answered: the answer is for nothing on
+    // screen. The store is checked as it is now too, before any render.
+    const now = useExpress.getState();
+    if (attempt !== locateEpoch || expressFlow() !== flow || now.placeChoice !== choice || now.step !== "printer" || now.fulfilment !== "pickup") return;
     if (result.status !== "ok") {
       setLocateNote(placeListLocationNote(result));
       return;
@@ -404,9 +415,19 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     },
     [],
   );
+  // The mode or step changing cancels a locate attempt in the same call that
+  // changes it, not in a later effect (review B2).
+  useEffect(
+    () =>
+      useExpress.subscribe((state, previous) => {
+        if (state.fulfilment !== previous.fulfilment || state.step !== previous.step) cancelPrinterLocate();
+      }),
+    [],
+  );
+  // Losing focus cancels it too: the route also cancels on navigation blur.
   useEffect(() => {
-    locateAttempt.current++;
-  }, [fulfilment, focused]);
+    if (!focused) cancelPrinterLocate();
+  }, [focused]);
   // Android Back closes the note first, like its Close control; only then
   // does Back step out of the map (review B5). Only while the map is focused:
   // with Alerts on top, Back is Alerts'.

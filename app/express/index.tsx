@@ -1,13 +1,13 @@
 import { usePreventRemove } from "expo-router/react-navigation";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect } from "react";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { ExpressStepBar } from "@/components/express/ExpressChrome";
 import { FilesStep } from "@/components/express/FilesStep";
 import { PayFooter, PayStep } from "@/components/express/PayStep";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
-import { PrinterStep } from "@/components/express/PrinterStep";
+import { cancelPrinterLocate, PrinterStep } from "@/components/express/PrinterStep";
 import { useExpressDefaultPlace } from "@/hooks/useExpressDefaultPlace";
 import { useExpressPrinterRead } from "@/hooks/useExpressPrinterRead";
 import { useScreenFocused } from "@/hooks/useScreenFocused";
@@ -57,6 +57,9 @@ export default function ExpressScreen() {
   const fareLimit = useExpress((state) => state.fareLimit);
   const whoPrints = useExpress((state) => state.whoPrints);
   const focused = useScreenFocused();
+  // Blur (Alerts opened on top) cancels the map's locate attempt at once,
+  // before the focus change reaches the map as a prop (review B2).
+  useFocusEffect(useCallback(() => () => cancelPrinterLocate(), []));
   const shopsOnly = useExpress((state) => state.shopsOnly);
   const verifiedOnly = useExpress((state) => state.verifiedOnly);
   const fulfilment = useExpress((state) => state.fulfilment);
