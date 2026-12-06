@@ -186,7 +186,7 @@ export function RatingForm({
         </Text>
         {shop ? (
           <Text className={short ? "text-center text-body text-text-secondary" : "text-center text-body-lg text-text-secondary"}>
-            Your stars show on their shop, so other students know who prints well.
+            Your stars show on their shop, so others know who prints well.
           </Text>
         ) : null}
       </View>
@@ -234,7 +234,7 @@ export function RatingForm({
         <TextField
           value={comment}
           onChangeText={setComment}
-          placeholder={low ? "What went wrong? (optional)" : "Anything other students should know?"}
+          placeholder={low ? "What went wrong? (optional)" : "Anything others should know?"}
           accessibilityLabel="Comment (optional)"
           maxLength={RATING_COMMENT_MAX}
         />

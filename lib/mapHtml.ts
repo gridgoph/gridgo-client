@@ -334,12 +334,14 @@ export function buildMapHtml(model: MapModel): string {
     .psearch { position: relative; width: 200px; height: 200px; pointer-events: none; }
     .psearch-ring {
       position: absolute; inset: 0; border-radius: 999px; box-sizing: border-box;
-      border: 2px solid rgba(47,111,237,0.85); background: rgba(47,111,237,0.16);
+      /* Light OSM tiles swallowed a 2 px ring (UX review of #547): heavier, with a thin white halo. */
+      border: 3px solid rgba(21,101,192,0.95); background: rgba(21,101,192,0.22);
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.8);
       transform: scale(0.12); opacity: 0;
       animation: psearch 2.4s ease-out infinite;
     }
     .psearch-ring + .psearch-ring { animation-delay: 1.2s; }
-    .dark-attr .psearch-ring { border-color: rgba(66,165,245,0.9); background: rgba(66,165,245,0.18); }
+    .dark-attr .psearch-ring { border-width: 2px; border-color: rgba(66,165,245,0.9); background: rgba(66,165,245,0.18); box-shadow: none; }
     @keyframes psearch {
       0% { transform: scale(0.12); opacity: 0; }
       12% { transform: scale(0.25); opacity: 1; }
@@ -404,7 +406,8 @@ export function buildMapHtml(model: MapModel): string {
     function fitOptions(m) {
       var top = 36 + (m.padTop || 0);
       var bottom = 36 + (m.padBottom || 0);
-      return { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], maxZoom: 17 };
+      // Reduced motion moves the camera in one step, never a pan (UX review of #547).
+      return { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], maxZoom: 17, animate: !m.reduceMotion };
     }
 
     // The client put the pin down themselves (tap or drag): it is where they
@@ -495,11 +498,14 @@ export function buildMapHtml(model: MapModel): string {
 
     function pinHead(skin, glyph) {
       var wide = glyph.length > 1;
+      // A word of four letters or more ("Shop", "GRIDGO") is set to the head's
+      // inner width, or its ends are cut off by the pin's edge (prodqa 1206).
+      var long = glyph.length > 3;
       var glyphHtml = glyph
         ? '<text x="17" y="17" dy="0.35em" text-anchor="middle"'
           + ' font-family="system-ui, -apple-system, sans-serif"'
-          + ' font-size="' + (wide ? 11 : 14) + '" font-weight="800"'
-          + ' letter-spacing="' + (wide ? '0.3' : '0') + '"'
+          + ' font-size="' + (long ? (glyph.length > 4 ? 7.5 : 9) : wide ? 11 : 14) + '" font-weight="800"'
+          + (long ? ' textLength="21" lengthAdjust="spacingAndGlyphs"' : ' letter-spacing="' + (wide ? '0.3' : '0') + '"')
           + ' fill="' + skin.ink + '">' + escapeHtml(glyph) + '</text>'
         : '';
       return '<svg class="pin-head" viewBox="0 0 34 48" xmlns="http://www.w3.org/2000/svg">'
@@ -735,7 +741,7 @@ export function buildMapHtml(model: MapModel): string {
         if (key === printerFrameKey || userMoved) return;
         printerFrameKey = key;
         if (bounds.length >= 2) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 16 }));
-        else if (bounds.length === 1) map.setView(bounds[0], 14);
+        else if (bounds.length === 1) map.setView(bounds[0], 14, { animate: !m.reduceMotion });
         else map.setView([${DAVAO_CENTRE.lat}, ${DAVAO_CENTRE.lng}], ${DAVAO_CENTRE.zoom});
         return;
       }
@@ -842,6 +848,15 @@ export type DeliveryMapInput = {
   recenterKey?: number;
   reduceMotion?: boolean;
 };
+
+/** What a screen reader hears for the map: only what it actually shows (prodqa 1206). */
+export function deliveryMapLabel(input: { pickup: unknown; dropoff: unknown; rider: unknown }): string {
+  if (input.dropoff && input.rider) return "Map showing your delivery address and the rider";
+  if (input.dropoff && input.pickup) return "Map showing the pickup and your delivery address";
+  if (input.dropoff) return "Map showing your delivery address";
+  if (input.rider) return "Map showing the rider";
+  return "Map showing the shop";
+}
 
 /**
  * The model both map hosts push into the page — the WebView on a phone and

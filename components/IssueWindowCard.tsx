@@ -22,6 +22,8 @@ import { formatRelativeTime } from "@/lib/relativeTime";
 import {
   checkIssueDescription,
   checkProblemPhotos,
+  CLOSE_AS_FINE_BODY,
+  CLOSE_AS_FINE_FAILED,
   DEFAULT_ISSUE_WINDOW_HOURS,
   issueDecisionView,
   issueKindLabel,
@@ -145,10 +147,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
     } catch (e) {
       setClosingAsFine(false);
       setError(
-        userFacingError(
-          e,
-          "GRIDGO could not close this job just now. Check your connection and try again — the window stays open meanwhile.",
-        ),
+        userFacingError(e, CLOSE_AS_FINE_FAILED),
       );
     } finally {
       setBusy(false);
@@ -356,7 +355,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
       <ConfirmDialog
         visible={closingAsFine}
         question={`Close ${order.title} as fine?`}
-        body="This confirms the order arrived as agreed. The check window closes now, your supplier is paid for the job, and neither a problem nor a refund can be asked for on it from the app."
+        body={CLOSE_AS_FINE_BODY}
         confirmLabel="Yes, everything is fine"
         cancelLabel="Not yet"
         busy={busy}

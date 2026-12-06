@@ -27,6 +27,18 @@ export const LOCATION_DENIED =
 export const LOCATION_UNAVAILABLE =
   "This phone cannot share a location. Search for the place, or tap the map.";
 
+/**
+ * The same refusal, for a sheet that lists saved places and has no search
+ * field (Express "Find shops near"): it must not send the client looking for
+ * a search box that is not there (prodqa 1206).
+ */
+export function placeListLocationNote(result: { status: "denied" | "unavailable"; message: string }): string {
+  if (result.message === LOCATION_DENIED) return "Location is off for GRIDGO. Choose a saved place, or allow location in the phone's settings.";
+  if (result.message === LOCATION_UNAVAILABLE) return "This phone cannot share a location. Choose a saved place.";
+  if (result.message === LOCATION_NEEDS_REBUILD) return "Pinning your location needs a rebuilt GRIDGO app on this phone. Choose a saved place.";
+  return result.message;
+}
+
 /** How long a satellite fix may take before the network's rougher one is used. */
 export const PRECISE_FIX_TIMEOUT_MS = 10000;
 

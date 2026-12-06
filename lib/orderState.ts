@@ -147,6 +147,8 @@ export function orderStateMeta(
     Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder">>,
 ): OrderStateMeta {
   if (order.expressOrder && order.state === "supplier_assigned") return expressChoiceWaiting(order) ? EXPRESS_CHOICE_META : EXPRESS_ASKING_META;
+  // An Express pick-up is collected at the shop the moment it is ready: no rider is dispatched.
+  if (order.expressOrder && order.fulfillmentMode === "pickup" && order.state === "ready_for_dispatch") return EXPRESS_PICKUP_READY_META;
   // The state is still "In production" on the server while the shop question
   // is open, but nothing is being printed; the chip must not say otherwise.
   if (shopChangeStopsJob(order)) return PAUSED_META;
@@ -162,6 +164,7 @@ export function orderStateMeta(
   return getOrderStateMeta(order.state, order.fulfillmentMode, paysInFull(order));
 }
 
+const EXPRESS_PICKUP_READY_META: OrderStateMeta = { label: "Ready for pickup", tone: "success", icon: "circle-check" };
 const REPLACEMENT_CANCELLED_META: OrderStateMeta = { label: "Cancelled · refund in progress", tone: "error", icon: "circle-x" };
 const FILE_CHANGE_META: OrderStateMeta = { label: "File change in progress", tone: "info", icon: "clock" };
 

@@ -39,6 +39,13 @@ export function specialInstructionsLength(text: string): number {
   return [...text.trim()].length;
 }
 
+/** The box's example, in the trade of the item it is on: shirt sizes only on apparel (prodqa 1206). */
+export function specialInstructionsExample(subcategoryCode: string | null | undefined): string {
+  return subcategoryCode === "custom_apparel"
+    ? "For example: names to print on each shirt size"
+    : "For example: a staple on the left, or darker lines";
+}
+
 /** Why this note cannot be saved, or null. Never truncated silently. */
 export function specialInstructionsProblem(text: string): string | null {
   const over = specialInstructionsLength(text) - SPECIAL_INSTRUCTIONS_MAX;

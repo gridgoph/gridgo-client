@@ -9,6 +9,7 @@ const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
   router: { push: mockPush, replace: jest.fn(), back: jest.fn() },
   useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn() }),
+  useLocalSearchParams: () => ({}),
   useFocusEffect: (effect: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useEffect } = require("react");

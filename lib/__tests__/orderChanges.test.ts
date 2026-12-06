@@ -13,6 +13,7 @@ import {
   paidChanges,
   settledChangeLabel,
   settledChanges,
+  specialInstructionsExample,
   specialInstructionsCount,
   specialInstructionsLength,
   specialInstructionsProblem,
@@ -171,5 +172,13 @@ describe("change notifications", () => {
     const rejected = presentNotification(row("order_change_payment_rejected"));
     expect(rejected.lane).toBe("need_you");
     expect(rejected.callout?.title).toBe("Check the reason and send it again");
+  });
+});
+
+describe("specialInstructionsExample (prodqa 1206)", () => {
+  it("talks about shirt sizes only on apparel", () => {
+    expect(specialInstructionsExample("custom_apparel")).toBe("For example: names to print on each shirt size");
+    expect(specialInstructionsExample("document_printing")).toBe("For example: a staple on the left, or darker lines");
+    expect(specialInstructionsExample(null)).toBe("For example: a staple on the left, or darker lines");
   });
 });

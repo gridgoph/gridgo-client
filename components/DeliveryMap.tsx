@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import { GRIDGO_OFFICE_LABEL } from "@/lib/gridgoOffice";
-import { buildMapHtml, deliveryMapModel, parseMapMessage } from "@/lib/mapHtml";
+import { buildMapHtml, deliveryMapLabel, deliveryMapModel, parseMapMessage } from "@/lib/mapHtml";
 import { isGeoPoint, type GeoPoint, type LonLat } from "@/lib/tracking";
 
 export type DeliveryMapProps = {
@@ -134,7 +134,7 @@ export function DeliveryMap({
         // Its own opaque origin: the map page can run its script and open the
         // attribution links, and can reach nothing of the app around it.
         sandbox: "allow-scripts allow-popups",
-        title: "Map showing your delivery address and the rider",
+        title: deliveryMapLabel({ pickup, dropoff, rider }),
         onLoad: () => {
           ready.current = true;
           frame.current?.contentWindow?.postMessage(JSON.stringify(model), "*");

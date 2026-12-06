@@ -7,6 +7,7 @@ import {
   locateForDefault,
   peekCurrentLocation,
   requestCurrentLocation,
+  placeListLocationNote,
 } from "@/lib/deviceLocation";
 import * as nativeModules from "@/lib/nativeModules";
 
@@ -246,5 +247,19 @@ describe("locateForDefault never opens a dialog it was not meant to", () => {
     Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: false, status: "undetermined", canAskAgain: true });
     await expect(locateForDefault(true, () => false)).resolves.toBeNull();
     expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("placeListLocationNote (prodqa 1206)", () => {
+  it("points at the saved places a sheet without a search field actually lists", () => {
+    const denied = placeListLocationNote({ status: "denied", message: LOCATION_DENIED });
+    expect(denied).toBe("Location is off for GRIDGO. Choose a saved place, or allow location in the phone's settings.");
+    expect(denied).not.toMatch(/Search/);
+    expect(placeListLocationNote({ status: "unavailable", message: LOCATION_UNAVAILABLE })).toBe(
+      "This phone cannot share a location. Choose a saved place.",
+    );
+    expect(placeListLocationNote({ status: "unavailable", message: LOCATION_NEEDS_REBUILD })).toBe(
+      "Pinning your location needs a rebuilt GRIDGO app on this phone. Choose a saved place.",
+    );
   });
 });

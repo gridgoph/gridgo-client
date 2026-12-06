@@ -1,4 +1,4 @@
-import { buildMapHtml, printerMapModel } from "@/lib/mapHtml";
+import { buildMapHtml, deliveryMapModel, printerMapModel } from "@/lib/mapHtml";
 import { searchingTitle } from "@/lib/printerMap";
 
 // gridgo-client#546: while the read for this place is out, the map says it
@@ -40,4 +40,10 @@ describe("searchingTitle", () => {
     expect(searchingTitle("delivery", false)).toBe("Looking for printers that deliver to you…");
     expect(searchingTitle("pickup", true, "A3 and plans")).toBe("Looking for shops that print A3 and plans…");
   });
+});
+
+// UX review of #547: under reduced motion the answer's camera move is one step, not a pan.
+it("moves the printer map's camera without animation under reduced motion", () => {
+  const html = buildMapHtml(deliveryMapModel({ theme: "light", pickup: null, dropoff: null, rider: null, stale: false, route: [], routed: false, routeColor: "#FFDE58", pickupLabel: "" }));
+  expect(html).toContain("animate: !m.reduceMotion");
 });
