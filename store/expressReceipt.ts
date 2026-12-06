@@ -112,6 +112,10 @@ type QrShownState = {
   cashChosen: Record<string, boolean>;
   /** The saved record is back from the phone's storage: no payment method is offered before. */
   hydrated: boolean;
+  /** Reading it failed. That is not an empty record: nothing is offered or saved until a read works. */
+  readFailed: boolean;
+  /** Try again: read the phone's copy once more. */
+  reread: () => void;
   keyFor: typeof receiptAttemptKey;
   record: (attemptKey: string, amountMinor: number) => void;
   recordProof: (draftKey: string, fileId: string, amountMinor: number) => void;
@@ -171,6 +175,12 @@ export const useQrShown = create<QrShownState>()(
       proofs: {},
       cashChosen: {},
       hydrated: false,
+      readFailed: false,
+      reread: () => {
+        if (get().hydrated) return;
+        set({ readFailed: false });
+        void useQrShown.persist.rehydrate();
+      },
       keyFor: receiptAttemptKey,
       record: (attemptKey, amountMinor) => set({ shown: { ...get().shown, [attemptKey]: amountMinor } }),
       recordProof: (draftKey, fileId, amountMinor) => set({ proofs: { ...get().proofs, [draftKey]: { fileId, amountMinor } } }),
@@ -198,8 +208,14 @@ export const useQrShown = create<QrShownState>()(
       name: "gridgo-express-qr-shown",
       storage: savedUntilHydrated,
       partialize: (state) => ({ shown: state.shown, proofs: state.proofs }),
-      onRehydrateStorage: () => () => {
-        useQrShown.setState({ hydrated: true });
+      onRehydrateStorage: () => (_state, error) => {
+        // A failed read leaves the store unloaded, so the guarded storage writes nothing over the
+        // copy still on the phone, and Pay waits on Try again.
+        if (error) {
+          useQrShown.setState({ readFailed: true });
+          return;
+        }
+        useQrShown.setState({ hydrated: true, readFailed: false });
         if (pendingAccount === undefined) return;
         const account = pendingAccount;
         pendingAccount = undefined;

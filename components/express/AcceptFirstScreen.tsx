@@ -93,7 +93,7 @@ import { isHomePrinter, mappablePickup } from "@/lib/homePrinter";
 import { checkPaymentReference } from "@/lib/payment";
 import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } from "@/lib/savePaymentQr";
 import { DISCUSSION_SECONDS, latestLowered, loweredTotalLine, noDealInTimeLine, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
-import { addReceiptAgainLine, alreadyPaidLine, CASH_AFTER_QR, heldAmountMinor, mismatchReviewLine, PAY_START_FAILED, PAY_STARTING, priceChangedLine } from "@/lib/expressPayStart";
+import { addReceiptAgainLine, alreadyPaidLine, CASH_AFTER_QR, heldAmountMinor, mismatchReviewLine, PAY_START_FAILED, PAY_STARTING, priceChangedLine, SAVED_PAY_READ_FAILED } from "@/lib/expressPayStart";
 import { useExpressPayStart } from "@/store/expressPayStart";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { apiErrorCode } from "@/lib/whoPrints";
@@ -1072,6 +1072,7 @@ function CashPanel({ order, now, shop, method, onMethod, onResult, onRead }: Pan
       </View>
       {rule.field}
       <ErrorLine text={movedFrom != null && movedFrom !== amount ? null : action.error} />
+      {hydrated ? null : <SavedPayLoading />}
       <PrimaryButton
         label={action.busy ? "Confirming…" : `Confirm · pay ${shortPesos(amount)} at pickup`}
         busy={Boolean(action.busy)}
@@ -1249,6 +1250,28 @@ function MethodSwitch({ method, cashOpen, onMethod }: { method: "cash_at_pickup"
 }
 
 /**
+ * The saved amounts are still being read from the phone, or the read failed.
+ * Either way nothing is paid yet: a failed read offers Try again, which reads
+ * the phone's copy once more (review of #558).
+ */
+function SavedPayLoading() {
+  const failed = useQrShown((state) => state.readFailed);
+  if (failed) {
+    return (
+      <>
+        <ErrorLine text={SAVED_PAY_READ_FAILED} />
+        <SecondaryButton label="Try again" onPress={() => useQrShown.getState().reread()} />
+      </>
+    );
+  }
+  return (
+    <View className="gap-2" accessibilityRole="progressbar" accessibilityLabel={PAY_STARTING} testID="pay-starting">
+      <View className="h-32 rounded-card bg-surface-variant" />
+    </View>
+  );
+}
+
+/**
  * QR Ph while payments are checked by hand: GRIDGO's QR and the amount, Save
  * QR, then the receipt with its reference read off the screenshot.
  */
@@ -1354,9 +1377,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, f
         }}
       />
       {!hydrated ? (
-        <View className="gap-2" accessibilityRole="progressbar" accessibilityLabel={PAY_STARTING} testID="pay-starting">
-          <View className="h-32 rounded-card bg-surface-variant" />
-        </View>
+        <SavedPayLoading />
       ) : waitsForTap && !changed ? (
         <PrimaryButton
           label={`Show QR to pay ${shortPesos(offeredAmount)}`}

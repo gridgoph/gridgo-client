@@ -80,6 +80,9 @@ export function mismatchReviewLine(
   return `GRIDGO is checking a difference between your receipt${sent} and the amount due${due}. Wait for GRIDGO and do not pay again.`;
 }
 
+/** The saved amounts could not be read from the phone: nothing is paid until they are. */
+export const SAVED_PAY_READ_FAILED = "Your payment details on this phone did not load. Try again before you pay.";
+
 /** A receipt in the draft with no amount of its own: added again, it is bound to this amount. */
 export function addReceiptAgainLine(amountMinor: number): string {
   return `Add your receipt again so GRIDGO knows it is for ${formatPhp(amountMinor)}.`;
