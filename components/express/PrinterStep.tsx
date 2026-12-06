@@ -498,7 +498,16 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-primary">
           <Text className="text-button text-action-yellow-on">Switch to Pick up · no minimum</Text>
         </Pressable>
-        <Pressable onPress={() => useExpress.getState().goTo("preview")} accessibilityRole="button" className="gg-touch items-center justify-center">
+        <Pressable
+          onPress={() => {
+            // Pages and copies are on Preview's settings; a longer document
+            // would otherwise open on its colour-by-page view.
+            useExpress.getState().goTo("preview");
+            useExpress.getState().setPreviewView("settings");
+          }}
+          accessibilityRole="button"
+          className="gg-touch items-center justify-center"
+        >
           <Text className="text-body-lg font-medium text-text-secondary underline">Go back and add pages</Text>
         </Pressable>
       </View>
