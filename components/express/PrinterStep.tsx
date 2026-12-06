@@ -304,6 +304,9 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const [locateNote, setLocateNote] = useState<string | null>(null);
   const [locatingMe, setLocatingMe] = useState(false);
   const locateTap = useRef(0);
+  // Each locate attempt belongs to the mode and focus it was made in: a change
+  // of either cancels it, even if the client is back before it lands (review B2).
+  const locateAttempt = useRef(0);
 
   const shopPrices = usesShopPrices(prints);
   const delivering = fulfilment === "delivery";
@@ -378,16 +381,16 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       return;
     }
     const mine = ++locateTap.current;
+    const attempt = locateAttempt.current;
     const flow = expressFlow();
     const choice = useExpress.getState().placeChoice;
     setLocatingMe(true);
     const result = await requestCurrentLocation();
     if (mine !== locateTap.current) return;
     setLocatingMe(false);
-    // Left Express or this step, chose another place, or switched to Deliver
-    // while the phone answered: the answer was for Pick up here (review B2).
-    const now = useExpress.getState();
-    if (expressFlow() !== flow || now.placeChoice !== choice || now.step !== "printer" || now.fulfilment !== "pickup") return;
+    // Cancelled by a mode or focus change, or left Express, or chose another
+    // place while the phone answered: the answer is for nothing on screen.
+    if (attempt !== locateAttempt.current || expressFlow() !== flow || useExpress.getState().placeChoice !== choice) return;
     if (result.status !== "ok") {
       setLocateNote(placeListLocationNote(result));
       return;
@@ -401,16 +404,20 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     },
     [],
   );
-  // Android Back closes the note first, like its Close control; only then
-  // does Back step out of the map (review B5).
   useEffect(() => {
-    if (!locateNote) return;
+    locateAttempt.current++;
+  }, [fulfilment, focused]);
+  // Android Back closes the note first, like its Close control; only then
+  // does Back step out of the map (review B5). Only while the map is focused:
+  // with Alerts on top, Back is Alerts'.
+  useEffect(() => {
+    if (!locateNote || !focused) return;
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       setLocateNote(null);
       return true;
     });
     return () => back.remove();
-  }, [locateNote]);
+  }, [locateNote, focused]);
 
   // A pressed spot belongs to this map; leaving the step lets it go.
   useEffect(() => () => useExpressSpot.getState().clear(), []);
