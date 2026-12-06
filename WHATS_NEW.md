@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.837 (Fix)
+
+- If your phone closes GRIDGO while you add an Express payment receipt, Home now offers to take you back to pay.
+
 ## 1.0.826 (Fix)
 
 - "Who prints it?" now says it is looking for printers, with a moving ring on the map, instead of showing 0 printers.
