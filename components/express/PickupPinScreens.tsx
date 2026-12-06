@@ -3,6 +3,7 @@ import { Stack, useRouter } from "expo-router";
 import { Check, MessageSquare, Phone, PersonStanding } from "lucide-react-native";
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BottomPanel, SentStepLine } from "@/components/express/AcceptFirstParts";
 import { MapBackdrop, shopOf, type ShopFacts } from "@/components/express/AcceptFirstScreen";
@@ -95,6 +96,7 @@ function readyIn(order: api.Order, now: number): { label: string; value: string 
 }
 
 function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts; now: number }) {
+  const insets = useSafeAreaInsets();
   const replaceEnabled = usePlatformSettings((state) => state.settings?.expressFileReplacementEnabled === true);
   const colors = useThemeColors();
   const router = useRouter();
@@ -153,7 +155,7 @@ function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts
           </Text>
         </View>
       </View>
-      <View className="gap-1 border-t border-outline-subtle px-4 pb-3 pt-3">
+      <View className="gap-1 border-t border-outline-subtle px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
         <Pressable
           onPress={() => router.push({ pathname: "/order/tracker", params: { id: order.id } })}
           accessibilityRole="button"

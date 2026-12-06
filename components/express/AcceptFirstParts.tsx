@@ -2,6 +2,7 @@ import { Check } from "lucide-react-native";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 
 import { Pressable } from "@/components/Pressable";
@@ -238,9 +239,16 @@ export function MoneyBox({ rows }: { rows: MoneyRow[] }) {
  * never scrolls; the keyboard lifts it when a receipt reference is typed.
  */
 export function BottomPanel({ children }: { children: ReactNode }) {
+  // These screens own the bottom edge: the last button sits above Android's
+  // navigation bar, never under it (prodqa 1206).
+  const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView behavior="padding">
-      <View className="-mt-4 gap-3 bg-surface px-4 pb-3 pt-2" style={{ borderTopLeftRadius: 20, borderTopRightRadius: 20 }}>
+      <View
+        testID="express-bottom-panel"
+        className="-mt-4 gap-3 bg-surface px-4 pt-2"
+        style={{ borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: Math.max(insets.bottom, 12) }}
+      >
         <View className="items-center pb-1">
           <View className="h-1 w-10 rounded-pill bg-outline" />
         </View>
