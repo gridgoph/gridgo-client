@@ -23,3 +23,10 @@ export function heldOrder(order: Order, amountMinor: number): Order {
     },
   };
 }
+
+/** GRIDGO's `expressPriceLoweringEnabled` (gridgo-api#570), on the settings a test already has. */
+export function setPriceLowering(on: boolean) {
+  const { usePlatformSettings } = jest.requireActual("@/store/platformSettings") as typeof import("@/store/platformSettings");
+  const current = usePlatformSettings.getState().settings ?? ({} as api.PlatformSettings);
+  usePlatformSettings.setState({ settings: { ...current, expressPriceLoweringEnabled: on } as api.PlatformSettings });
+}

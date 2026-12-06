@@ -98,8 +98,54 @@ export function needsCheckAgain(attempt: Attempt | undefined, reads: Reads | und
   return attempt?.phase === "uncertain" && blocked(attempt, reads) && (reads?.failed ?? 0) > attempt.since;
 }
 
+type QrShownState = {
+  /** By payment attempt (`receiptAttemptKey`): the amount a QR was on screen with. */
+  shown: Record<string, number>;
+  /** By receipt draft (`receiptDraftKey`): the amount on screen when its proof was added. */
+  proofs: Record<string, number>;
+  /** By attempt: the client answered "Pay cash instead" after a QR. */
+  cashChosen: Record<string, boolean>;
+  keyFor: typeof receiptAttemptKey;
+  record: (attemptKey: string, amountMinor: number) => void;
+  recordProof: (draftKey: string, amountMinor: number) => void;
+  chooseCash: (attemptKey: string) => void;
+  /** The attempt is over (sent, paid in cash) or replaced: its amounts go. */
+  settle: (attemptKey: string, draftKey?: string) => void;
+  forgetProof: (draftKey: string) => void;
+  reset: () => void;
+};
+
+const without = <T,>(record: Record<string, T>, key: string | undefined) => {
+  if (!key || !(key in record)) return record;
+  const next = { ...record };
+  delete next[key];
+  return next;
+};
+
+/**
+ * What the client was shown to pay (review of #558). Lives beside the receipt
+ * drafts, so it outlasts a visit to Pay: a receipt added for ₱43.50 is never
+ * sent as ₱29.00 after the client leaves and comes back, and cash after a QR
+ * always asks about a transfer already made. Kept whether or not GRIDGO held
+ * the price (`pay/start`).
+ */
+export const useQrShown = create<QrShownState>((set, get) => ({
+  shown: {},
+  proofs: {},
+  cashChosen: {},
+  keyFor: receiptAttemptKey,
+  record: (attemptKey, amountMinor) => set({ shown: { ...get().shown, [attemptKey]: amountMinor } }),
+  recordProof: (draftKey, amountMinor) => set({ proofs: { ...get().proofs, [draftKey]: amountMinor } }),
+  chooseCash: (attemptKey) => set({ cashChosen: { ...get().cashChosen, [attemptKey]: true } }),
+  settle: (attemptKey, draftKey) =>
+    set({ shown: without(get().shown, attemptKey), cashChosen: without(get().cashChosen, attemptKey), proofs: without(get().proofs, draftKey) }),
+  forgetProof: (draftKey) => set({ proofs: without(get().proofs, draftKey) }),
+  reset: () => set({ shown: {}, proofs: {}, cashChosen: {} }),
+}));
+
 /** An account change forgets every receipt draft and send. */
 export function clearExpressReceipts(): void {
   useAcceptFirstPayment.getState().clearAll();
   useReceiptSends.getState().reset();
+  useQrShown.getState().reset();
 }

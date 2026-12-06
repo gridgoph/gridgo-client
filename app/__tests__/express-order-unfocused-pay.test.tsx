@@ -21,7 +21,7 @@ jest.mock("@/hooks/useLiveRefresh", () => ({
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   getOrder: jest.fn(),
-  getSettings: jest.fn(async () => ({})),
+  getSettings: jest.fn(async () => ({ expressPriceLoweringEnabled: true })),
   listOrderRefunds: jest.fn(async () => []),
 }));
 
@@ -35,7 +35,7 @@ it("never starts paying from a screen the client is not looking at", async () =>
   await renderScreen(<ExpressOrderRoute />);
   jest.mocked(api.getOrder).mockResolvedValue(acceptedOrder([QR_OPTION]));
   await act(async () => mockReadOrder());
-  expect(await screen.findByTestId("pay-starting")).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Show QR to pay ₱43.50" })).toBeTruthy();
   expect(api.startExpressPayment).not.toHaveBeenCalled();
   expect(screen.queryByText("Pay GRIDGO")).toBeNull();
 });

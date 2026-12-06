@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react-native";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import * as api from "@/lib/api";
 import { acceptedOrder, FIXED_NOW, QR_OPTION, seedRequest } from "@/test/acceptFirstFixtures";
-import { heldOrder } from "@/test/payStartFixtures";
+import { heldOrder, setPriceLowering } from "@/test/payStartFixtures";
 import { renderScreen } from "@/test/renderScreen";
 import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
 
@@ -16,10 +16,11 @@ jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), payExpress: 
 beforeEach(() => {
   seedRequest();
   setServiceFeeSwitch(true);
+  setPriceLowering(true);
 });
 
 const screenFor = (order: api.Order, onResult = jest.fn()) => (
-  <AcceptFirstScreen order={order} previous={null} now={FIXED_NOW} onResult={onResult} onShowOrder={jest.fn()} onRead={jest.fn()} />
+  <AcceptFirstScreen order={order} previous={null} now={FIXED_NOW} openReceipt onResult={onResult} onShowOrder={jest.fn()} onRead={jest.fn()} />
 );
 
 // Review of #558, finding 2: an order read that arrives while the start is pending never reveals a QR.

@@ -2,6 +2,7 @@ import * as api from "@/lib/api";
 import type { ExpressOrder, ExpressPayOption, Order } from "@/lib/api";
 import { printerCard } from "@/test/whoPrintsFixtures";
 import { useExpressPayStart } from "@/store/expressPayStart";
+import { useQrShown } from "@/store/expressReceipt";
 import { useExpressRequest } from "@/store/expressRequest";
 import { useExpressShops } from "@/store/expressShops";
 
@@ -120,6 +121,7 @@ export function acceptedOrder(methods: ExpressPayOption[], express: Partial<Expr
  */
 export function payStartAsOlderGridgo() {
   useExpressPayStart.getState().reset();
+  useQrShown.getState().reset();
   const start = jest.isMockFunction(api.startExpressPayment) ? jest.mocked(api.startExpressPayment) : jest.spyOn(api, "startExpressPayment");
   start.mockReset();
   start.mockRejectedValue(new api.ApiError(404, { error: "not_found" }));

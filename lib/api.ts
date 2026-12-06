@@ -823,6 +823,8 @@ export type ShopRating = { average: number; count: number };
 export type PlatformSettings = {
   approvalProofRequired?: boolean;
   expressFileReplacementEnabled?: boolean;
+  /** A shop may lower an Express price before the client pays (gridgo-api#570). Absent on an older GRIDGO. */
+  expressPriceLoweringEnabled?: boolean;
   expressFileReplacementAcknowledgementRequired?: boolean;
   cash?: { enabled: boolean; limitMinor: number; noShowWaitSeconds?: number };
   /** Express Light colour's upper limit in basis points (CEB14BA0; default 2500). */

@@ -63,6 +63,19 @@ beforeEach(() => {
   jest.mocked(api.prepareExpressPreview).mockResolvedValue([{ fileId: REPORT_FILE.fileId, analysisKey: "prepared", status: "ready" }]);
 });
 
+// Confirmation review of #558, item 3: the shop accepts while the client has the order screen in front.
+// Nothing starts paying until the client taps to show the QR, so Replace file stays offered. Render-only.
+it("an acceptance on screen shows the amount and one button, starts nothing, and keeps Replace file", async () => {
+  jest.mocked(api.getSettings).mockResolvedValue({ ...enabled, expressPriceLoweringEnabled: true });
+  usePlatformSettings.getState().adopt({ ...enabled, expressPriceLoweringEnabled: true });
+  jest.mocked(api.getOrder).mockResolvedValue(unpaid());
+  await renderScreen(<ExpressOrderRoute />);
+  expect(await screen.findByRole("button", { name: "Show QR to pay ₱43.50" })).toBeTruthy();
+  expect(await screen.findByText("Replace file")).toBeTruthy();
+  expect(api.startExpressPayment).not.toHaveBeenCalled();
+  expect(screen.queryByText("Pay GRIDGO")).toBeNull();
+});
+
 async function previewNewFile() {
   await fireEvent.press(await screen.findByRole("button", { name: "Replace file" }));
   await fireEvent.press(screen.getByRole("button", { name: "Choose new file" }));

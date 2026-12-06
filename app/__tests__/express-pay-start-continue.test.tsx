@@ -3,7 +3,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import * as api from "@/lib/api";
 import { acceptedOrder, FIXED_NOW, QR_OPTION, seedRequest } from "@/test/acceptFirstFixtures";
-import { servePayStart } from "@/test/payStartFixtures";
+import { servePayStart, setPriceLowering } from "@/test/payStartFixtures";
 import { renderScreen } from "@/test/renderScreen";
 import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
 
@@ -16,10 +16,11 @@ jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), payExpress: 
 beforeEach(() => {
   seedRequest();
   setServiceFeeSwitch(true);
+  setPriceLowering(true);
 });
 
 const screenFor = (order: api.Order, onResult = jest.fn(), onRead = jest.fn()) => (
-  <AcceptFirstScreen order={order} previous={null} now={FIXED_NOW} onResult={onResult} onShowOrder={jest.fn()} onRead={onRead} />
+  <AcceptFirstScreen order={order} previous={null} now={FIXED_NOW} openReceipt onResult={onResult} onShowOrder={jest.fn()} onRead={onRead} />
 );
 
 // gridgo-api#570: after "The shop changed the price", Continue shows the QR for the new amount. One press.

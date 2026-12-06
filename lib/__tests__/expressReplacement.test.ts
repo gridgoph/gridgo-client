@@ -164,3 +164,14 @@ it("does not offer Change file once GRIDGO holds the price for payment", () => {
   const held = { ...ready, expressOrder: { ...ready.expressOrder!, payment: { ...ready.expressOrder!.payment!, start: { at: "t", amountMinor: 4350, expiresAt: null } } } } as Order;
   expect(canReplaceFile(held, true, now)).toBe(false);
 });
+
+// Confirmation review of #558, item 3: GRIDGO refuses only the unpaid change under a live lock.
+it("keeps Change file for an eligible paid order before printing, whatever start it carries", () => {
+  const base = acceptedOrder([QR_OPTION], { printSettings: [{ fileId: "old" }] as never }, {
+    state: "payment_authorized",
+    productionItems: [{ id: "line", itemName: "Document" }] as never,
+    payments: { initial: { status: "confirmed", method: "qr_manual" }, final_online: { status: "not_required" } } as never,
+  });
+  const paid = { ...base, expressOrder: { ...base.expressOrder!, payment: { ...base.expressOrder!.payment!, start: { at: "t", amountMinor: 4350, expiresAt: null }, release: { method: "qr_ph", kind: "receipt_under_limit", at: "t" } } } } as Order;
+  expect(canReplaceFile(paid, true, Date.parse(base.expressOrder!.payBy!) - 60_000)).toBe(true);
+});

@@ -97,7 +97,7 @@ import { alreadyPaidLine, CASH_AFTER_QR, heldAmountMinor, mismatchReviewLine, PA
 import { useExpressPayStart } from "@/store/expressPayStart";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { apiErrorCode } from "@/lib/whoPrints";
-import { blocked, needsCheckAgain, receiptAttemptKey, receiptDraftKey, useAcceptFirstPayment, useReceiptSends } from "@/store/expressReceipt";
+import { blocked, needsCheckAgain, receiptAttemptKey, receiptDraftKey, useAcceptFirstPayment, useQrShown, useReceiptSends } from "@/store/expressReceipt";
 import { draftOf } from "@/store/checkoutPayment";
 import { useExpress } from "@/store/express";
 import { useExpressRequest, type ExpressRequestContext } from "@/store/expressRequest";
@@ -1011,15 +1011,26 @@ function CashPanel({ order, now, shop, method, onMethod, onResult, onRead }: Pan
   const minimumApplied = express.money?.feeRule?.applied === "minimum" && order.fulfillmentMode !== "delivery";
   // Cash refused because the shop changed the price since the client confirmed it (gridgo-api#570).
   const movedFrom = useExpressPayStart((state) => state.moved[order.id]);
+  // A QR shown for this payment, here or on an earlier visit: the transfer may already be made (review of #558).
+  const userId = usePickerResume((state) => state.owner);
+  const attemptKey = receiptAttemptKey(userId, order.id, null);
+  const qrShown = useQrShown((state) => state.shown[attemptKey] != null && !state.cashChosen[attemptKey]);
+  const asking = useExpressPayStart((state) => state.asking[order.id] === "confirm");
   const confirmCash = () => {
     useExpressPayStart.getState().clearMoved(order.id);
-    return api.payExpress(order.id, { method: "cash_at_pickup", ...rule.body, expectedAmountMinor: amount }).catch((failure: unknown) => {
-      if (apiErrorCode(failure) === "express_price_changed") {
-        useExpressPayStart.getState().markMoved(order.id, amount);
-        onRead?.();
-      }
-      throw failure;
-    });
+    return api
+      .payExpress(order.id, { method: "cash_at_pickup", ...rule.body, expectedAmountMinor: amount })
+      .then((result) => {
+        useQrShown.getState().settle(attemptKey);
+        return result;
+      })
+      .catch((failure: unknown) => {
+        if (apiErrorCode(failure) === "express_price_changed") {
+          useExpressPayStart.getState().markMoved(order.id, amount);
+          onRead?.();
+        }
+        throw failure;
+      });
   };
   return (
     <>
@@ -1061,7 +1072,20 @@ function CashPanel({ order, now, shop, method, onMethod, onResult, onRead }: Pan
         label={action.busy ? "Confirming…" : `Confirm · pay ${shortPesos(amount)} at pickup`}
         busy={Boolean(action.busy)}
         disabled={!cash.available || rule.disabled}
-        onPress={() => void action.run("cash", confirmCash)}
+        onPress={() => (qrShown ? useExpressPayStart.getState().ask(order.id, "confirm") : void action.run("cash", confirmCash))}
+      />
+      <CashAfterQrDialog
+        visible={asking}
+        onReceipt={() => {
+          useExpressPayStart.getState().ask(order.id, null);
+          onMethod("qr_ph");
+        }}
+        onClose={() => useExpressPayStart.getState().ask(order.id, null)}
+        onCash={() => {
+          useExpressPayStart.getState().ask(order.id, null);
+          useQrShown.getState().chooseCash(attemptKey);
+          void action.run("cash", confirmCash);
+        }}
       />
       <PayClock payBy={payByOf(express)} now={now} lead="Confirm within" tail="to keep your slot in line." />
     </>
@@ -1110,21 +1134,30 @@ function useAppActive(): boolean {
  * under the chat or a phone in a pocket never starts it. An older GRIDGO's
  * answer is asked again once a read shows a price history or a hold.
  */
-function usePayHold(order: api.Order, focused: boolean, onResult: (result: api.ExpressActionResult) => void) {
+function usePayHold(
+  order: api.Order,
+  when: { enabled: boolean; focused: boolean; explicit: boolean; seenMinor: number | null },
+  onResult: (result: api.ExpressActionResult) => void,
+) {
   const entry = useExpressPayStart((state) => state.entries[order.id]);
+  // The client's own tap into QR (the QR tile, the home printer's Pay, Show QR), noted until it starts.
+  const tapped = useExpressPayStart((state) => state.entered[order.id] != null);
   const active = useAppActive();
-  const evidence = heldAmountMinor(order) != null || priceChangesOf(order).length > 0;
-  const needsStart = focused && active && (!entry || (entry.phase === "legacy" && evidence));
-  const latest = useRef(order);
+  const held = heldAmountMinor(order) != null;
+  const evidence = held || priceChangesOf(order).length > 0;
+  // Never by mounting: only a QR the client asked to see, or a hold GRIDGO already has (no call then).
+  const asked = when.explicit || tapped || held;
+  const needsStart = when.enabled && when.focused && active && ((!entry && asked) || (entry?.phase === "legacy" && evidence));
+  const latest = useRef({ order, seen: when.seenMinor });
   const adopt = useRef(onResult);
   useEffect(() => {
-    latest.current = order;
+    latest.current = { order, seen: when.seenMinor };
     adopt.current = onResult;
   });
   const start = () =>
     void useExpressPayStart
       .getState()
-      .start(latest.current)
+      .start(latest.current.order, latest.current.seen)
       .then((result) => result && adopt.current(result));
   useEffect(() => {
     if (needsStart) start();
@@ -1133,7 +1166,23 @@ function usePayHold(order: api.Order, focused: boolean, onResult: (result: api.E
     useExpressPayStart.getState().clear(order.id);
     start();
   };
-  return { entry, retry };
+  return { entry, retry, asked };
+}
+
+/** Asked before cash once a QR was shown for this payment: the transfer may already be made. */
+function CashAfterQrDialog({ visible, onReceipt, onCash, onClose }: { visible: boolean; onReceipt: () => void; onCash: () => void; onClose: () => void }) {
+  return (
+    <ConfirmDialog
+      visible={visible}
+      question={CASH_AFTER_QR.question}
+      body={CASH_AFTER_QR.body}
+      confirmLabel={CASH_AFTER_QR.send}
+      cancelLabel={CASH_AFTER_QR.cash}
+      onConfirm={onReceipt}
+      onDismiss={onClose}
+      onCancel={onCash}
+    />
+  );
 }
 
 function MethodTile({
@@ -1199,7 +1248,7 @@ function MethodSwitch({ method, cashOpen, onMethod }: { method: "cash_at_pickup"
  * QR Ph while payments are checked by hand: GRIDGO's QR and the amount, Save
  * QR, then the receipt with its reference read off the screenshot.
  */
-function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, focused }: PanelProps) {
+function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, focused, openReceipt }: PanelProps) {
   const rule = useReplacementRule(order);
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
@@ -1212,36 +1261,57 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, f
   // GRIDGO rejected the last receipt and reopened the window for a new one (gridgo-api#573).
   const rejection = receiptRejection(order, now);
   const resend = rejection?.mode === "checked" && rejection.status === "send" ? rejection : null;
-  // Starting to pay holds the price before the QR shows (gridgo-api#570).
-  const pay = usePayHold(order, focused !== false, onResult);
-  const entry = pay.entry;
-  const failed = entry?.phase === "refused" || entry?.phase === "failed";
-  const ready = (entry?.phase === "held" || entry?.phase === "legacy") && entry.payMinor != null;
-  // The amount due as the newest read has it: GRIDGO's hold, or on an older GRIDGO the order's figure.
-  const due = entry?.phase === "legacy" ? offeredAmount : (heldAmountMinor(order) ?? entry?.payMinor ?? null);
-  // A QR's amount is fixed for that QR: any other amount hides it until the client has been told.
-  const changed = ready && due != null && (!entry.accepted || due !== entry.payMinor);
-  const amount = ready && !changed ? (entry.payMinor as number) : null;
-  const shownBefore = entry?.shownMinor != null && entry.shownMinor !== due ? entry.shownMinor : null;
   const router = useRouter();
   const userId = usePickerResume((state) => state.owner);
+  const settings = usePlatformSettings((state) => state.settings);
+  // GRIDGO's switch (gridgo-api#570). Off: the QR shows as it always did, and nothing is started.
+  // Not read yet: treated as on, so nothing shows a QR before the client asks for it.
+  const holds = settings == null || settings.expressPriceLoweringEnabled === true;
+  // What the client was shown for this payment, kept beyond this visit (review of #558).
+  const attemptKey = receiptAttemptKey(userId, order.id, resend?.rejectedAt ?? null);
+  const draftKey = receiptDraftKey(userId, order.id);
+  const recorded = useQrShown((state) => state.shown[attemptKey]) ?? null;
+  const proofAt = useQrShown((state) => state.proofs[draftKey]) ?? null;
+  const proofAdded = useAcceptFirstPayment((state) => {
+    const proof = draftOf(state, draftKey, "proof");
+    return proof.phase === "stored" && Boolean(proof.fileId);
+  });
+  const seen = recorded ?? (proofAdded ? proofAt : null);
+  // Starting to pay holds the price before the QR shows (gridgo-api#570).
+  const pay = usePayHold(order, { enabled: holds, focused: focused !== false, explicit: openReceipt === true || recorded != null, seenMinor: seen }, onResult);
+  const entry = holds ? pay.entry : undefined;
+  const failed = entry?.phase === "refused" || entry?.phase === "failed";
+  const ready = !holds || ((entry?.phase === "held" || entry?.phase === "legacy") && entry.payMinor != null);
+  const payMinor = holds ? (entry?.payMinor ?? null) : offeredAmount;
+  // The amount due as the newest read has it: GRIDGO's hold, or without one the order's figure.
+  const due = !holds || entry?.phase === "legacy" ? offeredAmount : (heldAmountMinor(order) ?? payMinor);
+  // A QR's amount is fixed for that QR and its receipt: any other amount hides it until the client is told.
+  const earlier = [recorded, proofAdded ? proofAt : null].find((value) => value != null && value !== due) ?? null;
+  const changed = ready && due != null && (!(entry?.accepted ?? true) || due !== payMinor || earlier != null);
+  const amount = ready && !changed ? payMinor : null;
   useEffect(() => {
-    if (amount != null) useExpressPayStart.getState().shown(order.id, amount);
-  }, [amount, order.id]);
-  const asking = useExpressPayStart((state) => state.asking[order.id] === true);
+    if (amount != null && recorded == null && !simulated) useQrShown.getState().record(attemptKey, amount);
+  }, [amount, recorded, attemptKey, simulated]);
+  const asking = useExpressPayStart((state) => state.asking[order.id] === "switch");
   // Cash after a QR was on screen: the transfer may already be made (review of #558, finding 4).
   const chooseMethod = (value: "cash_at_pickup" | "qr_ph") => {
-    if (value === "cash_at_pickup" && useExpressPayStart.getState().entries[order.id]?.shownMinor != null) {
-      useExpressPayStart.getState().ask(order.id, true);
+    if (value === "cash_at_pickup" && useQrShown.getState().shown[attemptKey] != null && !useQrShown.getState().cashChosen[attemptKey]) {
+      useExpressPayStart.getState().ask(order.id, "switch");
       return;
     }
     onMethod(value);
   };
   const continueWith = (next: number) => {
     // The earlier proof belongs to the earlier amount: it is never sent against this one.
-    if (entry?.shownMinor != null) useAcceptFirstPayment.getState().forget(receiptDraftKey(userId, order.id));
+    if (earlier != null) {
+      useAcceptFirstPayment.getState().forget(draftKey);
+      useQrShown.getState().forgetProof(draftKey);
+      useQrShown.getState().record(attemptKey, next);
+    }
     useExpressPayStart.getState().accept(order.id, next);
   };
+  // Lowering on, and the client has not asked for the QR yet: the amount and one button.
+  const waitsForTap = holds && !entry && !pay.asked;
   return (
     <>
       <View className="flex-row items-center gap-3">
@@ -1261,25 +1331,27 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, f
       </View>
       {resend ? <ResendIntro rejection={resend} /> : <LoweredLine order={order} />}
       {home || simulated || resend ? null : <MethodSwitch method={method} cashOpen={cash.available} onMethod={chooseMethod} />}
-      <ConfirmDialog
+      <CashAfterQrDialog
         visible={asking}
-        question={CASH_AFTER_QR.question}
-        body={CASH_AFTER_QR.body}
-        confirmLabel={CASH_AFTER_QR.send}
-        cancelLabel={CASH_AFTER_QR.cash}
-        onConfirm={() => useExpressPayStart.getState().ask(order.id, false)}
-        onDismiss={() => useExpressPayStart.getState().ask(order.id, false)}
-        onCancel={() => {
-          useExpressPayStart.getState().ask(order.id, false);
+        onReceipt={() => useExpressPayStart.getState().ask(order.id, null)}
+        onClose={() => useExpressPayStart.getState().ask(order.id, null)}
+        onCash={() => {
+          useExpressPayStart.getState().ask(order.id, null);
+          useQrShown.getState().chooseCash(attemptKey);
           onMethod("cash_at_pickup");
         }}
       />
-      {changed ? (
+      {waitsForTap ? (
+        <PrimaryButton
+          label={`Show QR to pay ${shortPesos(offeredAmount)}`}
+          onPress={() => useExpressPayStart.getState().prepare(order.id, offeredAmount)}
+        />
+      ) : changed ? (
         <>
           <PriceChangedNotice amount={due} />
-          {shownBefore != null ? (
+          {earlier != null ? (
             <>
-              <Text className="text-body text-text-primary">{alreadyPaidLine(shownBefore)}</Text>
+              <Text className="text-body text-text-primary">{alreadyPaidLine(earlier)}</Text>
               <SecondaryButton label="Message GRIDGO" onPress={() => router.push("/chat")} />
             </>
           ) : null}
@@ -1306,7 +1378,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, f
       ) : (
       <ReceiptForm
         order={order}
-        amount={amount}
+        amount={amount as number}
         payBy={payByOf(express)}
         rejection={resend}
         onResult={onResult}
@@ -1401,6 +1473,11 @@ function ReceiptForm({
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ attempt: string; line: string; expired: boolean } | null>(null);
   const stored = proof.state.phase === "stored" && Boolean(proof.state.fileId);
+  // The amount on screen when this proof was added: the receipt is for that transfer (review of #558).
+  const proofAt = useQrShown((state) => state.proofs[draftKey]) ?? null;
+  useEffect(() => {
+    if (stored && proofAt == null) useQrShown.getState().recordProof(draftKey, amount);
+  }, [stored, proofAt, draftKey, amount]);
   const referenceOk = checkPaymentReference(reference).ok;
   const readFromReceipt = proof.ocr.status === "filled" && reference === proof.ocr.reference;
   const sending = attempt?.phase === "sending";
@@ -1425,11 +1502,12 @@ function ReceiptForm({
         method: "qr_ph",
         reference: reference.trim(),
         proofFileId: proof.state.fileId as string,
-        // The amount on this screen: a receipt for any other amount goes to Operations, never settles.
-        expectedAmountMinor: amount,
+        // The amount the receipt was added at: a receipt for any other amount goes to Operations, never settles.
+        expectedAmountMinor: proofAt ?? amount,
       });
       store.finish(attemptKey);
       useAcceptFirstPayment.getState().forget(draftKey);
+      useQrShown.getState().settle(attemptKey, draftKey);
       onResult(result);
     } catch (failure) {
       // Only a 4xx GRIDGO answered with a known code is a refusal. A 5xx, a timeout, a dropped

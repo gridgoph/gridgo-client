@@ -3,7 +3,7 @@ import { screen, waitFor } from "@testing-library/react-native";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import * as api from "@/lib/api";
 import { acceptedOrder, FIXED_NOW, QR_OPTION, seedRequest } from "@/test/acceptFirstFixtures";
-import { heldOrder, servePayStart } from "@/test/payStartFixtures";
+import { heldOrder, servePayStart, setPriceLowering } from "@/test/payStartFixtures";
 import { loweredChange } from "@/test/priceDiscussionFixtures";
 import { renderScreen } from "@/test/renderScreen";
 import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
@@ -18,10 +18,11 @@ jest.mock("expo-router", () => ({
 beforeEach(() => {
   seedRequest();
   setServiceFeeSwitch(true);
+  setPriceLowering(true);
 });
 
 const screenFor = (order: api.Order, onResult = jest.fn(), onRead = jest.fn()) => (
-  <AcceptFirstScreen order={order} previous={null} now={FIXED_NOW} onResult={onResult} onShowOrder={jest.fn()} onRead={onRead} />
+  <AcceptFirstScreen order={order} previous={null} now={FIXED_NOW} openReceipt onResult={onResult} onShowOrder={jest.fn()} onRead={onRead} />
 );
 
 it("shows nothing to pay until GRIDGO has answered", async () => {

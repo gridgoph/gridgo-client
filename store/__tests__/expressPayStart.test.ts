@@ -25,7 +25,7 @@ it("asks once, however often it is started, and holds GRIDGO's amount", async ()
   // Re-entering Pay does not ask again.
   expect(await useExpressPayStart.getState().start(order)).toBeNull();
   expect(api.startExpressPayment).toHaveBeenCalledTimes(1);
-  expect(entry()).toMatchObject({ phase: "held", payMinor: 4350, accepted: true, shownMinor: null });
+  expect(entry()).toMatchObject({ phase: "held", payMinor: 4350, accepted: true });
 });
 
 it("a different amount than the client saw waits until they accept it", async () => {
@@ -33,7 +33,7 @@ it("a different amount than the client saw waits until they accept it", async ()
   await useExpressPayStart.getState().start(order);
   expect(entry()).toMatchObject({ phase: "held", payMinor: 2900, baselineMinor: 4350, accepted: false });
   useExpressPayStart.getState().accept(order.id);
-  expect(entry()).toMatchObject({ payMinor: 2900, accepted: true, shownMinor: null });
+  expect(entry()).toMatchObject({ payMinor: 2900, accepted: true });
 });
 
 // Review of #558, finding 2: the amount is the one on screen when the client tapped into QR.
@@ -75,14 +75,10 @@ it("an answer for another order, or a negative amount, is not an amount to pay",
   expect(entry()).toMatchObject({ phase: "failed", payMinor: null });
 });
 
-it("a QR already shown keeps its amount through a retry, so a later price is compared with it", async () => {
-  jest.mocked(api.startExpressPayment).mockRejectedValueOnce(new api.ApiError(404, { error: "not_found" }));
-  await useExpressPayStart.getState().start(order);
-  useExpressPayStart.getState().shown(order.id, 4350);
-  // An order read shows a lower price: the older-GRIDGO answer is asked again.
+it("compares with the amount a QR was shown with, which outlasts the visit", async () => {
   jest.mocked(api.startExpressPayment).mockResolvedValueOnce(started(2900));
-  await useExpressPayStart.getState().start(order);
-  expect(entry()).toMatchObject({ phase: "held", payMinor: 2900, shownMinor: 4350, accepted: false });
+  await useExpressPayStart.getState().start(order, 4350);
+  expect(entry()).toMatchObject({ phase: "held", payMinor: 2900, baselineMinor: 4350, accepted: false });
 });
 
 it("a refusal can be asked again after it is cleared", async () => {
@@ -102,4 +98,12 @@ it("an older-GRIDGO answer asked again after a read showed a price history is a 
   expect(entry()).toMatchObject({ phase: "legacy" });
   await useExpressPayStart.getState().start(order);
   expect(entry()).toMatchObject({ phase: "failed", payMinor: null });
+});
+
+// Confirmation review of #558, item 1: a read that already proves the newer contract never takes the older path.
+it("a JSON 404 for an order that already shows a price history or a hold is a failure on the first try", async () => {
+  jest.mocked(api.startExpressPayment).mockRejectedValue(new api.ApiError(404, { error: "not_found" }));
+  const lowered = acceptedOrder([QR_OPTION], { priceChanges: [{ id: "c", at: "t", direction: "lowered", newPrintingMinor: 1, newTotalMinor: 2900 }] as never });
+  await useExpressPayStart.getState().start(lowered);
+  expect(useExpressPayStart.getState().entries[lowered.id]).toMatchObject({ phase: "failed", payMinor: null });
 });

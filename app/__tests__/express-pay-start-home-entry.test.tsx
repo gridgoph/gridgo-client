@@ -4,7 +4,7 @@ import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import * as api from "@/lib/api";
 import { useExpressShops } from "@/store/expressShops";
 import { acceptedOrder, FIXED_NOW, QR_OPTION, seedRequest, SHOP_A } from "@/test/acceptFirstFixtures";
-import { servePayStart } from "@/test/payStartFixtures";
+import { servePayStart, setPriceLowering } from "@/test/payStartFixtures";
 import { renderScreen } from "@/test/renderScreen";
 import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
 
@@ -17,6 +17,7 @@ jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), payExpress: 
 beforeEach(() => {
   seedRequest();
   setServiceFeeSwitch(true);
+  setPriceLowering(true);
 });
 
 const screenFor = (order: api.Order, onResult = jest.fn()) => (
