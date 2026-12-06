@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { useThemeColors } from "@/hooks/useTheme";
 import {
+  RECEIPT_KEPT,
   RECEIPT_NOT_CONFIRMED,
   rejectionReasonLine,
   resendClosedWords,
@@ -20,7 +21,8 @@ import type { Order } from "@/lib/api";
  * - resend: what happened, the reason, the deadline when GRIDGO set one, and
  *   the way to the form;
  * - expired / closed: what happened and Message GRIDGO, with no form;
- * - pay: a first payment still due, finished on the Express screen.
+ * - pay: a first payment still due, finished on the Express screen;
+ * - kept: a receipt Operations reconciles by hand, with nothing to do.
  */
 export function ReceiptRejectedCard({
   order,
@@ -47,6 +49,19 @@ export function ReceiptRejectedCard({
         <Pressable onPress={onSend} accessibilityRole="button" className="gg-btn-primary">
           <Text className="text-button text-action-yellow-on">Finish paying</Text>
         </Pressable>
+      </View>
+    );
+  }
+  if (entry.kind === "kept") {
+    return (
+      <View className="gg-card gap-3 p-4">
+        <View className="flex-row items-start gap-2" accessible accessibilityLiveRegion="polite">
+          <Receipt size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="text-body-lg font-bold text-text-primary">{RECEIPT_KEPT.title}</Text>
+            <Text className="text-body text-text-secondary">{RECEIPT_KEPT.line}</Text>
+          </View>
+        </View>
       </View>
     );
   }

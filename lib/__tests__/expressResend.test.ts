@@ -1,5 +1,7 @@
-import { acceptFirstStage, qrReleaseLine } from "@/lib/acceptFirst";
-import { expressPaymentEntry, receiptRefusal, receiptRejection, rejectionReasonLine, resendClosedWords, resendWaitLine } from "@/lib/expressResend";
+import { acceptFirstStage, qrReleaseLine, rerouteErrorLine } from "@/lib/acceptFirst";
+import { ApiError } from "@/lib/api";
+import { expressView } from "@/lib/expressOrder";
+import { expressPaymentEntry, receiptOutcome, receiptRefusal, receiptRejection, rejectionReasonLine, resendClosedWords, resendWaitLine } from "@/lib/expressResend";
 import { receiptStillDue } from "@/lib/pickerResume";
 import type { ExpressOrder, Order } from "@/lib/api";
 import { acceptedOrder, FIXED_NOW, QR_OPTION } from "@/test/acceptFirstFixtures";
@@ -34,7 +36,7 @@ describe("receiptRejection, instant receipt (the shop was already printing)", ()
     const order = releasedRejection("completed", { lateReceipt: { at: new Date(FIXED_NOW).toISOString(), reason: "order_closed", status: "ops_review" } });
     const rejection = receiptRejection(order, FIXED_NOW, true)!;
     expect(rejection).toMatchObject({ status: "closed", lateReceiptSent: true });
-    expect(resendClosedWords(rejection).title).toBe("GRIDGO is checking your receipt");
+    expect(resendClosedWords(rejection).title).toBe("GRIDGO is checking the receipt you sent");
   });
 
   it("reads the reason from the installment when the release has none", () => {
@@ -83,7 +85,7 @@ describe("receiptRejection, checked receipt (GRIDGO held the slot)", () => {
 
 describe("refusals of a new receipt (review finding 1)", () => {
   it("never says nothing was charged or that the payment is in", () => {
-    for (const code of ["express_payment_expired", "express_payment_not_due", "express_late_receipt_pending", "express_qr_unavailable", null, "new_code"]) {
+    for (const code of ["express_payment_expired", "express_payment_not_due", "express_late_receipt_pending", "express_qr_unavailable", "new_code"]) {
       expect(receiptRefusal(code).line).not.toMatch(/Nothing was charged|already in/);
     }
     expect(receiptRefusal("express_payment_expired")).toEqual({ line: expect.stringMatching(/ran out.*message GRIDGO/), expired: true });
@@ -113,7 +115,7 @@ describe("what the client can see of the server's rules (finding 6)", () => {
     };
     const rejection = receiptRejection(kept, FIXED_NOW, true)!;
     expect(rejection).toMatchObject({ status: "closed", lateReceiptSent: true });
-    expect(resendClosedWords(rejection).title).toBe("GRIDGO is checking your receipt");
+    expect(resendClosedWords(rejection).title).toBe("GRIDGO is checking the receipt you sent");
   });
 
   it("an elapsed deadline says nothing about the shop's slot or a cancellation GRIDGO has not made", () => {
@@ -146,4 +148,58 @@ it("the printing line follows GRIDGO's shopStartsOnReceipt, not a threshold (fin
 it("a picker Android closed behind the new receipt comes back to it", () => {
   expect(receiptStillDue(releasedRejection(), FIXED_NOW, true)).toEqual({ payBy: null });
   expect(receiptStillDue(releasedResent(), FIXED_NOW, true)).toBeNull();
+});
+
+describe("confirmation round: only a known 4xx is a refusal (finding 1)", () => {
+  it("a 5xx, a timeout, a dropped connection, an unreadable body or an unknown code is unknown", () => {
+    const timeout = Object.assign(new Error("GRIDGO did not answer."), { name: "TimeoutError" });
+    for (const failure of [
+      new ApiError(502, { error: "express_payment_expired" }),
+      new ApiError(500, null),
+      new ApiError(503, "<html>Bad gateway</html>"),
+      new ApiError(409, "not json"),
+      new ApiError(409, { error: "something_new" }),
+      timeout,
+      new TypeError("Network request failed"),
+    ]) {
+      expect(receiptOutcome(failure)).toEqual({ kind: "uncertain" });
+    }
+    expect(receiptOutcome(new ApiError(409, { error: "express_payment_expired" }))).toEqual({ kind: "refused", code: "express_payment_expired" });
+  });
+
+  it("no first-payment refusal claims nothing was charged or that the payment is in", () => {
+    for (const code of ["express_payment_expired", "express_payment_not_due", "express_cancel_unavailable"]) {
+      expect(rerouteErrorLine(code)).not.toMatch(/Nothing was charged|already in/);
+    }
+  });
+});
+
+describe("confirmation round: a kept receipt outranks everything (finding 6)", () => {
+  const kept = (order: Order, patch: Partial<Order> = {}): Order => {
+    const express = order.expressOrder as ExpressOrder;
+    return { ...order, ...patch, expressOrder: { ...express, payment: { ...express.payment!, lateReceipt: { at: "x", reason: "expired", status: "ops_review" } } } };
+  };
+  const unrejected = (order: Order): Order => ({ ...order, payments: { initial: { ...order.payments!.initial!, rejectedAt: null, rejectionReason: null } } });
+
+  it("on an unswept expired checked order, with or without GRIDGO's time", () => {
+    const order = kept(unrejected(checkedRejection(-60)));
+    expect(acceptFirstStage(order, FIXED_NOW, true)).toBe("receipt_kept");
+    expect(acceptFirstStage(order, FIXED_NOW, false)).toBe("receipt_kept");
+    expect(expressPaymentEntry(order, FIXED_NOW, false)).toEqual({ kind: "kept" });
+  });
+
+  it("on a cancelled attempt: never the ordinary cancelled screen's nothing charged", () => {
+    const order = kept(unrejected(checkedRejection()), { state: "cancelled" });
+    const cancelled = { ...order, expressOrder: { ...order.expressOrder!, status: "cancelled" } } as Order;
+    expect(acceptFirstStage(cancelled, FIXED_NOW, true)).toBe("receipt_kept");
+    expect(expressView(cancelled, null, FIXED_NOW).line).not.toMatch(/Nothing was charged/);
+  });
+
+  it("the ordinary cancelled screen says nothing was charged only when no payment was ever started", () => {
+    const rejected = { ...checkedRejection(), state: "cancelled" } as Order;
+    expect(expressView({ ...rejected, expressOrder: { ...rejected.expressOrder!, status: "cancelled" } }, null, FIXED_NOW).line).not.toMatch(/Nothing was charged/);
+    const never = { ...unrejected(checkedRejection()), state: "cancelled" } as Order;
+    const quiet = { ...never, expressOrder: { ...never.expressOrder!, status: "cancelled", payment: { ...never.expressOrder!.payment!, method: null, status: null, options: null } } } as Order;
+    expect(expressView(quiet, null, FIXED_NOW).line).toBe("Nothing was charged.");
+  });
 });

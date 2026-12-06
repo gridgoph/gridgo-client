@@ -22,7 +22,7 @@ import type {
 } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { readyLine } from "@/lib/express";
-import { receiptRejection } from "@/lib/expressResend";
+import { receiptKept, receiptRejection } from "@/lib/expressResend";
 
 export type AcceptFirstStage =
   /** The first shop has its minute. */
@@ -55,6 +55,8 @@ export type AcceptFirstStage =
   | "resend_checking"
   /** The order closed before a new receipt was confirmed. */
   | "resend_closed"
+  /** A receipt is kept for Operations to reconcile by hand (`payment.lateReceipt`): it outranks Pay and a cancellation. */
+  | "receipt_kept"
   /** This attempt moved; the live one is `nextOrderId`. */
   | "follow"
   /** Anything later (printing, ready, picked up, cancelled): the order screen as before. */
@@ -88,6 +90,8 @@ export function acceptFirstStage(
   if (express.status === "moved" || (order.state === "cancelled" && express.reroute?.status === "moved")) {
     return express.request?.nextOrderId || express.reroute?.nextOrderId ? "follow" : "later";
   }
+  // A receipt kept for Operations outranks Pay, an expired window and a cancellation alike.
+  if (receiptKept(order)) return "receipt_kept";
   // A receipt rejected after the shop started: the order keeps its state, the payment is owed again.
   const rejection = receiptRejection(order, now, clockKnown);
   if (rejection?.mode === "released") {
@@ -156,6 +160,8 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
       return "Checking payment";
     case "resend_closed":
       return "Payment not confirmed";
+    case "receipt_kept":
+      return "Checking your receipt";
     default:
       return "Express order";
   }
@@ -522,11 +528,11 @@ export function rerouteErrorLine(code: string | null): string {
     case "express_reroute_not_waiting":
       return "Your request already moved on. Here is where it is now.";
     case "express_cancel_unavailable":
-      return "It can't be cancelled now: the payment is already in.";
+      return "It can't be cancelled now. Here is where it stands.";
     case "express_payment_expired":
-      return "The 5 minutes to pay ran out. Nothing was charged.";
+      return "The time to pay ran out. If you already paid, message GRIDGO with your receipt.";
     case "express_payment_not_due":
-      return "This payment is already in.";
+      return "This order moved on before your payment arrived. Here is where it stands now.";
     case "express_cash_unavailable":
       return "Cash isn't available for this order. Pay with QR Ph.";
     case "express_qr_unavailable":

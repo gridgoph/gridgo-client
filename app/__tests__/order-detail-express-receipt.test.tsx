@@ -106,6 +106,29 @@ it("a page left open across GRIDGO's deadline moves to the expired state at the 
   expect(screen.queryByRole("button", { name: "Send a new receipt" })).toBeNull();
 });
 
+// Confirmation round, finding 4: a slow read whose deadline lands already past is expired at once.
+it("a deadline that arrives already past shows the expired state immediately", async () => {
+  let answer: (order: Order) => void = () => undefined;
+  api.getOrder.mockImplementation(() => new Promise<Order>((resolve) => { answer = resolve; }));
+  await renderInSafeArea(<OrderDetailScreen />);
+  // While the read was slow, GRIDGO's time moved ten minutes on, past the window it then reports.
+  resetServerClock(10 * 60_000, true);
+  answer(withRecord(checkedRejection(60)));
+  expect(await screen.findByText("Time to send a receipt ran out")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Send a new receipt" })).toBeNull();
+});
+
+// Confirmation round, finding 6: a kept receipt on the order screen is the reconciliation state.
+it("a receipt kept for Operations: the reconciliation state, never Pay or nothing charged", async () => {
+  const order = checkedRejection(-1);
+  const express = order.expressOrder!;
+  api.getOrder.mockResolvedValue(withRecord({ ...order, expressOrder: { ...express, payment: { ...express.payment!, lateReceipt: { at: "x", reason: "expired", status: "ops_review" } } } } as Order));
+  await renderInSafeArea(<OrderDetailScreen />);
+  expect(await screen.findByText("GRIDGO is checking the receipt you sent")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Finish paying" })).toBeNull();
+  expect(screen.queryByText(/Nothing was charged/)).toBeNull();
+});
+
 it("instant receipt rejected: Send a new receipt opens the Express receipt form", async () => {
   api.getOrder.mockResolvedValue(withRecord(releasedRejection("production")));
   await renderInSafeArea(<OrderDetailScreen />);

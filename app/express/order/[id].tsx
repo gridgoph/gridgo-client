@@ -43,6 +43,7 @@ import { refundEntry } from "@/lib/refunds";
 import { payCountdown } from "@/lib/whoPrints";
 import { useExpress } from "@/store/express";
 import { useExpressShops } from "@/store/expressShops";
+import { useReceiptSends } from "@/store/expressReceipt";
 import { useRatingPrompt } from "@/store/ratingPrompt";
 
 /**
@@ -123,6 +124,8 @@ function ExpressOrderScreen() {
   const load = useCallback(async () => {
     if (!id) return;
     const sequence = ++readSequence.current;
+    // A receipt whose answer never came waits for a read that started after it (store/expressReceipt).
+    const token = useReceiptSends.getState().readStarted(id);
     try {
       const current = await api.getOrder(id);
       if (sequence !== readSequence.current) return;
@@ -132,6 +135,7 @@ function ExpressOrderScreen() {
         return;
       }
       setOrder(current);
+      useReceiptSends.getState().readSucceeded(id, token);
       setError(null);
       setFresh(true);
       setReadFailed(false);
@@ -139,6 +143,7 @@ function ExpressOrderScreen() {
       if (sequence === readSequence.current) setRefunds(refundList);
     } catch (failure) {
       if (sequence !== readSequence.current) return;
+      useReceiptSends.getState().readFailed(id, token);
       setError(userFacingError(failure, "This order did not load. Try again."));
       // What was confirmed before may be gone now: the choices wait again, with Try again.
       setFresh(false);

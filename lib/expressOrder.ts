@@ -7,6 +7,7 @@
 
 import type { ExpressEvent, ExpressOrder, Order } from "@/lib/api";
 import { serverClockKnown } from "@/lib/serverClock";
+import { mayHavePaid, RECEIPT_KEPT, receiptKept } from "@/lib/expressResend";
 
 export type ExpressPhase =
   | "checking"
@@ -150,8 +151,12 @@ export function expressView(
       };
     case "cancelled":
       if (express.acceptFlow === 2 && !express.refundRequired) {
-        // Accept-first is paid only after a shop accepts: a cancelled request cost nothing.
-        return { phase: "cancelled", title: "Cancelled", line: "Nothing was charged.", railIndex: null, cancellable: false };
+        // Accept-first is paid only after a shop accepts. Once a receipt was sent, kept or a pay window
+        // closed, a QR transfer may have left the client's bank: the app never says nothing was charged.
+        if (receiptKept(order)) return { phase: "cancelled", title: "Cancelled", line: RECEIPT_KEPT.line, railIndex: null, cancellable: false };
+        const payWindowClosed = (express.events ?? []).some((event) => event.state === "payment_expired");
+        const line = mayHavePaid(order) || payWindowClosed ? "If you already paid, message GRIDGO with your receipt." : "Nothing was charged.";
+        return { phase: "cancelled", title: "Cancelled", line, railIndex: null, cancellable: false };
       }
       return {
         phase: "cancelled",

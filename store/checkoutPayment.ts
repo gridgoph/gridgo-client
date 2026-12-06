@@ -44,6 +44,8 @@ type CheckoutPaymentState = {
   forget: (cartId: string) => void;
   /** Clears every draft, bound or set aside (an account change). */
   clearAll: () => void;
+  /** Whether this store keeps one draft per key (Express receipts). */
+  keepsPerKey: boolean;
 };
 
 type DraftSnapshot = Pick<CheckoutPaymentState, "proof" | "ocr" | "reference" | "autofilledReference">;
@@ -78,6 +80,7 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
   ocr: OCR_IDLE,
   reference: "",
   kept: {},
+  keepsPerKey: Boolean(options.keepPerKey),
 
   bind: (cartId) => {
     const state = get();
@@ -165,3 +168,13 @@ export const useChangePayment = createPaymentDraft();
 export type PaymentDraftStore = typeof useCheckoutPayment;
 /** Express Pay's receipt; bound once, so a recreated draft keeps the screenshot. */
 export const useExpressPayment = createPaymentDraft();
+
+/** One key's draft, whether it is bound now or set aside: a form reads its own, never whichever is bound. */
+export function draftOf<K extends keyof DraftSnapshot>(
+  state: Pick<CheckoutPaymentState, "cartId" | "kept"> & DraftSnapshot,
+  key: string | null,
+  field: K,
+): DraftSnapshot[K] {
+  if (state.cartId === key) return state[field];
+  return ((key ? state.kept[key] : null) ?? EMPTY_DRAFT)[field];
+}

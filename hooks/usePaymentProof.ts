@@ -5,11 +5,12 @@ import { artworkErrorMessage, normalizeFileName } from "@/lib/artworkUpload";
 import { PROOF_ACCEPTED, PROOF_MAX_MIB, PROOF_MIME_TYPES } from "@/lib/checkout";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { liveGeneration } from "@/lib/live";
-import { OCR_IDLE, referenceFromOcr } from "@/lib/receiptOcr";
+import { referenceFromOcr } from "@/lib/receiptOcr";
 import { recognizeReceiptFromUri } from "@/lib/receiptOcrRecognize";
 import type { PreparedAsset } from "@/lib/upload/compress";
 import { startUpload } from "@/lib/upload/send";
 import {
+  draftOf,
   EMPTY_PROOF,
   useCheckoutPayment,
   type PaymentProofState,
@@ -44,9 +45,10 @@ export function usePaymentProof(
   /** That order's pay window (GRIDGO's `payBy`): a screenshot that answers after it is dropped. */
   resumePayBy: string | null = null,
 ) {
-  const bound = paymentStore((state) => state.cartId === cartId);
-  const proof = paymentStore((state) => state.proof);
-  const ocr = paymentStore((state) => state.ocr);
+  // Each form reads its own key's draft, bound or set aside, so a form left
+  // mounted under another order's form still shows its receipt (review of #557).
+  const proof = paymentStore((state) => draftOf(state, cartId, "proof"));
+  const ocr = paymentStore((state) => draftOf(state, cartId, "ocr"));
   const bind = paymentStore((state) => state.bind);
   const setProof = paymentStore((state) => state.setProof);
   const setOcr = paymentStore((state) => state.setOcr);
@@ -57,6 +59,15 @@ export function usePaymentProof(
   useEffect(() => {
     bind(cartId);
   }, [bind, cartId]);
+
+  /**
+   * A store with a draft per key hands the picker to the form that asks: a
+   * form back on screen after another order's form takes its own key again.
+   */
+  const claim = useCallback(() => {
+    const state = paymentStore.getState();
+    if (cartId && state.keepsPerKey && state.cartId !== cartId) state.bind(cartId);
+  }, [cartId, paymentStore]);
 
   // An Express receipt attempt lives exactly as long as its pay panel
   // (gridgo-client#548): when the panel goes (left, or "Time to pay ran out"),
@@ -152,6 +163,7 @@ export function usePaymentProof(
    * and what was read from the picture stay as they are.
    */
   const retry = useCallback(async () => {
+    claim();
     const owner = liveGeneration();
     const generation = paymentStore.getState().generation;
     const isCurrent = () => {
@@ -160,9 +172,10 @@ export function usePaymentProof(
     };
     if (!cartId || !lastRef.current || paymentStore.getState().proof.phase !== "failed") return;
     await sendProof(isCurrent);
-  }, [cartId, paymentStore, sendProof]);
+  }, [cartId, claim, paymentStore, sendProof]);
 
   const pick = useCallback(async () => {
+    claim();
     const owner = liveGeneration();
     let generation = paymentStore.getState().generation;
     const isCurrent = () => {
@@ -254,7 +267,7 @@ export function usePaymentProof(
       key: null,
     };
     await sendProof(isCurrent);
-  }, [cartId, paymentStore, readReference, resumeOrderId, resumePayBy, setProof, sendProof]);
+  }, [cartId, claim, paymentStore, readReference, resumeOrderId, resumePayBy, setProof, sendProof]);
 
   const reset = useCallback(() => {
     const state = paymentStore.getState();
@@ -266,5 +279,5 @@ export function usePaymentProof(
     lastRef.current = null;
   }, [cartId, paymentStore]);
 
-  return { state: bound ? proof : EMPTY_PROOF, ocr: bound ? ocr : OCR_IDLE, pick, retry, reset };
+  return { state: proof, ocr, pick, retry, reset, claim };
 }

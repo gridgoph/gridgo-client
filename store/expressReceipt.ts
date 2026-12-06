@@ -21,43 +21,81 @@ export function receiptAttemptKey(userId: string | null | undefined, orderId: st
 
 type Attempt =
   | { phase: "sending" }
-  /** The answer never came: blocked until the order is read again (a different order object). */
-  | { phase: "uncertain"; order: object };
+  /** The answer never came: blocked until a read of the order started after `since` succeeds. */
+  | { phase: "uncertain"; since: number };
+
+/** The newest order reads by token: a token is taken when a read starts. */
+type Reads = { ok: number; failed: number };
 
 type ReceiptSendsState = {
   attempts: Record<string, Attempt>;
+  reads: Record<string, Reads>;
+  /** One counter orders sends' uncertainty and reads' starts. */
+  seq: number;
   /** Claims the key for one send; false while another form is sending it or its last answer is unknown. */
-  begin: (key: string, order: object) => boolean;
+  begin: (key: string, orderId: string) => boolean;
   finish: (key: string) => void;
-  uncertain: (key: string, order: object) => void;
+  uncertain: (key: string) => void;
+  /** A read of the order starts: its token. */
+  readStarted: (orderId: string) => number;
+  readSucceeded: (orderId: string, token: number) => void;
+  readFailed: (orderId: string, token: number) => void;
   reset: () => void;
 };
 
+const NO_READS: Reads = { ok: 0, failed: 0 };
+
 /**
  * One receipt in flight per attempt, whichever form sends it: a second mounted
- * form, or a retry after a timeout, cannot post the same receipt again before
- * the order is read (the server does not deduplicate across rejections).
+ * form, or a retry after an unknown answer, cannot post the same receipt again
+ * before a read of the order that started after the uncertainty succeeds (the
+ * server does not deduplicate across rejections).
  */
-export const useReceiptSends = create<ReceiptSendsState>((set, get) => ({
-  attempts: {},
-  begin: (key, order) => {
-    if (blocked(get().attempts[key], order)) return false;
-    set({ attempts: { ...get().attempts, [key]: { phase: "sending" } } });
-    return true;
-  },
-  finish: (key) => {
-    const attempts = { ...get().attempts };
-    delete attempts[key];
-    set({ attempts });
-  },
-  uncertain: (key, order) => set({ attempts: { ...get().attempts, [key]: { phase: "uncertain", order } } }),
-  reset: () => set({ attempts: {} }),
-}));
+export const useReceiptSends = create<ReceiptSendsState>((set, get) => {
+  const next = () => {
+    const seq = get().seq + 1;
+    set({ seq });
+    return seq;
+  };
+  const record = (orderId: string, field: keyof Reads, token: number) => {
+    const reads = get().reads[orderId] ?? NO_READS;
+    if (reads[field] >= token) return;
+    set({ reads: { ...get().reads, [orderId]: { ...reads, [field]: token } } });
+  };
+  return {
+    attempts: {},
+    reads: {},
+    seq: 0,
+    begin: (key, orderId) => {
+      if (blocked(get().attempts[key], get().reads[orderId])) return false;
+      set({ attempts: { ...get().attempts, [key]: { phase: "sending" } } });
+      return true;
+    },
+    finish: (key) => {
+      const attempts = { ...get().attempts };
+      delete attempts[key];
+      set({ attempts });
+    },
+    uncertain: (key) => {
+      const since = next();
+      set({ attempts: { ...get().attempts, [key]: { phase: "uncertain", since } } });
+    },
+    readStarted: () => next(),
+    readSucceeded: (orderId, token) => record(orderId, "ok", token),
+    readFailed: (orderId, token) => record(orderId, "failed", token),
+    reset: () => set({ attempts: {}, reads: {} }),
+  };
+});
 
-/** Whether a send on this key must wait: one is in flight, or its answer is unknown and the order not read since. */
-export function blocked(attempt: Attempt | undefined, order: object): boolean {
+/** Whether a send must wait: one is in flight, or its answer is unknown and no read since has succeeded. */
+export function blocked(attempt: Attempt | undefined, reads: Reads | undefined): boolean {
   if (!attempt) return false;
-  return attempt.phase === "sending" || attempt.order === order;
+  return attempt.phase === "sending" || (reads?.ok ?? 0) <= attempt.since;
+}
+
+/** The read after an unknown answer failed: the form offers Check again, never Send. */
+export function needsCheckAgain(attempt: Attempt | undefined, reads: Reads | undefined): boolean {
+  return attempt?.phase === "uncertain" && blocked(attempt, reads) && (reads?.failed ?? 0) > attempt.since;
 }
 
 /** An account change forgets every receipt draft and send. */

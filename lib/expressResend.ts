@@ -19,7 +19,7 @@
  * refusal from Express Pay is always read back from the order, never guessed.
  */
 
-import type { Order } from "@/lib/api";
+import { ApiError, type Order } from "@/lib/api";
 import { serverClockKnown } from "@/lib/serverClock";
 
 /** gridgo-api's `RESUBMIT_STATES`: released work not yet handed over. */
@@ -119,12 +119,7 @@ export function resendWaitLine(order: Pick<Order, "fulfillmentMode" | "state">):
 
 /** When GRIDGO no longer takes a receipt here: what happened and what is next. */
 export function resendClosedWords(rejection: ReceiptRejection): { title: string; line: string } {
-  if (rejection.lateReceiptSent) {
-    return {
-      title: "GRIDGO is checking your receipt",
-      line: "Operations checks the receipt you sent by hand and contacts you. You don't need to send it again.",
-    };
-  }
+  if (rejection.lateReceiptSent) return RECEIPT_KEPT;
   if (rejection.status === "expired") {
     return {
       title: "Time to send a receipt ran out",
@@ -153,14 +148,51 @@ export type ReceiptRefusal = { line: string; expired: boolean };
 /** The answer never came: the app cannot tell whether GRIDGO has the receipt. */
 export const RECEIPT_UNCERTAIN = "The app could not tell whether GRIDGO got your receipt. Checking your order now.";
 
+/** Express Pay's own 4xx codes for a receipt: each a definite refusal, nothing recorded. */
+const RECEIPT_REFUSALS = new Set([
+  "express_payment_expired",
+  "express_payment_not_due",
+  "express_late_receipt_pending",
+  "express_qr_unavailable",
+  "express_file_replacement_acknowledgement_required",
+  "payment_reference_required",
+  "payment_proof_already_used",
+  "payment_reference_already_used",
+  "file_not_ready",
+  "file_not_found",
+  "payment_proof_invalid",
+]);
+
+export type ReceiptOutcome = { kind: "refused"; code: string } | { kind: "uncertain" };
+
 /**
- * Express Pay's refusals of a receipt sent after a rejection, in plain words.
- * Never "nothing was charged" or "already paid": the app cannot know either.
+ * What a failed payment send means. Only a 4xx carrying a code this build
+ * knows is a refusal (`known`, Express Pay's receipt codes by default). A 5xx
+ * (a proxy can write one after GRIDGO took the receipt), a timeout, a dropped
+ * connection, an unreadable body or an unknown code leaves the result unknown
+ * until the order is read.
  */
-export function receiptRefusal(code: string | null): ReceiptRefusal {
+export function receiptOutcome(failure: unknown, known: (code: string) => boolean = (code) => RECEIPT_REFUSALS.has(code)): ReceiptOutcome {
+  if (!(failure instanceof ApiError) || failure.status < 400 || failure.status >= 500) return { kind: "uncertain" };
+  const body = failure.body;
+  const code = body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : null;
+  return code && known(code) ? { kind: "refused", code } : { kind: "uncertain" };
+}
+
+/**
+ * Express Pay's refusals of a receipt, in plain words. Never "nothing was
+ * charged", "already in" or "did not take": the app cannot know any of them.
+ * `first`: a first payment rather than a new receipt after a rejection.
+ */
+export function receiptRefusal(code: string, first = false): ReceiptRefusal {
   switch (code) {
     case "express_payment_expired":
-      return { line: "The time to send a new receipt ran out. If you already paid, message GRIDGO with your receipt.", expired: true };
+      return {
+        line: first
+          ? "The time to pay ran out. If you already paid, message GRIDGO with your receipt."
+          : "The time to send a new receipt ran out. If you already paid, message GRIDGO with your receipt.",
+        expired: true,
+      };
     case "express_payment_not_due":
     case "express_late_receipt_pending":
     case "express_qr_unavailable":
@@ -175,17 +207,39 @@ export function receiptRefusal(code: string | null): ReceiptRefusal {
       return { line: "That reference was already used on another order.", expired: false };
     case "file_not_ready":
       return { line: "Your receipt is still uploading. Try again in a moment.", expired: false };
-    case "file_not_found":
-    case "payment_proof_invalid":
-      return { line: "Add the receipt again, then send it.", expired: false };
     default:
-      return { line: "GRIDGO did not take that receipt. Check it and try again, or message GRIDGO.", expired: false };
+      return { line: "Add the receipt again, then send it.", expired: false };
   }
+}
+
+/** The words for a receipt GRIDGO kept for Operations to reconcile by hand, wherever it shows. */
+export const RECEIPT_KEPT = {
+  title: "GRIDGO is checking the receipt you sent",
+  line: "Operations checks it by hand and contacts you. You don't need to send it again.",
+};
+
+/** A receipt kept for Operations (`payment.lateReceipt`): it outranks every other payment state. */
+export function receiptKept(order: Pick<Order, "expressOrder">): boolean {
+  return order.expressOrder?.acceptFlow === 2 && Boolean(order.expressOrder.payment?.lateReceipt);
+}
+
+/**
+ * Whether money may have moved on an accept-first attempt that stopped: a
+ * method was started, a receipt was sent, rejected or kept. A QR transfer
+ * happens outside GRIDGO, so then the app never says nothing was charged.
+ */
+export function mayHavePaid(order: Pick<Order, "expressOrder"> & Partial<Pick<Order, "payments">>): boolean {
+  const payment = order.expressOrder?.payment;
+  if (order.payments?.initial?.rejectedAt) return true;
+  if (!payment) return false;
+  return Boolean(payment.lateReceipt || payment.release || payment.method || (payment.status && payment.status !== "not_submitted"));
 }
 
 /** The order screen's way into an accept-first payment: never the ordinary installment form. */
 export type ExpressPaymentEntry =
   | { kind: "resend" | "expired" | "closed"; rejection: ReceiptRejection }
+  /** A receipt is kept for Operations to reconcile by hand. */
+  | { kind: "kept" }
   /** A first payment still due: it is paid on the Express screen. */
   | { kind: "pay" };
 
@@ -196,6 +250,7 @@ export function expressPaymentEntry(
 ): ExpressPaymentEntry | null {
   const express = order.expressOrder;
   if (express?.acceptFlow !== 2) return null;
+  if (receiptKept(order)) return { kind: "kept" };
   const rejection = receiptRejection(order, now, clockKnown);
   if (rejection) {
     if (rejection.status === "send") return { kind: "resend", rejection };
