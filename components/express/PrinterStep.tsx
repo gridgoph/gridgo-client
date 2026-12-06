@@ -384,8 +384,10 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     const result = await requestCurrentLocation();
     if (mine !== locateTap.current) return;
     setLocatingMe(false);
-    // Left Express, or chose another place, while the phone answered.
-    if (expressFlow() !== flow || useExpress.getState().placeChoice !== choice) return;
+    // Left Express or this step, chose another place, or switched to Deliver
+    // while the phone answered: the answer was for Pick up here (review B2).
+    const now = useExpress.getState();
+    if (expressFlow() !== flow || now.placeChoice !== choice || now.step !== "printer" || now.fulfilment !== "pickup") return;
     if (result.status !== "ok") {
       setLocateNote(placeListLocationNote(result));
       return;
