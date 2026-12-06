@@ -121,7 +121,7 @@ export function acceptedOrder(methods: ExpressPayOption[], express: Partial<Expr
  */
 export function payStartAsOlderGridgo() {
   useExpressPayStart.getState().reset();
-  useQrShown.getState().reset();
+  useQrShown.setState({ shown: {}, proofs: {}, cashChosen: {} });
   const start = jest.isMockFunction(api.startExpressPayment) ? jest.mocked(api.startExpressPayment) : jest.spyOn(api, "startExpressPayment");
   start.mockReset();
   start.mockRejectedValue(new api.ApiError(404, { error: "not_found" }));

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
 
 import { createPersistStorage } from "@/lib/persistStorage";
 import { createPaymentDraft } from "@/store/checkoutPayment";
@@ -121,8 +121,34 @@ type QrShownState = {
   /** The attempt is over (sent, paid in cash) or replaced: its amounts go. */
   settle: (attemptKey: string, draftKey?: string) => void;
   forgetProof: (draftKey: string) => void;
-  reset: () => void;
+  /**
+   * The signed-in account changed: keep only that account's amounts, or none
+   * on a real sign-out (`null`). The same account signing in again, as every
+   * launch does, keeps everything. Before the record is back from storage
+   * this is remembered and applied once it is.
+   */
+  forAccount: (userId: string | null) => void;
 };
+
+/** An account change seen before the record was back from storage. */
+let pendingAccount: string | null | undefined;
+function readyToSave(): boolean {
+  return useQrShown.getState().hydrated;
+}
+
+/**
+ * The phone's copy is written only once it has been read: a write before that
+ * (an empty record, a cash answer) would land over what the last launch saved.
+ */
+type SavedQrRecord = Pick<QrShownState, "shown" | "proofs">;
+const savedUntilHydrated = ((): PersistStorage<SavedQrRecord> | undefined => {
+  const storage = createPersistStorage<SavedQrRecord>();
+  return storage && {
+    ...storage,
+    setItem: (name: string, value: StorageValue<SavedQrRecord>): unknown =>
+      readyToSave() ? storage.setItem(name, value) : undefined,
+  };
+})();
 
 const without = <T,>(record: Record<string, T>, key: string | undefined) => {
   if (!key || !(key in record)) return record;
@@ -155,13 +181,30 @@ export const useQrShown = create<QrShownState>()(
       settle: (attemptKey, draftKey) =>
         set({ shown: without(get().shown, attemptKey), cashChosen: without(get().cashChosen, attemptKey), proofs: without(get().proofs, draftKey) }),
       forgetProof: (draftKey) => set({ proofs: without(get().proofs, draftKey) }),
-      reset: () => set({ shown: {}, proofs: {}, cashChosen: {} }),
+      forAccount: (userId) => {
+        if (!get().hydrated) {
+          pendingAccount = userId;
+          return;
+        }
+        const mine = <T,>(record: Record<string, T>) =>
+          Object.fromEntries(Object.entries(record).filter(([key]) => userId != null && key.startsWith(`${userId}:`)));
+        const shown = mine(get().shown);
+        const proofs = mine(get().proofs);
+        if (Object.keys(shown).length === Object.keys(get().shown).length && Object.keys(proofs).length === Object.keys(get().proofs).length) return;
+        set({ shown, proofs });
+      },
     }),
     {
       name: "gridgo-express-qr-shown",
-      storage: createPersistStorage<Pick<QrShownState, "shown" | "proofs">>(),
+      storage: savedUntilHydrated,
       partialize: (state) => ({ shown: state.shown, proofs: state.proofs }),
-      onRehydrateStorage: () => () => useQrShown.setState({ hydrated: true }),
+      onRehydrateStorage: () => () => {
+        useQrShown.setState({ hydrated: true });
+        if (pendingAccount === undefined) return;
+        const account = pendingAccount;
+        pendingAccount = undefined;
+        useQrShown.getState().forAccount(account);
+      },
     },
   ),
 );
@@ -176,5 +219,6 @@ export function proofAmountFor(proofs: Record<string, ProofAmount>, draftKey: st
 export function clearExpressReceipts(): void {
   useAcceptFirstPayment.getState().clearAll();
   useReceiptSends.getState().reset();
-  useQrShown.getState().reset();
+  // The amounts a client was shown are the account's, not this session's: `forAccount` owns them.
+  useQrShown.setState({ cashChosen: {} });
 }
