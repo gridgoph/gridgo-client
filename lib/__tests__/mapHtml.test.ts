@@ -1,5 +1,6 @@
 import {
   buildMapHtml,
+  deliveryMapLabel,
   deliveryMapModel,
   externalPinScript,
   parseMapMessage,
@@ -132,4 +133,19 @@ describe("Ask price pins", () => {
     expect(html).toMatch(/\.pchip\.is-ask \{ height: 28px;[^}]*font: 600 12px/);
     expect(html).toContain("(p.ask ? 50 : (p.open ? 100 : 0))");
   });
+});
+
+describe("deliveryMapLabel (prodqa 1206)", () => {
+  const point = { lat: 7.07, lng: 125.6 };
+  it("names only what the map shows", () => {
+    expect(deliveryMapLabel({ pickup: point, dropoff: null, rider: null })).toBe("Map showing the shop");
+    expect(deliveryMapLabel({ pickup: point, dropoff: point, rider: null })).toBe("Map showing the pickup and your delivery address");
+    expect(deliveryMapLabel({ pickup: point, dropoff: point, rider: point })).toBe("Map showing your delivery address and the rider");
+    expect(deliveryMapLabel({ pickup: null, dropoff: point, rider: null })).toBe("Map showing your delivery address");
+  });
+});
+
+it("sets a long word on a pin to the head's inner width, so GRIDGO is never cut off (prodqa 1206)", () => {
+  const html = buildMapHtml(deliveryMapModel({ theme: "light", pickup: null, dropoff: null, rider: null, stale: false, route: [], routed: false, routeColor: "#FFDE58", pickupLabel: "" }));
+  expect(html).toContain('textLength="21" lengthAdjust="spacingAndGlyphs"');
 });

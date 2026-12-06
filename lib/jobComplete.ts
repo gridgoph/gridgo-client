@@ -84,7 +84,8 @@ export function summarizeJobComplete(order: Order, issues: Issue[] | null | unde
     (paysInFull(order) && isInstallmentConfirmed(paymentInstallment(order, "downpayment")));
   const total = orderTotalMinor(order);
 
-  const handover = collect ? `collected at ${GRIDGO_OFFICE_LABEL}` : "delivered";
+  // An Express pick-up is fetched from the shop that printed it, never from the office.
+  const handover = collect ? `collected at ${order.expressOrder ? "the shop" : GRIDGO_OFFICE_LABEL}` : "delivered";
   const settled = paid ? " Your payment is settled in full." : "";
 
   let body: string;

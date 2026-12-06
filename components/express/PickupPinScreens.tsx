@@ -51,7 +51,8 @@ export function PickupPinScreen({ order, stage, now, onResult }: Props) {
   return (
     <View className="flex-1 bg-canvas">
       <Stack.Screen options={{ title: stage === "ready" ? "Ready for pickup" : "On my way" }} />
-      <SentStepLine current="pay" />
+      {/* Pay stays the current step only while the counter still takes the cash (prodqa 1206). */}
+      <SentStepLine current={counterPay(order).cash ? "pay" : "done"} />
       <View className="min-h-0 flex-1">
         <RequestMap order={order} requestId={requestId} />
       </View>

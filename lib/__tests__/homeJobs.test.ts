@@ -1,5 +1,5 @@
 import type { Order } from "@/lib/api";
-import { HOME_FINISHED_LIMIT, HOME_IN_PROGRESS_LIMIT, homeJobs, isFinishedOrderState } from "@/lib/homeJobs";
+import { HOME_FINISHED_LIMIT, HOME_IN_PROGRESS_LIMIT, homeJobs, homeNotice, isFinishedOrderState } from "@/lib/homeJobs";
 
 function order(id: string, state: string, overrides: Partial<Order> = {}): Order {
   return {
@@ -101,5 +101,37 @@ describe("homeJobs", () => {
     expect(["delivered", "completed", "payout_released", "cancelled"].every(isFinishedOrderState)).toBe(true);
     expect(isFinishedOrderState("out_for_delivery")).toBe(false);
     expect(isFinishedOrderState("issue_window_open")).toBe(false);
+  });
+});
+
+describe("homeNotice", () => {
+  const correction = () => order("old-correction", "client_correction", { updatedAt: "2026-11-05T10:00:00+08:00" });
+  const expressPay = () =>
+    order("express-pay", "awaiting_initial_payment", {
+      payments: { initial: { amountMinor: 690, status: "not_submitted" } } as unknown as Order["payments"],
+      expressOrder: { status: "accepted", paymentTiming: "after_acceptance", payBy: "2026-12-06T03:40:00+08:00" } as unknown as Order["expressOrder"],
+    });
+
+  it("leads with an Express payment on a timer over an older job that needs the client", () => {
+    const notice = homeNotice(homeJobs([correction(), expressPay()]));
+    expect(notice?.order.id).toBe("express-pay");
+    expect(notice?.more).toBe(1);
+  });
+
+  it("leads with a delivery that is on its way, and still counts the jobs waiting on the client", () => {
+    const notice = homeNotice(homeJobs([correction(), order("on-its-way", "out_for_delivery", { fulfillmentMode: "delivery" })]));
+    expect(notice?.order.id).toBe("on-its-way");
+    expect(notice?.more).toBe(1);
+  });
+
+  it("never leads with a pick-up as if it were a delivery", () => {
+    const notice = homeNotice(homeJobs([correction(), order("collect", "rider_assigned", { fulfillmentMode: "pickup" })]));
+    expect(notice?.order.id).toBe("old-correction");
+    expect(notice?.more).toBe(0);
+  });
+
+  it("is the first job that needs the client otherwise, and nothing when none does", () => {
+    expect(homeNotice(homeJobs([correction(), order("printing", "production")]))?.order.id).toBe("old-correction");
+    expect(homeNotice(homeJobs([order("printing", "production")]))).toBeNull();
   });
 });

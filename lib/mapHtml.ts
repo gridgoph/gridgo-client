@@ -495,11 +495,14 @@ export function buildMapHtml(model: MapModel): string {
 
     function pinHead(skin, glyph) {
       var wide = glyph.length > 1;
+      // A word of four letters or more ("Shop", "GRIDGO") is set to the head's
+      // inner width, or its ends are cut off by the pin's edge (prodqa 1206).
+      var long = glyph.length > 3;
       var glyphHtml = glyph
         ? '<text x="17" y="17" dy="0.35em" text-anchor="middle"'
           + ' font-family="system-ui, -apple-system, sans-serif"'
-          + ' font-size="' + (wide ? 11 : 14) + '" font-weight="800"'
-          + ' letter-spacing="' + (wide ? '0.3' : '0') + '"'
+          + ' font-size="' + (long ? (glyph.length > 4 ? 7.5 : 9) : wide ? 11 : 14) + '" font-weight="800"'
+          + (long ? ' textLength="21" lengthAdjust="spacingAndGlyphs"' : ' letter-spacing="' + (wide ? '0.3' : '0') + '"')
           + ' fill="' + skin.ink + '">' + escapeHtml(glyph) + '</text>'
         : '';
       return '<svg class="pin-head" viewBox="0 0 34 48" xmlns="http://www.w3.org/2000/svg">'
@@ -842,6 +845,15 @@ export type DeliveryMapInput = {
   recenterKey?: number;
   reduceMotion?: boolean;
 };
+
+/** What a screen reader hears for the map: only what it actually shows (prodqa 1206). */
+export function deliveryMapLabel(input: { pickup: unknown; dropoff: unknown; rider: unknown }): string {
+  if (input.dropoff && input.rider) return "Map showing your delivery address and the rider";
+  if (input.dropoff && input.pickup) return "Map showing the pickup and your delivery address";
+  if (input.dropoff) return "Map showing your delivery address";
+  if (input.rider) return "Map showing the rider";
+  return "Map showing the shop";
+}
 
 /**
  * The model both map hosts push into the page — the WebView on a phone and

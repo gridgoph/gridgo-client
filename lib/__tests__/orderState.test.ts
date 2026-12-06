@@ -517,3 +517,16 @@ describe("waiting on the file check (gridgo-api#122)", () => {
     expect(orderWaitingOn(order)).toMatch(/Operations is checking your artwork/);
   });
 });
+
+describe("an Express pick-up the client collects at the shop (prodqa 1206)", () => {
+  const expressPickup = (state: string) =>
+    order({ state, fulfillmentMode: "pickup", expressOrder: { status: "ready" } as unknown as Order["expressOrder"] });
+
+  it("reads Ready for pickup, never Ready for dispatch, once the shop has it ready", () => {
+    expect(orderStateMeta(expressPickup("ready_for_dispatch"))).toEqual({ label: "Ready for pickup", tone: "success", icon: "circle-check" });
+  });
+
+  it("leaves a delivery's chip alone", () => {
+    expect(orderStateMeta({ ...expressPickup("ready_for_dispatch"), fulfillmentMode: "delivery" }).label).toBe("Ready for dispatch");
+  });
+});

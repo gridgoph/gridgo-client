@@ -6,7 +6,7 @@ import type { DeliveryMapProps } from "@/components/DeliveryMap";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import { GRIDGO_OFFICE_LABEL } from "@/lib/gridgoOffice";
-import { buildMapHtml, deliveryMapModel, parseMapMessage } from "@/lib/mapHtml";
+import { buildMapHtml, deliveryMapLabel, deliveryMapModel, parseMapMessage } from "@/lib/mapHtml";
 import { isGeoPoint } from "@/lib/tracking";
 
 /** On a card; the delivery screen passes `fill` and the map takes the screen. */
@@ -129,7 +129,7 @@ export function DeliveryMap({
         domStorageEnabled
         mixedContentMode="compatibility"
         androidLayerType={Platform.OS === "android" ? "hardware" : undefined}
-        accessibilityLabel="Map showing your delivery address and the rider"
+        accessibilityLabel={deliveryMapLabel({ pickup, dropoff, rider })}
       />
     </View>
   );

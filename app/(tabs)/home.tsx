@@ -37,7 +37,7 @@ import { MY_ORGS_ROUTE } from "@/lib/memberships";
 import { PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
 import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/homeSamples";
 import { sentOrderCount } from "@/lib/push";
-import { homeJobs } from "@/lib/homeJobs";
+import { homeJobs, homeNotice } from "@/lib/homeJobs";
 import { orderDetailPath } from "@/lib/orderList";
 import { useVisibleOrders } from "@/hooks/useVisibleOrders";
 import { refreshRecentOrders } from "@/lib/recentOrders";
@@ -212,7 +212,8 @@ export default function HomeScreen() {
   const jobs = homeJobs(orders ?? []);
   // Whether a promise is overdue moves with the day, not the second.
   const tileNow = useServerNow(60_000);
-  const waiting = jobs.needsYou[0] ?? null;
+  const notice = homeNotice(jobs);
+  const waiting = notice?.order ?? null;
   // An order the client must decide on leads the tile with that decision (UX review C-24).
   const tileActionFor = (orderId: string) => {
     if (updating) return null;
@@ -262,14 +263,14 @@ export default function HomeScreen() {
   const settledNotice = waiting ? (
     <View className="gg-card-flush">
       <HomeActionRow updating={updating} order={waiting} onPress={() => router.push(orderDetailPath(waiting))} />
-      {jobs.needsYou.length > 1 ? (
+      {notice && notice.more > 0 ? (
         <Pressable
           onPress={() => router.navigate("/(tabs)/orders")}
           accessibilityRole="button"
           className="gg-touch justify-center border-t border-outline-subtle px-4"
         >
           <Text className="text-caption text-text-secondary">
-            {jobs.needsYou.length - 1} more {jobs.needsYou.length === 2 ? "job needs" : "jobs need"} you
+            {notice.more} more {notice.more === 1 ? "job needs" : "jobs need"} you
           </Text>
         </Pressable>
       ) : null}
