@@ -46,7 +46,7 @@ jest.mock("@/lib/api", () => ({
   sendExpressReplacement: jest.fn(),
 }));
 
-const enabled = { expressFileReplacementEnabled: true } as api.PlatformSettings;
+const enabled = { expressFileReplacementEnabled: true, expressPriceLoweringEnabled: false } as api.PlatformSettings;
 const record = { locked: false, pending: null, changesLeft: 1, latest: { id: "replace", shopAnswer: "no_shop_price" } };
 const unpaid = () => acceptedOrder([QR_OPTION], {
   printSettings: [{ fileId: "old", copies: 1, paper: "a4", colour: "bw", layout: "fit_to_paper", sides: "one", acceptedWarnings: [], pages: null, note: "" }],

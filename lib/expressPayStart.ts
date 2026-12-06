@@ -80,6 +80,11 @@ export function mismatchReviewLine(
   return `GRIDGO is checking a difference between your receipt${sent} and the amount due${due}. Wait for GRIDGO and do not pay again.`;
 }
 
+/** A receipt in the draft with no amount of its own: added again, it is bound to this amount. */
+export function addReceiptAgainLine(amountMinor: number): string {
+  return `Add your receipt again so GRIDGO knows it is for ${formatPhp(amountMinor)}.`;
+}
+
 /** Asked before Cash once a QR was on screen: the transfer may already be made. */
 export const CASH_AFTER_QR = {
   question: "Already sent the transfer?",

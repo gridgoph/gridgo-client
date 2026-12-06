@@ -46,3 +46,13 @@ it("an order GRIDGO already holds shows its QR without a tap or a call", async (
   expect(await screen.findByText("Pay GRIDGO")).toBeTruthy();
   expect(api.startExpressPayment).not.toHaveBeenCalled();
 });
+
+// Final review of #558, item 3b: only an explicit false is the switched-off flow.
+it("settings without the switch are treated as on: the QR waits for the tap", async () => {
+  const { usePlatformSettings } = jest.requireActual("@/store/platformSettings") as typeof import("@/store/platformSettings");
+  const { expressPriceLoweringEnabled: _drop, ...rest } = usePlatformSettings.getState().settings as api.PlatformSettings;
+  usePlatformSettings.setState({ settings: rest as api.PlatformSettings });
+  await renderScreen(screenFor(acceptedOrder([QR_OPTION])));
+  expect(await screen.findByRole("button", { name: "Show QR to pay ₱43.50" })).toBeTruthy();
+  expect(screen.queryByText("Pay GRIDGO")).toBeNull();
+});
