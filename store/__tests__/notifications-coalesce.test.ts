@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import type { Notification } from "@/lib/api";
-import { useNotifications } from "@/store/notifications";
+import { HELD_READ_MAX_MS, countUnreadGroups, useNotifications } from "@/store/notifications";
 
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
@@ -52,13 +52,101 @@ describe("inbox reads", () => {
     api.markNotificationRead.mockImplementation(() => marks[next++].promise);
     const marking = useNotifications.getState().markManyRead(["a", "b", "c"]);
     // One invalidation per PATCH, as the stream sends them.
-    await useNotifications.getState().refresh();
-    await useNotifications.getState().refresh();
-    await useNotifications.getState().refresh();
+    const held = [1, 2, 3].map(() => useNotifications.getState().refresh());
+    await new Promise((done) => setTimeout(done, 0));
     expect(api.listNotifications).not.toHaveBeenCalled();
     marks.forEach((mark, index) => mark.resolve({ ...row(["a", "b", "c"][index]), read: true }));
     await marking;
-    await new Promise((done) => setTimeout(done, 0));
+    // Every caller is answered by the one read.
+    await Promise.all(held);
+    expect(api.listNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  const badge = () => countUnreadGroups(useNotifications.getState().items, useNotifications.getState().readIds);
+  const settle = () => new Promise((done) => setTimeout(done, 0));
+  const other = (id: string): Notification => ({ ...row(id), userId: "user_other", orderId: "ord_other" });
+
+  // Review B1: the hold belongs to the account whose batch it is.
+  it("never holds the next account's read for the last account's batch", async () => {
+    const mark = deferred<Notification>();
+    api.markNotificationRead.mockImplementation(() => mark.promise);
+    const marking = useNotifications.getState().markManyRead(["a"]);
+    useNotifications.getState().setOwner("user_other");
+    api.listNotifications.mockResolvedValue({ notifications: [other("x")], snapshot: "x" });
+    await useNotifications.getState().refresh();
+    expect(api.listNotifications).toHaveBeenCalledTimes(1);
+    expect(badge()).toBe(1);
+    // The old batch ending reads nothing more for anyone.
+    mark.resolve({ ...row("a"), read: true });
+    await marking;
+    await settle();
+    expect(api.listNotifications).toHaveBeenCalledTimes(1);
+    expect(badge()).toBe(1);
+  });
+
+  it("reads nothing with no owner when the batch ends after sign-out", async () => {
+    const mark = deferred<Notification>();
+    api.markNotificationRead.mockImplementation(() => mark.promise);
+    const marking = useNotifications.getState().markManyRead(["a"]);
+    void useNotifications.getState().refresh();
+    useNotifications.getState().setOwner(null);
+    mark.resolve({ ...row("a"), read: true });
+    await marking;
+    await settle();
+    expect(api.listNotifications).not.toHaveBeenCalled();
+    expect(badge()).toBe(0);
+  });
+
+  it("reads on its own deadline when the batch hangs, and once more when it ends", async () => {
+    jest.useFakeTimers();
+    try {
+      const mark = deferred<Notification>();
+      api.markNotificationRead.mockImplementation(() => mark.promise);
+      const marking = useNotifications.getState().markManyRead(["a"]);
+      // A foreground return asks for the inbox while the PATCH hangs.
+      useNotifications.getState().rebaseline();
+      const held = useNotifications.getState().refresh();
+      await jest.advanceTimersByTimeAsync(HELD_READ_MAX_MS - 1);
+      expect(api.listNotifications).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      await held;
+      expect(api.listNotifications).toHaveBeenCalledTimes(1);
+      // That read was taken mid-batch: the batch's end still reads once.
+      mark.resolve({ ...row("a"), read: true });
+      await marking;
+      await jest.advanceTimersByTimeAsync(0);
+      expect(api.listNotifications).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("reads after a rejected PATCH is rolled back, and the badge counts it unread", async () => {
+    api.markNotificationRead.mockRejectedValue(new Error("offline"));
+    const marking = useNotifications.getState().markManyRead(["a", "b", "c"]);
+    const held = useNotifications.getState().refresh();
+    await marking;
+    await held;
+    expect(api.listNotifications).toHaveBeenCalledTimes(1);
+    expect(useNotifications.getState().readIds).toEqual([]);
+    expect(badge()).toBe(1);
+  });
+
+  it("holds through overlapping batches and reads once after the last", async () => {
+    const first = deferred<Notification>();
+    const second = deferred<Notification>();
+    api.markNotificationRead.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+    const one = useNotifications.getState().markManyRead(["a"]);
+    const two = useNotifications.getState().markManyRead(["b"]);
+    void useNotifications.getState().refresh();
+    first.resolve({ ...row("a"), read: true });
+    await one;
+    await settle();
+    expect(api.listNotifications).not.toHaveBeenCalled();
+    void useNotifications.getState().refresh();
+    second.resolve({ ...row("b"), read: true });
+    await two;
+    await settle();
     expect(api.listNotifications).toHaveBeenCalledTimes(1);
   });
 

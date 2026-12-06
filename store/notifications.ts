@@ -13,11 +13,39 @@ import { useNotificationNudge } from "@/store/notificationNudge";
 let generation = 0;
 let readSequence = 0;
 let appliedSequence = 0;
-/** A refresh was asked for while a mark-read batch was out: read once after it. */
-let readAgain = false;
-/** This phone's own mark-read batches still out, and when the first of them began. */
-let marking = 0;
-let markingSince = 0;
+/**
+ * The longest a read asked for during this phone's own mark-read batch waits
+ * for it. A PATCH may take up to the shared 20 s request deadline; a read
+ * asked for now must not.
+ */
+export const HELD_READ_MAX_MS = 3_000;
+
+/**
+ * This phone's own mark-read batches for one account. Each PATCH raises an
+ * invalidation, and reading the inbox for every one of them queued about 25
+ * reads behind the PATCHes (dev end-to-end run, 6 Dec). Reads asked for while
+ * a batch is out are held and become one read: after the last batch and its
+ * rollback, or at `HELD_READ_MAX_MS`, whichever comes first. A read taken on
+ * that deadline is mid-batch, so the batch's end still reads once. The hold
+ * belongs to the account whose batches they are: a new owner, or sign-out,
+ * drops it, and nothing from the old account reads or holds afterwards.
+ */
+type ReadHold = {
+  generation: number;
+  batches: number;
+  /** A read was asked for and the batch's end still owes one. */
+  pending: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** Callers of a held read, answered when the read it became has finished. */
+  waiters: (() => void)[];
+};
+let hold: ReadHold | null = null;
+
+function dropHold(): void {
+  if (hold?.timer) clearTimeout(hold.timer);
+  hold?.waiters.forEach((done) => done());
+  hold = null;
+}
 const cacheKey = (ownerId: string) =>
   `gridgo-notifications:${encodeURIComponent(ownerId)}`;
 function saveCache(state: NotificationsState): void {
@@ -113,6 +141,7 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
   ownerId: null,
   setOwner: (ownerId) => {
     if (get().ownerId === ownerId) return;
+    dropHold();
     generation++;
     readSequence++;
     set({
@@ -155,53 +184,17 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
   error: null,
   seenIds: null,
   rebaseline: () => set({ seenIds: null }),
-  refresh: async () => {
-    // While this phone's own mark-read batch is out, each PATCH raises an
-    // invalidation, and reading the inbox for every one of them queued about
-    // 25 reads behind the PATCHes (dev end-to-end run, 6 Dec). Those wait for
-    // the batch — never longer than a read may take — and become one read
-    // after it.
-    if (marking > 0 && Date.now() - markingSince < api.NOTIFICATIONS_TIMEOUT_MS) {
-      readAgain = true;
-      return;
-    }
-    readAgain = false;
-    const currentGeneration = generation;
-    const sequence = ++readSequence;
-    const hadItems = get().items.length > 0;
-    set(hadItems ? { error: null } : { loading: true, error: null });
-    try {
-      const result = await api.listNotifications();
-      if (generation !== currentGeneration || sequence !== readSequence) return;
-      appliedSequence++;
-      const items = forThisInstall(result.notifications);
-      const readIds = pruneReadIds(items, get().readIds);
-      const { seenIds } = get();
-      const fresh = freshUnread(seenIds, items, (item) =>
-        isNotificationRead(item, readIds),
-      );
-      set({
-        items,
-        hiddenUnread: result.notifications.some(
-          (item) => !item.read && !items.includes(item),
-        ),
-        snapshot: result.snapshot,
-        loading: false,
-        error: null,
-        readIds,
-        seenIds: nextBaseline(seenIds, items),
-      });
-      saveCache(get());
-      // Once per read, however many arrived in it: one swing, one chime.
-      if (fresh.length) useNotificationNudge.getState().nudge(nudgeAnnouncement(fresh));
-    } catch (e) {
-      if (generation !== currentGeneration || sequence !== readSequence) return;
-      set({
-        loading: false,
-        // Fixed copy only: nothing a server or a platform wrote reaches the inbox.
-        error: isConnectionFailure(e) ? CONNECTION_ERROR_MESSAGE : "Could not load notifications",
-      });
-    }
+  refresh: () => {
+    const held = hold;
+    if (!held || held.generation !== generation || held.batches === 0) return readInbox();
+    held.pending = true;
+    held.timer ??= setTimeout(() => {
+      if (hold !== held) return;
+      held.timer = null;
+      // Read now, and keep `pending`: the batch's end still owes a read.
+      flushHeld(held, true);
+    }, HELD_READ_MAX_MS);
+    return new Promise<void>((done) => held.waiters.push(done));
   },
   markRead: async (id) => {
     const currentGeneration = generation;
@@ -227,18 +220,18 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
     });
     if (!unread.length) return;
     set({ readIds: [...readIds, ...unread] });
-    if (marking++ === 0) markingSince = Date.now();
-    let results: PromiseSettledResult<Notification>[];
-    try {
-      results = await Promise.allSettled(
-        unread.map((id) => api.markNotificationRead(id, true)),
-      );
-    } finally {
-      marking--;
-      // The invalidations the batch raised were held: one read covers them all.
-      if (marking === 0 && readAgain) void get().refresh();
+    if (!hold || hold.generation !== currentGeneration) {
+      dropHold();
+      hold = { generation: currentGeneration, batches: 0, pending: false, timer: null, waiters: [] };
     }
-    if (generation !== currentGeneration) return;
+    const held = hold;
+    held.batches++;
+    const results = await Promise.allSettled(
+      unread.map((id) => api.markNotificationRead(id, true)),
+    );
+    held.batches--;
+    // Another account's now: its hold was dropped with it, and nothing here reads.
+    if (generation !== currentGeneration || hold !== held) return;
     const failed = new Set(
       unread.filter((_id, index) => results[index].status === "rejected"),
     );
@@ -246,6 +239,11 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
       set({ readIds: get().readIds.filter((id) => !failed.has(id)) });
     }
     saveCache(get());
+    // The last batch and its rollback are in: the reads it held become one.
+    if (held.batches === 0) {
+      hold = null;
+      if (held.pending) flushHeld(held, false);
+    }
   },
   markAllRead: async () => {
     const currentGeneration = generation;
@@ -265,6 +263,55 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
     }
   },
 }));
+
+async function readInbox(): Promise<void> {
+  const { getState: get, setState: set } = useNotifications;
+  const currentGeneration = generation;
+  const sequence = ++readSequence;
+  const hadItems = get().items.length > 0;
+  set(hadItems ? { error: null } : { loading: true, error: null });
+  try {
+    const result = await api.listNotifications();
+    if (generation !== currentGeneration || sequence !== readSequence) return;
+    appliedSequence++;
+    const items = forThisInstall(result.notifications);
+    const readIds = pruneReadIds(items, get().readIds);
+    const { seenIds } = get();
+    const fresh = freshUnread(seenIds, items, (item) =>
+      isNotificationRead(item, readIds),
+    );
+    set({
+      items,
+      hiddenUnread: result.notifications.some(
+        (item) => !item.read && !items.includes(item),
+      ),
+      snapshot: result.snapshot,
+      loading: false,
+      error: null,
+      readIds,
+      seenIds: nextBaseline(seenIds, items),
+    });
+    saveCache(get());
+    // Once per read, however many arrived in it: one swing, one chime.
+    if (fresh.length) useNotificationNudge.getState().nudge(nudgeAnnouncement(fresh));
+  } catch (e) {
+    if (generation !== currentGeneration || sequence !== readSequence) return;
+    set({
+      loading: false,
+      // Fixed copy only: nothing a server or a platform wrote reaches the inbox.
+      error: isConnectionFailure(e) ? CONNECTION_ERROR_MESSAGE : "Could not load notifications",
+    });
+  }
+}
+
+/** Turn a hold's waiting callers into one read; `stillOwed` keeps a read for the batch's end. */
+function flushHeld(held: ReadHold, stillOwed: boolean): void {
+  held.pending = stillOwed;
+  if (held.timer) clearTimeout(held.timer);
+  held.timer = null;
+  const waiters = held.waiters.splice(0);
+  void readInbox().finally(() => waiters.forEach((done) => done()));
+}
 
 /**
  * The tab badge, counted in cards so it matches the screen. A selector rather than stored state, so the count cannot
