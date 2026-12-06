@@ -161,8 +161,8 @@ export function cartLineReview(line: CartLineRecord): ApprovalReviewItem {
     // A sample is one piece whatever the listing's unit (gridgo-api#222).
     quantity: line.sample
       ? "1 sample piece"
-      : !line.quantityMode && line.listing?.pricingUnit === "per_package"
-        ? listingQuantityLine(line.listing, line.quantity)
+      : !line.quantityMode && (line.listing?.pricingUnit === "per_package" || Boolean(line.listing?.unitName?.trim()))
+        ? listingQuantityLine(line.listing!, line.quantity)
         : quantityLine(line.quantity, line.quantityMode),
     specs,
     artwork,

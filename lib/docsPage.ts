@@ -90,7 +90,7 @@ function rowFor(
     line: look.line,
     glyph: look.glyph,
     listing,
-    unit: look.unit && listing.pricingUnit === "per_unit" ? look.unit : unitLine(listing),
+    unit: !listing.unitName?.trim() && look.unit && listing.pricingUnit === "per_unit" ? look.unit : unitLine(listing),
     shopCount: perShop.length,
     timeLine: fastestPrintTime(listings),
   };

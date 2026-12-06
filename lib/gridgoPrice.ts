@@ -86,14 +86,25 @@ export function clientBasePriceMinorOf(
 
 /**
  * Whether a listing's price is a "From" price — something required adds to
- * the base. Compared on GRIDGO's figures when both are sent.
+ * the base, or an Add products price table offers boxes above the cheapest one.
+ * Compared on GRIDGO's figures when both are sent.
  */
 export function startsFromBase(item: {
   basePriceMinor: number;
   fromPriceMinor: number;
   clientBasePriceMinor?: number | null;
   clientFromPriceMinor?: number | null;
+  table?: unknown | null;
+  optionGroups?: readonly { options: readonly { priceModifierMinor: number }[] }[];
 }): boolean {
+  if (
+    item.table &&
+    item.optionGroups?.some((group) =>
+      group.options.some((option) => option.priceModifierMinor > 0),
+    )
+  ) {
+    return true;
+  }
   if (Number.isSafeInteger(item.clientBasePriceMinor) && Number.isSafeInteger(item.clientFromPriceMinor)) {
     return item.clientBasePriceMinor !== item.clientFromPriceMinor;
   }

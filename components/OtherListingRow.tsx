@@ -8,7 +8,7 @@ import { ZoneRatingLine } from "@/components/ZoneRatingLine";
 import { useThemeColors } from "@/hooks/useTheme";
 import { ratingLabel, zoneLine } from "@/lib/distanceZone";
 import { startsFromBase } from "@/lib/gridgoPrice";
-import { samplePhotoUri, unitLine } from "@/lib/listing";
+import { minimumTag, samplePhotoUri, unitLine } from "@/lib/listing";
 import {
   placeLabel,
   placeOrdinal,
@@ -50,6 +50,7 @@ export function OtherListingRow({ listing, onPress, onStalePhoto, showPlace = tr
   const from = startsFromBase(listing) ? "From " : "";
   const place = placeOrdinal(listing.placeInLine);
   const readyIn = readyInLine(listing.readyBy);
+  const minTag = minimumTag(listing);
   const cap = printerCapLine(listing);
   // Drawn only when GRIDGO sends it: another shop's listing travels without
   // its shop, and the hours arrive once the listing itself is opened.
@@ -58,6 +59,7 @@ export function OtherListingRow({ listing, onPress, onStalePhoto, showPlace = tr
   const label = [
     listing.name,
     `${from.toLowerCase()}${gridgoPriceLabel(listing.fromPriceMinor, rate, listing.clientFromPriceMinor)} ${unitLine(listing)}`,
+    minTag,
     readyIn,
     hours ? shopHoursSpoken(hours) : null,
     showPlace ? placeLabel(listing.placeInLine) : null,
@@ -110,6 +112,7 @@ export function OtherListingRow({ listing, onPress, onStalePhoto, showPlace = tr
                 suffix={` ${unitLine(listing)}`}
                 className="text-body font-bold text-text-primary"
               />
+              {minTag ? <Text className="text-caption text-text-muted">{minTag}</Text> : null}
               {readyIn ? <Text className="text-caption text-text-muted">{readyIn}</Text> : null}
               {cap ? <Text className="text-caption text-text-muted">{cap}</Text> : null}
               <ShopHoursLine view={hours} />
