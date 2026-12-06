@@ -195,6 +195,12 @@ describe("trackerOffered (prodqa 1206)", () => {
     expect(trackerOffered(live, { paused: false, paymentUnderReview: "downpayment" })).toBe(false);
     expect(trackerOffered(live, { paused: false, paymentUnderReview: "balance" })).toBe(true);
   });
+  it("holds it back while the first payment is due again after a rejection (dev run, 6 Dec)", () => {
+    // Operations' rejection puts the order back to awaiting_initial_payment.
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: null, orderState: "awaiting_initial_payment" })).toBe(false);
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: null, orderState: "initial_payment_review" })).toBe(false);
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: null, orderState: "in_production" })).toBe(true);
+  });
   it("holds it back on a paused or finished job", () => {
     expect(trackerOffered(live, { paused: true, paymentUnderReview: null })).toBe(false);
     expect(trackerOffered({ ...live, status: "delivered" }, { paused: false, paymentUnderReview: null })).toBe(false);

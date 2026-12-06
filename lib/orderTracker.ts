@@ -76,16 +76,21 @@ function readStep(raw: unknown): TrackerStep | null {
 }
 
 /** The tracker, or null when GRIDGO sent none. */
+/** The order states before GRIDGO has the first payment: nothing has started. */
+const BEFORE_FIRST_PAYMENT = ["awaiting_initial_payment", "initial_payment_review"];
+
 /**
  * Whether the order view offers Track order. A paused job has nothing moving
- * (UX review C-24), a finished one has nothing left, and while the first
- * payment is still with GRIDGO nothing has started yet (prodqa 1206).
+ * (UX review C-24), a finished one has nothing left, and until GRIDGO has the
+ * first payment nothing has started yet: while it is being checked (prodqa
+ * 1206) and while it is due again after a rejection (dev run, 6 Dec).
  */
 export function trackerOffered(
   tracker: Pick<Tracker, "status"> | null,
-  context: { paused: boolean; paymentUnderReview: "downpayment" | "balance" | null },
+  context: { paused: boolean; paymentUnderReview: "downpayment" | "balance" | null; orderState?: string },
 ): boolean {
   if (!tracker || context.paused || context.paymentUnderReview === "downpayment") return false;
+  if (context.orderState && BEFORE_FIRST_PAYMENT.includes(context.orderState)) return false;
   return !["picked_up", "delivered", "cancelled"].includes(tracker.status);
 }
 
