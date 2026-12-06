@@ -78,7 +78,8 @@ it("cash at pickup is the default when offered: the breakdown, then one Confirm"
   await renderScreen(screenFor(acceptedOrder([CASH, QR_OPTION])));
   expect(screen.getByText(`${SHOP_A.name} accepted`)).toBeTruthy();
   expect(screen.getByText("Printing · 12 pages × ₱3 · shop price")).toBeTruthy();
-  expect(screen.getByText("GRIDGO fee · 20% (min ₱5)")).toBeTruthy();
+  expect(screen.getByText("GRIDGO fee")).toBeTruthy();
+  expect(screen.queryByText(/GRIDGO fee ·/)).toBeNull();
   expect(screen.getByText("₱43.50")).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Cash at pickup" }).props.accessibilityState).toMatchObject({ selected: true });
   expect(screen.getByRole("radio", { name: "QR Ph" })).toBeTruthy();

@@ -179,7 +179,7 @@ export default function OrderReceiptScreen() {
       <Screen edges={["bottom"]}>
         {headerEscape}
         <PrintedReceipt
-          view={withFeeRate(view, order?.serviceFeeRateBps ?? settings?.serviceFeeRateBps)}
+          view={view}
           showServiceFee={serviceFeeVisibleToClient(settings)}
           shown={shown}
           onPrint={playPrintSound}
@@ -319,12 +319,10 @@ export default function OrderReceiptScreen() {
             {serviceFeeVisibleToClient(settings) ? (
               <ServiceFeeRow
                 explainOnly
-                rateBps={
-                  view.money.serviceFeeRateBps ??
-                  order?.serviceFeeRateBps ??
-                  settings?.serviceFeeRateBps ??
-                  null
-                }
+                // Only the receipt's own snapshot: today's settings, or one
+                // group's order on a combined receipt, need not be the rule
+                // that priced it.
+                rateBps={view.money.serviceFeeRateBps}
               />
             ) : null}
             <View className="flex-row items-baseline justify-between gap-4 pt-3">
@@ -364,16 +362,6 @@ export default function OrderReceiptScreen() {
       </ScrollView>
     </Screen>
   );
-}
-
-/**
- * A multi-shop receipt withholds the fee rate from a client (the figures carry
- * the fee inside them), so the row naming it borrows the order's snapshotted
- * rate — or, on the moment of checkout, the live one it was priced at.
- */
-function withFeeRate(view: ReceiptView | null, rateBps: number | null | undefined): ReceiptView | null {
-  if (!view || view.money.serviceFeeRateBps != null || rateBps == null) return view;
-  return { ...view, money: { ...view.money, serviceFeeRateBps: rateBps } };
 }
 
 /**

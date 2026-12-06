@@ -203,7 +203,7 @@ it.each(["match cache", "catalog read"])("keeps the unconfigured Flyers pack at 
   useCart.setState({ cartId: cart.id, cart });
   api.getCart.mockResolvedValue(cart);
   await renderInSafeArea(<CheckoutScreen />);
-  await screen.findByText("Service fee · 10%");
+  await screen.findByText("Service fee");
   expect(within(screen.getByLabelText("Flyers. Change what you picked.")).getByText("₱440.00")).toBeTruthy();
   expect(within(screen.getByText("Printing").parent!).getByText("₱440.00")).toBeTruthy();
   for (const label of screen.getAllByText("Total")) {
@@ -286,7 +286,7 @@ it.each([
   await cleanup();
   api.getCart.mockResolvedValue(cart);
   await renderInSafeArea(<CheckoutScreen />);
-  await screen.findByText("Service fee · 45%");
+  await screen.findByText("Service fee");
   expect(within(screen.getByText("Printing").parent!).getByText(api.formatPhp(total))).toBeTruthy();
 });
 

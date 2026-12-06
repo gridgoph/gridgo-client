@@ -1589,11 +1589,14 @@ export default function CheckoutScreen() {
             {/* The fee is on the printing figure, so it is unknown while
                 that is — never ₱0.00 for a basket with an unpriced line.
                 Operations can hide the name of the fee without changing the
-                pesos. */}
+                pesos. No rate: gridgo-api prices a basket by a fee table it
+                does not send clients (docs/SERVICE_FEE_API.md), and the live
+                `serviceFeeRateBps` is a legacy flat rate that read "10%" on a
+                45% charge. */}
             {serviceFeeVisibleToClient(settings) ? (
               <ServiceFeeRow
                 explainOnly
-                rateBps={settings?.serviceFeeRateBps ?? null}
+                rateBps={null}
                 pendingLabel={settings ? "Not yet" : "GRIDGO could not read its current charges"}
               />
             ) : null}
