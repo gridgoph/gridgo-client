@@ -14,7 +14,7 @@ import { orderReferenceSpoken } from "@/lib/orderReference";
 import { expressSpecLine, readyLine } from "@/lib/express";
 import { readyByDate, readyEarlyLabel, READY_TIME_EXPLANATION } from "@/lib/readyTime";
 import { orderSampleLink } from "@/lib/sampleFirst";
-import { shopRecoveryHeadline, shopRecoveryView } from "@/lib/shopRecovery";
+import { shopRecoveryHeadline, shopRecoveryRefundId, shopRecoveryView } from "@/lib/shopRecovery";
 import { EMPTY_TAXONOMY, taxonomyLabel } from "@/lib/taxonomy";
 import {
   formatPriceRange,
@@ -52,9 +52,10 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
   // An Express job reads its time on the clock, and has none until a shop takes it (UX review C-09).
   // A refused or unanswered replacement cancelled it: no ready time, and the money is on its way back.
   const cancelledByReplacement = replacementCancelled(order);
-  // The shop cancelled an Express job and the client has to choose (finding N1): say so, not a ready time.
-  const recovery = express ? shopRecoveryView(order) : null;
-  const recoveryLine = recovery ? shopRecoveryHeadline(recovery.recovery) : null;
+  // The shop cancelled an Express job (finding N1): while the client chooses, and once they chose the
+  // refund, say so rather than a ready time.
+  const recoveryHeld = express && order.shopRecovery && (shopRecoveryView(order) != null || shopRecoveryRefundId(order) != null);
+  const recoveryLine = recoveryHeld && order.shopRecovery ? shopRecoveryHeadline(order.shopRecovery) : null;
   const expressReady =
     express && !recoveryLine && !cancelledByReplacement && order.state !== "cancelled" && order.state !== "supplier_assigned"
       ? readyLine(order.promiseBy)

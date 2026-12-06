@@ -164,6 +164,8 @@ function ExpressOrderScreen() {
   // Persisted settings can predate a rollout change. Only a read on this focus
   // can expose a new replacement. Decisions and open payments remain accessible.
   const [replacementEnabled, setReplacementEnabled] = useState(false);
+  // This screen's own settings read, lent to a shop recovery's top-up QR so it adds no read (review of #562).
+  const [settingsState, setSettingsRead] = useState<{ settings: api.PlatformSettings | null; failed: boolean }>({ settings: null, failed: false });
   const settingsRead = useRef(0);
   const readSettings = useCallback(async () => {
     const sequence = ++settingsRead.current;
@@ -172,8 +174,11 @@ function ExpressOrderScreen() {
       if (settingsRead.current !== sequence) return;
       usePlatformSettings.getState().adopt(settings);
       setReplacementEnabled(settings.expressFileReplacementEnabled === true);
+      setSettingsRead({ settings, failed: false });
     } catch {
-      if (settingsRead.current === sequence) setReplacementEnabled(false);
+      if (settingsRead.current !== sequence) return;
+      setReplacementEnabled(false);
+      setSettingsRead((current) => ({ settings: current.settings, failed: current.settings == null }));
     }
   }, []);
   useLiveRefresh(["settings"], readSettings, { refreshOnFocus: false });
@@ -297,8 +302,17 @@ function ExpressOrderScreen() {
   }
 
   // The shop cancelled (or GRIDGO moved the order): its choice outranks every panel that says it is printing (N1).
-  if (expressShopRecoveryHeld(order, refunds)) {
-    return <ExpressShopRecovery order={order} refunds={refunds} onChanged={() => void load()} onDetails={details} headerEscape={headerEscape} />;
+  if (expressShopRecoveryHeld(order)) {
+    return (
+      <ExpressShopRecovery
+        order={order}
+        refunds={refunds}
+        settingsSource={{ ...settingsState, retry: () => void readSettings() }}
+        onChanged={() => void load()}
+        onDetails={details}
+        headerEscape={headerEscape}
+      />
+    );
   }
 
   const replacementCard = (

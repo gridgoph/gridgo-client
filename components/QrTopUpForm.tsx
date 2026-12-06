@@ -35,7 +35,14 @@ type Props = {
   /** Files the transfer on its own route; resolves once GRIDGO has it. */
   send: (input: { proofFileId: string; reference: string }, idempotencyKey: string) => Promise<void>;
   onConflict: () => void;
+  /**
+   * Settings the screen already reads (the Express order): drawn from here, so
+   * the form adds no read of its own. Omitted, the form reads them itself.
+   */
+  settingsSource?: TopUpSettingsSource;
 };
+
+export type TopUpSettingsSource = { settings: api.PlatformSettings | null; failed: boolean; retry: () => void };
 
 /**
  * A QR top-up on a placed order — a dearer delivery pin, an approved change:
@@ -48,7 +55,7 @@ export function QrTopUpForm(props: Props) {
   return <QrTopUpFields key={props.draftKey} {...props} />;
 }
 
-function QrTopUpFields({ simulated = false, draftKey: owner, draft, amountMinor: amount, rejectionReason, paymentKind, afterConfirmed, primary, send, onConflict }: Props) {
+function QrTopUpFields({ simulated = false, draftKey: owner, draft, amountMinor: amount, rejectionReason, paymentKind, afterConfirmed, primary, send, onConflict, settingsSource }: Props) {
   const proof = usePaymentProof(owner, draft);
   useFocusEffect(useCallback(() => { draft.getState().bind(owner); }, [draft, owner]));
   const reference = draft((state) => (state.cartId === owner ? state.reference : ""));
@@ -59,15 +66,21 @@ function QrTopUpFields({ simulated = false, draftKey: owner, draft, amountMinor:
   const [showQr, setShowQr] = useState(false);
   const [viewingProof, setViewingProof] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [settings, setSettings] = useState<api.PlatformSettings | null>(null);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [ownSettings, setSettings] = useState<api.PlatformSettings | null>(null);
+  const [ownSettingsError, setSettingsError] = useState<string | null>(null);
   const sending = useRef(false);
   const attempt = useRef<{ body: string; key: string } | null>(null);
   const loadSettings = useCallback(() => api.getSettings().then(
     (current) => { setSettings(current); setSettingsError(null); },
     () => { setSettingsError("The payment QR could not load. Try again before making a transfer."); },
   ), []);
-  useEffect(() => { if (!simulated) void loadSettings(); }, [loadSettings, simulated]);
+  const external = settingsSource != null;
+  useEffect(() => { if (!simulated && !external) void loadSettings(); }, [loadSettings, simulated, external]);
+  const settings = settingsSource ? settingsSource.settings : ownSettings;
+  const settingsError = settingsSource
+    ? settingsSource.failed ? "The payment QR could not load. Try again before making a transfer." : null
+    : ownSettingsError;
+  const retrySettings = () => (settingsSource ? settingsSource.retry() : void loadSettings());
 
   const check = checkPaymentReference(reference);
   const ocrReading = proof.ocr.status === "reading";
@@ -108,7 +121,7 @@ function QrTopUpFields({ simulated = false, draftKey: owner, draft, amountMinor:
           body={simulated ? sentence(rejectionReason) : `${sentence(rejectionReason)} Check your wallet before paying again, and send a new screenshot.`}
         />
       ) : null}
-      {settingsError ? <ErrorState label="QR unavailable" body={settingsError} onRetry={() => void loadSettings()} /> : null}
+      {settingsError ? <ErrorState label="QR unavailable" body={settingsError} onRetry={retrySettings} /> : null}
       {!simulated && (
         <>
           <SecondaryButton

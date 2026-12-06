@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DateChange } from "@/components/DateChange";
 import { DecisionChoice } from "@/components/DecisionChoice";
 import { ErrorState } from "@/components/ErrorState";
-import { QrTopUpForm } from "@/components/QrTopUpForm";
+import { QrTopUpForm, type TopUpSettingsSource } from "@/components/QrTopUpForm";
 import { SpecRow } from "@/components/SpecRow";
 import { StatusChip } from "@/components/StatusChip";
 import type { Order, ShopMovePricing } from "@/lib/api";
@@ -33,6 +33,8 @@ type Props = {
   view: ShopRecoveryView;
   /** Re-read the order after a choice; the response is not the whole order. */
   onChanged: () => void;
+  /** Settings the screen already read, for the top-up's QR (the Express order). */
+  settingsSource?: TopUpSettingsSource;
 };
 
 /** A refreshed offer or a changed amount: the server re-checked and drew it again. */
@@ -51,7 +53,7 @@ const OFFER_CHANGED = ["shop_recovery_offer_changed", "shop_move_top_up_consent_
  * again rather than taking it. The refund asks first, because it ends the
  * order.
  */
-export function ShopRecoveryCard({ order, view, onChanged }: Props) {
+export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ label: string; body: string } | null>(null);
@@ -177,6 +179,7 @@ export function ShopRecoveryCard({ order, view, onChanged }: Props) {
             onChanged();
           }}
           onConflict={onChanged}
+          settingsSource={settingsSource}
         />
       ) : view.kind === "top_up" && checking && change?.payment ? (
         <View className="gg-panel">

@@ -1,4 +1,4 @@
-import type { Order, ShopRecovery } from "@/lib/api";
+import type { ExpressOrder, Order, ShopRecovery } from "@/lib/api";
 import { acceptFirstOrder } from "@/test/acceptFirstFixtures";
 
 /**
@@ -29,7 +29,11 @@ export const OFFER_RECOVERY: ShopRecovery = {
   canAccept: true,
 } as unknown as ShopRecovery;
 
-export function shopCancelledExpressOrder(shopRecovery: ShopRecovery | null = NO_MATCH_RECOVERY): Order {
+export function shopCancelledExpressOrder(
+  shopRecovery: ShopRecovery | null = NO_MATCH_RECOVERY,
+  overrides: Partial<Order> = {},
+  express: Partial<ExpressOrder> = {},
+): Order {
   return acceptFirstOrder(
     {
       state: "payment_authorized",
@@ -39,6 +43,7 @@ export function shopCancelledExpressOrder(shopRecovery: ShopRecovery | null = NO
         initial: { label: "Full payment", reference: "SAMPLEE2E0607", status: "pending_confirmation", amountMinor: 4350, method: "qr_manual", submittedAt: "2026-12-06T16:49:25.714Z", confirmedAt: null },
       },
       shopRecovery,
+      ...overrides,
     } as Partial<Order>,
     {
       status: "accepted",
@@ -50,6 +55,12 @@ export function shopCancelledExpressOrder(shopRecovery: ShopRecovery | null = NO
         status: "pending_confirmation",
         options: null,
       },
+      ...express,
     } as never,
   );
 }
+
+/** The client chose the full refund: the order names its refund, its state is unchanged. */
+export const REFUND_CHOSEN: ShopRecovery = { ...NO_MATCH_RECOVERY, status: "refund_requested", refundRequestId: "refund_shop", canRefund: false } as ShopRecovery;
+/** Operations recorded the transfer: the order keeps naming the refund. */
+export const REFUND_SENT: ShopRecovery = { ...REFUND_CHOSEN, status: "refunded" } as ShopRecovery;
