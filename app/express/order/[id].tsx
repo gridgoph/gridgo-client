@@ -7,6 +7,7 @@ import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { ReplacementCard } from "@/components/express/ReplacementCard";
+import { ExpressShopRecovery, expressShopRecoveryHeld } from "@/components/express/ExpressShopRecovery";
 import { SentStepLine } from "@/components/express/AcceptFirstParts";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
@@ -293,6 +294,11 @@ function ExpressOrderScreen() {
         </View>
       </Screen>
     );
+  }
+
+  // The shop cancelled (or GRIDGO moved the order): its choice outranks every panel that says it is printing (N1).
+  if (expressShopRecoveryHeld(order, refunds)) {
+    return <ExpressShopRecovery order={order} refunds={refunds} onChanged={() => void load()} onDetails={details} headerEscape={headerEscape} />;
   }
 
   const replacementCard = (

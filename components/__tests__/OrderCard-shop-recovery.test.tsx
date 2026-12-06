@@ -1,0 +1,19 @@
+import { render, screen } from "@testing-library/react-native";
+
+import { OrderCard } from "@/components/OrderCard";
+import { SHOP_RECOVERY_HEADLINE } from "@/lib/shopRecovery";
+import { shopCancelledExpressOrder } from "@/test/expressShopRecovery";
+
+// Finding N1: the Orders row for an Express job the shop cancelled said "Paused" over its old ready time.
+it("says the shop could not take the job instead of a ready time", async () => {
+  await render(<OrderCard order={shopCancelledExpressOrder()} onPress={() => undefined} />);
+  expect(screen.getByText("Paused")).toBeTruthy();
+  expect(screen.getByText(SHOP_RECOVERY_HEADLINE)).toBeTruthy();
+  expect(screen.queryByText(/^Ready/)).toBeNull();
+});
+
+it("keeps the ready time on the same job while the shop is printing", async () => {
+  await render(<OrderCard order={shopCancelledExpressOrder(null)} onPress={() => undefined} />);
+  expect(screen.queryByText(SHOP_RECOVERY_HEADLINE)).toBeNull();
+  expect(screen.getByText(/^Ready/)).toBeTruthy();
+});

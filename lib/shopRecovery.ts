@@ -354,6 +354,16 @@ export function shopRecoveryNotificationNeedsYou(notification: Pick<Notification
   return !/accepted a replacement|chose a full refund|reviewing/i.test(notification.body ?? "");
 }
 
+/**
+ * Whether the row says the shop's cancel still stands: the order did not carry
+ * on with a new shop. While it does, a survey about the order must not speak
+ * for the job (finding N1: gridgo-api writes `order_survey_available` in the
+ * same moment as the shop's cancel).
+ */
+export function shopRecoveryNotificationStopsJob(notification: Pick<Notification, "type" | "body">): boolean {
+  return notification.type === SHOP_RECOVERY_NOTIFICATION_TYPE && !/accepted a replacement/i.test(notification.body ?? "");
+}
+
 /** Whether this change request is the "pay the rest" for a shop move, which the recovery owns. */
 export function isShopMoveTopUp(
   order: Partial<Pick<Order, "shopRecovery" | "shopMoves">>,

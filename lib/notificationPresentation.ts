@@ -21,6 +21,7 @@ import {
   SHOP_RECOVERY_NOTIFICATION_TYPE,
   shopRecoveryNotificationCopy,
   shopRecoveryNotificationNeedsYou,
+  shopRecoveryNotificationStopsJob,
 } from "@/lib/shopRecovery";
 import type { OrderStatusTone } from "@/lib/orderState";
 import {
@@ -784,7 +785,18 @@ export function groupInbox(items: Notification[]): NotificationGroup[] {
     groups.push(group);
     if (fold) byOrder.set(fold, group);
   }
-  return groups;
+  return groups.map(surveyStepsAside);
+}
+
+/**
+ * A survey never speaks for a job the shop cancelled (finding N1): the shop's
+ * newest recovery row leads instead, and the survey stays in its history.
+ */
+function surveyStepsAside(group: NotificationGroup): NotificationGroup {
+  if (!isSurveyNotification(group.latest.type)) return group;
+  const recovery = group.items.find((item) => item.type === SHOP_RECOVERY_NOTIFICATION_TYPE);
+  if (!recovery || !shopRecoveryNotificationStopsJob(recovery)) return group;
+  return { ...group, latest: recovery, items: [recovery, ...group.items.filter((item) => item !== recovery)] };
 }
 
 /**
