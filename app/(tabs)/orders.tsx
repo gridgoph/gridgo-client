@@ -1,5 +1,5 @@
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -67,11 +67,12 @@ function OrdersList() {
   // Home's "N more jobs need you" opens this tab on the jobs it counted, even
   // when the tab was left on another filter or a search (review of #555).
   const asked = useLocalSearchParams<{ filter?: string; at?: string }>();
-  useEffect(() => {
-    if (asked.filter !== "needs_you") return;
+  const [answeredAsk, setAnsweredAsk] = useState<string | null>(null);
+  if (asked.filter === "needs_you" && (asked.at ?? "") !== answeredAsk) {
+    setAnsweredAsk(asked.at ?? "");
     setFilter("needs_you");
     setQuery("");
-  }, [asked.filter, asked.at]);
+  }
 
   const loadSequence = useRef(0);
   const load = useCallback(async () => {
