@@ -95,3 +95,22 @@ it("never asks for a row that arrives already past its deadline", async () => {
     jest.useRealTimers();
   }
 });
+
+// Final confirmation of #555 (B3): a later API Date header can move GRIDGO's time backwards after the wake
+// is armed. The early wake must arm again for what is left, not leave the payment open until a slow tick.
+it("arms again when GRIDGO's time is corrected backwards after the wake was set", async () => {
+  jest.useFakeTimers({ now: START });
+  resetServerClock(1_500, true);
+  try {
+    const view = await render(<Host orders={[payDueAt(41_000)]} />);
+    expect(view.getByText("asks")).toBeTruthy();
+    resetServerClock(0, true);
+    await act(async () => {
+      jest.advanceTimersByTime(41_001);
+    });
+    expect(view.getByText("gone")).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+    resetServerClock(0, true);
+  }
+});

@@ -42,8 +42,18 @@ export function useActionableClock(orders: Order[] | null): ServerClock {
 
   useEffect(() => {
     if (next === null) return;
-    // The delay counts from the moment the wake is armed, not from any earlier sample.
-    const timer = setTimeout(() => setWokeAt(readServerClock()), Math.max(0, next - readServerClock()) + 1);
+    let timer: ReturnType<typeof setTimeout>;
+    // The delay counts from the moment the wake is armed, not from any earlier sample. A later
+    // API Date header can move GRIDGO's time backwards meanwhile; a wake that lands before the
+    // deadline arms again for what is left rather than waiting for the slow tick.
+    const arm = () => {
+      timer = setTimeout(() => {
+        const at = readServerClock();
+        if (at <= next) arm();
+        else setWokeAt(at);
+      }, Math.max(0, next - readServerClock()) + 1);
+    };
+    arm();
     return () => clearTimeout(timer);
   }, [next]);
 
