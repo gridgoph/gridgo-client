@@ -2,6 +2,7 @@ import type { ExpressFileReplacement, ExpressReplacementQuote, Order, Refund } f
 import { openChangeRequest } from "@/lib/orderChanges";
 import { acceptFirstStage } from "@/lib/acceptFirst";
 import {
+  canReplaceFile,
   changesLeftLine,
   fileChangeEntry,
   replacementOutcome,
@@ -149,4 +150,17 @@ it("words a paid no-price decision as cancelling this order (review finding 3)",
     "Uses 1 of your 1 change left once Operations confirms your top-up. Cancelling the top-up keeps it.",
   );
   expect(replacementSlotNote({ ...paid, quotedTotalMinor: 1100 }, 2)).toBe("Sending uses 1 of your 2 changes left.");
+});
+
+// Review of #558, finding 3: Change file follows GRIDGO's real payment lock.
+it("does not offer Change file once GRIDGO holds the price for payment", () => {
+  const ready = acceptedOrder([QR_OPTION], { printSettings: [{ fileId: "old" }] as never }, {
+    productionItems: [{ id: "line", itemName: "Document" }] as never,
+    payments: { initial: { status: "not_submitted" } } as never,
+  });
+  const order = ready;
+  const now = Date.parse(order.expressOrder!.payBy!) - 60_000;
+  expect(canReplaceFile(ready, true, now)).toBe(true);
+  const held = { ...ready, expressOrder: { ...ready.expressOrder!, payment: { ...ready.expressOrder!.payment!, start: { at: "t", amountMinor: 4350, expiresAt: null } } } } as Order;
+  expect(canReplaceFile(held, true, now)).toBe(false);
 });

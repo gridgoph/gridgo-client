@@ -14,8 +14,8 @@ import {
   Search,
   TimerOff,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
-import { Image, Linking, Text, View } from "react-native";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AppState, Image, Linking, Text, View } from "react-native";
 
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -93,7 +93,7 @@ import { isHomePrinter, mappablePickup } from "@/lib/homePrinter";
 import { checkPaymentReference } from "@/lib/payment";
 import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } from "@/lib/savePaymentQr";
 import { DISCUSSION_SECONDS, latestLowered, loweredTotalLine, noDealInTimeLine, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
-import { heldAmountMinor, PAY_START_FAILED, PAY_STARTING, priceChangedLine } from "@/lib/expressPayStart";
+import { alreadyPaidLine, CASH_AFTER_QR, heldAmountMinor, mismatchReviewLine, PAY_START_FAILED, PAY_STARTING, priceChangedLine } from "@/lib/expressPayStart";
 import { useExpressPayStart } from "@/store/expressPayStart";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { apiErrorCode } from "@/lib/whoPrints";
@@ -141,6 +141,8 @@ type Props = {
   onDetails?: () => void;
   /** Open the attempt this request moved to, only when the client asks (a kept receipt holds the screen). */
   onFollow?: (nextOrderId: string) => void;
+  /** False while another screen (the shop chat) is on top: nothing starts paying behind it. */
+  focused?: boolean;
 };
 
 export type ShopFacts = {
@@ -180,7 +182,7 @@ export function shopOf(
  * moving on, asking about a higher price, three shops tried, accepted and
  * paying, or GRIDGO checking the receipt. The screen never scrolls.
  */
-export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, openReceipt = false, fresh = true, readFailed = false, onRead, onDetails, onFollow, replacementCard }: Props) {
+export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, openReceipt = false, fresh = true, readFailed = false, onRead, onDetails, onFollow, replacementCard, focused = true }: Props) {
   const express = order.expressOrder as api.ExpressOrder;
   const stage = acceptFirstStage(order, now);
   const requestId = express.request?.requestId ?? order.id;
@@ -201,6 +203,8 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
   const method = home || order.payments?.initial?.simulated || resending ? availableQr : selected;
   const title = resending ? "Send a new receipt" : stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method });
   const router = useRouter();
+  // An older GRIDGO's answer, a refusal or a failure lasts only this visit to Pay.
+  useEffect(() => () => useExpressPayStart.getState().leave(order.id), [order.id]);
 
   return (
     <View className="flex-1 bg-canvas">
@@ -219,7 +223,12 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
           home={home}
           context={context}
           method={method}
-          onMethod={setMethod}
+          onMethod={(value) => {
+            // The amount on screen as the client taps into QR (review of #558, finding 2).
+            if (value === "qr_ph") useExpressPayStart.getState().prepare(order.id, offered?.amountMinor);
+            setMethod(value);
+          }}
+          focused={focused}
           onResult={onResult}
           onShowOrder={onShowOrder}
           openReceipt={openReceipt}
@@ -331,6 +340,8 @@ type PanelProps = {
   onRead?: () => void;
   onDetails?: () => void;
   onFollow?: (nextOrderId: string) => void;
+  /** False while another screen is on top: nothing starts paying behind it. */
+  focused?: boolean;
 };
 
 function StagePanel(props: PanelProps) {
@@ -1081,15 +1092,29 @@ function PriceChangedNotice({ amount }: { amount: number }) {
   );
 }
 
+/** Whether the app is in front: a backgrounded phone never starts paying. */
+function useAppActive(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const subscription = AppState.addEventListener("change", notify);
+      return () => subscription.remove();
+    },
+    () => AppState.currentState !== "background",
+  );
+}
+
 /**
  * The client starts paying before the QR is shown (gridgo-api#570): GRIDGO
  * holds the amount from here, and its answer is the amount to pay. Asked once
- * per order. An older GRIDGO without the route pays as before.
+ * per order, and only from a Pay screen the client is looking at: a screen
+ * under the chat or a phone in a pocket never starts it. An older GRIDGO's
+ * answer is asked again once a read shows a price history or a hold.
  */
-function usePayHold(order: api.Order, onResult: (result: api.ExpressActionResult) => void) {
-  const hold = useExpressPayStart((state) => state.holds[order.id]);
-  const serverHeld = heldAmountMinor(order);
-  const needsStart = serverHeld == null;
+function usePayHold(order: api.Order, focused: boolean, onResult: (result: api.ExpressActionResult) => void) {
+  const entry = useExpressPayStart((state) => state.entries[order.id]);
+  const active = useAppActive();
+  const evidence = heldAmountMinor(order) != null || priceChangesOf(order).length > 0;
+  const needsStart = focused && active && (!entry || (entry.phase === "legacy" && evidence));
   const latest = useRef(order);
   const adopt = useRef(onResult);
   useEffect(() => {
@@ -1108,7 +1133,7 @@ function usePayHold(order: api.Order, onResult: (result: api.ExpressActionResult
     useExpressPayStart.getState().clear(order.id);
     start();
   };
-  return { hold, serverHeld, retry };
+  return { entry, retry };
 }
 
 function MethodTile({
@@ -1174,7 +1199,7 @@ function MethodSwitch({ method, cashOpen, onMethod }: { method: "cash_at_pickup"
  * QR Ph while payments are checked by hand: GRIDGO's QR and the amount, Save
  * QR, then the receipt with its reference read off the screenshot.
  */
-function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead }: PanelProps) {
+function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, focused }: PanelProps) {
   const rule = useReplacementRule(order);
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
@@ -1188,11 +1213,35 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead }:
   const rejection = receiptRejection(order, now);
   const resend = rejection?.mode === "checked" && rejection.status === "send" ? rejection : null;
   // Starting to pay holds the price before the QR shows (gridgo-api#570).
-  const pay = usePayHold(order, onResult);
-  const hold = pay.hold;
-  const amount = pay.serverHeld ?? (hold?.phase === "held" ? hold.amountMinor : hold?.phase === "legacy" ? offeredAmount : null);
-  // Still unseen after the answer is adopted onto the order: the notice waits for Continue.
-  const changed = hold?.phase === "held" && !hold.seen;
+  const pay = usePayHold(order, focused !== false, onResult);
+  const entry = pay.entry;
+  const failed = entry?.phase === "refused" || entry?.phase === "failed";
+  const ready = (entry?.phase === "held" || entry?.phase === "legacy") && entry.payMinor != null;
+  // The amount due as the newest read has it: GRIDGO's hold, or on an older GRIDGO the order's figure.
+  const due = entry?.phase === "legacy" ? offeredAmount : (heldAmountMinor(order) ?? entry?.payMinor ?? null);
+  // A QR's amount is fixed for that QR: any other amount hides it until the client has been told.
+  const changed = ready && due != null && (!entry.accepted || due !== entry.payMinor);
+  const amount = ready && !changed ? (entry.payMinor as number) : null;
+  const shownBefore = entry?.shownMinor != null && entry.shownMinor !== due ? entry.shownMinor : null;
+  const router = useRouter();
+  const userId = usePickerResume((state) => state.owner);
+  useEffect(() => {
+    if (amount != null) useExpressPayStart.getState().shown(order.id, amount);
+  }, [amount, order.id]);
+  const asking = useExpressPayStart((state) => state.asking[order.id] === true);
+  // Cash after a QR was on screen: the transfer may already be made (review of #558, finding 4).
+  const chooseMethod = (value: "cash_at_pickup" | "qr_ph") => {
+    if (value === "cash_at_pickup" && useExpressPayStart.getState().entries[order.id]?.shownMinor != null) {
+      useExpressPayStart.getState().ask(order.id, true);
+      return;
+    }
+    onMethod(value);
+  };
+  const continueWith = (next: number) => {
+    // The earlier proof belongs to the earlier amount: it is never sent against this one.
+    if (entry?.shownMinor != null) useAcceptFirstPayment.getState().forget(receiptDraftKey(userId, order.id));
+    useExpressPayStart.getState().accept(order.id, next);
+  };
   return (
     <>
       <View className="flex-row items-center gap-3">
@@ -1211,11 +1260,35 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead }:
         <PayWithin payBy={payByOf(express)} now={now} lead={resend ? "Send within" : "Pay within"} />
       </View>
       {resend ? <ResendIntro rejection={resend} /> : <LoweredLine order={order} />}
-      {home || simulated || resend ? null : <MethodSwitch method={method} cashOpen={cash.available} onMethod={onMethod} />}
-      {amount == null ? (
-        hold?.phase === "refused" || hold?.phase === "failed" ? (
+      {home || simulated || resend ? null : <MethodSwitch method={method} cashOpen={cash.available} onMethod={chooseMethod} />}
+      <ConfirmDialog
+        visible={asking}
+        question={CASH_AFTER_QR.question}
+        body={CASH_AFTER_QR.body}
+        confirmLabel={CASH_AFTER_QR.send}
+        cancelLabel={CASH_AFTER_QR.cash}
+        onConfirm={() => useExpressPayStart.getState().ask(order.id, false)}
+        onDismiss={() => useExpressPayStart.getState().ask(order.id, false)}
+        onCancel={() => {
+          useExpressPayStart.getState().ask(order.id, false);
+          onMethod("cash_at_pickup");
+        }}
+      />
+      {changed ? (
+        <>
+          <PriceChangedNotice amount={due} />
+          {shownBefore != null ? (
+            <>
+              <Text className="text-body text-text-primary">{alreadyPaidLine(shownBefore)}</Text>
+              <SecondaryButton label="Message GRIDGO" onPress={() => router.push("/chat")} />
+            </>
+          ) : null}
+          <PrimaryButton label={`Continue · pay ${shortPesos(due)}`} onPress={() => continueWith(due)} />
+        </>
+      ) : amount == null ? (
+        failed ? (
           <>
-            <ErrorLine text={hold.phase === "refused" ? hold.line : PAY_START_FAILED} />
+            <ErrorLine text={entry.phase === "refused" ? entry.line : PAY_START_FAILED} />
             <SecondaryButton
               label="Try again"
               onPress={() => {
@@ -1230,11 +1303,6 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead }:
             <Text className="text-center text-caption text-text-secondary">{`${PAY_STARTING}…`}</Text>
           </View>
         )
-      ) : changed ? (
-        <>
-          <PriceChangedNotice amount={amount} />
-          <PrimaryButton label={`Continue · pay ${shortPesos(amount)}`} onPress={() => useExpressPayStart.getState().see(order.id)} />
-        </>
       ) : (
       <ReceiptForm
         order={order}
@@ -1512,9 +1580,14 @@ function HomePayPanel(props: PanelProps) {
   // Coming back for the receipt, or sending a new one, goes straight to the form.
   const [paying, setPaying] = useState(props.openReceipt === true || receiptRejection(props.order, props.now)?.status === "send");
   if (paying) return <QrPanel {...props} />;
+  // The amount on the button the client tapped (review of #558, finding 2).
+  const pay = () => {
+    useExpressPayStart.getState().prepare(props.order.id, props.order.expressOrder?.payment?.options?.amountMinor);
+    setPaying(true);
+  };
   return props.order.fulfillmentMode === "delivery" || !props.order.expressOrder?.pickupPoint
-    ? <HomeDeliveryPay {...props} onPay={() => setPaying(true)} />
-    : <PickupPointPanel {...props} onPay={() => setPaying(true)} />;
+    ? <HomeDeliveryPay {...props} onPay={pay} />
+    : <PickupPointPanel {...props} onPay={pay} />;
 }
 
 function HomeDeliveryPay({ order, now, onPay }: PanelProps & { onPay: () => void }) {
@@ -1652,8 +1725,12 @@ function CheckingPaymentPanel({ order, shop }: PanelProps) {
       <View className="flex-row gap-2 rounded-card px-3 py-2.5" style={{ backgroundColor: `${colors.warning}26` }}>
         <CircleAlert size={18} color={colors.warning} strokeWidth={2} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-primary">
-          {terms?.instantMaxMinor != null ? `Orders over ${shortPesos(terms.instantMaxMinor)}` : "Larger orders"} are checked before
-          printing. Your slot at {shop.name} is held for {minutes} min.
+          {mismatchReviewLine(express.payment?.review) ?? (
+            <>
+              {terms?.instantMaxMinor != null ? `Orders over ${shortPesos(terms.instantMaxMinor)}` : "Larger orders"} are checked before
+              printing. Your slot at {shop.name} is held for {minutes} min.
+            </>
+          )}
         </Text>
       </View>
       <StepList

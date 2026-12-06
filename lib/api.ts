@@ -7569,7 +7569,15 @@ export type ExpressPaymentState = {
      */
     receiptRejected?: { at: string; reason?: string | null; resubmittedAt?: string | null } | null;
   } | null;
-  review: { requestedAt: string; dueAt: string; overdueAt?: string } | null;
+  review: {
+    requestedAt: string;
+    dueAt: string;
+    overdueAt?: string;
+    /** `amount_mismatch`: the receipt was sent for another amount than the one due (gridgo-api#570). */
+    reason?: string | null;
+    expectedAmountMinor?: number | null;
+    payableAmountMinor?: number | null;
+  } | null;
   /** GRIDGO's lock while a payment is started (a QR shown, a method chosen): money may have moved. */
   start?: (Partial<ExpressPaymentStart> & Record<string, unknown>) | null;
   status: string | null;

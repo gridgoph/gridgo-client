@@ -85,6 +85,23 @@ it("a lower price after the client agreed replaces the agreed card's total", asy
   expect(screen.getByTestId("price-offer-total").props.accessibilityLabel).toBe("was ₱65.00");
 });
 
+// Review of #558, finding 5: the order read is a step behind the chat's.
+it("a stale order history never keeps an agreed card the chat's newer lower price replaced", async () => {
+  const lowered = loweredChange();
+  const d = sentDiscussion({ status: "agreed", resolvedAt: lowered.at });
+  jest.mocked(api.getOrder).mockResolvedValue(discussingOrder(d, { priceChanges: [raisedChange()] } as never));
+  jest.mocked(api.getExpressShopChat).mockResolvedValue({
+    chat: expressChatFrom({ ...OPEN_CHAT, priceDiscussion: { ...d, priceChanges: [raisedChange(), lowered] } }),
+    messages: [STARTED_LINE, offerLine(d.offer!), loweredLine(lowered)].flatMap((row) => expressMessageFrom(row) ?? []),
+    nextAfter: null,
+  });
+  await renderScreen(<ShopChatScreen />);
+  expect(await screen.findByText("The shop lowered the price to ₱29.00. No need to agree.")).toBeTruthy();
+  expect(screen.queryByText("You agreed to this price.")).toBeNull();
+  expect(screen.getByTestId("price-offer-total").props.accessibilityLabel).toBe("was ₱65.00");
+  expect(screen.queryByRole("button", { name: /Agree/ })).toBeNull();
+});
+
 it("a second lower price updates the total again", async () => {
   const first = loweredChange();
   const second = loweredChange({ id: "lower_2", oldPrintingMinor: 2400, newPrintingMinor: 2000, oldTotalMinor: 2900, newTotalMinor: 2500 });

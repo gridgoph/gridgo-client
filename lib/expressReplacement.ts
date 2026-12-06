@@ -101,6 +101,8 @@ export function canReplaceFile(order: Order, enabled: boolean, now: number) {
     order.refundHold ||
     openChangeRequest(order) ||
     printingLocked(order) ||
+    // GRIDGO holds the price for a payment the client started: it refuses a new file (gridgo-api#570).
+    order.expressOrder?.payment?.start?.amountMinor != null ||
     !order.productionItems?.length ||
     !express.printSettings?.length ||
     replacement?.changesLeft === 0 ||

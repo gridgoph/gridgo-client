@@ -347,6 +347,7 @@ function ExpressOrderScreen() {
           fresh={fresh}
           readFailed={readFailed}
           onRead={() => void load()}
+          focused={focused}
           onDetails={details}
           onFollow={(next) => {
             previousAttempts.set(next, order);

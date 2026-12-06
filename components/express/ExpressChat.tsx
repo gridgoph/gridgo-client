@@ -39,7 +39,7 @@ import {
 } from "@/lib/expressChat";
 import { acceptFirstStage } from "@/lib/acceptFirst";
 import type { ExpressPlace } from "@/store/express";
-import { canAnswer, discussionLapsed, isDiscussing, newerDiscussion, offerReplacedBy, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
+import { canAnswer, discussionLapsed, isDiscussing, newerDiscussion, newestPriceChanges, offerReplacedBy, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { mergeMessages, unreadShopChatNoticeIds } from "@/lib/shopChat";
 import { useNotifications } from "@/store/notifications";
@@ -223,19 +223,20 @@ export function ExpressChat({
   const orderDiscussion = priceDiscussionOf(order);
   const discussion = newerDiscussion(chat?.priceDiscussion ?? null, orderDiscussion);
   const product = productOf(order, discussion);
-  // The applied price changes (gridgo-api#570): the order's history, else the chat's discussion's.
-  const orderChanges = priceChangesOf(order);
-  const changes = orderChanges.length ? orderChanges : (discussion?.priceChanges ?? []);
+  // The applied price changes (gridgo-api#570): the newest across the order's and the chat's reads.
+  const changes = newestPriceChanges(priceChangesOf(order), chat?.priceDiscussion?.priceChanges ?? []);
   const talking = isDiscussing(discussion);
   const stage = acceptFirstStage(order, now);
   const readOrder = onReadOrder ?? (() => undefined);
   const noDealMap = useNoDealMap(order, stage === "discussion_map", place);
   const discussionStatus = chat?.priceDiscussion?.status ?? null;
-  // The chat heard of a new card or an end first: read the order so the answer is confirmed.
+  // A lower price in the payment window leaves the status `agreed`: its row is news too.
+  const newestChange = chat?.priceDiscussion?.priceChanges?.at(-1)?.id ?? null;
+  // The chat heard of a new card, an end or a price change first: read the order so the answer is confirmed.
   useEffect(() => {
-    if (discussionStatus) onReadOrder?.();
+    if (discussionStatus || newestChange) onReadOrder?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [discussionStatus]);
+  }, [discussionStatus, newestChange]);
   const accepted = shopAccepted(order);
   const open = chat?.status === "open";
   const bar = orderBar(order, now, fileName);

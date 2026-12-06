@@ -231,6 +231,40 @@ export function priceChangesOf(order: Pick<Order, "expressOrder"> | null | undef
   return own.length ? own : readPriceChanges(express?.priceDiscussion?.priceChanges);
 }
 
+/**
+ * The newest price history across two reads (the order's and the chat's): each
+ * row once, oldest first. Either read can be a step behind the other, so
+ * neither wins whole (review of #558, finding 5).
+ */
+export function newestPriceChanges(
+  a: readonly ExpressPriceChange[],
+  b: readonly ExpressPriceChange[],
+): ExpressPriceChange[] {
+  const rows = new Map<string, ExpressPriceChange>();
+  for (const row of [...a, ...b]) rows.set(row.id, row);
+  return [...rows.values()]
+    .map((row, index) => ({ row, index, at: Date.parse(row.at ?? "") }))
+    .sort((x, y) => (Number.isFinite(x.at) && Number.isFinite(y.at) && x.at !== y.at ? x.at - y.at : x.index - y.index))
+    .map(({ row }) => row);
+}
+
+/** An offer notice a later lower price answered: it no longer asks anything. */
+export function offerNoticeSuperseded(
+  notice: { type?: string | null; at: string; orderId?: string | null },
+  jobRows: readonly { type?: string | null; at: string; orderId?: string | null }[],
+): boolean {
+  if (notice.type !== "express_price_offer_sent") return false;
+  const at = Date.parse(notice.at);
+  return jobRows.some(
+    (row) => row.type === "express_price_lowered" && row.orderId === notice.orderId && Date.parse(row.at) > at,
+  );
+}
+
+export const SUPERSEDED_OFFER_NOTICE = {
+  title: "The shop lowered the price instead",
+  body: "No need to agree. Open the Express chat to see the new total.",
+};
+
 /** The price in force came from a shop's lower price: the newest change, when it is a lower one. */
 export function latestLowered(changes: readonly ExpressPriceChange[]): ExpressPriceChange | null {
   const last = changes.at(-1);

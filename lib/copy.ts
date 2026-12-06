@@ -121,7 +121,7 @@ export function userFacingError(error: unknown, fallback: string): string {
         return "GRIDGO started this refund because the shop couldn't take your new file, so it can't be withdrawn.";
       // A started payment holds the price, so the file cannot change under it (gridgo-api#570).
       case "express_payment_in_progress":
-        return "You started paying for this order, so the file can't change now. Finish paying, or message GRIDGO for help.";
+        return "Payment for this order has started, so the file can't change now. Finish paying, or message GRIDGO for help.";
       // ---- a quoted job's basket (gridgo-api#226) ----
       case "quote_line_locked":
         return "A quoted job keeps the product and quantity it was priced for. Cancel the quote and request a new one to change them.";

@@ -1,10 +1,11 @@
 import { ApiError, type ExpressPriceChange, type Order } from "@/lib/api";
 import { expressMessageFrom, systemLine } from "@/lib/expressChat";
-import { heldAmountMinor, payStartFailure, priceChangedLine } from "@/lib/expressPayStart";
+import { alreadyPaidLine, heldAmountMinor, payStartFailure, priceChangedLine, startedAmountMinor } from "@/lib/expressPayStart";
 import {
   latestLowered,
   loweredCard,
   loweredTotalLine,
+  newestPriceChanges,
   offerOutcomeLine,
   offerReplacedBy,
   priceChangesOf,
@@ -12,6 +13,7 @@ import {
   priceNoticeStamp,
 } from "@/lib/priceDiscussion";
 import { readPriceChanges, readPriceDiscussion } from "@/lib/priceDiscussionPayload";
+import { presentNotification } from "@/lib/notificationPresentation";
 
 // gridgo-api#570, `docs/EXPRESS_API.md#lowering-the-price`: the rows as the server writes them.
 const RAISED = {
@@ -151,8 +153,27 @@ describe("starting to pay", () => {
 
   it("an older GRIDGO without the route pays as before; an order's own 404 does not", () => {
     expect(payStartFailure(new ApiError(404, { error: "not_found" }))).toEqual({ kind: "legacy" });
-    expect(payStartFailure(new ApiError(405, {}))).toEqual({ kind: "legacy" });
     expect(payStartFailure(new ApiError(404, { error: "order_not_found" })).kind).toBe("refused");
+  });
+
+  // Review of #558, finding 1: only the older GRIDGO's own JSON answer pays as before.
+  it("a blank, HTML or gateway 404, or a 405, is a failure with no QR", () => {
+    expect(payStartFailure(new ApiError(404, "<html><body>Not Found</body></html>"))).toEqual({ kind: "failed" });
+    expect(payStartFailure(new ApiError(404, null))).toEqual({ kind: "failed" });
+    expect(payStartFailure(new ApiError(404, {}))).toEqual({ kind: "failed" });
+    expect(payStartFailure(new ApiError(405, {}))).toEqual({ kind: "failed" });
+    expect(payStartFailure(new ApiError(405, { error: "method_not_allowed" }))).toEqual({ kind: "failed" });
+  });
+
+  it("uses a start answer only when it is this order's, with a whole amount", () => {
+    const answer = (orderId: unknown, amountMinor: unknown) => ({ orderId, paymentStart: { amountMinor } });
+    expect(startedAmountMinor(answer("order_1", 2900), "order_1")).toBe(2900);
+    expect(startedAmountMinor(answer("order_1", 0), "order_1")).toBe(0);
+    expect(startedAmountMinor(answer("order_2", 2900), "order_1")).toBeNull();
+    expect(startedAmountMinor(answer("order_1", -1), "order_1")).toBeNull();
+    expect(startedAmountMinor(answer("order_1", 29.5), "order_1")).toBeNull();
+    expect(startedAmountMinor(answer("order_1", "2900"), "order_1")).toBeNull();
+    expect(startedAmountMinor(null, "order_1")).toBeNull();
   });
 
   it("a refusal says why; no answer is a failure to retry", () => {
@@ -166,6 +187,10 @@ describe("starting to pay", () => {
     expect(payStartFailure(new TypeError("Network request failed"))).toEqual({ kind: "failed" });
   });
 
+  it("tells a client who paid the earlier amount not to pay again", () => {
+    expect(alreadyPaidLine(4350)).toBe("Already paid ₱43.50? Do not pay again. Message GRIDGO and keep your receipt.");
+  });
+
   it("says a changed price in plain words", () => {
     expect(priceChangedLine(2900)).toBe("The shop changed the price to ₱29.00.");
   });
@@ -174,3 +199,45 @@ describe("starting to pay", () => {
 // The type stays honest about what GRIDGO sends.
 const typed: ExpressPriceChange = changes([LOWERED])[0];
 void typed;
+
+// Review of #558, finding 5: the newest history across the order's and the chat's reads.
+describe("the newest price history", () => {
+  it("joins the order's and the chat's rows, oldest first, each once", () => {
+    const fromOrder = changes([RAISED]);
+    const fromChat = changes([RAISED, LOWERED]);
+    expect(newestPriceChanges(fromOrder, fromChat).map((row) => row.id)).toEqual(["offer_1", "msg_lower_1"]);
+    expect(newestPriceChanges(fromChat, fromOrder).map((row) => row.id)).toEqual(["offer_1", "msg_lower_1"]);
+    expect(newestPriceChanges(changes([LOWERED_AGAIN]), changes([RAISED, LOWERED])).map((row) => row.id)).toEqual([
+      "offer_1",
+      "msg_lower_1",
+      "msg_lower_2",
+    ]);
+    expect(newestPriceChanges([], [])).toEqual([]);
+  });
+
+  it("a stale order read no longer keeps an agreed card that a later lower replaced", () => {
+    const joined = newestPriceChanges(changes([RAISED]), changes([RAISED, LOWERED]));
+    expect(offerReplacedBy({ id: "offer_1", sentAt: RAISED.at }, joined, "agreed")?.newTotalMinor).toBe(2900);
+  });
+});
+
+describe("an offer notice a lower price superseded", () => {
+  const row = (id: string, type: string, at: string) =>
+    ({ id, userId: "client_1", read: false, at, title: "The shop sent a new price", body: "Open the Express chat to agree or disagree.", type, orderId: "order_1", orderState: "supplier_assigned", fulfillmentMode: "pickup" }) as never;
+  const offer = row("n1", "express_price_offer_sent", "2026-12-03T00:02:00.000Z");
+  const lowered = row("n2", "express_price_lowered", "2026-12-03T00:03:00.000Z");
+
+  it("no longer asks the client to decide or agree", () => {
+    const view = presentNotification(offer, { jobRows: [lowered, offer] });
+    expect(view.stamp).not.toBe("NEW PRICE TO DECIDE");
+    expect(view.lane).toBe("update");
+    expect(`${view.title} ${view.body}`).not.toMatch(/agree or disagree|decide/i);
+    expect(view.title).toBe("The shop lowered the price instead");
+  });
+
+  it("an offer with no later lower still asks", () => {
+    const view = presentNotification(offer, { jobRows: [offer] });
+    expect(view.stamp).toBe("NEW PRICE TO DECIDE");
+    expect(view.lane).toBe("need_you");
+  });
+});
