@@ -5,7 +5,9 @@ import type * as api from "@/lib/api";
 import { FIXED_NOW, seedRequest } from "@/test/acceptFirstFixtures";
 import { checkedRejection, REASON, releasedRejection, releasedResent } from "@/test/receiptRejectionFixtures";
 import { renderScreen } from "@/test/renderScreen";
-import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
+import { feeSettings, setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
+import { replacementRule } from "@/lib/expressReplacement";
+import { usePlatformSettings } from "@/store/platformSettings";
 
 const mockStackOptions = jest.fn();
 jest.mock("expo-router", () => ({
@@ -30,7 +32,9 @@ it("instant receipt rejected while printing: the reason and the QR receipt form,
   expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "Send a new receipt" });
   expect(screen.getByText("GRIDGO could not confirm your payment.")).toBeTruthy();
   expect(screen.getByText(`Reason: ${REASON}`)).toBeTruthy();
-  expect(screen.getByText(/The shop keeps printing/)).toBeTruthy();
+  expect(screen.getByText("The shop is working on it. Pickup waits until GRIDGO confirms your payment.")).toBeTruthy();
+  // A client who already paid fixes the evidence, never pays twice (review finding 1).
+  expect(screen.getByText(/^Already paid\? You don't need to pay again/)).toBeTruthy();
   // The same form as the Pay panel: GRIDGO's QR and the server's own amount.
   expect(screen.getByLabelText("GRIDGO payment QR")).toBeTruthy();
   expect(screen.getByText("₱43.50")).toBeTruthy();
@@ -42,7 +46,7 @@ it("instant receipt rejected while printing: the reason and the QR receipt form,
 
 it("ready for pickup still takes the new receipt: handover waits for it", async () => {
   await renderScreen(screenFor(releasedRejection("awaiting_collection")));
-  expect(screen.getByText(/You can pick it up once GRIDGO confirms your payment/)).toBeTruthy();
+  expect(screen.getByText("It is ready. Pickup waits until GRIDGO confirms your payment.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Send new receipt" })).toBeTruthy();
 });
 
@@ -70,7 +74,10 @@ it("checked receipt rejected: the Pay panel says why, with the time left to send
   expect(screen.getAllByText("Send a new receipt").length).toBeGreaterThan(0);
   expect(screen.getByText(`Reason: ${REASON}`)).toBeTruthy();
   expect(screen.getByText(/^Send within/)).toBeTruthy();
+  expect(screen.getByText(/^Already paid\? You don't need to pay again/)).toBeTruthy();
   expect(screen.getByText("Add your receipt")).toBeTruthy();
+  // GRIDGO's own word on what this receipt starts (review finding 5).
+  expect(screen.getByText("GRIDGO checks it within 3 min before printing.")).toBeTruthy();
   // Cash would release the shop, so GRIDGO offers QR only.
   expect(screen.queryByRole("tab", { name: "Cash at pickup" })).toBeNull();
 });
@@ -80,5 +87,45 @@ it("checked receipt, window passed: says so and never that nothing was charged",
   expect(screen.getByText("Time to send a receipt ran out")).toBeTruthy();
   expect(screen.queryByText(/Nothing was charged/)).toBeNull();
   expect(screen.getByRole("button", { name: "Message GRIDGO" })).toBeTruthy();
+  expect(screen.queryByText("Add your receipt")).toBeNull();
+});
+
+it("checked retry is QR only, even when a price change brings cash back as the default (finding 5)", async () => {
+  const order = checkedRejection();
+  const express = order.expressOrder as api.ExpressOrder;
+  const options = express.payment!.options!;
+  const repriced = {
+    ...order,
+    expressOrder: { ...express, payment: { ...express.payment!, options: { ...options, defaultMethod: "cash_at_pickup" as const,
+      methods: [{ method: "cash_at_pickup", available: true, reason: null }, { ...options.methods[1], shopStartsOnReceipt: true }] } } },
+  } as api.Order;
+  await renderScreen(screenFor(repriced));
+  expect(screen.getByText("Add your receipt")).toBeTruthy();
+  expect(screen.queryByRole("radio", { name: "Cash at pickup" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Cash at pickup" })).toBeNull();
+  expect(screen.queryByText(/at pickup/)).toBeNull();
+});
+
+it("released resend with no installment amount checks with GRIDGO instead of guessing (finding 5)", async () => {
+  const order = releasedRejection("production");
+  await renderScreen(screenFor({ ...order, payments: { initial: { ...order.payments!.initial!, amountMinor: undefined } } } as unknown as api.Order));
+  expect(screen.getByText("Checking the amount with GRIDGO…")).toBeTruthy();
+  expect(screen.queryByText("Add your receipt")).toBeNull();
+  expect(screen.queryByText("₱43.50")).toBeNull();
+});
+
+it("released resend asks for the file-change rule like every Pay form (finding 3)", async () => {
+  usePlatformSettings.getState().adopt({ ...feeSettings(true), expressFileReplacementEnabled: true, expressFileReplacementAcknowledgementRequired: true } as api.PlatformSettings);
+  await renderScreen(screenFor(releasedRejection("production")));
+  expect(screen.getByText(replacementRule)).toBeTruthy();
+});
+
+it("a late receipt already kept on a checked order is said, with no form and no expiry advice (finding 6)", async () => {
+  const order = checkedRejection(-1);
+  const express = order.expressOrder as api.ExpressOrder;
+  await renderScreen(screenFor({ ...order, state: "cancelled", expressOrder: { ...express, events: [{ state: "payment_expired", at: "x" } as api.ExpressOrder["events"][number]],
+    payment: { ...express.payment!, lateReceipt: { at: "x", reason: "expired", status: "ops_review" } } } } as api.Order));
+  expect(screen.getByText("GRIDGO is checking your receipt")).toBeTruthy();
+  expect(screen.queryByText("Time to send a receipt ran out")).toBeNull();
   expect(screen.queryByText("Add your receipt")).toBeNull();
 });

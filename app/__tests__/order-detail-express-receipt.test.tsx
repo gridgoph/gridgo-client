@@ -5,6 +5,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import OrderDetailScreen from "@/app/order/[id]";
 import type { Order } from "@/lib/api";
 import { checkedRejection, REASON, releasedRejection } from "@/test/receiptRejectionFixtures";
+import { acceptedOrder, QR_OPTION } from "@/test/acceptFirstFixtures";
+import { resetServerClock } from "@/lib/serverClock";
 import { useOrderSections } from "@/store/orderSections";
 
 const mockPush = jest.fn();
@@ -67,6 +69,7 @@ function renderInSafeArea(ui: ReactElement) {
 beforeEach(() => {
   useOrderSections.setState({ open: { artwork: false, payment: false, approval: false, history: false, specifications: false } });
   mockPush.mockClear();
+  resetServerClock(0, true);
 });
 
 it("checked receipt rejected: the reason and the deadline, not the ordinary payment panel", async () => {
@@ -78,11 +81,36 @@ it("checked receipt rejected: the reason and the deadline, not the ordinary paym
   expect(screen.queryByText("Show payment QR")).toBeNull();
 });
 
+// Review finding 4: the legacy installment form never shows for an accept-first order.
+it("checked receipt past GRIDGO's deadline, before the sweep: its own state, not the ordinary form", async () => {
+  api.getOrder.mockResolvedValue(withRecord(checkedRejection(-1)));
+  await renderInSafeArea(<OrderDetailScreen />);
+  expect(await screen.findByText("Time to send a receipt ran out")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Message GRIDGO" })).toBeTruthy();
+  expect(screen.queryByText("Show payment QR")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Send a new receipt" })).toBeNull();
+});
+
+it("a first accept-first payment is finished on the Express screen, not the ordinary form", async () => {
+  api.getOrder.mockResolvedValue(withRecord(acceptedOrder([QR_OPTION])));
+  await renderInSafeArea(<OrderDetailScreen />);
+  expect(await screen.findByRole("button", { name: "Finish paying" })).toBeTruthy();
+  expect(screen.queryByText("Show payment QR")).toBeNull();
+});
+
+it("a page left open across GRIDGO's deadline moves to the expired state at the deadline", async () => {
+  api.getOrder.mockResolvedValue(withRecord(checkedRejection(1)));
+  await renderInSafeArea(<OrderDetailScreen />);
+  expect(await screen.findByRole("button", { name: "Send a new receipt" })).toBeTruthy();
+  expect(await screen.findByText("Time to send a receipt ran out", {}, { timeout: 4000 })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Send a new receipt" })).toBeNull();
+});
+
 it("instant receipt rejected: Send a new receipt opens the Express receipt form", async () => {
   api.getOrder.mockResolvedValue(withRecord(releasedRejection("production")));
   await renderInSafeArea(<OrderDetailScreen />);
   expect(await screen.findByText(`Reason: ${REASON}`)).toBeTruthy();
-  expect(screen.getByText(/The shop keeps printing/)).toBeTruthy();
+  expect(screen.getByText("The shop is working on it. Pickup waits until GRIDGO confirms your payment.")).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "Send a new receipt" }));
-  expect(mockPush).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "order_1", receipt: "1" } });
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "order_1", receipt: "1", from: "order" } });
 });

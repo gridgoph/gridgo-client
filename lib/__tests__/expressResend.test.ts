@@ -1,5 +1,5 @@
-import { acceptFirstStage } from "@/lib/acceptFirst";
-import { receiptRejection, rejectionReasonLine, resendClosedWords, resendErrorLine, resendNeedsRead } from "@/lib/expressResend";
+import { acceptFirstStage, qrReleaseLine } from "@/lib/acceptFirst";
+import { expressPaymentEntry, receiptRefusal, receiptRejection, rejectionReasonLine, resendClosedWords, resendWaitLine } from "@/lib/expressResend";
 import { receiptStillDue } from "@/lib/pickerResume";
 import type { ExpressOrder, Order } from "@/lib/api";
 import { acceptedOrder, FIXED_NOW, QR_OPTION } from "@/test/acceptFirstFixtures";
@@ -12,7 +12,7 @@ describe("receiptRejection, instant receipt (the shop was already printing)", ()
     "takes a new receipt while %s, with Operations' reason and no time limit",
     (state) => {
       const rejection = receiptRejection(releasedRejection(state), FIXED_NOW, true);
-      expect(rejection).toEqual({ mode: "released", status: "send", reason: REASON, payBy: null, lateReceiptSent: false, cancelled: false });
+      expect(rejection).toMatchObject({ mode: "released", status: "send", reason: REASON, payBy: null, lateReceiptSent: false, cancelled: false });
       expect(acceptFirstStage(releasedRejection(state), FIXED_NOW, true)).toBe("resend_receipt");
     },
   );
@@ -81,14 +81,66 @@ describe("receiptRejection, checked receipt (GRIDGO held the slot)", () => {
   });
 });
 
-describe("refusals of a new receipt", () => {
-  it("names each in plain words, and reads the order again when it moved on", () => {
-    expect(resendErrorLine("express_payment_not_due")).toMatch(/not taking a new receipt/);
-    expect(resendErrorLine("payment_reference_already_used")).toBe("That reference was already used on another order.");
-    expect(resendErrorLine("something_new")).toBeNull();
-    expect(resendNeedsRead("express_payment_not_due")).toBe(true);
-    expect(resendNeedsRead("payment_reference_already_used")).toBe(false);
+describe("refusals of a new receipt (review finding 1)", () => {
+  it("never says nothing was charged or that the payment is in", () => {
+    for (const code of ["express_payment_expired", "express_payment_not_due", "express_late_receipt_pending", "express_qr_unavailable", null, "new_code"]) {
+      expect(receiptRefusal(code).line).not.toMatch(/Nothing was charged|already in/);
+    }
+    expect(receiptRefusal("express_payment_expired")).toEqual({ line: expect.stringMatching(/ran out.*message GRIDGO/), expired: true });
+    expect(receiptRefusal("express_payment_not_due").line).toMatch(/moved on/);
+    expect(receiptRefusal("express_late_receipt_pending").line).toMatch(/moved on/);
   });
+
+  it("explains the file-change rule instead of try again (finding 3)", () => {
+    expect(receiptRefusal("express_file_replacement_acknowledgement_required").line).toMatch(/Tick the rule/);
+  });
+});
+
+describe("what the client can see of the server's rules (finding 6)", () => {
+  it("a release whose rejection does not match the installment's takes no receipt", () => {
+    const order = releasedRejection("production");
+    const mismatched = { ...order, payments: { initial: { ...order.payments!.initial!, rejectedAt: "2026-12-01T00:00:00.000Z" } } } as Order;
+    expect(receiptRejection(mismatched, FIXED_NOW, true)?.status).toBe("unavailable");
+    expect(acceptFirstStage(mismatched, FIXED_NOW, true)).toBe("resend_closed");
+  });
+
+  it("a checked rejection with a receipt already kept for Operations says so, from the server's field", () => {
+    const order = checkedRejection(-1);
+    const kept: Order = {
+      ...order,
+      state: "cancelled",
+      expressOrder: { ...(order.expressOrder as ExpressOrder), payment: { ...order.expressOrder!.payment!, lateReceipt: { at: "x", reason: "expired", status: "ops_review" } } },
+    };
+    const rejection = receiptRejection(kept, FIXED_NOW, true)!;
+    expect(rejection).toMatchObject({ status: "closed", lateReceiptSent: true });
+    expect(resendClosedWords(rejection).title).toBe("GRIDGO is checking your receipt");
+  });
+
+  it("an elapsed deadline says nothing about the shop's slot or a cancellation GRIDGO has not made", () => {
+    const words = resendClosedWords(receiptRejection(checkedRejection(-1), FIXED_NOW, true)!);
+    expect(words.line).not.toMatch(/slot|closed|cancel/i);
+  });
+
+  it("the wait line follows the order's state", () => {
+    expect(resendWaitLine({ state: "production", fulfillmentMode: "pickup" })).toBe("The shop is working on it. Pickup waits until GRIDGO confirms your payment.");
+    expect(resendWaitLine({ state: "awaiting_collection", fulfillmentMode: "pickup" })).toBe("It is ready. Pickup waits until GRIDGO confirms your payment.");
+    expect(resendWaitLine({ state: "ready_for_dispatch", fulfillmentMode: "delivery" })).toBe("It is ready. Delivery waits until GRIDGO confirms your payment.");
+  });
+});
+
+describe("the order screen's accept-first payment (finding 4)", () => {
+  it("is the resend, the expired state, or the Express screen: never the ordinary form", () => {
+    expect(expressPaymentEntry(checkedRejection(), FIXED_NOW, true)?.kind).toBe("resend");
+    expect(expressPaymentEntry(checkedRejection(-1), FIXED_NOW, true)?.kind).toBe("expired");
+    expect(expressPaymentEntry(releasedRejection("completed"), FIXED_NOW, true)?.kind).toBe("closed");
+    expect(expressPaymentEntry(acceptedOrder([QR_OPTION]), FIXED_NOW, true)).toEqual({ kind: "pay" });
+    expect(expressPaymentEntry(releasedResent(), FIXED_NOW, true)).toBeNull();
+  });
+});
+
+it("the printing line follows GRIDGO's shopStartsOnReceipt, not a threshold (finding 5)", () => {
+  expect(qrReleaseLine({ ...QR_OPTION, shopStartsOnReceipt: false, reviewMinutes: 3 }, 100)).toBe("GRIDGO checks it within 3 min before printing.");
+  expect(qrReleaseLine({ ...QR_OPTION, shopStartsOnReceipt: false, confirmation: "gateway" }, 100)).toMatch(/GRIDGO checks it/);
 });
 
 it("a picker Android closed behind the new receipt comes back to it", () => {

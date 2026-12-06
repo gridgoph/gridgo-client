@@ -1,7 +1,7 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { AppState, Pressable, ScrollView, Text, View } from "react-native";
 
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -97,7 +97,7 @@ function SampleExpressOrder() {
 
 function ExpressOrderScreen() {
   const router = useRouter();
-  const { id, receipt } = useLocalSearchParams<{ id: string; receipt?: string }>();
+  const { id, receipt, from } = useLocalSearchParams<{ id: string; receipt?: string; from?: string }>();
   const [order, setOrder] = useState<api.Order | null>(null);
   const [refunds, setRefunds] = useState<api.Refund[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -147,6 +147,13 @@ function ExpressOrderScreen() {
   }, [id, router]);
 
   useLiveRefresh(["orders", "dispatch"], load, { refreshOnFocus: false });
+  // Back from the background: GRIDGO's time and the order are read again before anything is sent.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active") void load();
+    });
+    return () => subscription.remove();
+  }, [load]);
 
   // Persisted settings can predate a rollout change. Only a read on this focus
   // can expose a new replacement. Decisions and open payments remain accessible.
@@ -256,7 +263,11 @@ function ExpressOrderScreen() {
     />
   ) : null;
 
-  const details = () => router.push({ pathname: "/order/[id]", params: { id: id ?? "", full: "1" } });
+  // One receipt destination: opened from order details, Order details goes back to it rather than stacking another.
+  const details = () =>
+    from === "order" && router.canGoBack()
+      ? router.back()
+      : router.push({ pathname: "/order/[id]", params: { id: id ?? "", full: "1", from: "express" } });
 
   if (error && !order) {
     return (
@@ -331,6 +342,7 @@ function ExpressOrderScreen() {
           fresh={fresh}
           readFailed={readFailed}
           onRead={() => void load()}
+          onDetails={details}
           replacementCard={
             <ReplacementCard
               order={order}

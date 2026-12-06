@@ -32,7 +32,7 @@ it("says the refusal in plain words, keeps the receipt, and reads the order agai
     useAcceptFirstPayment.getState().setReference("1234567890");
   });
   fireEvent.press(await screen.findByRole("button", { name: "Send new receipt" }));
-  expect(await screen.findByText("GRIDGO is not taking a new receipt on this order right now. Here is where it stands.")).toBeTruthy();
+  expect(await screen.findByText("This order moved on before your receipt arrived. Here is where it stands now.")).toBeTruthy();
   expect(onRead).toHaveBeenCalled();
   expect(onResult).not.toHaveBeenCalled();
   expect(useAcceptFirstPayment.getState().proof.fileId).toBe("file_receipt");

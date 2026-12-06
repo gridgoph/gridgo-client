@@ -471,7 +471,13 @@ export function unavailableQrLine(qr: ExpressPayOption | undefined): string {
 /** The line under Send receipt: when the shop starts, for this amount. */
 export function qrReleaseLine(qr: ExpressPayOption | undefined, amountMinor: number): string {
   const limit = qr?.instantMaxMinor;
+  // GRIDGO says whether this receipt starts the shop; a threshold only reads it for an older API.
+  if (qr?.shopStartsOnReceipt === false) {
+    const over = limit != null && amountMinor > limit ? `Over ${pesos(limit)}, ` : "";
+    return `${over}GRIDGO checks it within ${qr.reviewMinutes ?? 3} min before printing.`;
+  }
   if (qr?.confirmation === "gateway") return "The shop starts printing as soon as you pay.";
+  if (qr?.shopStartsOnReceipt === true && !(limit != null && amountMinor <= limit)) return "The shop starts printing as soon as you send it.";
   if (limit != null && amountMinor <= limit) {
     return `Under ${pesos(limit)}, the shop starts printing as soon as you send it.`;
   }

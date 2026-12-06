@@ -38,7 +38,29 @@ type CheckoutPaymentState = {
   setOcr: (next: ReceiptOcrState) => void;
   setReference: (next: string) => void;
   reset: () => void;
+  /** Drafts set aside by `bind` when the store keeps one per key. */
+  kept: Record<string, DraftSnapshot>;
+  /** Clears one key's draft, whether it is bound now or set aside. */
+  forget: (cartId: string) => void;
+  /** Clears every draft, bound or set aside (an account change). */
+  clearAll: () => void;
 };
+
+type DraftSnapshot = Pick<CheckoutPaymentState, "proof" | "ocr" | "reference" | "autofilledReference">;
+
+const EMPTY_DRAFT: DraftSnapshot = { proof: EMPTY_PROOF, ocr: OCR_IDLE, reference: "", autofilledReference: null };
+
+/** What a draft keeps while another key is bound: a stored receipt and its reference, never an upload mid-flight. */
+function snapshot(state: DraftSnapshot): DraftSnapshot | null {
+  const stored = state.proof.phase === "stored" && Boolean(state.proof.fileId);
+  if (!stored && !state.reference.trim()) return null;
+  return {
+    proof: stored ? state.proof : EMPTY_PROOF,
+    ocr: stored ? state.ocr : OCR_IDLE,
+    reference: state.reference,
+    autofilledReference: state.autofilledReference,
+  };
+}
 
 /**
  * Checkout's receipt and reference, kept outside the screen.
@@ -46,7 +68,7 @@ type CheckoutPaymentState = {
  * Address navigation must not discard a receipt already uploaded. Draft
  * lifetime and replacement rules: `docs/RECEIPT_OCR_VALIDATION.md#draft-ownership`.
  */
-export const createPaymentDraft = () => create<CheckoutPaymentState>((set, get) => ({
+export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => create<CheckoutPaymentState>((set, get) => ({
   method: "qr_manual",
   chooseMethod: (method) => set({ method }),
   cartId: null,
@@ -55,19 +77,40 @@ export const createPaymentDraft = () => create<CheckoutPaymentState>((set, get) 
   proof: EMPTY_PROOF,
   ocr: OCR_IDLE,
   reference: "",
+  kept: {},
 
   bind: (cartId) => {
-    if (get().cartId === cartId) return;
+    const state = get();
+    if (state.cartId === cartId) return;
+    // Express receipts keep one draft per account and order: binding another sets this one aside.
+    const kept = { ...state.kept };
+    if (options.keepPerKey && state.cartId) {
+      const current = snapshot(state);
+      if (current) kept[state.cartId] = current;
+    }
+    const restored = (options.keepPerKey && cartId ? kept[cartId] : null) ?? EMPTY_DRAFT;
+    if (cartId) delete kept[cartId];
     set({
       cartId,
       method: "qr_manual",
-      generation: get().generation + 1,
-      autofilledReference: null,
-      proof: EMPTY_PROOF,
-      ocr: OCR_IDLE,
-      reference: "",
+      generation: state.generation + 1,
+      ...restored,
+      kept,
     });
   },
+
+  forget: (cartId) => {
+    if (get().cartId === cartId) {
+      set({ generation: get().generation + 1, ...EMPTY_DRAFT });
+      return;
+    }
+    const kept = { ...get().kept };
+    delete kept[cartId];
+    set({ kept });
+  },
+
+  clearAll: () =>
+    set({ cartId: null, method: "qr_manual", generation: get().generation + 1, ...EMPTY_DRAFT, kept: {} }),
 
   beginProof: () => {
     const state = get();
