@@ -14,6 +14,8 @@ import {
   useCheckoutPayment,
   type PaymentProofState,
 } from "@/store/checkoutPayment";
+import { payWindowClosed } from "@/lib/pickerResume";
+import { usePickerResume } from "@/store/pickerResume";
 
 export type { PaymentProofState };
 
@@ -29,7 +31,19 @@ export type { PaymentProofState };
  * State lives in `useCheckoutPayment` so leaving checkout to set an address
  * does not throw the screenshot and the reference away.
  */
-export function usePaymentProof(cartId: string | null, paymentStore = useCheckoutPayment, purpose = "payment_proof") {
+export function usePaymentProof(
+  cartId: string | null,
+  paymentStore = useCheckoutPayment,
+  purpose = "payment_proof",
+  /**
+   * An Express order's QR receipt: the order is written down before the
+   * picker opens and forgotten the moment it answers, so a restart behind
+   * the picker can offer the payment back on Home (gridgo-client#548).
+   */
+  resumeOrderId: string | null = null,
+  /** That order's pay window (GRIDGO's `payBy`): a screenshot that answers after it is dropped. */
+  resumePayBy: string | null = null,
+) {
   const bound = paymentStore((state) => state.cartId === cartId);
   const proof = paymentStore((state) => state.proof);
   const ocr = paymentStore((state) => state.ocr);
@@ -43,6 +57,20 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
   useEffect(() => {
     bind(cartId);
   }, [bind, cartId]);
+
+  // An Express receipt attempt lives exactly as long as its pay panel
+  // (gridgo-client#548): when the panel goes (left, or "Time to pay ran out"),
+  // the attempt ends, its record goes, a picker still being prepared never
+  // opens, and a screenshot that answers later is dropped.
+  const panelMounted = useRef(false);
+  useEffect(() => {
+    panelMounted.current = true;
+    return () => {
+      panelMounted.current = false;
+      const attempt = usePickerResume.getState().attempt;
+      if (resumeOrderId && attempt?.orderId === resumeOrderId) void usePickerResume.getState().settled(attempt.id);
+    };
+  }, [resumeOrderId]);
 
   const readReference = useCallback(
     (uri: string, isCurrent: () => boolean) => {
@@ -158,14 +186,29 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
       });
       return;
     }
+    const attempt = resumeOrderId
+      ? await usePickerResume.getState().begin({ kind: "express_receipt", orderId: resumeOrderId })
+      : null;
+    // Another picker is open, or the account or draft changed during the wait: no picker.
+    if (resumeOrderId && !attempt) return;
+    // Mounted, and still inside GRIDGO's pay window by GRIDGO's time now, not
+    // by the last second the screen drew.
+    const panelLive = () => !resumeOrderId || (panelMounted.current && !payWindowClosed(resumePayBy));
+    if (!isCurrent() || !panelLive()) {
+      if (attempt) void usePickerResume.getState().settled(attempt);
+      return;
+    }
     let result: Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>;
     try {
+      if (attempt) usePickerResume.getState().launched(attempt);
       result = await DocumentPicker.getDocumentAsync({
         type: PROOF_MIME_TYPES,
         multiple: false,
         copyToCacheDirectory: true,
       });
+      if (attempt) void usePickerResume.getState().settled(attempt);
     } catch {
+      if (attempt) void usePickerResume.getState().settled(attempt);
       if (!isCurrent()) return;
       beginProof();
       setProof({
@@ -175,7 +218,7 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
       });
       return;
     }
-    if (!isCurrent() || result.canceled) return;
+    if (!isCurrent() || result.canceled || !panelLive()) return;
     beginProof();
 
     const asset = result.assets?.[0];
@@ -211,7 +254,7 @@ export function usePaymentProof(cartId: string | null, paymentStore = useCheckou
       key: null,
     };
     await sendProof(isCurrent);
-  }, [cartId, paymentStore, readReference, setProof, sendProof]);
+  }, [cartId, paymentStore, readReference, resumeOrderId, resumePayBy, setProof, sendProof]);
 
   const reset = useCallback(() => {
     const state = paymentStore.getState();

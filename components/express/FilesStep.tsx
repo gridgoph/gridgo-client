@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { CircleAlert, CircleCheck, FileText, FolderOpen, Image as ImageIcon, Smartphone, X } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { GroupOrderCard } from "@/components/express/GroupOrderCard";
@@ -11,6 +11,7 @@ import type { StoredFile } from "@/lib/api";
 import { EXPRESS_DOCUMENT_TYPES, EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } from "@/lib/express";
 import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
+import { liveGeneration } from "@/lib/live";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { measureFileSize } from "@/lib/upload/fileSize";
 import { useExpress } from "@/store/express";
@@ -91,6 +92,13 @@ export function FilesStep() {
   const uploads = useExpress((state) => state.uploads);
   const [pickError, setPickError] = useState<string | null>(null);
   const full = files.length + uploads.length >= EXPRESS_MAX_FILES;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const pickFromPhone = async () => {
     setPickError(null);
@@ -99,18 +107,25 @@ export function FilesStep() {
       setPickError(FILE_PICKER_NEEDS_REBUILD);
       return;
     }
+    // A pick belongs to the account, the screen and the draft it was opened
+    // from: one that answers after a sign-out, leaving, or a new draft is
+    // dropped rather than uploaded into someone else's (gridgo-client#548).
+    const owner = liveGeneration();
+    const draft = useExpress.getState().draftId;
+    const live = () => mounted.current && liveGeneration() === owner && useExpress.getState().draftId === draft;
     try {
       const result = await picker.getDocumentAsync({ type: EXPRESS_DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
-      if (result.canceled) return;
+      if (result.canceled || !live()) return;
       for (const asset of result.assets ?? []) {
         if (!asset?.uri) continue;
         const file = "file" in asset ? (asset as { file?: Blob }).file : undefined;
         // Weighed before sending, so a file over Express's limit is said at once.
         const size = await measureFileSize({ uri: asset.uri, size: asset.size, file });
+        if (!live()) return;
         useExpress.getState().upload({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType ?? null, file, size });
       }
     } catch {
-      setPickError("The picker did not open. Try again.");
+      if (live()) setPickError("The picker did not open. Try again.");
     }
   };
 

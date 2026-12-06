@@ -36,6 +36,7 @@ import { TextField } from "@/components/form/TextField";
 import { Pressable } from "@/components/Pressable";
 import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
+import { usePickerResume } from "@/store/pickerResume";
 import { useThemeColors } from "@/hooks/useTheme";
 import { serverClockKnown } from "@/lib/serverClock";
 import * as api from "@/lib/api";
@@ -113,6 +114,8 @@ type Props = {
   onResult: (result: api.ExpressActionResult) => void;
   /** Leave the panels for the order screen (View order). */
   onShowOrder: () => void;
+  /** Opened from Home's "Finish paying" card: straight to the QR receipt (gridgo-client#548). */
+  openReceipt?: boolean;
   /** A read since the screen came into focus confirmed the order; price choices wait for it (14BC3220). */
   replacementCard?: React.ReactNode;
   fresh?: boolean;
@@ -157,7 +160,7 @@ export function shopOf(
  * moving on, asking about a higher price, three shops tried, accepted and
  * paying, or GRIDGO checking the receipt. The screen never scrolls.
  */
-export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, fresh = true, readFailed = false, onRead, replacementCard }: Props) {
+export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, openReceipt = false, fresh = true, readFailed = false, onRead, replacementCard }: Props) {
   const express = order.expressOrder as api.ExpressOrder;
   const stage = acceptFirstStage(order, now);
   const requestId = express.request?.requestId ?? order.id;
@@ -166,7 +169,8 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
   const shop = shopOf(order.supplierId ?? express.currentSupplierId, context, known, order);
   const home = shop.home || Boolean(express.pickupPoint);
   // Only a tap is held here: the default follows the live options, which arrive only once the shop accepts.
-  const [chosen, setMethod] = useState<"cash_at_pickup" | "qr_ph" | null>(null);
+  // Coming back for the receipt is coming back to QR, whatever the default is.
+  const [chosen, setMethod] = useState<"cash_at_pickup" | "qr_ph" | null>(openReceipt ? "qr_ph" : null);
   const offered = express.payment?.options ?? null;
   const choices = payChoices(offered?.methods);
   const selected = chosen && choices[chosen === "qr_ph" ? "qr" : "cash"].available ? chosen : defaultPayMethod(offered);
@@ -195,6 +199,7 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
           onMethod={setMethod}
           onResult={onResult}
           onShowOrder={onShowOrder}
+          openReceipt={openReceipt}
         />
         {replacementCard}
       </BottomPanel>
@@ -224,6 +229,9 @@ export function MapBackdrop({
 }) {
   const place = context?.place ?? null;
   const knownShops = useExpressShops((state) => state.shops);
+  // A map is the heaviest thing on the phone: it steps aside while a picker is in front (gridgo-client#548).
+  const picking = usePickerResume((state) => state.attempt !== null);
+  if (picking) return <View testID="express-map-resting" className="flex-1 bg-surface-variant" />;
   if (pickupPoint) {
     return (
       <DeliveryMap
@@ -292,6 +300,7 @@ type PanelProps = {
   onMethod: (method: "cash_at_pickup" | "qr_ph") => void;
   onResult: (result: api.ExpressActionResult) => void;
   onShowOrder: () => void;
+  openReceipt?: boolean;
 };
 
 function StagePanel(props: PanelProps) {
@@ -1052,7 +1061,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
   const settings = usePlatformSettings((state) => state.settings);
   const simulated = order.payments?.initial?.simulated === true;
   const qr = simulated ? null : paymentQrFromSettings(settings);
-  const proof = usePaymentProof(order.id, useAcceptFirstPayment);
+  const proof = usePaymentProof(order.id, useAcceptFirstPayment, "payment_proof", order.id, payByOf(express));
   const reference = useAcceptFirstPayment((state) => state.reference);
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const action = useRequestAction((result) => {
@@ -1192,7 +1201,7 @@ function PayWithin({ payBy, now }: { payBy: string | null; now: number }) {
  * steps from paying to the door.
  */
 function HomePayPanel(props: PanelProps) {
-  const [paying, setPaying] = useState(false);
+  const [paying, setPaying] = useState(props.openReceipt === true);
   if (paying) return <QrPanel {...props} />;
   return props.order.fulfillmentMode === "delivery" || !props.order.expressOrder?.pickupPoint
     ? <HomeDeliveryPay {...props} onPay={() => setPaying(true)} />

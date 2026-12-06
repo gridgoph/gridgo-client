@@ -24,6 +24,7 @@ import { useReorderJob } from "@/store/reorderJob";
 import { useOrderRanking } from "@/store/orderRanking";
 import { setLiveOwner } from "@/lib/live";
 import { clearRecentOrders } from "@/lib/recentOrders";
+import { usePickerResume } from "@/store/pickerResume";
 import { usePriorities } from "@/store/priorities";
 import { clearRequestStepPrefetch } from "@/lib/requestStepPrefetch";
 import { useLegalConsent } from "@/store/legalConsent";
@@ -470,7 +471,10 @@ useSession.subscribe((state, previous) => {
   // the same person signing in again still finds them.
   if ((state.signingOut && !previous.signingOut) || (previous.source && !state.source))
     forgetAppleRevocation();
+  // A step saved behind a picker belongs to the person who opened it (gridgo-client#548).
+  if (state.signingOut && !previous.signingOut) usePickerResume.getState().signedOut();
   const id = state.user?.id ?? null;
+  usePickerResume.getState().setOwner(state.signingOut ? null : id);
   if (id === (previous.user?.id ?? null)) {
     // The Founding Tester label just arrived (a survey, a resume, a handover):
     // its voucher is in the wallet now, so the wallet is read again with it.
