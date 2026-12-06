@@ -52,6 +52,7 @@ jest.mock("react-native-safe-area-context", () =>
   jest.requireActual("react-native-safe-area-context/jest/mock").default,
 );
 jest.mock("expo-router/react-navigation", () => ({
+  getFocusedRouteNameFromRoute: jest.requireActual("expo-router/react-navigation").getFocusedRouteNameFromRoute,
   DarkTheme: { colors: {} },
   DefaultTheme: { colors: {} },
   ThemeProvider: ({ children }: { children: ReactNode }) => children,
@@ -123,12 +124,15 @@ describe("pushed route layout contract", () => {
           ? ["(tabs)", "request/category", "request/[category]", "order/[id]", "settings", "design-system"]
           : ["(auth)/welcome", "(auth)/login", "(auth)/signup"],
       ));
-      const pushed = routes.filter((route) => route.props.options.headerShown !== false);
+      // A route may compute its options from its route (the tab shell, the category header).
+      const optionsOf = (route: (typeof routes)[number]) =>
+        typeof route.props.options === "function"
+          ? route.props.options({ route: { name: route.props.name, params: {} } })
+          : route.props.options;
+      const pushed = routes.filter((route) => optionsOf(route).headerShown !== false);
       expect(pushed.length).toBeGreaterThan(0);
       for (const route of pushed) {
-        // A route may compute its options from its params (the category header, UX review C-14).
-        const own = typeof route.props.options === "function" ? route.props.options({ route: { name: route.props.name, params: {} } }) : route.props.options;
-        const options = { ...defaults, ...own };
+        const options = { ...defaults, ...optionsOf(route) };
         expect(options.title.trim().length).toBeGreaterThan(0);
         expect(options.headerBackButtonDisplayMode).toBe("minimal");
         expect(options.statusBarTranslucent).toBe(true);
@@ -147,7 +151,13 @@ describe("pushed route layout contract", () => {
         expect(screen.getByTestId("route:request/category").props.options.title).toBe("New request");
         // GRIDGO matches the job; the client never chooses the shop.
         expect(screen.getByTestId("route:request/match").props.options.title).toBe("Your match");
-        expect(screen.getByTestId("route:(tabs)").props.options.headerShown).toBe(false);
+        const shell = screen.getByTestId("route:(tabs)").props.options;
+        expect(shell({ route: { name: "(tabs)" } }).headerShown).toBe(false);
+        // The shell's title is a pushed screen's back label: "Orders, back",
+        // never "GRIDGO, back" (dev end-to-end run, 6 Dec, shot 209).
+        expect(shell({ route: { name: "(tabs)" } }).title).toBe("Home");
+        const onOrders = { name: "(tabs)", state: { index: 1, routes: [{ name: "home" }, { name: "orders" }] } };
+        expect(shell({ route: onOrders }).title).toBe("Orders");
       } else {
         expect(screen.getByTestId("route:(auth)/login").props.options.title).toBe("Sign in");
         expect(screen.getByTestId("route:(auth)/signup").props.options.title).toBe("Sign up");

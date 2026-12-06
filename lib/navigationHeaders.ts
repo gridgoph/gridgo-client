@@ -1,4 +1,7 @@
+import { getFocusedRouteNameFromRoute, type RouteProp } from "expo-router/react-navigation";
 import { Platform } from "react-native";
+
+import { TABS } from "@/constants/tabs";
 
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
@@ -93,4 +96,17 @@ export function pushedScreenOptions<T extends string>(
           ? HeaderNotificationBell
           : undefined,
   };
+}
+
+/**
+ * The tab shell's own options. Its header is hidden, but its title is what a
+ * screen pushed above it uses as its back label — the web and Android back
+ * control is announced "<title>, back". A fixed "GRIDGO" made every pushed
+ * screen say "GRIDGO, back" (dev end-to-end run, 6 Dec), so the title follows
+ * the tab the client was on: "Orders, back". Never the filesystem `(tabs)`.
+ */
+export function tabShellOptions({ route }: { route: RouteProp<Record<string, object | undefined>, string> }) {
+  const focused = getFocusedRouteNameFromRoute(route) ?? "home";
+  const tab = TABS.find((row) => row.name === focused);
+  return { headerShown: false, title: tab?.label ?? "Home" };
 }

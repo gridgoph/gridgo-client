@@ -53,6 +53,7 @@ import { bounceToIsolatedDevWebHost, GRIDGO_DEV_WEB_HOST } from "@/lib/devWebHos
 import {
   androidEdgeToEdgeHeaderOptions,
   pushedScreenOptions,
+  tabShellOptions,
 } from "@/lib/navigationHeaders";
 import { hasActiveSession } from "@/lib/sessionGuard";
 import { legalGateFor, useLegalConsent } from "@/store/legalConsent";
@@ -296,15 +297,11 @@ function AppNavigation() {
               <Stack.Protected guard={isSignedIn && legalClear}>
                 {/*
                   The tab shell draws its own per-tab headers, so its header is
-                  hidden — but it still carries a title. Every screen pushed above
-                  it sets its own back label; this is the second line of defence,
-                  so that if one ever forgets, iOS labels the back control "GRIDGO"
-                  and never the filesystem name `(tabs)`.
+                  hidden — but it still carries a title: the open tab's, which a
+                  pushed screen's back control is announced with ("Orders,
+                  back"), and never the filesystem name `(tabs)`.
                 */}
-                <Stack.Screen
-                  name="(tabs)"
-                  options={{ headerShown: false, title: "GRIDGO" }}
-                />
+                <Stack.Screen name="(tabs)" options={tabShellOptions} />
                 {/*
                   Choosing what to print: two screens of one flow, so the band
                   names the flow rather than the screen. Neither title repeats the
