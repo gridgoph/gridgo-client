@@ -5,7 +5,7 @@ import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-nati
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
 import { ErrorState } from "@/components/ErrorState";
-import { NoDealSheet, PriceDiscussionBar, PriceOfferCard, useNoDealMap } from "@/components/express/PriceDiscussion";
+import { NoDealSheet, PriceDiscussionBar, PriceLoweredCard, PriceOfferCard, useNoDealMap } from "@/components/express/PriceDiscussion";
 import { Pressable } from "@/components/Pressable";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock } from "@/components/Skeleton";
@@ -39,7 +39,7 @@ import {
 } from "@/lib/expressChat";
 import { acceptFirstStage } from "@/lib/acceptFirst";
 import type { ExpressPlace } from "@/store/express";
-import { canAnswer, discussionLapsed, isDiscussing, newerDiscussion, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
+import { canAnswer, discussionLapsed, isDiscussing, newerDiscussion, offerReplacedBy, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { mergeMessages, unreadShopChatNoticeIds } from "@/lib/shopChat";
 import { useNotifications } from "@/store/notifications";
@@ -223,6 +223,9 @@ export function ExpressChat({
   const orderDiscussion = priceDiscussionOf(order);
   const discussion = newerDiscussion(chat?.priceDiscussion ?? null, orderDiscussion);
   const product = productOf(order, discussion);
+  // The applied price changes (gridgo-api#570): the order's history, else the chat's discussion's.
+  const orderChanges = priceChangesOf(order);
+  const changes = orderChanges.length ? orderChanges : (discussion?.priceChanges ?? []);
   const talking = isDiscussing(discussion);
   const stage = acceptFirstStage(order, now);
   const readOrder = onReadOrder ?? (() => undefined);
@@ -361,7 +364,10 @@ export function ExpressChat({
                         readFailed={orderReadFailed}
                         onRetryRead={readOrder}
                         onResult={(result) => onOrderResult?.(result)}
+                        replacedBy={offerReplacedBy(message.priceOffer, changes, discussion?.offer?.id === message.priceOffer.id ? discussion?.status : null)}
                       />
+                    ) : message.systemEvent === "price_lowered" && message.priceChange ? (
+                      <PriceLoweredCard change={message.priceChange} showFee={serviceFeeVisibleToClient(settings)} />
                     ) : message.systemEvent ? (
                       <SystemPill text={systemLine(message, shopName)} />
                     ) : (

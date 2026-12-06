@@ -5,7 +5,7 @@ import { resetNoDealMaps } from "@/components/express/PriceDiscussion";
 import * as api from "@/lib/api";
 import { useExpress } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
-import { acceptedOrder, QR_OPTION } from "@/test/acceptFirstFixtures";
+import { acceptedOrder, payStartAsOlderGridgo, QR_OPTION } from "@/test/acceptFirstFixtures";
 import { REPORT_FILE } from "@/test/expressPreviewFixtures";
 import { choiceOrder, mapOrder } from "@/test/priceDiscussionFixtures";
 import { renderScreen } from "@/test/renderScreen";
@@ -56,6 +56,7 @@ const unpaid = () => acceptedOrder([QR_OPTION], {
 });
 
 beforeEach(() => {
+  payStartAsOlderGridgo();
   resetNoDealMaps();
   mockRouter.push.mockClear();
   jest.mocked(api.getSettings).mockResolvedValue(enabled);

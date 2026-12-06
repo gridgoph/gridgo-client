@@ -67,6 +67,8 @@ export function systemLine(message: Pick<ExpressChatMessage, "systemEvent" | "se
   const shop = message.senderShop ?? shopName;
   if (message.systemEvent === "price_discussion_started") return `${shop} wants to discuss the price`;
   if (message.systemEvent === "price_offer") return `${shop} sent a new price`;
+  // The client reads "Shop lowered the price", never the server's own sentence (gridgo-api#570).
+  if (message.systemEvent === "price_lowered") return "Shop lowered the price";
   return message.systemEvent === "ready" ? `${shop} marked it ready` : `${shop} accepted your order`;
 }
 

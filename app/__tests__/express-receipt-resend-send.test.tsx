@@ -36,7 +36,7 @@ it("sends the new receipt to Express Pay once, and hands back GRIDGO's answer", 
   fireEvent.press(send);
   fireEvent.press(send);
   expect(api.payExpress).toHaveBeenCalledTimes(1);
-  expect(api.payExpress).toHaveBeenCalledWith(order.id, { method: "qr_ph", reference: "1234567890", proofFileId: "file_receipt" });
+  expect(api.payExpress).toHaveBeenCalledWith(order.id, { method: "qr_ph", reference: "1234567890", proofFileId: "file_receipt", expectedAmountMinor: order.payments!.initial!.amountMinor });
   await act(async () => answer({ orderId: order.id, state: resent.state, expressOrder: resent.expressOrder! }));
   await waitFor(() => expect(onResult).toHaveBeenCalledWith({ orderId: order.id, state: resent.state, expressOrder: resent.expressOrder }));
   // The sent receipt is not kept for a next attempt.

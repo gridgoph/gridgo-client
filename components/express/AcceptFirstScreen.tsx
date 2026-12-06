@@ -92,7 +92,9 @@ import {
 import { isHomePrinter, mappablePickup } from "@/lib/homePrinter";
 import { checkPaymentReference } from "@/lib/payment";
 import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } from "@/lib/savePaymentQr";
-import { DISCUSSION_SECONDS, noDealInTimeLine, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
+import { DISCUSSION_SECONDS, latestLowered, loweredTotalLine, noDealInTimeLine, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
+import { heldAmountMinor, PAY_START_FAILED, PAY_STARTING, priceChangedLine } from "@/lib/expressPayStart";
+import { useExpressPayStart } from "@/store/expressPayStart";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { blocked, needsCheckAgain, receiptAttemptKey, receiptDraftKey, useAcceptFirstPayment, useReceiptSends } from "@/store/expressReceipt";
@@ -996,6 +998,18 @@ function CashPanel({ order, now, shop, method, onMethod, onResult, onRead }: Pan
   const rows = useMoneyRows(order, false);
   const action = useRequestAction(onResult, () => onRead?.());
   const minimumApplied = express.money?.feeRule?.applied === "minimum" && order.fulfillmentMode !== "delivery";
+  // Cash refused because the shop changed the price since the client confirmed it (gridgo-api#570).
+  const movedFrom = useExpressPayStart((state) => state.moved[order.id]);
+  const confirmCash = () => {
+    useExpressPayStart.getState().clearMoved(order.id);
+    return api.payExpress(order.id, { method: "cash_at_pickup", ...rule.body, expectedAmountMinor: amount }).catch((failure: unknown) => {
+      if (apiErrorCode(failure) === "express_price_changed") {
+        useExpressPayStart.getState().markMoved(order.id, amount);
+        onRead?.();
+      }
+      throw failure;
+    });
+  };
   return (
     <>
       <View className="flex-row items-center gap-3">
@@ -1009,6 +1023,8 @@ function CashPanel({ order, now, shop, method, onMethod, onResult, onRead }: Pan
           <Text className="text-body text-text-secondary">{readyLine(order, shop, now)}</Text>
         </View>
       </View>
+      <LoweredLine order={order} />
+      {movedFrom != null && movedFrom !== amount ? <PriceChangedNotice amount={amount} /> : null}
       <MoneyBox rows={rows} />
       {minimumApplied ? (
         <View className="flex-row items-center gap-1.5">
@@ -1029,16 +1045,70 @@ function CashPanel({ order, now, shop, method, onMethod, onResult, onRead }: Pan
         ) : null}
       </View>
       {rule.field}
-      <ErrorLine text={action.error} />
+      <ErrorLine text={movedFrom != null && movedFrom !== amount ? null : action.error} />
       <PrimaryButton
         label={action.busy ? "Confirming…" : `Confirm · pay ${shortPesos(amount)} at pickup`}
         busy={Boolean(action.busy)}
         disabled={!cash.available || rule.disabled}
-        onPress={() => void action.run("cash", () => api.payExpress(order.id, { method: "cash_at_pickup", ...rule.body }))}
+        onPress={() => void action.run("cash", confirmCash)}
       />
       <PayClock payBy={payByOf(express)} now={now} lead="Confirm within" tail="to keep your slot in line." />
     </>
   );
+}
+
+/** "Shop lowered the price · New total ₱29.00", while the price in force is a shop's lower one. */
+function LoweredLine({ order }: { order: api.Order }) {
+  const colors = useThemeColors();
+  const lowered = latestLowered(priceChangesOf(order));
+  if (!lowered) return null;
+  return (
+    <View className="flex-row items-center gap-1.5" accessible testID="price-lowered-line">
+      <Check size={16} color={colors.success} strokeWidth={2.5} aria-hidden />
+      <Text className="min-w-0 flex-1 text-body font-bold text-text-primary">{loweredTotalLine(lowered)}</Text>
+    </View>
+  );
+}
+
+/** The amount moved since the client last saw it: said in plain words before anything is paid. */
+function PriceChangedNotice({ amount }: { amount: number }) {
+  const colors = useThemeColors();
+  return (
+    <View className="flex-row gap-2 rounded-card bg-surface-variant px-3 py-2.5" accessible accessibilityRole="alert" testID="price-changed-notice">
+      <Info size={18} color={colors.info} strokeWidth={2} aria-hidden />
+      <Text className="min-w-0 flex-1 text-body font-bold text-text-primary">{priceChangedLine(amount)}</Text>
+    </View>
+  );
+}
+
+/**
+ * The client starts paying before the QR is shown (gridgo-api#570): GRIDGO
+ * holds the amount from here, and its answer is the amount to pay. Asked once
+ * per order. An older GRIDGO without the route pays as before.
+ */
+function usePayHold(order: api.Order, onResult: (result: api.ExpressActionResult) => void) {
+  const hold = useExpressPayStart((state) => state.holds[order.id]);
+  const serverHeld = heldAmountMinor(order);
+  const needsStart = serverHeld == null;
+  const latest = useRef(order);
+  const adopt = useRef(onResult);
+  useEffect(() => {
+    latest.current = order;
+    adopt.current = onResult;
+  });
+  const start = () =>
+    void useExpressPayStart
+      .getState()
+      .start(latest.current)
+      .then((result) => result && adopt.current(result));
+  useEffect(() => {
+    if (needsStart) start();
+  }, [needsStart, order.id]);
+  const retry = () => {
+    useExpressPayStart.getState().clear(order.id);
+    start();
+  };
+  return { hold, serverHeld, retry };
 }
 
 function MethodTile({
@@ -1112,11 +1182,17 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead }:
   const { cash } = payChoices(options?.methods);
   const qrOption = options?.methods.find((row) => row.method === "qr_ph");
   // The pay stage draws AmountChecking when GRIDGO sends no figure.
-  const amount = options?.amountMinor as number;
+  const offeredAmount = options?.amountMinor as number;
   const simulated = order.payments?.initial?.simulated === true;
   // GRIDGO rejected the last receipt and reopened the window for a new one (gridgo-api#573).
   const rejection = receiptRejection(order, now);
   const resend = rejection?.mode === "checked" && rejection.status === "send" ? rejection : null;
+  // Starting to pay holds the price before the QR shows (gridgo-api#570).
+  const pay = usePayHold(order, onResult);
+  const hold = pay.hold;
+  const amount = pay.serverHeld ?? (hold?.phase === "held" ? hold.amountMinor : hold?.phase === "legacy" ? offeredAmount : null);
+  // Still unseen after the answer is adopted onto the order: the notice waits for Continue.
+  const changed = hold?.phase === "held" && !hold.seen;
   return (
     <>
       <View className="flex-row items-center gap-3">
@@ -1134,8 +1210,32 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead }:
         </Text>
         <PayWithin payBy={payByOf(express)} now={now} lead={resend ? "Send within" : "Pay within"} />
       </View>
-      {resend ? <ResendIntro rejection={resend} /> : null}
+      {resend ? <ResendIntro rejection={resend} /> : <LoweredLine order={order} />}
       {home || simulated || resend ? null : <MethodSwitch method={method} cashOpen={cash.available} onMethod={onMethod} />}
+      {amount == null ? (
+        hold?.phase === "refused" || hold?.phase === "failed" ? (
+          <>
+            <ErrorLine text={hold.phase === "refused" ? hold.line : PAY_START_FAILED} />
+            <SecondaryButton
+              label="Try again"
+              onPress={() => {
+                onRead?.();
+                pay.retry();
+              }}
+            />
+          </>
+        ) : (
+          <View className="gap-2" accessibilityRole="progressbar" accessibilityLabel={PAY_STARTING} testID="pay-starting">
+            <View className="h-32 rounded-card bg-surface-variant" />
+            <Text className="text-center text-caption text-text-secondary">{`${PAY_STARTING}…`}</Text>
+          </View>
+        )
+      ) : changed ? (
+        <>
+          <PriceChangedNotice amount={amount} />
+          <PrimaryButton label={`Continue · pay ${shortPesos(amount)}`} onPress={() => useExpressPayStart.getState().see(order.id)} />
+        </>
+      ) : (
       <ReceiptForm
         order={order}
         amount={amount}
@@ -1148,6 +1248,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead }:
         beforeSend={() => qrTerms.set(order.id, { instantMaxMinor: qrOption?.instantMaxMinor, reviewHours: qrOption?.reviewHours })}
         footer={simulated ? null : qrReleaseLine(qrOption, amount)}
       />
+      )}
     </>
   );
 }
@@ -1256,6 +1357,8 @@ function ReceiptForm({
         method: "qr_ph",
         reference: reference.trim(),
         proofFileId: proof.state.fileId as string,
+        // The amount on this screen: a receipt for any other amount goes to Operations, never settles.
+        expectedAmountMinor: amount,
       });
       store.finish(attemptKey);
       useAcceptFirstPayment.getState().forget(draftKey);

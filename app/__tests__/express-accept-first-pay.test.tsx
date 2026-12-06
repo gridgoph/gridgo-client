@@ -85,7 +85,7 @@ it("cash at pickup is the default when offered: the breakdown, then one Confirm"
   expect(screen.getByRole("radio", { name: "QR Ph" })).toBeTruthy();
   expect(screen.getByText(/^Confirm within/)).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "Confirm · pay ₱43.50 at pickup" }));
-  await waitFor(() => expect(api.payExpress).toHaveBeenCalledWith("order_1", { method: "cash_at_pickup" }));
+  await waitFor(() => expect(api.payExpress).toHaveBeenCalledWith("order_1", { method: "cash_at_pickup", expectedAmountMinor: 4350 }));
 });
 
 /** The waiting shop as a home printer, as `POST /express/shops` lists one. */
@@ -122,7 +122,7 @@ it.each(["unpaid resend", "reroute"])("takes sample proof on the accepted review
   });
   await fireEvent.changeText(screen.getByLabelText("Sample reference"), "SAMPLE-1234");
   await fireEvent.press(screen.getByRole("button", { name: "Send sample receipt" }));
-  expect(api.payExpress).toHaveBeenCalledWith("successor", { method: "qr_ph", reference: "SAMPLE-1234", proofFileId: "sample" });
+  expect(api.payExpress).toHaveBeenCalledWith("successor", { method: "qr_ph", reference: "SAMPLE-1234", proofFileId: "sample", expectedAmountMinor: 4350 });
 });
 
 it.each([true, false])("shows the closed review hours on a successor with no payable method (simulated %s)", async (simulated) => {

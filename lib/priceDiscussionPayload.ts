@@ -6,6 +6,7 @@
 */
 
 import type {
+  ExpressPriceChange,
   ExpressPriceDiscussion,
   ExpressPriceDiscussionStatus,
   ExpressPriceOffer,
@@ -19,6 +20,7 @@ const STATUSES: readonly ExpressPriceDiscussionStatus[] = [
   "discussing",
   "price_sent",
   "agreed",
+  "lowered",
   "disagreed",
   "timed_out",
   "declined",
@@ -80,6 +82,33 @@ export function readPriceOffer(raw: unknown): ExpressPriceOffer | null {
   };
 }
 
+/** One applied price change (gridgo-api#570); null when it cannot be read whole. */
+export function readPriceChange(raw: unknown): ExpressPriceChange | null {
+  const row = obj(raw);
+  const id = str(row?.id);
+  const newPrinting = minor(row?.newPrintingMinor);
+  const newTotal = minor(row?.newTotalMinor);
+  const direction = str(row?.direction);
+  if (!row || !id || !direction || newPrinting == null || newTotal == null) return null;
+  return {
+    id,
+    at: str(row.at),
+    direction,
+    oldPrintingMinor: minor(row.oldPrintingMinor),
+    newPrintingMinor: newPrinting,
+    perUnitMinor: minor(row.perUnitMinor),
+    gridgoFeeMinor: minor(row.gridgoFeeMinor),
+    extrasMinor: minor(row.extrasMinor),
+    oldTotalMinor: minor(row.oldTotalMinor),
+    newTotalMinor: newTotal,
+  };
+}
+
+/** The price history, oldest first; rows that cannot be read are left out. */
+export function readPriceChanges(raw: unknown): ExpressPriceChange[] {
+  return Array.isArray(raw) ? raw.flatMap((entry) => readPriceChange(entry) ?? []) : [];
+}
+
 /** The discussion block; null for none, or one with a status this build does not know. */
 export function readPriceDiscussion(raw: unknown): ExpressPriceDiscussion | null {
   const row = obj(raw);
@@ -96,5 +125,6 @@ export function readPriceDiscussion(raw: unknown): ExpressPriceDiscussion | null
     resolvedAt: str(row.resolvedAt),
     choiceDeadlineAt: str(row.choiceDeadlineAt),
     destination: row.destination === "another_shop" || row.destination === "map" ? row.destination : null,
+    ...(Array.isArray(row.priceChanges) ? { priceChanges: readPriceChanges(row.priceChanges) } : {}),
   };
 }
