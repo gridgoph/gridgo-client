@@ -37,7 +37,8 @@ import { MY_ORGS_ROUTE } from "@/lib/memberships";
 import { PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
 import { featuredPrintsFrom, keepHeldFeatured, type HomeSample } from "@/lib/homeSamples";
 import { sentOrderCount } from "@/lib/push";
-import { homeJobs, homeNotice } from "@/lib/homeJobs";
+import { homeJobs, homeNotice, moreNeedingYou } from "@/lib/homeJobs";
+import { serverClockKnown } from "@/lib/serverClock";
 import { orderDetailPath } from "@/lib/orderList";
 import { useVisibleOrders } from "@/hooks/useVisibleOrders";
 import { refreshRecentOrders } from "@/lib/recentOrders";
@@ -212,7 +213,9 @@ export default function HomeScreen() {
   const jobs = homeJobs(orders ?? []);
   // Whether a promise is overdue moves with the day, not the second.
   const tileNow = useServerNow(60_000);
-  const notice = homeNotice(jobs);
+  // GRIDGO's time, as the pay screen reads it: an Express payment past its minutes holds nothing.
+  const homeClock = { now: tileNow, known: serverClockKnown() };
+  const notice = homeNotice(jobs, homeClock);
   const waiting = notice?.order ?? null;
   // An order the client must decide on leads the tile with that decision (UX review C-24).
   const tileActionFor = (orderId: string) => {
@@ -263,17 +266,7 @@ export default function HomeScreen() {
   const settledNotice = waiting ? (
     <View className="gg-card-flush">
       <HomeActionRow updating={updating} order={waiting} onPress={() => router.push(orderDetailPath(waiting))} />
-      {notice && notice.more > 0 ? (
-        <Pressable
-          onPress={() => router.navigate("/(tabs)/orders")}
-          accessibilityRole="button"
-          className="gg-touch justify-center border-t border-outline-subtle px-4"
-        >
-          <Text className="text-caption text-text-secondary">
-            {notice.more} more {notice.more === 1 ? "job needs" : "jobs need"} you
-          </Text>
-        </Pressable>
-      ) : null}
+      {notice ? <MoreNeedYouRow count={notice.more} /> : null}
     </View>
   ) : (
     fallbackNotice
@@ -459,7 +452,14 @@ export default function HomeScreen() {
               {/* An Express payment Android closed GRIDGO on (gridgo-client#548): it has
                   minutes left, so it waits on neither the orders read nor any other notice. */}
               {resumeCard ? (
-                <PickerResumeCard view={resumeCard} />
+                <View className="gap-2">
+                  <PickerResumeCard view={resumeCard} />
+                  {orders ? (
+                    <View className="gg-card-flush">
+                      <MoreNeedYouRow count={moreNeedingYou(jobs, homeClock, resumeCard.orderId)} first />
+                    </View>
+                  ) : null}
+                </View>
               ) : retiredDraft ? (
                 <RetiredDraftNotice onDismiss={dismissRetiredDraft} />
               ) : orders === null ? (
@@ -595,3 +595,23 @@ const KEYBOARD_DISMISS = Platform.select({
   android: "on-drag",
   default: "none",
 } as const);
+
+/**
+ * "N more jobs need you" under the notice. It opens Orders on the filter that
+ * shows those jobs, whatever filter the tab was left on (review of #555).
+ */
+function MoreNeedYouRow({ count, first = false }: { count: number; first?: boolean }) {
+  const router = useRouter();
+  if (count <= 0) return null;
+  return (
+    <Pressable
+      onPress={() => router.navigate({ pathname: "/(tabs)/orders", params: { filter: "needs_you", at: String(Date.now()) } })}
+      accessibilityRole="button"
+      className={first ? "gg-touch justify-center px-4" : "gg-touch justify-center border-t border-outline-subtle px-4"}
+    >
+      <Text className="text-caption text-text-secondary">
+        {count} more {count === 1 ? "job needs" : "jobs need"} you
+      </Text>
+    </Pressable>
+  );
+}

@@ -63,13 +63,39 @@ export function homeJobs(orders: Order[]): HomeJobs {
     inProgress: active.slice(0, HOME_IN_PROGRESS_LIMIT),
     inProgressTotal: active.length,
     finished: sortOrders(done, "recent").slice(0, HOME_FINISHED_LIMIT),
-    liveDelivery: active.find((order) => order.fulfillmentMode === "delivery" && isTrackingState(order.state)) ?? null,
+    // From every live job: a delivery on its way may also be waiting on the client (a balance due).
+    liveDelivery: orders.find((order) => order.fulfillmentMode === "delivery" && isTrackingState(order.state) && !isFinishedOrderState(order.state)) ?? null,
   };
+}
+
+/** GRIDGO's time, as the pay screen reads it. Unknown: a phone clock never closes a window. */
+export type HomeClock = { now: number; known: boolean };
+
+function payBy(order: Order): string | null {
+  return order.expressOrder?.payBy ?? order.expressOrder?.payment?.options?.payBy ?? null;
 }
 
 /** An Express price held for minutes: the one job on Home with a clock on it. */
 function expressPaymentOnTimer(order: Order): boolean {
-  return Boolean(order.expressOrder?.payBy) && downpaymentDue(order);
+  return Boolean(payBy(order)) && downpaymentDue(order);
+}
+
+/**
+ * An Express payment whose time ran out: the pay screen already says so, and
+ * GRIDGO sweeps the state a little later, so Home must not still ask for it.
+ */
+function expressPaymentExpired(order: Order, clock: HomeClock | undefined): boolean {
+  const deadline = payBy(order);
+  return Boolean(clock?.known && deadline && expressPaymentOnTimer(order) && Date.parse(deadline) <= clock.now);
+}
+
+function stillNeedsYou(jobs: HomeJobs, clock: HomeClock | undefined): Order[] {
+  return jobs.needsYou.filter((order) => !expressPaymentExpired(order, clock));
+}
+
+/** Jobs still waiting on the client besides the one a card already shows. */
+export function moreNeedingYou(jobs: HomeJobs, clock: HomeClock | undefined, shownId: string | null): number {
+  return stillNeedsYou(jobs, clock).filter((order) => order.id !== shownId).length;
 }
 
 export type HomeNotice = {
@@ -82,10 +108,12 @@ export type HomeNotice = {
  * The one job Home's notice slot shows (prodqa 1206): an Express payment
  * running out first, then a delivery on its way, then the first job waiting
  * on the client. An older job waiting on the client must not hold the slot
- * while something happening now has minutes on it.
+ * while something happening now has minutes on it; a payment whose minutes
+ * ran out holds nothing (review of #555).
  */
-export function homeNotice(jobs: HomeJobs): HomeNotice | null {
-  const lead = jobs.needsYou.find(expressPaymentOnTimer) ?? jobs.liveDelivery ?? jobs.needsYou[0] ?? null;
+export function homeNotice(jobs: HomeJobs, clock?: HomeClock): HomeNotice | null {
+  const waiting = stillNeedsYou(jobs, clock);
+  const lead = waiting.find(expressPaymentOnTimer) ?? jobs.liveDelivery ?? waiting[0] ?? null;
   if (!lead) return null;
-  return { order: lead, more: jobs.needsYou.filter((order) => order.id !== lead.id).length };
+  return { order: lead, more: moreNeedingYou(jobs, clock, lead.id) };
 }

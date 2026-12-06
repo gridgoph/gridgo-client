@@ -11,7 +11,7 @@ import { payLeftLabel, receiptResumeLine, receiptStillDue, RECEIPT_RESUME_TITLE 
 import { serverClockKnown } from "@/lib/serverClock";
 import { usePickerResume } from "@/store/pickerResume";
 
-export type PickerResumeCardView = { title: string; line: string };
+export type PickerResumeCardView = { title: string; line: string; orderId: string };
 
 /** With nothing to count down, the clock only needs to be roughly current. */
 const IDLE_TICK_MS = 60 * 60 * 1000;
@@ -49,7 +49,7 @@ export function usePickerResumeCard(): PickerResumeCardView | null {
   }, [stale]);
 
   if (!offer || !due) return null;
-  return { title: RECEIPT_RESUME_TITLE, line: receiptResumeLine(payLeftLabel(due.payBy, now, clockKnown)) };
+  return { title: RECEIPT_RESUME_TITLE, line: receiptResumeLine(payLeftLabel(due.payBy, now, clockKnown)), orderId: offer.orderId };
 }
 
 /** One tap opens the order's QR receipt; the record is removed before it does. */

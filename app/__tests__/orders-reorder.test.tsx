@@ -14,6 +14,7 @@ const mockListOrders = jest.fn<Promise<api.Order[]>, []>();
 
 jest.mock("expo-router", () => ({
   ...jest.requireActual("@/test/reorderFixtures").reorderRouter((href: unknown) => mockPush(href)),
+  useLocalSearchParams: () => ({}),
   useFocusEffect: (effect: () => void) => {
     const focused = mockFocused;
     jest.requireActual("react").useEffect(() => focused ? effect() : undefined, [focused, effect]);

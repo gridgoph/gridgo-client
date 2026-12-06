@@ -1,5 +1,6 @@
 import type { Order } from "@/lib/api";
-import { HOME_FINISHED_LIMIT, HOME_IN_PROGRESS_LIMIT, homeJobs, homeNotice, isFinishedOrderState } from "@/lib/homeJobs";
+import { HOME_FINISHED_LIMIT, HOME_IN_PROGRESS_LIMIT, homeJobs, homeNotice, isFinishedOrderState, moreNeedingYou } from "@/lib/homeJobs";
+import { orderNeedsClient } from "@/lib/orderState";
 
 function order(id: string, state: string, overrides: Partial<Order> = {}): Order {
   return {
@@ -128,6 +129,40 @@ describe("homeNotice", () => {
     const notice = homeNotice(homeJobs([correction(), order("collect", "rider_assigned", { fulfillmentMode: "pickup" })]));
     expect(notice?.order.id).toBe("old-correction");
     expect(notice?.more).toBe(0);
+  });
+
+  // Review of #555 (B3).
+  const known = (iso: string) => ({ now: Date.parse(iso), known: true });
+
+  it("drops an Express payment whose time ran out from the lead and the count, on GRIDGO's time", () => {
+    const after = known("2026-12-06T03:41:00+08:00");
+    const notice = homeNotice(homeJobs([correction(), expressPay(), order("on-its-way", "out_for_delivery", { fulfillmentMode: "delivery" })]), after);
+    expect(notice?.order.id).toBe("on-its-way");
+    expect(notice?.more).toBe(1);
+    // A phone clock GRIDGO has not set never closes the window.
+    expect(homeNotice(homeJobs([correction(), expressPay()]), { now: Date.parse("2026-12-06T04:00:00+08:00"), known: false })?.order.id).toBe("express-pay");
+    // Before the deadline it still leads.
+    expect(homeNotice(homeJobs([correction(), expressPay()]), known("2026-12-06T03:39:00+08:00"))?.order.id).toBe("express-pay");
+  });
+
+  it("keeps a delivery on its way first when it also needs the client, and counts it only once", () => {
+    const balanceDue = order("on-its-way", "out_for_delivery", {
+      fulfillmentMode: "delivery",
+      downpaymentPercent: 75,
+      balanceMinor: 2500,
+      payments: { downpayment: { amountMinor: 7500, status: "confirmed" }, balance: { amountMinor: 2500, status: "not_submitted" } } as unknown as Order["payments"],
+    });
+    expect(orderNeedsClient(balanceDue)).toBe(true);
+    const notice = homeNotice(homeJobs([correction(), balanceDue]));
+    expect(notice?.order.id).toBe("on-its-way");
+    expect(notice?.more).toBe(1);
+  });
+
+  it("counts the jobs beside a card that already holds the slot", () => {
+    const jobs = homeJobs([correction(), expressPay()]);
+    expect(moreNeedingYou(jobs, undefined, "express-pay")).toBe(1);
+    expect(moreNeedingYou(jobs, undefined, "elsewhere")).toBe(2);
+    expect(moreNeedingYou(jobs, known("2026-12-06T03:41:00+08:00"), "elsewhere")).toBe(1);
   });
 
   it("is the first job that needs the client otherwise, and nothing when none does", () => {
