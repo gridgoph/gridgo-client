@@ -572,7 +572,9 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
   // The live tracker (83C6494A): who took each step, the press count and the ready time.
   const liveTracker = trackerOf(order);
   // A paused job has nothing moving to track (UX review C-24): its decision leads instead.
-  const trackable = trackerOffered(liveTracker, { paused: Boolean(shopDecision), paymentUnderReview: underReview });
+  // The order's own state says so too, whatever the payment record's shape (prodqa 1206).
+  const firstPaymentChecking = order.state === "initial_payment_review" ? "downpayment" : underReview;
+  const trackable = trackerOffered(liveTracker, { paused: Boolean(shopDecision), paymentUnderReview: firstPaymentChecking });
   const latestProgress = (
     <>
       <LatestProgressCard

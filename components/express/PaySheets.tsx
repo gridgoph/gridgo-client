@@ -163,7 +163,8 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
   return (
     <Sheet open={open} onClose={onClose} title={fulfilment === "delivery" ? "Deliver to" : "Find shops near"}>
-      <View className="px-4 pb-2 pt-3 gap-2">
+      {/* Many saved places scroll inside the sheet rather than running off its foot. */}
+      <ScrollView testID="place-sheet-list" style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8, paddingTop: 12, gap: 8 }}>
         {fulfilment === "pickup" ? (
           <Pressable
             onPress={() => void locateMe()}
@@ -216,7 +217,7 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
           <Plus size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
           <Text className="text-body font-medium text-text-primary">Add a place</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     </Sheet>
   );
 }
