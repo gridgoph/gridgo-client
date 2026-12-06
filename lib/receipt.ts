@@ -267,7 +267,8 @@ function invoiceParts(invoice: Invoice) {
       deliveryFeeMinor: invoice.deliveryFeeMinor,
       pickup: invoice.pickupFeeMinor != null,
       serviceFeeMinor: invoice.serviceFeeMinor ?? null,
-      serviceFeeRateBps: invoice.serviceFeeRateBps ?? null,
+      // A combined receipt names no rate: each group locked its own fee rules.
+      serviceFeeRateBps: groups ? null : invoice.serviceFeeRateBps ?? null,
       ...discountField(invoice),
       totalMinor: invoice.totalMinor,
     },
@@ -423,7 +424,9 @@ export function receiptQuantityLabel(quantity: number): string {
 export function receiptFromOrder(order: Order): ReceiptView | null {
   if (order.totalMinor == null) return null;
   const serviceFeeMinor = order.serviceFeeMinor ?? 0;
-  const serviceFeeRateBps = order.serviceFeeRateBps ?? 0;
+  // Unknown stays unknown: a bracket- or Express-priced order snapshots no
+  // rate, and a 0 here read "Service fee · 0%" beside a real fee (review B3).
+  const serviceFeeRateBps = order.serviceFeeRateBps ?? null;
   const printing = orderPrintingMinor(order);
   if (printing == null) return null;
   return {

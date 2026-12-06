@@ -54,7 +54,9 @@ it("opens the one combined receipt from any group, a section per shop, with a ca
   expect(await screen.findByText(/^Cancelled after you placed the order/)).toBeTruthy();
   expect(screen.getByText("Delivery · 3 shops")).toBeTruthy();
   expect(screen.getByText("₱817.20")).toBeTruthy();
-  // The rate comes from the group's own order, because the receipt withholds it.
-  expect(screen.getByText("Service fee · 10%")).toBeTruthy();
+  // GRIDGO withholds the rate on a combined receipt, and groups lock their fee
+  // rules separately: the opened group's flat 10% need not price the others.
+  expect(screen.getByText("Service fee")).toBeTruthy();
+  expect(screen.queryByText(/Service fee ·/)).toBeNull();
   expect(api.getBasket).toHaveBeenCalledWith("bsk_1");
 });
