@@ -14,6 +14,7 @@ import {
   stepTitle,
   trackerOf,
   trackerProductLine,
+  trackerOffered,
   usesPickupPin,
 } from "@/lib/orderTracker";
 
@@ -172,4 +173,20 @@ it("puts the day on a ready time that is not today", () => {
   const ready = trackerOf({ tracker })!.steps[3];
   expect(stepDetail(ready, { pin: false, now: Date.parse("2026-11-27T06:55:00.000Z") })).toBe("about 3:30 PM");
   expect(stepDetail(ready, { pin: false, now: Date.parse("2026-11-26T06:55:00.000Z") })).toBe("about Fri, Nov 27, 3:30 PM");
+});
+
+describe("trackerOffered (prodqa 1206)", () => {
+  const live = trackerOf({ tracker })!;
+  it("offers Track order while the job moves", () => {
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: null })).toBe(true);
+  });
+  it("holds it back while the first payment is still being checked: nothing has started", () => {
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: "downpayment" })).toBe(false);
+    expect(trackerOffered(live, { paused: false, paymentUnderReview: "balance" })).toBe(true);
+  });
+  it("holds it back on a paused or finished job", () => {
+    expect(trackerOffered(live, { paused: true, paymentUnderReview: null })).toBe(false);
+    expect(trackerOffered({ ...live, status: "delivered" }, { paused: false, paymentUnderReview: null })).toBe(false);
+    expect(trackerOffered(null, { paused: false, paymentUnderReview: null })).toBe(false);
+  });
 });

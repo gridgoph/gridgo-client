@@ -76,6 +76,19 @@ function readStep(raw: unknown): TrackerStep | null {
 }
 
 /** The tracker, or null when GRIDGO sent none. */
+/**
+ * Whether the order view offers Track order. A paused job has nothing moving
+ * (UX review C-24), a finished one has nothing left, and while the first
+ * payment is still with GRIDGO nothing has started yet (prodqa 1206).
+ */
+export function trackerOffered(
+  tracker: Pick<Tracker, "status"> | null,
+  context: { paused: boolean; paymentUnderReview: "downpayment" | "balance" | null },
+): boolean {
+  if (!tracker || context.paused || context.paymentUnderReview === "downpayment") return false;
+  return !["picked_up", "delivered", "cancelled"].includes(tracker.status);
+}
+
 export function trackerOf(order: { tracker?: unknown } | null | undefined): Tracker | null {
   const raw = obj(order?.tracker);
   if (!raw || !Array.isArray(raw.steps)) return null;
