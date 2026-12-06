@@ -13,6 +13,11 @@ import { useNotificationNudge } from "@/store/notificationNudge";
 let generation = 0;
 let readSequence = 0;
 let appliedSequence = 0;
+/** A refresh was asked for while a mark-read batch was out: read once after it. */
+let readAgain = false;
+/** This phone's own mark-read batches still out, and when the first of them began. */
+let marking = 0;
+let markingSince = 0;
 const cacheKey = (ownerId: string) =>
   `gridgo-notifications:${encodeURIComponent(ownerId)}`;
 function saveCache(state: NotificationsState): void {
@@ -151,6 +156,16 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
   seenIds: null,
   rebaseline: () => set({ seenIds: null }),
   refresh: async () => {
+    // While this phone's own mark-read batch is out, each PATCH raises an
+    // invalidation, and reading the inbox for every one of them queued about
+    // 25 reads behind the PATCHes (dev end-to-end run, 6 Dec). Those wait for
+    // the batch — never longer than a read may take — and become one read
+    // after it.
+    if (marking > 0 && Date.now() - markingSince < api.NOTIFICATIONS_TIMEOUT_MS) {
+      readAgain = true;
+      return;
+    }
+    readAgain = false;
     const currentGeneration = generation;
     const sequence = ++readSequence;
     const hadItems = get().items.length > 0;
@@ -212,9 +227,17 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
     });
     if (!unread.length) return;
     set({ readIds: [...readIds, ...unread] });
-    const results = await Promise.allSettled(
-      unread.map((id) => api.markNotificationRead(id, true)),
-    );
+    if (marking++ === 0) markingSince = Date.now();
+    let results: PromiseSettledResult<Notification>[];
+    try {
+      results = await Promise.allSettled(
+        unread.map((id) => api.markNotificationRead(id, true)),
+      );
+    } finally {
+      marking--;
+      // The invalidations the batch raised were held: one read covers them all.
+      if (marking === 0 && readAgain) void get().refresh();
+    }
     if (generation !== currentGeneration) return;
     const failed = new Set(
       unread.filter((_id, index) => results[index].status === "rejected"),
