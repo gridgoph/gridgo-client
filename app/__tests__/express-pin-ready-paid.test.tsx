@@ -38,7 +38,7 @@ const readyTracker = pinTracker({
 it("shows every step done on a pick-up that is already paid", async () => {
   seedRequest();
   const ready = pinOrder(
-    { status: "ready", payment: { method: "qr_manual", release: null, review: null, status: "confirmed", options: null } },
+    { status: "ready", payment: { method: "qr_ph", release: null, review: null, status: "confirmed", options: null } },
     { state: "ready_for_dispatch", tracker: readyTracker },
   );
   jest.mocked(api.getOrder).mockResolvedValue(ready);
