@@ -878,6 +878,7 @@ export default function ListingScreen() {
               onChange={setNote}
               disabled={busy}
               invalid={Boolean(listingProblemMessage(shownProblems, "note"))}
+              subcategoryCode={item?.subcategoryCode ?? null}
             />
           </View>
 
