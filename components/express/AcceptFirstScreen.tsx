@@ -1953,10 +1953,15 @@ function ResendReceiptPanel({ order, now, onResult, onRead, onDetails }: PanelPr
   const rejection = receiptRejection(order, now) as ReceiptRejection;
   // GRIDGO's own figure for this payment, never a total that may carry other charges.
   const amount = order.payments?.initial?.amountMinor ?? null;
+  // The receipt form binds the new receipt to its amount in the saved record: until that record is
+  // read from the phone, this waits (or offers Try again) rather than showing a Send that cannot work.
+  const hydrated = useQrShown((state) => state.hydrated);
   return (
     <>
       <ResendIntro rejection={rejection} wait={resendWaitLine(order)} />
-      {amount == null ? (
+      {!hydrated ? (
+        <SavedPayLoading />
+      ) : amount == null ? (
         <AmountChecking onRead={onRead} />
       ) : (
         <ReceiptForm
