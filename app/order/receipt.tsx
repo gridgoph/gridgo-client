@@ -179,7 +179,7 @@ export default function OrderReceiptScreen() {
       <Screen edges={["bottom"]}>
         {headerEscape}
         <PrintedReceipt
-          view={withFeeRate(view, order?.serviceFeeRateBps ?? settings?.serviceFeeRateBps)}
+          view={withFeeRate(view, order?.serviceFeeRateBps)}
           showServiceFee={serviceFeeVisibleToClient(settings)}
           shown={shown}
           onPrint={playPrintSound}
@@ -319,12 +319,9 @@ export default function OrderReceiptScreen() {
             {serviceFeeVisibleToClient(settings) ? (
               <ServiceFeeRow
                 explainOnly
-                rateBps={
-                  view.money.serviceFeeRateBps ??
-                  order?.serviceFeeRateBps ??
-                  settings?.serviceFeeRateBps ??
-                  null
-                }
+                // Only the order's own snapshot: a rate from today's settings
+                // need not be the rule that priced it.
+                rateBps={view.money.serviceFeeRateBps ?? order?.serviceFeeRateBps ?? null}
               />
             ) : null}
             <View className="flex-row items-baseline justify-between gap-4 pt-3">

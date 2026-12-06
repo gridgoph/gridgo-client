@@ -146,6 +146,29 @@ describe("order receipt", () => {
     expect(screen.queryByText("₱400.00")).toBeNull();
   });
 
+  it("names no rate when the order was priced by GRIDGO's fee table", async () => {
+    // gridgo-api prices a new order by brackets (45% of the first ₱2,000) and
+    // snapshots `serviceFeeRateBps: null`; the live 10% is a legacy setting.
+    api.getInvoice.mockResolvedValue({
+      invoiceNumber: "GG-BRACKETS", orderId: "ord_3ff0128e105a",
+      issuedAt: "2026-12-06T04:47:00.000Z", currency: "PHP",
+      lines: [{
+        id: "line_b", jobId: "job_b", itemName: "Booklets", quantity: 20,
+        unitPriceMinor: 250, amountMinor: 5000, clientAmountMinor: 7250,
+        artworkFileId: null, mockupFileId: null, dropoff: null,
+      }],
+      itemSubtotalMinor: 5000, clientItemSubtotalMinor: 7250,
+      serviceFeeRateBps: null, serviceFeeMinor: 2250,
+      deliveryLines: [], deliveryFeeMinor: 8900, totalMinor: 16150,
+      paymentPlan: { method: "qr_manual", downpaymentMinor: 16150, balanceMinor: 0 },
+    });
+    await render(wrap(<OrderReceiptScreen />));
+    await screen.findByText("Order receipt");
+    expect(screen.getByText("Service fee")).toBeTruthy();
+    expect(screen.queryByText(/Service fee ·/)).toBeNull();
+    expect(screen.getByText("₱161.50")).toBeTruthy();
+  });
+
   it("links to a printed-invoice request filed before the pilot pause", async () => {
     const order = await api.getOrder("ord_3ff0128e105a");
     api.getOrder.mockResolvedValue({
