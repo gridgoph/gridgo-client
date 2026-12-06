@@ -48,7 +48,6 @@ import {
   CLOCK_CHECKING,
   clockLabel,
   defaultPayMethod,
-  feeRuleLabel,
   metresLine,
   moneyRows,
   nextInSortLabel,
@@ -708,7 +707,6 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
   const rows = candidateRows(candidate, {
     pages,
     showFee: serviceFeeVisibleToClient(settings),
-    feeRate: feeRuleLabel(express.money?.feeRule ?? null, true),
   });
   const candidateFacts = [nextInSortLabel(context?.sort), metresLine(candidate.distanceMeters)].filter(Boolean).join(" · ");
   const words = priceCheckWords(candidate, refused);

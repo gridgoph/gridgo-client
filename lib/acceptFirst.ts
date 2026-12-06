@@ -254,15 +254,6 @@ function pesos(minor: number): string {
   return formatPhp(minor).replace(/\.00$/, "");
 }
 
-/** "20% (min ₱5)", or "min ₱5" when the minimum is what applied. */
-export function feeRuleLabel(rule: ExpressMoney["feeRule"], short = false): string | null {
-  if (!rule) return null;
-  const rate = `${Math.round(rule.rateBasisPoints / 100)}%`;
-  const minimum = `min ${pesos(rule.minimumMinor)}`;
-  if (rule.applied === "minimum") return minimum;
-  return short ? rate : `${rate} (${minimum})`;
-}
-
 export type MoneyRow = {
   label: string;
   value: string;
@@ -287,7 +278,7 @@ export function extrasRows(extras: ExpressShopExtras | null | undefined): MoneyR
 
 /**
  * The accepted screen's breakdown: Printing (pages × the shop's price),
- * GRIDGO's fee and its rule, delivery when there is a rider, then the total.
+ * GRIDGO's fee, delivery when there is a rider, then the total.
  */
 export function moneyRows(
   money: ExpressMoney,
@@ -304,8 +295,10 @@ export function moneyRows(
       : `Printing · ${pagesWord}`;
     rows.push({ label: printing, value: pesos(money.printingMinor) });
     rows.push(...extras);
-    const rule = feeRuleLabel(money.feeRule, options.home);
-    rows.push({ label: rule ? `GRIDGO fee · ${rule}` : "GRIDGO fee", value: pesos(money.gridgoFeeMinor) });
+    // The fee's name and GRIDGO's amount only: the server rounds printing plus
+    // fee up to the next ₱0.50, so a rule beside it ("min ₱5" next to ₱5.49)
+    // named a figure it did not produce (review B4).
+    rows.push({ label: "GRIDGO fee", value: pesos(money.gridgoFeeMinor) });
   } else {
     // With the fee switched off it stays inside Printing: no sign of it anywhere.
     rows.push({ label: `Printing · ${pagesWord}`, value: pesos(money.printingMinor + money.gridgoFeeMinor) });
@@ -360,14 +353,15 @@ export function offeredShopPin(
 /** The pricier shop's breakdown on "The next shop costs more". */
 export function candidateRows(
   candidate: ExpressRerouteCandidate,
-  options: { pages: number; showFee: boolean; feeRate: string | null },
+  options: { pages: number; showFee: boolean },
 ): MoneyRow[] {
   const unit = perPageMinor(candidate.printingMinor, options.pages);
   const pagesWord = `${options.pages} ${options.pages === 1 ? "page" : "pages"}`;
   const rows: MoneyRow[] = [];
   if (options.showFee) {
     rows.push({ label: unit != null ? `${pagesWord} × ${pesos(unit)}` : pagesWord, value: pesos(candidate.printingMinor) });
-    rows.push({ label: options.feeRate ? `GRIDGO fee · ${options.feeRate}` : "GRIDGO fee", value: pesos(candidate.gridgoFeeMinor) });
+    // The candidate's own fee, never labelled with the previous shop's rule.
+    rows.push({ label: "GRIDGO fee", value: pesos(candidate.gridgoFeeMinor) });
   } else {
     rows.push({ label: pagesWord, value: pesos(candidate.printingMinor + candidate.gridgoFeeMinor) });
   }
