@@ -69,6 +69,8 @@ it("says no printer can take it only when GRIDGO lists no shop that offers the p
   await renderScreen(<PrinterStep />);
   expect(screen.getByText("No printer can take these files right now")).toBeTruthy();
   expect(screen.queryByText(/finding prices/)).toBeNull();
+  // A real zero is not a dead end (UX review of #547): it asks again in one tap.
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
 });
 
 it("fills the prices in once the preview settles", async () => {

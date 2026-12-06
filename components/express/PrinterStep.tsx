@@ -204,6 +204,8 @@ function CountFoot({
         <View className={start ? "gap-1 py-0.5" : "items-center gap-1 py-0.5"} aria-hidden>
           <SkeletonLine width="w-full" paused={paused} />
           <SkeletonLine width="w-2/3" paused={paused} />
+          {/* The answer is three lines: a third bar keeps the sheet from growing when it lands (UX review of #547). */}
+          <SkeletonLine width="w-1/2" paused={paused} />
         </View>
       ) : (
         lines.map((line) => (
@@ -539,6 +541,15 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         <Text className="text-center text-body text-text-secondary">
           {delivering ? "Try Pick up, or try again in a little while." : "Try again in a little while."}
         </Text>
+        {/* A real zero is not a dead end (UX review of #547). */}
+        {delivering ? (
+          <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-secondary">
+            <Text className="text-button text-text-primary">Switch to Pick up</Text>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={() => void retryPrinters()} accessibilityRole="button" className={delivering ? "gg-touch items-center justify-center" : "gg-btn-secondary"}>
+          <Text className={delivering ? "text-body-lg font-medium text-text-secondary underline" : "text-button text-text-primary"}>Try again</Text>
+        </Pressable>
       </View>
     );
   } else {

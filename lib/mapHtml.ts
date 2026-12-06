@@ -334,12 +334,14 @@ export function buildMapHtml(model: MapModel): string {
     .psearch { position: relative; width: 200px; height: 200px; pointer-events: none; }
     .psearch-ring {
       position: absolute; inset: 0; border-radius: 999px; box-sizing: border-box;
-      border: 2px solid rgba(47,111,237,0.85); background: rgba(47,111,237,0.16);
+      /* Light OSM tiles swallowed a 2 px ring (UX review of #547): heavier, with a thin white halo. */
+      border: 3px solid rgba(21,101,192,0.95); background: rgba(21,101,192,0.22);
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.8);
       transform: scale(0.12); opacity: 0;
       animation: psearch 2.4s ease-out infinite;
     }
     .psearch-ring + .psearch-ring { animation-delay: 1.2s; }
-    .dark-attr .psearch-ring { border-color: rgba(66,165,245,0.9); background: rgba(66,165,245,0.18); }
+    .dark-attr .psearch-ring { border-width: 2px; border-color: rgba(66,165,245,0.9); background: rgba(66,165,245,0.18); box-shadow: none; }
     @keyframes psearch {
       0% { transform: scale(0.12); opacity: 0; }
       12% { transform: scale(0.25); opacity: 1; }
@@ -404,7 +406,8 @@ export function buildMapHtml(model: MapModel): string {
     function fitOptions(m) {
       var top = 36 + (m.padTop || 0);
       var bottom = 36 + (m.padBottom || 0);
-      return { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], maxZoom: 17 };
+      // Reduced motion moves the camera in one step, never a pan (UX review of #547).
+      return { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], maxZoom: 17, animate: !m.reduceMotion };
     }
 
     // The client put the pin down themselves (tap or drag): it is where they
@@ -738,7 +741,7 @@ export function buildMapHtml(model: MapModel): string {
         if (key === printerFrameKey || userMoved) return;
         printerFrameKey = key;
         if (bounds.length >= 2) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 16 }));
-        else if (bounds.length === 1) map.setView(bounds[0], 14);
+        else if (bounds.length === 1) map.setView(bounds[0], 14, { animate: !m.reduceMotion });
         else map.setView([${DAVAO_CENTRE.lat}, ${DAVAO_CENTRE.lng}], ${DAVAO_CENTRE.zoom});
         return;
       }
