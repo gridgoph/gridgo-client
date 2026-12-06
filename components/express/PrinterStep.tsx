@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
-import { ChevronDown, Navigation, SlidersHorizontal } from "lucide-react-native";
-import { useEffect, useState, type ReactNode } from "react";
+import { ChevronDown, Navigation, SlidersHorizontal, X } from "lucide-react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -17,6 +17,8 @@ import { useAskShop } from "@/hooks/useAskShop";
 import { useRequestPick } from "@/hooks/useRequestPick";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation } from "@/lib/api";
+import { placeListLocationNote, requestCurrentLocation } from "@/lib/deviceLocation";
+import { MY_LOCATION_LABEL } from "@/lib/expressPlace";
 import { OUTSIDE_DAVAO, READING_PLACE } from "@/lib/geocode";
 import {
   activeFilterCount,
@@ -51,6 +53,7 @@ import { usesShopPrices } from "@/lib/whoPrints";
 import {
   claimMapSend,
   currentPrinters,
+  expressFlow,
   previewsSettled,
   printerRequestKey,
   printersAnswered,
@@ -297,6 +300,10 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const [panel, setPanel] = useState<"sort" | "filters" | "fulfilment" | "place" | null>(null);
   const [footHeight, setFootHeight] = useState(140);
   const [recenterKey, setRecenterKey] = useState(0);
+  // The locate arrow's own answer when the phone will not say where it is.
+  const [locateNote, setLocateNote] = useState<string | null>(null);
+  const [locatingMe, setLocatingMe] = useState(false);
+  const locateTap = useRef(0);
 
   const shopPrices = usesShopPrices(prints);
   const delivering = fulfilment === "delivery";
@@ -357,7 +364,42 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     setCardFor(requestKey);
     setSelectedId(null);
     setRatingsOpen(false);
+    setLocateNote(null);
   }
+  // Picking up measures shops from the client, so the arrow asks the phone
+  // where that is (on this tap only). It used to re-frame the saved place,
+  // which with location off looked like a button that did nothing (dev
+  // end-to-end run, 6 Dec). Delivering, it goes back to the drop-off.
+  const asksForLocation = !delivering && !rerouting;
+  const locate = async () => {
+    setLocateNote(null);
+    if (!asksForLocation) {
+      setRecenterKey((key) => key + 1);
+      return;
+    }
+    const mine = ++locateTap.current;
+    const flow = expressFlow();
+    const choice = useExpress.getState().placeChoice;
+    setLocatingMe(true);
+    const result = await requestCurrentLocation();
+    if (mine !== locateTap.current) return;
+    setLocatingMe(false);
+    // Left Express, or chose another place, while the phone answered.
+    if (expressFlow() !== flow || useExpress.getState().placeChoice !== choice) return;
+    if (result.status !== "ok") {
+      setLocateNote(placeListLocationNote(result));
+      return;
+    }
+    useExpress.getState().setPlace({ lat: result.point.lat, lng: result.point.lng, label: MY_LOCATION_LABEL, addressId: null, measured: true });
+    setRecenterKey((key) => key + 1);
+  };
+  useEffect(
+    () => () => {
+      locateTap.current++;
+    },
+    [],
+  );
+
   // A pressed spot belongs to this map; leaving the step lets it go.
   useEffect(() => () => useExpressSpot.getState().clear(), []);
   // A panel's own close only closes that panel: one panel handing over to
@@ -700,13 +742,23 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           }}
         />
         <Pressable
-          onPress={() => setRecenterKey((key) => key + 1)}
+          onPress={() => void locate()}
+          disabled={locatingMe}
           accessibilityRole="button"
-          accessibilityLabel={place?.measured ? "Back to where you are" : "Back to your place"}
+          accessibilityLabel={place?.measured ? "Back to where you are" : asksForLocation ? "Find where you are" : "Back to your place"}
+          accessibilityState={{ busy: locatingMe }}
           className="absolute right-4 top-4 h-14 w-14 items-center justify-center rounded-pill bg-surface shadow-sheet"
         >
-          <Navigation size={22} color={colors.textPrimary} fill={colors.textPrimary} strokeWidth={2} aria-hidden />
+          <Navigation size={22} color={locatingMe ? colors.textMuted : colors.textPrimary} fill={locatingMe ? colors.textMuted : colors.textPrimary} strokeWidth={2} aria-hidden />
         </Pressable>
+        {locateNote ? (
+          <View className="absolute left-4 right-20 top-4 flex-row items-start gap-2 rounded-card border border-outline bg-surface py-2 pl-3 pr-1 shadow-sheet" accessibilityRole="alert">
+            <Text className="min-w-0 flex-1 py-1 text-body text-text-primary">{locateNote}</Text>
+            <Pressable onPress={() => setLocateNote(null)} accessibilityRole="button" accessibilityLabel="Close" className="h-11 w-11 items-center justify-center">
+              <X size={18} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+            </Pressable>
+          </View>
+        ) : null}
         <View className="absolute bottom-0 left-0 right-0">
           {spot && !rerouting ? (
             <FootPanel onLayout={setFootHeight}>{foot}</FootPanel>
