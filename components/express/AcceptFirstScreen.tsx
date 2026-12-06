@@ -14,7 +14,7 @@ import {
   Search,
   TimerOff,
 } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, Linking, Text, View } from "react-native";
 
 import { useScreenFocused } from "@/hooks/useScreenFocused";
@@ -38,7 +38,7 @@ import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPayS
 import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { usePickerResume } from "@/store/pickerResume";
 import { useThemeColors } from "@/hooks/useTheme";
-import { serverClockKnown } from "@/lib/serverClock";
+import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import * as api from "@/lib/api";
 import { ASK_STEPS, ASK_WAIT_LINE, askedPinCard, askNoDealLine, askNoDealTitle, isAskPriceOrder } from "@/lib/askPrice";
 import {
@@ -75,13 +75,28 @@ import {
 } from "@/lib/acceptFirst";
 import { CALL_LATER } from "@/lib/expressChat";
 import { directionsUrl } from "@/lib/expressOrder";
+import {
+  ALREADY_PAID_LINE,
+  deadlinePassed,
+  RECEIPT_NOT_CONFIRMED,
+  RECEIPT_UNCERTAIN,
+  receiptRefusal,
+  receiptRejection,
+  rejectionReasonLine,
+  receiptOutcome,
+  RECEIPT_KEPT,
+  resendClosedWords,
+  resendWaitLine,
+  type ReceiptRejection,
+} from "@/lib/expressResend";
 import { isHomePrinter, mappablePickup } from "@/lib/homePrinter";
 import { checkPaymentReference } from "@/lib/payment";
 import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } from "@/lib/savePaymentQr";
 import { DISCUSSION_SECONDS, noDealInTimeLine, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { apiErrorCode } from "@/lib/whoPrints";
-import { createPaymentDraft } from "@/store/checkoutPayment";
+import { blocked, needsCheckAgain, receiptAttemptKey, receiptDraftKey, useAcceptFirstPayment, useReceiptSends } from "@/store/expressReceipt";
+import { draftOf } from "@/store/checkoutPayment";
 import { useExpress } from "@/store/express";
 import { useExpressRequest, type ExpressRequestContext } from "@/store/expressRequest";
 import { useExpressShops } from "@/store/expressShops";
@@ -95,8 +110,8 @@ import { usePlatformSettings } from "@/store/platformSettings";
  */
 const qrTerms = new Map<string, Pick<api.ExpressPayOption, "instantMaxMinor" | "reviewHours">>();
 
-/** The accept-first receipt: its own draft, so checkout's and the order screen's are never touched. */
-export const useAcceptFirstPayment = createPaymentDraft();
+/** The accept-first receipt: its own draft per account and order (`store/expressReceipt.ts`). */
+export { useAcceptFirstPayment };
 
 /** Opens the order's chat with its shop (2F969819). */
 function useOpenShopChat(orderId: string) {
@@ -120,6 +135,10 @@ type Props = {
   fresh?: boolean;
   readFailed?: boolean;
   onRead?: () => void;
+  /** Order details: back to it when it is underneath, else pushed (one receipt destination). */
+  onDetails?: () => void;
+  /** Open the attempt this request moved to, only when the client asks (a kept receipt holds the screen). */
+  onFollow?: (nextOrderId: string) => void;
 };
 
 export type ShopFacts = {
@@ -159,7 +178,7 @@ export function shopOf(
  * moving on, asking about a higher price, three shops tried, accepted and
  * paying, or GRIDGO checking the receipt. The screen never scrolls.
  */
-export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, openReceipt = false, fresh = true, readFailed = false, onRead, replacementCard }: Props) {
+export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, openReceipt = false, fresh = true, readFailed = false, onRead, onDetails, onFollow, replacementCard }: Props) {
   const express = order.expressOrder as api.ExpressOrder;
   const stage = acceptFirstStage(order, now);
   const requestId = express.request?.requestId ?? order.id;
@@ -174,8 +193,11 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
   const choices = payChoices(offered?.methods);
   const selected = chosen && choices[chosen === "qr_ph" ? "qr" : "cash"].available ? chosen : defaultPayMethod(offered);
   const availableQr = choices.qr.available ? "qr_ph" : null;
-  const method = home || order.payments?.initial?.simulated ? availableQr : selected;
-  const title = stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method });
+  // A new receipt after GRIDGO rejected one says so in the header too, and is QR only: cash would
+  // release the shop, whatever options a later price change brings back (gridgo-api#573).
+  const resending = stage === "pay" && receiptRejection(order, now)?.status === "send";
+  const method = home || order.payments?.initial?.simulated || resending ? availableQr : selected;
+  const title = resending ? "Send a new receipt" : stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method });
   const router = useRouter();
 
   return (
@@ -199,6 +221,9 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
           onResult={onResult}
           onShowOrder={onShowOrder}
           openReceipt={openReceipt}
+          onRead={onRead}
+          onDetails={onDetails ?? (() => router.push({ pathname: "/order/[id]", params: { id: order.id, full: "1" } }))}
+          onFollow={onFollow ?? ((id) => router.replace({ pathname: "/express/order/[id]", params: { id } }))}
         />
         {replacementCard}
       </BottomPanel>
@@ -300,6 +325,10 @@ type PanelProps = {
   onResult: (result: api.ExpressActionResult) => void;
   onShowOrder: () => void;
   openReceipt?: boolean;
+  /** Read the order again: a refusal said it moved on. */
+  onRead?: () => void;
+  onDetails?: () => void;
+  onFollow?: (nextOrderId: string) => void;
 };
 
 function StagePanel(props: PanelProps) {
@@ -330,31 +359,57 @@ function StagePanel(props: PanelProps) {
           </View>
         );
       }
+      // GRIDGO's own figure for this payment, or the refresh state: never the order total (review of #557).
+      if (props.order.expressOrder?.payment?.options?.amountMinor == null) return <AmountChecking onRead={props.onRead} />;
       return props.home ? <HomePayPanel {...props} /> : props.method === "qr_ph" ? <QrPanel {...props} /> : <CashPanel {...props} />;
     case "checking_payment":
       return <CheckingPaymentPanel {...props} />;
     case "printing_receipt":
       return <PrintingReceiptPanel {...props} />;
     case "pay_expired":
-      return <PayExpiredPanel />;
+      return <PayExpiredPanel order={props.order} now={props.now} />;
+    case "resend_receipt":
+      return <ResendReceiptPanel {...props} />;
+    case "resend_checking":
+      return <ResendCheckingPanel {...props} />;
+    case "resend_closed":
+      return <ResendClosedPanel {...props} />;
+    case "receipt_kept":
+      return <ReceiptKeptPanel {...props} />;
     default:
       return null;
   }
 }
 
-/** One request action at a time, with its error said in the panel. */
-function useRequestAction(onResult: (result: api.ExpressActionResult) => void) {
+/** A payment sent with no readable answer: whether GRIDGO has it is unknown until the order is read. */
+const PAY_UNCERTAIN = "The app could not tell whether GRIDGO got that. Checking your order now.";
+
+/**
+ * One request action at a time, with its error said in the panel. A payment
+ * passes `onUnknown`: then only a 4xx GRIDGO answered is a refusal, and any
+ * other failure (an unreadable 200, a 5xx, a timeout) reads the order.
+ */
+function useRequestAction(onResult: (result: api.ExpressActionResult) => void, onUnknown?: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Set before the first await: a second tap in the same frame sends nothing.
+  const running = useRef(false);
   const run = async (key: string, action: () => Promise<api.ExpressActionResult>) => {
-    if (busy) return;
+    if (running.current) return;
+    running.current = true;
     setBusy(key);
     setError(null);
     try {
       onResult(await action());
     } catch (failure) {
+      if (onUnknown && receiptOutcome(failure, () => true).kind === "uncertain") {
+        setError(PAY_UNCERTAIN);
+        onUnknown();
+        return;
+      }
       setError(rerouteErrorLine(apiErrorCode(failure)));
     } finally {
+      running.current = false;
       setBusy(null);
     }
   };
@@ -930,15 +985,16 @@ function useReplacementRule(order: api.Order) {
   };
 }
 
-function CashPanel({ order, now, shop, method, onMethod, onResult }: PanelProps) {
+function CashPanel({ order, now, shop, method, onMethod, onResult, onRead }: PanelProps) {
   const rule = useReplacementRule(order);
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
   const options = express.payment?.options ?? null;
   const { cash, qr } = payChoices(options?.methods);
-  const amount = options?.amountMinor ?? order.totalMinor ?? 0;
+  // The pay stage draws AmountChecking when GRIDGO sends no figure.
+  const amount = options?.amountMinor as number;
   const rows = useMoneyRows(order, false);
-  const action = useRequestAction(onResult);
+  const action = useRequestAction(onResult, () => onRead?.());
   const minimumApplied = express.money?.feeRule?.applied === "minimum" && order.fulfillmentMode !== "delivery";
   return (
     <>
@@ -1048,50 +1104,183 @@ function MethodSwitch({ method, cashOpen, onMethod }: { method: "cash_at_pickup"
  * QR Ph while payments are checked by hand: GRIDGO's QR and the amount, Save
  * QR, then the receipt with its reference read off the screenshot.
  */
-function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelProps) {
+function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead }: PanelProps) {
   const rule = useReplacementRule(order);
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
   const options = express.payment?.options ?? null;
   const { cash } = payChoices(options?.methods);
   const qrOption = options?.methods.find((row) => row.method === "qr_ph");
-  const amount = options?.amountMinor ?? order.totalMinor ?? 0;
-  const settings = usePlatformSettings((state) => state.settings);
+  // The pay stage draws AmountChecking when GRIDGO sends no figure.
+  const amount = options?.amountMinor as number;
   const simulated = order.payments?.initial?.simulated === true;
-  const qr = simulated ? null : paymentQrFromSettings(settings);
-  const proof = usePaymentProof(order.id, useAcceptFirstPayment, "payment_proof", order.id, payByOf(express));
-  const reference = useAcceptFirstPayment((state) => state.reference);
-  const [saveNote, setSaveNote] = useState<string | null>(null);
-  const action = useRequestAction((result) => {
-    useAcceptFirstPayment.getState().reset();
-    onResult(result);
-  });
-  const stored = proof.state.phase === "stored" && Boolean(proof.state.fileId);
-  const referenceOk = checkPaymentReference(reference).ok;
-  const readFromReceipt = proof.ocr.status === "filled" && reference === proof.ocr.reference;
-  // A refusal belongs to the receipt and reference it refused; a new one clears it.
-  const attempt = `${proof.state.fileId ?? ""}|${reference.trim()}`;
-  const [sentAttempt, setSentAttempt] = useState<string | null>(null);
-  const send = () => {
-    if (!qrOption?.available) return;
-    setSentAttempt(attempt);
-    qrTerms.set(order.id, { instantMaxMinor: qrOption.instantMaxMinor, reviewHours: qrOption.reviewHours });
-    void action.run("qr", () =>
-      api.payExpress(order.id, { ...rule.body, method: "qr_ph", reference: reference.trim(), proofFileId: proof.state.fileId as string }),
-    );
-  };
+  // GRIDGO rejected the last receipt and reopened the window for a new one (gridgo-api#573).
+  const rejection = receiptRejection(order, now);
+  const resend = rejection?.mode === "checked" && rejection.status === "send" ? rejection : null;
   return (
     <>
       <View className="flex-row items-center gap-3">
-        <View className="h-8 w-8 items-center justify-center rounded-pill bg-success">
-          <Check size={16} color={colors.surface} strokeWidth={3} aria-hidden />
-        </View>
+        {resend ? (
+          <View className="h-8 w-8 items-center justify-center rounded-pill" style={{ backgroundColor: `${colors.error}26` }}>
+            <AlertCircle size={16} color={colors.error} strokeWidth={2.5} aria-hidden />
+          </View>
+        ) : (
+          <View className="h-8 w-8 items-center justify-center rounded-pill bg-success">
+            <Check size={16} color={colors.surface} strokeWidth={3} aria-hidden />
+          </View>
+        )}
         <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary" numberOfLines={1}>
-          {home ? "Home printer accepted" : `${shop.name} accepted`}
+          {resend ? "Send a new receipt" : home ? "Home printer accepted" : `${shop.name} accepted`}
         </Text>
-        <PayWithin payBy={payByOf(express)} now={now} />
+        <PayWithin payBy={payByOf(express)} now={now} lead={resend ? "Send within" : "Pay within"} />
       </View>
-      {home || simulated ? null : <MethodSwitch method={method} cashOpen={cash.available} onMethod={onMethod} />}
+      {resend ? <ResendIntro rejection={resend} /> : null}
+      {home || simulated || resend ? null : <MethodSwitch method={method} cashOpen={cash.available} onMethod={onMethod} />}
+      <ReceiptForm
+        order={order}
+        amount={amount}
+        payBy={payByOf(express)}
+        rejection={resend}
+        onResult={onResult}
+        onRead={onRead}
+        canSend={qrOption?.available === true}
+        rule={rule}
+        beforeSend={() => qrTerms.set(order.id, { instantMaxMinor: qrOption?.instantMaxMinor, reviewHours: qrOption?.reviewHours })}
+        footer={simulated ? null : qrReleaseLine(qrOption, amount)}
+      />
+    </>
+  );
+}
+
+/** What Operations said about the rejected receipt. */
+function RejectionNote({ rejection }: { rejection: ReceiptRejection }) {
+  const colors = useThemeColors();
+  return (
+    <View className="flex-row gap-2 rounded-card px-3 py-2.5" style={{ backgroundColor: `${colors.error}1A` }} accessible accessibilityRole="alert">
+      <CircleAlert size={18} color={colors.error} strokeWidth={2} aria-hidden />
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="text-body font-bold text-text-primary">{RECEIPT_NOT_CONFIRMED}</Text>
+        <Text className="text-body text-text-primary">{rejectionReasonLine(rejection)}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** The rejection, then, directly above the form, that a client who already paid does not pay twice. */
+function ResendIntro({ rejection, wait }: { rejection: ReceiptRejection; wait?: string | null }) {
+  return (
+    <>
+      <RejectionNote rejection={rejection} />
+      {wait ? <Text className="text-body text-text-secondary">{wait}</Text> : null}
+      <Text className="text-body font-medium text-text-primary">{ALREADY_PAID_LINE}</Text>
+    </>
+  );
+}
+
+type ReplacementRule = ReturnType<typeof useReplacementRule>;
+
+/**
+ * GRIDGO's QR and the amount, Save QR, then the receipt with its reference
+ * read off the screenshot, and Send. The Pay panel and a new receipt after a
+ * rejection share it, so both post the same thing to Express Pay.
+ *
+ * A send belongs to the account, the order and the rejection it answers
+ * (`store/expressReceipt.ts`): another mounted form cannot send it again, and
+ * after an answer that never came nothing is sent until the order is read.
+ */
+function ReceiptForm({
+  order,
+  amount,
+  payBy,
+  rejection = null,
+  onResult,
+  onRead,
+  canSend = true,
+  rule,
+  beforeSend,
+  footer = null,
+  sendLabel = "Send receipt",
+}: {
+  order: api.Order;
+  /** GRIDGO's own figure for this payment. */
+  amount: number;
+  payBy: string | null;
+  /** The rejection this receipt answers; null on a first payment. */
+  rejection?: ReceiptRejection | null;
+  onResult: (result: api.ExpressActionResult) => void;
+  onRead?: () => void;
+  canSend?: boolean;
+  rule: ReplacementRule;
+  beforeSend?: () => void;
+  footer?: string | null;
+  sendLabel?: string;
+}) {
+  const colors = useThemeColors();
+  const router = useRouter();
+  const settings = usePlatformSettings((state) => state.settings);
+  // The signed-in account, as the picker store holds it: the session store's module would pull its
+  // listeners into every screen that draws this form.
+  const userId = usePickerResume((state) => state.owner);
+  const draftKey = receiptDraftKey(userId, order.id);
+  const attemptKey = receiptAttemptKey(userId, order.id, rejection?.rejectedAt ?? null);
+  const attempt = useReceiptSends((state) => state.attempts[attemptKey]);
+  const reads = useReceiptSends((state) => state.reads[order.id]);
+  const simulated = order.payments?.initial?.simulated === true;
+  const qr = simulated ? null : paymentQrFromSettings(settings);
+  const proof = usePaymentProof(draftKey, useAcceptFirstPayment, "payment_proof", order.id, payBy);
+  const reference = useAcceptFirstPayment((state) => draftOf(state, draftKey, "reference"));
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<{ attempt: string; line: string; expired: boolean } | null>(null);
+  const stored = proof.state.phase === "stored" && Boolean(proof.state.fileId);
+  const referenceOk = checkPaymentReference(reference).ok;
+  const readFromReceipt = proof.ocr.status === "filled" && reference === proof.ocr.reference;
+  const sending = attempt?.phase === "sending";
+  const waiting = blocked(attempt, reads);
+  const checkAgain = needsCheckAgain(attempt, reads);
+  // A refusal belongs to the receipt and reference it refused; a new one clears it.
+  const current = `${proof.state.fileId ?? ""}|${reference.trim()}`;
+  const send = async () => {
+    if (!canSend) return;
+    // GRIDGO's time, read now: past the deadline nothing is sent and the order is read again.
+    if (deadlinePassed(payBy, serverNow().getTime())) {
+      setRefusal({ attempt: current, ...receiptRefusal("express_payment_expired") });
+      onRead?.();
+      return;
+    }
+    const store = useReceiptSends.getState();
+    if (!store.begin(attemptKey, order.id)) return;
+    beforeSend?.();
+    try {
+      const result = await api.payExpress(order.id, {
+        ...rule.body,
+        method: "qr_ph",
+        reference: reference.trim(),
+        proofFileId: proof.state.fileId as string,
+      });
+      store.finish(attemptKey);
+      useAcceptFirstPayment.getState().forget(draftKey);
+      onResult(result);
+    } catch (failure) {
+      // Only a 4xx GRIDGO answered with a known code is a refusal. A 5xx, a timeout, a dropped
+      // connection or an unreadable answer may have come after the receipt arrived: unknown until read.
+      const outcome = receiptOutcome(failure, rejection ? undefined : () => true);
+      if (outcome.kind === "refused") {
+        store.finish(attemptKey);
+        const { code } = outcome;
+        setRefusal({
+          attempt: current,
+          ...(rejection ? receiptRefusal(code) : code === "express_payment_expired" ? receiptRefusal(code, true) : { line: rerouteErrorLine(code), expired: false }),
+        });
+      } else {
+        store.uncertain(attemptKey);
+        setRefusal({ attempt: current, line: RECEIPT_UNCERTAIN, expired: false });
+      }
+      onRead?.();
+    }
+  };
+  const shownRefusal = refusal && (refusal.attempt === current || refusal.line === RECEIPT_UNCERTAIN) ? refusal : null;
+  return (
+    <>
       {simulated ? (
         <View className="gap-1 rounded-card bg-surface-variant p-3">
           <Text className="text-h2 font-bold text-text-primary">{api.formatPhp(amount)}</Text>
@@ -1148,7 +1337,10 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
       {stored && (simulated || (!readFromReceipt && proof.ocr.status !== "reading")) ? (
         <TextField
           value={reference}
-          onChangeText={(next) => useAcceptFirstPayment.getState().setReference(next)}
+          onChangeText={(next) => {
+            proof.claim();
+            useAcceptFirstPayment.getState().setReference(next);
+          }}
           placeholder={simulated ? "Sample reference" : "Reference number"}
           accessibilityLabel={simulated ? "Sample reference" : "Reference number from your receipt"}
           keyboardType={simulated ? "default" : "number-pad"}
@@ -1156,17 +1348,32 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult }: PanelPr
         />
       ) : null}
       {rule.field}
-      <ErrorLine text={sentAttempt === attempt ? action.error : null} />
-      <PrimaryButton
-        label={action.busy ? "Sending…" : simulated ? "Send sample receipt" : "Send receipt"}
-        busy={Boolean(action.busy)}
-        disabled={!stored || !referenceOk || rule.disabled}
-        onPress={send}
-      />
-      {!simulated && <Text className="text-center text-caption text-text-secondary">{qrReleaseLine(qrOption, amount)}</Text>}
+      <ErrorLine text={shownRefusal?.line ?? null} />
+      {shownRefusal?.expired ? (
+        <Pressable onPress={() => router.push("/chat")} accessibilityRole="link" className="min-h-11 justify-center">
+          <Text className="text-body font-medium text-text-primary underline">Message GRIDGO</Text>
+        </Pressable>
+      ) : null}
+      {checkAgain ? (
+        <>
+          <Text className="text-body text-text-secondary">{CHECK_AGAIN_LINE}</Text>
+          <PrimaryButton label="Check again" onPress={() => onRead?.()} />
+        </>
+      ) : (
+        <PrimaryButton
+          label={sending ? "Sending…" : waiting ? "Checking your order…" : simulated ? "Send sample receipt" : sendLabel}
+          busy={sending}
+          disabled={!stored || !referenceOk || rule.disabled || !canSend || waiting}
+          onPress={() => void send()}
+        />
+      )}
+      {footer ? <Text className="text-center text-caption text-text-secondary">{footer}</Text> : null}
     </>
   );
 }
+
+/** The read after an unknown answer failed: the only way on is reading the order again. */
+const CHECK_AGAIN_LINE = "Your order did not load, so the app still can't tell whether GRIDGO got your receipt. Check again before sending anything.";
 
 /** Without GRIDGO's time the pay window has no number: GRIDGO ends it, and Pay stays until it does. */
 const PAY_TIME_CHECKING = "Checking the time left to pay with GRIDGO";
@@ -1182,13 +1389,13 @@ function PayTimeChecking({ centred = false }: { centred?: boolean }) {
   );
 }
 
-function PayWithin({ payBy, now }: { payBy: string | null; now: number }) {
+function PayWithin({ payBy, now, lead = "Pay within" }: { payBy: string | null; now: number; lead?: string }) {
   const clock = clockLabel(payBy, now);
   if (!clock) return null;
   if (clock === CLOCK_CHECKING) return <PayTimeChecking />;
   return (
     <Text className="text-body text-text-secondary" accessibilityLiveRegion="polite">
-      Pay within <Text className="font-bold text-brand">{clock}</Text>
+      {lead} <Text className="font-bold text-brand">{clock}</Text>
     </Text>
   );
 }
@@ -1199,7 +1406,8 @@ function PayWithin({ payBy, now }: { payBy: string | null; now: number }) {
  * steps from paying to the door.
  */
 function HomePayPanel(props: PanelProps) {
-  const [paying, setPaying] = useState(props.openReceipt === true);
+  // Coming back for the receipt, or sending a new one, goes straight to the form.
+  const [paying, setPaying] = useState(props.openReceipt === true || receiptRejection(props.order, props.now)?.status === "send");
   if (paying) return <QrPanel {...props} />;
   return props.order.fulfillmentMode === "delivery" || !props.order.expressOrder?.pickupPoint
     ? <HomeDeliveryPay {...props} onPay={() => setPaying(true)} />
@@ -1209,7 +1417,8 @@ function HomePayPanel(props: PanelProps) {
 function HomeDeliveryPay({ order, now, onPay }: PanelProps & { onPay: () => void }) {
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
-  const amount = express.payment?.options?.amountMinor ?? order.totalMinor ?? 0;
+  // The pay stage draws AmountChecking when GRIDGO sends no figure.
+  const amount = express.payment?.options?.amountMinor as number;
   const rows = useMoneyRows(order, true);
   const drop = order.dropoff?.label ?? null;
   const ready = readyInLine(order.promiseBy ?? null, now);
@@ -1265,7 +1474,8 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
   const point = express.pickupPoint as api.ExpressPickupPoint;
   const settings = usePlatformSettings((state) => state.settings);
   const money = express.money;
-  const amount = express.payment?.options?.amountMinor ?? order.totalMinor ?? 0;
+  // The pay stage draws AmountChecking when GRIDGO sends no figure.
+  const amount = express.payment?.options?.amountMinor as number;
   const openChat = useOpenShopChat(order.id);
   const ready = readyInLine(order.promiseBy ?? null, now);
   const pages = money?.printedPages ?? 0;
@@ -1389,9 +1599,15 @@ function PrintingReceiptPanel({ order, now, shop, onShowOrder }: PanelProps) {
   );
 }
 
-function PayExpiredPanel() {
+/** A QR transfer happens outside GRIDGO: when the window closes the app cannot know whether money moved. */
+const PAY_EXPIRED_LINE = "The time to pay ran out. If you already paid, message GRIDGO with your receipt.";
+
+function PayExpiredPanel({ order, now }: { order: api.Order; now: number }) {
   const colors = useThemeColors();
   const router = useRouter();
+  // After a rejected receipt, money may already have moved: never say nothing was charged.
+  const rejection = receiptRejection(order, now);
+  const words = rejection && ["expired", "closed"].includes(rejection.status) ? resendClosedWords(rejection) : null;
   return (
     <>
       <View className="flex-row items-center gap-3">
@@ -1399,11 +1615,141 @@ function PayExpiredPanel() {
           <TimerOff size={22} color={colors.textPrimary} strokeWidth={2} aria-hidden />
         </TitleMark>
         <View className="min-w-0 flex-1">
-          <Text className="text-h3 font-bold text-text-primary">Time to pay ran out</Text>
-          <Text className="text-body text-text-secondary">The 5 minutes to pay ran out. Nothing was charged.</Text>
+          <Text className="text-h3 font-bold text-text-primary">{words?.title ?? "Time to pay ran out"}</Text>
+          <Text className="text-body text-text-secondary">{words?.line ?? PAY_EXPIRED_LINE}</Text>
         </View>
       </View>
-      <PrimaryButton label="Back to home" onPress={() => router.dismissTo("/(tabs)/home")} />
+      {!rejection?.lateReceiptSent ? (
+        <>
+          <PrimaryButton label="Message GRIDGO" onPress={() => router.push("/chat")} />
+          <SecondaryButton label="Back to home" onPress={() => router.dismissTo("/(tabs)/home")} />
+        </>
+      ) : (
+        <PrimaryButton label="Back to home" onPress={() => router.dismissTo("/(tabs)/home")} />
+      )}
+    </>
+  );
+}
+
+/** GRIDGO sent no figure for this payment: it is read again, never filled in from the order total. */
+function AmountChecking({ onRead }: { onRead?: () => void }) {
+  return (
+    <View className="gap-2" accessibilityLiveRegion="polite">
+      <Text className="text-body text-text-secondary">Checking the amount with GRIDGO…</Text>
+      <SecondaryButton label="Try again" onPress={() => onRead?.()} />
+    </View>
+  );
+}
+
+/**
+ * Operations rejected a receipt after the shop started printing on it
+ * (gridgo-api#573): the order keeps going, handover waits, and GRIDGO takes a
+ * new QR receipt through Express Pay with no time limit and no cash.
+ */
+function ResendReceiptPanel({ order, now, onResult, onRead, onDetails }: PanelProps) {
+  const rule = useReplacementRule(order);
+  const rejection = receiptRejection(order, now) as ReceiptRejection;
+  // GRIDGO's own figure for this payment, never a total that may carry other charges.
+  const amount = order.payments?.initial?.amountMinor ?? null;
+  return (
+    <>
+      <ResendIntro rejection={rejection} wait={resendWaitLine(order)} />
+      {amount == null ? (
+        <AmountChecking onRead={onRead} />
+      ) : (
+        <ReceiptForm
+          order={order}
+          amount={amount}
+          payBy={null}
+          rejection={rejection}
+          onResult={onResult}
+          onRead={onRead}
+          rule={rule}
+          sendLabel="Send new receipt"
+        />
+      )}
+      <Pressable onPress={() => onDetails?.()} accessibilityRole="link" className="min-h-11 items-center justify-center">
+        <Text className="text-body text-text-secondary underline">Order details</Text>
+      </Pressable>
+    </>
+  );
+}
+
+/** The new receipt is with GRIDGO: the same wait a first receipt has, and handover after it. */
+function ResendCheckingPanel({ order, onDetails }: PanelProps) {
+  const colors = useThemeColors();
+  const reference = order.payments?.initial?.reference ?? null;
+  const pickup = order.fulfillmentMode !== "delivery";
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        <View className="h-14 w-14 items-center justify-center rounded-pill border-4 border-action-yellow">
+          <Search size={20} color={colors.brand} strokeWidth={2.25} aria-hidden />
+        </View>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary">GRIDGO is checking your new receipt</Text>
+          <Text className="text-body text-text-secondary">
+            {pickup ? "Pickup waits until it is confirmed." : "Delivery waits until it is confirmed."}
+          </Text>
+        </View>
+      </View>
+      <StepList
+        steps={[
+          { label: reference ? `New receipt sent · Ref ${reference}` : "New receipt sent", state: "done" },
+          { label: "GRIDGO checks payment", state: "current" },
+          { label: pickup ? "Pick it up" : "Delivered to you", state: "next" },
+        ]}
+      />
+      <SecondaryButton label="Order details" onPress={() => onDetails?.()} />
+    </>
+  );
+}
+
+const RECEIPT_KEPT_MOVED = "That receipt was for the earlier attempt. Your request moved to a new one, which you can open now.";
+
+/** A receipt GRIDGO kept for Operations to reconcile by hand: never Pay, never "nothing was charged". */
+function ReceiptKeptPanel({ order, onDetails, onFollow }: PanelProps) {
+  const colors = useThemeColors();
+  // The request moved on while GRIDGO kept this attempt's receipt: said first, then the way on.
+  const next = order.expressOrder?.request?.nextOrderId ?? order.expressOrder?.reroute?.nextOrderId ?? null;
+  return (
+    <>
+      <View className="flex-row items-center gap-3" accessible accessibilityLiveRegion="polite">
+        <TitleMark tone="plain">
+          <Receipt size={22} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+        </TitleMark>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary">{RECEIPT_KEPT.title}</Text>
+          <Text className="text-body text-text-secondary">{RECEIPT_KEPT.line}</Text>
+          {next ? <Text className="text-body text-text-secondary">{RECEIPT_KEPT_MOVED}</Text> : null}
+        </View>
+      </View>
+      {next ? <PrimaryButton label="Open the new attempt" onPress={() => onFollow?.(next)} /> : null}
+      <SecondaryButton label="Order details" onPress={() => onDetails?.()} />
+    </>
+  );
+}
+
+/** GRIDGO no longer takes a receipt on this order: what happened and who sorts it out. */
+function ResendClosedPanel({ order, now, onDetails }: PanelProps) {
+  const colors = useThemeColors();
+  const router = useRouter();
+  const rejection = receiptRejection(order, now) as ReceiptRejection;
+  const words = resendClosedWords(rejection);
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        <TitleMark tone="warning">
+          <CircleAlert size={22} color={colors.warning} strokeWidth={2} aria-hidden />
+        </TitleMark>
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 font-bold text-text-primary">{words.title}</Text>
+          <Text className="text-body text-text-secondary">{words.line}</Text>
+        </View>
+      </View>
+      {rejection.lateReceiptSent ? null : <RejectionNote rejection={rejection} />}
+      {rejection.lateReceiptSent ? null : <PrimaryButton label="Message GRIDGO" onPress={() => router.push("/chat")} />}
+      <SecondaryButton label="Order details" onPress={() => onDetails?.()} />
     </>
   );
 }

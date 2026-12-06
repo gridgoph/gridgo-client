@@ -35,6 +35,10 @@ import { VoucherDiscountRow } from "@/components/VoucherDiscountRow";
 import { MEMBER_PERK_LABEL } from "@/lib/memberships";
 import { VOUCHER_LABEL, VOUCHER_SHARE_LABEL } from "@/lib/vouchers";
 import { PaymentPanel, PaymentUnderReviewCard } from "@/components/PaymentPanel";
+import { ReceiptRejectedCard } from "@/components/express/ReceiptRejectedCard";
+import { expressPaymentEntry } from "@/lib/expressResend";
+import { isAcceptFirst } from "@/lib/acceptFirst";
+import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { ArtworkPanel } from "@/components/ArtworkPanel";
 import { DesignLinkRow } from "@/components/DesignLinkRow";
@@ -135,17 +139,19 @@ import { firstPaymentDueAfterRejection, trackerOf, trackerOffered } from "@/lib/
  * who did what, when.
  */
 export default function OrderDetailScreen() {
-  const { id, full } = useLocalSearchParams<{ id: string; full?: string }>();
-  return <OrderDetail key={id} id={id} full={full} />;
+  const { id, full, from } = useLocalSearchParams<{ id: string; full?: string; from?: string }>();
+  return <OrderDetail key={id} id={id} full={full} from={from} />;
 }
 
-function OrderDetail({ id, full }: { id: string; full?: string }) {
+function OrderDetail({ id, full, from }: { id: string; full?: string; from?: string }) {
   const router = useRouter();
   const colors = useThemeColors();
   const reducedMotion = useReducedMotion();
   const user = useSession((s) => s.user);
 
   const [order, setOrder] = useState<api.Order | null>(null);
+  // GRIDGO's time at the Express pay deadline and on foreground: an open page moves on with it.
+  const payNow = useServerDeadlineNow(order?.expressOrder?.payBy ?? null);
   const [product, setProduct] = useState<api.CatalogProduct | null>(null);
   const [zones, setZones] = useState<Zone[]>([]);
   const [taxonomy, setTaxonomy] = useState<Taxonomy>(EMPTY_TAXONOMY);
@@ -385,7 +391,11 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
     and its share is settled on its own.
   */
   const groupStopped = Boolean(order.basketId) && order.state === "cancelled";
-  const payable = groupStopped ? null : payableInstallment(order);
+  // An accept-first Express payment is never the ordinary installment form, whose route refuses
+  // it (`express_pay_route_required`): it leads to the Express screen instead (gridgo-api#573).
+  const expressPay = expressPaymentEntry(order, payNow);
+  const installmentDue = groupStopped ? null : payableInstallment(order);
+  const payable = isAcceptFirst(order.expressOrder) && installmentDue === "downpayment" ? null : installmentDue;
   const underReview = groupStopped ? null : installmentUnderReview(order);
   const showsOwnPreview = isProofApprovalState(order.state);
   /*
@@ -434,6 +444,8 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
     ? "proof"
     : isClientCorrectionState(order.state)
       ? "correction"
+      : expressPay
+        ? "express_receipt"
       : payable
         ? "pay"
         : changeView
@@ -646,6 +658,18 @@ function OrderDetail({ id, full }: { id: string; full?: string }) {
           order={order}
           onUpdated={applyOrderUpdate}
           onOpen={(href) => router.push(href)}
+        />
+      ) : actionZone === "express_receipt" && expressPay ? (
+        <ReceiptRejectedCard
+          order={order}
+          entry={expressPay}
+          // One receipt destination: back to the Express screen when it is underneath.
+          onSend={() =>
+            from === "express" && router.canGoBack()
+              ? router.back()
+              : router.push({ pathname: "/express/order/[id]", params: { id: order.id, receipt: "1", from: "order" } })
+          }
+          onMessage={() => router.push("/chat")}
         />
       ) : actionZone === "pay" && payable ? (
         <PaymentPanel

@@ -22,6 +22,7 @@ import type {
 } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { readyLine } from "@/lib/express";
+import { receiptKept, receiptRejection } from "@/lib/expressResend";
 
 export type AcceptFirstStage =
   /** The first shop has its minute. */
@@ -48,6 +49,14 @@ export type AcceptFirstStage =
   | "checking_payment"
   /** A QR receipt under the limit: the shop prints while GRIDGO confirms (2.1.2). */
   | "printing_receipt"
+  /** Operations rejected a receipt the shop had already started on: send a new one (gridgo-api#573). */
+  | "resend_receipt"
+  /** That new receipt is with GRIDGO. */
+  | "resend_checking"
+  /** The order closed before a new receipt was confirmed. */
+  | "resend_closed"
+  /** A receipt is kept for Operations to reconcile by hand (`payment.lateReceipt`): it outranks Pay and a cancellation. */
+  | "receipt_kept"
   /** This attempt moved; the live one is `nextOrderId`. */
   | "follow"
   /** Anything later (printing, ready, picked up, cancelled): the order screen as before. */
@@ -67,6 +76,9 @@ export function acceptFirstStage(
 ): AcceptFirstStage {
   const express = order.expressOrder;
   if (!express) return "later";
+  // A receipt kept for Operations outranks everything, a moved attempt included: the client sees
+  // GRIDGO has it before being taken anywhere (the same predicate as order details).
+  if (receiptKept(order)) return "receipt_kept";
   // A replacement can reopen the map after acceptance or refund settlement.
   // Its current reroute takes priority over any superseded initial pay window.
   const replacement = express.fileReplacement;
@@ -80,6 +92,11 @@ export function acceptFirstStage(
   if (!isAcceptFirst(express)) return "later";
   if (express.status === "moved" || (order.state === "cancelled" && express.reroute?.status === "moved")) {
     return express.request?.nextOrderId || express.reroute?.nextOrderId ? "follow" : "later";
+  }
+  // A receipt rejected after the shop started: the order keeps its state, the payment is owed again.
+  const rejection = receiptRejection(order, now, clockKnown);
+  if (rejection?.mode === "released") {
+    return rejection.status === "send" ? "resend_receipt" : rejection.status === "checking" ? "resend_checking" : "resend_closed";
   }
   // The five minutes ran out: GRIDGO cancels the order, and it says so with this event.
   if (order.state === "cancelled" && (express.events ?? []).some((event) => event.state === "payment_expired")) return "pay_expired";
@@ -138,6 +155,14 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
       return "Checking payment";
     case "printing_receipt":
       return "Printing";
+    case "resend_receipt":
+      return "Send a new receipt";
+    case "resend_checking":
+      return "Checking payment";
+    case "resend_closed":
+      return "Payment not confirmed";
+    case "receipt_kept":
+      return "Checking your receipt";
     default:
       return "Express order";
   }
@@ -453,7 +478,13 @@ export function unavailableQrLine(qr: ExpressPayOption | undefined): string {
 /** The line under Send receipt: when the shop starts, for this amount. */
 export function qrReleaseLine(qr: ExpressPayOption | undefined, amountMinor: number): string {
   const limit = qr?.instantMaxMinor;
+  // GRIDGO says whether this receipt starts the shop; a threshold only reads it for an older API.
+  if (qr?.shopStartsOnReceipt === false) {
+    const over = limit != null && amountMinor > limit ? `Over ${pesos(limit)}, ` : "";
+    return `${over}GRIDGO checks it within ${qr.reviewMinutes ?? 3} min before printing.`;
+  }
   if (qr?.confirmation === "gateway") return "The shop starts printing as soon as you pay.";
+  if (qr?.shopStartsOnReceipt === true && !(limit != null && amountMinor <= limit)) return "The shop starts printing as soon as you send it.";
   if (limit != null && amountMinor <= limit) {
     return `Under ${pesos(limit)}, the shop starts printing as soon as you send it.`;
   }
@@ -498,11 +529,11 @@ export function rerouteErrorLine(code: string | null): string {
     case "express_reroute_not_waiting":
       return "Your request already moved on. Here is where it is now.";
     case "express_cancel_unavailable":
-      return "It can't be cancelled now: the payment is already in.";
+      return "It can't be cancelled now. Here is where it stands.";
     case "express_payment_expired":
-      return "The 5 minutes to pay ran out. Nothing was charged.";
+      return "The time to pay ran out. If you already paid, message GRIDGO with your receipt.";
     case "express_payment_not_due":
-      return "This payment is already in.";
+      return "This order moved on before your payment arrived. Here is where it stands now.";
     case "express_cash_unavailable":
       return "Cash isn't available for this order. Pay with QR Ph.";
     case "express_qr_unavailable":

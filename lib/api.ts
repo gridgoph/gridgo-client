@@ -7534,9 +7534,22 @@ export type ExpressPayOption = {
 
 export type ExpressPaymentState = {
   method: ExpressPayMethod | null;
-  release: { method: string; kind: string; at: string; receiptRejected?: unknown } | null;
+  release: {
+    method: string;
+    kind: string;
+    at: string;
+    /**
+     * Operations rejected the receipt after the shop had already started on it
+     * (gridgo-api#573). Cleared when a new receipt is confirmed.
+     */
+    receiptRejected?: { at: string; reason?: string | null; resubmittedAt?: string | null } | null;
+  } | null;
   review: { requestedAt: string; dueAt: string; overdueAt?: string } | null;
+  /** GRIDGO's lock while a payment is started (a QR shown, a method chosen): money may have moved. */
+  start?: Record<string, unknown> | null;
   status: string | null;
+  /** A receipt sent after the order closed, kept for Operations to reconcile by hand (gridgo-api#571). */
+  lateReceipt?: { at: string; reason: string; status: string } | null;
   /** Only while the payment is due: the choices and the window. */
   options: {
     amountMinor: number;
@@ -7682,7 +7695,25 @@ export async function payExpress(
   orderId: string,
   body: ({ method: "cash_at_pickup" } | { method: "qr_ph"; reference: string; proofFileId: string }) & { fileReplacementAcknowledged?: boolean },
 ): Promise<ExpressActionResult> {
-  return request(`/orders/${encodeURIComponent(orderId)}/express/pay`, { method: "POST", body: JSON.stringify(body) });
+  const result: unknown = await request(`/orders/${encodeURIComponent(orderId)}/express/pay`, { method: "POST", body: JSON.stringify(body) });
+  // A 2xx counts only as Express Pay's own answer for this order. An HTML page, an empty or
+  // mismatched body may come after GRIDGO took the payment: unknown until the order is read.
+  if (!isExpressPayResult(result, orderId)) throw new ExpressPayUnreadable(orderId);
+  return result;
+}
+
+/** A 2xx from Express Pay that is not its result for the order: the payment's fate is unknown. */
+export class ExpressPayUnreadable extends Error {
+  constructor(orderId: string) {
+    super(`GRIDGO's answer for ${orderId} could not be read.`);
+    this.name = "ExpressPayUnreadable";
+  }
+}
+
+function isExpressPayResult(value: unknown, orderId: string): value is ExpressActionResult {
+  if (!value || typeof value !== "object") return false;
+  const result = value as Partial<ExpressActionResult>;
+  return result.orderId === orderId && typeof result.state === "string" && Boolean(result.expressOrder) && typeof result.expressOrder === "object";
 }
 
 export type FriendPass = { link: string | null; signups: number; successful: number };
