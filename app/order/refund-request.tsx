@@ -29,6 +29,7 @@ import {
   cancellationQuoteCopy,
   cancellationQuoteRefusal,
   cancelledAwaitingRefund,
+  accountNameProblem,
   checkRefundReason,
   destinationInput,
   handoverCompleted,
@@ -73,18 +74,19 @@ export default function RefundRequestScreen() {
 
   const bind = useRefundDraft((state) => state.bind);
   const kind = useRefundDraft((state) => state.kind);
-  const reason = useRefundDraft((state) => state.reason);
+  // Verdicts, never the typed text: a letter redraws only its own field (C8).
+  const reasonProblem = useRefundDraft((state) => checkRefundReason(state.reason));
+  const reasonTyped = useRefundDraft((state) => state.reason.length > 0);
   const evidence = useRefundDraft((state) => state.evidence);
   const qr = useRefundDraft((state) => state.qr);
   const provider = useRefundDraft((state) => state.provider);
-  const accountName = useRefundDraft((state) => state.accountName);
+  const nameProblem = useRefundDraft((state) => accountNameProblem(state.accountName));
   const owned = useRefundDraft((state) => state.ownershipConfirmed);
   const busy = useRefundDraft((state) => state.busy);
   const error = useRefundDraft((state) => state.error);
   const quoteRead = useRefundDraft((state) => state.quote);
   const quoteNotice = useRefundDraft((state) => state.quoteNotice);
   const setKind = useRefundDraft((state) => state.setKind);
-  const setReason = useRefundDraft((state) => state.setReason);
   const addEvidence = useRefundDraft((state) => state.addEvidence);
   const removeEvidence = useRefundDraft((state) => state.removeEvidence);
   const retryEvidence = useRefundDraft((state) => state.retryEvidence);
@@ -136,8 +138,7 @@ export default function RefundRequestScreen() {
         : quoteRead.phase === "refused" && quoteRead.refusal.kind === "blocked"
           ? "This order cannot be cancelled from here."
           : null;
-  const reasonProblem = checkRefundReason(reason);
-  const destination = { qrFileId: qr?.phase === "stored" ? qr.fileId : null, provider, accountName, ownershipConfirmed: owned };
+  const qrFileId = qr?.phase === "stored" ? qr.fileId : null;
   const uploading = qr?.phase === "sending" || evidence.some((slot) => slot.phase === "sending");
   const missing = !kind
     ? "Choose what you are asking for."
@@ -147,11 +148,11 @@ export default function RefundRequestScreen() {
       ? reasonProblem
       : uploading
         ? "Wait for the uploads to finish."
-        : missingDestination(destination);
+        : missingDestination({ qrFileId, provider, accountNameProblem: nameProblem, ownershipConfirmed: owned });
 
   const send = async () => {
     const draft = useRefundDraft.getState();
-    const input = destinationInput(destination);
+    const input = destinationInput({ qrFileId, provider, accountName: draft.accountName, ownershipConfirmed: owned });
     if (!orderId || !kind || !input || draft.busy) return;
     draft.setBusy(true);
     draft.setError(null);
@@ -160,7 +161,7 @@ export default function RefundRequestScreen() {
         orderId,
         {
           kind,
-          reason: reason.trim(),
+          reason: draft.reason.trim(),
           evidenceFileIds: storedFileIds(evidence),
           destination: input,
           ...(quote ? { cancellationQuoteToken: quote.quoteToken } : {}),
@@ -367,17 +368,9 @@ export default function RefundRequestScreen() {
           <FormField
             label="Tell Operations what happened"
             helper="Operations decides on what you write here, so say what went wrong and when."
-            error={reason.length > 0 ? reasonProblem : null}
+            error={reasonTyped ? reasonProblem : null}
           >
-            <TextField
-              value={reason}
-              onChangeText={setReason}
-              placeholder={refundReasonPlaceholder(kind)}
-              accessibilityLabel="Tell Operations what happened"
-              multiline
-              maxLength={MAX_REFUND_REASON}
-              editable={!busy}
-            />
+            <RefundReasonField placeholder={refundReasonPlaceholder(kind)} disabled={busy} />
           </FormField>
           <FormField
             label="Photos"
@@ -407,5 +400,22 @@ export default function RefundRequestScreen() {
       </View>
 
     </FormScreen>
+  );
+}
+
+/** The one part of the form a letter of the reason redraws (finding C8). */
+function RefundReasonField({ placeholder, disabled }: { placeholder: string; disabled: boolean }) {
+  const reason = useRefundDraft((state) => state.reason);
+  const setReason = useRefundDraft((state) => state.setReason);
+  return (
+    <TextField
+      value={reason}
+      onChangeText={setReason}
+      placeholder={placeholder}
+      accessibilityLabel="Tell Operations what happened"
+      multiline
+      maxLength={MAX_REFUND_REASON}
+      editable={!disabled}
+    />
   );
 }

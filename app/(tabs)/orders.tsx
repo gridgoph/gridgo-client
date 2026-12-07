@@ -1,6 +1,6 @@
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,6 +34,7 @@ import { refreshRecentOrders } from "@/lib/recentOrders";
 import { useActionableClock } from "@/hooks/useActionableClock";
 import { needsClientNow } from "@/lib/actionable";
 import { useSession } from "@/store/session";
+import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 
 /**
  * Every job the client has sent.
@@ -127,7 +128,7 @@ function OrdersList() {
         className="gg-screen"
         bottomOffset={KEYBOARD_CARET_GAP}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+        keyboardDismissMode={KEYBOARD_DISMISS_MODE}
       >
         <View className="gg-page pt-4" style={{ paddingBottom: tabPad }}>
           <ScreenHeader title="Orders" />

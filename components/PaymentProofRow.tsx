@@ -118,9 +118,10 @@ export function PaymentProofRow({
           onPress={onPick}
           disabled={sending || disabled}
           accessibilityRole="button"
-          accessibilityLabel={
-            state.phase === "stored" ? "Choose a different screenshot" : "Add the screenshot"
-          }
+          // The name holds the words on the button (Label in Name): a role
+          // or voice-control "Add screenshot" found nothing when it read
+          // "Add the screenshot" (gg-e2e-dev-run-e, checkout).
+          accessibilityLabel={stored || retryable ? "Choose another screenshot" : "Add screenshot"}
           accessibilityState={{ disabled: sending || disabled }}
           className={sending || disabled ? "gg-btn-secondary gg-disabled flex-1" : "gg-btn-secondary flex-1"}
           style={({ pressed }) => (pressed && !sending && !disabled ? { opacity: 0.85 } : undefined)}

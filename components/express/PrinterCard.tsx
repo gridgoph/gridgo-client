@@ -9,6 +9,7 @@ import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp, type ExpressShop } from "@/lib/api";
 import { distanceLabel, type ExpressFulfilment } from "@/lib/express";
+import type { DeliveryPause } from "@/lib/gridgoHours";
 import { isHomePrinter } from "@/lib/homePrinter";
 import {
   ASK_THIS_SHOP,
@@ -405,8 +406,11 @@ export function UnavailableCard({
   onRegular,
   regularWait = null,
   onClose,
+  pause = null,
 }: {
   card: ExpressShop;
+  /** GRIDGO's delivery not running, on Deliver (C12). */
+  pause?: DeliveryPause | null;
   onRegular: () => void;
   /** Why the regular way waits (an Express attempt still unsettled), with its Check again. */
   regularWait?: RegularWaitProps | null;
@@ -419,7 +423,7 @@ export function UnavailableCard({
   const where = home
     ? [homeArea(card), homeDistanceWords(card.distanceMeters)]
     : ["Shop", distanceLabel(card.distanceMeters)];
-  const why = unavailableWords(card);
+  const why = unavailableWords(card, pause);
   return (
     <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${name}, can't take this Express order`}>
       <View className="flex-row items-center gap-3">
