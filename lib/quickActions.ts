@@ -11,6 +11,7 @@
  */
 
 import type { HubSchedule } from "@/lib/api";
+import { gridgoHoursNow } from "@/lib/gridgoHours";
 import { clockLabel } from "@/lib/hubPickup";
 import { QUOTES_ROUTE } from "@/lib/quoteRequests";
 
@@ -93,21 +94,6 @@ export function quickActions(input: QuickActionsInput): QuickAction[] {
    Support hours
    -------------------------------------------------------------------------- */
 
-const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-
-function localDay(epochMs: number, offsetMinutes: number): { weekday: number; minute: number; iso: string } {
-  const local = new Date(epochMs + offsetMinutes * 60_000);
-  return {
-    weekday: local.getUTCDay(),
-    minute: local.getUTCHours() * 60 + local.getUTCMinutes(),
-    iso: local.toISOString().slice(0, 10),
-  };
-}
-
-function closedOn(schedule: HubSchedule, iso: string): boolean {
-  return (schedule.closures ?? []).some((closure) => closure.startDay <= iso && iso <= closure.endDay);
-}
-
 /**
  * "Support · open until 5:00 PM", or while GRIDGO is closed, when it will
  * answer: "Closed · replies from 8:00 AM Mon". Read from GRIDGO's own opening
@@ -115,25 +101,8 @@ function closedOn(schedule: HubSchedule, iso: string): boolean {
  * just "Support" — never invented hours.
  */
 export function supportHoursLine(schedule: HubSchedule | null | undefined, now: number = Date.now()): string {
-  const week = schedule?.week ?? [];
-  if (!schedule || !week.length) return "Support";
-  const offset = schedule.utcOffsetMinutes ?? 480;
-  const today = localDay(now, offset);
-  if (!closedOn(schedule, today.iso)) {
-    const open = week.find(
-      (window) => window.weekday === today.weekday && window.opensMinute <= today.minute && today.minute < window.closesMinute,
-    );
-    if (open) return `Support · open until ${clockLabel(open.closesMinute)}`;
-  }
-  for (let ahead = 0; ahead < 14; ahead += 1) {
-    const day = localDay(now + ahead * 86_400_000, offset);
-    if (closedOn(schedule, day.iso)) continue;
-    const next = week
-      .filter((window) => window.weekday === day.weekday && (ahead > 0 || window.opensMinute > today.minute))
-      .sort((left, right) => left.opensMinute - right.opensMinute)[0];
-    if (!next) continue;
-    const when = ahead === 0 ? "" : ahead === 1 ? " tomorrow" : ` ${DAY_SHORT[day.weekday]}`;
-    return `Closed · replies from ${clockLabel(next.opensMinute)}${when}`;
-  }
-  return "Support";
+  const hours = gridgoHoursNow(schedule, now);
+  if (!hours) return "Support";
+  if (hours.open) return `Support · open until ${clockLabel(hours.closesMinute)}`;
+  return hours.opens ? `Closed · replies from ${clockLabel(hours.opens.minute)}${hours.opens.when}` : "Support";
 }

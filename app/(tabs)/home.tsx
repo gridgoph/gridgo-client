@@ -1,6 +1,6 @@
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, AppState, Easing, Linking, Platform, Pressable, Text, View } from "react-native";
+import { Animated, AppState, Easing, Linking, Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
 
@@ -67,6 +67,7 @@ import { usePushPrompt } from "@/store/pushPrompt";
 import { useSession } from "@/store/session";
 import { usePlayOptin } from "@/store/playOptin";
 import { useTesterProgram } from "@/store/testerProgram";
+import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 
 /**
  * Home is one phone screen with no scrolling (client#335): the mark, cart and
@@ -431,7 +432,7 @@ export default function HomeScreen() {
         contentContainerStyle={{ flexGrow: 1 }}
         bottomOffset={KEYBOARD_CARET_GAP}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={KEYBOARD_DISMISS}
+        keyboardDismissMode={KEYBOARD_DISMISS_MODE}
       >
         <View className="gg-page flex-1 gap-3 pb-3 pt-2">
           <ScreenHeader>
@@ -591,16 +592,6 @@ export default function HomeScreen() {
   );
 }
 
-/**
- * A drag dismisses the keyboard on a phone. On web, react-native-web treats
- * every scroll as a drag, so the field lost focus mid-word. A browser has no
- * soft keyboard to dismiss.
- */
-const KEYBOARD_DISMISS = Platform.select({
-  ios: "interactive",
-  android: "on-drag",
-  default: "none",
-} as const);
 
 /**
  * "N more jobs need you" under the notice. It opens Orders on the filter that

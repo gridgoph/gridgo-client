@@ -20,6 +20,10 @@ import {
   alternativeNote,
   payTheRestNote,
   priceComparison,
+  RECOVERY_PAYMENT_CHECK,
+  recoveryIsExpress,
+  recoveryAwaitsPaymentCheck,
+  recoveryPaymentStatus,
   shopRecoveryAcceptNote,
   shopRecoveryHeadline,
   shopRecoveryRefundNote,
@@ -38,6 +42,25 @@ type Props = {
 };
 
 /** A refreshed offer or a changed amount: the server re-checked and drew it again. */
+/** gridgo-api's refusal while a payment still needs Operations (checked or reconciled). */
+const PAYMENT_CHECK_REFUSAL = "refund_collection_reconciliation_required";
+
+/** The same refusal on a confirmed payment: its records need Operations, with no timing promised. */
+const RECONCILIATION_REFUSAL = "GRIDGO needs to check this refund before it can go through. Message GRIDGO support.";
+
+type RecoveryRefusal = {
+  label: string;
+  body: string;
+  code: string | null;
+  /** The payment status the screen read when the refusal came back. */
+  statusAtRefusal: string | null;
+};
+
+/** A payment GRIDGO has decided on: known, and no longer being checked. */
+function paymentDecided(status: string | null): boolean {
+  return status != null && status !== "pending_confirmation";
+}
+
 const OFFER_CHANGED = ["shop_recovery_offer_changed", "shop_move_top_up_consent_required"];
 
 /**
@@ -56,7 +79,30 @@ const OFFER_CHANGED = ["shop_recovery_offer_changed", "shop_move_top_up_consent_
 export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ label: string; body: string } | null>(null);
+  const [error, setError] = useState<RecoveryRefusal | null>(null);
+  // While Operations checks the receipt, GRIDGO refuses every choice (finding C1).
+  const held = view.kind !== "top_up" && recoveryAwaitsPaymentCheck(order);
+  const status = recoveryPaymentStatus(order);
+  // The payment-check refusal (`refund_collection_reconciliation_required`)
+  // has two causes: the receipt still being checked, or a confirmed amount
+  // its records do not match, which Operations must reconcile. Only the
+  // first ends by itself, so the refusal is cleared only when a later read
+  // shows the payment moved from pending or unknown to decided.
+  const reconciliation = error?.code === PAYMENT_CHECK_REFUSAL;
+  if (reconciliation && !paymentDecided(error?.statusAtRefusal ?? null) && paymentDecided(status)) setError(null);
+  // A later read back in the check is part of that path: pending, then decided, clears it.
+  else if (error && reconciliation && status === "pending_confirmation" && error.statusAtRefusal !== status) {
+    setError({ ...error, statusAtRefusal: status });
+  }
+  // While the check is shown, its panel already says why: the refusal waits behind it.
+  const shownError = reconciliation && held ? null : error;
+  // Refused on a decided payment: Operations must reconcile it first, so the
+  // choices are not offered again as if nothing happened.
+  const stuck = reconciliation && paymentDecided(error?.statusAtRefusal ?? null);
+  const locked = held || stuck;
+  // There "still checking a payment… once it is confirmed" is false: the
+  // payment is confirmed. Say only that GRIDGO must check it, and who to ask.
+  const refusal = stuck && shownError ? { ...shownError, body: RECONCILIATION_REFUSAL } : shownError;
   const [confirmRefund, setConfirmRefund] = useState(false);
   const refundKey = useRef<string | null>(null);
   const recovery = view.recovery;
@@ -73,6 +119,8 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
       setError({
         label: changed ? "Offer updated" : "Not done",
         body: userFacingError(caught, "Your choice did not go through. Check your connection and try again."),
+        code: caught instanceof api.ApiError ? caught.message : null,
+        statusAtRefusal: status,
       });
     } finally {
       setBusy(false);
@@ -99,6 +147,8 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
       setError({
         label: "Not done",
         body: userFacingError(caught, "The refund was not requested. Check your connection and try again."),
+        code: caught instanceof api.ApiError ? caught.message : null,
+        statusAtRefusal: status,
       });
     } finally {
       setBusy(false);
@@ -113,8 +163,19 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
       ? "We are checking your payment for the new shop"
       : `Pay ${formatPhp(view.amountMinor)} to move to the new shop`
     : shopRecoveryHeadline(recovery);
-  const body =
-    view.kind === "offer"
+  // While the check holds the choices, the intro states the facts and asks
+  // for nothing: the hold is explained before any choice is invited.
+  const body = held
+    ? view.kind === "offer"
+      ? view.pricing
+        ? "GRIDGO found another vetted shop that prints the same item, to the same specs."
+        : "GRIDGO found another vetted shop that prints the same item, to the same specs, at the same price."
+      : view.kind === "above_cap"
+        ? "GRIDGO found another vetted shop for the same item, but it costs more than GRIDGO can cover."
+        : view.kind === "no_match"
+          ? "No other shop can print it exactly as ordered right now."
+          : "Operations will contact you about what happens next. Work on this order is paused until then."
+    : view.kind === "offer"
       ? view.pricing
         ? "GRIDGO found another vetted shop that prints the same item, to the same specs. Check the date and price, then choose it or a full refund."
         : "GRIDGO found another vetted shop that prints the same item, to the same specs, at the same price. Choose it, or a full refund."
@@ -154,15 +215,24 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
         <PriceComparisonPanel order={order} pricing={view.pricing} />
       ) : null}
 
-      {error?.label === "Offer updated" ? (
+      {held ? (
+        <View className="gg-panel gap-2" testID="recovery-payment-check">
+          <View className="flex-row">
+            <StatusChip tone="info" icon="clock" label={RECOVERY_PAYMENT_CHECK.label} />
+          </View>
+          <Text className="text-body text-text-primary">{RECOVERY_PAYMENT_CHECK.body}</Text>
+        </View>
+      ) : null}
+
+      {refusal?.label === "Offer updated" ? (
         <View className="gg-panel gap-2">
           <View className="flex-row">
-            <StatusChip tone="info" icon="clock" label={error.label} />
+            <StatusChip tone="info" icon="clock" label={refusal.label} />
           </View>
-          <Text className="text-body text-text-primary">{error.body}</Text>
+          <Text className="text-body text-text-primary">{refusal.body}</Text>
         </View>
-      ) : error ? (
-        <ErrorState label={error.label} body={error.body} />
+      ) : refusal ? (
+        <ErrorState label={refusal.label} body={refusal.body} />
       ) : null}
 
       {view.kind === "top_up" && change?.status === "pending_payment" ? (
@@ -200,8 +270,8 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
           <DecisionChoice
             primary
             label="Accept the new shop"
-            note={shopRecoveryAcceptNote(view.pricing)}
-            disabled={busy}
+            note={shopRecoveryAcceptNote(view.pricing, recoveryIsExpress(order))}
+            disabled={busy || locked}
             onPress={() => void accept()}
           />
         ) : null}
@@ -209,7 +279,7 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
           <DecisionChoice
             label={`Pay ${formatPhp(view.pricing.clientPaysMinor)} more and accept`}
             note={payTheRestNote(view.pricing.clientPaysMinor)}
-            disabled={busy}
+            disabled={busy || locked}
             onPress={() => void accept(acceptChoice({ pricing: view.pricing }, false))}
           />
         ) : null}
@@ -221,7 +291,7 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
                 key={option.optionId}
                 label={alternativeLabel(option)}
                 note={alternativeNote(option)}
-                disabled={busy}
+                disabled={busy || locked}
                 onPress={() => void accept(acceptChoice(option, true))}
               />
             ))}
@@ -232,7 +302,7 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
             primary={view.kind === "no_match"}
             label={view.kind === "no_match" || view.kind === "operations" ? "Get a full refund" : "Get a full refund instead"}
             note={view.kind === "operations" && refundNote ? `Prefer not to wait? ${refundNote}` : refundNote}
-            disabled={busy}
+            disabled={busy || locked}
             onPress={() => setConfirmRefund(true)}
           />
         ) : null}

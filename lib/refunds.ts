@@ -577,13 +577,26 @@ export type DestinationDraft = {
   ownershipConfirmed: boolean;
 };
 
-/** The first thing still missing from the receiving account, or null. */
-export function missingDestination(draft: DestinationDraft): string | null {
-  if (!draft.qrFileId) return "Upload your receiving QR.";
-  if (!draft.provider) return "Choose which wallet the QR is for.";
-  const name = draft.accountName.trim();
+/** What is wrong with the typed account name, or null. */
+export function accountNameProblem(accountName: string): string | null {
+  const name = accountName.trim();
   if (!name) return "Enter the name on the receiving account.";
   if (name.length > MAX_ACCOUNT_NAME) return `Keep the account name under ${MAX_ACCOUNT_NAME} characters.`;
+  return null;
+}
+
+/**
+ * The first thing still missing from the receiving account, or null. A screen
+ * passes the name's verdict (`accountNameProblem`) rather than the name, so a
+ * typed letter does not redraw it (finding C8).
+ */
+export function missingDestination(
+  draft: Omit<DestinationDraft, "accountName"> & ({ accountName: string } | { accountNameProblem: string | null }),
+): string | null {
+  if (!draft.qrFileId) return "Upload your receiving QR.";
+  if (!draft.provider) return "Choose which wallet the QR is for.";
+  const nameProblem = "accountNameProblem" in draft ? draft.accountNameProblem : accountNameProblem(draft.accountName);
+  if (nameProblem) return nameProblem;
   if (!draft.ownershipConfirmed) return "Confirm the account is your own.";
   return null;
 }

@@ -11,7 +11,7 @@ import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonList } from "@/components/Skeleton";
 import * as api from "@/lib/api";
 import { refundErrorMessage } from "@/lib/copy";
-import { canReplaceDestination, destinationInput, missingDestination } from "@/lib/refunds";
+import { accountNameProblem, canReplaceDestination, destinationInput, missingDestination } from "@/lib/refunds";
 import { useRefundDraft } from "@/store/refundDraft";
 
 /**
@@ -31,7 +31,8 @@ export default function RefundAccountScreen() {
   const bind = useRefundDraft((state) => state.bind);
   const qr = useRefundDraft((state) => state.qr);
   const provider = useRefundDraft((state) => state.provider);
-  const accountName = useRefundDraft((state) => state.accountName);
+  // The name's verdict, never the name: a typed letter redraws only its field (C8).
+  const nameProblem = useRefundDraft((state) => accountNameProblem(state.accountName));
   const owned = useRefundDraft((state) => state.ownershipConfirmed);
   const busy = useRefundDraft((state) => state.busy);
   const error = useRefundDraft((state) => state.error);
@@ -56,12 +57,15 @@ export default function RefundAccountScreen() {
     })();
   }, [load]);
 
-  const destination = { qrFileId: qr?.phase === "stored" ? qr.fileId : null, provider, accountName, ownershipConfirmed: owned };
-  const missing = qr?.phase === "sending" ? "Wait for the QR to finish uploading." : missingDestination(destination);
+  const qrFileId = qr?.phase === "stored" ? qr.fileId : null;
+  const missing =
+    qr?.phase === "sending"
+      ? "Wait for the QR to finish uploading."
+      : missingDestination({ qrFileId, provider, accountNameProblem: nameProblem, ownershipConfirmed: owned });
 
   const save = async () => {
     const draft = useRefundDraft.getState();
-    const input = destinationInput(destination);
+    const input = destinationInput({ qrFileId, provider, accountName: draft.accountName, ownershipConfirmed: owned });
     if (!refund || !input || draft.busy) return;
     draft.setBusy(true);
     draft.setError(null);

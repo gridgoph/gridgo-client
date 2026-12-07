@@ -176,10 +176,22 @@ export function priceComparison(
   };
 }
 
+/**
+ * When the new shop answers. A regular shop has one of its opening hours. An
+ * accept-first Express shop has the window GRIDGO starts from live settings
+ * when the client accepts, which the order does not carry yet, so no
+ * duration is named (review of #568, C7): never the old shop's, never an hour.
+ */
+function acceptStart(express: boolean): string {
+  return express
+    ? "The new shop is asked to accept, then printing starts."
+    : "The new shop confirms within an hour of their opening time, then printing starts.";
+}
+
 /** Said under "Accept the new shop", so the client reads what accepting does. */
-export function shopRecoveryAcceptNote(pricing: ShopMovePricing | null): string {
-  if (!pricing) return SHOP_RECOVERY_ACCEPT_NOTE;
-  const start = "The new shop confirms within an hour of their opening time, then printing starts.";
+export function shopRecoveryAcceptNote(pricing: ShopMovePricing | null, express = false): string {
+  const start = acceptStart(express);
+  if (!pricing) return `Same item, same specs, same price. ${start}`;
   return pricing.refundMinor > 0
     ? `Same item, same specs. ${start} Add your receiving QR so GRIDGO can send the ${formatPhp(pricing.refundMinor)} back.`
     : `Same item, same specs, nothing extra to pay. ${start}`;
@@ -263,12 +275,39 @@ export function shopRecoveryRefundId(order: Partial<Pick<Order, "shopRecovery">>
 export const SHOP_RECOVERY_ACCEPT_NOTE =
   "Same item, same specs, same price. The new shop confirms within an hour of their opening time, then printing starts.";
 
+/** An accept-first Express recovery: the new shop answers in GRIDGO's window, not its opening hour. */
+export function recoveryIsExpress(order: Partial<Pick<Order, "expressOrder">>): boolean {
+  return order.expressOrder?.acceptFlow === 2;
+}
+
+/**
+ * Operations has not decided the receipt that paid for this order (finding
+ * C1). gridgo-api refuses both the new shop and the refund until it has
+ * (`refund_collection_reconciliation_required`), so the choices are held and
+ * the card says why. Read only from the order's own initial payment.
+ */
+/** The order's up-front payment status as this read gives it; null when the read does not say. */
+export function recoveryPaymentStatus(order: Partial<Pick<Order, "payments">>): string | null {
+  return order.payments?.initial?.status ?? null;
+}
+
+export function recoveryAwaitsPaymentCheck(order: Partial<Pick<Order, "payments">>): boolean {
+  return order.payments?.initial?.status === "pending_confirmation";
+}
+
+/** What the card and Home say while the choice waits on that check. */
+export const RECOVERY_PAYMENT_CHECK = {
+  label: "Payment being checked",
+  body: "GRIDGO is checking your payment first. You can choose once it has.",
+} as const;
+
 /** Home's docket and the order screen's one action. */
 export function shopRecoveryNextAction(
-  order: Pick<Order, "shopRecovery"> & Partial<Pick<Order, "changeRequests">>,
+  order: Pick<Order, "shopRecovery"> & Partial<Pick<Order, "changeRequests" | "payments">>,
 ): OrderNextAction | null {
   const view = shopRecoveryView(order);
   if (!view || view.kind === "operations" || topUpChecking(view)) return null;
+  if (view.kind !== "top_up" && recoveryAwaitsPaymentCheck(order)) return null;
   const opening = lead(view.recovery);
   if (view.kind === "top_up") {
     return {
@@ -305,9 +344,12 @@ export function shopRecoveryNextAction(
 
 /** The wait line while Operations has it, or has the top-up to check. */
 export function shopRecoveryWaitingOn(
-  order: Pick<Order, "shopRecovery"> & Partial<Pick<Order, "changeRequests">>,
+  order: Pick<Order, "shopRecovery"> & Partial<Pick<Order, "changeRequests" | "payments">>,
 ): string | null {
   const view = shopRecoveryView(order);
+  if (view && view.kind !== "top_up" && recoveryAwaitsPaymentCheck(order)) {
+    return `${lead(view.recovery)} ${RECOVERY_PAYMENT_CHECK.body}`;
+  }
   if (topUpChecking(view)) {
     return "We are checking your payment for the new shop. It starts once Operations confirms it.";
   }

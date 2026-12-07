@@ -14,7 +14,7 @@ import type { ExpressOrder, ExpressPrintSetting, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { metresLine } from "@/lib/acceptFirst";
 import { orderLine } from "@/lib/printerMap";
-import { paymentInstallment } from "@/lib/payment";
+import { paymentInstallment, paysInFull } from "@/lib/payment";
 
 export type TrackerStepKey = "sent" | "accepted" | "printing" | "ready" | "picked_up" | "delivered";
 export type TrackerStepStatus = "done" | "current" | "upcoming" | "cancelled";
@@ -275,12 +275,31 @@ export type CounterPay = {
  * a QR payment reads Paid only once GRIDGO confirmed it — a sent receipt is
  * not a payment yet (honest-state rule).
  */
+/** GRIDGO confirmed the money for this order: the up-front payment, or the Express payment. */
+export function paymentConfirmed(order: Pick<Order, "expressOrder" | "payments">): boolean {
+  const record = order.payments?.initial ?? order.payments?.downpayment;
+  return record?.status === "confirmed" || order.expressOrder?.payment?.status === "confirmed";
+}
+
+/**
+ * The confirmed money covers the whole order (review of #568, C7): the
+ * Express payment, or a confirmed up-front payment with no balance to come,
+ * or one whose balance is confirmed too. A confirmed downpayment with a
+ * balance still due is `paymentConfirmed`, not paid in full.
+ */
+export function paidInFull(
+  order: Pick<Order, "expressOrder" | "payments"> & Partial<Pick<Order, "downpaymentPercent" | "balanceMinor">>,
+): boolean {
+  if (order.expressOrder?.payment?.status === "confirmed") return true;
+  if (paymentInstallment(order, "downpayment")?.status !== "confirmed") return false;
+  return paysInFull(order) || paymentInstallment(order, "balance")?.status === "confirmed";
+}
+
 export function counterPay(order: Pick<Order, "totalMinor" | "expressOrder" | "payments">): CounterPay {
   const express = order.expressOrder;
   const dueMinor = express?.money?.totalMinor ?? order.totalMinor ?? 0;
   const amount = formatPhp(dueMinor);
-  const record = order.payments?.initial ?? order.payments?.downpayment;
-  const confirmed = record?.status === "confirmed" || express?.payment?.status === "confirmed";
+  const confirmed = paymentConfirmed(order);
   if (express?.payment?.method === "cash_at_pickup" && !confirmed) {
     return { label: "Pay at the counter", value: `${amount} cash`, summary: "Cash at pickup", cash: true, paid: false };
   }

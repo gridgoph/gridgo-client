@@ -1,9 +1,10 @@
-import { Platform, type StyleProp, type ViewStyle } from "react-native";
+import { type StyleProp, type ViewStyle } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import type { ReactNode, Ref } from "react";
 
 import { Screen, type Edge } from "@/components/Screen";
 import { useThemeColors } from "@/hooks/useTheme";
+import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 
 /**
  * The gap kept between the caret and the top of the keyboard.
@@ -83,7 +84,7 @@ export function FormScreen({
         contentContainerStyle={contentContainerStyle}
         bottomOffset={KEYBOARD_CARET_GAP}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+        keyboardDismissMode={KEYBOARD_DISMISS_MODE}
       >
         {children}
       </KeyboardAwareScrollView>

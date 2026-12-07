@@ -529,6 +529,18 @@ export function payableMinor(quote: { downpaymentMinor?: number | null } | null 
   return typeof amount === "number" && Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
+/**
+ * The time GRIDGO gives an Express shop to accept (`acceptWindowSeconds`), in
+ * plain words: "1 minute", "2 minutes", "90 seconds".
+ */
+export function acceptWindowWords(seconds: number): string {
+  if (seconds >= 60 && seconds % 60 === 0) {
+    const minutes = seconds / 60;
+    return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  }
+  return `${seconds} seconds`;
+}
+
 /** What to do when no Express shop is open for this order. One calm line. */
 export function noExpressShopLine(fulfilment: ExpressFulfilment): string {
   return fulfilment === "pickup"
