@@ -40,7 +40,8 @@ it("keeps a refusal received on a confirmed payment, and does not offer the choi
   await renderScreen(<ExpressOrderRoute />);
   await fireEvent.press(await screen.findByRole("button", { name: "Accept the new shop" }));
   expect(await screen.findByText("Not done")).toBeTruthy();
-  expect(await screen.findByText(/message GRIDGO support/)).toBeTruthy();
+  expect(await screen.findByText("GRIDGO needs to check this refund before it can go through. Message GRIDGO support.")).toBeTruthy();
+  expect(screen.queryByText(/still checking a payment|once it is confirmed/)).toBeNull();
   expect(api.getOrder).toHaveBeenCalledTimes(2);
   expect(screen.getByText("Not done")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Accept the new shop" }).props.accessibilityState).toMatchObject({ disabled: true });

@@ -45,6 +45,9 @@ type Props = {
 /** gridgo-api's refusal while a payment still needs Operations (checked or reconciled). */
 const PAYMENT_CHECK_REFUSAL = "refund_collection_reconciliation_required";
 
+/** The same refusal on a confirmed payment: its records need Operations, with no timing promised. */
+const RECONCILIATION_REFUSAL = "GRIDGO needs to check this refund before it can go through. Message GRIDGO support.";
+
 type RecoveryRefusal = {
   label: string;
   body: string;
@@ -97,6 +100,9 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
   // choices are not offered again as if nothing happened.
   const stuck = reconciliation && paymentDecided(error?.statusAtRefusal ?? null);
   const locked = held || stuck;
+  // There "still checking a payment… once it is confirmed" is false: the
+  // payment is confirmed. Say only that GRIDGO must check it, and who to ask.
+  const refusal = stuck && shownError ? { ...shownError, body: RECONCILIATION_REFUSAL } : shownError;
   const [confirmRefund, setConfirmRefund] = useState(false);
   const refundKey = useRef<string | null>(null);
   const recovery = view.recovery;
@@ -218,15 +224,15 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
         </View>
       ) : null}
 
-      {shownError?.label === "Offer updated" ? (
+      {refusal?.label === "Offer updated" ? (
         <View className="gg-panel gap-2">
           <View className="flex-row">
-            <StatusChip tone="info" icon="clock" label={shownError.label} />
+            <StatusChip tone="info" icon="clock" label={refusal.label} />
           </View>
-          <Text className="text-body text-text-primary">{shownError.body}</Text>
+          <Text className="text-body text-text-primary">{refusal.body}</Text>
         </View>
-      ) : shownError ? (
-        <ErrorState label={shownError.label} body={shownError.body} />
+      ) : refusal ? (
+        <ErrorState label={refusal.label} body={refusal.body} />
       ) : null}
 
       {view.kind === "top_up" && change?.status === "pending_payment" ? (
