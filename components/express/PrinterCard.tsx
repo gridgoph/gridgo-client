@@ -403,15 +403,16 @@ export function PrinterCard(props: {
 export function UnavailableCard({
   card,
   onRegular,
-  regularBlocked = null,
+  regularWait = null,
   onClose,
 }: {
   card: ExpressShop;
   onRegular: () => void;
-  /** Why the regular way waits (a send or payment still unsettled), or null. */
-  regularBlocked?: string | null;
+  /** Why the regular way waits (an Express attempt still unsettled), with its Check again. */
+  regularWait?: RegularWaitProps | null;
   onClose: () => void;
 }) {
+  const regularBlocked = regularWait?.blocked ?? null;
   const colors = useThemeColors();
   const home = isHomePrinter(card);
   const name = home ? "Home printer" : card.name;
@@ -446,7 +447,7 @@ export function UnavailableCard({
         <CircleSlash size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-primary">{why}</Text>
       </View>
-      {regularBlocked ? <Text className="text-body text-text-secondary">{regularBlocked}</Text> : null}
+      {regularWait ? <RegularWait {...regularWait} /> : null}
       <Pressable
         onPress={onRegular}
         disabled={regularBlocked != null}
@@ -546,3 +547,45 @@ export function AskPriceCard({
 
 /** What an Ask price card promises, before anything is sent. */
 export const ASK_PRICE_LINE = "The shop gets 1 minute to send its price for your files. You agree before you pay.";
+
+export type RegularWaitProps = {
+  blocked: string | null;
+  canCheck: boolean;
+  checking: boolean;
+  note: string | null;
+  checkAgain: () => void;
+};
+
+/**
+ * Why "Order the regular way" waits, and, when an Express attempt's outcome is
+ * unknown, its one action: Check again reads it back (`lib/expressAttempts.ts`).
+ * Draws nothing when the switch is free.
+ */
+export function RegularWait({ blocked, canCheck, checking, note, checkAgain, center = false }: RegularWaitProps & { center?: boolean }) {
+  if (!blocked) return null;
+  const align = center ? "text-center " : "";
+  return (
+    <View className="gap-2">
+      <Text className={`${align}text-body text-text-secondary`} accessibilityLiveRegion="polite">
+        {blocked}
+      </Text>
+      {note ? (
+        <Text className={`${align}text-body text-text-secondary`} accessibilityLiveRegion="polite">
+          {note}
+        </Text>
+      ) : null}
+      {canCheck ? (
+        <Pressable
+          onPress={checkAgain}
+          disabled={checking}
+          accessibilityRole="button"
+          accessibilityLabel="Check again"
+          accessibilityState={{ disabled: checking, busy: checking }}
+          className={checking ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
+        >
+          <Text className="text-button text-text-primary">{checking ? "Checking…" : "Check again"}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}

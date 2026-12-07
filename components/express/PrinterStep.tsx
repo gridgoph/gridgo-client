@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PlaceSheet } from "@/components/express/PaySheets";
 import { EXPRESS_RIGHTS_SCOPE } from "@/components/express/PayStep";
-import { AskPriceCard, PrinterCard, PrinterRow, UnavailableCard } from "@/components/express/PrinterCard";
+import { AskPriceCard, PrinterCard, PrinterRow, RegularWait, UnavailableCard } from "@/components/express/PrinterCard";
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { ShopRatingsPanel } from "@/components/express/ShopRatingsPanel";
 import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
@@ -470,6 +470,13 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   // Out of Express into the regular flow for the same product, files carried along.
   const regular = useOrderRegular();
   const orderRegular = regular.start;
+  const regularWait = {
+    blocked: regular.blocked,
+    canCheck: regular.canCheck,
+    checking: regular.checking,
+    note: regular.note,
+    checkAgain: () => void regular.checkAgain(),
+  };
 
   // At the tap: the card must still be this search's answer.
   const cardCurrent = () => printersAnswered(useExpress.getState()) && printerSearch(useExpress.getState()).status === "answered";
@@ -622,11 +629,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           <Text className="text-center text-h3 text-text-primary">No printer can take this Express order</Text>
           <Text className="text-center text-body text-text-secondary">{unavailableFootLine(greyed.length)}</Text>
         </View>
-        {regular.blocked ? (
-          <Text className="text-center text-body text-text-secondary" accessibilityLiveRegion="polite">
-            {regular.blocked}
-          </Text>
-        ) : null}
+        <RegularWait {...regularWait} center />
         <Pressable
           onPress={orderRegular}
           disabled={regular.blocked != null}
@@ -829,7 +832,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
             </View>
           ) : selected && isExpressUnavailable(selected) ? (
             <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
-              <UnavailableCard card={selected} onRegular={orderRegular} regularBlocked={regular.blocked} onClose={() => setSelectedId(null)} />
+              <UnavailableCard card={selected} onRegular={orderRegular} regularWait={regularWait} onClose={() => setSelectedId(null)} />
             </View>
           ) : selected && ratingsOpen ? (
             <View>

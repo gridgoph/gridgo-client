@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { PrinterStep } from "@/components/express/PrinterStep";
-import { useHowSoon } from "@/store/howSoon";
+import { useExpress } from "@/store/express";
 import { renderScreen } from "@/test/renderScreen";
 import { printerCard, printersRead, seedWhoPrints } from "@/test/whoPrintsFixtures";
 
@@ -25,7 +25,8 @@ jest.mock("@/lib/api", () => ({
 it("replaces Express and the question under it with the date step", async () => {
   const off = printerCard({ supplierId: "off", expressAvailable: false, unavailableReason: "product_not_offered", selectable: false });
   seedWhoPrints({ fulfilment: "pickup", printers: printersRead([off]), shops: [] });
-  useHowSoon.setState({ answer: "soon", prepared: null, onStack: 1 });
+  // The question opened this Express attempt (the route's `from` param).
+  useExpress.getState().setOpenedFrom("how-soon");
   await renderScreen(<PrinterStep />);
 
   await fireEvent.press(screen.getByRole("button", { name: "Order the regular way" }));

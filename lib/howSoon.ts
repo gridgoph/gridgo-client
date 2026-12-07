@@ -179,23 +179,25 @@ export const NO_CARRIED_ANSWERS: ReorderAnswers = {
   measureUnit: null,
 };
 
-/** Why "Order the regular way" waits: a send to a shop or a payment is not settled. */
-export const REGULAR_WAIT_ASK = "Your request to a shop is still being sent. Wait for it to finish before ordering another way.";
-export const REGULAR_WAIT_UNCERTAIN = "GRIDGO may already have your order. Check Orders before ordering another way.";
+/** Why "Order the regular way" waits: a send to a shop or a payment is still out, or its outcome is unknown. */
+export const REGULAR_WAIT_ASK = "Your order is still being sent. Wait for it to finish before ordering another way.";
+export const REGULAR_WAIT_UNCERTAIN = "GRIDGO may already have your order. Check again before ordering another way.";
+/** Said after Check again when GRIDGO cannot tell yet. */
+export const REGULAR_STILL_CHECKING = "GRIDGO cannot tell yet. Check again in a moment, or look in Orders.";
 
 /**
  * Whether the Express order can be left for the regular way now (review of
  * #564): never while a send is out (it could place an order behind the
- * client's back) or its outcome is unknown (an Ask or a payment GRIDGO may
- * already have). Null when it can.
+ * client's back) or while any attempt's outcome is unknown (an Ask or a
+ * checkout GRIDGO may already have; `lib/expressAttempts.ts`). Null when it can.
  */
 export function regularSwitchBlocked(state: {
   asking: string | null;
   askSends: Record<string, unknown>;
-  checkingOut: string | null;
+  checkouts: Record<string, { at: number; open: boolean }>;
 }): string | null {
-  if (state.checkingOut) return REGULAR_WAIT_UNCERTAIN;
-  if (Object.keys(state.askSends).length > 0) return state.asking ? REGULAR_WAIT_ASK : REGULAR_WAIT_UNCERTAIN;
-  if (state.asking) return REGULAR_WAIT_ASK;
+  const checkouts = Object.values(state.checkouts);
+  if (state.asking || checkouts.some((attempt) => attempt.open)) return REGULAR_WAIT_ASK;
+  if (checkouts.length > 0 || Object.keys(state.askSends).length > 0) return REGULAR_WAIT_UNCERTAIN;
   return null;
 }

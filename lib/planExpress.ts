@@ -67,12 +67,18 @@ export function showsOperationsQuotes(categoryCode: string | null | undefined): 
 
 /**
  * Express "Your files", opened on Plans of this type. A plan card passes its
- * own product too, so "Order the regular way" orders that same card.
+ * own product too, so "Order the regular way" orders that same card; the
+ * question passes `from` so Express knows it is the question's child.
  */
-export function expressPlanHref(planType: ExpressPlanType, card?: { category: string; subcategory: string } | null) {
-  return card
-    ? ({ pathname: "/express", params: { plan: planType, category: card.category, subcategory: card.subcategory } } as const)
-    : ({ pathname: "/express", params: { plan: planType } } as const);
+export function expressPlanHref(
+  planType: ExpressPlanType,
+  card?: { category: string; subcategory: string } | null,
+  from?: "how-soon",
+) {
+  return {
+    pathname: "/express" as const,
+    params: { plan: planType, ...(card ? { category: card.category, subcategory: card.subcategory } : {}), ...(from ? { from } : {}) },
+  };
 }
 
 /** The `plan` param Express was opened with, if it names a plan type. */

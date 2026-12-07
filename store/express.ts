@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import * as api from "@/lib/api";
+import type { CheckoutAttempt } from "@/lib/expressAttempts";
 import { artworkErrorMessage, artworkPickRefusal, normalizeFileName } from "@/lib/artworkUpload";
 import {
   changePrint,
@@ -184,14 +185,20 @@ type ExpressState = {
    * Idempotency-Key that went out, kept across step changes so a retry of
    * the same send is the same request, whatever was sent in between.
    */
-  askSends: Record<string, { body: Parameters<typeof api.askExpressPrice>[0]; key: string }>;
+  askSends: Record<string, { body: Parameters<typeof api.askExpressPrice>[0]; key: string; at: number }>;
   /** The shop the map's one send is out to right now (`claimMapSend`). */
   asking: string | null;
   /**
-   * The draft cart a payment went out for and whose outcome GRIDGO has not
-   * answered for sure (in flight, or uncertain): the order may exist.
+   * Checkouts GRIDGO has not answered for sure, by cart id (in flight, or
+   * uncertain): any of them may be an order. Each leaves only on an answer
+   * about its own cart (`lib/expressAttempts.ts`).
    */
-  checkingOut: string | null;
+  checkouts: Record<string, CheckoutAttempt>;
+  /** "Check again" is reading the kept attempts back; `attemptsNote` says what it could not settle. */
+  checkingAttempts: boolean;
+  attemptsNote: string | null;
+  /** Where this Express attempt was opened from: the question, so "Order the regular way" removes it too. */
+  openedFrom: "how-soon" | null;
   /** The product a plan card opened Express for, so "Order the regular way" orders that card. */
   planTarget: { category: string; subcategory: string } | null;
   /** Picking the next shop for a waiting request; `excluded` are shops already asked, kept off the map. */
@@ -281,6 +288,11 @@ type ExpressState = {
   setPreviewView: (view: "settings" | "pages") => void;
   /** Opens the files the client adds next as Plans of this type (gridgo-client#505). */
   presetPlan: (planType: ExpressPlanType | null, target?: { category: string; subcategory: string } | null) => void;
+  setOpenedFrom: (from: "how-soon" | null) => void;
+  /** A checkout of this cart is going out now. */
+  beginExpressCheckout: (cartId: string, at: number) => void;
+  /** GRIDGO answered about this cart for sure (`settled`), or the phone stopped waiting (`unknown`). */
+  settleExpressCheckout: (cartId: string, outcome: "settled" | "unknown") => void;
   /** Documents or Plans, for every file in the order. */
   setProduct: (product: ExpressPrint["product"]) => void;
   chooseVoucher: (voucherId: string | null) => void;
@@ -415,7 +427,10 @@ const INITIAL = {
   rerouteFor: null as ExpressState["rerouteFor"],
   askSends: {} as ExpressState["askSends"],
   asking: null as string | null,
-  checkingOut: null as string | null,
+  checkouts: {} as Record<string, CheckoutAttempt>,
+  checkingAttempts: false,
+  attemptsNote: null as string | null,
+  openedFrom: null as "how-soon" | null,
   planTarget: null as { category: string; subcategory: string } | null,
   printVersion: 2 as 1 | 2,
   planPreset: null as ExpressPlanType | null,
@@ -948,6 +963,16 @@ export const useExpress = create<ExpressState>((set, get) => ({
   leave: () => set({ leaving: true }),
 
   presetPlan: (planType, target = null) => set({ planPreset: planType, planTarget: planType ? target : null }),
+  setOpenedFrom: (from) => set({ openedFrom: from }),
+  beginExpressCheckout: (cartId, at) => {
+    const kept = get().checkouts[cartId];
+    set({ checkouts: { ...get().checkouts, [cartId]: { at: kept?.at ?? at, open: true } } });
+  },
+  settleExpressCheckout: (cartId, outcome) => {
+    const { [cartId]: kept, ...rest } = get().checkouts;
+    if (!kept) return;
+    set({ checkouts: outcome === "settled" ? rest : { ...rest, [cartId]: { ...kept, open: false } } });
+  },
 
   startSample: () => {
     get().reset();

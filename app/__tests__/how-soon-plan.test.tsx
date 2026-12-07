@@ -19,6 +19,6 @@ it("opens Express on the card's plan for as soon as possible", async () => {
   // The card rides along, so "Order the regular way" can order that same card.
   expect(mockPush).toHaveBeenCalledWith({
     pathname: "/express",
-    params: { plan: "blue_paper", category: "specialized_prototyping", subcategory: "digital_blueprint_white_paper" },
+    params: { plan: "blue_paper", category: "specialized_prototyping", subcategory: "digital_blueprint_white_paper", from: "how-soon" },
   });
 });

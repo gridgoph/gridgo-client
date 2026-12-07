@@ -29,7 +29,8 @@ it("asks how soon with two plain choices, reads nothing, and opens Express for a
   expect(fetchSpy).not.toHaveBeenCalled();
 
   await fireEvent.press(soon);
-  expect(mockPush).toHaveBeenCalledWith("/express");
+  // Express is told the question opened it, so "Order the regular way" can take both off the stack.
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/express", params: { from: "how-soon" } });
   expect(useHowSoon.getState().answer).toBe("soon");
   fetchSpy.mockRestore();
 });

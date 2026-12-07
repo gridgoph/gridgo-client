@@ -524,8 +524,8 @@ export function PayFooter() {
     setPlacedNote(null);
     const cartId = draft.cartId;
     const startedAt = checkoutStartedAt();
-    // Until GRIDGO answers for sure, the order may exist: "Order the regular way" waits on this.
-    useExpress.setState({ checkingOut: cartId });
+    // Set once the checkout itself goes out: from then until GRIDGO answers about this cart, it may be an order.
+    let sent = false;
     // The order screen, once GRIDGO has the order however the phone heard of it.
     const openOrder = (orderId: string) => {
       placed.current = true;
@@ -549,6 +549,9 @@ export function PayFooter() {
         : cashSelected
           ? ({ method: "cash" } as const)
           : { reference: reference.trim(), proofFileId: proof.fileId as string };
+      // "Order the regular way" waits on this cart until GRIDGO answers about it (lib/expressAttempts.ts).
+      useExpress.getState().beginExpressCheckout(cartId, startedAt);
+      sent = true;
       const { order } = await api.checkoutExpress(cartId, {
         confirmation: draft.confirmation,
         payment,
@@ -557,6 +560,7 @@ export function PayFooter() {
         idempotencyKey: checkoutKey(cartId),
       });
       settleCheckoutKey(cartId);
+      useExpress.getState().settleExpressCheckout(cartId, "settled");
       openOrder(order.id);
     } catch (failure) {
       if (isUncertainCheckout(failure)) {
@@ -566,16 +570,19 @@ export function PayFooter() {
         setReconciling(false);
         if (outcome.placed) {
           settleCheckoutKey(cartId);
+          useExpress.getState().settleExpressCheckout(cartId, "settled");
           setPlacedNote(CHECKOUT_PLACED_LATE);
           setTimeout(() => openOrder(outcome.orderId), PLACED_NOTE_MS);
           return;
         }
+        // Still unknown: kept, so the switch waits and "Check again" can read it back.
+        useExpress.getState().settleExpressCheckout(cartId, "unknown");
         setError(CHECKOUT_UNCONFIRMED);
         return;
       }
       settleCheckoutKey(cartId);
-      // Refused for sure: nothing was placed.
-      if (useExpress.getState().checkingOut === cartId) useExpress.setState({ checkingOut: null });
+      // Refused for sure: nothing was placed from this cart. Any other cart keeps its own state.
+      if (sent) useExpress.getState().settleExpressCheckout(cartId, "settled");
       const code = apiErrorCode(failure);
       if (code === "express_preview_required") {
         useExpress.getState().setTicked(false);

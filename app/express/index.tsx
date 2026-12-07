@@ -78,7 +78,9 @@ export default function ExpressScreen() {
   const groupBusy = useExpressGroup((state) => state.busy === "files");
   const groupError = useExpressGroup((state) => state.error);
   const router = useRouter();
-  const routeParams = useLocalSearchParams<{ plan?: string; category?: string; subcategory?: string }>();
+  const routeParams = useLocalSearchParams<{ plan?: string; category?: string; subcategory?: string; from?: string }>();
+  // Opened by "How soon do you need it?": that question is this attempt's parent on the stack.
+  const openedFrom = routeParams.from === "how-soon" ? "how-soon" : null;
   const planPreset = planTypeParam(routeParams.plan);
   // The plan card Express was opened from, for "Order the regular way".
   const planCategory = typeof routeParams.category === "string" ? routeParams.category : null;
@@ -131,6 +133,10 @@ export default function ExpressScreen() {
         .presetPlan(planPreset, planCategory && planSubcategory ? { category: planCategory, subcategory: planSubcategory } : null);
     }
   }, [planPreset, planCategory, planSubcategory]);
+
+  useEffect(() => {
+    useExpress.getState().setOpenedFrom(openedFrom);
+  }, [openedFrom]);
 
   // A leftover flow is dropped when the route goes.
   useEffect(() => () => useExpress.getState().reset(), []);

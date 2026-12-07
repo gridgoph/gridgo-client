@@ -1,6 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { CalendarDays, Check, ChevronRight, FileText, Zap, type LucideIcon } from "lucide-react-native";
-import { useEffect } from "react";
 import { ScrollView, Text, View } from "react-native";
 import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
 
@@ -10,7 +9,6 @@ import { beginPrintJob, whenHref } from "@/hooks/useStartPrintJob";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { EXPRESS_FILES_HREF } from "@/lib/expressGuide";
 import { HOW_SOON_CHOICES, HOW_SOON_TITLE, readHowSoonParams, regularTarget, type HowSoonAnswer } from "@/lib/howSoon";
 import { expressPlanHref } from "@/lib/planExpress";
 import { useHowSoon } from "@/store/howSoon";
@@ -33,16 +31,11 @@ export default function HowSoonScreen() {
   const answer = useHowSoon((state) => state.answer);
   const reducedMotion = useReducedMotion();
 
-  // "Order the regular way" takes this screen off the stack with Express.
-  useEffect(() => {
-    useHowSoon.getState().mounted(1);
-    return () => useHowSoon.getState().mounted(-1);
-  }, []);
-
   const choose = (next: HowSoonAnswer) => {
     useHowSoon.getState().choose(next);
     if (next === "soon") {
-      router.push(plan ? expressPlanHref(plan, target) : EXPRESS_FILES_HREF);
+      // `from` tells Express the question is its parent, so "Order the regular way" removes both.
+      router.push(plan ? expressPlanHref(plan, target, "how-soon") : { pathname: "/express", params: { from: "how-soon" } });
       return;
     }
     // A job already started here (or by a Reorder): continue it, same product, same carry.

@@ -99,7 +99,7 @@ export function useAskShop() {
       let pending = useExpress.getState().askSends[draftKey];
       if (!pending) {
         const artworkRights = await artworkRightsPayload();
-        pending = { body: { ...draft!, artworkRights }, key: api.newIdempotencyKey() };
+        pending = { body: { ...draft!, artworkRights }, key: api.newIdempotencyKey(), at: Date.now() };
         if (mine()) useExpress.setState({ askSends: { ...useExpress.getState().askSends, [draftKey]: pending } });
       }
       let order: api.Order;

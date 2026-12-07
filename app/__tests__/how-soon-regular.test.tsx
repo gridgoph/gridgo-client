@@ -27,7 +27,7 @@ it("starts a regular document order on the date step for plan it for later", asy
     pathname: "/request/when",
     params: { subcategory: "document_printing", category: "document_publication" },
   });
-  expect(mockPush).not.toHaveBeenCalledWith("/express");
+  expect(mockPush).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: "/express" }));
   // A fresh job: nothing from an earlier one rides along.
   expect(useReorderJob.getState().job).toBeNull();
   expect(api.recordFunnel).toHaveBeenCalledWith({ kind: "product_viewed", productCode: "document_printing" });
