@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { EXPRESS_RIGHTS_SCOPE, PayFooter } from "@/components/express/PayStep";
 import * as api from "@/lib/api";
 import { choicesKey, defaultPrint } from "@/lib/express";
-import { REGULAR_WAIT_UNCERTAIN, regularSwitchBlocked } from "@/lib/howSoon";
+import { REGULAR_BLOCKED, regularSwitchBlocked } from "@/lib/howSoon";
 import { expressChoices, useExpress } from "@/store/express";
 import { agreeArtworkRights } from "@/test/legalGate";
 import { renderScreen } from "@/test/renderScreen";
@@ -57,5 +57,5 @@ it("keeps an older uncertain checkout when a newer cart is refused", async () =>
   await waitFor(() => expect(api.checkoutExpress).toHaveBeenCalledWith("cart_b", expect.anything()));
   await waitFor(() => expect(useExpress.getState().checkouts.cart_b).toBeUndefined());
   expect(useExpress.getState().checkouts.cart_a).toBeTruthy();
-  expect(regularSwitchBlocked(useExpress.getState())).toBe(REGULAR_WAIT_UNCERTAIN);
+  expect(regularSwitchBlocked(useExpress.getState())).toBe(REGULAR_BLOCKED);
 });

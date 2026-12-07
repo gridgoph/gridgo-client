@@ -6,6 +6,8 @@ import {
   howSoonHref,
   ONE_FILE_CARRIED,
   readHowSoonParams,
+  REGULAR_BLOCKED,
+  regularSwitchBlocked,
   regularProduct,
   regularTarget,
 } from "@/lib/howSoon";
@@ -121,5 +123,15 @@ describe("carried notes", () => {
       "a.pdf came from your Express order. Remove it to use a different file. Documents does not take b.zip from your Express order. Upload a file here instead.",
     );
     expect(reorderArtworkNote("Documents", [], [], "express", ["c.pdf"])).toBe("c.pdf from your Express order could not be added. Upload it here.");
+  });
+});
+
+describe("regularSwitchBlocked", () => {
+  const base = { asking: null, askSends: {}, checkouts: {} };
+  it("is free with nothing pending, and closed while any attempt is out or unknown", () => {
+    expect(regularSwitchBlocked(base)).toBeNull();
+    expect(regularSwitchBlocked({ ...base, asking: "shop_1" })).toBe(REGULAR_BLOCKED);
+    expect(regularSwitchBlocked({ ...base, askSends: { k: {} } })).toBe(REGULAR_BLOCKED);
+    expect(regularSwitchBlocked({ ...base, checkouts: { a: { at: 0, open: false } } })).toBe(REGULAR_BLOCKED);
   });
 });

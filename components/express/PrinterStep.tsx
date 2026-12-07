@@ -472,6 +472,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const orderRegular = regular.start;
   const regularWait = {
     blocked: regular.blocked,
+    openOrders: regular.openOrders,
     canCheck: regular.canCheck,
     checking: regular.checking,
     note: regular.note,
@@ -629,16 +630,13 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           <Text className="text-center text-h3 text-text-primary">No printer can take this Express order</Text>
           <Text className="text-center text-body text-text-secondary">{unavailableFootLine(greyed.length)}</Text>
         </View>
-        <RegularWait {...regularWait} center />
-        <Pressable
-          onPress={orderRegular}
-          disabled={regular.blocked != null}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: regular.blocked != null }}
-          className={regular.blocked ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-        >
-          <Text className="text-button text-action-yellow-on">Order the regular way</Text>
-        </Pressable>
+        {regular.blocked ? (
+          <RegularWait {...regularWait} center />
+        ) : (
+          <Pressable onPress={orderRegular} accessibilityRole="button" className="gg-btn-primary">
+            <Text className="text-button text-action-yellow-on">Order the regular way</Text>
+          </Pressable>
+        )}
       </View>
     );
   } else if (printers && !visible.length) {

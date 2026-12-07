@@ -447,16 +447,13 @@ export function UnavailableCard({
         <CircleSlash size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-primary">{why}</Text>
       </View>
-      {regularWait ? <RegularWait {...regularWait} /> : null}
-      <Pressable
-        onPress={onRegular}
-        disabled={regularBlocked != null}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: regularBlocked != null }}
-        className={regularBlocked ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-      >
-        <Text className="text-button text-text-primary">Order the regular way</Text>
-      </Pressable>
+      {regularWait && regularBlocked ? (
+        <RegularWait {...regularWait} />
+      ) : (
+        <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
+          <Text className="text-button text-text-primary">Order the regular way</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -550,6 +547,7 @@ export const ASK_PRICE_LINE = "The shop gets 1 minute to send its price for your
 
 export type RegularWaitProps = {
   blocked: string | null;
+  openOrders: () => void;
   canCheck: boolean;
   checking: boolean;
   note: string | null;
@@ -557,23 +555,20 @@ export type RegularWaitProps = {
 };
 
 /**
- * Why "Order the regular way" waits, and, when an Express attempt's outcome is
- * unknown, its one action: Check again reads it back (`lib/expressAttempts.ts`).
- * Draws nothing when the switch is free.
+ * Drawn in place of "Order the regular way" while an Express request may
+ * still be going through: one line and Open my orders, plus Check again when
+ * an unknown checkout can be reconciled by its own cart.
  */
-export function RegularWait({ blocked, canCheck, checking, note, checkAgain, center = false }: RegularWaitProps & { center?: boolean }) {
-  if (!blocked) return null;
+export function RegularWait({ blocked, openOrders, canCheck, checking, note, checkAgain, center = false }: RegularWaitProps & { center?: boolean }) {
   const align = center ? "text-center " : "";
   return (
     <View className="gap-2">
       <Text className={`${align}text-body text-text-secondary`} accessibilityLiveRegion="polite">
-        {blocked}
+        {note ?? blocked}
       </Text>
-      {note ? (
-        <Text className={`${align}text-body text-text-secondary`} accessibilityLiveRegion="polite">
-          {note}
-        </Text>
-      ) : null}
+      <Pressable onPress={openOrders} accessibilityRole="button" className="gg-btn-secondary">
+        <Text className="text-button text-text-primary">Open my orders</Text>
+      </Pressable>
       {canCheck ? (
         <Pressable
           onPress={checkAgain}

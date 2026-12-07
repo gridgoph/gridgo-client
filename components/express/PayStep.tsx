@@ -42,7 +42,7 @@ import { voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
-import { expressChoices, useExpress } from "@/store/express";
+import { expressChoices, expressFlow, useExpress } from "@/store/express";
 import { useExpressRequest } from "@/store/expressRequest";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useSession } from "@/store/session";
@@ -524,10 +524,21 @@ export function PayFooter() {
     setPlacedNote(null);
     const cartId = draft.cartId;
     const startedAt = checkoutStartedAt();
-    // Set once the checkout itself goes out: from then until GRIDGO answers about this cart, it may be an order.
+    // Claimed at the tap, before anything is awaited, so "Order the regular way"
+    // closes from this instant. Until the checkout goes out, nothing has left
+    // the phone and `letGo` returns the cart to what it was.
+    const flow = expressFlow();
+    const current = () => expressFlow() === flow;
+    const earlier = useExpress.getState().checkouts[cartId];
+    useExpress.getState().beginExpressCheckout(cartId, startedAt);
     let sent = false;
+    const letGo = () => {
+      if (current()) useExpress.getState().settleExpressCheckout(cartId, earlier ? "unknown" : "settled");
+    };
     // The order screen, once GRIDGO has the order however the phone heard of it.
     const openOrder = (orderId: string) => {
+      // The client has left this Express attempt: the order is in Orders, the screen stays where they are.
+      if (!current()) return;
       placed.current = true;
       if (draft.acceptFirst) {
         // The waiting screens draw the map and say "Next nearest" from what the client chose from.
@@ -549,8 +560,11 @@ export function PayFooter() {
         : cashSelected
           ? ({ method: "cash" } as const)
           : { reference: reference.trim(), proofFileId: proof.fileId as string };
-      // "Order the regular way" waits on this cart until GRIDGO answers about it (lib/expressAttempts.ts).
-      useExpress.getState().beginExpressCheckout(cartId, startedAt);
+      // Left behind by the client leaving this Express attempt: never sent.
+      if (!current() || useExpress.getState().leaving) {
+        letGo();
+        return;
+      }
       sent = true;
       const { order } = await api.checkoutExpress(cartId, {
         confirmation: draft.confirmation,
@@ -575,14 +589,16 @@ export function PayFooter() {
           setTimeout(() => openOrder(outcome.orderId), PLACED_NOTE_MS);
           return;
         }
-        // Still unknown: kept, so the switch waits and "Check again" can read it back.
-        useExpress.getState().settleExpressCheckout(cartId, "unknown");
+        // Still unknown: kept, so the switch waits and Check again can reconcile this cart.
+        if (sent) useExpress.getState().settleExpressCheckout(cartId, "unknown");
+        else letGo();
         setError(CHECKOUT_UNCONFIRMED);
         return;
       }
       settleCheckoutKey(cartId);
-      // Refused for sure: nothing was placed from this cart. Any other cart keeps its own state.
+      // Refused for sure, or never sent: nothing was placed from this cart. Any other cart keeps its own state.
       if (sent) useExpress.getState().settleExpressCheckout(cartId, "settled");
+      else letGo();
       const code = apiErrorCode(failure);
       if (code === "express_preview_required") {
         useExpress.getState().setTicked(false);

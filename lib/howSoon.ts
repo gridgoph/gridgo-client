@@ -179,25 +179,25 @@ export const NO_CARRIED_ANSWERS: ReorderAnswers = {
   measureUnit: null,
 };
 
-/** Why "Order the regular way" waits: a send to a shop or a payment is still out, or its outcome is unknown. */
-export const REGULAR_WAIT_ASK = "Your order is still being sent. Wait for it to finish before ordering another way.";
-export const REGULAR_WAIT_UNCERTAIN = "GRIDGO may already have your order. Check again before ordering another way.";
-/** Said after Check again when GRIDGO cannot tell yet. */
-export const REGULAR_STILL_CHECKING = "GRIDGO cannot tell yet. Check again in a moment, or look in Orders.";
+/**
+ * Said in place of "Order the regular way" while an Express request may still
+ * be going through, with one action: Open my orders.
+ */
+export const REGULAR_BLOCKED = "An Express request may still be going through. Check your orders before starting another.";
+/** Said after Check again when GRIDGO has not confirmed the checkout yet. */
+export const REGULAR_STILL_CHECKING = "GRIDGO has not confirmed it yet. Check again in a moment, or open your orders.";
 
 /**
  * Whether the Express order can be left for the regular way now (review of
- * #564): never while a send is out (it could place an order behind the
- * client's back) or while any attempt's outcome is unknown (an Ask or a
- * checkout GRIDGO may already have; `lib/expressAttempts.ts`). Null when it can.
+ * #564): never while an Ask or a checkout is out or its outcome is unknown.
+ * Each is kept by its own identity (`store/express.ts`) until its own
+ * definite answer. Null when it can.
  */
 export function regularSwitchBlocked(state: {
   asking: string | null;
   askSends: Record<string, unknown>;
-  checkouts: Record<string, { at: number; open: boolean }>;
+  checkouts: Record<string, unknown>;
 }): string | null {
-  const checkouts = Object.values(state.checkouts);
-  if (state.asking || checkouts.some((attempt) => attempt.open)) return REGULAR_WAIT_ASK;
-  if (checkouts.length > 0 || Object.keys(state.askSends).length > 0) return REGULAR_WAIT_UNCERTAIN;
-  return null;
+  const pending = state.asking != null || Object.keys(state.askSends).length > 0 || Object.keys(state.checkouts).length > 0;
+  return pending ? REGULAR_BLOCKED : null;
 }

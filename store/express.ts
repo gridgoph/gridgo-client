@@ -1,7 +1,6 @@
 import { create } from "zustand";
 
 import * as api from "@/lib/api";
-import type { CheckoutAttempt } from "@/lib/expressAttempts";
 import { artworkErrorMessage, artworkPickRefusal, normalizeFileName } from "@/lib/artworkUpload";
 import {
   changePrint,
@@ -185,16 +184,16 @@ type ExpressState = {
    * Idempotency-Key that went out, kept across step changes so a retry of
    * the same send is the same request, whatever was sent in between.
    */
-  askSends: Record<string, { body: Parameters<typeof api.askExpressPrice>[0]; key: string; at: number }>;
+  askSends: Record<string, { body: Parameters<typeof api.askExpressPrice>[0]; key: string }>;
   /** The shop the map's one send is out to right now (`claimMapSend`). */
   asking: string | null;
   /**
-   * Checkouts GRIDGO has not answered for sure, by cart id (in flight, or
-   * uncertain): any of them may be an order. Each leaves only on an answer
-   * about its own cart (`lib/expressAttempts.ts`).
+   * Checkouts GRIDGO has not answered for sure, by cart id (claimed at the
+   * tap, in flight, or uncertain): any of them may be an order. Each leaves
+   * only on its own definite answer, or its exact cart's reconciliation.
    */
   checkouts: Record<string, CheckoutAttempt>;
-  /** "Check again" is reading the kept attempts back; `attemptsNote` says what it could not settle. */
+  /** "Check again" is reconciling the kept checkouts; `attemptsNote` says when it could not confirm one. */
   checkingAttempts: boolean;
   attemptsNote: string | null;
   /** Where this Express attempt was opened from: the question, so "Order the regular way" removes it too. */
@@ -291,7 +290,10 @@ type ExpressState = {
   setOpenedFrom: (from: "how-soon" | null) => void;
   /** A checkout of this cart is going out now. */
   beginExpressCheckout: (cartId: string, at: number) => void;
-  /** GRIDGO answered about this cart for sure (`settled`), or the phone stopped waiting (`unknown`). */
+  /**
+   * GRIDGO answered about this cart for sure, or nothing left the phone
+   * (`settled`); or the phone stopped waiting (`unknown`).
+   */
   settleExpressCheckout: (cartId: string, outcome: "settled" | "unknown") => void;
   /** Documents or Plans, for every file in the order. */
   setProduct: (product: ExpressPrint["product"]) => void;
@@ -315,6 +317,9 @@ export const PREVIEW_POLL_LIMIT = 80;
 export const PREVIEW_STALLED = "Your pages are taking longer than usual to prepare.";
 let uploadSeq = 0;
 let draftSeq = 0;
+
+/** A checkout of one cart: `open` while its request is still out (or about to go). */
+export type CheckoutAttempt = { at: number; open: boolean };
 /** One Express flow, from opening to reset: a late answer checks it is still the flow that sent. */
 let flowSeq = 0;
 

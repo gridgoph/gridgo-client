@@ -3,8 +3,8 @@ import { useRouter } from "expo-router";
 
 import { beginPrintJob, whenHref } from "@/hooks/useStartPrintJob";
 import * as api from "@/lib/api";
-import { reconcileExpressAttempts } from "@/lib/expressAttempts";
-import { expressCarry, NO_CARRIED_ANSWERS, REGULAR_STILL_CHECKING, REGULAR_WAIT_UNCERTAIN, regularSwitchBlocked } from "@/lib/howSoon";
+import { reconcileCheckout } from "@/lib/checkoutReconcile";
+import { expressCarry, NO_CARRIED_ANSWERS, REGULAR_STILL_CHECKING, regularSwitchBlocked } from "@/lib/howSoon";
 import { abandonExpressDraft, useExpress } from "@/store/express";
 import { useHowSoon } from "@/store/howSoon";
 import { useReorderJob } from "@/store/reorderJob";
@@ -14,9 +14,10 @@ import { useReorderJob } from "@/store/reorderJob";
  * flow (date, delivery, priorities, GRIDGO's match). It used to open the Docs
  * page, where the only plain document choice was Express again.
  *
- * Review of #564: it waits while any Express attempt is out or its outcome is
- * unknown (`blocked` says why) and offers `checkAgain` to read the unknown
- * ones back (`lib/expressAttempts.ts`); it discards the client's own unplaced
+ * Review of #564: while any Express attempt is out or its outcome is unknown
+ * it is replaced by `blocked` and Open my orders (`openOrders`); an unknown
+ * checkout can also be reconciled by its exact cart (`checkAgain`), never an
+ * Ask, which only its own answer settles. It discards the client's own unplaced
  * draft, carries one file at most and no print choices (`expressCarry`), and
  * replaces Express — and the question, when the question opened this attempt
  * — so back from the date goes where the order began.
@@ -24,7 +25,8 @@ import { useReorderJob } from "@/store/reorderJob";
 export function useOrderRegular(): {
   start: () => void;
   blocked: string | null;
-  /** Shown only for attempts whose outcome is unknown; never while one is still out. */
+  openOrders: () => void;
+  /** An unknown checkout to reconcile by its own cart; never while one is still out. */
   canCheck: boolean;
   checking: boolean;
   note: string | null;
@@ -32,6 +34,10 @@ export function useOrderRegular(): {
 } {
   const router = useRouter();
   const blocked = useExpress(regularSwitchBlocked);
+  const canCheck = useExpress((state) => {
+    const attempts = Object.values(state.checkouts);
+    return attempts.length > 0 && attempts.every((attempt) => !attempt.open);
+  });
   const checking = useExpress((state) => state.checkingAttempts);
   const note = useExpress((state) => state.attemptsNote);
 
@@ -66,25 +72,26 @@ export function useOrderRegular(): {
     });
   }, [router]);
 
+  // Leaving Express for Orders ends this attempt, as leaving Express does today.
+  const openOrders = useCallback(() => router.navigate("/(tabs)/orders"), [router]);
+
+  // Checkout reconciliation of each unknown cart, exactly as Pay does it: nothing is sent again.
   const checkAgain = useCallback(async () => {
     const before = useExpress.getState();
     if (before.checkingAttempts || before.leaving) return;
     useExpress.setState({ checkingAttempts: true, attemptsNote: null });
-    const result = await reconcileExpressAttempts(before);
-    const state = useExpress.getState();
-    const checkouts = { ...state.checkouts };
-    for (const cartId of result.settledCheckouts) delete checkouts[cartId];
-    const askSends = { ...state.askSends };
-    for (const key of result.settledAsks) delete askSends[key];
-    useExpress.setState({ checkouts, askSends, checkingAttempts: false });
-    if (result.placedOrderId) {
-      const orderId = result.placedOrderId;
+    for (const [cartId, attempt] of Object.entries(before.checkouts)) {
+      if (attempt.open) continue;
+      const outcome = await reconcileCheckout(cartId, attempt.at);
+      if (!outcome.placed) continue;
+      useExpress.getState().settleExpressCheckout(cartId, "settled");
+      useExpress.setState({ checkingAttempts: false });
       useExpress.getState().leave();
-      requestAnimationFrame(() => router.replace({ pathname: "/express/order/[id]", params: { id: orderId } }));
+      requestAnimationFrame(() => router.replace({ pathname: "/express/order/[id]", params: { id: outcome.orderId } }));
       return;
     }
-    if (regularSwitchBlocked(useExpress.getState())) useExpress.setState({ attemptsNote: REGULAR_STILL_CHECKING });
+    useExpress.setState({ checkingAttempts: false, attemptsNote: REGULAR_STILL_CHECKING });
   }, [router]);
 
-  return { start, blocked, canCheck: blocked === REGULAR_WAIT_UNCERTAIN, checking, note, checkAgain };
+  return { start, blocked, openOrders, canCheck, checking, note, checkAgain };
 }
