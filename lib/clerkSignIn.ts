@@ -184,12 +184,49 @@ export async function clerkSessionToken(getToken: ClerkGetToken): Promise<string
   );
 }
 
-/** The bearer `lib/api.ts` asks for. `force` is the post-401 retry. */
+/**
+ * How long a cached token read may take before it is treated as stuck. A
+ * cached read normally answers at once; it waits only on a mint in flight,
+ * which takes about a second.
+ */
+export const CLERK_TOKEN_STALL_MS = 5_000;
+
+const STALLED = Symbol("stalled");
+
+/**
+ * The bearer `lib/api.ts` asks for. `force` is the post-401 retry.
+ *
+ * Clerk caches a mint as its pending promise, with no timeout, and evicts it
+ * only if it rejects; on Android nothing below it times out either. So one
+ * token request lost on the wire made every later cached read wait on it,
+ * and every GRIDGO request failed at its deadline until the app restarted
+ * (prod check 7–8 Dec). A cached read that has not answered within
+ * `stallMs` mints again instead: Clerk replaces the stuck entry with the new
+ * request, so later reads follow it. Stalled reads within one `stallMs`
+ * share a single mint rather than each spending one.
+ */
 export function clerkTokenProvider(
   getToken: ClerkGetToken,
+  stallMs: number = CLERK_TOKEN_STALL_MS,
 ): (options?: { force?: boolean }) => Promise<string | null> {
-  return (options) =>
-    options?.force ? clerkFreshSessionToken(getToken) : clerkSessionToken(getToken);
+  let remint: { at: number; token: Promise<string | null> } | null = null;
+  const unstick = () => {
+    if (!remint || Date.now() - remint.at >= stallMs) {
+      remint = { at: Date.now(), token: clerkFreshSessionToken(getToken) };
+    }
+    return remint.token;
+  };
+  return async (options) => {
+    if (options?.force) return clerkFreshSessionToken(getToken);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stalled = new Promise<typeof STALLED>((resolve) => {
+      timer = setTimeout(() => resolve(STALLED), stallMs);
+    });
+    const cached = await Promise.race([clerkCachedSessionToken(getToken), stalled]);
+    clearTimeout(timer);
+    if (cached === STALLED) return unstick();
+    return cached ?? (await clerkFreshSessionToken(getToken));
+  };
 }
 
 export type ClerkTokenWait = {
