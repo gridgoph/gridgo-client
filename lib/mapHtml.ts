@@ -369,8 +369,11 @@ export function buildMapHtml(model: MapModel): string {
       back to the door. Hit areas reach 44px.
     */
     .pchip-count { font: 800 14px/1 system-ui, -apple-system, sans-serif; color: #ffffff; letter-spacing: -0.2px; }
-    /* White on the grey and orange discs is under 4.5:1; ink is 8:1 and 5.8:1, in both themes. */
+    /* White on the grey and orange discs is under 4.5:1; ink is 6.6:1 and 5.8:1, in both themes. */
     .pchip.is-group.is-closed .pchip-count, .pchip.is-group.is-home .pchip-count { color: #1a1a1a; }
+    /* A building holding the selected shop: the selected pill, its disc ink, the count white on it. */
+    .pchip.is-group.is-selected .pchip-count { color: #ffffff; }
+    .dark-attr .pchip.is-group.is-selected { color: #1a1a1a; }
     .pchip.is-group::after, .pchip.is-fanned::after { content: ''; position: absolute; left: -4px; right: -4px; top: -4px; bottom: -4px; }
     .pchip.is-ask.is-fanned::after { top: -8px; bottom: -8px; }
     .pchip-in { animation: pchip-in 180ms ease-out; }
@@ -646,8 +649,7 @@ export function buildMapHtml(model: MapModel): string {
         + '<span>' + escapeHtml(g.label) + '</span></div>';
     }
 
-    // A chip drawn away from its own spot (fanned out, or moved below the
-    // selected chip): the marker stays on the spot, the chip stands at
+    // A fanned-out chip: the marker stays on the spot, the chip stands at
     // (dx, dy), and a thin line runs back to a dot on the spot.
     function spreadHtml(inner, dx, dy) {
       var length = Math.sqrt(dx * dx + dy * dy);
@@ -707,15 +709,15 @@ export function buildMapHtml(model: MapModel): string {
       var next = {};
       var byId = {};
       printers.forEach(function (p, i) { byId[p.id] = i; });
-      if (fan) {
-        fan.ids = fan.ids.filter(function (id) { return byId[id] !== undefined; });
-        if (fan.ids.length < 2) fan = null;
-      }
+      // An open fan stands only while its building is the same shops.
+      var def = fan && m.printerGroups && m.printerGroups.fans ? m.printerGroups.fans[fan.key] : null;
+      if (fan && !(def && def.members.length === fan.ids.length && def.members.every(function (i, k) {
+        return printers[i] && printers[i].id === fan.ids[k];
+      }))) fan = null;
       var inFan = {};
       if (fan) fan.ids.forEach(function (id) { inFan[id] = true; });
       var gz = groupZoomNow(m);
       var groups = gz == null ? [] : (m.printerGroups.zooms[gz] || []);
-      var nudges = gz == null ? {} : ((m.printerGroups.nudges || {})[gz] || {});
       var sizes = (m.printerGroups && m.printerGroups.sizes) || [];
       var covered = {};
       drawnBoxes = [];
@@ -725,34 +727,37 @@ export function buildMapHtml(model: MapModel): string {
         if (g.members.some(function (i) { return inFan[printers[i].id]; })) return;
         g.members.forEach(function (i) { covered[i] = true; });
         var ids = g.members.map(function (i) { return printers[i].id; });
-        var offset = g.offset || [0, 0];
         // A group of information-only pins (no place yet) is not a button.
         var tappable = live && g.tappable !== false;
-        placePrinter(next, 'g:' + ids.slice().sort().join(',') + (g.offset ? ':beside' : ''), [g.lat, g.lng],
-          g.offset ? spreadHtml(groupHtml(g, ''), offset[0], offset[1]) : groupHtml(g, ''), {
-            title: g.title,
-            interactive: tappable,
-            keyboard: tappable,
-            zIndexOffset: g.offset ? 900 : (g.closed ? 0 : 200)
-          }, tappable ? function () { tapGroup(g, printers); } : null, g.title, chipIn);
-        drawnBoxes.push({ ids: ids, lat: g.lat, lng: g.lng, dx: offset[0], dy: offset[1], w: g.width, h: g.height });
+        placePrinter(next, 'g:' + ids.slice().sort().join(','), [g.lat, g.lng], groupHtml(g, g.selected ? ' is-selected' : ''), {
+          title: g.title,
+          interactive: tappable,
+          keyboard: tappable,
+          zIndexOffset: g.selected ? 1000 : (g.closed ? 0 : 200)
+        }, tappable ? function () { tapGroup(g, printers); } : null, g.title, chipIn);
+        drawnBoxes.push({ ids: ids, lat: g.lat, lng: g.lng, w: g.width, h: g.height });
       });
       // A home printer is a dashed ring over its barangay's centre, never its door.
       printers.forEach(function (p, i) {
         if (covered[i] || inFan[p.id]) return;
         var tappable = !p.locationOnly && !m.searching;
-        // A shop the selected chip would cover is drawn just below it.
-        var nudge = p.selected ? null : nudges[i];
-        placePrinter(next, 'p:' + p.id, [p.lat, p.lng], nudge ? spreadHtml(printerHtml(p, ''), nudge[0], nudge[1]) : printerHtml(p, ''), {
+        placePrinter(next, 'p:' + p.id, [p.lat, p.lng], printerHtml(p, ''), {
           title: p.title,
           interactive: !p.locationOnly && !m.searching,
           keyboard: !p.locationOnly && !m.searching,
-          zIndexOffset: p.selected ? 1000 : nudge ? 900 : (p.kind === 'home' ? -100 : (p.ask ? 50 : (p.open ? 100 : 0)))
+          zIndexOffset: p.selected ? 1000 : (p.kind === 'home' ? -100 : (p.ask ? 50 : (p.open ? 100 : 0)))
         }, tappable ? function () { notify({ type: 'printer', id: p.id }); } : null, null, chipIn);
         var size = sizes[i] || [80, 36];
-        drawnBoxes.push({ ids: [p.id], lat: p.lat, lng: p.lng, dx: nudge ? nudge[0] : 0, dy: nudge ? nudge[1] : 0, w: size[0], h: size[1] });
+        drawnBoxes.push({ ids: [p.id], lat: p.lat, lng: p.lng, w: size[0], h: size[1] });
       });
-      if (fan) drawFan(m, printers, byId, next, motion);
+      // The fit check a fan opens with runs on every redraw: a taller panel, a
+      // smaller map or a shop arriving under it folds it. It is never moved.
+      if (fan && !fanFitsHere({ ids: fan.ids, lat: fan.lat, lng: fan.lng, def: def })) {
+        fan = null;
+        drawPrinterMarkers(m);
+        return;
+      }
+      if (fan) drawFan(m, printers, byId, next, motion, def);
       Object.keys(printerMarkers).forEach(function (key) {
         if (next[key]) return;
         map.removeLayer(printerMarkers[key].marker);
@@ -762,14 +767,14 @@ export function buildMapHtml(model: MapModel): string {
       drawnOnce = true;
     }
 
-    function drawFan(m, printers, byId, next, motion) {
+    function drawFan(m, printers, byId, next, motion, def) {
       var live = !m.searching;
       var centre = map.latLngToLayerPoint([fan.lat, fan.lng]);
       var spread = motion ? function (html) { return html.replace('class="pfan"', 'class="pfan is-new"'); } : null;
-      fan.ids.forEach(function (id) {
+      fan.ids.forEach(function (id, k) {
         var p = printers[byId[id]];
         var own = map.latLngToLayerPoint([p.lat, p.lng]);
-        var offset = fan.offsets[id] || [0, 0];
+        var offset = def.offsets[k] || [0, 0];
         var dx = Math.round(centre.x + offset[0] - own.x);
         var dy = Math.round(centre.y + offset[1] - own.y);
         var tappable = !p.locationOnly && live;
@@ -799,7 +804,7 @@ export function buildMapHtml(model: MapModel): string {
       var target = Math.max(FAN_ZOOM, z);
       var def = (MODEL.printerGroups && MODEL.printerGroups.fans && MODEL.printerGroups.fans[g.key]) || null;
       var order = def ? def.members : g.members;
-      pendingFan = { ids: order.map(function (i) { return printers[i].id; }), lat: g.lat, lng: g.lng, def: def };
+      pendingFan = { key: g.key, ids: order.map(function (i) { return printers[i].id; }), lat: g.lat, lng: g.lng, def: def };
       // The fan is committed when this move ends (moveend), never before.
       map.setView(fanCentre(pendingFan, target), target, { animate: animate });
     }
@@ -832,7 +837,7 @@ export function buildMapHtml(model: MapModel): string {
         return !b.ids.some(function (id) { return p.ids.indexOf(id) !== -1; });
       }).map(function (b) {
         var at = map.latLngToContainerPoint([b.lat, b.lng]);
-        return { x: at.x + b.dx, y: at.y + b.dy, w: b.w + 8, h: Math.max(44, b.h + 8) };
+        return { x: at.x, y: at.y, w: b.w + 8, h: Math.max(44, b.h + 8) };
       });
       return p.def.offsets.every(function (offset, i) {
         var w = p.def.targets[i][0], h = p.def.targets[i][1];
@@ -857,9 +862,9 @@ export function buildMapHtml(model: MapModel): string {
         if (listed.length) notify({ type: 'group', ids: listed });
         return;
       }
-      fan = { ids: p.ids.slice(), lat: p.lat, lng: p.lng, offsets: {} };
-      p.ids.forEach(function (id, k) { fan.offsets[id] = p.def.offsets[k] || [0, 0]; });
+      fan = { key: p.key, ids: p.ids.slice(), lat: p.lat, lng: p.lng };
       drawPrinterMarkers(MODEL);
+      if (!fan) return;
       // Keyboard focus moves to the first revealed shop, not back to the page.
       var first = printerMarkers['f:' + fan.ids[0]];
       var el = first && first.marker.getElement && first.marker.getElement();
@@ -903,6 +908,8 @@ export function buildMapHtml(model: MapModel): string {
           if (pendingFan && mapLoaded) commitFan();
         });
         map.on('load', function () { mapLoaded = true; });
+        // A smaller map (a rotated phone, a resized window) rechecks an open fan.
+        map.on('resize', function () { if (MODEL.printers) drawPrinterMarkers(MODEL); });
         map.on('zoomend', function () {
           if (mapLoaded) regroup();
           else map.once('load', regroup);

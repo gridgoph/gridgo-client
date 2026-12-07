@@ -122,13 +122,58 @@ describe("pin groups", () => {
     expect(groupsAtZoom(pinGroupsByZoom(minimum), DEFAULT_ZOOM)[0].label).toBe("₱50 min");
   });
 
-  it("never swallows the selected shop: its card is open", () => {
-    const pins = MAP_FIXTURE.map((row) => (row.id === "matina_b" ? { ...row, selected: true } : row));
-    const groups = groupsAtZoom(pinGroupsByZoom(pins), DEFAULT_ZOOM);
-    expect(ids(groupOf(groups, "matina_a", pins)!, pins)).toEqual(["matina_a", "matina_c"]);
-    expect(groupOf(groups, "matina_b", pins)).toBeUndefined();
-    // The lowest price left is the group's.
-    expect(groupOf(groups, "matina_a", pins)!.label).toBe("from ₱12");
+  it("never swallows the selected shop into a group that zoom can split: its card is open", () => {
+    const pins = MAP_FIXTURE.map((row) => (row.id === "street_a" ? { ...row, selected: true } : row));
+    const groups = pinGroupsByZoom(pins);
+    for (const zoom of [DEFAULT_ZOOM, 16, 18]) expect(groupOf(groupsAtZoom(groups, zoom), "street_a", pins)).toBeUndefined();
+    // Its street neighbour stands on its own spot, never moved.
+    expect(groupOf(groupsAtZoom(groups, DEFAULT_ZOOM), "street_b", pins)).toBeUndefined();
+  });
+
+  // Confirmation pass on #565: no displaced pins. A building holding the selected shop is one pin at its spot.
+  it("keeps a building that holds the selected shop as one group pin at its spot, drawn selected, at every zoom", () => {
+    const pins = MAP_FIXTURE.map((row) => (row.id === "matina_b" ? { ...row, selected: true, name: "Test Shop B" } : row));
+    const groups = pinGroupsByZoom(pins);
+    for (const zoom of [DEFAULT_ZOOM, 16, 18, 19]) {
+      const building = groupOf(groupsAtZoom(groups, zoom), "matina_b", pins)!;
+      expect(ids(building, pins)).toEqual(["matina_a", "matina_b", "matina_c"]);
+      expect(building.selected).toBe(true);
+      expect(building.split).toBeNull();
+      expect(building).not.toHaveProperty("offset");
+      expect(building.label).toBe("from ₱3");
+      expect(building.title).toBe("3 shops here, from 3 pesos, Test Shop B selected, double tap to zoom");
+      // Its fan is the same fan as when nothing is selected.
+      expect(groups.fans[building.key]!.members.map((index) => pins[index].id).sort()).toEqual(["matina_a", "matina_b", "matina_c"]);
+    }
+    expect(groups).not.toHaveProperty("nudges");
+  });
+
+  it("an unavailable shop at the selected shop's spot is in its group pin, so its card can be reached", () => {
+    const pins = [pin("a", UM_MATINA, { selected: true }), pin("greyed", UM_MATINA, { label: "Too far", priceMinor: null, open: false })];
+    const groups = pinGroupsByZoom(pins);
+    for (const zoom of [12, 18, 19]) {
+      const [only] = groupsAtZoom(groups, zoom);
+      expect(only.members).toEqual([0, 1]);
+      expect(only.tappable).toBe(true);
+    }
+    expect(groups.fans["0-1"]).not.toBeNull();
+  });
+
+  // Confirmation pass on #565, case 3: a separate shop 48px south of two coincident shops, after a fold.
+  it("draws a separate shop 48px south of a building holding the selected shop on its own spot, clear of the group pin", () => {
+    const perPixel = (UM_MATINA.lat - 0.001 - UM_MATINA.lat) / (projectPoint(UM_MATINA.lat - 0.001, UM_MATINA.lng, 18).y - projectPoint(UM_MATINA.lat, UM_MATINA.lng, 18).y);
+    const south = { lat: UM_MATINA.lat + 48 * perPixel, lng: UM_MATINA.lng };
+    const pins = [
+      pin("a", UM_MATINA, { selected: true }),
+      pin("greyed", UM_MATINA, { label: "Too far", priceMinor: null, open: false }),
+      pin("c", south, { label: "₱40", priceMinor: 4000 }),
+    ];
+    const drawn = groupsAtZoom(pinGroupsByZoom(pins), 18);
+    expect(drawn.map((group) => group.members)).toEqual([[0, 1]]);
+    const group = { ...projectPoint(drawn[0].lat, drawn[0].lng, 18), width: drawn[0].width, height: drawn[0].height };
+    const lone = { ...projectPoint(south.lat, south.lng, 18), ...chipSize(pins[2]) };
+    expect(Math.round(lone.y - group.y)).toBe(48);
+    expect(boxesOverlap(group, lone, 0)).toBe(false);
   });
 
   it("changes nothing when no pins overlap", () => {
@@ -226,38 +271,6 @@ describe("pin groups", () => {
     expect(fanFits(fan, spot, view)).toBe(true);
     const third = { x: 180, y: 300 - 43, ...targetSize(chipSize(pin("c", UM_MATINA))) };
     expect(fanFits(fan, spot, view, [third])).toBe(false);
-  });
-
-  // Review of #565, finding 2: after a fan folded, the selected shop and its neighbour sat on the same point.
-  it("moves a shop the selected chip would cover just below it, clear of it, at every zoom", () => {
-    const pair = [pin("a", UM_MATINA, { selected: true }), pin("b", UM_MATINA, { label: "Ask price", priceMinor: null, ask: true })];
-    const groups = pinGroupsByZoom(pair);
-    for (const zoom of [12, 15, 18, 19]) {
-      const offset = groups.nudges[zoom]?.[1];
-      expect(offset).toBeDefined();
-      const at = projectPoint(UM_MATINA.lat, UM_MATINA.lng, zoom);
-      const selected = { ...at, ...targetSize(chipSize(pair[0])) };
-      const moved = { x: at.x + offset![0], y: at.y + offset![1], ...targetSize(chipSize(pair[1])) };
-      expect(boxesOverlap(selected, moved, 0)).toBe(false);
-    }
-  });
-
-  it("keeps the rest of the selected shop's building as one group beside it, whose fan spreads the selected shop too", () => {
-    const pins = MAP_FIXTURE.map((row) => (row.id === "matina_b" ? { ...row, selected: true } : row));
-    const groups = pinGroupsByZoom(pins);
-    const beside = groupOf(groupsAtZoom(groups, 19), "matina_a", pins)!;
-    expect(ids(beside, pins)).toEqual(["matina_a", "matina_c"]);
-    expect(beside.offset).toBeDefined();
-    expect(beside.split).toBeNull();
-    expect(groups.fans[beside.key]!.members.map((index) => pins[index].id).sort()).toEqual(["matina_a", "matina_b", "matina_c"]);
-  });
-
-  it("an unavailable shop beside the selected one is still drawn where it can be tapped", () => {
-    const pins = [
-      pin("a", UM_MATINA, { selected: true }),
-      pin("greyed", UM_MATINA, { label: "Too far", priceMinor: null, open: false }),
-    ];
-    expect(pinGroupsByZoom(pins).nudges[18][1]).toBeDefined();
   });
 
   it("a tap zooms to where the group splits, or (one building) to its street and fans out", () => {

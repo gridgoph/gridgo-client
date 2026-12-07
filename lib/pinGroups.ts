@@ -14,9 +14,11 @@
  * pins and a pan never regroups anything. They are built from the deepest zoom
  * outwards, merging only, so groups nest: zooming in only ever splits one.
  *
- * The selected pin is never grouped. Whatever would sit under it (the other
- * shops in its building, a greyed shop next door) is drawn just below it with
- * a line back to its spot, so every shop stays reachable.
+ * The selected pin is never grouped with shops that zoom can separate from
+ * it, so its card's pin stays where the client tapped it. Shops that share its
+ * spot even at the deepest zoom (one building) cannot be separated, so they
+ * stay one group pin at that spot, drawn selected; a tap fans or lists them
+ * again. Nothing is ever drawn away from its own spot except in an open fan.
  */
 
 /** What a pin needs for grouping: where it is, what its chip says, whether it can be grouped. */
@@ -29,8 +31,10 @@ export type GroupablePin = {
   open: boolean;
   /** The price the chip already shows, in minor units; null when it shows none. */
   priceMinor?: number | null;
-  /** The pin whose card is open: never grouped, so it stays where the client tapped it. */
+  /** The pin whose card is open: never grouped with shops zoom can separate from it. */
   selected?: boolean;
+  /** The shop's name, said when its building's group pin is the selected one. */
+  name?: string;
   /** The smaller, quieter "Ask price" chip. */
   ask?: boolean;
   kind?: string;
@@ -64,13 +68,13 @@ export type PinGroup = {
   /** The chip's size, px. */
   width: number;
   height: number;
-  /** Drawn this far from its own centre, below the selected pin it would otherwise sit under. */
-  offset?: Offset;
+  /** It holds the selected shop (one building): drawn in the selected style. */
+  selected?: boolean;
 };
 
 /** A same-building group spread round its spot. */
 export type PinFan = {
-  /** Pin indices, in ring order. Includes the selected pin when it is in the same building. */
+  /** Pin indices, in ring order. Includes the selected pin when it is in the building. */
   members: number[];
   /** Each member's chip centre from the spot, px. */
   offsets: Offset[];
@@ -85,10 +89,8 @@ export type PinGroups = {
   maxZoom: number;
   /** Below this zoom the groups at `lowZoom` stand for those zooms too. */
   lowZoom: number;
-  /** Groups of two or more (and the selected pin's neighbours) for each zoom from `lowZoom` to `maxZoom`. */
+  /** Groups of two or more for each zoom from `lowZoom` to `maxZoom`. */
   zooms: Record<number, PinGroup[]>;
-  /** A lone pin that would sit under the selected pin, moved below it: zoom → pin index → offset. */
-  nudges: Record<number, Record<number, Offset>>;
   /**
    * For each group that never splits: its fan, or null when no ring clears
    * every target (too many shops for a phone). The map lists those instead.
@@ -194,12 +196,18 @@ export function groupFace(
     said = label === CLOSED ? "all closed" : label.toLowerCase();
   }
   const tappable = rows.some((pin) => !pin.locationOnly);
+  const selected = rows.find((pin) => pin.selected);
   return {
     label,
     closed,
     home: rows.every((pin) => pin.kind === "home"),
     tappable,
-    title: [`${rows.length} shops here`, said, tappable ? "double tap to zoom" : null].filter(Boolean).join(", "),
+    title: [
+      `${rows.length} shops here`,
+      said,
+      selected ? `${selected.name || "one"} selected` : null,
+      tappable ? "double tap to zoom" : null,
+    ].filter(Boolean).join(", "),
   };
 }
 
@@ -277,49 +285,56 @@ export function fanLayout(sizes: { width: number; height: number }[]): Pick<PinF
   return null;
 }
 
-/** Below the selected chip, a gap apart: where its neighbour is drawn instead of underneath it. */
-function besideOffset(selected: Box, own: { x: number; y: number }, size: { height: number }): Offset {
-  const y = selected.y + selected.height / 2 + HIT_SLOP + GAP + Math.max(size.height, TOUCH - 2 * HIT_SLOP) / 2 + HIT_SLOP;
-  return [Math.round(selected.x - own.x), Math.round(y - own.y)];
-}
-
 /**
- * The groups for every zoom. The selected pin is left out, so it is never
- * swallowed into a group while its card is open, and what would sit under it
- * is moved just below it.
+ * The groups for every zoom. The selected pin is never grouped with shops zoom
+ * can separate from it; the shops at its own spot (still overlapping at the
+ * deepest zoom: one building) stay one group pin there, drawn selected.
  */
 export function pinGroupsByZoom(pins: GroupablePin[], options: PinGroupOptions = {}): PinGroups {
   const maxZoom = options.maxZoom ?? PIN_GROUP_MAX_ZOOM;
   const scale = options.textScale != null && Number.isFinite(options.textScale) ? Math.max(1, options.textScale) : 1;
   const zooms: Record<number, PinGroup[]> = {};
-  const nudges: Record<number, Record<number, Offset>> = {};
   const fans: Record<string, PinFan | null> = {};
   const sizes = pins.map((pin) => {
     const size = chipSize(pin, scale);
     return [Math.round(size.width), Math.round(size.height)] as [number, number];
   });
-  const selectedIndex = pins.findIndex((pin) => pin.selected && Number.isFinite(pin.lat) && Number.isFinite(pin.lng));
+  const placed = (pin: GroupablePin) => Number.isFinite(pin.lat) && Number.isFinite(pin.lng);
+  const selectedIndex = pins.findIndex((pin) => pin.selected && placed(pin));
   const fanFor = (key: string, members: number[]) => {
     if (key in fans) return;
     const layout = fanLayout(members.map((index) => chipSize(pins[index], scale)));
     fans[key] = layout ? { members, ...layout } : null;
   };
+  const single = (index: number): Cluster => ({ members: [index], lat: pins[index].lat, lng: pins[index].lng, x: 0, y: 0, ...chipSize(pins[index], scale) });
+  // The selected shop's spot: whatever still overlaps it at the deepest zoom.
+  let spot: number[] = [];
+  if (selectedIndex >= 0) {
+    const everyone = pins.flatMap((pin, index) => (placed(pin) ? [single(index)] : []));
+    const deepest = mergeAt(pins, everyone, maxZoom, scale).find((cluster) => cluster.members.includes(selectedIndex));
+    spot = (deepest?.members ?? [selectedIndex]).slice().sort((a, b) => a - b);
+  }
+  const atSpot = new Set(spot);
+  const spotGroup: PinGroup | null = spot.length >= 2
+    ? (() => {
+        const lat = spot.reduce((sum, index) => sum + pins[index].lat, 0) / spot.length;
+        const lng = spot.reduce((sum, index) => sum + pins[index].lng, 0) / spot.length;
+        const key = spot.join("-");
+        fanFor(key, spot);
+        return { key, members: spot, lat, lng, ...groupFace(pins, spot), ...groupBox(pins, spot, scale), split: null, selected: true };
+      })()
+    : null;
   let clusters: Cluster[] = [];
   pins.forEach((pin, index) => {
-    if (index === selectedIndex || pin.selected || !Number.isFinite(pin.lat) || !Number.isFinite(pin.lng)) return;
-    clusters.push({ members: [index], lat: pin.lat, lng: pin.lng, x: 0, y: 0, ...chipSize(pin, scale) });
+    if (atSpot.has(index) || pin.selected || !placed(pin)) return;
+    clusters.push(single(index));
   });
   let deeper = new Map<string, PinGroup>();
   let lowZoom = maxZoom;
   for (let zoom = maxZoom; zoom >= 0; zoom -= 1) {
     clusters = mergeAt(pins, clusters, zoom, scale);
     const here = new Map<string, PinGroup>();
-    const drawn: PinGroup[] = [];
-    const selected = selectedIndex >= 0
-      ? { ...projectPoint(pins[selectedIndex].lat, pins[selectedIndex].lng, zoom), ...chipSize(pins[selectedIndex], scale) }
-      : null;
-    // Clusters the selected chip would cover: drawn together just below it.
-    const under = selected ? clusters.filter((cluster) => boxesOverlap(cluster, selected)) : [];
+    const drawn: PinGroup[] = spotGroup ? [spotGroup] : [];
     for (const cluster of clusters) {
       if (cluster.members.length < 2) continue;
       const members = cluster.members.slice().sort((a, b) => a - b);
@@ -335,43 +350,15 @@ export function pinGroupsByZoom(pins: GroupablePin[], options: PinGroupOptions =
         split: zoom === maxZoom ? null : same ? same.split : zoom + 1,
       };
       here.set(key, group);
-      if (!under.includes(cluster)) drawn.push(group);
+      drawn.push(group);
       if (group.split == null) fanFor(key, members);
-    }
-    if (selected && under.length) {
-      const members = under.flatMap((cluster) => cluster.members).sort((a, b) => a - b);
-      const lat = members.reduce((sum, index) => sum + pins[index].lat, 0) / members.length;
-      const lng = members.reduce((sum, index) => sum + pins[index].lng, 0) / members.length;
-      const own = projectPoint(lat, lng, zoom);
-      if (members.length === 1) {
-        nudges[zoom] = { [members[0]]: besideOffset(selected, own, chipSize(pins[members[0]], scale)) };
-      } else {
-        // Its key carries the selected pin: a tap that fans it spreads the whole building, the selected shop too.
-        const key = `${members.join("-")}+${selectedIndex}`;
-        const same = deeper.get(key);
-        const size = groupBox(pins, members, scale);
-        const group: PinGroup = {
-          key,
-          members,
-          lat,
-          lng,
-          ...groupFace(pins, members),
-          ...size,
-          split: zoom === maxZoom ? null : same ? same.split : zoom + 1,
-          offset: besideOffset(selected, own, size),
-        };
-        here.set(key, group);
-        drawn.push(group);
-        if (group.split == null) fanFor(key, [selectedIndex, ...members]);
-      }
     }
     zooms[zoom] = drawn;
     deeper = here;
     lowZoom = zoom;
-    if (clusters.length <= 1 && !selected) break;
-    if (zoom === 0) break;
+    if (clusters.length <= 1 || zoom === 0) break;
   }
-  return { maxZoom, lowZoom, zooms, nudges, fans, sizes };
+  return { maxZoom, lowZoom, zooms, fans, sizes };
 }
 
 /** The zoom whose groups stand for a map zoom, clamped to the zooms worked out. */
@@ -422,7 +409,7 @@ export function pinGroupsFor(pins: GroupablePin[], options: PinGroupOptions = {}
   const key = JSON.stringify([
     options.maxZoom ?? null,
     options.textScale ?? null,
-    pins.map((pin) => [pin.id, pin.lat, pin.lng, pin.label, pin.open, pin.priceMinor ?? null, !!pin.selected, !!pin.ask, pin.kind ?? null, !!pin.locationOnly]),
+    pins.map((pin) => [pin.id, pin.lat, pin.lng, pin.label, pin.open, pin.priceMinor ?? null, !!pin.selected, pin.name ?? null, !!pin.ask, pin.kind ?? null, !!pin.locationOnly]),
   ]);
   if (cached?.key !== key) cached = { key, groups: pinGroupsByZoom(pins, options) };
   return cached.groups;

@@ -37,6 +37,8 @@ type Page = {
   chips: () => FakeMarker[];
   map: {
     zoom: number;
+    /** The map's size on screen; change it, then fire "resize". */
+    size: Point;
     setView: jest.Mock;
     fire: (name: string) => void;
     /** Hold animated camera moves until `finish`, as Leaflet's zoom animation does. */
@@ -58,6 +60,7 @@ function loadPage(model: MapModel, zoom = DEFAULT_ZOOM): Page {
   type FakeMap = Page["map"] & Record<string, unknown>;
   const map: FakeMap = {
     zoom,
+    size: point(WIDTH, HEIGHT),
     view: false,
     hold: false,
     on(names: string, fn: Handler): unknown {
@@ -78,7 +81,7 @@ function loadPage(model: MapModel, zoom = DEFAULT_ZOOM): Page {
     },
     getContainer: () => container,
     getZoom: () => (map.view ? map.zoom : undefined),
-    getSize: () => point(WIDTH, HEIGHT),
+    getSize: () => map.size,
     // As Leaflet does: movestart, then (after any animation) zoomend, load on the first view, moveend.
     setView: jest.fn((at: unknown, z?: number, options?: { animate?: boolean }): unknown => {
       const first = !map.view;
@@ -124,7 +127,7 @@ function loadPage(model: MapModel, zoom = DEFAULT_ZOOM): Page {
       const [lat, lng] = asLatLng(at);
       const p = projectPoint(lat, lng, map.zoom);
       const c = projectPoint(center[0], center[1], map.zoom);
-      return point(p.x - c.x + WIDTH / 2, p.y - c.y + HEIGHT / 2);
+      return point(p.x - c.x + map.size.x / 2, p.y - c.y + map.size.y / 2);
     },
     latLngToLayerPoint(at: unknown) {
       return (map.latLngToContainerPoint as (a: unknown) => Point)(at);
@@ -262,22 +265,62 @@ describe("printer map pin groups, in the page", () => {
     expect(document.activeElement).toBe(ring[0].element);
   });
 
-  it("keeps the fan open while one of its shops is selected, folds it on a tap elsewhere, and then keeps every shop reachable", () => {
+  it("keeps the fan open while one of its shops is selected, and folds it on a tap elsewhere back to one pin at its spot, drawn selected", () => {
     const page = loadPage(modelFor(MAP_FIXTURE));
     page.map.setView([7.07, 125.6], DEFAULT_ZOOM);
     groupWith(page, "from ₱3")!.click();
-    page.apply(modelFor(MAP_FIXTURE.map((row) => (row.id === "matina_c" ? { ...row, selected: true } : row))));
+    page.apply(modelFor(MAP_FIXTURE.map((row) => (row.id === "matina_c" ? { ...row, selected: true, name: "Test Shop C" } : row))));
     expect(fanned(page)).toHaveLength(3);
     expect(fanned(page).find((marker) => marker.element.textContent === "₱12")!.element.querySelector(".is-selected")).not.toBeNull();
     page.map.fire("click");
     expect(fanned(page)).toHaveLength(0);
-    // Folded (review of #565, finding 2): the other two are one group drawn just below the selected
-    // chip, never under it, and its fan spreads all three again.
-    const beside = groupWith(page, "from ₱3")!;
-    const dy = Number(/--dy:(-?\d+)px/.exec(beside.element.innerHTML)![1]);
-    expect(dy).toBeGreaterThanOrEqual(40);
-    beside.click();
+    // Confirmation pass on #565: no displaced pins. The building is its group pin, at its spot, selected.
+    const building = groupWith(page, "from ₱3")!;
+    expect(building.element.querySelector(".pchip.is-group.is-selected")).not.toBeNull();
+    expect(building.element.querySelector(".pfan")).toBeNull();
+    expect(building.latlng[0]).toBeCloseTo(UM_MATINA.lat, 6);
+    expect(building.element.getAttribute("aria-label")).toBe("3 shops here, from 3 pesos, Test Shop C selected, double tap to zoom");
+    expect(page.chips().some((marker) => marker.element.querySelector(".pfan"))).toBe(false);
+    building.click();
     expect(fanned(page)).toHaveLength(3);
+  });
+
+  // Confirmation pass on #565, case 1: the bottom inset grows to 435px under an open three-shop fan.
+  it("folds an open fan when the bottom panel grows over it, and does not move it", () => {
+    const page = loadPage(modelFor(MAP_FIXTURE, 200));
+    page.map.setView([7.07, 125.6], DEFAULT_ZOOM);
+    groupWith(page, "from ₱3")!.click();
+    expect(fanned(page)).toHaveLength(3);
+    const moves = page.map.setView.mock.calls.length;
+    page.apply(modelFor(MAP_FIXTURE, 435));
+    expect(fanned(page)).toHaveLength(0);
+    expect(groupWith(page, "from ₱3")).toBeDefined();
+    expect(page.map.setView.mock.calls.length).toBe(moves);
+    expect(page.posted.filter((message) => (message as { type: string }).type === "group")).toEqual([]);
+  });
+
+  // Confirmation pass on #565, case 2: a third shop arrives 43px north of an open two-shop fan.
+  it("folds an open fan when a shop arrives under it", () => {
+    const pair = [pin("a", UM_MATINA), pin("b", UM_MATINA, { label: "₱30", priceMinor: 3000 })];
+    const page = loadPage(modelFor(pair));
+    page.map.setView([UM_MATINA.lat, UM_MATINA.lng], FAN_ZOOM);
+    groupWith(page, "from ₱20")!.click();
+    expect(fanned(page)).toHaveLength(2);
+    page.apply(modelFor([...pair, pin("c", { lat: UM_MATINA.lat + 0.00023, lng: UM_MATINA.lng }, { label: "₱40", priceMinor: 4000 })]));
+    expect(fanned(page)).toHaveLength(0);
+    expect(page.chips().map((marker) => marker.element.textContent)).toEqual(expect.arrayContaining(["₱40"]));
+    expect(groupWith(page, "from ₱20")).toBeDefined();
+  });
+
+  it("folds an open fan when the map gets smaller than it", () => {
+    const page = loadPage(modelFor(MAP_FIXTURE));
+    page.map.setView([7.07, 125.6], DEFAULT_ZOOM);
+    groupWith(page, "from ₱3")!.click();
+    expect(fanned(page)).toHaveLength(3);
+    // A phone turned on its side: the map is now shorter than the ring above its controls.
+    page.map.size = point(360, 160);
+    page.map.fire("resize");
+    expect(fanned(page)).toHaveLength(0);
   });
 
   // Review of #565, finding 3.
