@@ -72,7 +72,10 @@ it("enlarges a plan sample from its arrow and prints it from the viewer (35BF569
   expect(mockPush).not.toHaveBeenCalled();
 
   await fireEvent.press(screen.getByTestId("plan-sample-print"));
-  expect(mockPush).toHaveBeenCalledWith({ pathname: "/express", params: { plan: "blue_ink" } });
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: "/request/how-soon",
+    params: { plan: "blue_ink", category: "specialized_prototyping", subcategory: "blue_print" },
+  });
   expect(await screen.findByTestId("plan-express-blue_ink")).toBeTruthy();
   expect(screen.queryByTestId("plan-sample-viewer")).toBeNull();
 });

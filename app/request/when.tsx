@@ -33,6 +33,7 @@ import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useCart } from "@/store/cart";
 import { useJobDeadline } from "@/store/jobDeadline";
 import { useJobFulfilment, withJobFulfilment } from "@/store/jobFulfilment";
+import { useReorderJob } from "@/store/reorderJob";
 import { useSeasonWindows } from "@/store/seasonWindows";
 import { withJobRanking } from "@/store/orderRanking";
 import {
@@ -101,6 +102,10 @@ export default function WhenScreen() {
     current?: string;
   }>();
   const groupMode = mode === "group";
+  // Only while the carried job has not yet become a basket line.
+  const carriedLine = useReorderJob((state) =>
+    state.job?.from === "express" && state.job.lineId == null && state.job.subcategory === subcategory ? state.job.carriedLine ?? null : null,
+  );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -356,6 +361,12 @@ export default function WhenScreen() {
         <Text className="text-h2 text-text-primary">
           {groupMode ? `New date for ${label ?? "these items"}` : `When do you need your ${thing}?`}
         </Text>
+        {/* "Order the regular way" left Express: say what came along and what is asked again. */}
+        {carriedLine && !groupMode ? (
+          <Text testID="carried-from-express" className="mt-1 text-body text-text-secondary">
+            {carriedLine}
+          </Text>
+        ) : null}
         {groupMode ? (
           <Text className="mt-1 text-body text-text-secondary">
             {current ? `${groupDateLine(current)} now. ` : ""}Every item in this group moves to the

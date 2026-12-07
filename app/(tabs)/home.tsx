@@ -31,7 +31,8 @@ import { makeInert } from "@/lib/inert";
 import { useStartPrintJob } from "@/hooks/useStartPrintJob";
 import { useTourAutoStart, useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
-import { EXPRESS_FILES_HREF, shouldOpenMissionPopup } from "@/lib/expressGuide";
+import { shouldOpenMissionPopup } from "@/lib/expressGuide";
+import { howSoonHref } from "@/lib/howSoon";
 import { foundingTesterView } from "@/lib/foundingTester";
 import { MY_ORGS_ROUTE } from "@/lib/memberships";
 import { PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
@@ -49,6 +50,7 @@ import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCatego
 import { type HomePromotion } from "@/lib/homePromos";
 import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useCart } from "@/store/cart";
+import { useHowSoon } from "@/store/howSoon";
 import { pendingNoticeRoom, useHomeLayout } from "@/store/homeLayout";
 import { useHomeSummary, useOwnHomeSummary } from "@/store/homeSummary";
 import { useMemberships, useOwnMatches } from "@/store/memberships";
@@ -557,7 +559,10 @@ export default function HomeScreen() {
                       <HomeExpressTile
                         minHeight={bottomRowMinHeight}
                         onIntrinsicHeight={setReorderTileHeight}
-                        onPress={() => router.push(EXPRESS_FILES_HREF)}
+                        onPress={() => {
+                          useHowSoon.getState().open();
+                          router.push(howSoonHref());
+                        }}
                       />
                     </GuideTarget>
                   }

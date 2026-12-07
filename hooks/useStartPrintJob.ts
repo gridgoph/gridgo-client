@@ -2,13 +2,39 @@ import { useCallback } from "react";
 import { useRouter } from "expo-router";
 
 import * as api from "@/lib/api";
+import { asksHowSoon, howSoonHref, type PrintTarget } from "@/lib/howSoon";
 import { clearMatchSelections } from "@/lib/matchSelection";
 import { nextAddresses, nextDeadline, nextSettings } from "@/lib/requestStepPrefetch";
+import { useHowSoon } from "@/store/howSoon";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useJobDeadline } from "@/store/jobDeadline";
 import { useJobFulfilment } from "@/store/jobFulfilment";
 import { jobRankingNow, useOrderRanking } from "@/store/orderRanking";
 import { useReorderJob } from "@/store/reorderJob";
+
+/**
+ * A new job on this product: the last job's date, delivery, ranking, reorder
+ * and picks are dropped, and the date step's reads start. A new job is asked
+ * its own ranking again, and no pick from an earlier match may ride along.
+ * The deadline comes before the match, because it decides which shops are
+ * offered at all rather than how they are ranked.
+ */
+export function beginPrintJob({ category, subcategory }: PrintTarget): void {
+  useJobDeadline.getState().clear();
+  useJobFulfilment.getState().clear();
+  useOrderRanking.getState().clear();
+  useReorderJob.getState().clear();
+  clearMatchSelections();
+  nextDeadline.start(subcategory, () => api.deadlineDays(subcategory));
+  nextAddresses.start("", () => api.listAddresses());
+  nextSettings.start("", () => usePlatformSettings.getState().load({ refresh: true }));
+  void api.recordFunnel({ kind: "product_viewed", productCode: subcategory });
+}
+
+/** The regular flow's first step for a product. */
+export function whenHref({ category, subcategory }: PrintTarget) {
+  return { pathname: "/request/when" as const, params: { subcategory, category } };
+}
 
 /**
  * Leaving the "what am I printing?" screens for the match.
@@ -20,6 +46,10 @@ import { useReorderJob } from "@/store/reorderJob";
  * no fulfilment question, the drop-off asked first only when distance leads,
  * and the address at checkout (`lib/requestFulfilment.ts`).
  *
+ * Document printing asks "How soon do you need it?" first
+ * (`lib/howSoon.ts`): Express or this flow. The question's own "Plan it for
+ * later" calls `beginPrintJob` itself.
+ *
  * Both category screens and Home route through this, so a job cannot start
  * with the last job's date, ranking or picks on one of them and not the other,
  * and every product picked is counted once as a funnel view.
@@ -29,23 +59,14 @@ export function useStartPrintJob() {
 
   return useCallback(
     (categoryCode: string, subcategoryCode: string) => {
-      // The deadline comes before the match, because it decides which shops are
-      // offered at all rather than how they are ranked. A new
-      // job is asked its own ranking again, and no pick from an earlier match
-      // may ride along onto it.
-      useJobDeadline.getState().clear();
-      useJobFulfilment.getState().clear();
-      useOrderRanking.getState().clear();
-      useReorderJob.getState().clear();
-      clearMatchSelections();
-      nextDeadline.start(subcategoryCode, () => api.deadlineDays(subcategoryCode));
-      nextAddresses.start("", () => api.listAddresses());
-      nextSettings.start("", () => usePlatformSettings.getState().load({ refresh: true }));
-      void api.recordFunnel({ kind: "product_viewed", productCode: subcategoryCode });
-      router.push({
-        pathname: "/request/when",
-        params: { subcategory: subcategoryCode, category: categoryCode },
-      });
+      if (asksHowSoon(categoryCode, subcategoryCode)) {
+        useHowSoon.getState().open();
+        router.push(howSoonHref());
+        return;
+      }
+      const target = { category: categoryCode, subcategory: subcategoryCode };
+      beginPrintJob(target);
+      router.push(whenHref(target));
     },
     [router],
   );

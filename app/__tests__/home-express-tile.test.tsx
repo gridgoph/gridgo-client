@@ -15,13 +15,14 @@ beforeEach(() => {
   resetExpressHome({ showPopup: false });
 });
 
-// client#441: the yellow Express tile took Reorder's place.
-it("opens Express Files from the yellow tile, and Reorder is gone", async () => {
+// client#441: the yellow Express tile took Reorder's place. It asks "How soon
+// do you need it?" before any file is chosen (captain, 7 December 2026).
+it("asks how soon from the yellow tile, and Reorder is gone", async () => {
   await renderScreen(<HomeScreen />);
 
   expect(screen.queryByTestId("reorder-tile")).toBeNull();
   expect(await screen.findByText("Print your docs now")).toBeTruthy();
   expect(screen.getByText("Skip the line →")).toBeTruthy();
   fireEvent.press(screen.getByLabelText("Express. Print your docs now"));
-  expect(mockPush).toHaveBeenCalledWith("/express");
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/request/how-soon", params: {} });
 });

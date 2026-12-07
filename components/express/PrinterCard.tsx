@@ -400,7 +400,19 @@ export function PrinterCard(props: {
  * this Express order. It says why in one plain line and offers the regular
  * way to order. It is never priced and has no Send.
  */
-export function UnavailableCard({ card, onRegular, onClose }: { card: ExpressShop; onRegular: () => void; onClose: () => void }) {
+export function UnavailableCard({
+  card,
+  onRegular,
+  regularWait = null,
+  onClose,
+}: {
+  card: ExpressShop;
+  onRegular: () => void;
+  /** Why the regular way waits (an Express attempt still unsettled), with its Check again. */
+  regularWait?: RegularWaitProps | null;
+  onClose: () => void;
+}) {
+  const regularBlocked = regularWait?.blocked ?? null;
   const colors = useThemeColors();
   const home = isHomePrinter(card);
   const name = home ? "Home printer" : card.name;
@@ -435,9 +447,13 @@ export function UnavailableCard({ card, onRegular, onClose }: { card: ExpressSho
         <CircleSlash size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-primary">{why}</Text>
       </View>
-      <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
-        <Text className="text-button text-text-primary">Order the regular way</Text>
-      </Pressable>
+      {regularWait && regularBlocked ? (
+        <RegularWait {...regularWait} />
+      ) : (
+        <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
+          <Text className="text-button text-text-primary">Order the regular way</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -528,3 +544,22 @@ export function AskPriceCard({
 
 /** What an Ask price card promises, before anything is sent. */
 export const ASK_PRICE_LINE = "The shop gets 1 minute to send its price for your files. You agree before you pay.";
+
+export type RegularWaitProps = { blocked: string | null; openOrders: () => void };
+
+/**
+ * Drawn in place of "Order the regular way" while an Express request may
+ * still be going through: one line and one action, Open my orders.
+ */
+export function RegularWait({ blocked, openOrders, center = false }: RegularWaitProps & { center?: boolean }) {
+  return (
+    <View className="gap-2">
+      <Text className={`${center ? "text-center " : ""}text-body text-text-secondary`} accessibilityLiveRegion="polite">
+        {blocked}
+      </Text>
+      <Pressable onPress={openOrders} accessibilityRole="button" className="gg-btn-secondary">
+        <Text className="text-button text-text-primary">Open my orders</Text>
+      </Pressable>
+    </View>
+  );
+}

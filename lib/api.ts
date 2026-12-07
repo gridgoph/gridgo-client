@@ -7917,6 +7917,15 @@ export async function prepareExpressPreview(body: {
   return result.files ?? [];
 }
 
+/**
+ * `DELETE /express/drafts/:cartId` — discard the client's own unplaced Express
+ * draft and release anything it holds (a voucher reservation). A checked-out
+ * or group cart is refused by GRIDGO and left as it is.
+ */
+export async function discardExpressDraft(cartId: string): Promise<void> {
+  await request(`/express/drafts/${encodeURIComponent(cartId)}`, { method: "DELETE" });
+}
+
 /** `POST /express/drafts` — a fresh internal draft for one exact set of choices. */
 export async function createExpressDraft(body: ExpressDraftBody): Promise<ExpressDraft> {
   return request<ExpressDraft>("/express/drafts", { method: "POST", body: JSON.stringify(body) });

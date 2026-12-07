@@ -66,16 +66,19 @@ export function showsOperationsQuotes(categoryCode: string | null | undefined): 
 }
 
 /**
- * Where plans are ordered the regular way: the Specialized & prototyping
- * page, whose Blueprint & CAD plotting card runs the scheduling flow. Express
- * leaves here when no shop can take a plan (UX review C-12); Docs has no plan
- * product.
+ * Express "Your files", opened on Plans of this type. A plan card passes its
+ * own product too, so "Order the regular way" orders that same card; the
+ * question passes `from` so Express knows it is the question's child.
  */
-export const REGULAR_PLANS_HREF = `/request/${PLANS_CATEGORY_CODE}` as const;
-
-/** Express "Your files", opened on Plans of this type. */
-export function expressPlanHref(planType: ExpressPlanType) {
-  return { pathname: "/express", params: { plan: planType } } as const;
+export function expressPlanHref(
+  planType: ExpressPlanType,
+  card?: { category: string; subcategory: string } | null,
+  from?: "how-soon",
+) {
+  return {
+    pathname: "/express" as const,
+    params: { plan: planType, ...(card ? { category: card.category, subcategory: card.subcategory } : {}), ...(from ? { from } : {}) },
+  };
 }
 
 /** The `plan` param Express was opened with, if it names a plan type. */

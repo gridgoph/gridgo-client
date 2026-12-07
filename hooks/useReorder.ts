@@ -1,8 +1,9 @@
 import { useCallback } from "react";
 import { useRouter } from "expo-router";
 
-import { useStartPrintJob } from "@/hooks/useStartPrintJob";
+import { beginPrintJob, whenHref } from "@/hooks/useStartPrintJob";
 import * as api from "@/lib/api";
+import { asksHowSoon, howSoonHref } from "@/lib/howSoon";
 import { artworkCheckFailure } from "@/lib/artworkUpload";
 import { newJobTicket, ticketIsCurrent } from "@/lib/jobTicket";
 import {
@@ -13,6 +14,7 @@ import {
   type ReorderTarget,
 } from "@/lib/reorder";
 import { useBasketGroupTarget } from "@/store/basketGroup";
+import { useHowSoon } from "@/store/howSoon";
 import { useJobFulfilment } from "@/store/jobFulfilment";
 import { useListingDraft } from "@/store/listingDraft";
 import { useReorderJob, type ReorderFile } from "@/store/reorderJob";
@@ -47,12 +49,13 @@ async function keptArtwork(order: api.Order): Promise<ReorderFile[]> {
  * starts (`useStartPrintJob`), with the product known and what still applies
  * carried along (`lib/reorder.ts`). It joins an open basket like a new print
  * does, and when nothing says which product it was, the client chooses.
+ * Document printing asks "How soon do you need it?" first, like any new
+ * document order; "Plan it for later" continues this prepared job.
  *
  * Home's tile, the "+" sheet and the Orders tab all reorder through here.
  */
 export function useReorder() {
   const router = useRouter();
-  const startJob = useStartPrintJob();
 
   const reorder = useCallback(
     async (order: api.Order) => {
@@ -68,7 +71,7 @@ export function useReorder() {
       useBasketGroupTarget.getState().clear();
       // Answers left on a sheet by an earlier job must not outrank this order's.
       useListingDraft.getState().clear();
-      startJob(target.category, target.subcategory);
+      beginPrintJob(target);
       useJobFulfilment.getState().set(reorderFulfilment(order));
       const jobId = useReorderJob.getState().start({
         subcategory: target.subcategory,
@@ -78,8 +81,14 @@ export function useReorder() {
         artworkNote: null,
       });
       void keptArtwork(order).then((files) => useReorderJob.getState().update(jobId, { files }));
+      if (asksHowSoon(target.category, target.subcategory)) {
+        useHowSoon.getState().open(target);
+        router.push(howSoonHref());
+      } else {
+        router.push(whenHref(target));
+      }
     },
-    [router, startJob],
+    [router],
   );
 
   return { reorder };
