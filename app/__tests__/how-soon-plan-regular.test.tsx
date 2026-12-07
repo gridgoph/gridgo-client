@@ -15,7 +15,7 @@ it("starts the card's own product on the date step", async () => {
   useHowSoon.getState().open();
   await renderScreen(<HowSoonScreen />);
 
-  fireEvent.press(screen.getByTestId("how-soon-regular"));
+  await fireEvent.press(screen.getByTestId("how-soon-regular"));
   expect(mockPush).toHaveBeenCalledWith({
     pathname: "/request/when",
     params: { subcategory: "digital_blueprint_white_paper", category: "specialized_prototyping" },

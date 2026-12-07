@@ -15,7 +15,10 @@ it("opens Express on the card's plan for as soon as possible", async () => {
   useHowSoon.getState().open();
   await renderScreen(<HowSoonScreen />);
 
-  expect(screen.getByText("Your plan files come next.")).toBeTruthy();
-  fireEvent.press(screen.getByTestId("how-soon-soon"));
-  expect(mockPush).toHaveBeenCalledWith({ pathname: "/express", params: { plan: "blue_paper" } });
+  await fireEvent.press(screen.getByTestId("how-soon-soon"));
+  // The card rides along, so "Order the regular way" can order that same card.
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: "/express",
+    params: { plan: "blue_paper", category: "specialized_prototyping", subcategory: "digital_blueprint_white_paper" },
+  });
 });

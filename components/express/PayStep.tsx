@@ -524,6 +524,8 @@ export function PayFooter() {
     setPlacedNote(null);
     const cartId = draft.cartId;
     const startedAt = checkoutStartedAt();
+    // Until GRIDGO answers for sure, the order may exist: "Order the regular way" waits on this.
+    useExpress.setState({ checkingOut: cartId });
     // The order screen, once GRIDGO has the order however the phone heard of it.
     const openOrder = (orderId: string) => {
       placed.current = true;
@@ -572,6 +574,8 @@ export function PayFooter() {
         return;
       }
       settleCheckoutKey(cartId);
+      // Refused for sure: nothing was placed.
+      if (useExpress.getState().checkingOut === cartId) useExpress.setState({ checkingOut: null });
       const code = apiErrorCode(failure);
       if (code === "express_preview_required") {
         useExpress.getState().setTicked(false);

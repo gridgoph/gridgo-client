@@ -65,9 +65,14 @@ export function showsOperationsQuotes(categoryCode: string | null | undefined): 
   return SHOW_SPECIALIZED_QUOTES || canonicalCategoryCode(categoryCode) !== PLANS_CATEGORY_CODE;
 }
 
-/** Express "Your files", opened on Plans of this type. */
-export function expressPlanHref(planType: ExpressPlanType) {
-  return { pathname: "/express", params: { plan: planType } } as const;
+/**
+ * Express "Your files", opened on Plans of this type. A plan card passes its
+ * own product too, so "Order the regular way" orders that same card.
+ */
+export function expressPlanHref(planType: ExpressPlanType, card?: { category: string; subcategory: string } | null) {
+  return card
+    ? ({ pathname: "/express", params: { plan: planType, category: card.category, subcategory: card.subcategory } } as const)
+    : ({ pathname: "/express", params: { plan: planType } } as const);
 }
 
 /** The `plan` param Express was opened with, if it names a plan type. */

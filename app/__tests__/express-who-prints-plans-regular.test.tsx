@@ -16,6 +16,8 @@ jest.mock("@/lib/api", () => ({
   listAddresses: jest.fn(async () => []),
   deadlineDays: jest.fn(async () => ({ days: [] })),
   recordFunnel: jest.fn(async () => undefined),
+  discardExpressDraft: jest.fn(async () => undefined),
+  productCategoriesNow: jest.fn(() => []),
 }));
 
 // UX review C-12: no shop could take an Express plan, and "Order the regular
@@ -31,7 +33,7 @@ it("starts a regular plans order, not a page of Express cards", async () => {
   });
   await renderScreen(<PrinterStep />);
 
-  fireEvent.press(screen.getByRole("button", { name: "Order the regular way" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Order the regular way" }));
   await waitFor(() =>
     expect(mockReplace).toHaveBeenCalledWith({
       pathname: "/request/when",
@@ -40,5 +42,6 @@ it("starts a regular plans order, not a page of Express cards", async () => {
   );
   expect(mockDismissTo).not.toHaveBeenCalled();
   expect(useReorderJob.getState().job).toMatchObject({ from: "express", subcategory: "blueprint_cad_plotting" });
-  expect(useReorderJob.getState().job?.carriedLine).toContain("Size and colour are asked again");
+  // The fixture's tree has no Whiteprint card, so GRIDGO's plotting product is used and said.
+  expect(useReorderJob.getState().job?.carriedLine).toMatch(/^Your plans will be ordered as /);
 });

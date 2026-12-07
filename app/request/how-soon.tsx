@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { CalendarDays, Check, ChevronRight, Zap, type LucideIcon } from "lucide-react-native";
+import { CalendarDays, Check, ChevronRight, FileText, Zap, type LucideIcon } from "lucide-react-native";
+import { useEffect } from "react";
 import { ScrollView, Text, View } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
 
 import { Pressable } from "@/components/Pressable";
 import { Screen } from "@/components/Screen";
@@ -10,14 +11,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { EXPRESS_FILES_HREF } from "@/lib/expressGuide";
-import {
-  HOW_SOON_CHOICES,
-  HOW_SOON_TITLE,
-  howSoonLine,
-  readHowSoonParams,
-  regularTarget,
-  type HowSoonAnswer,
-} from "@/lib/howSoon";
+import { HOW_SOON_CHOICES, HOW_SOON_TITLE, readHowSoonParams, regularTarget, type HowSoonAnswer } from "@/lib/howSoon";
 import { expressPlanHref } from "@/lib/planExpress";
 import { useHowSoon } from "@/store/howSoon";
 
@@ -26,11 +20,12 @@ const ICONS: Record<HowSoonAnswer, LucideIcon> = { soon: Zap, regular: CalendarD
 /**
  * "How soon do you need it?" (`lib/howSoon.ts`): the one question before a
  * document or plan order picks its files. Drawn from what the app already
- * holds — no read, no spinner. The choices sit low on the screen, in the
- * thumb's reach, and each answer continues at once:
- * "As soon as possible" opens Express exactly as before, "Plan it for later"
- * starts the regular flow for the same product. Back from either comes here
- * with the answer still marked.
+ * holds — no read, no spinner. The question sits with its two choices low on
+ * the screen, in the thumb's reach, under one small picture of the choice;
+ * each answer continues at once: "As soon as possible" opens Express exactly
+ * as before, "Plan it for later" starts the regular flow for the same product.
+ * Back from either comes here with the answer still marked, and the marked
+ * "Plan it for later" continues the order it started.
  */
 export default function HowSoonScreen() {
   const router = useRouter();
@@ -38,13 +33,19 @@ export default function HowSoonScreen() {
   const answer = useHowSoon((state) => state.answer);
   const reducedMotion = useReducedMotion();
 
+  // "Order the regular way" takes this screen off the stack with Express.
+  useEffect(() => {
+    useHowSoon.getState().mounted(1);
+    return () => useHowSoon.getState().mounted(-1);
+  }, []);
+
   const choose = (next: HowSoonAnswer) => {
     useHowSoon.getState().choose(next);
     if (next === "soon") {
-      router.push(plan ? expressPlanHref(plan) : EXPRESS_FILES_HREF);
+      router.push(plan ? expressPlanHref(plan, target) : EXPRESS_FILES_HREF);
       return;
     }
-    // A Reorder has already set its job up with its past answers: continue it.
+    // A job already started here (or by a Reorder): continue it, same product, same carry.
     const prepared = useHowSoon.getState().prepared;
     if (prepared) {
       router.push(whenHref(prepared));
@@ -52,37 +53,62 @@ export default function HowSoonScreen() {
     }
     const regular = target ?? regularTarget(plan, api.productCategoriesNow());
     beginPrintJob(regular);
+    useHowSoon.getState().prepare(regular);
     router.push(whenHref(regular));
   };
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen flex-1" contentContainerClassName="gg-page grow justify-between gap-8 pb-4 pt-4">
-        <View>
+      <ScrollView className="gg-screen flex-1" contentContainerClassName="gg-page grow pb-4 pt-4">
+        <View className="min-h-32 flex-1 items-center justify-center py-6" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <ChoiceMark reducedMotion={reducedMotion} />
+        </View>
+
+        <View className="gap-4">
           <Text className="text-h2 text-text-primary" accessibilityRole="header">
             {HOW_SOON_TITLE}
           </Text>
-          <Text className="mt-1 text-body-lg text-text-secondary">{howSoonLine(plan)}</Text>
-        </View>
-
-        <View className="gap-3" accessibilityRole="radiogroup" accessibilityLabel={HOW_SOON_TITLE}>
-          {HOW_SOON_CHOICES.map((choice, index) => (
-            <Animated.View
-              key={choice.answer}
-              entering={reducedMotion ? undefined : FadeInDown.duration(220).delay(index * 60)}
-            >
-              <ChoiceCard
-                answer={choice.answer}
-                label={choice.label}
-                line={choice.line}
-                chosen={answer === choice.answer}
-                onPress={() => choose(choice.answer)}
-              />
-            </Animated.View>
-          ))}
+          <View className="gap-3" accessibilityRole="radiogroup" accessibilityLabel={HOW_SOON_TITLE}>
+            {HOW_SOON_CHOICES.map((choice, index) => (
+              <Animated.View
+                key={choice.answer}
+                entering={reducedMotion ? undefined : FadeInDown.duration(220).delay(index * 60)}
+              >
+                <ChoiceCard
+                  answer={choice.answer}
+                  label={choice.label}
+                  line={choice.line}
+                  chosen={answer === choice.answer}
+                  onPress={() => choose(choice.answer)}
+                />
+              </Animated.View>
+            ))}
+          </View>
         </View>
       </ScrollView>
     </Screen>
+  );
+}
+
+/**
+ * The picture over the question: a page between the two ways to get it, the
+ * bolt and the calendar, built from the app's own icons and tokens. Pops in
+ * once; still under reduced motion.
+ */
+function ChoiceMark({ reducedMotion }: { reducedMotion: boolean }) {
+  const colors = useThemeColors();
+  return (
+    <Animated.View entering={reducedMotion ? undefined : ZoomIn.duration(240)} className="h-28 w-28 items-center justify-center">
+      <View className="h-24 w-24 items-center justify-center rounded-pill bg-surface-variant">
+        <FileText size={40} color={colors.textPrimary} strokeWidth={1.75} />
+      </View>
+      <View className="absolute right-0 top-1 h-10 w-10 items-center justify-center rounded-pill bg-action-yellow">
+        <Zap size={18} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} />
+      </View>
+      <View className="absolute bottom-1 left-0 h-10 w-10 items-center justify-center rounded-pill border border-outline bg-surface">
+        <CalendarDays size={18} color={colors.textPrimary} strokeWidth={2} />
+      </View>
+    </Animated.View>
   );
 }
 

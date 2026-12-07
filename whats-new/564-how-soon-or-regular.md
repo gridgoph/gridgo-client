@@ -1,2 +1,2 @@
 Kind: feature
-- Documents now ask how soon you need them, and "Order the regular way" really starts a regular order with your files.
+- Documents ask how soon you need them, and "Order the regular way" now starts a regular order.

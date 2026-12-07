@@ -468,7 +468,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   };
 
   // Out of Express into the regular flow for the same product, files carried along.
-  const orderRegular = useOrderRegular();
+  const regular = useOrderRegular();
+  const orderRegular = regular.start;
 
   // At the tap: the card must still be this search's answer.
   const cardCurrent = () => printersAnswered(useExpress.getState()) && printerSearch(useExpress.getState()).status === "answered";
@@ -621,7 +622,18 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           <Text className="text-center text-h3 text-text-primary">No printer can take this Express order</Text>
           <Text className="text-center text-body text-text-secondary">{unavailableFootLine(greyed.length)}</Text>
         </View>
-        <Pressable onPress={orderRegular} accessibilityRole="button" className="gg-btn-primary">
+        {regular.blocked ? (
+          <Text className="text-center text-body text-text-secondary" accessibilityLiveRegion="polite">
+            {regular.blocked}
+          </Text>
+        ) : null}
+        <Pressable
+          onPress={orderRegular}
+          disabled={regular.blocked != null}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: regular.blocked != null }}
+          className={regular.blocked ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
+        >
           <Text className="text-button text-action-yellow-on">Order the regular way</Text>
         </Pressable>
       </View>
@@ -817,7 +829,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
             </View>
           ) : selected && isExpressUnavailable(selected) ? (
             <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
-              <UnavailableCard card={selected} onRegular={orderRegular} onClose={() => setSelectedId(null)} />
+              <UnavailableCard card={selected} onRegular={orderRegular} regularBlocked={regular.blocked} onClose={() => setSelectedId(null)} />
             </View>
           ) : selected && ratingsOpen ? (
             <View>

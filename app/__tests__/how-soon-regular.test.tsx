@@ -22,7 +22,7 @@ beforeEach(() => {
 it("starts a regular document order on the date step for plan it for later", async () => {
   await renderScreen(<HowSoonScreen />);
 
-  fireEvent.press(screen.getByTestId("how-soon-regular"));
+  await fireEvent.press(screen.getByTestId("how-soon-regular"));
   expect(mockPush).toHaveBeenCalledWith({
     pathname: "/request/when",
     params: { subcategory: "document_printing", category: "document_publication" },

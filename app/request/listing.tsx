@@ -104,7 +104,7 @@ import { designLinkPhrase } from "@/lib/designLink";
 import { SHOP_PAUSED_LINE, SHOP_PAUSED_MESSAGE, shopHoursView, shopPaused } from "@/lib/shopHours";
 import { FULFILMENT_LOCK_MESSAGE, isFulfilmentLockRefusal, needsFreshBasket } from "@/lib/requestFulfilment";
 import { jobTicket, ticketIsCurrent, ticketIsThisAccount, type JobTicket } from "@/lib/jobTicket";
-import { reorderApplies, reorderSheet, reorderSheetNote } from "@/lib/reorder";
+import { REORDER_SHEET_NOTE, reorderApplies, reorderSheet } from "@/lib/reorder";
 import { SAMPLE_OFFER_NOTE, sampleOffer } from "@/lib/sampleFirst";
 import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useCart } from "@/store/cart";
@@ -315,7 +315,11 @@ export default function ListingScreen() {
     } else if (item) {
       // A reorder starts from what still applies on this listing, and asks for
       // the rest the usual way (`lib/reorder.ts`).
-      const carried = !sampleFirst && reorderJob && reorderApplies(reorderJob, item) ? reorderSheet(reorderJob.answers, item) : null;
+      // A job carried from Express brings its file only: the sheet asks everything as for anyone.
+      const carried =
+        !sampleFirst && reorderJob && reorderJob.from !== "express" && reorderApplies(reorderJob, item)
+          ? reorderSheet(reorderJob.answers, item)
+          : null;
       if (carried && reorderJob) {
         setSelection(carried.selection);
         if (carried.measured) setMeasured(carried.measured);
@@ -840,7 +844,7 @@ export default function ListingScreen() {
           ) : null}
 
           {carriedJobId != null ? (
-            <Text className="mt-6 text-body text-text-secondary">{reorderSheetNote(reorderJob?.from)}</Text>
+            <Text className="mt-6 text-body text-text-secondary">{REORDER_SHEET_NOTE}</Text>
           ) : null}
 
           {specSteps.map(({ group, model }, index) => {

@@ -8,13 +8,14 @@ const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockDismissTo = jest.fn();
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: mockPush, back: jest.fn(), dismissTo: mockDismissTo, replace: mockReplace }),
+  useRouter: () => ({ push: mockPush, back: jest.fn(), dismissTo: mockDismissTo, dismiss: jest.fn(), replace: mockReplace }),
 }));
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   listAddresses: jest.fn(async () => []),
   deadlineDays: jest.fn(async () => ({ days: [] })),
   recordFunnel: jest.fn(async () => undefined),
+  discardExpressDraft: jest.fn(async () => undefined),
 }));
 
 // The greyed shop's own "Order the regular way" (PrinterCard) is the same
@@ -33,8 +34,8 @@ it("starts the regular order from a greyed shop's card", async () => {
   seedWhoPrints({ fulfilment: "pickup", printers: printersRead([near, off]), shops: [near] });
   await renderScreen(<PrinterStep />);
 
-  fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "off" }) } });
-  fireEvent.press(await screen.findByRole("button", { name: "Order the regular way" }));
+  await fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "off" }) } });
+  await fireEvent.press(await screen.findByRole("button", { name: "Order the regular way" }));
   await waitFor(() =>
     expect(mockReplace).toHaveBeenCalledWith({
       pathname: "/request/when",

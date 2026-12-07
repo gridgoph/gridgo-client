@@ -78,7 +78,11 @@ export default function ExpressScreen() {
   const groupBusy = useExpressGroup((state) => state.busy === "files");
   const groupError = useExpressGroup((state) => state.error);
   const router = useRouter();
-  const planPreset = planTypeParam(useLocalSearchParams<{ plan?: string }>().plan);
+  const routeParams = useLocalSearchParams<{ plan?: string; category?: string; subcategory?: string }>();
+  const planPreset = planTypeParam(routeParams.plan);
+  // The plan card Express was opened from, for "Order the regular way".
+  const planCategory = typeof routeParams.category === "string" ? routeParams.category : null;
+  const planSubcategory = typeof routeParams.subcategory === "string" ? routeParams.subcategory : null;
 
   const hasFilePrinters = useExpress((state) => currentPrinters(state).printers !== null);
   const needsLocations = !group && !sample && !rerouteFor && whoPrints !== "off" && !hasFilePrinters;
@@ -121,8 +125,12 @@ export default function ExpressScreen() {
 
   // A plan card opened this: the files added here open as that plan.
   useEffect(() => {
-    if (planPreset) useExpress.getState().presetPlan(planPreset);
-  }, [planPreset]);
+    if (planPreset) {
+      useExpress
+        .getState()
+        .presetPlan(planPreset, planCategory && planSubcategory ? { category: planCategory, subcategory: planSubcategory } : null);
+    }
+  }, [planPreset, planCategory, planSubcategory]);
 
   // A leftover flow is dropped when the route goes.
   useEffect(() => () => useExpress.getState().reset(), []);

@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react-native";
 
 import WhenScreen from "@/app/request/when";
-import { carriedFromExpressLine } from "@/lib/howSoon";
+import { ONE_FILE_CARRIED } from "@/lib/howSoon";
 import { clearMatchPrefetch } from "@/lib/matchPrefetch";
 import { useCart } from "@/store/cart";
 import { useReorderJob } from "@/store/reorderJob";
@@ -31,7 +31,7 @@ const carry = (from?: "express") =>
     lineId: null,
     artworkNote: null,
     from,
-    carriedLine: from ? carriedFromExpressLine(1, false) : null,
+    carriedLine: from ? ONE_FILE_CARRIED : null,
   });
 
 // After "Order the regular way", the first regular screen says what came along.
@@ -39,7 +39,7 @@ it("says on the date step what came along from Express and what is asked again",
   carry("express");
   await renderScreen(<WhenScreen />);
 
-  expect(screen.getByTestId("carried-from-express").props.children).toBe(carriedFromExpressLine(1, false));
+  expect(screen.getByTestId("carried-from-express").props.children).toBe(ONE_FILE_CARRIED);
 });
 
 it("says nothing of Express on an ordinary reorder", async () => {

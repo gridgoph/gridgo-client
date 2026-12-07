@@ -3,42 +3,55 @@ import { useRouter } from "expo-router";
 
 import { beginPrintJob, whenHref } from "@/hooks/useStartPrintJob";
 import * as api from "@/lib/api";
-import { allPlans, carriedFromExpressLine, expressCarry } from "@/lib/howSoon";
-import { useExpress } from "@/store/express";
+import { expressCarry, NO_CARRIED_ANSWERS, regularSwitchBlocked } from "@/lib/howSoon";
+import { abandonExpressDraft, useExpress } from "@/store/express";
 import { useHowSoon } from "@/store/howSoon";
 import { useReorderJob } from "@/store/reorderJob";
 
 /**
  * "Order the regular way" on the Express map: the same product in the regular
- * flow (date, delivery, priorities, GRIDGO's match), started at once in place
- * of the Express screen. It used to open the Docs page, where the only plain
- * document choice was Express again.
+ * flow (date, delivery, priorities, GRIDGO's match). It used to open the Docs
+ * page, where the only plain document choice was Express again.
  *
- * The files ride along through the Reorder carry, so nothing is uploaded
- * twice: the Artwork step attaches the ones the matched product takes and
- * says which it does not, and the date step says what else is asked again.
+ * Review of #564: it waits while a send to a shop or a payment is unsettled
+ * (`blocked` says why), discards the client's own unplaced draft, carries one
+ * file at most and no print choices (`expressCarry`), and replaces Express —
+ * and the question under it — so back from the date goes where the order
+ * began.
  */
-export function useOrderRegular() {
+export function useOrderRegular(): { start: () => void; blocked: string | null } {
   const router = useRouter();
+  const blocked = useExpress(regularSwitchBlocked);
 
-  return useCallback(() => {
+  const start = useCallback(() => {
     const express = useExpress.getState();
-    const carry = expressCarry(express.prints, express.files, api.productCategoriesNow());
-    const plans = allPlans(express.prints);
+    if (regularSwitchBlocked(express) || express.leaving) return;
+    const carry = expressCarry(express, api.productCategoriesNow());
+    abandonExpressDraft();
     express.leave();
     beginPrintJob(carry.target);
     useReorderJob.getState().start({
       subcategory: carry.target.subcategory,
-      answers: carry.answers,
-      files: carry.files,
+      answers: NO_CARRIED_ANSWERS,
+      files: carry.file ? [carry.file] : [],
       lineId: null,
       artworkNote: null,
       from: "express",
-      carriedLine: carriedFromExpressLine(carry.files.length, plans),
+      carriedLine: carry.line,
     });
-    // Back on the question, if it is under Express, the answer now drawn is this one.
-    useHowSoon.getState().choose("regular");
+    const question = useHowSoon.getState().onStack > 0;
+    // The question is gone with Express; nothing is left to remember for it.
+    useHowSoon.getState().open();
     // A frame for `leave` to lift Express's back guard before the route changes.
-    requestAnimationFrame(() => router.replace(whenHref(carry.target)));
+    requestAnimationFrame(() => {
+      if (question) {
+        router.dismiss(2);
+        router.push(whenHref(carry.target));
+      } else {
+        router.replace(whenHref(carry.target));
+      }
+    });
   }, [router]);
+
+  return { start, blocked };
 }

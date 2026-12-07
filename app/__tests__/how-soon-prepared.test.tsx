@@ -24,7 +24,7 @@ it("continues a prepared reorder job without starting a new one", async () => {
   });
   await renderScreen(<HowSoonScreen />);
 
-  fireEvent.press(screen.getByTestId("how-soon-regular"));
+  await fireEvent.press(screen.getByTestId("how-soon-regular"));
   expect(mockPush).toHaveBeenCalledWith({
     pathname: "/request/when",
     params: { subcategory: "document_printing", category: "document_publication" },

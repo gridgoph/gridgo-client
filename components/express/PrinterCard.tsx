@@ -400,7 +400,18 @@ export function PrinterCard(props: {
  * this Express order. It says why in one plain line and offers the regular
  * way to order. It is never priced and has no Send.
  */
-export function UnavailableCard({ card, onRegular, onClose }: { card: ExpressShop; onRegular: () => void; onClose: () => void }) {
+export function UnavailableCard({
+  card,
+  onRegular,
+  regularBlocked = null,
+  onClose,
+}: {
+  card: ExpressShop;
+  onRegular: () => void;
+  /** Why the regular way waits (a send or payment still unsettled), or null. */
+  regularBlocked?: string | null;
+  onClose: () => void;
+}) {
   const colors = useThemeColors();
   const home = isHomePrinter(card);
   const name = home ? "Home printer" : card.name;
@@ -435,7 +446,14 @@ export function UnavailableCard({ card, onRegular, onClose }: { card: ExpressSho
         <CircleSlash size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-primary">{why}</Text>
       </View>
-      <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
+      {regularBlocked ? <Text className="text-body text-text-secondary">{regularBlocked}</Text> : null}
+      <Pressable
+        onPress={onRegular}
+        disabled={regularBlocked != null}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: regularBlocked != null }}
+        className={regularBlocked ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
+      >
         <Text className="text-button text-text-primary">Order the regular way</Text>
       </Pressable>
     </View>
