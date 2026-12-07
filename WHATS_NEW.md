@@ -21,6 +21,13 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.889 (New feature)
+
+- When a shop lowers its price before you pay, you see the new total in chat, on Pay and on your order.
+- An Express order the shop cancels now shows it and lets you choose a refund or a new shop.
+- Documents ask how soon you need them, and "Order the regular way" now starts a regular order.
+- Shops in the same spot on the map are now one pin with the count and lowest price; tap it to see each shop.
+
 ## 1.0.874 (Fix)
 
 - Home puts a timed Express payment or a delivery on its way first, and Express pick-ups read as pick-ups.
