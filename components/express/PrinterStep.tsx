@@ -64,6 +64,7 @@ import {
 } from "@/store/express";
 import { PINNED_SPOT_LABEL, useExpressSpot, type ExpressSpot } from "@/store/expressSpot";
 import { usePlatformSettings } from "@/store/platformSettings";
+import { deliveryOpensWords } from "@/lib/gridgoHours";
 
 /** One chip in the row under the header: ink when on, outlined when off. Never yellow. */
 function Chip({
@@ -319,6 +320,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
 
   const shopPrices = usesShopPrices(prints);
   const delivering = fulfilment === "delivery";
+  // Riders deliver only in GRIDGO's hours: on Deliver outside them, when it opens (finding C12).
+  const deliveryOpens = delivering ? deliveryOpensWords(settings?.operatingHours?.schedule) : null;
   const needsSavedPlace = delivering && place != null && !place.addressId;
   // After a price discussion GRIDGO lists the request's own choices: no place to ask for again.
   const scoped = useExpress((state) => state.rerouteFor?.scoped === true);
@@ -621,7 +624,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       <View className="gap-3">
         <View className="gap-1">
           <Text className="text-center text-h3 text-text-primary">No printer can take this Express order</Text>
-          <Text className="text-center text-body text-text-secondary">{unavailableFootLine(greyed.length)}</Text>
+          <Text className="text-center text-body text-text-secondary">{unavailableFootLine(greyed.length, deliveryOpens)}</Text>
         </View>
         {regular.blocked ? (
           <RegularWait {...regularWait} center />
@@ -768,6 +771,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           paused={!live}
           selectedId={selected?.supplierId ?? null}
           minimumMinor={underMinimum ? minimumMinor : null}
+          deliveryOpens={deliveryOpens}
           padBottom={footHeight}
           recenterKey={recenterKey}
           pending={rerouting ? null : (spot?.point ?? null)}
@@ -823,7 +827,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
             </View>
           ) : selected && isExpressUnavailable(selected) ? (
             <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
-              <UnavailableCard card={selected} onRegular={orderRegular} regularWait={regularWait} onClose={() => setSelectedId(null)} />
+              <UnavailableCard card={selected} deliveryOpens={deliveryOpens} onRegular={orderRegular} regularWait={regularWait} onClose={() => setSelectedId(null)} />
             </View>
           ) : selected && ratingsOpen ? (
             <View>

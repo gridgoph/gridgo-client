@@ -405,8 +405,11 @@ export function UnavailableCard({
   onRegular,
   regularWait = null,
   onClose,
+  deliveryOpens = null,
 }: {
   card: ExpressShop;
+  /** When delivery opens, on Deliver while GRIDGO is closed (C12). */
+  deliveryOpens?: string | null;
   onRegular: () => void;
   /** Why the regular way waits (an Express attempt still unsettled), with its Check again. */
   regularWait?: RegularWaitProps | null;
@@ -419,7 +422,7 @@ export function UnavailableCard({
   const where = home
     ? [homeArea(card), homeDistanceWords(card.distanceMeters)]
     : ["Shop", distanceLabel(card.distanceMeters)];
-  const why = unavailableWords(card);
+  const why = unavailableWords(card, deliveryOpens);
   return (
     <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${name}, can't take this Express order`}>
       <View className="flex-row items-center gap-3">

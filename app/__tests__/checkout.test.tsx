@@ -411,7 +411,7 @@ describe("CheckoutScreen", () => {
     await renderInSafeArea(<CheckoutScreen />);
     await screen.findByText("WHAT GRIDGO IS PRINTING");
 
-    expect(screen.getByLabelText("Add the screenshot")).toBeTruthy();
+    expect(screen.getByLabelText("Add screenshot")).toBeTruthy();
     expect(screen.getByLabelText("Payment reference")).toBeTruthy();
 
     const button = screen.getByLabelText("Place this order");
@@ -532,7 +532,7 @@ describe("CheckoutScreen", () => {
     // The 75% of ₱69.00, over the code it is being sent with.
     expect(screen.getAllByText("₱51.75").length).toBeGreaterThan(0);
     // The parts Operations matches by hand stay out on the sheet behind.
-    expect(screen.getByLabelText("Add the screenshot")).toBeTruthy();
+    expect(screen.getByLabelText("Add screenshot")).toBeTruthy();
     expect(screen.getByLabelText("Payment reference")).toBeTruthy();
   });
 

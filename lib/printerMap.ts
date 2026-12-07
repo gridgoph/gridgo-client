@@ -189,8 +189,30 @@ export function isPricePending(card: Pick<ExpressShop, "pricePending">): boolean
 /** What a pending card says where its total goes. */
 export const FINDING_PRICE = "Finding price…";
 
-/** The one plain line a greyed shop's card says. */
-export function unavailableWords(card: Pick<ExpressShop, "unavailableReason">): string {
+/**
+ * Delivery is not running and the shop's own state is unknown (finding C12).
+ * gridgo-api answers `closed_now` for a Deliver read outside GRIDGO's hours
+ * even when the shop is open, so with GRIDGO closed the shop is never called
+ * closed; what is certain is when delivery opens.
+ */
+function deliveryOff(card: Pick<ExpressShop, "unavailableReason">, deliveryOpens: string | null): deliveryOpens is string {
+  return deliveryOpens != null && card.unavailableReason === "closed_now";
+}
+
+/** "Delivery opens at 8:00 AM tomorrow." */
+export function deliveryOpensLine(deliveryOpens: string): string {
+  return `Delivery opens at ${deliveryOpens}.`;
+}
+
+/** The pin label of a shop that cannot deliver while GRIDGO is closed. */
+export const NO_DELIVERY_PIN_LABEL = "No delivery";
+
+/**
+ * The one plain line a greyed shop's card says. `deliveryOpens` is when
+ * GRIDGO's delivery opens, given only on a Deliver read while it is closed.
+ */
+export function unavailableWords(card: Pick<ExpressShop, "unavailableReason">, deliveryOpens: string | null = null): string {
+  if (deliveryOff(card, deliveryOpens)) return deliveryOpensLine(deliveryOpens);
   switch (card.unavailableReason) {
     case "express_off":
       return "Not taking Express orders right now";
@@ -206,7 +228,8 @@ export function unavailableWords(card: Pick<ExpressShop, "unavailableReason">): 
 }
 
 /** What a greyed shop's pin says instead of a total. */
-export function unavailablePinLabel(card: Pick<ExpressShop, "unavailableReason">): string {
+export function unavailablePinLabel(card: Pick<ExpressShop, "unavailableReason">, deliveryOpens: string | null = null): string {
+  if (deliveryOff(card, deliveryOpens)) return NO_DELIVERY_PIN_LABEL;
   switch (card.unavailableReason) {
     case "closed_now":
       return "Closed";
@@ -224,8 +247,13 @@ export function askFootLine(count: number): string {
     : `${count} shops print this but have no price yet. Tap a pin to ask one.`;
 }
 
-/** The bottom bar when no printer can take the job but greyed shops are on the map. */
-export function unavailableFootLine(count: number): string {
+/**
+ * The bottom bar when no printer can take the job but greyed shops are on the
+ * map. On Deliver while GRIDGO is closed, the reason is delivery itself: when
+ * it opens, and that Pick up works now (finding C12).
+ */
+export function unavailableFootLine(count: number, deliveryOpens: string | null = null): string {
+  if (deliveryOpens) return `${deliveryOpensLine(deliveryOpens)} Pick up is available now.`;
   return count === 1
     ? "1 shop near you is on the map, but can't take this Express order. Tap it to see why."
     : `${count} shops near you are on the map, but can't take this Express order. Tap one to see why.`;
@@ -383,7 +411,11 @@ export type PrinterPin = {
   ask?: boolean;
 };
 
-export function directoryPins(rows: ExpressPrinterLocation[], areas: Record<string, GeoPoint | null | undefined>): PrinterPin[] {
+export function directoryPins(
+  rows: ExpressPrinterLocation[],
+  areas: Record<string, GeoPoint | null | undefined>,
+  deliveryOpens: string | null = null,
+): PrinterPin[] {
   const pins: PrinterPin[] = [];
   for (const row of rows) {
     if (row.printerType !== "shop" && row.printerType !== "home") continue;
@@ -392,7 +424,7 @@ export function directoryPins(rows: ExpressPrinterLocation[], areas: Record<stri
     const point = home ? (area ? areas[area] : null) : row.location;
     if (!isGeoPoint(point)) continue;
     const open = row.availability === "open";
-    const label = open ? "Checking…" : unavailablePinLabel({ unavailableReason: row.availability });
+    const label = open ? "Checking…" : unavailablePinLabel({ unavailableReason: row.availability }, deliveryOpens);
     const name = home ? `Home printer in ${area}` : row.name;
     pins.push({
       id: row.supplierId, kind: row.printerType, lat: point.lat, lng: point.lng,
@@ -410,8 +442,11 @@ export function printerPins(
     selectedId: string | null;
     areas: Record<string, GeoPoint | null | undefined>;
     minimumMinor: number | null;
+    /** When delivery opens, on a Deliver read while GRIDGO is closed (`deliveryOpensWords`). */
+    deliveryOpens?: string | null;
   },
 ): PrinterPin[] {
+  const deliveryOpens = input.deliveryOpens ?? null;
   const pins: PrinterPin[] = [];
   for (const card of cards) {
     const home = isHomePrinter(card);
@@ -438,7 +473,7 @@ export function printerPins(
       continue;
     }
     if (isExpressUnavailable(card)) {
-      const why = unavailablePinLabel(card);
+      const why = unavailablePinLabel(card, deliveryOpens);
       pins.push({
         id: card.supplierId,
         kind: home ? "home" : "shop",
@@ -450,15 +485,17 @@ export function printerPins(
         selected: card.supplierId === input.selectedId,
         area,
         name: home ? `Home printer in ${area}` : card.name,
-        title: `${home ? `Home printer in ${area}` : card.name}, can't take this Express order. ${unavailableWords(card)}.`,
+        title: `${home ? `Home printer in ${area}` : card.name}, can't take this Express order. ${unavailableWords(card, deliveryOpens).replace(/\.$/, "")}.`,
         unavailable: true,
       });
       continue;
     }
     const open = isOpenPrinter(card);
     const total = cardTotal(card);
+    // A shop open for pick up, listed on Deliver while GRIDGO's riders are off, is not closed (C12).
+    const deliveryOnly = !open && deliveryOpens != null && card.isOpenNow !== false && card.openStatus !== "closed";
     const label = !open
-      ? "Closed"
+      ? deliveryOnly ? NO_DELIVERY_PIN_LABEL : "Closed"
       : input.minimumMinor != null
         ? `${pinPesos(input.minimumMinor)} min`
         : total != null
@@ -478,7 +515,7 @@ export function printerPins(
       selected: card.supplierId === input.selectedId,
       area,
       name: home ? `Home printer in ${area}` : card.name,
-      title: [home ? `Home printer in ${area}` : card.name, open ? label : "closed"].filter(Boolean).join(", "),
+      title: [home ? `Home printer in ${area}` : card.name, open ? label : deliveryOnly ? deliveryOpensLine(deliveryOpens as string) : "closed"].filter(Boolean).join(", "),
     });
   }
   return pins;

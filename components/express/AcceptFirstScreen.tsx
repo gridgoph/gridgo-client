@@ -75,6 +75,8 @@ import {
 } from "@/lib/acceptFirst";
 import { CALL_LATER } from "@/lib/expressChat";
 import { directionsUrl } from "@/lib/expressOrder";
+import { acceptWindowWords } from "@/lib/express";
+import { paymentConfirmed } from "@/lib/orderTracker";
 import {
   ALREADY_PAID_LINE,
   deadlinePassed,
@@ -496,6 +498,8 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
   const short = shop.home ? "printer" : shop.name.split(" ")[0];
   // Ask price (gridgo-api#530): the shop has GRIDGO's minute to send its prices, and none exists yet.
   const ask = isAskPriceOrder(order);
+  // Moved to a new shop after paying (finding C7): nothing is left to pay.
+  const paid = paymentConfirmed(order);
   return (
     <>
       <View className="flex-row items-center gap-4">
@@ -518,7 +522,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
             : [
                 { label: "Sent to the shop", state: "done" },
                 { label: "Shop is checking your files", state: "current" },
-                { label: "You pay once they accept", state: "next" },
+                paid ? { label: "Already paid", state: "done" } : { label: "You pay once they accept", state: "next" },
               ]
         }
       />
@@ -527,7 +531,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
         <Text className="min-w-0 flex-1 text-caption text-text-secondary">
           {ask
             ? ASK_WAIT_LINE
-            : "No answer in 1 minute, or they say no? We send it to the next nearest open shop automatically. Nothing is charged."}
+            : `No answer in ${acceptWindowWords(window)}, or they say no? We send it to the next nearest open shop automatically.${paid ? "" : " Nothing is charged."}`}
         </Text>
       </View>
       <View className="flex-row gap-2">
@@ -548,7 +552,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
         </View>
       </View>
       <Text className="-mt-1 text-right text-caption text-text-muted">{CALL_LATER}</Text>
-      <PrimaryButton label={ask ? "Pay · after you agree a price" : "Pay · after they accept"} onPress={() => undefined} disabled />
+      <PrimaryButton label={paid ? "Already paid" : ask ? "Pay · after you agree a price" : "Pay · after they accept"} onPress={() => undefined} disabled />
       <ErrorLine text={action.error} />
       <Pressable
         onPress={() => setAsking(true)}

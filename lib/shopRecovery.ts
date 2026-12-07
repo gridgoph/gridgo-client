@@ -24,6 +24,7 @@
  */
 import type { Notification, Order, OrderChangeRequest, ShopMovePricing, ShopRecovery, ShopRecoveryOption } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
+import { acceptWindowWords } from "@/lib/express";
 import type { OrderNextAction } from "@/lib/orderState";
 import { readyByDate } from "@/lib/readyTime";
 import { confirmedPaidMinor } from "@/lib/refunds";
@@ -176,10 +177,21 @@ export function priceComparison(
   };
 }
 
+/**
+ * When the new shop answers: an accept-first Express shop has the window
+ * GRIDGO gives it (`acceptWindowSeconds`, finding C7); a regular shop has one
+ * of its opening hours.
+ */
+function acceptStart(acceptWindowSeconds: number | null): string {
+  return acceptWindowSeconds != null && acceptWindowSeconds > 0
+    ? `The new shop has ${acceptWindowWords(acceptWindowSeconds)} to accept, then printing starts.`
+    : "The new shop confirms within an hour of their opening time, then printing starts.";
+}
+
 /** Said under "Accept the new shop", so the client reads what accepting does. */
-export function shopRecoveryAcceptNote(pricing: ShopMovePricing | null): string {
-  if (!pricing) return SHOP_RECOVERY_ACCEPT_NOTE;
-  const start = "The new shop confirms within an hour of their opening time, then printing starts.";
+export function shopRecoveryAcceptNote(pricing: ShopMovePricing | null, acceptWindowSeconds: number | null = null): string {
+  const start = acceptStart(acceptWindowSeconds);
+  if (!pricing) return `Same item, same specs, same price. ${start}`;
   return pricing.refundMinor > 0
     ? `Same item, same specs. ${start} Add your receiving QR so GRIDGO can send the ${formatPhp(pricing.refundMinor)} back.`
     : `Same item, same specs, nothing extra to pay. ${start}`;
@@ -263,12 +275,35 @@ export function shopRecoveryRefundId(order: Partial<Pick<Order, "shopRecovery">>
 export const SHOP_RECOVERY_ACCEPT_NOTE =
   "Same item, same specs, same price. The new shop confirms within an hour of their opening time, then printing starts.";
 
+/** How long an accept-first Express shop has to accept, from the order; null on a regular order. */
+export function recoveryAcceptWindow(order: Partial<Pick<Order, "expressOrder">>): number | null {
+  const express = order.expressOrder;
+  return express?.acceptFlow === 2 ? (express.acceptWindowSeconds ?? null) : null;
+}
+
+/**
+ * Operations has not decided the receipt that paid for this order (finding
+ * C1). gridgo-api refuses both the new shop and the refund until it has
+ * (`refund_collection_reconciliation_required`), so the choices are held and
+ * the card says why. Read only from the order's own initial payment.
+ */
+export function recoveryAwaitsPaymentCheck(order: Partial<Pick<Order, "payments">>): boolean {
+  return order.payments?.initial?.status === "pending_confirmation";
+}
+
+/** What the card and Home say while the choice waits on that check. */
+export const RECOVERY_PAYMENT_CHECK = {
+  label: "Payment being checked",
+  body: "GRIDGO is checking your payment first. You can choose once it has.",
+} as const;
+
 /** Home's docket and the order screen's one action. */
 export function shopRecoveryNextAction(
-  order: Pick<Order, "shopRecovery"> & Partial<Pick<Order, "changeRequests">>,
+  order: Pick<Order, "shopRecovery"> & Partial<Pick<Order, "changeRequests" | "payments">>,
 ): OrderNextAction | null {
   const view = shopRecoveryView(order);
   if (!view || view.kind === "operations" || topUpChecking(view)) return null;
+  if (view.kind !== "top_up" && recoveryAwaitsPaymentCheck(order)) return null;
   const opening = lead(view.recovery);
   if (view.kind === "top_up") {
     return {
@@ -305,9 +340,12 @@ export function shopRecoveryNextAction(
 
 /** The wait line while Operations has it, or has the top-up to check. */
 export function shopRecoveryWaitingOn(
-  order: Pick<Order, "shopRecovery"> & Partial<Pick<Order, "changeRequests">>,
+  order: Pick<Order, "shopRecovery"> & Partial<Pick<Order, "changeRequests" | "payments">>,
 ): string | null {
   const view = shopRecoveryView(order);
+  if (view && view.kind !== "top_up" && recoveryAwaitsPaymentCheck(order)) {
+    return `${lead(view.recovery)} ${RECOVERY_PAYMENT_CHECK.body}`;
+  }
   if (topUpChecking(view)) {
     return "We are checking your payment for the new shop. It starts once Operations confirms it.";
   }

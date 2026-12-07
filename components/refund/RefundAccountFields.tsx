@@ -25,11 +25,9 @@ export function RefundAccountFields({ disabled = false }: { disabled?: boolean }
   const colors = useThemeColors();
   const qr = useRefundDraft((state) => state.qr);
   const provider = useRefundDraft((state) => state.provider);
-  const accountName = useRefundDraft((state) => state.accountName);
   const owned = useRefundDraft((state) => state.ownershipConfirmed);
   const pickQr = useRefundDraft((state) => state.pickQr);
   const setProvider = useRefundDraft((state) => state.setProvider);
-  const setAccountName = useRefundDraft((state) => state.setAccountName);
   const setOwned = useRefundDraft((state) => state.setOwnershipConfirmed);
 
   const retryQr = useRefundDraft((state) => state.retryQr);
@@ -103,15 +101,7 @@ export function RefundAccountFields({ disabled = false }: { disabled?: boolean }
         label="Name on the account"
         helper="As your wallet shows it. Operations checks this name before sending."
       >
-        <TextField
-          value={accountName}
-          onChangeText={setAccountName}
-          placeholder="Juan D. Dela Cruz"
-          accessibilityLabel="Name on the account"
-          autoCapitalize="words"
-          maxLength={MAX_ACCOUNT_NAME}
-          editable={!disabled}
-        />
+        <AccountNameField disabled={disabled} />
       </FormField>
 
       <Pressable
@@ -139,5 +129,28 @@ export function RefundAccountFields({ disabled = false }: { disabled?: boolean }
         </View>
       </Pressable>
     </View>
+  );
+}
+
+/**
+ * The only part of the form a typed letter redraws (finding C8): it alone
+ * reads the name, and the screens around it read only its verdict
+ * (`accountNameProblem`). When the whole refund screen redrew for each key, a
+ * name typed at 80 ms a key kept only its first letter on the web build — the
+ * loss gridgo-rider#251 fixed for the receiver's name.
+ */
+function AccountNameField({ disabled }: { disabled: boolean }) {
+  const accountName = useRefundDraft((state) => state.accountName);
+  const setAccountName = useRefundDraft((state) => state.setAccountName);
+  return (
+    <TextField
+      value={accountName}
+      onChangeText={setAccountName}
+      placeholder="Juan D. Dela Cruz"
+      accessibilityLabel="Name on the account"
+      autoCapitalize="words"
+      maxLength={MAX_ACCOUNT_NAME}
+      editable={!disabled}
+    />
   );
 }

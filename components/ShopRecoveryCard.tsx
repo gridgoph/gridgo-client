@@ -20,6 +20,9 @@ import {
   alternativeNote,
   payTheRestNote,
   priceComparison,
+  RECOVERY_PAYMENT_CHECK,
+  recoveryAcceptWindow,
+  recoveryAwaitsPaymentCheck,
   shopRecoveryAcceptNote,
   shopRecoveryHeadline,
   shopRecoveryRefundNote,
@@ -53,7 +56,15 @@ const OFFER_CHANGED = ["shop_recovery_offer_changed", "shop_move_top_up_consent_
  * again rather than taking it. The refund asks first, because it ends the
  * order.
  */
-export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Props) {
+export function ShopRecoveryCard(props: Props) {
+  // While Operations checks the receipt, GRIDGO refuses every choice (finding
+  // C1). The card starts afresh when the check ends, so a refusal shown before
+  // the decision never outlives it.
+  const held = props.view.kind !== "top_up" && recoveryAwaitsPaymentCheck(props.order);
+  return <RecoveryChoices key={held ? "payment-check" : "decided"} {...props} held={held} />;
+}
+
+function RecoveryChoices({ order, view, onChanged, settingsSource, held }: Props & { held: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ label: string; body: string } | null>(null);
@@ -154,6 +165,15 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
         <PriceComparisonPanel order={order} pricing={view.pricing} />
       ) : null}
 
+      {held ? (
+        <View className="gg-panel gap-2" testID="recovery-payment-check">
+          <View className="flex-row">
+            <StatusChip tone="info" icon="clock" label={RECOVERY_PAYMENT_CHECK.label} />
+          </View>
+          <Text className="text-body text-text-primary">{RECOVERY_PAYMENT_CHECK.body}</Text>
+        </View>
+      ) : null}
+
       {error?.label === "Offer updated" ? (
         <View className="gg-panel gap-2">
           <View className="flex-row">
@@ -200,8 +220,8 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
           <DecisionChoice
             primary
             label="Accept the new shop"
-            note={shopRecoveryAcceptNote(view.pricing)}
-            disabled={busy}
+            note={shopRecoveryAcceptNote(view.pricing, recoveryAcceptWindow(order))}
+            disabled={busy || held}
             onPress={() => void accept()}
           />
         ) : null}
@@ -209,7 +229,7 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
           <DecisionChoice
             label={`Pay ${formatPhp(view.pricing.clientPaysMinor)} more and accept`}
             note={payTheRestNote(view.pricing.clientPaysMinor)}
-            disabled={busy}
+            disabled={busy || held}
             onPress={() => void accept(acceptChoice({ pricing: view.pricing }, false))}
           />
         ) : null}
@@ -221,7 +241,7 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
                 key={option.optionId}
                 label={alternativeLabel(option)}
                 note={alternativeNote(option)}
-                disabled={busy}
+                disabled={busy || held}
                 onPress={() => void accept(acceptChoice(option, true))}
               />
             ))}
@@ -232,7 +252,7 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
             primary={view.kind === "no_match"}
             label={view.kind === "no_match" || view.kind === "operations" ? "Get a full refund" : "Get a full refund instead"}
             note={view.kind === "operations" && refundNote ? `Prefer not to wait? ${refundNote}` : refundNote}
-            disabled={busy}
+            disabled={busy || held}
             onPress={() => setConfirmRefund(true)}
           />
         ) : null}

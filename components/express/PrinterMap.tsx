@@ -34,6 +34,7 @@ export function PrinterMap({
   onLongPress,
   searching = false,
   paused = false,
+  deliveryOpens = null,
 }: {
   place: ExpressPlace | null;
   cards: ExpressShop[];
@@ -53,6 +54,8 @@ export function PrinterMap({
   searching?: boolean;
   /** The screen is covered or the app is in the background: the rings rest, as under reduce motion. */
   paused?: boolean;
+  /** When delivery opens, on Deliver while GRIDGO is closed: a shop is then never called closed (C12). */
+  deliveryOpens?: string | null;
 }) {
   const colors = useThemeColors();
   const theme = useThemeName() === "dark" ? "dark" : "light";
@@ -68,8 +71,10 @@ export function PrinterMap({
   }, [names]);
 
   const pins = useMemo(
-    () => locations ? directoryPins(locations, areas) : printerPins(cards, { selectedId, areas, minimumMinor }),
-    [cards, locations, selectedId, areas, minimumMinor],
+    () => locations
+      ? directoryPins(locations, areas, deliveryOpens)
+      : printerPins(cards, { selectedId, areas, minimumMinor, deliveryOpens }),
+    [cards, locations, selectedId, areas, minimumMinor, deliveryOpens],
   );
   // Chips that would overlap become one numbered pin, worked out for every
   // zoom, so panning never regroups. The parent hands over a fresh card list
