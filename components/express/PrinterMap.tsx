@@ -1,10 +1,12 @@
 import { useEffect, useMemo } from "react";
+import { Platform, useWindowDimensions } from "react-native";
 
 import { PrinterMapFrame } from "@/components/express/PrinterMapFrame";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation, ExpressShop } from "@/lib/api";
 import { printerMapModel } from "@/lib/mapHtml";
+import { pinGroupsByZoom } from "@/lib/pinGroups";
 import { directoryPins, framedDirectoryIds, framedPrinterIds, homeAreas, isExpressUnavailable, printerPins } from "@/lib/printerMap";
 import { useBarangayAreas } from "@/store/barangayAreas";
 import type { ExpressPlace } from "@/store/express";
@@ -53,6 +55,9 @@ export function PrinterMap({
   const reduceMotion = useReducedMotion() || paused;
   const areas = useBarangayAreas((state) => state.centres);
   const names = homeAreas(cards).join("|");
+  // Android's WebView sets its text at the phone's font size; iOS's does not.
+  const { fontScale } = useWindowDimensions();
+  const textScale = Platform.OS === "android" ? fontScale : 1;
 
   useEffect(() => {
     if (names) useBarangayAreas.getState().locate(names.split("|"));
@@ -62,6 +67,9 @@ export function PrinterMap({
     () => locations ? directoryPins(locations, areas) : printerPins(cards, { selectedId, areas, minimumMinor }),
     [cards, locations, selectedId, areas, minimumMinor],
   );
+  // Chips that would overlap become one numbered pin, worked out once per set
+  // of pins for every zoom, so panning never regroups.
+  const groups = useMemo(() => pinGroupsByZoom(pins, { textScale }), [pins, textScale]);
   // The first view frames printers that can take the job; greyed shops are
   // framed only when they are all the map has (gridgo-client#498).
   const frame = useMemo(() => {
@@ -81,6 +89,7 @@ export function PrinterMap({
     pending,
     searching,
     reduceMotion,
+    groups,
   });
   return <PrinterMapFrame model={model} onPrinter={onPrinter} onLongPress={onLongPress} />;
 }

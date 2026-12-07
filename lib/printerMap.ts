@@ -364,6 +364,8 @@ export type PrinterPin = {
   lng: number;
   /** The total ("₱43.50"), "₱50 min" under the Deliver minimum, or "Closed". */
   label: string;
+  /** The total the label shows, in minor units; null when the label shows no total. A group reads its lowest. */
+  priceMinor?: number | null;
   open: boolean;
   verified: boolean;
   selected: boolean;
@@ -466,6 +468,7 @@ export function printerPins(
       lat: point.lat,
       lng: point.lng,
       label,
+      priceMinor: open && input.minimumMinor == null && total != null ? total : null,
       open,
       verified: isVerified(card),
       selected: card.supplierId === input.selectedId,
