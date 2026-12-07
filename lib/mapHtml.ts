@@ -18,6 +18,7 @@
  */
 
 import { cartoDarkTileUrl } from "@/lib/cartoTiles";
+import { FAN_ZOOM, type PinGroups } from "@/lib/pinGroups";
 import type { PrinterPin } from "@/lib/printerMap";
 import type { GeoPoint, LonLat } from "@/lib/tracking";
 
@@ -92,6 +93,13 @@ export type MapModel = {
    * the client's place (`dropoff`). A tap on one posts `{ type: "printer", id }`.
    */
   printers?: PrinterPin[];
+  /**
+   * Printers whose chips would overlap, as one numbered pin per zoom
+   * (`lib/pinGroups.ts`). A tap on one zooms in, or fans a building out.
+   */
+  printerGroups?: PinGroups | null;
+  /** Map controls over the top of the printer map (the locate button): a fan keeps clear of them. */
+  fanInsetTop?: number;
   /** A key for the printers the view frames with the client's place; refit only when this changes. */
   frame?: string[];
   /** The client's place as the blue "you are here" dot instead of the drop-off teardrop. */
@@ -354,6 +362,47 @@ export function buildMapHtml(model: MapModel): string {
       .psearch .psearch-ring { animation: none; transform: scale(0.6); opacity: 0.8; }
       .psearch .psearch-ring + .psearch-ring { display: none; }
     }
+    /*
+      Shops whose chips would overlap are one chip: the count in the disc, the
+      lowest total beside it ("from ₱3"). Same pill, same colours. A shop in a
+      building that never comes apart fans out round its spot, a thin line
+      back to the door. Hit areas reach 44px.
+    */
+    .pchip-count { font: 800 14px/1 system-ui, -apple-system, sans-serif; color: #ffffff; letter-spacing: -0.2px; }
+    /* White on the grey and orange discs is under 4.5:1; ink is 6.6:1 and 5.8:1, in both themes. */
+    .pchip.is-group.is-closed .pchip-count, .pchip.is-group.is-home .pchip-count { color: #1a1a1a; }
+    /* A building holding the selected shop: the selected pill, its disc ink, the count white on it. */
+    .pchip.is-group.is-selected .pchip-count { color: #ffffff; }
+    .dark-attr .pchip.is-group.is-selected { color: #1a1a1a; }
+    .pchip.is-group::after, .pchip.is-fanned::after { content: ''; position: absolute; left: -4px; right: -4px; top: -4px; bottom: -4px; }
+    .pchip.is-ask.is-fanned::after { top: -8px; bottom: -8px; }
+    .pchip-in { animation: pchip-in 180ms ease-out; }
+    @keyframes pchip-in {
+      from { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+      to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    }
+    .pfan { position: absolute; left: 0; top: 0; }
+    .pfan-line {
+      position: absolute; left: 0; top: -0.75px; height: 1.5px; transform-origin: 0 50%;
+      background: rgba(26,26,26,0.6); pointer-events: none;
+    }
+    .dark-attr .pfan-line { background: rgba(240,240,240,0.6); }
+    .pfan-dot {
+      position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 999px; box-sizing: border-box;
+      background: #1a1a1a; border: 2px solid #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); pointer-events: none;
+    }
+    .dark-attr .pfan-dot { background: #F0F0F0; border-color: #000000; }
+    .pfan-chip { position: absolute; left: 0; top: 0; transform: translate(var(--dx), var(--dy)); }
+    .pfan.is-new .pfan-chip { animation: pfan-out 200ms ease-out; }
+    .pfan.is-new .pfan-line { animation: pfan-line 200ms ease-out; }
+    @keyframes pfan-out {
+      from { opacity: 0; transform: translate(0, 0) scale(0.6); }
+      to { opacity: 1; transform: translate(var(--dx), var(--dy)) scale(1); }
+    }
+    @keyframes pfan-line { from { opacity: 0; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      .pchip-in, .pfan.is-new .pfan-chip, .pfan.is-new .pfan-line { animation: none; }
+    }
     /* The last place's printers wait, quieter, until this place's answer replaces them. */
     .pchip, .pring, .parea { transition: transform 160ms ease-out, opacity 200ms ease-out; }
     body.is-searching .pchip, body.is-searching .pring, body.is-searching .parea { opacity: 0.4; pointer-events: none; }
@@ -384,6 +433,22 @@ export function buildMapHtml(model: MapModel): string {
     var reachLayer = null;
     var printerFrameKey = null;
     var markers = [];
+    // Printer chips by key ('p:<id>', 'g:<ids>', 'f:<id>'): a redraw (a new
+    // zoom, a new answer, a tap) touches only the chips that changed.
+    var printerMarkers = {};
+    var printerTaps = {};
+    var drawnOnce = false;
+    // Leaflet adds markers only once the map has its first view.
+    var mapLoaded = false;
+    // A same-building group spread round its spot: { ids, lat, lng, offsets }.
+    var fan = null;
+    // A tap's fan waits for its own camera move to end; one group action per move.
+    var pendingFan = null;
+    var moving = false;
+    var lastZoom = null;
+    // Where the last draw put each chip, for checking what a fan would cover.
+    var drawnBoxes = [];
+    var FAN_ZOOM = ${FAN_ZOOM};
     var dragging = false;
     // The client moved the map themselves; stop fitting it until they ask.
     // Read from their input, not from Leaflet's move events: a refit fires
@@ -466,6 +531,12 @@ export function buildMapHtml(model: MapModel): string {
     function clearMarkers() {
       markers.forEach(function (m) { map.removeLayer(m); });
       markers = [];
+    }
+
+    function clearPrinterMarkers() {
+      Object.keys(printerMarkers).forEach(function (key) { map.removeLayer(printerMarkers[key].marker); });
+      printerMarkers = {};
+      printerTaps = {};
     }
 
     function escapeHtml(value) {
@@ -555,41 +626,249 @@ export function buildMapHtml(model: MapModel): string {
     var TICK_GLYPH = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="4"'
       + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>';
 
-    function printerIcon(p) {
+    function chipHtml(p, extra) {
       var home = p.kind === 'home';
       var cls = 'pchip' + (home ? ' is-home' : '') + (p.open ? '' : ' is-closed') + (p.unavailable ? ' is-unavailable' : '') + (p.ask ? ' is-ask' : '')
-        + (p.selected ? ' is-selected' : '');
-      return L.divIcon({
-        className: '',
-        html: (home ? '<div class="pring"></div>' : '')
-          + '<div class="' + cls + '"><div class="pchip-icon">' + (home ? HOME_GLYPH : STORE_GLYPH)
-          + (p.verified && p.open ? '<div class="pchip-tick">' + TICK_GLYPH + '</div>' : '')
-          + '</div>' + (p.label ? '<span>' + escapeHtml(p.label) + '</span>' : '') + '</div>'
-          + (home && p.area ? '<div class="parea">' + escapeHtml(p.area) + '</div>' : ''),
-        iconSize: [0, 0],
-        iconAnchor: [0, 0]
-      });
+        + (p.selected ? ' is-selected' : '') + (extra || '');
+      return '<div class="' + cls + '"><div class="pchip-icon">' + (home ? HOME_GLYPH : STORE_GLYPH)
+        + (p.verified && p.open ? '<div class="pchip-tick">' + TICK_GLYPH + '</div>' : '')
+        + '</div>' + (p.label ? '<span>' + escapeHtml(p.label) + '</span>' : '') + '</div>';
+    }
+
+    function printerHtml(p, extra) {
+      var home = p.kind === 'home';
+      return (home ? '<div class="pring"></div>' : '')
+        + chipHtml(p, extra)
+        + (home && p.area ? '<div class="parea">' + escapeHtml(p.area) + '</div>' : '');
+    }
+
+    function groupHtml(g, extra) {
+      var cls = 'pchip is-group' + (g.home ? ' is-home' : '') + (g.closed ? ' is-closed' : '') + (extra || '');
+      var count = g.members.length > 99 ? '99+' : String(g.members.length);
+      return '<div class="' + cls + '"><div class="pchip-icon pchip-count">' + count + '</div>'
+        + '<span>' + escapeHtml(g.label) + '</span></div>';
+    }
+
+    // A fanned-out chip: the marker stays on the spot, the chip stands at
+    // (dx, dy), and a thin line runs back to a dot on the spot.
+    function spreadHtml(inner, dx, dy) {
+      var length = Math.sqrt(dx * dx + dy * dy);
+      var angle = Math.atan2(dy, dx) * 180 / Math.PI;
+      return '<div class="pfan" style="--dx:' + dx + 'px;--dy:' + dy + 'px">'
+        + '<div class="pfan-line" style="width:' + length.toFixed(1) + 'px;transform:rotate(' + angle.toFixed(1) + 'deg)"></div>'
+        + '<div class="pfan-dot"></div>'
+        + '<div class="pfan-chip">' + inner + '</div></div>';
     }
 
     function drawPrinters(m, bounds) {
       // The picked chip spends the screen's yellow, the same as a route line.
       document.documentElement.style.setProperty('--gg-highlight', m.routeColor || '#FFDE58');
-      // A home printer is a dashed ring over its barangay's centre, never its door.
       (m.printers || []).forEach(function (p) {
-        var marker = L.marker([p.lat, p.lng], {
-          icon: printerIcon(p),
+        // The first view frames the nearest printers; the rest are a pan away.
+        if (!m.frame || m.frame.indexOf(p.id) !== -1) bounds.push([p.lat, p.lng]);
+      });
+      drawPrinterMarkers(m);
+      if (reachLayer) map.removeLayer(reachLayer);
+      reachLayer = null;
+    }
+
+    // The groups for the zoom on screen. A pan never changes them: overlap
+    // on screen depends on the zoom alone.
+    function groupZoomNow(m) {
+      var g = m.printerGroups;
+      var z = map.getZoom();
+      if (!g || typeof z !== 'number' || !isFinite(z)) return null;
+      return Math.min(g.maxZoom, Math.max(g.lowZoom, Math.round(z)));
+    }
+
+    // Keep the chip under this key if it would be drawn the same; otherwise
+    // (re)draw it. Only a chip that was not on the map before animates in.
+    function placePrinter(next, key, at, html, options, onTap, words, animate) {
+      var sig = html + '|' + at[0] + ',' + at[1] + '|' + options.interactive + '|' + options.zIndexOffset + '|' + options.title;
+      next[key] = true;
+      printerTaps[key] = onTap;
+      var had = printerMarkers[key];
+      if (had && had.sig === sig) return;
+      if (had) map.removeLayer(had.marker);
+      var fresh = animate && !had;
+      var marker = L.marker(at, Object.assign({
+        icon: L.divIcon({ className: '', html: fresh ? animate(html) : html, iconSize: [0, 0], iconAnchor: [0, 0] })
+      }, options)).addTo(map);
+      var el = marker.getElement && marker.getElement();
+      if (el && words) el.setAttribute('aria-label', words);
+      if (onTap) marker.on('click', function () { var tap = printerTaps[key]; if (tap) tap(); });
+      printerMarkers[key] = { marker: marker, sig: sig };
+    }
+
+    function drawPrinterMarkers(m) {
+      // Before the first view Leaflet only queues markers; the load redraws.
+      if (!mapLoaded) return;
+      var printers = m.printers || [];
+      var live = !m.searching;
+      var motion = drawnOnce && !m.reduceMotion;
+      var next = {};
+      var byId = {};
+      printers.forEach(function (p, i) { byId[p.id] = i; });
+      // An open fan stands only while its building is the same shops.
+      var def = fan && m.printerGroups && m.printerGroups.fans ? m.printerGroups.fans[fan.key] : null;
+      if (fan && !(def && def.members.length === fan.ids.length && def.members.every(function (i, k) {
+        return printers[i] && printers[i].id === fan.ids[k];
+      }))) fan = null;
+      var inFan = {};
+      if (fan) fan.ids.forEach(function (id) { inFan[id] = true; });
+      var gz = groupZoomNow(m);
+      var groups = gz == null ? [] : (m.printerGroups.zooms[gz] || []);
+      var sizes = (m.printerGroups && m.printerGroups.sizes) || [];
+      var covered = {};
+      drawnBoxes = [];
+      var chipIn = motion ? function (html) { return html.replace('class="pchip', 'class="pchip pchip-in'); } : null;
+      groups.forEach(function (g) {
+        // A fanned building is drawn by its fan; anything else near it stays its own chip.
+        if (g.members.some(function (i) { return inFan[printers[i].id]; })) return;
+        g.members.forEach(function (i) { covered[i] = true; });
+        var ids = g.members.map(function (i) { return printers[i].id; });
+        // A group of information-only pins (no place yet) is not a button.
+        var tappable = live && g.tappable !== false;
+        placePrinter(next, 'g:' + ids.slice().sort().join(','), [g.lat, g.lng], groupHtml(g, g.selected ? ' is-selected' : ''), {
+          title: g.title,
+          interactive: tappable,
+          keyboard: tappable,
+          zIndexOffset: g.selected ? 1000 : (g.closed ? 0 : 200)
+        }, tappable ? function () { tapGroup(g, printers); } : null, g.title, chipIn);
+        drawnBoxes.push({ ids: ids, lat: g.lat, lng: g.lng, w: g.width, h: g.height });
+      });
+      // A home printer is a dashed ring over its barangay's centre, never its door.
+      printers.forEach(function (p, i) {
+        if (covered[i] || inFan[p.id]) return;
+        var tappable = !p.locationOnly && !m.searching;
+        placePrinter(next, 'p:' + p.id, [p.lat, p.lng], printerHtml(p, ''), {
           title: p.title,
           interactive: !p.locationOnly && !m.searching,
           keyboard: !p.locationOnly && !m.searching,
           zIndexOffset: p.selected ? 1000 : (p.kind === 'home' ? -100 : (p.ask ? 50 : (p.open ? 100 : 0)))
-        }).addTo(map);
-        if (!p.locationOnly && !m.searching) marker.on('click', function () { notify({ type: 'printer', id: p.id }); });
-        markers.push(marker);
-        // The first view frames the nearest printers; the rest are a pan away.
-        if (!m.frame || m.frame.indexOf(p.id) !== -1) bounds.push([p.lat, p.lng]);
+        }, tappable ? function () { notify({ type: 'printer', id: p.id }); } : null, null, chipIn);
+        var size = sizes[i] || [80, 36];
+        drawnBoxes.push({ ids: [p.id], lat: p.lat, lng: p.lng, w: size[0], h: size[1] });
       });
-      if (reachLayer) map.removeLayer(reachLayer);
-      reachLayer = null;
+      // The fit check a fan opens with runs on every redraw: a taller panel, a
+      // smaller map or a shop arriving under it folds it. It is never moved.
+      if (fan && !fanFitsHere({ ids: fan.ids, lat: fan.lat, lng: fan.lng, def: def })) {
+        fan = null;
+        drawPrinterMarkers(m);
+        return;
+      }
+      if (fan) drawFan(m, printers, byId, next, motion, def);
+      Object.keys(printerMarkers).forEach(function (key) {
+        if (next[key]) return;
+        map.removeLayer(printerMarkers[key].marker);
+        delete printerMarkers[key];
+        delete printerTaps[key];
+      });
+      drawnOnce = true;
+    }
+
+    function drawFan(m, printers, byId, next, motion, def) {
+      var live = !m.searching;
+      var centre = map.latLngToLayerPoint([fan.lat, fan.lng]);
+      var spread = motion ? function (html) { return html.replace('class="pfan"', 'class="pfan is-new"'); } : null;
+      fan.ids.forEach(function (id, k) {
+        var p = printers[byId[id]];
+        var own = map.latLngToLayerPoint([p.lat, p.lng]);
+        var offset = def.offsets[k] || [0, 0];
+        var dx = Math.round(centre.x + offset[0] - own.x);
+        var dy = Math.round(centre.y + offset[1] - own.y);
+        var tappable = !p.locationOnly && live;
+        placePrinter(next, 'f:' + p.id, [p.lat, p.lng], spreadHtml(chipHtml(p, ' is-fanned'), dx, dy), {
+          title: p.title,
+          interactive: tappable,
+          keyboard: tappable,
+          zIndexOffset: p.selected ? 1600 : 1500
+        }, tappable ? function () { notify({ type: 'printer', id: p.id }); } : null, null, spread);
+      });
+    }
+
+    // A tap on a group: zoom in to where it comes apart. Shops in one building
+    // never do, so the map goes to their street and spreads them round the
+    // spot, or lists them when a fan would not fit. One group action per
+    // camera move: a second tap while the map is still moving is ignored.
+    function tapGroup(g, printers) {
+      if (moving || pendingFan) return;
+      var z = Math.round(map.getZoom());
+      var animate = !MODEL.reduceMotion;
+      userMove();
+      fan = null;
+      if (g.split != null) {
+        map.setView([g.lat, g.lng], Math.max(g.split, z + 1), { animate: animate });
+        return;
+      }
+      var target = Math.max(FAN_ZOOM, z);
+      var def = (MODEL.printerGroups && MODEL.printerGroups.fans && MODEL.printerGroups.fans[g.key]) || null;
+      var order = def ? def.members : g.members;
+      pendingFan = { key: g.key, ids: order.map(function (i) { return printers[i].id; }), lat: g.lat, lng: g.lng, def: def };
+      // The fan is committed when this move ends (moveend), never before.
+      map.setView(fanCentre(pendingFan, target), target, { animate: animate });
+    }
+
+    // The visible map: the screen less the bottom panel and the controls on top.
+    function visibleArea() {
+      var size = map.getSize();
+      var top = MODEL.fanInsetTop || 0;
+      var bottom = size.y - (MODEL.padBottom || 0);
+      return { width: size.x, height: size.y, top: top, bottom: bottom };
+    }
+
+    // Where the map must centre so the fan's ring sits in the middle of the visible map.
+    function fanCentre(p, zoom) {
+      var area = visibleArea();
+      var box = p.def ? p.def.box : [0, 0, 0, 0];
+      var want = L.point(area.width / 2 - (box[0] + box[2]) / 2, (area.top + area.bottom) / 2 - (box[1] + box[3]) / 2);
+      var spot = map.project([p.lat, p.lng], zoom);
+      return map.unproject(spot.subtract(want.subtract(L.point(area.width / 2, area.height / 2))), zoom);
+    }
+
+    // Mirrors fanFits in lib/pinGroups.ts: every target inside the visible
+    // map and clear of every other chip drawn there.
+    function fanFitsHere(p) {
+      if (!p.def) return false;
+      var area = visibleArea();
+      var margin = 8;
+      var spot = map.latLngToContainerPoint([p.lat, p.lng]);
+      var others = drawnBoxes.filter(function (b) {
+        return !b.ids.some(function (id) { return p.ids.indexOf(id) !== -1; });
+      }).map(function (b) {
+        var at = map.latLngToContainerPoint([b.lat, b.lng]);
+        return { x: at.x, y: at.y, w: b.w + 8, h: Math.max(44, b.h + 8) };
+      });
+      return p.def.offsets.every(function (offset, i) {
+        var w = p.def.targets[i][0], h = p.def.targets[i][1];
+        var x = spot.x + offset[0], y = spot.y + offset[1];
+        if (x - w / 2 < margin || x + w / 2 > area.width - margin) return false;
+        if (y - h / 2 < area.top + margin || y + h / 2 > area.bottom - margin) return false;
+        return others.every(function (o) {
+          return Math.abs(x - o.x) >= (w + o.w) / 2 || Math.abs(y - o.y) >= (h + o.h) / 2;
+        });
+      });
+    }
+
+    function commitFan() {
+      var p = pendingFan;
+      pendingFan = null;
+      if (!fanFitsHere(p)) {
+        // Too many for a ring, or it would cover a neighbour: list them below the map.
+        var printers = MODEL.printers || [];
+        var listed = p.ids.filter(function (id) {
+          return printers.some(function (row) { return row.id === id && !row.locationOnly; });
+        });
+        if (listed.length) notify({ type: 'group', ids: listed });
+        return;
+      }
+      fan = { key: p.key, ids: p.ids.slice(), lat: p.lat, lng: p.lng };
+      drawPrinterMarkers(MODEL);
+      if (!fan) return;
+      // Keyboard focus moves to the first revealed shop, not back to the page.
+      var first = printerMarkers['f:' + fan.ids[0]];
+      var el = first && first.marker.getElement && first.marker.getElement();
+      if (el && el.focus) el.focus({ preventScroll: true });
     }
 
     function applyModel(m) {
@@ -613,6 +892,34 @@ export function buildMapHtml(model: MapModel): string {
         surface.addEventListener('touchstart', function (e) {
           if (e.touches && e.touches.length > 1) userMove();
         }, { passive: true });
+        // Zooming regroups the chips; zooming out past a fan folds it back.
+        // The first view's zoomend comes before Leaflet's load, while the
+        // first chips are still waiting to be added; redraw after they are.
+        var regroup = function () {
+          // Any zoom out folds a fan.
+          var now = map.getZoom();
+          if (fan && lastZoom != null && now < lastZoom) fan = null;
+          lastZoom = now;
+          if (MODEL.printers) drawPrinterMarkers(MODEL);
+        };
+        map.on('movestart zoomstart', function () { moving = true; });
+        map.on('moveend', function () {
+          moving = false;
+          if (pendingFan && mapLoaded) commitFan();
+        });
+        map.on('load', function () { mapLoaded = true; });
+        // A smaller map (a rotated phone, a resized window) rechecks an open fan.
+        map.on('resize', function () { if (MODEL.printers) drawPrinterMarkers(MODEL); });
+        map.on('zoomend', function () {
+          if (mapLoaded) regroup();
+          else map.once('load', regroup);
+        });
+        // A tap on the map itself (not a chip) folds a fan.
+        map.on('click', function () {
+          if (!fan) return;
+          fan = null;
+          if (MODEL.printers) drawPrinterMarkers(MODEL);
+        });
         var zoomButtons = surface.querySelectorAll('.leaflet-control-zoom a');
         for (var i = 0; i < zoomButtons.length; i++) zoomButtons[i].addEventListener('click', userMove);
         bindLongPress(surface);
@@ -654,6 +961,7 @@ export function buildMapHtml(model: MapModel): string {
       }
 
       clearMarkers();
+      if (!m.printers) clearPrinterMarkers();
       var bounds = [];
       if (m.pickup) {
         markers.push(L.marker([m.pickup.lat, m.pickup.lng], {
@@ -924,13 +1232,19 @@ export type MapMessage =
   | { type: "moved" }
   | { type: "grab" }
   | { type: "printer"; id: string }
-  | { type: "longpress"; lat: number; lng: number };
+  | { type: "longpress"; lat: number; lng: number }
+  /** A same-building group too big to fan out: list these shops instead. */
+  | { type: "group"; ids: string[] };
 
 export function parseMapMessage(data: unknown): MapMessage | null {
   if (typeof data !== "string") return null;
   try {
-    const value = JSON.parse(data) as { type?: unknown; lat?: unknown; lng?: unknown; id?: unknown };
+    const value = JSON.parse(data) as { type?: unknown; lat?: unknown; lng?: unknown; id?: unknown; ids?: unknown };
     if (value.type === "printer" && typeof value.id === "string" && value.id) return { type: "printer", id: value.id };
+    if (value.type === "group" && Array.isArray(value.ids) && value.ids.length > 0 && value.ids.length <= 500) {
+      const ids = (value.ids as unknown[]).filter((id): id is string => typeof id === "string" && id.length > 0);
+      if (ids.length === value.ids.length) return { type: "group", ids };
+    }
     if (value.type === "moved") return { type: "moved" };
     if (value.type === "grab") return { type: "grab" };
     if (value.type === "pin" && typeof value.lat === "number" && typeof value.lng === "number") {
@@ -969,6 +1283,10 @@ export function printerMapModel(input: {
   searching?: boolean;
   /** One still ring instead of spreading ones. */
   reduceMotion?: boolean;
+  /** The chips that overlap at each zoom, grouped (`pinGroupsByZoom`). */
+  groups?: PinGroups | null;
+  /** Controls over the top of the map that a fan must not sit under. */
+  fanInsetTop?: number;
 }): MapModel {
   return {
     theme: input.theme,
@@ -982,6 +1300,8 @@ export function printerMapModel(input: {
     riderStale: false,
     routeUnavailable: false,
     printers: input.printers,
+    printerGroups: input.groups ?? null,
+    fanInsetTop: input.fanInsetTop ?? 0,
     // Refit when the framed set changes, not when one is tapped.
     frame: (input.frame ?? input.printers.map((pin) => pin.id)).slice().sort(),
     // A saved address is not where the client is: only a measured point is "you are here".
