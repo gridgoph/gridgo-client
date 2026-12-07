@@ -2,15 +2,19 @@ import {
   boxesOverlap,
   chipSize,
   FAN_ZOOM,
-  fanOffsets,
+  fanFits,
+  fanLayout,
   groupsAtZoom,
   groupTap,
   pinGroupsByZoom,
+  pinGroupsFor,
   projectPoint,
+  targetSize,
   type PinGroup,
 } from "@/lib/pinGroups";
 import {
   BOLTON_SHOPS,
+  UM_MATINA,
   DEFAULT_ZOOM,
   LONE_SHOPS,
   MAP_FIXTURE,
@@ -63,6 +67,38 @@ describe("pin groups", () => {
   it("reads a closed shop's price as nothing: the lowest open price wins", () => {
     const bolton = groupOf(groupsAtZoom(pinGroupsByZoom(MAP_FIXTURE), DEFAULT_ZOOM), "bolton_a")!;
     expect(bolton.label).toBe("from ₱25");
+  });
+
+  // Review of #565, finding 4: shops that cannot deliver were announced as closed.
+  it("says what unavailable shops say, 'Not available' for a mix, and 'Closed' only when all are closed", () => {
+    const tooFar = [
+      pin("a", MATINA_SHOPS[0], { label: "Too far", priceMinor: null, open: false }),
+      pin("b", MATINA_SHOPS[0], { label: "Too far", priceMinor: null, open: false }),
+    ];
+    expect(groupsAtZoom(pinGroupsByZoom(tooFar), DEFAULT_ZOOM)[0]).toMatchObject({
+      label: "Too far",
+      closed: true,
+      title: "2 shops here, too far, double tap to zoom",
+    });
+    const mixed = [tooFar[0], pin("c", MATINA_SHOPS[0], { label: "Closed", priceMinor: null, open: false })];
+    expect(groupsAtZoom(pinGroupsByZoom(mixed), DEFAULT_ZOOM)[0]).toMatchObject({
+      label: "Not available",
+      title: "2 shops here, not available, double tap to zoom",
+    });
+  });
+
+  it("a group of information-only pins is no button", () => {
+    const pins = [
+      pin("a", MATINA_SHOPS[0], { label: "Checking…", priceMinor: null, locationOnly: true }),
+      pin("b", MATINA_SHOPS[0], { label: "Checking…", priceMinor: null, locationOnly: true }),
+    ];
+    expect(groupsAtZoom(pinGroupsByZoom(pins), DEFAULT_ZOOM)[0]).toMatchObject({ tappable: false, title: "2 shops here, Checking…" });
+  });
+
+  it("does not regroup when a screen hands over the same pins again", () => {
+    const first = pinGroupsFor(MAP_FIXTURE);
+    expect(pinGroupsFor(MAP_FIXTURE.map((row) => ({ ...row })))).toBe(first);
+    expect(pinGroupsFor(MAP_FIXTURE.map((row) => (row.id === "lone_east" ? { ...row, label: "₱16", priceMinor: 1600 } : row)))).not.toBe(first);
   });
 
   it("a group of closed shops reads closed", () => {
@@ -148,21 +184,80 @@ describe("pin groups", () => {
     expect(large).toHaveLength(1);
   });
 
-  it("fans a same-building group out so no two pins touch, each at least 44pt tall, clear of the spot", () => {
+  it("fans a same-building group out so no two targets touch, each at least 44pt tall, clear of the spot", () => {
     const groups = pinGroupsByZoom(MAP_FIXTURE);
     const matina = groupOf(groupsAtZoom(groups, 19), "matina_a")!;
-    const offsets = groups.fans[matina.key];
-    expect(offsets).toHaveLength(3);
-    const boxes = offsets.map(([x, y], index) => ({ x, y, width: chipSize(MAP_FIXTURE[matina.members[index]]).width, height: 44 }));
+    const fan = groups.fans[matina.key]!;
+    expect(fan.members.map((index) => MAP_FIXTURE[index].id).sort()).toEqual(["matina_a", "matina_b", "matina_c"]);
+    const boxes = fan.offsets.map(([x, y], index) => ({ x, y, width: fan.targets[index][0], height: fan.targets[index][1] }));
+    for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
     for (let i = 0; i < boxes.length; i += 1) {
-      expect(boxesOverlap(boxes[i], { x: 0, y: 0, width: 12, height: 12 })).toBe(false);
-      for (let j = i + 1; j < boxes.length; j += 1) expect(boxesOverlap(boxes[i], boxes[j])).toBe(false);
+      expect(boxesOverlap(boxes[i], { x: 0, y: 0, width: 12, height: 12 }, 0)).toBe(false);
+      for (let j = i + 1; j < boxes.length; j += 1) expect(boxesOverlap(boxes[i], boxes[j], 0)).toBe(false);
     }
-    // A big building still fans clear.
-    const twelve = fanOffsets(Array.from({ length: 12 }, () => ({ width: 90, height: 36 })));
-    for (let i = 0; i < 12; i += 1) for (let j = i + 1; j < 12; j += 1) {
-      expect(boxesOverlap({ x: twelve[i][0], y: twelve[i][1], width: 90, height: 44 }, { x: twelve[j][0], y: twelve[j][1], width: 90, height: 44 })).toBe(false);
+    // It fits a 360pt phone above a bottom panel.
+    expect(fanFits(fan, { x: 180, y: 240 }, { width: 360, height: 560, padBottom: 220 })).toBe(true);
+  });
+
+  // Review of #565, finding 1: 100 shops at one point made a ring ±1,016px wide with overlapping targets.
+  it("gives no fan when no ring a phone can show clears every target: those shops are listed", () => {
+    const hundred = Array.from({ length: 100 }, (_, index) => pin(`dense_${index}`, MATINA_SHOPS[0], { label: "₱43.50", priceMinor: 4350 }));
+    const groups = pinGroupsByZoom(hundred);
+    const [group] = groupsAtZoom(groups, 19);
+    expect(group.split).toBeNull();
+    expect(groups.fans[group.key]).toBeNull();
+    expect(fanLayout(Array.from({ length: 100 }, () => ({ width: 100, height: 36 })))).toBeNull();
+  });
+
+  it("does not fit twelve shops at 360pt above the bottom panel, with large text", () => {
+    const twelve = Array.from({ length: 12 }, (_, index) => pin(`twelve_${index}`, MATINA_SHOPS[0], { label: "₱43.50", priceMinor: 4350 }));
+    const groups = pinGroupsByZoom(twelve, { textScale: 1.3 });
+    const fan = groups.fans[groupsAtZoom(groups, 19)[0].key];
+    // Either no ring clears at all, or the one that does is too big for the visible map.
+    expect(fan === null || !fanFits(fan, { x: 180, y: 250 }, { width: 360, height: 600, padBottom: 220 })).toBe(true);
+  });
+
+  // Review of #565, finding 2: a third shop 43px north of a two-shop address sat under the fanned chip.
+  it("does not fit a fan that would cover a pin drawn nearby", () => {
+    const pair = [pin("a", UM_MATINA), pin("b", UM_MATINA, { label: "₱30", priceMinor: 3000 })];
+    const fan = fanLayout(pair.map((row) => chipSize(row)))!;
+    const spot = { x: 180, y: 300 };
+    const view = { width: 360, height: 740, padBottom: 200 };
+    expect(fanFits(fan, spot, view)).toBe(true);
+    const third = { x: 180, y: 300 - 43, ...targetSize(chipSize(pin("c", UM_MATINA))) };
+    expect(fanFits(fan, spot, view, [third])).toBe(false);
+  });
+
+  // Review of #565, finding 2: after a fan folded, the selected shop and its neighbour sat on the same point.
+  it("moves a shop the selected chip would cover just below it, clear of it, at every zoom", () => {
+    const pair = [pin("a", UM_MATINA, { selected: true }), pin("b", UM_MATINA, { label: "Ask price", priceMinor: null, ask: true })];
+    const groups = pinGroupsByZoom(pair);
+    for (const zoom of [12, 15, 18, 19]) {
+      const offset = groups.nudges[zoom]?.[1];
+      expect(offset).toBeDefined();
+      const at = projectPoint(UM_MATINA.lat, UM_MATINA.lng, zoom);
+      const selected = { ...at, ...targetSize(chipSize(pair[0])) };
+      const moved = { x: at.x + offset![0], y: at.y + offset![1], ...targetSize(chipSize(pair[1])) };
+      expect(boxesOverlap(selected, moved, 0)).toBe(false);
     }
+  });
+
+  it("keeps the rest of the selected shop's building as one group beside it, whose fan spreads the selected shop too", () => {
+    const pins = MAP_FIXTURE.map((row) => (row.id === "matina_b" ? { ...row, selected: true } : row));
+    const groups = pinGroupsByZoom(pins);
+    const beside = groupOf(groupsAtZoom(groups, 19), "matina_a", pins)!;
+    expect(ids(beside, pins)).toEqual(["matina_a", "matina_c"]);
+    expect(beside.offset).toBeDefined();
+    expect(beside.split).toBeNull();
+    expect(groups.fans[beside.key]!.members.map((index) => pins[index].id).sort()).toEqual(["matina_a", "matina_b", "matina_c"]);
+  });
+
+  it("an unavailable shop beside the selected one is still drawn where it can be tapped", () => {
+    const pins = [
+      pin("a", UM_MATINA, { selected: true }),
+      pin("greyed", UM_MATINA, { label: "Too far", priceMinor: null, open: false }),
+    ];
+    expect(pinGroupsByZoom(pins).nudges[18][1]).toBeDefined();
   });
 
   it("a tap zooms to where the group splits, or (one building) to its street and fans out", () => {

@@ -10,7 +10,7 @@ import { buildMapHtml, parseMapMessage } from "@/lib/mapHtml";
  * The printer map on a phone: Leaflet over OpenStreetMap in a WebView, the
  * same stack as `components/DeliveryMap.native.tsx`. No Google Maps.
  */
-export function PrinterMapFrame({ model, height, onPrinter, onLongPress }: PrinterMapFrameProps) {
+export function PrinterMapFrame({ model, height, onPrinter, onLongPress, onGroup }: PrinterMapFrameProps) {
   const colors = useThemeColors();
   const webRef = useRef<WebView>(null);
   const readyRef = useRef(false);
@@ -38,6 +38,7 @@ export function PrinterMapFrame({ model, height, onPrinter, onLongPress }: Print
           const message = parseMapMessage(event.nativeEvent.data);
           if (message?.type === "printer") onPrinter(message.id);
           else if (message?.type === "longpress") onLongPress?.({ lat: message.lat, lng: message.lng });
+          else if (message?.type === "group") onGroup?.(message.ids);
         }}
         style={{ flex: 1, backgroundColor: colors.surfaceVariant }}
         scrollEnabled={false}

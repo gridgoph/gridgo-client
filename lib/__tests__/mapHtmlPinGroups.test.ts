@@ -4,7 +4,7 @@
 import { buildMapHtml, printerMapModel, type MapModel } from "@/lib/mapHtml";
 import { FAN_ZOOM, pinGroupsByZoom, projectPoint } from "@/lib/pinGroups";
 import type { PrinterPin } from "@/lib/printerMap";
-import { DEFAULT_ZOOM, LONE_SHOPS, MAP_FIXTURE } from "@/test/pinGroupFixtures";
+import { DEFAULT_ZOOM, LONE_SHOPS, MAP_FIXTURE, pin, UM_BOLTON, UM_MATINA } from "@/test/pinGroupFixtures";
 
 // The page itself, run against a stand-in for Leaflet that records what the
 // page asks of the map: which chips it draws, where a tap zooms to, and what
@@ -19,14 +19,29 @@ type FakeMarker = {
   click: () => void;
 };
 
+type Point = { x: number; y: number; subtract: (other: Point) => Point };
+const point = (x: number, y: number): Point => ({ x, y, subtract: (other) => point(x - other.x, y - other.y) });
+const WIDTH = 360;
+const HEIGHT = 740;
+
+/** Web Mercator back from 256px-tile pixels, to move the fake camera. */
+function unprojectPoint(at: { x: number; y: number }, zoom: number): [number, number] {
+  const scale = 256 * 2 ** zoom;
+  const lng = (at.x / scale) * 360 - 180;
+  const n = Math.PI - (2 * Math.PI * at.y) / scale;
+  return [(180 / Math.PI) * Math.atan(Math.sinh(n)), lng];
+}
+
 type Page = {
   markers: () => FakeMarker[];
   chips: () => FakeMarker[];
   map: {
     zoom: number;
     setView: jest.Mock;
-    panTo: jest.Mock;
     fire: (name: string) => void;
+    /** Hold animated camera moves until `finish`, as Leaflet's zoom animation does. */
+    hold: boolean;
+    finish: () => void;
   };
   posted: unknown[];
   apply: (model: MapModel) => void;
@@ -36,53 +51,90 @@ function loadPage(model: MapModel, zoom = DEFAULT_ZOOM): Page {
   const live: FakeMarker[] = [];
   const handlers: Record<string, Handler[]> = {};
   const container = document.createElement("div");
+  let center: [number, number] = [7.07, 125.6];
+  let held: (() => void) | null = null;
+  const asLatLng = (at: unknown): [number, number] =>
+    Array.isArray(at) ? [at[0] as number, at[1] as number] : [(at as { lat: number }).lat, (at as { lng: number }).lng];
   type FakeMap = Page["map"] & Record<string, unknown>;
   const map: FakeMap = {
     zoom,
     view: false,
+    hold: false,
     on(names: string, fn: Handler): unknown {
       for (const name of names.split(" ")) (handlers[name] ??= []).push(fn);
       return map;
     },
+    once(name: string, fn: Handler): unknown {
+      (handlers[name] ??= []).push(fn);
+      return map;
+    },
     fire(name: string) {
-      for (const fn of handlers[name] ?? []) fn({});
+      for (const fn of (handlers[name] ?? []).slice()) fn({});
+    },
+    finish() {
+      const done = held;
+      held = null;
+      done?.();
     },
     getContainer: () => container,
     getZoom: () => (map.view ? map.zoom : undefined),
-    // As Leaflet does: the first view fires zoomend, then load.
-    setView: jest.fn((_at: unknown, z?: number): unknown => {
+    getSize: () => point(WIDTH, HEIGHT),
+    // As Leaflet does: movestart, then (after any animation) zoomend, load on the first view, moveend.
+    setView: jest.fn((at: unknown, z?: number, options?: { animate?: boolean }): unknown => {
       const first = !map.view;
-      map.view = true;
       const changed = typeof z === "number" && z !== map.zoom;
-      if (typeof z === "number") map.zoom = z;
-      if (first || changed) map.fire("zoomend");
-      if (first) map.fire("load");
+      map.fire("movestart");
+      if (changed) map.fire("zoomstart");
+      const land = () => {
+        map.view = true;
+        center = asLatLng(at);
+        if (typeof z === "number") map.zoom = z;
+        if (first || changed) map.fire("zoomend");
+        if (first) map.fire("load");
+        map.fire("moveend");
+      };
+      if (map.hold && options?.animate && !first) held = land;
+      else land();
       return map;
     }),
     fitBounds: jest.fn((): unknown => {
       const first = !map.view;
+      map.fire("movestart");
       map.view = true;
       map.fire("zoomend");
       if (first) map.fire("load");
+      map.fire("moveend");
       return map;
     }),
     panTo: jest.fn((): unknown => map),
     removeLayer(layer: FakeMarker) {
       const index = live.indexOf(layer);
       if (index >= 0) live.splice(index, 1);
+      layer.element.remove();
     },
-    latLngToLayerPoint([lat, lng]: [number, number]) {
-      return projectPoint(lat, lng, map.zoom);
+    project(at: unknown, z: number) {
+      const [lat, lng] = asLatLng(at);
+      const p = projectPoint(lat, lng, z);
+      return point(p.x, p.y);
+    },
+    unproject(at: Point, z: number) {
+      return unprojectPoint(at, z);
+    },
+    latLngToContainerPoint(at: unknown) {
+      const [lat, lng] = asLatLng(at);
+      const p = projectPoint(lat, lng, map.zoom);
+      const c = projectPoint(center[0], center[1], map.zoom);
+      return point(p.x - c.x + WIDTH / 2, p.y - c.y + HEIGHT / 2);
+    },
+    latLngToLayerPoint(at: unknown) {
+      return (map.latLngToContainerPoint as (a: unknown) => Point)(at);
     },
     containerPointToLatLng: () => ({ lat: 0, lng: 0 }),
-    once(name: string, fn: Handler): unknown {
-      (handlers[name] ??= []).push(fn);
-      return map;
-    },
   };
   const layer = () => ({ addTo: () => layer(), getBounds: () => null, _url: "" });
   const L = {
     map: () => map,
+    point,
     control: { zoom: () => ({ addTo: () => null }) },
     tileLayer: (url: string) => ({ addTo: () => ({ _url: url }) }),
     polyline: layer,
@@ -90,9 +142,10 @@ function loadPage(model: MapModel, zoom = DEFAULT_ZOOM): Page {
     latLng: () => ({ toBounds: () => null }),
     latLngBounds: () => null,
     divIcon: (options: { html: string }) => options,
-    marker(latlng: [number, number], options: FakeMarker["options"]) {
+    marker(latlng: [number, number], options: FakeMarker["options"] & { keyboard?: boolean }) {
       const element = document.createElement("div");
       element.innerHTML = options.icon?.html ?? "";
+      if (options.keyboard) element.tabIndex = 0;
       const marker: FakeMarker & { addTo: () => FakeMarker; on: (n: string, fn: Handler) => FakeMarker; getElement: () => HTMLElement } = {
         latlng,
         options,
@@ -101,6 +154,7 @@ function loadPage(model: MapModel, zoom = DEFAULT_ZOOM): Page {
         click: () => marker.handlers.click?.(),
         addTo: () => {
           live.push(marker);
+          document.body.appendChild(element);
           return marker;
         },
         on: (name: string, fn: Handler) => {
@@ -131,16 +185,21 @@ function loadPage(model: MapModel, zoom = DEFAULT_ZOOM): Page {
   };
 }
 
-function modelFor(printers: PrinterPin[]): MapModel {
+function modelFor(printers: PrinterPin[], padBottom = 0): MapModel {
   return printerMapModel({
     theme: "light",
     place: null,
     printers,
     routeColor: "#FFDE58",
-    padBottom: 0,
+    padBottom,
     recenterKey: 0,
     groups: pinGroupsByZoom(printers),
+    fanInsetTop: 72,
   });
+}
+
+function fanned(page: Page) {
+  return page.chips().filter((marker) => marker.element.querySelector(".is-fanned"));
 }
 
 function groupChips(page: Page) {
@@ -189,34 +248,104 @@ describe("printer map pin groups, in the page", () => {
     page.map.setView([7.07, 125.6], DEFAULT_ZOOM);
     groupWith(page, "from ₱3")!.click();
     expect(page.map.setView.mock.calls.at(-1)![1]).toBe(FAN_ZOOM);
-    const fanned = page.chips().filter((marker) => marker.element.querySelector(".pfan"));
-    expect(fanned.map((marker) => marker.element.textContent).sort()).toEqual(["₱12", "₱3", "₱43.50"]);
-    for (const marker of fanned) {
+    const ring = fanned(page);
+    expect(ring.map((marker) => marker.element.textContent).sort()).toEqual(["₱12", "₱3", "₱43.50"]);
+    for (const marker of ring) {
       expect(marker.element.querySelector(".pfan-line")).not.toBeNull();
       expect(marker.element.querySelector(".pchip.is-fanned")).not.toBeNull();
       expect(marker.options.interactive).toBe(true);
     }
     // A fanned shop is picked as any pin is: its card opens.
-    fanned.find((marker) => marker.element.textContent === "₱12")!.click();
+    ring.find((marker) => marker.element.textContent === "₱12")!.click();
     expect(page.posted).toContainEqual({ type: "printer", id: "matina_c" });
+    // Keyboard focus lands on the first shop the fan revealed.
+    expect(document.activeElement).toBe(ring[0].element);
   });
 
-  it("keeps the fan open while one of its shops is selected, and folds it on a tap elsewhere or zooming out", () => {
+  it("keeps the fan open while one of its shops is selected, folds it on a tap elsewhere, and then keeps every shop reachable", () => {
     const page = loadPage(modelFor(MAP_FIXTURE));
     page.map.setView([7.07, 125.6], DEFAULT_ZOOM);
     groupWith(page, "from ₱3")!.click();
     page.apply(modelFor(MAP_FIXTURE.map((row) => (row.id === "matina_c" ? { ...row, selected: true } : row))));
-    const fanned = () => page.chips().filter((marker) => marker.element.querySelector(".pfan"));
-    expect(fanned()).toHaveLength(3);
-    expect(fanned().find((marker) => marker.element.textContent === "₱12")!.element.querySelector(".is-selected")).not.toBeNull();
+    expect(fanned(page)).toHaveLength(3);
+    expect(fanned(page).find((marker) => marker.element.textContent === "₱12")!.element.querySelector(".is-selected")).not.toBeNull();
     page.map.fire("click");
-    expect(fanned()).toHaveLength(0);
+    expect(fanned(page)).toHaveLength(0);
+    // Folded (review of #565, finding 2): the other two are one group drawn just below the selected
+    // chip, never under it, and its fan spreads all three again.
+    const beside = groupWith(page, "from ₱3")!;
+    const dy = Number(/--dy:(-?\d+)px/.exec(beside.element.innerHTML)![1]);
+    expect(dy).toBeGreaterThanOrEqual(40);
+    beside.click();
+    expect(fanned(page)).toHaveLength(3);
+  });
 
-    // Folded, the selected shop stands on its own: the group is the other two.
-    groupWith(page, "from ₱3")!.click();
-    expect(fanned()).toHaveLength(2);
+  // Review of #565, finding 3.
+  it("folds a fan on any zoom out, not only below the zoom it opened at", () => {
+    const page = loadPage(modelFor(MAP_FIXTURE));
     page.map.setView([7.07, 125.6], DEFAULT_ZOOM);
-    expect(fanned()).toHaveLength(0);
+    groupWith(page, "from ₱3")!.click();
+    expect(fanned(page)).toHaveLength(3);
+    page.map.setView([UM_MATINA.lat, UM_MATINA.lng], 19);
+    expect(fanned(page)).toHaveLength(3);
+    page.map.setView([UM_MATINA.lat, UM_MATINA.lng], 18);
+    expect(fanned(page)).toHaveLength(0);
+  });
+
+  // Review of #565, finding 3: a second tap during the zoom fanned a different building offscreen.
+  it("takes one group action per camera move: a tap while the map is still zooming is ignored", () => {
+    const page = loadPage(modelFor(MAP_FIXTURE));
+    page.map.setView([7.07, 125.6], DEFAULT_ZOOM);
+    page.map.hold = true;
+    groupWith(page, "from ₱3")!.click();
+    const calls = page.map.setView.mock.calls.length;
+    groupWith(page, "from ₱25")!.click();
+    expect(page.map.setView.mock.calls.length).toBe(calls);
+    // Nothing fans until its own move ends, and then only the first building.
+    expect(fanned(page)).toHaveLength(0);
+    page.map.finish();
+    expect(fanned(page).map((marker) => marker.element.textContent).sort()).toEqual(["₱12", "₱3", "₱43.50"]);
+  });
+
+  // Review of #565, finding 1.
+  it("lists the shops instead of fanning them when the ring cannot fit above the bottom panel", () => {
+    const twelve = Array.from({ length: 12 }, (_, index) => pin(`twelve_${index}`, UM_BOLTON, { label: "₱43.50", priceMinor: 4350 }));
+    const page = loadPage(modelFor(twelve, 260));
+    page.map.setView([7.07, 125.6], DEFAULT_ZOOM);
+    groupWith(page, "from ₱43.50")!.click();
+    expect(fanned(page)).toHaveLength(0);
+    expect(page.posted).toContainEqual({ type: "group", ids: expect.arrayContaining(["twelve_0", "twelve_11"]) });
+  });
+
+  // Review of #565, finding 2: a third shop 43px north sat under the fanned chip.
+  it("lists instead of fanning over a shop drawn nearby", () => {
+    const north = UM_MATINA.lat + 0.00023;
+    const pins = [
+      pin("a", UM_MATINA),
+      pin("b", UM_MATINA, { label: "₱30", priceMinor: 3000 }),
+      pin("c", { lat: north, lng: UM_MATINA.lng }, { label: "₱40", priceMinor: 4000 }),
+    ];
+    const page = loadPage(modelFor(pins));
+    page.map.setView([UM_MATINA.lat, UM_MATINA.lng], FAN_ZOOM);
+    expect(page.chips().map((marker) => marker.element.textContent)).toContain("₱40");
+    groupWith(page, "from ₱20")!.click();
+    expect(fanned(page)).toHaveLength(0);
+    expect(page.posted).toContainEqual({ type: "group", ids: ["a", "b"] });
+  });
+
+  it("a group of information-only pins is not a button", () => {
+    const pins = [
+      pin("a", UM_MATINA, { label: "Checking…", priceMinor: null, locationOnly: true }),
+      pin("b", UM_MATINA, { label: "Checking…", priceMinor: null, locationOnly: true }),
+    ];
+    const page = loadPage(modelFor(pins));
+    page.map.setView([7.07, 125.6], DEFAULT_ZOOM);
+    expect(groupChips(page)[0].options.interactive).toBe(false);
+  });
+
+  it("sets the count in ink on the grey and orange discs", () => {
+    const html = buildMapHtml(modelFor(MAP_FIXTURE));
+    expect(html).toContain(".pchip.is-group.is-closed .pchip-count, .pchip.is-group.is-home .pchip-count { color: #1a1a1a; }");
   });
 
   it("regroups on zoom, never on a pan", () => {

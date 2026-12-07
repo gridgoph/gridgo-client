@@ -373,6 +373,8 @@ export type PrinterPin = {
   area: string | null;
   /** Spoken by a screen reader and the pin's tooltip. */
   title: string;
+  /** The shop's name, or "Home printer in <barangay>": what a list of a building's shops shows. */
+  name?: string;
   /** A greyed shop that cannot take this Express job (gridgo-client#498). */
   unavailable?: boolean;
   /** Location-only pins cannot open a file-specific offer. */
@@ -394,7 +396,7 @@ export function directoryPins(rows: ExpressPrinterLocation[], areas: Record<stri
     const name = home ? `Home printer in ${area}` : row.name;
     pins.push({
       id: row.supplierId, kind: row.printerType, lat: point.lat, lng: point.lng,
-      area, open, label, title: `${name}, ${label}`,
+      area, open, label, name, title: `${name}, ${label}`,
       selected: false, verified: false, unavailable: !open, locationOnly: true,
     });
   }
@@ -430,6 +432,7 @@ export function printerPins(
         verified: isVerified(card),
         selected: card.supplierId === input.selectedId,
         area,
+        name: home ? `Home printer in ${area}` : card.name,
         title: `${home ? `Home printer in ${area}` : card.name}, ${open ? "no price yet. Ask this shop for its price" : "closed"}`,
       });
       continue;
@@ -446,6 +449,7 @@ export function printerPins(
         verified: false,
         selected: card.supplierId === input.selectedId,
         area,
+        name: home ? `Home printer in ${area}` : card.name,
         title: `${home ? `Home printer in ${area}` : card.name}, can't take this Express order. ${unavailableWords(card)}.`,
         unavailable: true,
       });
@@ -473,10 +477,30 @@ export function printerPins(
       verified: isVerified(card),
       selected: card.supplierId === input.selectedId,
       area,
+      name: home ? `Home printer in ${area}` : card.name,
       title: [home ? `Home printer in ${area}` : card.name, open ? label : "closed"].filter(Boolean).join(", "),
     });
   }
   return pins;
+}
+
+/** One row of the list a too-big same-building group opens: what that shop's own pin says. */
+export type GroupListRow = { id: string; name: string; line: string };
+
+/**
+ * The shops of a group too big to fan out, in pin order: name, the pin's own
+ * label, and whether it is open. Nothing the pins do not already say.
+ */
+export function groupListRows(pins: PrinterPin[], ids: string[]): GroupListRow[] {
+  const rows: GroupListRow[] = [];
+  for (const id of ids) {
+    const pin = pins.find((row) => row.id === id);
+    if (!pin || pin.locationOnly) continue;
+    const state = pin.open ? "Open" : pin.label === "Closed" ? "Closed" : "Not available";
+    const line = pin.label && pin.label !== state ? `${pin.label} · ${state}` : state;
+    rows.push({ id, name: pin.name || pin.title.split(",")[0], line });
+  }
+  return rows;
 }
 
 /** "Brgy. Sample Heights": a home printer's barangay as the map and its card say it. */

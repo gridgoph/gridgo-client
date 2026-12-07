@@ -1,15 +1,19 @@
-import { useEffect, useMemo } from "react";
-import { Platform, useWindowDimensions } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Platform, useWindowDimensions, View } from "react-native";
 
+import { PinGroupList } from "@/components/express/PinGroupList";
 import { PrinterMapFrame } from "@/components/express/PrinterMapFrame";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation, ExpressShop } from "@/lib/api";
 import { printerMapModel } from "@/lib/mapHtml";
-import { pinGroupsByZoom } from "@/lib/pinGroups";
-import { directoryPins, framedDirectoryIds, framedPrinterIds, homeAreas, isExpressUnavailable, printerPins } from "@/lib/printerMap";
+import { pinGroupsFor } from "@/lib/pinGroups";
+import { directoryPins, framedDirectoryIds, framedPrinterIds, groupListRows, homeAreas, isExpressUnavailable, printerPins } from "@/lib/printerMap";
 import { useBarangayAreas } from "@/store/barangayAreas";
 import type { ExpressPlace } from "@/store/express";
+
+/** The locate button over the map's top right corner (PrinterStep: top-4, h-14): a fan stays below it. */
+const LOCATE_BUTTON_FOOT = 72;
 
 /**
  * The full-screen map on Express "Who prints it?" (gridgo-client#478, report
@@ -67,9 +71,15 @@ export function PrinterMap({
     () => locations ? directoryPins(locations, areas) : printerPins(cards, { selectedId, areas, minimumMinor }),
     [cards, locations, selectedId, areas, minimumMinor],
   );
-  // Chips that would overlap become one numbered pin, worked out once per set
-  // of pins for every zoom, so panning never regroups.
-  const groups = useMemo(() => pinGroupsByZoom(pins, { textScale }), [pins, textScale]);
+  // Chips that would overlap become one numbered pin, worked out for every
+  // zoom, so panning never regroups. The parent hands over a fresh card list
+  // on each render; pinGroupsFor keeps the last answer while the pins say
+  // the same things.
+  const groups = pinGroupsFor(pins, { textScale });
+  // A building with more shops than a fan can show lists them instead.
+  const [listIds, setListIds] = useState<string[] | null>(null);
+  const [mapHeight, setMapHeight] = useState(0);
+  const listRows = listIds && !searching ? groupListRows(pins, listIds) : [];
   // The first view frames printers that can take the job; greyed shops are
   // framed only when they are all the map has (gridgo-client#498).
   const frame = useMemo(() => {
@@ -90,6 +100,23 @@ export function PrinterMap({
     searching,
     reduceMotion,
     groups,
+    fanInsetTop: LOCATE_BUTTON_FOOT,
   });
-  return <PrinterMapFrame model={model} onPrinter={onPrinter} onLongPress={onLongPress} />;
+  const pick = (id: string) => {
+    setListIds(null);
+    onPrinter(id);
+  };
+  return (
+    <View className="flex-1" onLayout={(event) => setMapHeight(event.nativeEvent.layout.height)}>
+      <PrinterMapFrame model={model} onPrinter={pick} onLongPress={onLongPress} onGroup={setListIds} />
+      {listRows.length ? <PinGroupList
+          rows={listRows}
+          bottom={padBottom}
+          // Between the bottom panel and the locate button: it scrolls rather than covering the controls.
+          maxHeight={mapHeight ? Math.max(120, mapHeight - padBottom - LOCATE_BUTTON_FOOT - 16) : 240}
+          onPick={pick}
+          onClose={() => setListIds(null)}
+        /> : null}
+    </View>
+  );
 }

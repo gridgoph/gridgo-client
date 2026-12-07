@@ -11,6 +11,7 @@ import {
   forPaper,
   framedDirectoryIds,
   framedPrinterIds,
+  groupListRows,
   homeArea,
   homeAreas,
   initials,
@@ -254,4 +255,19 @@ it("draws the 'you are here' dot only for a point the phone measured", () => {
   expect(printerMapModel({ ...base, place: { lat: 7.07, lng: 125.61, label: "My location", measured: true } }).selfDot).toBe(true);
   expect(printerMapModel({ ...base, place: { lat: 7.07, lng: 125.61, label: "Dropped pin" } }).selfDot).toBe(false);
   expect(printerMapModel({ ...base, place: { lat: 7.07, lng: 125.61, label: "Home", measured: false } }).selfDot).toBe(false);
+});
+
+// The list a too-big same-building group opens (review of #565): only what the pins say.
+it("lists a group's shops with their name, their pin's label and whether they are open", () => {
+  const pins = printerPins(
+    [
+      priced(300, { supplierId: "a", name: "Shop A", location: { lat: 7.07, lng: 125.6 } }),
+      priced(500, { supplierId: "b", name: "Shop B", location: { lat: 7.07, lng: 125.6 }, expressAvailable: false, unavailableReason: "too_far_for_delivery" } as Partial<ExpressShop>),
+    ],
+    { selectedId: null, areas: {}, minimumMinor: null },
+  );
+  expect(groupListRows(pins, ["a", "b", "missing"])).toEqual([
+    { id: "a", name: "Shop A", line: "₱3 · Open" },
+    { id: "b", name: "Shop B", line: "Too far · Not available" },
+  ]);
 });
