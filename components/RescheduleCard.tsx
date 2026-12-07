@@ -106,7 +106,7 @@ export function RescheduleCard({ order, view, onChanged }: Props) {
       <DecisionChoice
         primary={primary}
         label={primary ? "Get a full refund" : label}
-        note={`${prefix}${refundNote}`}
+        note={refundNote ? `${prefix}${refundNote}` : null}
         disabled={busy}
         onPress={() => setConfirm("refund")}
       />
@@ -282,7 +282,7 @@ export function RescheduleCard({ order, view, onChanged }: Props) {
       <ConfirmDialog
         visible={confirm === "refund"}
         question="Cancel this order for a full refund?"
-        body={`${refundNote} This cannot be undone.`}
+        body={refundNote ? `${refundNote} This cannot be undone.` : "This cannot be undone."}
         confirmLabel="Get a full refund"
         cancelLabel="Go back"
         tone="destructive"

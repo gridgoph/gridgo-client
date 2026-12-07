@@ -264,6 +264,7 @@ export default function ArtworkScreen() {
   const reorderJob = useReorderJob((state) => state.job);
   const carriedFiles = reorderJob?.lineId === lineId ? reorderJob?.files : null;
   const carriedJobId = reorderJob?.id;
+  const carriedFrom = reorderJob?.from;
   useEffect(() => {
     if (carriedJobId == null || !carriedFiles?.length || !line || !item) return;
     const jobs = useReorderJob.getState();
@@ -271,16 +272,17 @@ export default function ArtworkScreen() {
     void (async () => {
       const carried: string[] = [];
       const refused: string[] = [];
+      const failed: string[] = [];
       for (const file of carriedFiles) {
         // Replaced part way, a new job or another account: the rest stays off.
         if (useReorderJob.getState().job?.id !== carriedJobId) return;
-        const fits = listingTakes(item, file.name, file.contentType);
-        if (fits && (await useArtworkAttachments.getState().attachSaved(line.id, file.fileId)).ok) carried.push(file.name);
-        else if (!fits) refused.push(file.name);
+        if (!listingTakes(item, file.name, file.contentType)) refused.push(file.name);
+        else if ((await useArtworkAttachments.getState().attachSaved(line.id, file.fileId)).ok) carried.push(file.name);
+        else failed.push(file.name);
       }
-      jobs.update(carriedJobId, { artworkNote: reorderArtworkNote(item.name, carried, refused) });
+      jobs.update(carriedJobId, { artworkNote: reorderArtworkNote(item.name, carried, refused, carriedFrom, failed) });
     })();
-  }, [carriedJobId, carriedFiles, line, item]);
+  }, [carriedJobId, carriedFiles, carriedFrom, line, item]);
   // "Save to My files" on each file, and a file held from My files for a new order.
   const savePending = useMyFiles((state) => state.pendingSave);
   const saveErrors = useMyFiles((state) => state.saveError);

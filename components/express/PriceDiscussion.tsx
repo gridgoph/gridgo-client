@@ -16,6 +16,7 @@ import { askNoDealReason, isAskPriceOrder } from "@/lib/askPrice";
 import {
   canAnswer,
   discussionBarLine,
+  loweredCard,
   noDealSheet,
   offerCard,
   offerOutcomeLine,
@@ -89,6 +90,7 @@ export function PriceOfferCard({
   readFailed,
   onRetryRead,
   onResult,
+  replacedBy = null,
 }: {
   order: api.Order;
   offer: api.ExpressPriceOffer;
@@ -101,12 +103,19 @@ export function PriceOfferCard({
   readFailed: boolean;
   onRetryRead: () => void;
   onResult: (result: api.ExpressActionResult) => void;
+  /** The shop's lower price that replaced this card (gridgo-api#570): its total is no longer the price. */
+  replacedBy?: api.ExpressPriceChange | null;
 }) {
   const [busy, setBusy] = useState<"agree" | "disagree" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const card = offerCard(offer, { shop, product, showFee });
-  const open = canAnswer(discussion, offer.id);
-  const outcome = open ? null : offerOutcomeLine(discussion?.offer?.id === offer.id ? discussion?.status : "discussing");
+  // A lower price closes the card: never a decision, and its total is the one it replaced.
+  const open = !replacedBy && canAnswer(discussion, offer.id);
+  const outcome = replacedBy
+    ? `The shop lowered the price to ${api.formatPhp(replacedBy.newTotalMinor)}. No need to agree.`
+    : open
+      ? null
+      : offerOutcomeLine(discussion?.offer?.id === offer.id ? discussion?.status : "discussing");
 
   const answer = async (decision: "agree" | "disagree") => {
     if (busy) return;
@@ -149,7 +158,12 @@ export function PriceOfferCard({
         <Text className="font-bold text-text-primary" style={{ fontSize: 18, lineHeight: 24 }}>
           {card.totalLabel}
         </Text>
-        <Text className="font-bold text-text-primary" style={{ fontSize: 18, lineHeight: 24 }} testID="price-offer-total">
+        <Text
+          className={replacedBy ? "text-text-muted" : "font-bold text-text-primary"}
+          style={[{ fontSize: 18, lineHeight: 24 }, replacedBy ? { textDecorationLine: "line-through" } : null]}
+          accessibilityLabel={replacedBy ? `was ${card.total}` : undefined}
+          testID="price-offer-total"
+        >
           {card.total}
         </Text>
       </View>
@@ -201,6 +215,44 @@ export function PriceOfferCard({
           {error}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The shop's lower price in the chat (gridgo-api#570): the price card's look,
+ * "Shop lowered the price" and the new total, and no Agree or Disagree —
+ * a lower price applies at once.
+ */
+export function PriceLoweredCard({ change, showFee }: { change: api.ExpressPriceChange; showFee: boolean }) {
+  const card = loweredCard(change, showFee);
+  return (
+    <View className="rounded-card border-2 border-action-yellow bg-action-yellow-wash px-3.5 pb-3.5 pt-3.5" testID="price-lowered-card">
+      <Text className="text-overline font-bold text-text-primary" accessibilityLabel={card.heading}>
+        {card.heading.toUpperCase()}
+      </Text>
+      {card.printing || card.fee ? (
+        <View className="mt-2">
+          {card.printing ? <PriceRow row={card.printing} large /> : null}
+          {card.fee ? <PriceRow row={card.fee} /> : null}
+        </View>
+      ) : null}
+      <View className="mt-1 flex-row items-baseline justify-between gap-3 border-t border-action-yellow-rule pt-1">
+        <Text className="font-bold text-text-primary" style={{ fontSize: 18, lineHeight: 24 }}>
+          {card.total.label}
+        </Text>
+        <View className="flex-row items-baseline gap-1.5">
+          {card.total.was ? (
+            <Text className="text-text-muted" style={{ fontSize: 15, lineHeight: 20, textDecorationLine: "line-through" }} accessibilityLabel={`was ${card.total.was}`}>
+              {card.total.was}
+            </Text>
+          ) : null}
+          <Text className="font-bold text-text-primary" style={{ fontSize: 18, lineHeight: 24 }} testID="price-lowered-total">
+            {card.total.now}
+          </Text>
+        </View>
+      </View>
+      <Text className="mt-2 text-body text-text-secondary">{card.note}</Text>
     </View>
   );
 }

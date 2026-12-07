@@ -187,6 +187,16 @@ type ExpressState = {
   askSends: Record<string, { body: Parameters<typeof api.askExpressPrice>[0]; key: string }>;
   /** The shop the map's one send is out to right now (`claimMapSend`). */
   asking: string | null;
+  /**
+   * Checkouts GRIDGO has not answered for sure, by cart id (claimed at the
+   * tap, in flight, or uncertain): any of them may be an order. Each leaves
+   * only on its own answer in the Pay step.
+   */
+  checkouts: Record<string, CheckoutAttempt>;
+  /** Where this Express attempt was opened from: the question, so "Order the regular way" removes it too. */
+  openedFrom: "how-soon" | null;
+  /** The product a plan card opened Express for, so "Order the regular way" orders that card. */
+  planTarget: { category: string; subcategory: string } | null;
   /** Picking the next shop for a waiting request; `excluded` are shops already asked, kept off the map. */
   rerouteFor: {
     orderId: string;
@@ -273,7 +283,15 @@ type ExpressState = {
   loadFromPrice: (prints: ExpressPrint[]) => Promise<void>;
   setPreviewView: (view: "settings" | "pages") => void;
   /** Opens the files the client adds next as Plans of this type (gridgo-client#505). */
-  presetPlan: (planType: ExpressPlanType | null) => void;
+  presetPlan: (planType: ExpressPlanType | null, target?: { category: string; subcategory: string } | null) => void;
+  setOpenedFrom: (from: "how-soon" | null) => void;
+  /** A checkout of this cart is going out now. */
+  beginExpressCheckout: (cartId: string, at: number) => void;
+  /**
+   * GRIDGO answered about this cart for sure, or nothing left the phone
+   * (`settled`); or the phone stopped waiting (`unknown`).
+   */
+  settleExpressCheckout: (cartId: string, outcome: "settled" | "unknown") => void;
   /** Documents or Plans, for every file in the order. */
   setProduct: (product: ExpressPrint["product"]) => void;
   chooseVoucher: (voucherId: string | null) => void;
@@ -296,6 +314,9 @@ export const PREVIEW_POLL_LIMIT = 80;
 export const PREVIEW_STALLED = "Your pages are taking longer than usual to prepare.";
 let uploadSeq = 0;
 let draftSeq = 0;
+
+/** A checkout of one cart: `open` while its request is still out (or about to go). */
+export type CheckoutAttempt = { at: number; open: boolean };
 /** One Express flow, from opening to reset: a late answer checks it is still the flow that sent. */
 let flowSeq = 0;
 
@@ -318,6 +339,30 @@ export function claimMapSend(supplierId: string): number | null {
 /** Lets the claim go, unless the flow it belonged to is gone (a new flow owns the guard now). */
 export function releaseMapSend(flow: number): void {
   if (flow === flowSeq) useExpress.setState({ asking: null });
+}
+
+/** Draft requests still out when the client left Express: their carts are discarded on arrival. */
+const abandonedDraftSeqs = new Set<number>();
+
+function discardLate(seq: number, cartId: string): boolean {
+  if (!abandonedDraftSeqs.has(seq)) return false;
+  abandonedDraftSeqs.delete(seq);
+  void api.discardExpressDraft(cartId).catch(() => undefined);
+  return true;
+}
+
+/**
+ * Leaving Express for the regular way (review of #564): the client's own
+ * unplaced draft is discarded on GRIDGO, so a voucher it holds is released,
+ * and a draft still being made is discarded when it lands. A group's cart, a
+ * sample and a re-pick are never touched; a cart already checked out is
+ * refused by GRIDGO and stays as it is (the switch waits for any payment).
+ */
+export function abandonExpressDraft(): void {
+  const state = useExpress.getState();
+  if (state.group || state.sample || state.rerouteFor) return;
+  if (state.draft.status === "ready") void api.discardExpressDraft(state.draft.draft.cartId).catch(() => undefined);
+  else if (state.draft.status === "loading") abandonedDraftSeqs.add(draftSeq);
 }
 let printersSeq = 0;
 let printerRead: { key: string; controller: AbortController } | null = null;
@@ -384,6 +429,9 @@ const INITIAL = {
   rerouteFor: null as ExpressState["rerouteFor"],
   askSends: {} as ExpressState["askSends"],
   asking: null as string | null,
+  checkouts: {} as Record<string, CheckoutAttempt>,
+  openedFrom: null as "how-soon" | null,
+  planTarget: null as { category: string; subcategory: string } | null,
   printVersion: 2 as 1 | 2,
   planPreset: null as ExpressPlanType | null,
   planOrientation: true,
@@ -914,7 +962,17 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   leave: () => set({ leaving: true }),
 
-  presetPlan: (planType) => set({ planPreset: planType }),
+  presetPlan: (planType, target = null) => set({ planPreset: planType, planTarget: planType ? target : null }),
+  setOpenedFrom: (from) => set({ openedFrom: from }),
+  beginExpressCheckout: (cartId, at) => {
+    const kept = get().checkouts[cartId];
+    set({ checkouts: { ...get().checkouts, [cartId]: { at: kept?.at ?? at, open: true } } });
+  },
+  settleExpressCheckout: (cartId, outcome) => {
+    const { [cartId]: kept, ...rest } = get().checkouts;
+    if (!kept) return;
+    set({ checkouts: outcome === "settled" ? rest : { ...rest, [cartId]: { ...kept, open: false } } });
+  },
 
   startSample: () => {
     get().reset();
@@ -1298,6 +1356,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     set({ draft: { status: "loading", key } });
     try {
       let draft = await api.createExpressDraft(body);
+      if (discardLate(seq, draft.cartId)) return;
       if (seq !== draftSeq) return;
       const { voucherId, voucherOff } = get();
       if (voucherId || voucherOff) {
@@ -1309,6 +1368,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
         } catch {
           // A voucher that no longer applies leaves GRIDGO's own pick on the draft.
         }
+        if (discardLate(seq, draft.cartId)) return;
         if (seq !== draftSeq) return;
       }
       set({ draft: { status: "ready", key, draft } });

@@ -315,7 +315,11 @@ export default function ListingScreen() {
     } else if (item) {
       // A reorder starts from what still applies on this listing, and asks for
       // the rest the usual way (`lib/reorder.ts`).
-      const carried = !sampleFirst && reorderJob && reorderApplies(reorderJob, item) ? reorderSheet(reorderJob.answers, item) : null;
+      // A job carried from Express brings its file only: the sheet asks everything as for anyone.
+      const carried =
+        !sampleFirst && reorderJob && reorderJob.from !== "express" && reorderApplies(reorderJob, item)
+          ? reorderSheet(reorderJob.answers, item)
+          : null;
       if (carried && reorderJob) {
         setSelection(carried.selection);
         if (carried.measured) setMeasured(carried.measured);

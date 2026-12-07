@@ -1,4 +1,4 @@
-import { clearExpressReceipts } from "@/store/expressReceipt";
+import { clearExpressReceipts, useQrShown } from "@/store/expressReceipt";
 import { useCashRepayment } from "@/store/cashRepayment";
 import { useArtworkAttachments } from "@/store/artworkAttachments";
 import { useMyFiles } from "@/store/myFiles";
@@ -474,6 +474,9 @@ useSession.subscribe((state, previous) => {
     forgetAppleRevocation();
   // A step saved behind a picker belongs to the person who opened it (gridgo-client#548).
   if (state.signingOut && !previous.signingOut) usePickerResume.getState().signedOut();
+  // What a client was shown to pay is kept per account across launches (review of #558): a real
+  // sign-out forgets it, another account keeps only its own, the same account keeps all of it.
+  if (state.signingOut && !previous.signingOut) useQrShown.getState().forAccount(null);
   const id = state.user?.id ?? null;
   usePickerResume.getState().setOwner(state.signingOut ? null : id);
   if (id === (previous.user?.id ?? null)) {
@@ -487,6 +490,7 @@ useSession.subscribe((state, previous) => {
   // The launch hook resets on sign-out. A direct account swap skips that leg.
   if (id && previous.user) usePriorities.getState().reset();
   if (id) {
+    useQrShown.getState().forAccount(id);
     useCart.getState().claim(id);
     claimAppleRevocation(id);
   }

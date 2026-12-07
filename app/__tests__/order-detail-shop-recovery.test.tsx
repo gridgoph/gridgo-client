@@ -60,6 +60,22 @@ it("tells the client Operations will contact them when the case needs a person",
   expect(screen.getByText("Paused")).toBeTruthy();
 });
 
+// Finding N1, through the shared lib/shopRecovery.ts note: a sent receipt still with Operations is never "not paid".
+it("draws no not-paid note while the client's receipt waits on Operations", async () => {
+  const base = refundOrder();
+  api.getOrder.mockResolvedValue(
+    refundOrder({
+      shopRecovery: shopRecovery({ replacement: null, canAccept: false }),
+      payments: { ...base.payments, initial: { ...base.payments?.initial, status: "pending_confirmation", confirmedAt: null } },
+    } as never),
+  );
+  await renderScreen(<OrderDetailScreen />);
+
+  expect(await screen.findByText("Get a full refund")).toBeTruthy();
+  expect(screen.queryByText(/not paid for this yet|nothing is charged/)).toBeNull();
+  expect(screen.queryByText(/you paid comes back/)).toBeNull();
+});
+
 it("accepts the replacement it was shown and reloads the order", async () => {
   api.getOrder.mockResolvedValue(refundOrder({ state: "supplier_assigned", shopRecovery: shopRecovery() }));
   await renderScreen(<OrderDetailScreen />);

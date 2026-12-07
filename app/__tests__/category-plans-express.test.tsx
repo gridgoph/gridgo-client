@@ -98,11 +98,14 @@ describe("Specialized & Prototyping plan cards (35BF569B)", () => {
     expect(screen.queryByText("No fixed price for custom work?")).toBeNull();
   });
 
-  it("opens Express Your files on Blue paper when that card is tapped", async () => {
+  it("asks how soon for Blue paper when that card is tapped, carrying the card", async () => {
     await renderInSafeArea(<CategoryScreen />);
 
     await fireEvent.press(await screen.findByLabelText(/^Digital Blueprint \(Blue paper\), Express/));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/express", params: { plan: "blue_paper" } });
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/request/how-soon",
+      params: { plan: "blue_paper", category: "specialized_prototyping", subcategory: "digital_blueprint_white_paper" },
+    });
   });
 
   it("keeps the scheduling flow for a specialty product that is not a plan", async () => {
@@ -110,5 +113,6 @@ describe("Specialized & Prototyping plan cards (35BF569B)", () => {
 
     await fireEvent.press(await screen.findByLabelText(/^3D Printing & Scale Models/));
     expect(mockPush).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: "/express" }));
+    expect(mockPush).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: "/request/how-soon" }));
   });
 });

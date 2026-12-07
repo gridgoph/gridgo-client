@@ -14,6 +14,7 @@ import { orderReferenceSpoken } from "@/lib/orderReference";
 import { expressSpecLine, readyLine } from "@/lib/express";
 import { readyByDate, readyEarlyLabel, READY_TIME_EXPLANATION } from "@/lib/readyTime";
 import { orderSampleLink } from "@/lib/sampleFirst";
+import { shopRecoveryHeadline, shopRecoveryRefundId, shopRecoveryView } from "@/lib/shopRecovery";
 import { EMPTY_TAXONOMY, taxonomyLabel } from "@/lib/taxonomy";
 import {
   formatPriceRange,
@@ -51,8 +52,12 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
   // An Express job reads its time on the clock, and has none until a shop takes it (UX review C-09).
   // A refused or unanswered replacement cancelled it: no ready time, and the money is on its way back.
   const cancelledByReplacement = replacementCancelled(order);
+  // The shop cancelled an Express job (finding N1): while the client chooses, and once they chose the
+  // refund, say so rather than a ready time.
+  const recoveryHeld = express && order.shopRecovery && (shopRecoveryView(order) != null || shopRecoveryRefundId(order) != null);
+  const recoveryLine = recoveryHeld && order.shopRecovery ? shopRecoveryHeadline(order.shopRecovery) : null;
   const expressReady =
-    express && !cancelledByReplacement && order.state !== "cancelled" && order.state !== "supplier_assigned"
+    express && !recoveryLine && !cancelledByReplacement && order.state !== "cancelled" && order.state !== "supplier_assigned"
       ? readyLine(order.promiseBy)
       : null;
   const readyBy = express || order.state === "cancelled" ? null : readyByDate(order.promiseBy);
@@ -91,7 +96,7 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
         disabled={updating}
         accessibilityState={{ busy: updating, disabled: updating }}
         accessibilityRole="button"
-        accessibilityLabel={updating ? `${order.title}, ${orderReferenceSpoken(order.id) ?? order.id}. Updating order` : `${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : ""}`}
+        accessibilityLabel={updating ? `${order.title}, ${orderReferenceSpoken(order.id) ?? order.id}. Updating order` : `${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : recoveryLine ? `. ${recoveryLine}` : ""}`}
         accessibilityHint={updating ? undefined : orderWaitingOn(order) ?? undefined}
         className="p-4"
       >
@@ -125,6 +130,9 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
             <Text className="mt-1 text-caption text-text-muted" numberOfLines={1}>
               {spec}
             </Text>
+            {recoveryLine ? (
+              <Text className="mt-3 text-body text-text-primary">{recoveryLine}</Text>
+            ) : null}
             {readyBy || expressReady ? (
               <View className="mt-3">
                 {/* Keep the date's measured height so a refresh cannot move the following rows. */}

@@ -823,6 +823,8 @@ export type ShopRating = { average: number; count: number };
 export type PlatformSettings = {
   approvalProofRequired?: boolean;
   expressFileReplacementEnabled?: boolean;
+  /** A shop may lower an Express price before the client pays (gridgo-api#570). Absent on an older GRIDGO. */
+  expressPriceLoweringEnabled?: boolean;
   expressFileReplacementAcknowledgementRequired?: boolean;
   cash?: { enabled: boolean; limitMinor: number; noShowWaitSeconds?: number };
   /** Express Light colour's upper limit in basis points (CEB14BA0; default 2500). */
@@ -7446,6 +7448,8 @@ export type ExpressOrder = {
   priceDiscussion?: ExpressPriceDiscussion | null;
   /** Ask price attempts (#530): no listed price to keep. */
   askPrice?: boolean;
+  /** Every applied printing-price change, oldest first (gridgo-api#570); absent from an older GRIDGO. Read through `priceChangesOf`. */
+  priceChanges?: ExpressPriceChange[];
 };
 
 /** `expressOrder.product`: read the unit from here, never from a product name. */
@@ -7480,7 +7484,28 @@ export type ExpressPriceOffer = {
 };
 
 export type ExpressPriceDiscussionStatus =
-  | "discussing" | "price_sent" | "agreed" | "disagreed" | "timed_out" | "declined" | "cancelled" | (string & {});
+  | "discussing" | "price_sent" | "agreed" | "lowered" | "disagreed" | "timed_out" | "declined" | "cancelled" | (string & {});
+
+/**
+ * One applied printing-price change (gridgo-api#570, `docs/EXPRESS_API.md#lowering-the-price`):
+ * an agreed card is `raised`, a shop's lower price is `lowered`. Oldest first.
+ */
+export type ExpressPriceChange = {
+  id: string;
+  at: string | null;
+  direction: "lowered" | "raised" | (string & {});
+  oldPrintingMinor: number | null;
+  newPrintingMinor: number;
+  perUnitMinor: number | null;
+  gridgoFeeMinor: number | null;
+  extrasMinor: number | null;
+  /** Null on a raise recovered from a build before price history existed. */
+  oldTotalMinor: number | null;
+  newTotalMinor: number;
+};
+
+/** `POST /orders/:id/express/pay/start`: the amount GRIDGO holds while the client pays. */
+export type ExpressPaymentStart = { at: string | null; amountMinor: number; expiresAt: string | null };
 
 export type ExpressPriceDiscussion = {
   status: ExpressPriceDiscussionStatus;
@@ -7494,6 +7519,8 @@ export type ExpressPriceDiscussion = {
   /** The one minute to choose after no deal; GRIDGO moves the job itself after it. */
   choiceDeadlineAt: string | null;
   destination: "another_shop" | "map" | null;
+  /** Every applied price change while the discussion exists; absent from an older GRIDGO. */
+  priceChanges?: ExpressPriceChange[];
 };
 
 export type ExpressShopExtra = {
@@ -7606,9 +7633,17 @@ export type ExpressPaymentState = {
      */
     receiptRejected?: { at: string; reason?: string | null; resubmittedAt?: string | null } | null;
   } | null;
-  review: { requestedAt: string; dueAt: string; overdueAt?: string } | null;
+  review: {
+    requestedAt: string;
+    dueAt: string;
+    overdueAt?: string;
+    /** `amount_mismatch`: the receipt was sent for another amount than the one due (gridgo-api#570). */
+    reason?: string | null;
+    expectedAmountMinor?: number | null;
+    payableAmountMinor?: number | null;
+  } | null;
   /** GRIDGO's lock while a payment is started (a QR shown, a method chosen): money may have moved. */
-  start?: Record<string, unknown> | null;
+  start?: (Partial<ExpressPaymentStart> & Record<string, unknown>) | null;
   status: string | null;
   /** A receipt sent after the order closed, kept for Operations to reconcile by hand (gridgo-api#571). */
   lateReceipt?: { at: string; reason: string; status: string } | null;
@@ -7752,10 +7787,25 @@ export function cancelExpressReplacementPayment(orderId: string, id: string) {
   });
 }
 
-/** `POST /orders/:id/express/pay` — cash at pickup, or the GRIDGO QR with its receipt. */
+/**
+ * `POST /orders/:id/express/pay/start` — the client starts paying, before the QR is shown:
+ * GRIDGO holds the amount due from here, so a shop can no longer change it (gridgo-api#570).
+ * Idempotent: a repeat returns the same hold. A GRIDGO without the route answers 404.
+ */
+export async function startExpressPayment(orderId: string): Promise<ExpressActionResult & { paymentStart: ExpressPaymentStart }> {
+  return request(`/orders/${encodeURIComponent(orderId)}/express/pay/start`, { method: "POST", body: "{}" });
+}
+
+/**
+ * `POST /orders/:id/express/pay` — cash at pickup, or the GRIDGO QR with its receipt.
+ * `expectedAmountMinor` is the amount the client was shown and paid; an older GRIDGO ignores it.
+ */
 export async function payExpress(
   orderId: string,
-  body: ({ method: "cash_at_pickup" } | { method: "qr_ph"; reference: string; proofFileId: string }) & { fileReplacementAcknowledged?: boolean },
+  body: ({ method: "cash_at_pickup" } | { method: "qr_ph"; reference: string; proofFileId: string }) & {
+    fileReplacementAcknowledged?: boolean;
+    expectedAmountMinor?: number;
+  },
 ): Promise<ExpressActionResult> {
   const result: unknown = await request(`/orders/${encodeURIComponent(orderId)}/express/pay`, { method: "POST", body: JSON.stringify(body) });
   // A 2xx counts only as Express Pay's own answer for this order. An HTML page, an empty or
@@ -7865,6 +7915,15 @@ export async function prepareExpressPreview(body: {
     body: JSON.stringify(body),
   });
   return result.files ?? [];
+}
+
+/**
+ * `DELETE /express/drafts/:cartId` — discard the client's own unplaced Express
+ * draft and release anything it holds (a voucher reservation). A checked-out
+ * or group cart is refused by GRIDGO and left as it is.
+ */
+export async function discardExpressDraft(cartId: string): Promise<void> {
+  await request(`/express/drafts/${encodeURIComponent(cartId)}`, { method: "DELETE" });
 }
 
 /** `POST /express/drafts` — a fresh internal draft for one exact set of choices. */

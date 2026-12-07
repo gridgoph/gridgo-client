@@ -24,6 +24,8 @@ type Props = {
   leading?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
+  /** The scrim or Android back, when that must not mean the cancel answer. Defaults to `onCancel`. */
+  onDismiss?: () => void;
 };
 
 /**
@@ -51,7 +53,9 @@ export function ConfirmDialog({
   leading,
   onConfirm,
   onCancel,
+  onDismiss,
 }: Props) {
+  const dismiss = onDismiss ?? onCancel;
   const reducedMotion = useReducedMotion();
   const progress = useSharedValue(0);
 
@@ -88,13 +92,13 @@ export function ConfirmDialog({
   );
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={dismiss}>
       <View className="flex-1 justify-center bg-scrim px-6">
         {dismissable ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={cancelLabel}
-            onPress={onCancel}
+            accessibilityLabel={onDismiss ? "Close" : cancelLabel}
+            onPress={dismiss}
             style={ABSOLUTE_FILL}
           />
         ) : null}

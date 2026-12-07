@@ -118,6 +118,7 @@ import { useSurvey } from "@/store/survey";
 import { useFoundingTester } from "@/store/foundingTester";
 import { useSession } from "@/store/session";
 import { orderPrintingMinor, serviceFeeVisibleToClient, showsServiceFee } from "@/lib/serviceFee";
+import { latestLowered, loweredTotalLine, priceChangesOf } from "@/lib/priceDiscussion";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { openingHoursLines, orderReviewView, upcomingClosures } from "@/lib/operatingHours";
 import { mayHaveSurvey } from "@/lib/foundingTester";
@@ -1171,8 +1172,16 @@ function MoneyDetails({
       ? (order.deliveryFeeMinor as number)
       : null;
 
+  // An Express shop's lower price (gridgo-api#570): the figures below are already GRIDGO's new ones.
+  const lowered = latestLowered(priceChangesOf(order));
+
   return (
     <View className="gap-3">
+      {lowered ? (
+        <Text className="text-body font-bold text-text-primary" testID="price-lowered-line">
+          {loweredTotalLine(lowered)}
+        </Text>
+      ) : null}
       <View>
         <SpecRow label="Printing" value={printing != null ? formatPhp(printing) : "—"} />
         <OrganizationDiscountRow source={order} />

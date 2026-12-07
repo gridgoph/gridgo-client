@@ -28,7 +28,8 @@ import { orderReviewView, reviewWaitingLine, waitingForReviewLabel } from "@/lib
 import { rescheduleNextAction, rescheduleView, rescheduleWaitingOn } from "@/lib/reschedule";
 import { deliveryPinNextAction } from "@/lib/deliveryPin";
 import { changeNextAction, changeWaitingOn } from "@/lib/orderChanges";
-import { shopRecoveryNextAction, shopRecoveryView, shopRecoveryWaitingOn } from "@/lib/shopRecovery";
+import { shopRecoveryNextAction, shopRecoveryRefundId, shopRecoveryView, shopRecoveryWaitingOn } from "@/lib/shopRecovery";
+import { refundStatusMeta } from "@/lib/refunds";
 import { orderPrintingMinor } from "@/lib/serviceFee";
 
 export type OrderStatusTone = "success" | "warning" | "error" | "info" | "neutral";
@@ -146,6 +147,14 @@ export function orderStateMeta(
   order: Pick<Order, "state" | "fulfillmentMode" | "payments"> &
     Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder">>,
 ): OrderStateMeta {
+  // The shop could not take the job (finding N1): gridgo-api leaves the fulfilment state where it was,
+  // so ahead of every fulfilment label the chip says what holds it — the client's choice, or the
+  // refund they chose, in the refund's own words — until GRIDGO closes the order.
+  if (order.state !== "cancelled") {
+    if (shopChangeStopsJob(order)) return PAUSED_META;
+    const refundId = shopRecoveryRefundId(order);
+    if (refundId) return refundStatusMeta(order.shopRecovery?.status === "refunded" ? "paid" : "requested");
+  }
   if (order.expressOrder && order.state === "supplier_assigned") return expressChoiceWaiting(order) ? EXPRESS_CHOICE_META : EXPRESS_ASKING_META;
   // An Express pick-up is collected at the shop the moment it is ready: no rider is dispatched.
   if (order.expressOrder && order.fulfillmentMode === "pickup" && order.state === "ready_for_dispatch") return EXPRESS_PICKUP_READY_META;

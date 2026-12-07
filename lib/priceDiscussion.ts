@@ -22,9 +22,9 @@
   Only reading and wording lives here; the screens draw it.
 */
 
-import type { ExpressOrder, ExpressPriceDiscussion, ExpressPriceOffer, ExpressProductUnit, Order } from "@/lib/api";
+import type { ExpressOrder, ExpressPriceChange, ExpressPriceDiscussion, ExpressPriceOffer, ExpressProductUnit, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
-import { readExpressProduct, readPriceDiscussion } from "@/lib/priceDiscussionPayload";
+import { readExpressProduct, readPriceChanges, readPriceDiscussion } from "@/lib/priceDiscussionPayload";
 import { serverClockKnown } from "@/lib/serverClock";
 
 /** The five minutes both sides share, for the ring's fraction. */
@@ -200,6 +200,8 @@ export function offerOutcomeLine(status: ExpressPriceDiscussion["status"] | null
   switch (status) {
     case "agreed":
       return "You agreed to this price.";
+    case "lowered":
+      return "The shop lowered the price instead. No need to agree.";
     case "disagreed":
       return "You said no to this price. Nothing is charged.";
     case "timed_out":
@@ -214,6 +216,111 @@ export function offerOutcomeLine(status: ExpressPriceDiscussion["status"] | null
     default:
       return null;
   }
+}
+
+/** Said wherever a shop's lower price shows: in chat, on Pay and on the order (gridgo-api#570). */
+export const PRICE_LOWERED_LINE = "Shop lowered the price";
+
+/**
+ * Every applied price change on the order, oldest first: the order's own
+ * history, else the discussion's. Empty from a GRIDGO that sends neither.
+ */
+export function priceChangesOf(order: Pick<Order, "expressOrder"> | null | undefined): ExpressPriceChange[] {
+  const express = order?.expressOrder as { priceChanges?: unknown; priceDiscussion?: { priceChanges?: unknown } } | null | undefined;
+  const own = readPriceChanges(express?.priceChanges);
+  return own.length ? own : readPriceChanges(express?.priceDiscussion?.priceChanges);
+}
+
+/**
+ * The newest price history across two reads (the order's and the chat's): each
+ * row once, oldest first. Either read can be a step behind the other, so
+ * neither wins whole (review of #558, finding 5).
+ */
+export function newestPriceChanges(
+  a: readonly ExpressPriceChange[],
+  b: readonly ExpressPriceChange[],
+): ExpressPriceChange[] {
+  const rows = new Map<string, ExpressPriceChange>();
+  for (const row of [...a, ...b]) rows.set(row.id, row);
+  return [...rows.values()]
+    .map((row, index) => ({ row, index, at: Date.parse(row.at ?? "") }))
+    .sort((x, y) => (Number.isFinite(x.at) && Number.isFinite(y.at) && x.at !== y.at ? x.at - y.at : x.index - y.index))
+    .map(({ row }) => row);
+}
+
+/** An offer notice a later lower price answered: it no longer asks anything. */
+export function offerNoticeSuperseded(
+  notice: { type?: string | null; at: string; orderId?: string | null },
+  jobRows: readonly { type?: string | null; at: string; orderId?: string | null }[],
+): boolean {
+  if (notice.type !== "express_price_offer_sent") return false;
+  const at = Date.parse(notice.at);
+  return jobRows.some(
+    (row) => row.type === "express_price_lowered" && row.orderId === notice.orderId && Date.parse(row.at) > at,
+  );
+}
+
+export const SUPERSEDED_OFFER_NOTICE = {
+  title: "The shop lowered the price instead",
+  body: "No need to agree. Open the Express chat to see the new total.",
+};
+
+/** The price in force came from a shop's lower price: the newest change, when it is a lower one. */
+export function latestLowered(changes: readonly ExpressPriceChange[]): ExpressPriceChange | null {
+  const last = changes.at(-1);
+  return last?.direction === "lowered" ? last : null;
+}
+
+/** "Shop lowered the price · New total ₱29.00". */
+export function loweredTotalLine(change: Pick<ExpressPriceChange, "newTotalMinor">): string {
+  return `${PRICE_LOWERED_LINE} · New total ${formatPhp(change.newTotalMinor)}`;
+}
+
+/**
+ * A price card the shop's lower price replaced, and the lower price in force
+ * now: a card answered or superseded before the newest lower price. A card
+ * sent after it (a raise from the lowered price) is still its own.
+ */
+export function offerReplacedBy(
+  offer: Pick<ExpressPriceOffer, "id" | "sentAt">,
+  changes: readonly ExpressPriceChange[],
+  status?: ExpressPriceDiscussion["status"] | null,
+): ExpressPriceChange | null {
+  const lowered = latestLowered(changes);
+  if (!lowered) return null;
+  // The history names the agreed card by its id: it is replaced when a lower price comes after it.
+  const agreedAt = changes.findIndex((change) => change.id === offer.id);
+  if (agreedAt >= 0) return agreedAt < changes.length - 1 ? lowered : null;
+  // A pending card the lower price superseded closes the discussion as `lowered`.
+  if (status === "lowered") return lowered;
+  const sent = Date.parse(offer.sentAt ?? "");
+  const loweredAt = Date.parse(lowered.at ?? "");
+  return !Number.isNaN(sent) && !Number.isNaN(loweredAt) && loweredAt > sent ? lowered : null;
+}
+
+export type LoweredCard = {
+  heading: string;
+  printing: OfferRow | null;
+  fee: OfferRow | null;
+  total: OfferRow;
+  note: string;
+};
+
+/**
+ * The shop's lower price as the chat draws it (gridgo-api#570): the card's
+ * rows, no Agree or Disagree. With GRIDGO's fee switched off for clients the
+ * fee stays inside the total and no printing price is said apart from it.
+ */
+export function loweredCard(change: ExpressPriceChange, showFee: boolean): LoweredCard {
+  return {
+    heading: PRICE_LOWERED_LINE,
+    printing: showFee
+      ? { label: "Printing", was: change.oldPrintingMinor != null ? formatPhp(change.oldPrintingMinor) : null, now: formatPhp(change.newPrintingMinor) }
+      : null,
+    fee: showFee && change.gridgoFeeMinor != null ? { label: "GRIDGO fee", was: null, now: formatPhp(change.gridgoFeeMinor) } : null,
+    total: { label: "New total", was: change.oldTotalMinor != null ? formatPhp(change.oldTotalMinor) : null, now: formatPhp(change.newTotalMinor) },
+    note: "Applied at once. No need to agree.",
+  };
 }
 
 /** The no-deal sheet (P1-R5). After an Ask price, `askLine` says why no price came. */
@@ -284,6 +391,7 @@ export function newerDiscussion(
  */
 const PRICE_NOTICE_STAMPS: Record<string, string> = {
   express_price_discussion_started: "DISCUSSING PRICE",
+  express_price_lowered: "PRICE LOWERED",
   express_price_offer_sent: "NEW PRICE TO DECIDE",
   express_price_timed_out: "CHOOSE WHERE IT GOES",
   express_price_find_shop: "PICK ANOTHER SHOP",

@@ -78,7 +78,13 @@ export default function ExpressScreen() {
   const groupBusy = useExpressGroup((state) => state.busy === "files");
   const groupError = useExpressGroup((state) => state.error);
   const router = useRouter();
-  const planPreset = planTypeParam(useLocalSearchParams<{ plan?: string }>().plan);
+  const routeParams = useLocalSearchParams<{ plan?: string; category?: string; subcategory?: string; from?: string }>();
+  // Opened by "How soon do you need it?": that question is this attempt's parent on the stack.
+  const openedFrom = routeParams.from === "how-soon" ? "how-soon" : null;
+  const planPreset = planTypeParam(routeParams.plan);
+  // The plan card Express was opened from, for "Order the regular way".
+  const planCategory = typeof routeParams.category === "string" ? routeParams.category : null;
+  const planSubcategory = typeof routeParams.subcategory === "string" ? routeParams.subcategory : null;
 
   const hasFilePrinters = useExpress((state) => currentPrinters(state).printers !== null);
   const needsLocations = !group && !sample && !rerouteFor && whoPrints !== "off" && !hasFilePrinters;
@@ -121,8 +127,16 @@ export default function ExpressScreen() {
 
   // A plan card opened this: the files added here open as that plan.
   useEffect(() => {
-    if (planPreset) useExpress.getState().presetPlan(planPreset);
-  }, [planPreset]);
+    if (planPreset) {
+      useExpress
+        .getState()
+        .presetPlan(planPreset, planCategory && planSubcategory ? { category: planCategory, subcategory: planSubcategory } : null);
+    }
+  }, [planPreset, planCategory, planSubcategory]);
+
+  useEffect(() => {
+    useExpress.getState().setOpenedFrom(openedFrom);
+  }, [openedFrom]);
 
   // A leftover flow is dropped when the route goes.
   useEffect(() => () => useExpress.getState().reset(), []);
