@@ -21,8 +21,9 @@ import {
   payTheRestNote,
   priceComparison,
   RECOVERY_PAYMENT_CHECK,
-  recoveryAcceptWindow,
+  recoveryIsExpress,
   recoveryAwaitsPaymentCheck,
+  recoveryPaymentStatus,
   shopRecoveryAcceptNote,
   shopRecoveryHeadline,
   shopRecoveryRefundNote,
@@ -41,6 +42,9 @@ type Props = {
 };
 
 /** A refreshed offer or a changed amount: the server re-checked and drew it again. */
+/** gridgo-api's refusal while Operations still checks the receipt. */
+const PAYMENT_CHECK_REFUSAL = "refund_collection_reconciliation_required";
+
 const OFFER_CHANGED = ["shop_recovery_offer_changed", "shop_move_top_up_consent_required"];
 
 /**
@@ -56,18 +60,16 @@ const OFFER_CHANGED = ["shop_recovery_offer_changed", "shop_move_top_up_consent_
  * again rather than taking it. The refund asks first, because it ends the
  * order.
  */
-export function ShopRecoveryCard(props: Props) {
-  // While Operations checks the receipt, GRIDGO refuses every choice (finding
-  // C1). The card starts afresh when the check ends, so a refusal shown before
-  // the decision never outlives it.
-  const held = props.view.kind !== "top_up" && recoveryAwaitsPaymentCheck(props.order);
-  return <RecoveryChoices key={held ? "payment-check" : "decided"} {...props} held={held} />;
-}
-
-function RecoveryChoices({ order, view, onChanged, settingsSource, held }: Props & { held: boolean }) {
+export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ label: string; body: string } | null>(null);
+  const [error, setError] = useState<{ label: string; body: string; code: string | null } | null>(null);
+  // While Operations checks the receipt, GRIDGO refuses every choice (finding C1).
+  const held = view.kind !== "top_up" && recoveryAwaitsPaymentCheck(order);
+  // A "still checking a payment" refusal belongs to a read that did not say
+  // the payment's state. Any read that does (the check shown, or decided)
+  // makes it stale: it goes, so it never sits beside the choices it refused.
+  if (error?.code === PAYMENT_CHECK_REFUSAL && recoveryPaymentStatus(order) != null) setError(null);
   const [confirmRefund, setConfirmRefund] = useState(false);
   const refundKey = useRef<string | null>(null);
   const recovery = view.recovery;
@@ -84,6 +86,7 @@ function RecoveryChoices({ order, view, onChanged, settingsSource, held }: Props
       setError({
         label: changed ? "Offer updated" : "Not done",
         body: userFacingError(caught, "Your choice did not go through. Check your connection and try again."),
+        code: caught instanceof api.ApiError ? caught.message : null,
       });
     } finally {
       setBusy(false);
@@ -110,6 +113,7 @@ function RecoveryChoices({ order, view, onChanged, settingsSource, held }: Props
       setError({
         label: "Not done",
         body: userFacingError(caught, "The refund was not requested. Check your connection and try again."),
+        code: caught instanceof api.ApiError ? caught.message : null,
       });
     } finally {
       setBusy(false);
@@ -124,8 +128,19 @@ function RecoveryChoices({ order, view, onChanged, settingsSource, held }: Props
       ? "We are checking your payment for the new shop"
       : `Pay ${formatPhp(view.amountMinor)} to move to the new shop`
     : shopRecoveryHeadline(recovery);
-  const body =
-    view.kind === "offer"
+  // While the check holds the choices, the intro states the facts and asks
+  // for nothing: the hold is explained before any choice is invited.
+  const body = held
+    ? view.kind === "offer"
+      ? view.pricing
+        ? "GRIDGO found another vetted shop that prints the same item, to the same specs."
+        : "GRIDGO found another vetted shop that prints the same item, to the same specs, at the same price."
+      : view.kind === "above_cap"
+        ? "GRIDGO found another vetted shop for the same item, but it costs more than GRIDGO can cover."
+        : view.kind === "no_match"
+          ? "No other shop can print it exactly as ordered right now."
+          : "Operations will contact you about what happens next. Work on this order is paused until then."
+    : view.kind === "offer"
       ? view.pricing
         ? "GRIDGO found another vetted shop that prints the same item, to the same specs. Check the date and price, then choose it or a full refund."
         : "GRIDGO found another vetted shop that prints the same item, to the same specs, at the same price. Choose it, or a full refund."
@@ -220,7 +235,7 @@ function RecoveryChoices({ order, view, onChanged, settingsSource, held }: Props
           <DecisionChoice
             primary
             label="Accept the new shop"
-            note={shopRecoveryAcceptNote(view.pricing, recoveryAcceptWindow(order))}
+            note={shopRecoveryAcceptNote(view.pricing, recoveryIsExpress(order))}
             disabled={busy || held}
             onPress={() => void accept()}
           />

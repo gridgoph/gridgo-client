@@ -29,6 +29,7 @@ import {
   SecondaryButton,
   SentStepLine,
   StepList,
+  type StepState,
   TitleMark,
 } from "@/components/express/AcceptFirstParts";
 import { PrinterMap } from "@/components/express/PrinterMap";
@@ -76,7 +77,7 @@ import {
 import { CALL_LATER } from "@/lib/expressChat";
 import { directionsUrl } from "@/lib/expressOrder";
 import { acceptWindowWords } from "@/lib/express";
-import { paymentConfirmed } from "@/lib/orderTracker";
+import { paidInFull, paymentConfirmed } from "@/lib/orderTracker";
 import {
   ALREADY_PAID_LINE,
   deadlinePassed,
@@ -147,6 +148,9 @@ type Props = {
   focused?: boolean;
 };
 
+/** What a shop the phone cannot name is called. */
+const UNNAMED_SHOP = "the shop";
+
 export type ShopFacts = {
   name: string;
   home: boolean;
@@ -173,7 +177,7 @@ export function shopOf(
   // The order's identity belongs to its current shop only, never an earlier attempt's.
   const own = order && supplierId && order.supplierId === supplierId ? order : null;
   const ownName = own?.shopName?.trim() || null;
-  const name = home ? "Home printer" : (ownName ?? card?.name ?? remembered?.name ?? "the shop");
+  const name = home ? "Home printer" : (ownName ?? card?.name ?? remembered?.name ?? UNNAMED_SHOP);
   const logoUrl = home ? null : (own?.logo?.downloadUrl ?? card?.logo?.downloadUrl ?? null);
   return { name, home, card, logoUrl };
 }
@@ -466,6 +470,16 @@ function CancelDialog({
   );
 }
 
+/** The way on from a paid request that cannot be cancelled here: GRIDGO support. */
+function MessageGridgoLink() {
+  const router = useRouter();
+  return (
+    <Pressable onPress={() => router.push("/chat")} accessibilityRole="button" className="min-h-11 items-center justify-center">
+      <Text className="text-body font-medium text-text-primary underline">Message GRIDGO</Text>
+    </Pressable>
+  );
+}
+
 /** "Pick a shop myself": the same files on the map, the request kept. */
 function usePickMyself(order: api.Order, context: ExpressRequestContext | null) {
   const router = useRouter();
@@ -488,18 +502,31 @@ function usePickMyself(order: api.Order, context: ExpressRequestContext | null) 
 function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
-  const window = express.acceptWindowSeconds ?? 60;
+  // The window GRIDGO gave this shop; an order without it names no duration (C7).
+  const windowSeconds = express.acceptWindowSeconds && express.acceptWindowSeconds > 0 ? express.acceptWindowSeconds : null;
+  const window = windowSeconds ?? 60;
   const clock = clockLabel(express.acceptBy, now) ?? "0:00";
   const openChat = useOpenShopChat(order.id);
   const [asking, setAsking] = useState(false);
   const action = useRequestAction(onResult);
   const facts = shopFactsLine({ zone: shop.card?.zone?.label ?? null, rating: shop.card?.rating ?? null });
-  // A home printer is named for what it is, so its first word is no name to message.
-  const short = shop.home ? "printer" : shop.name.split(" ")[0];
+  // A shop by its first word; an unnamed one stays "the shop", never "the" (C7).
+  const short = shop.home ? "printer" : shop.name === UNNAMED_SHOP ? UNNAMED_SHOP : shop.name.split(" ")[0];
   // Ask price (gridgo-api#530): the shop has GRIDGO's minute to send its prices, and none exists yet.
   const ask = isAskPriceOrder(order);
-  // Moved to a new shop after paying (finding C7): nothing is left to pay.
-  const paid = paymentConfirmed(order);
+  // Moved to a new shop after paying (finding C7). Paid in full: nothing is
+  // left to pay. A confirmed downpayment: the balance comes later. Either
+  // way GRIDGO refuses to cancel (409 express_cancel_unavailable).
+  const paid = paidInFull(order);
+  const paidSome = paymentConfirmed(order);
+  const payStep: { label: string; state: StepState } = paid
+    ? { label: "Already paid", state: "done" }
+    : paidSome
+      ? { label: "Downpayment paid, balance later", state: "done" }
+      : { label: "You pay once they accept", state: "next" };
+  const moveLine = windowSeconds
+    ? `No answer in ${acceptWindowWords(windowSeconds)}, or they say no? We send it to the next nearest open shop automatically.`
+    : "If they don't answer in time, or say no, we send it to the next nearest open shop automatically.";
   return (
     <>
       <View className="flex-row items-center gap-4">
@@ -522,7 +549,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
             : [
                 { label: "Sent to the shop", state: "done" },
                 { label: "Shop is checking your files", state: "current" },
-                paid ? { label: "Already paid", state: "done" } : { label: "You pay once they accept", state: "next" },
+                payStep,
               ]
         }
       />
@@ -531,7 +558,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
         <Text className="min-w-0 flex-1 text-caption text-text-secondary">
           {ask
             ? ASK_WAIT_LINE
-            : `No answer in ${acceptWindowWords(window)}, or they say no? We send it to the next nearest open shop automatically.${paid ? "" : " Nothing is charged."}`}
+            : `${moveLine}${paidSome ? "" : " Nothing is charged."}`}
         </Text>
       </View>
       <View className="flex-row gap-2">
@@ -552,15 +579,23 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
         </View>
       </View>
       <Text className="-mt-1 text-right text-caption text-text-muted">{CALL_LATER}</Text>
-      <PrimaryButton label={paid ? "Already paid" : ask ? "Pay · after you agree a price" : "Pay · after they accept"} onPress={() => undefined} disabled />
+      {paid ? (
+        <PrimaryButton label="Already paid" onPress={() => undefined} disabled />
+      ) : paidSome ? null : (
+        <PrimaryButton label={ask ? "Pay · after you agree a price" : "Pay · after they accept"} onPress={() => undefined} disabled />
+      )}
       <ErrorLine text={action.error} />
-      <Pressable
-        onPress={() => setAsking(true)}
-        accessibilityRole="button"
-        className="min-h-11 items-center justify-center"
-      >
-        <Text className="text-body font-medium text-text-primary underline">Cancel request</Text>
-      </Pressable>
+      {paidSome ? (
+        <MessageGridgoLink />
+      ) : (
+        <Pressable
+          onPress={() => setAsking(true)}
+          accessibilityRole="button"
+          className="min-h-11 items-center justify-center"
+        >
+          <Text className="text-body font-medium text-text-primary underline">Cancel request</Text>
+        </Pressable>
+      )}
       <CancelDialog
         open={asking}
         busy={action.busy === "cancel"}
@@ -696,6 +731,7 @@ export function resetOpenedDiscussionChats(): void {
 
 function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelProps) {
   const colors = useThemeColors();
+  const router = useRouter();
   const express = order.expressOrder as api.ExpressOrder;
   const known = useExpressShops((state) => state.shops);
   const resent = previous?.expressOrder?.fileReplacement?.latest?.shopAnswer === "resent"
@@ -743,7 +779,12 @@ function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelP
       <ErrorLine text={action.error ?? mine.error} />
       <View className="flex-row gap-2">
         <SecondaryButton label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
-        <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+        {/* A paid request is not cancelled here: GRIDGO refuses it (409 express_cancel_unavailable). */}
+        {paymentConfirmed(order) ? (
+          <SecondaryButton label="Message GRIDGO" onPress={() => router.push("/chat")} />
+        ) : (
+          <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+        )}
       </View>
       <CancelDialog
         open={asking}

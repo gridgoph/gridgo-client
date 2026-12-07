@@ -18,6 +18,7 @@
 import { formatPhp, type ExpressPrinterLocation, type ExpressPaymentMethod, type ExpressService, type ExpressShop } from "@/lib/api";
 import { distanceLabel as shopDistance, readyLine, type ExpressFulfilment, type ExpressPrint } from "@/lib/express";
 import { planSizeLabel, planTypeLabel } from "@/lib/expressPreview";
+import type { DeliveryPause } from "@/lib/gridgoHours";
 import { isHomePrinter } from "@/lib/homePrinter";
 import { DAVAO_DOWNTOWN } from "@/lib/geocode";
 import { haversineMetres, isGeoPoint, type GeoPoint } from "@/lib/tracking";
@@ -190,29 +191,46 @@ export function isPricePending(card: Pick<ExpressShop, "pricePending">): boolean
 export const FINDING_PRICE = "Finding price…";
 
 /**
- * Delivery is not running and the shop's own state is unknown (finding C12).
- * gridgo-api answers `closed_now` for a Deliver read outside GRIDGO's hours
- * even when the shop is open, so with GRIDGO closed the shop is never called
- * closed; what is certain is when delivery opens.
+ * A shop that says itself it is closed or paused. Greyed rows carry no
+ * opening state of their own, so this is only ever an explicit closure.
  */
-function deliveryOff(card: Pick<ExpressShop, "unavailableReason">, deliveryOpens: string | null): deliveryOpens is string {
-  return deliveryOpens != null && card.unavailableReason === "closed_now";
+function saysClosed(card: Partial<Pick<ExpressShop, "isOpenNow" | "openStatus">>): boolean {
+  return card.isOpenNow === false || card.openStatus === "closed" || card.openStatus === "paused";
 }
-
-/** "Delivery opens at 8:00 AM tomorrow." */
-export function deliveryOpensLine(deliveryOpens: string): string {
-  return `Delivery opens at ${deliveryOpens}.`;
-}
-
-/** The pin label of a shop that cannot deliver while GRIDGO is closed. */
-export const NO_DELIVERY_PIN_LABEL = "No delivery";
 
 /**
- * The one plain line a greyed shop's card says. `deliveryOpens` is when
- * GRIDGO's delivery opens, given only on a Deliver read while it is closed.
+ * Delivery is not running, and the shop's own state is unknown (finding C12,
+ * review of #568). On Deliver outside GRIDGO's hours gridgo-api answers
+ * `closed_now` for a closed shop and for an open one alike, so the app says
+ * only what is true of both: no delivery now. A shop that says itself it is
+ * closed stays Closed, and that is checked first.
  */
-export function unavailableWords(card: Pick<ExpressShop, "unavailableReason">, deliveryOpens: string | null = null): string {
-  if (deliveryOff(card, deliveryOpens)) return deliveryOpensLine(deliveryOpens);
+function deliveryOff(
+  card: Pick<ExpressShop, "unavailableReason"> & Partial<Pick<ExpressShop, "isOpenNow" | "openStatus">>,
+  pause: DeliveryPause | null,
+): pause is DeliveryPause {
+  return pause != null && card.unavailableReason === "closed_now" && !saysClosed(card);
+}
+
+/** "Delivery opens at 8:00 AM tomorrow.", or without a known time, that it is not running now. */
+export function deliveryPauseLine(pause: DeliveryPause): string {
+  return pause.opens ? `Delivery opens at ${pause.opens}.` : "Delivery is not running now.";
+}
+
+/** Pick up is not promised (no shop's pickup is known): the client is shown where to look. */
+export const SWITCH_TO_PICKUP_LINE = "Switch to Pick up to see which shops can take it now.";
+
+/** The pin label of a shop that cannot deliver while GRIDGO's delivery is not running. */
+export const NO_DELIVERY_PIN_LABEL = "No delivery now";
+
+type GreyedCard = Pick<ExpressShop, "unavailableReason"> & Partial<Pick<ExpressShop, "isOpenNow" | "openStatus">>;
+
+/**
+ * The one plain line a greyed shop's card says. `pause` is GRIDGO's delivery
+ * not running, given only on a Deliver read (`deliveryPause`).
+ */
+export function unavailableWords(card: GreyedCard, pause: DeliveryPause | null = null): string {
+  if (deliveryOff(card, pause)) return `${deliveryPauseLine(pause)} ${SWITCH_TO_PICKUP_LINE}`;
   switch (card.unavailableReason) {
     case "express_off":
       return "Not taking Express orders right now";
@@ -228,8 +246,8 @@ export function unavailableWords(card: Pick<ExpressShop, "unavailableReason">, d
 }
 
 /** What a greyed shop's pin says instead of a total. */
-export function unavailablePinLabel(card: Pick<ExpressShop, "unavailableReason">, deliveryOpens: string | null = null): string {
-  if (deliveryOff(card, deliveryOpens)) return NO_DELIVERY_PIN_LABEL;
+export function unavailablePinLabel(card: GreyedCard, pause: DeliveryPause | null = null): string {
+  if (deliveryOff(card, pause)) return NO_DELIVERY_PIN_LABEL;
   switch (card.unavailableReason) {
     case "closed_now":
       return "Closed";
@@ -249,11 +267,12 @@ export function askFootLine(count: number): string {
 
 /**
  * The bottom bar when no printer can take the job but greyed shops are on the
- * map. On Deliver while GRIDGO is closed, the reason is delivery itself: when
- * it opens, and that Pick up works now (finding C12).
+ * map. On Deliver while GRIDGO's delivery is not running, that is the reason:
+ * when it opens, and, where the client may still change how it is got, an
+ * invitation to look at Pick up. Pick up itself is never promised.
  */
-export function unavailableFootLine(count: number, deliveryOpens: string | null = null): string {
-  if (deliveryOpens) return `${deliveryOpensLine(deliveryOpens)} Pick up is available now.`;
+export function unavailableFootLine(count: number, pause: DeliveryPause | null = null, canSwitch = true): string {
+  if (pause) return canSwitch ? `${deliveryPauseLine(pause)} ${SWITCH_TO_PICKUP_LINE}` : deliveryPauseLine(pause);
   return count === 1
     ? "1 shop near you is on the map, but can't take this Express order. Tap it to see why."
     : `${count} shops near you are on the map, but can't take this Express order. Tap one to see why.`;
@@ -414,7 +433,7 @@ export type PrinterPin = {
 export function directoryPins(
   rows: ExpressPrinterLocation[],
   areas: Record<string, GeoPoint | null | undefined>,
-  deliveryOpens: string | null = null,
+  pause: DeliveryPause | null = null,
 ): PrinterPin[] {
   const pins: PrinterPin[] = [];
   for (const row of rows) {
@@ -424,7 +443,7 @@ export function directoryPins(
     const point = home ? (area ? areas[area] : null) : row.location;
     if (!isGeoPoint(point)) continue;
     const open = row.availability === "open";
-    const label = open ? "Checking…" : unavailablePinLabel({ unavailableReason: row.availability }, deliveryOpens);
+    const label = open ? "Checking…" : unavailablePinLabel({ unavailableReason: row.availability }, pause);
     const name = home ? `Home printer in ${area}` : row.name;
     pins.push({
       id: row.supplierId, kind: row.printerType, lat: point.lat, lng: point.lng,
@@ -442,11 +461,11 @@ export function printerPins(
     selectedId: string | null;
     areas: Record<string, GeoPoint | null | undefined>;
     minimumMinor: number | null;
-    /** When delivery opens, on a Deliver read while GRIDGO is closed (`deliveryOpensWords`). */
-    deliveryOpens?: string | null;
+    /** GRIDGO's delivery not running, on a Deliver read (`deliveryPause`). */
+    pause?: DeliveryPause | null;
   },
 ): PrinterPin[] {
-  const deliveryOpens = input.deliveryOpens ?? null;
+  const pause = input.pause ?? null;
   const pins: PrinterPin[] = [];
   for (const card of cards) {
     const home = isHomePrinter(card);
@@ -473,7 +492,7 @@ export function printerPins(
       continue;
     }
     if (isExpressUnavailable(card)) {
-      const why = unavailablePinLabel(card, deliveryOpens);
+      const why = unavailablePinLabel(card, pause);
       pins.push({
         id: card.supplierId,
         kind: home ? "home" : "shop",
@@ -485,15 +504,16 @@ export function printerPins(
         selected: card.supplierId === input.selectedId,
         area,
         name: home ? `Home printer in ${area}` : card.name,
-        title: `${home ? `Home printer in ${area}` : card.name}, can't take this Express order. ${unavailableWords(card, deliveryOpens).replace(/\.$/, "")}.`,
+        title: `${home ? `Home printer in ${area}` : card.name}, can't take this Express order. ${unavailableWords(card, pause).replace(/\.$/, "")}.`,
         unavailable: true,
       });
       continue;
     }
     const open = isOpenPrinter(card);
     const total = cardTotal(card);
-    // A shop open for pick up, listed on Deliver while GRIDGO's riders are off, is not closed (C12).
-    const deliveryOnly = !open && deliveryOpens != null && card.isOpenNow !== false && card.openStatus !== "closed";
+    // Not selectable on Deliver while GRIDGO's delivery is not running: no delivery now,
+    // unless the shop says itself it is closed (C12).
+    const deliveryOnly = !open && pause != null && !saysClosed(card);
     const label = !open
       ? deliveryOnly ? NO_DELIVERY_PIN_LABEL : "Closed"
       : input.minimumMinor != null
@@ -515,7 +535,7 @@ export function printerPins(
       selected: card.supplierId === input.selectedId,
       area,
       name: home ? `Home printer in ${area}` : card.name,
-      title: [home ? `Home printer in ${area}` : card.name, open ? label : deliveryOnly ? deliveryOpensLine(deliveryOpens as string) : "closed"].filter(Boolean).join(", "),
+      title: [home ? `Home printer in ${area}` : card.name, open ? label : deliveryOnly && pause ? `no delivery now. ${deliveryPauseLine(pause)}` : "closed"].filter(Boolean).join(", "),
     });
   }
   return pins;

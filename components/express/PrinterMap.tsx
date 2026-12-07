@@ -6,6 +6,7 @@ import { PrinterMapFrame } from "@/components/express/PrinterMapFrame";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation, ExpressShop } from "@/lib/api";
+import type { DeliveryPause } from "@/lib/gridgoHours";
 import { printerMapModel } from "@/lib/mapHtml";
 import { pinGroupsFor } from "@/lib/pinGroups";
 import { directoryPins, framedDirectoryIds, framedPrinterIds, groupListRows, homeAreas, isExpressUnavailable, printerPins } from "@/lib/printerMap";
@@ -34,7 +35,7 @@ export function PrinterMap({
   onLongPress,
   searching = false,
   paused = false,
-  deliveryOpens = null,
+  pause = null,
 }: {
   place: ExpressPlace | null;
   cards: ExpressShop[];
@@ -54,8 +55,8 @@ export function PrinterMap({
   searching?: boolean;
   /** The screen is covered or the app is in the background: the rings rest, as under reduce motion. */
   paused?: boolean;
-  /** When delivery opens, on Deliver while GRIDGO is closed: a shop is then never called closed (C12). */
-  deliveryOpens?: string | null;
+  /** GRIDGO's delivery not running, on Deliver: an ambiguous greyed shop reads No delivery now (C12). */
+  pause?: DeliveryPause | null;
 }) {
   const colors = useThemeColors();
   const theme = useThemeName() === "dark" ? "dark" : "light";
@@ -72,9 +73,9 @@ export function PrinterMap({
 
   const pins = useMemo(
     () => locations
-      ? directoryPins(locations, areas, deliveryOpens)
-      : printerPins(cards, { selectedId, areas, minimumMinor, deliveryOpens }),
-    [cards, locations, selectedId, areas, minimumMinor, deliveryOpens],
+      ? directoryPins(locations, areas, pause)
+      : printerPins(cards, { selectedId, areas, minimumMinor, pause }),
+    [cards, locations, selectedId, areas, minimumMinor, pause],
   );
   // Chips that would overlap become one numbered pin, worked out for every
   // zoom, so panning never regroups. The parent hands over a fresh card list

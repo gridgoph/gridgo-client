@@ -24,7 +24,7 @@ const schedule = {
 
 // gg-e2e-dev-run-e C12 (shots 289, 290): Deliver at 7 PM on a Monday, both
 // shops open all day, GRIDGO closed. No presses in this file.
-it("says when delivery opens and that pick up works now, and calls no shop Closed", async () => {
+it("says when delivery opens and offers Pick up to look, and calls no shop Closed", async () => {
   jest.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-07T19:00:00+08:00"));
   usePlatformSettings.setState({ settings: { operatingHours: { timeZone: "Asia/Manila", schedule, artworkReviewMinutes: 60 } } as PlatformSettings });
   const off = (supplierId: string, name: string) =>
@@ -33,6 +33,8 @@ it("says when delivery opens and that pick up works now, and calls no shop Close
   await renderScreen(<PrinterStep />);
 
   expect(screen.getByText("No printer can take this Express order")).toBeTruthy();
-  expect(screen.getByText("Delivery opens at 8:00 AM tomorrow. Pick up is available now.")).toBeTruthy();
+  expect(screen.getByText("Delivery opens at 8:00 AM tomorrow. Switch to Pick up to see which shops can take it now.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Switch to Pick up" })).toBeTruthy();
+  expect(screen.queryByText(/available now/)).toBeNull();
   expect(screen.queryByText(/Tap one to see why/)).toBeNull();
 });

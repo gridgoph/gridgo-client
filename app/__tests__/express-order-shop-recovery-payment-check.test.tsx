@@ -32,11 +32,14 @@ it("says GRIDGO is checking the payment and holds both choices until it has", as
   await renderScreen(<ExpressOrderRoute />);
   expect(await screen.findByText("GRIDGO is checking your payment first. You can choose once it has.")).toBeTruthy();
   expect(screen.getByText("Payment being checked")).toBeTruthy();
+  // The intro states the facts and invites no choice before the hold is explained.
+  expect(screen.getByText("GRIDGO found another vetted shop that prints the same item, to the same specs, at the same price.")).toBeTruthy();
+  expect(screen.queryByText(/Choose it, or a full refund/)).toBeNull();
   expect(screen.getByRole("button", { name: "Accept the new shop" }).props.accessibilityState).toMatchObject({ disabled: true });
   expect(screen.getByRole("button", { name: "Get a full refund instead" }).props.accessibilityState).toMatchObject({ disabled: true });
-  // C7: the Express shop's own minute, never "within an hour".
-  expect(screen.getByText(/The new shop has 1 minute to accept, then printing starts\./)).toBeTruthy();
-  expect(screen.queryByText(/within an hour/)).toBeNull();
+  // C7: the new Express shop's window is not known yet: no duration, never "within an hour".
+  expect(screen.getByText(/The new shop is asked to accept, then printing starts\./)).toBeTruthy();
+  expect(screen.queryByText(/within an hour|minute/)).toBeNull();
   // Nothing new is read for it.
   expect(api.getOrder).toHaveBeenCalledTimes(1);
 });

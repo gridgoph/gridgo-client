@@ -103,7 +103,6 @@ export function quickActions(input: QuickActionsInput): QuickAction[] {
 export function supportHoursLine(schedule: HubSchedule | null | undefined, now: number = Date.now()): string {
   const hours = gridgoHoursNow(schedule, now);
   if (!hours) return "Support";
-  return hours.open
-    ? `Support · open until ${clockLabel(hours.closesMinute)}`
-    : `Closed · replies from ${clockLabel(hours.opensMinute)}${hours.when}`;
+  if (hours.open) return `Support · open until ${clockLabel(hours.closesMinute)}`;
+  return hours.opens ? `Closed · replies from ${clockLabel(hours.opens.minute)}${hours.opens.when}` : "Support";
 }

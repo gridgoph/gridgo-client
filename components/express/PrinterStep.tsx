@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { ChevronDown, Navigation, SlidersHorizontal, X } from "lucide-react-native";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, BackHandler, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -64,7 +64,7 @@ import {
 } from "@/store/express";
 import { PINNED_SPOT_LABEL, useExpressSpot, type ExpressSpot } from "@/store/expressSpot";
 import { usePlatformSettings } from "@/store/platformSettings";
-import { deliveryOpensWords } from "@/lib/gridgoHours";
+import { deliveryPause } from "@/lib/gridgoHours";
 
 /** One chip in the row under the header: ink when on, outlined when off. Never yellow. */
 function Chip({
@@ -320,8 +320,12 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
 
   const shopPrices = usesShopPrices(prints);
   const delivering = fulfilment === "delivery";
-  // Riders deliver only in GRIDGO's hours: on Deliver outside them, when it opens (finding C12).
-  const deliveryOpens = delivering ? deliveryOpensWords(settings?.operatingHours?.schedule) : null;
+  // Riders deliver only in GRIDGO's hours: on Deliver outside them, delivery
+  // is not running, and when it opens if the schedule says (finding C12).
+  const pauseNow = delivering ? deliveryPause(settings?.operatingHours?.schedule) : null;
+  const paused = pauseNow != null;
+  const pauseOpens = pauseNow?.opens ?? null;
+  const pause = useMemo(() => (paused ? { opens: pauseOpens } : null), [paused, pauseOpens]);
   const needsSavedPlace = delivering && place != null && !place.addressId;
   // After a price discussion GRIDGO lists the request's own choices: no place to ask for again.
   const scoped = useExpress((state) => state.rerouteFor?.scoped === true);
@@ -624,8 +628,14 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       <View className="gap-3">
         <View className="gap-1">
           <Text className="text-center text-h3 text-text-primary">No printer can take this Express order</Text>
-          <Text className="text-center text-body text-text-secondary">{unavailableFootLine(greyed.length, deliveryOpens)}</Text>
+          <Text className="text-center text-body text-text-secondary">{unavailableFootLine(greyed.length, pause, delivering && !rerouting)}</Text>
         </View>
+        {/* Pick up is not promised: switching shows which shops can take it now. A placed delivery keeps its mode. */}
+        {pause && delivering && !rerouting ? (
+          <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-secondary">
+            <Text className="text-button text-text-primary">Switch to Pick up</Text>
+          </Pressable>
+        ) : null}
         {regular.blocked ? (
           <RegularWait {...regularWait} center />
         ) : (
@@ -771,7 +781,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           paused={!live}
           selectedId={selected?.supplierId ?? null}
           minimumMinor={underMinimum ? minimumMinor : null}
-          deliveryOpens={deliveryOpens}
+          pause={pause}
           padBottom={footHeight}
           recenterKey={recenterKey}
           pending={rerouting ? null : (spot?.point ?? null)}
@@ -827,7 +837,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
             </View>
           ) : selected && isExpressUnavailable(selected) ? (
             <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
-              <UnavailableCard card={selected} deliveryOpens={deliveryOpens} onRegular={orderRegular} regularWait={regularWait} onClose={() => setSelectedId(null)} />
+              <UnavailableCard card={selected} pause={pause} onRegular={orderRegular} regularWait={regularWait} onClose={() => setSelectedId(null)} />
             </View>
           ) : selected && ratingsOpen ? (
             <View>

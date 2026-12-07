@@ -1,6 +1,7 @@
 import { acceptWindowWords } from "@/lib/express";
 import {
   recoveryAwaitsPaymentCheck,
+  recoveryIsExpress,
   SHOP_RECOVERY_ACCEPT_NOTE,
   shopRecoveryAcceptNote,
   shopRecoveryNextAction,
@@ -39,8 +40,9 @@ describe("a recovery that waits on Operations' payment check (C1)", () => {
   });
 });
 
-// C7: "confirms within an hour" sat beside a 60-second timer. An Express
-// accept-first order carries the window GRIDGO gives a shop to accept.
+// C7: "confirms within an hour" sat beside a 60-second timer. The card on an
+// Express order cannot know the new shop's window (GRIDGO starts it from live
+// settings when the client accepts), so it gives no duration at all.
 describe("the new shop's accept time (C7)", () => {
   it("says the window in plain words", () => {
     expect(acceptWindowWords(60)).toBe("1 minute");
@@ -49,13 +51,15 @@ describe("the new shop's accept time (C7)", () => {
     expect(acceptWindowWords(45)).toBe("45 seconds");
   });
 
-  it("states the Express window instead of an hour", () => {
-    const note = shopRecoveryAcceptNote(null, 60);
-    expect(note).toBe("Same item, same specs, same price. The new shop has 1 minute to accept, then printing starts.");
-    expect(note).not.toMatch(/hour/);
+  it("names no duration on an Express recovery", () => {
+    const note = shopRecoveryAcceptNote(null, true);
+    expect(note).toBe("Same item, same specs, same price. The new shop is asked to accept, then printing starts.");
+    expect(note).not.toMatch(/hour|minute|second/);
+    expect(recoveryIsExpress(shopCancelledExpressOrder(OFFER_RECOVERY))).toBe(true);
+    expect(recoveryIsExpress({ expressOrder: null })).toBe(false);
   });
 
   it("keeps the shop's opening hour for a regular order", () => {
-    expect(shopRecoveryAcceptNote(null, null)).toBe(SHOP_RECOVERY_ACCEPT_NOTE);
+    expect(shopRecoveryAcceptNote(null, false)).toBe(SHOP_RECOVERY_ACCEPT_NOTE);
   });
 });
