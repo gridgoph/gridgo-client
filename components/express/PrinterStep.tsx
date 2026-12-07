@@ -470,14 +470,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   // Out of Express into the regular flow for the same product, files carried along.
   const regular = useOrderRegular();
   const orderRegular = regular.start;
-  const regularWait = {
-    blocked: regular.blocked,
-    openOrders: regular.openOrders,
-    canCheck: regular.canCheck,
-    checking: regular.checking,
-    note: regular.note,
-    checkAgain: () => void regular.checkAgain(),
-  };
+  const regularWait = { blocked: regular.blocked, openOrders: regular.openOrders };
 
   // At the tap: the card must still be this search's answer.
   const cardCurrent = () => printersAnswered(useExpress.getState()) && printerSearch(useExpress.getState()).status === "answered";

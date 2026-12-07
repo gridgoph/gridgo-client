@@ -589,7 +589,7 @@ export function PayFooter() {
           setTimeout(() => openOrder(outcome.orderId), PLACED_NOTE_MS);
           return;
         }
-        // Still unknown: kept, so the switch waits and Check again can reconcile this cart.
+        // Still unknown: kept, so the switch waits until Pay hears this cart's own answer.
         if (sent) useExpress.getState().settleExpressCheckout(cartId, "unknown");
         else letGo();
         setError(CHECKOUT_UNCONFIRMED);

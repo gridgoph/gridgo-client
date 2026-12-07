@@ -545,42 +545,21 @@ export function AskPriceCard({
 /** What an Ask price card promises, before anything is sent. */
 export const ASK_PRICE_LINE = "The shop gets 1 minute to send its price for your files. You agree before you pay.";
 
-export type RegularWaitProps = {
-  blocked: string | null;
-  openOrders: () => void;
-  canCheck: boolean;
-  checking: boolean;
-  note: string | null;
-  checkAgain: () => void;
-};
+export type RegularWaitProps = { blocked: string | null; openOrders: () => void };
 
 /**
  * Drawn in place of "Order the regular way" while an Express request may
- * still be going through: one line and Open my orders, plus Check again when
- * an unknown checkout can be reconciled by its own cart.
+ * still be going through: one line and one action, Open my orders.
  */
-export function RegularWait({ blocked, openOrders, canCheck, checking, note, checkAgain, center = false }: RegularWaitProps & { center?: boolean }) {
-  const align = center ? "text-center " : "";
+export function RegularWait({ blocked, openOrders, center = false }: RegularWaitProps & { center?: boolean }) {
   return (
     <View className="gap-2">
-      <Text className={`${align}text-body text-text-secondary`} accessibilityLiveRegion="polite">
-        {note ?? blocked}
+      <Text className={`${center ? "text-center " : ""}text-body text-text-secondary`} accessibilityLiveRegion="polite">
+        {blocked}
       </Text>
       <Pressable onPress={openOrders} accessibilityRole="button" className="gg-btn-secondary">
         <Text className="text-button text-text-primary">Open my orders</Text>
       </Pressable>
-      {canCheck ? (
-        <Pressable
-          onPress={checkAgain}
-          disabled={checking}
-          accessibilityRole="button"
-          accessibilityLabel="Check again"
-          accessibilityState={{ disabled: checking, busy: checking }}
-          className={checking ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-        >
-          <Text className="text-button text-text-primary">{checking ? "Checking…" : "Check again"}</Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }

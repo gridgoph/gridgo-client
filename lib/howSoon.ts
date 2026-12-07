@@ -184,8 +184,6 @@ export const NO_CARRIED_ANSWERS: ReorderAnswers = {
  * be going through, with one action: Open my orders.
  */
 export const REGULAR_BLOCKED = "An Express request may still be going through. Check your orders before starting another.";
-/** Said after Check again when GRIDGO has not confirmed the checkout yet. */
-export const REGULAR_STILL_CHECKING = "GRIDGO has not confirmed it yet. Check again in a moment, or open your orders.";
 
 /**
  * Whether the Express order can be left for the regular way now (review of

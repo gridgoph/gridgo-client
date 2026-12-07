@@ -190,12 +190,9 @@ type ExpressState = {
   /**
    * Checkouts GRIDGO has not answered for sure, by cart id (claimed at the
    * tap, in flight, or uncertain): any of them may be an order. Each leaves
-   * only on its own definite answer, or its exact cart's reconciliation.
+   * only on its own answer in the Pay step.
    */
   checkouts: Record<string, CheckoutAttempt>;
-  /** "Check again" is reconciling the kept checkouts; `attemptsNote` says when it could not confirm one. */
-  checkingAttempts: boolean;
-  attemptsNote: string | null;
   /** Where this Express attempt was opened from: the question, so "Order the regular way" removes it too. */
   openedFrom: "how-soon" | null;
   /** The product a plan card opened Express for, so "Order the regular way" orders that card. */
@@ -433,8 +430,6 @@ const INITIAL = {
   askSends: {} as ExpressState["askSends"],
   asking: null as string | null,
   checkouts: {} as Record<string, CheckoutAttempt>,
-  checkingAttempts: false,
-  attemptsNote: null as string | null,
   openedFrom: null as "how-soon" | null,
   planTarget: null as { category: string; subcategory: string } | null,
   printVersion: 2 as 1 | 2,
