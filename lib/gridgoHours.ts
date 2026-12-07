@@ -76,11 +76,18 @@ export function gridgoHoursNow(schedule: HubSchedule | null | undefined, now: nu
  * Delivery is not running now: riders deliver only in GRIDGO's hours.
  * `opens` is when it next opens ("8:00 AM tomorrow"), or null when that is not
  * known. Null overall while GRIDGO is open, or when it sent no hours.
+ *
+ * `known: false` is the other case (`DELIVERY_HOURS_UNKNOWN`): GRIDGO's hours
+ * did not load, so whether delivery runs is not known either, and a shop
+ * greyed `closed_now` may be open. Nothing then says Closed or No delivery.
  */
-export type DeliveryPause = { opens: string | null };
+export type DeliveryPause = { opens: string | null; known: boolean };
+
+/** Deliver with GRIDGO's hours not loaded (settings read failed or not arrived). */
+export const DELIVERY_HOURS_UNKNOWN: DeliveryPause = { opens: null, known: false };
 
 export function deliveryPause(schedule: HubSchedule | null | undefined, now: number = Date.now()): DeliveryPause | null {
   const hours = gridgoHoursNow(schedule, now);
   if (!hours || hours.open) return null;
-  return { opens: hours.opens ? `${clockLabel(hours.opens.minute)}${hours.opens.when}` : null };
+  return { opens: hours.opens ? `${clockLabel(hours.opens.minute)}${hours.opens.when}` : null, known: true };
 }

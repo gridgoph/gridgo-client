@@ -212,8 +212,13 @@ function deliveryOff(
   return pause != null && card.unavailableReason === "closed_now" && !saysClosed(card);
 }
 
-/** "Delivery opens at 8:00 AM tomorrow.", or without a known time, that it is not running now. */
+/**
+ * "Delivery opens at 8:00 AM tomorrow.", or without a known time, that it is
+ * not running now. With GRIDGO's hours not loaded, only that delivery is not
+ * available right now: no time, no claim about why.
+ */
 export function deliveryPauseLine(pause: DeliveryPause): string {
+  if (!pause.known) return "Delivery is not available right now.";
   return pause.opens ? `Delivery opens at ${pause.opens}.` : "Delivery is not running now.";
 }
 
@@ -222,6 +227,13 @@ export const SWITCH_TO_PICKUP_LINE = "Switch to Pick up to see which shops can t
 
 /** The pin label of a shop that cannot deliver while GRIDGO's delivery is not running. */
 export const NO_DELIVERY_PIN_LABEL = "No delivery now";
+
+/** The pin label when GRIDGO's hours are unknown: neither Closed nor No delivery is known. */
+export const UNAVAILABLE_PIN_LABEL = "Unavailable now";
+
+function pausedPinLabel(pause: DeliveryPause): string {
+  return pause.known ? NO_DELIVERY_PIN_LABEL : UNAVAILABLE_PIN_LABEL;
+}
 
 type GreyedCard = Pick<ExpressShop, "unavailableReason"> & Partial<Pick<ExpressShop, "isOpenNow" | "openStatus">>;
 
@@ -247,7 +259,7 @@ export function unavailableWords(card: GreyedCard, pause: DeliveryPause | null =
 
 /** What a greyed shop's pin says instead of a total. */
 export function unavailablePinLabel(card: GreyedCard, pause: DeliveryPause | null = null): string {
-  if (deliveryOff(card, pause)) return NO_DELIVERY_PIN_LABEL;
+  if (deliveryOff(card, pause)) return pausedPinLabel(pause);
   switch (card.unavailableReason) {
     case "closed_now":
       return "Closed";
@@ -515,7 +527,7 @@ export function printerPins(
     // unless the shop says itself it is closed (C12).
     const deliveryOnly = !open && pause != null && !saysClosed(card);
     const label = !open
-      ? deliveryOnly ? NO_DELIVERY_PIN_LABEL : "Closed"
+      ? deliveryOnly && pause ? pausedPinLabel(pause) : "Closed"
       : input.minimumMinor != null
         ? `${pinPesos(input.minimumMinor)} min`
         : total != null
@@ -535,7 +547,7 @@ export function printerPins(
       selected: card.supplierId === input.selectedId,
       area,
       name: home ? `Home printer in ${area}` : card.name,
-      title: [home ? `Home printer in ${area}` : card.name, open ? label : deliveryOnly && pause ? `no delivery now. ${deliveryPauseLine(pause)}` : "closed"].filter(Boolean).join(", "),
+      title: [home ? `Home printer in ${area}` : card.name, open ? label : deliveryOnly && pause ? `${pausedPinLabel(pause).toLowerCase()}. ${deliveryPauseLine(pause)}` : "closed"].filter(Boolean).join(", "),
     });
   }
   return pins;

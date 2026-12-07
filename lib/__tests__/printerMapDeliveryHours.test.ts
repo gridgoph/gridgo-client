@@ -1,5 +1,5 @@
 import type { HubSchedule } from "@/lib/api";
-import { deliveryPause, gridgoHoursNow } from "@/lib/gridgoHours";
+import { DELIVERY_HOURS_UNKNOWN, deliveryPause, gridgoHoursNow } from "@/lib/gridgoHours";
 import { groupFace } from "@/lib/pinGroups";
 import { directoryPins, printerPins, unavailableFootLine, unavailablePinLabel, unavailableWords } from "@/lib/printerMap";
 import { printerCard } from "@/test/whoPrintsFixtures";
@@ -18,28 +18,30 @@ const schedule = {
 const manila = (iso: string) => Date.parse(`${iso}+08:00`);
 // Monday 7 Dec 2026.
 const evening = manila("2026-12-07T19:00:00");
-const PAUSE = { opens: "8:00 AM tomorrow" };
-const UNKNOWN = { opens: null };
+const PAUSE = { opens: "8:00 AM tomorrow", known: true };
+const UNKNOWN = { opens: null, known: true };
+// Deliver with GRIDGO's hours not loaded (the settings read failed or has not arrived).
+const NO_HOURS = DELIVERY_HOURS_UNKNOWN;
 
 describe("when delivery opens", () => {
   it("is read from GRIDGO's schedule, never a fixed hour", () => {
-    expect(deliveryPause(schedule, evening)).toEqual({ opens: "8:00 AM tomorrow" });
-    expect(deliveryPause(schedule, manila("2026-12-07T06:00:00"))).toEqual({ opens: "8:00 AM" });
-    expect(deliveryPause(schedule, manila("2026-12-12T19:00:00"))).toEqual({ opens: "8:00 AM Mon" });
+    expect(deliveryPause(schedule, evening)).toEqual({ opens: "8:00 AM tomorrow", known: true });
+    expect(deliveryPause(schedule, manila("2026-12-07T06:00:00"))).toEqual({ opens: "8:00 AM", known: true });
+    expect(deliveryPause(schedule, manila("2026-12-12T19:00:00"))).toEqual({ opens: "8:00 AM Mon", known: true });
     const late = { ...schedule, week: [{ weekday: 2, opensMinute: 600, closesMinute: 1020 }] } as unknown as HubSchedule;
-    expect(deliveryPause(late, evening)).toEqual({ opens: "10:00 AM tomorrow" });
+    expect(deliveryPause(late, evening)).toEqual({ opens: "10:00 AM tomorrow", known: true });
   });
 
   it("reaches past a three-week closure, with the date", () => {
     const closure = { ...schedule, closures: [{ startDay: "2026-12-08", endDay: "2026-12-27" }] } as unknown as HubSchedule;
-    expect(deliveryPause(closure, evening)).toEqual({ opens: "8:00 AM Mon, Dec 28" });
+    expect(deliveryPause(closure, evening)).toEqual({ opens: "8:00 AM Mon, Dec 28", known: true });
     const ninety = { ...schedule, closures: [{ startDay: "2026-12-08", endDay: "2027-03-07" }] } as unknown as HubSchedule;
-    expect(deliveryPause(ninety, evening)).toEqual({ opens: "8:00 AM Mon, Mar 8" });
+    expect(deliveryPause(ninety, evening)).toEqual({ opens: "8:00 AM Mon, Mar 8", known: true });
   });
 
   it("says no time when no opening is found, and nothing while open or without hours", () => {
     const shut = { ...schedule, closures: [{ startDay: "2026-12-01", endDay: "2027-12-31" }] } as unknown as HubSchedule;
-    expect(deliveryPause(shut, evening)).toEqual({ opens: null });
+    expect(deliveryPause(shut, evening)).toEqual({ opens: null, known: true });
     expect(deliveryPause(schedule, manila("2026-12-07T10:00:00"))).toBeNull();
     expect(gridgoHoursNow(schedule, manila("2026-12-07T10:00:00"))).toEqual({ open: true, closesMinute: 1020 });
     expect(deliveryPause(null, evening)).toBeNull();
@@ -103,5 +105,32 @@ describe("a Deliver map while GRIDGO's delivery is not running", () => {
       { selectedId: null, areas: {}, minimumMinor: null, pause: PAUSE },
     );
     expect(groupFace(mixed, [0, 1]).label).toBe("Not available");
+  });
+});
+
+// Second review of #568: with no hours loaded, the app cannot say delivery
+// is off or when it opens, and a closed_now shop may be open. It is neither
+// Closed nor No delivery now: "Unavailable now", and the foot gives no time.
+describe("a Deliver map with GRIDGO's hours not loaded", () => {
+  const greyed = printerCard({ supplierId: "lovis", name: "Lovis", expressAvailable: false, unavailableReason: "closed_now", selectable: false });
+
+  it("labels an ambiguous shop Unavailable now, never Closed", () => {
+    expect(unavailablePinLabel(greyed, NO_HOURS)).toBe("Unavailable now");
+    expect(printerPins([greyed], { selectedId: null, areas: {}, minimumMinor: null, pause: NO_HOURS })[0].label).toBe("Unavailable now");
+    const location = { supplierId: "lovis", name: "Lovis", printerType: "shop", barangay: null, location: { lat: 7.07, lng: 125.61 }, availability: "closed_now" };
+    expect(directoryPins([location] as never, {}, NO_HOURS)[0].label).toBe("Unavailable now");
+    const listed = printerCard({ supplierId: "dara", selectable: false });
+    expect(printerPins([listed], { selectedId: null, areas: {}, minimumMinor: null, pause: NO_HOURS })[0].label).toBe("Unavailable now");
+  });
+
+  it("keeps Closed only for a shop that says it is closed or paused", () => {
+    expect(unavailablePinLabel({ ...greyed, openStatus: "paused" } as typeof greyed, NO_HOURS)).toBe("Closed");
+  });
+
+  it("says delivery is not available right now, with no time, and where to look", () => {
+    const line = "Delivery is not available right now. Switch to Pick up to see which shops can take it now.";
+    expect(unavailableFootLine(2, NO_HOURS)).toBe(line);
+    expect(unavailableWords(greyed, NO_HOURS)).toBe(line);
+    expect(unavailableFootLine(2, NO_HOURS, false)).toBe("Delivery is not available right now.");
   });
 });

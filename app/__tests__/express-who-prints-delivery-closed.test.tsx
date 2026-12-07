@@ -38,3 +38,14 @@ it("says when delivery opens and offers Pick up to look, and calls no shop Close
   expect(screen.queryByText(/available now/)).toBeNull();
   expect(screen.queryByText(/Tap one to see why/)).toBeNull();
 });
+
+// Second review of #568: the settings read failed, so GRIDGO's hours are unknown.
+it("with no hours loaded, calls no shop Closed and names no time", async () => {
+  usePlatformSettings.setState({ settings: null });
+  const off = (supplierId: string, name: string) =>
+    printerCard({ supplierId, name, expressAvailable: false, unavailableReason: "closed_now", selectable: false });
+  seedWhoPrints({ fulfilment: "delivery", printers: printersRead([off("lovis", "Lovis"), off("dara", "Dara")]), shops: [] });
+  await renderScreen(<PrinterStep />);
+  expect(screen.getByText("Delivery is not available right now. Switch to Pick up to see which shops can take it now.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Switch to Pick up" })).toBeTruthy();
+});

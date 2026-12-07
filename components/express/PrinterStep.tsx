@@ -64,7 +64,7 @@ import {
 } from "@/store/express";
 import { PINNED_SPOT_LABEL, useExpressSpot, type ExpressSpot } from "@/store/expressSpot";
 import { usePlatformSettings } from "@/store/platformSettings";
-import { deliveryPause } from "@/lib/gridgoHours";
+import { DELIVERY_HOURS_UNKNOWN, deliveryPause } from "@/lib/gridgoHours";
 
 /** One chip in the row under the header: ink when on, outlined when off. Never yellow. */
 function Chip({
@@ -322,10 +322,14 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const delivering = fulfilment === "delivery";
   // Riders deliver only in GRIDGO's hours: on Deliver outside them, delivery
   // is not running, and when it opens if the schedule says (finding C12).
-  const pauseNow = delivering ? deliveryPause(settings?.operatingHours?.schedule) : null;
+  // Without GRIDGO's hours (the settings read failed or has not arrived), whether
+  // delivery runs is unknown: greyed `closed_now` shops read Unavailable now.
+  const schedule = settings?.operatingHours?.schedule;
+  const pauseNow = !delivering ? null : schedule ? deliveryPause(schedule) : DELIVERY_HOURS_UNKNOWN;
   const paused = pauseNow != null;
   const pauseOpens = pauseNow?.opens ?? null;
-  const pause = useMemo(() => (paused ? { opens: pauseOpens } : null), [paused, pauseOpens]);
+  const pauseKnown = pauseNow?.known ?? true;
+  const pause = useMemo(() => (paused ? { opens: pauseOpens, known: pauseKnown } : null), [paused, pauseOpens, pauseKnown]);
   const needsSavedPlace = delivering && place != null && !place.addressId;
   // After a price discussion GRIDGO lists the request's own choices: no place to ask for again.
   const scoped = useExpress((state) => state.rerouteFor?.scoped === true);
