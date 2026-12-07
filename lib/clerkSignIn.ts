@@ -191,6 +191,12 @@ export async function clerkSessionToken(getToken: ClerkGetToken): Promise<string
  */
 export const CLERK_TOKEN_STALL_MS = 5_000;
 
+/**
+ * A re-mint older than this is no use to any read (each read gives up at its
+ * 20 s deadline), so only then may a stall replace one that has not answered.
+ */
+export const CLERK_REMINT_GIVE_UP_MS = 20_000;
+
 const STALLED = Symbol("stalled");
 
 /**
@@ -201,18 +207,28 @@ const STALLED = Symbol("stalled");
  * token request lost on the wire made every later cached read wait on it,
  * and every GRIDGO request failed at its deadline until the app restarted
  * (prod check 7–8 Dec). A cached read that has not answered within
- * `stallMs` mints again instead: Clerk replaces the stuck entry with the new
- * request, so later reads follow it. Stalled reads within one `stallMs`
- * share a single mint rather than each spending one.
+ * `stallMs` also mints again: Clerk replaces the stuck entry with the new
+ * request, so later reads follow it, and the read takes whichever of the two
+ * answers first — a slow token that would arrive at 8 s is not held to the
+ * new one. Stalled reads share one mint. A mint still unanswered is not
+ * replaced until it is older than a request's deadline, so a slow but working
+ * token request is never churned into one that never settles; once a re-mint
+ * has answered, the next stall may mint again after `stallMs`.
  */
 export function clerkTokenProvider(
   getToken: ClerkGetToken,
   stallMs: number = CLERK_TOKEN_STALL_MS,
+  giveUpMs: number = CLERK_REMINT_GIVE_UP_MS,
 ): (options?: { force?: boolean }) => Promise<string | null> {
-  let remint: { at: number; token: Promise<string | null> } | null = null;
+  let remint: { at: number; answered: boolean; token: Promise<string | null> } | null = null;
   const unstick = () => {
-    if (!remint || Date.now() - remint.at >= stallMs) {
-      remint = { at: Date.now(), token: clerkFreshSessionToken(getToken) };
+    const age = remint ? Date.now() - remint.at : Infinity;
+    if (!remint || age >= (remint.answered ? stallMs : giveUpMs)) {
+      const next = { at: Date.now(), answered: false, token: clerkFreshSessionToken(getToken) };
+      void next.token.then(() => {
+        next.answered = true;
+      });
+      remint = next;
     }
     return remint.token;
   };
@@ -222,10 +238,12 @@ export function clerkTokenProvider(
     const stalled = new Promise<typeof STALLED>((resolve) => {
       timer = setTimeout(() => resolve(STALLED), stallMs);
     });
-    const cached = await Promise.race([clerkCachedSessionToken(getToken), stalled]);
+    const read = clerkCachedSessionToken(getToken);
+    const cached = await Promise.race([read, stalled]);
     clearTimeout(timer);
-    if (cached === STALLED) return unstick();
-    return cached ?? (await clerkFreshSessionToken(getToken));
+    if (cached !== STALLED) return cached ?? (await clerkFreshSessionToken(getToken));
+    const minted = unstick();
+    return Promise.race([read.then((token) => token ?? minted), minted]);
   };
 }
 

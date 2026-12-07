@@ -100,3 +100,30 @@ it("leaves the working path as it was: a cached token, no mint, no wait", async 
   expect(global.fetch).toHaveBeenCalledTimes(1);
   expect(jest.getTimerCount()).toBe(0);
 });
+
+it.each([
+  [8_000, 13_000],
+  [16_000, 21_000],
+])("a slow but working token request (%i ms) is not churned: two token requests, no timeouts", async (tokenMs, settledAt) => {
+  const getToken = setUp(() => new Promise<string>((resolve) => setTimeout(() => resolve("jwt"), tokenMs)));
+  const start = Date.now();
+  const reads: { startedAt: number; result: Promise<{ value?: unknown; error?: unknown; at: number }> }[] = [];
+  for (let at = 0; at < 40_000; at += 2_000) {
+    const startedAt = Date.now() - start;
+    reads.push({
+      startedAt,
+      result: listAddresses().then(
+        (value) => ({ value, at: Date.now() - start }),
+        (error: unknown) => ({ error, at: Date.now() - start }),
+      ),
+    });
+    await jest.advanceTimersByTimeAsync(2_000);
+  }
+  await jest.advanceTimersByTimeAsync(20_000);
+
+  const results = await Promise.all(reads.map(async (read) => ({ startedAt: read.startedAt, ...(await read.result) })));
+  expect(results.filter((read) => "error" in read)).toEqual([]);
+  expect(getToken.mints()).toBe(2);
+  // Once the re-mint has answered, every read is instant.
+  for (const read of results.filter((read) => read.startedAt >= settledAt)) expect(read.at).toBe(read.startedAt);
+});
