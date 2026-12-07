@@ -264,6 +264,7 @@ export default function ArtworkScreen() {
   const reorderJob = useReorderJob((state) => state.job);
   const carriedFiles = reorderJob?.lineId === lineId ? reorderJob?.files : null;
   const carriedJobId = reorderJob?.id;
+  const carriedFrom = reorderJob?.from;
   useEffect(() => {
     if (carriedJobId == null || !carriedFiles?.length || !line || !item) return;
     const jobs = useReorderJob.getState();
@@ -278,9 +279,9 @@ export default function ArtworkScreen() {
         if (fits && (await useArtworkAttachments.getState().attachSaved(line.id, file.fileId)).ok) carried.push(file.name);
         else if (!fits) refused.push(file.name);
       }
-      jobs.update(carriedJobId, { artworkNote: reorderArtworkNote(item.name, carried, refused) });
+      jobs.update(carriedJobId, { artworkNote: reorderArtworkNote(item.name, carried, refused, carriedFrom) });
     })();
-  }, [carriedJobId, carriedFiles, line, item]);
+  }, [carriedJobId, carriedFiles, carriedFrom, line, item]);
   // "Save to My files" on each file, and a file held from My files for a new order.
   const savePending = useMyFiles((state) => state.pendingSave);
   const saveErrors = useMyFiles((state) => state.saveError);

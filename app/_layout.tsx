@@ -348,6 +348,14 @@ function AppNavigation() {
           that means the same thing at every shop, so the only one that can
           decide which of them are offered at all.
         */}
+        {/*
+          "How soon do you need it?" before a document or plan order picks
+          its files: Express now, or the regular flow below.
+        */}
+        <Stack.Screen
+          name="request/how-soon"
+          options={pushedScreenOptions("New request")}
+        />
         <Stack.Screen
           name="request/when"
           options={pushedScreenOptions("When you need it")}

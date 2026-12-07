@@ -104,7 +104,7 @@ import { designLinkPhrase } from "@/lib/designLink";
 import { SHOP_PAUSED_LINE, SHOP_PAUSED_MESSAGE, shopHoursView, shopPaused } from "@/lib/shopHours";
 import { FULFILMENT_LOCK_MESSAGE, isFulfilmentLockRefusal, needsFreshBasket } from "@/lib/requestFulfilment";
 import { jobTicket, ticketIsCurrent, ticketIsThisAccount, type JobTicket } from "@/lib/jobTicket";
-import { REORDER_SHEET_NOTE, reorderApplies, reorderSheet } from "@/lib/reorder";
+import { reorderApplies, reorderSheet, reorderSheetNote } from "@/lib/reorder";
 import { SAMPLE_OFFER_NOTE, sampleOffer } from "@/lib/sampleFirst";
 import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useCart } from "@/store/cart";
@@ -840,7 +840,7 @@ export default function ListingScreen() {
           ) : null}
 
           {carriedJobId != null ? (
-            <Text className="mt-6 text-body text-text-secondary">{REORDER_SHEET_NOTE}</Text>
+            <Text className="mt-6 text-body text-text-secondary">{reorderSheetNote(reorderJob?.from)}</Text>
           ) : null}
 
           {specSteps.map(({ group, model }, index) => {

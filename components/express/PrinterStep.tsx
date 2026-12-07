@@ -14,6 +14,7 @@ import { Pressable } from "@/components/Pressable";
 import { SkeletonLine } from "@/components/Skeleton";
 import { useAppActive } from "@/hooks/useAppActive";
 import { useAskShop } from "@/hooks/useAskShop";
+import { useOrderRegular } from "@/hooks/useOrderRegular";
 import { useRequestPick } from "@/hooks/useRequestPick";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation } from "@/lib/api";
@@ -47,7 +48,6 @@ import {
   unavailableFootLine,
   underDeliveryMinimum,
 } from "@/lib/printerMap";
-import { REGULAR_PLANS_HREF } from "@/lib/planExpress";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { usesShopPrices } from "@/lib/whoPrints";
 import {
@@ -467,13 +467,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     setRecenterKey((key) => key + 1);
   };
 
-  // Out of Express to the regular products, where any shop GRIDGO matches can print it. Plans are
-  // sold under Specialized & prototyping, not Docs, which has no plan product (UX review C-12).
-  const orderRegular = () => {
-    const plans = prints.length > 0 && prints.every((print) => print.product === "plans");
-    useExpress.getState().leave();
-    requestAnimationFrame(() => (plans ? router.replace(REGULAR_PLANS_HREF) : router.dismissTo("/(tabs)/docs")));
-  };
+  // Out of Express into the regular flow for the same product, files carried along.
+  const orderRegular = useOrderRegular();
 
   // At the tap: the card must still be this search's answer.
   const cardCurrent = () => printersAnswered(useExpress.getState()) && printerSearch(useExpress.getState()).status === "answered";

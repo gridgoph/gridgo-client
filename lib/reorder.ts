@@ -196,13 +196,28 @@ export function reorderApplies(
   return job != null && job.lineId == null && (!item.subcategoryCode || item.subcategoryCode === job.subcategory);
 }
 
+/** Where carried answers came from: a past order, or the Express order the client left ("Order the regular way"). */
+export type CarriedFrom = "reorder" | "express";
+
+const CARRIED_FROM: Record<CarriedFrom, string> = { reorder: "your past order", express: "your Express order" };
+
 /** Said above the sheet's options, so a carried answer is checked, not assumed. */
 export const REORDER_SHEET_NOTE = "Filled in from your past order. Check each choice before adding.";
 
+export function reorderSheetNote(from: CarriedFrom = "reorder"): string {
+  return `Filled in from ${CARRIED_FROM[from]}. Check each choice before adding.`;
+}
+
 /** Said on the Artwork step, because nobody uploaded what is on the list. */
-export function reorderArtworkNote(productName: string, carried: readonly string[], refused: readonly string[]): string | null {
+export function reorderArtworkNote(
+  productName: string,
+  carried: readonly string[],
+  refused: readonly string[],
+  from: CarriedFrom = "reorder",
+): string | null {
   const parts: string[] = [];
-  if (carried.length) parts.push(`${carried.join(", ")} came from your past order. Remove it to use a different file.`);
-  if (refused.length) parts.push(`${productName} does not take ${refused.join(", ")} from your past order. Upload a file here instead.`);
+  const source = CARRIED_FROM[from];
+  if (carried.length) parts.push(`${carried.join(", ")} came from ${source}. Remove it to use a different file.`);
+  if (refused.length) parts.push(`${productName} does not take ${refused.join(", ")} from ${source}. Upload a file here instead.`);
   return parts.length ? parts.join(" ") : null;
 }

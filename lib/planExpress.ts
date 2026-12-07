@@ -65,14 +65,6 @@ export function showsOperationsQuotes(categoryCode: string | null | undefined): 
   return SHOW_SPECIALIZED_QUOTES || canonicalCategoryCode(categoryCode) !== PLANS_CATEGORY_CODE;
 }
 
-/**
- * Where plans are ordered the regular way: the Specialized & prototyping
- * page, whose Blueprint & CAD plotting card runs the scheduling flow. Express
- * leaves here when no shop can take a plan (UX review C-12); Docs has no plan
- * product.
- */
-export const REGULAR_PLANS_HREF = `/request/${PLANS_CATEGORY_CODE}` as const;
-
 /** Express "Your files", opened on Plans of this type. */
 export function expressPlanHref(planType: ExpressPlanType) {
   return { pathname: "/express", params: { plan: planType } } as const;

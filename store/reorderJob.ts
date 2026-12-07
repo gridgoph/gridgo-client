@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { ReorderAnswers } from "@/lib/reorder";
+import type { CarriedFrom, ReorderAnswers } from "@/lib/reorder";
 
 /** A past order's file GRIDGO still keeps. */
 export type ReorderFile = { fileId: string; name: string; contentType: string };
@@ -17,10 +17,15 @@ export type ReorderJob = {
   lineId: string | null;
   /** What the Artwork step says about the files it was handed. */
   artworkNote: string | null;
+  /** A past order (Reorder) unless "Order the regular way" left Express with it. */
+  from?: CarriedFrom;
+  /** Said on the date step: what came along from Express and what is asked again. */
+  carriedLine?: string | null;
 };
 
 /**
- * The past order a job is repeating, from Reorder to its line in the basket.
+ * The past order a job is repeating, from Reorder to its line in the basket —
+ * or the Express order "Order the regular way" left, with its files.
  *
  * Not persisted, like the date and delivery beside it: it belongs to this
  * errand. `useStartPrintJob` clears it, so no other job can inherit it.

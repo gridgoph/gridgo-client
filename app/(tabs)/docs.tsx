@@ -28,11 +28,12 @@ import {
   type DocsGlyph,
   type DocsRow,
 } from "@/lib/docsPage";
-import { EXPRESS_FILES_HREF } from "@/lib/expressGuide";
+import { howSoonHref } from "@/lib/howSoon";
 import { defaultPlaceDeps, resolveDefaultPlace, savedPlaceFrom } from "@/lib/expressPlace";
 import { unitLine } from "@/lib/listing";
 import { findCategory, type ProductCategory } from "@/lib/productCategories";
 import { loadCategoryBoards } from "@/lib/shopBoards";
+import { useHowSoon } from "@/store/howSoon";
 
 const GLYPHS: Record<DocsGlyph, LucideIcon> = {
   document: FileText,
@@ -141,7 +142,10 @@ export default function DocsScreen() {
             listing={express.listing}
             readyLine={expressReadyLine(express)}
             loading={!boards && !error}
-            onPress={() => router.push(EXPRESS_FILES_HREF)}
+            onPress={() => {
+              useHowSoon.getState().open();
+              router.push(howSoonHref());
+            }}
           />
 
           {!boards && !error ? (

@@ -37,9 +37,9 @@ it("draws Express Documents first with the bolt, and the other products without 
   expect(screen.getAllByText("EXPRESS")).toHaveLength(1);
 });
 
-it("opens the Express upload from the pinned row", async () => {
+it("asks how soon from the pinned row before the Express upload", async () => {
   await renderScreen(<DocsScreen />);
 
   fireEvent.press(await screen.findByTestId("docs-express"));
-  expect(mockPush).toHaveBeenCalledWith("/express");
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/request/how-soon", params: {} });
 });

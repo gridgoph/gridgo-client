@@ -25,7 +25,8 @@ import { isHunting, subcategoryMatchesHunt } from "@/lib/categoryBrowse";
 import { boardListings } from "@/lib/photoLinks";
 import { userFacingError } from "@/lib/copy";
 import { findCategory, type ProductCategory, type ProductSubcategory } from "@/lib/productCategories";
-import { expressPlanHref, planExpressFor, showsOperationsQuotes } from "@/lib/planExpress";
+import { howSoonHref } from "@/lib/howSoon";
+import { planExpressFor, showsOperationsQuotes } from "@/lib/planExpress";
 import { isQuotedProduct, newQuoteHref } from "@/lib/quoteRequests";
 import {
   categoryBoardPages,
@@ -33,6 +34,7 @@ import {
   pickListingFor,
 } from "@/lib/shopBoards";
 import { subcategoryHoursView } from "@/lib/shopHours";
+import { useHowSoon } from "@/store/howSoon";
 
 // A step that throws while drawing shows a way on instead of closing the app.
 export { OrderFlowErrorBoundary as ErrorBoundary } from "@/components/OrderFlowErrorBoundary";
@@ -121,10 +123,13 @@ function Category({ categoryCode }: { categoryCode: string }) {
 
   const category = findCategory(categories, categoryCode);
 
-  // Whiteprint and Digital Blueprint: Express "Your files" with the plan chosen.
+  // Whiteprint and Digital Blueprint: "How soon do you need it?" first, then
+  // Express "Your files" with the plan chosen, or this card the regular way.
   const openPlan = (subcategory: ProductSubcategory) => {
     const plan = category ? planExpressFor(category.code, subcategory) : null;
-    if (plan) router.push(expressPlanHref(plan.planType));
+    if (!plan || !category) return;
+    useHowSoon.getState().open();
+    router.push(howSoonHref({ plan: plan.planType, category: category.code, subcategory: subcategory.code }));
   };
 
   const listed = useMemo(
