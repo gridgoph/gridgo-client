@@ -155,10 +155,13 @@ describe("Plans and orientation", () => {
     expect(planSizeWords("24x36")).toBe("24 × 36 in");
   });
 
-  it("does not warn about a plan's own paper", () => {
+  // gridgo-client#516: Plans warn about the file's size like Documents do.
+  it("warns about a document-sized file on a plan size, with Keep only", () => {
     const legal = file({ pageCount: 1, pageSize: "Legal", widthMilli: 215900, heightMilli: 355600 });
     expect(expressWarnings(legal, defaultPrint(legal)).map((warning) => warning.message)).toEqual(["File is Legal, printing on A4"]);
-    expect(expressWarnings(legal, { ...defaultPrint(legal), product: "plans" })).toEqual([]);
+    expect(expressWarnings(legal, { ...defaultPrint(legal), product: "plans" })).toEqual([
+      { code: "paper_size_mismatch", message: "File is Legal, printing on 24×36 in", fix: null },
+    ]);
   });
 
   it("follows each page's own shape on Auto and forces it otherwise", () => {

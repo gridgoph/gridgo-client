@@ -124,13 +124,18 @@ it("keeps home printers off an A3 map", () => {
   expect(forPaper([priced(100), HOME], false)).toHaveLength(2);
 });
 
-it("offers Pick up when every printer quotes under the Deliver minimum", () => {
-  const small = [priced(600, { supplierId: "a" }), priced(700, { supplierId: "b" })];
-  expect(underDeliveryMinimum(small, "delivery", 5000)).toBe(true);
-  expect(underDeliveryMinimum(small, "pickup", 5000)).toBe(false);
-  expect(underDeliveryMinimum([...small, priced(5200)], "delivery", 5000)).toBe(false);
-  expect(underDeliveryMinimum([printerCard()], "delivery", 5000)).toBe(false);
-  expect(minimumPanelLine(small, 2)).toBe("Your order is ₱6 (2 pages). Add pages, or pick it up. Pick up has no minimum.");
+it("offers Pick up when GRIDGO puts every printer under the Deliver minimum", () => {
+  const short = { selectable: false, deliveryMinimumMet: false, unavailabilityReason: "express_delivery_minimum_not_met" } as const;
+  const small = [priced(600, { supplierId: "a", ...short }), priced(700, { supplierId: "b", ...short })];
+  expect(underDeliveryMinimum(small, "delivery")).toBe(true);
+  expect(underDeliveryMinimum(small, "pickup")).toBe(false);
+  expect(underDeliveryMinimum([...small, priced(5200)], "delivery")).toBe(false);
+  expect(underDeliveryMinimum([printerCard()], "delivery")).toBe(false);
+  // GRIDGO's verdict, never the app's own sum: a small total GRIDGO did not mark is not under it.
+  expect(underDeliveryMinimum([priced(600), priced(700, { supplierId: "b" })], "delivery")).toBe(false);
+  expect(minimumPanelLine(small, 2, 5000)).toBe("Your order is ₱6 (2 pages). Add pages, or pick it up. Pick up has no minimum.");
+  // Printing plus GRIDGO's fee can read over the minimum GRIDGO measured it under: no figure that contradicts the headline.
+  expect(minimumPanelLine([priced(5400, { supplierId: "a", ...short })], 12, 5000)).toBe("Add pages, or pick it up. Pick up has no minimum.");
 });
 
 it("writes the bottom bar the way the report does", () => {

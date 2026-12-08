@@ -17,12 +17,15 @@ import {
   cardPriceWords,
   cardTotal,
   closedWords,
+  deliveryMinimumWords,
   FINDING_PRICE,
   homeArea,
   homeDistanceWords,
   initials,
   isOpenPrinter,
   isPricePending,
+  isUnderDeliveryMinimum,
+  MINIMUM_WAYS_LINE,
   pinPesos,
   topShopLabel,
   unavailableWords,
@@ -120,6 +123,46 @@ function Rating({ card, onPress }: { card: ExpressShop; onPress?: () => void }) 
   );
 }
 
+/** GRIDGO's Deliver minimum and the map's two ways on from under it. */
+export type DeliveryMinimumWays = {
+  minimumMinor: number;
+  onPickup: () => void;
+  onAddPages: () => void;
+};
+
+/**
+ * Under the Deliver minimum (gridgo-client#574): the minimum as GRIDGO sends
+ * it, then Pick up and Go back and add pages, the map's existing ways on.
+ */
+export function DeliveryMinimumNotice({ minimumMinor, line, onPickup, onAddPages }: DeliveryMinimumWays & { line: string }) {
+  return (
+    <View className="gap-4">
+      <View className="flex-row gap-3 rounded-card bg-notice-tint p-4" accessibilityRole="alert">
+        <View className="h-8 w-8 items-center justify-center rounded-pill bg-notice-ink">
+          <Text className="text-body-lg font-bold text-surface">!</Text>
+        </View>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text className="text-body-lg font-bold text-notice-ink">{deliveryMinimumWords(minimumMinor)}</Text>
+          <Text className="text-body text-notice-ink">{line}</Text>
+        </View>
+      </View>
+      <Pressable onPress={onPickup} accessibilityRole="button" className="gg-btn-primary">
+        <Text className="text-button text-action-yellow-on">Switch to Pick up · no minimum</Text>
+      </Pressable>
+      <Pressable onPress={onAddPages} accessibilityRole="button" className="gg-touch items-center justify-center">
+        <Text className="text-body-lg font-medium text-text-secondary underline">Go back and add pages</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** The minimum notice in place of Send, for a card GRIDGO marked under it; null otherwise. */
+function cardMinimum(card: ExpressShop, fulfilment: ExpressFulfilment, minimum: DeliveryMinimumWays | null | undefined) {
+  return minimum && fulfilment === "delivery" && isUnderDeliveryMinimum(card) ? (
+    <DeliveryMinimumNotice {...minimum} line={MINIMUM_WAYS_LINE} />
+  ) : null;
+}
+
 /** Why a pending card's Send is off, for a screen reader. */
 export const SEND_WAITS_FOR_PRICE = "You can send once the price is ready";
 /** Why Send is off while the map's printers are being read again (gridgo-client#546). */
@@ -169,6 +212,7 @@ export function ShopCard({
   onSend,
   onClose,
   onRatings,
+  minimum,
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
@@ -179,8 +223,10 @@ export function ShopCard({
   onSend: () => void;
   onClose: () => void;
   onRatings?: () => void;
+  minimum?: DeliveryMinimumWays | null;
 }) {
   const price = cardPriceWords(card, shopPrices);
+  const underMinimum = cardMinimum(card, fulfilment, minimum);
   const verified = card.verificationLevel === "verified";
   const topShop = topShopLabel(card) != null;
   return (
@@ -213,8 +259,9 @@ export function ShopCard({
           {price.perPage ? ` · ${price.perPage}` : null}
           {!price.total && isPricePending(card) ? FINDING_PRICE : null}
         </Text>
-        <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} />
+        {underMinimum ? null : <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} />}
       </View>
+      {underMinimum}
     </View>
   );
 }
@@ -228,21 +275,27 @@ export function PrinterRow({
   card,
   fulfilment,
   shopPrices,
+  deliveryMinimumMinor = null,
   onPress,
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
   shopPrices: boolean;
+  /** GRIDGO's Deliver minimum: a shop under it says so here, as its pin and card do (gridgo-client#574). */
+  deliveryMinimumMinor?: number | null;
   onPress: () => void;
 }) {
   const price = cardPriceWords(card, shopPrices);
   const facts = cardFacts(card, fulfilment);
   const priceWords = price.total ? `${price.total} total` : isPricePending(card) ? FINDING_PRICE : null;
+  const minimum = deliveryMinimumMinor != null && fulfilment === "delivery" && isUnderDeliveryMinimum(card)
+    ? deliveryMinimumWords(deliveryMinimumMinor)
+    : null;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[card.name, priceWords, facts].filter(Boolean).join(", ")}
+      accessibilityLabel={[card.name, priceWords, facts, minimum].filter(Boolean).join(", ")}
       accessibilityHint="Opens this printer's card"
       className="min-h-11 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"
     >
@@ -254,6 +307,11 @@ export function PrinterRow({
         <Text className="text-caption text-text-secondary" numberOfLines={1}>
           {facts}
         </Text>
+        {minimum ? (
+          <Text className="text-caption font-medium text-text-primary" numberOfLines={1}>
+            {minimum}
+          </Text>
+        ) : null}
       </View>
       {priceWords ? (
         <Text className={price.total ? "text-body-lg font-bold text-text-primary" : "text-caption text-text-muted"}>
@@ -296,6 +354,7 @@ export function HomeCard({
   onSend,
   onClose,
   onRatings,
+  minimum,
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
@@ -307,9 +366,11 @@ export function HomeCard({
   onSend: () => void;
   onClose: () => void;
   onRatings?: () => void;
+  minimum?: DeliveryMinimumWays | null;
 }) {
   const colors = useThemeColors();
   const total = cardTotal(card);
+  const underMinimum = cardMinimum(card, fulfilment, minimum);
   const quote = card.quote;
   const pages = card.price?.printedPages ?? null;
   const perPage = card.price?.perPageMinor ?? null;
@@ -374,7 +435,7 @@ export function HomeCard({
         <Lock size={15} color={colors.printerHome} strokeWidth={2.25} style={{ marginTop: 2 }} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-secondary">{after}</Text>
       </View>
-      <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} wide />
+      {underMinimum ?? <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} wide />}
     </View>
   );
 }
@@ -392,6 +453,8 @@ export function PrinterCard(props: {
   onSend: () => void;
   onClose: () => void;
   onRatings?: () => void;
+  /** GRIDGO's Deliver minimum: a card under it says so in place of Send (gridgo-client#574). */
+  minimum?: DeliveryMinimumWays | null;
 }) {
   return isHomePrinter(props.card) ? <HomeCard {...props} /> : <ShopCard {...props} />;
 }

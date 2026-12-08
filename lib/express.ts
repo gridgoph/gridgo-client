@@ -288,8 +288,10 @@ export function expressWarnings(file: StoredFile, print: ExpressPrint): ExpressW
   const warnings: ExpressWarning[] = [];
   const own = filePaper(file.detected);
   const ownName = filePaperName(file.detected);
-  // Plans rotate and fit to the plan size: the file's own paper is not a mismatch there.
-  if (ownName && own !== print.paper && print.product !== "plans") {
+  if (print.product === "plans") {
+    const plan = planMismatch(file, print);
+    if (plan) warnings.push(plan);
+  } else if (ownName && own !== print.paper) {
     warnings.push({
       code: "paper_size_mismatch",
       message: `File is ${ownName}, printing on ${paperLabel(print.paper)}`,
@@ -305,6 +307,40 @@ export function expressWarnings(file: StoredFile, print: ExpressPrint): ExpressW
     });
   }
   return warnings;
+}
+
+/** "30×40 in", "A1": the plan size as the Size picker names it. */
+function planLabel(size: ExpressPlanSize): string {
+  const inches = /^(\d+)x(\d+)$/.exec(size);
+  return inches ? `${inches[1]}×${inches[2]} in` : size.toUpperCase();
+}
+
+/**
+ * A file's own size on the Plans card (gridgo-client#516): an ISO plan size by
+ * its name ("A1"), anything else as the Documents card says it ("A5",
+ * "30 × 40 in · portrait"). gridgo-api names pages only up to A3, so A2–A0
+ * are read from the measured size here.
+ */
+export function filePlanName(detected: DetectedArtwork | null | undefined): string | null {
+  const plan = filePlanSize(detected);
+  return plan && !/^\d/.test(plan) ? planLabel(plan) : filePaperName(detected);
+}
+
+/**
+ * Plans' paper warning, the Documents one in the plan's words (gridgo-client#516):
+ * "File is A5, printing on 30×40 in". A file that is itself a plan size is
+ * offered that size; rotation and fit to the plan stay as they are.
+ */
+function planMismatch(file: StoredFile, print: ExpressPrint): ExpressWarning | null {
+  const own = filePlanSize(file.detected);
+  if (own === print.planSize) return null;
+  const ownName = own ? planLabel(own) : filePaperName(file.detected);
+  if (!ownName) return null;
+  return {
+    code: "paper_size_mismatch",
+    message: `File is ${ownName}, printing on ${planLabel(print.planSize)}`,
+    fix: own ? { label: `Use ${planLabel(own)}`, change: { planSize: own } } : null,
+  };
 }
 
 /** Warnings the client has not accepted yet. */

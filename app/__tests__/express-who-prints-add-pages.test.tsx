@@ -18,6 +18,10 @@ it("Go back and add pages opens Preview on its settings, where the copies are", 
   const cheap = printerCard({
     price: { totalMinor: 600, printedPages: 4, perPageMinor: 150, perPageMixed: false },
     quote: { clientItemSubtotalMinor: 600 } as ExpressShop["quote"],
+    // As GRIDGO marks it (gridgo-client#574).
+    selectable: false,
+    deliveryMinimumMet: false,
+    unavailabilityReason: "express_delivery_minimum_not_met",
   });
   const read = { ...printersRead([cheap]), expressDeliveryMinimumMinor: 5000 };
   seedWhoPrints({ printVersion: 2, printers: read, shops: read.shops });
