@@ -21,6 +21,13 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.913 (New feature)
+
+- The app no longer loses its connection to GRIDGO until you restart it after a sign-in refresh gets stuck.
+- Plans now warn when your file is a different size from the plan size, the same way Documents does.
+- On the Express map, a shop under the delivery minimum now says so, with Pick up or add pages.
+- On the Express map, a shop under the delivery minimum says so in the list and after you send, not Closed.
+
 ## 1.0.898 (Fix)
 
 - A shop change waits while GRIDGO checks your payment, and Deliver after hours says when delivery opens.
