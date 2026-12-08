@@ -23,5 +23,5 @@ it("keeps a pending shop through a price range it cannot be judged against yet",
 });
 
 it("never puts pending shops under the Deliver minimum", () => {
-  expect(underDeliveryMinimum([pending], "delivery", 5000)).toBe(false);
+  expect(underDeliveryMinimum([pending], "delivery")).toBe(false);
 });

@@ -50,7 +50,9 @@ it("says Deliver totals include delivery, and counts the Filters button", async 
 });
 
 it("offers Pick up when Deliver is under the minimum", async () => {
-  const read = { ...printersRead([priced(600), priced(700, { supplierId: "shop_2" })]), expressDeliveryMinimumMinor: 5000 };
+  // As GRIDGO sends them: each card marked under the minimum (gridgo-client#574).
+  const short = { selectable: false, deliveryMinimumMet: false, unavailabilityReason: "express_delivery_minimum_not_met" } as const;
+  const read = { ...printersRead([priced(600, short), priced(700, { supplierId: "shop_2", ...short })]), expressDeliveryMinimumMinor: 5000 };
   seedWhoPrints({ printers: read, shops: read.shops });
   await renderScreen(<PrinterStep />);
   expect(screen.getByText("Delivery needs ₱50 of printing")).toBeTruthy();

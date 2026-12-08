@@ -275,21 +275,27 @@ export function PrinterRow({
   card,
   fulfilment,
   shopPrices,
+  deliveryMinimumMinor = null,
   onPress,
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
   shopPrices: boolean;
+  /** GRIDGO's Deliver minimum: a shop under it says so here, as its pin and card do (gridgo-client#574). */
+  deliveryMinimumMinor?: number | null;
   onPress: () => void;
 }) {
   const price = cardPriceWords(card, shopPrices);
   const facts = cardFacts(card, fulfilment);
   const priceWords = price.total ? `${price.total} total` : isPricePending(card) ? FINDING_PRICE : null;
+  const minimum = deliveryMinimumMinor != null && fulfilment === "delivery" && isUnderDeliveryMinimum(card)
+    ? deliveryMinimumWords(deliveryMinimumMinor)
+    : null;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[card.name, priceWords, facts].filter(Boolean).join(", ")}
+      accessibilityLabel={[card.name, priceWords, facts, minimum].filter(Boolean).join(", ")}
       accessibilityHint="Opens this printer's card"
       className="min-h-11 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"
     >
@@ -301,6 +307,11 @@ export function PrinterRow({
         <Text className="text-caption text-text-secondary" numberOfLines={1}>
           {facts}
         </Text>
+        {minimum ? (
+          <Text className="text-caption font-medium text-text-primary" numberOfLines={1}>
+            {minimum}
+          </Text>
+        ) : null}
       </View>
       {priceWords ? (
         <Text className={price.total ? "text-body-lg font-bold text-text-primary" : "text-caption text-text-muted"}>

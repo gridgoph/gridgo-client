@@ -419,13 +419,15 @@ export function cardPrinting(card: ExpressShop): number | null {
 }
 
 /**
- * True when Deliver cannot take this order anywhere: every printer that
- * priced it comes under the minimum. Pick up has no minimum.
+ * True when Deliver cannot take this order anywhere: GRIDGO put every printer
+ * that priced it under the minimum. GRIDGO measures the shop's printing before
+ * its fee, so the app takes each card's verdict rather than sum its own.
+ * Pick up has no minimum.
  */
-export function underDeliveryMinimum(cards: ExpressShop[], fulfilment: ExpressFulfilment, minimumMinor: number): boolean {
-  if (fulfilment !== "delivery" || minimumMinor <= 0) return false;
-  const printing = cards.map(cardPrinting).filter((value): value is number => value != null);
-  return printing.length > 0 && printing.every((value) => value < minimumMinor);
+export function underDeliveryMinimum(cards: ExpressShop[], fulfilment: ExpressFulfilment): boolean {
+  if (fulfilment !== "delivery") return false;
+  const priced = cards.filter((card) => cardPrinting(card) != null);
+  return priced.length > 0 && priced.every(isUnderDeliveryMinimum);
 }
 
 /** "Your order is ₱6 (2 pages)." — the lowest printing any printer quoted. */

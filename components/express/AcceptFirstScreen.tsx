@@ -322,6 +322,7 @@ export function MapBackdrop({
       cards={cards}
       selectedId={current}
       minimumMinor={null}
+      deliveryMinimumMinor={context?.deliveryMinimumMinor ?? null}
       padBottom={0}
       recenterKey={0}
       onPrinter={() => undefined}

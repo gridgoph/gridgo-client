@@ -376,7 +376,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     : [];
   const asking = applyFilters(askable, filters);
   const minimumMinor = printers?.expressDeliveryMinimumMinor ?? DELIVERY_MINIMUM_MINOR;
-  const underMinimum = answered && !shopPrices && !rerouting && underDeliveryMinimum(visible, fulfilment, minimumMinor);
+  const underMinimum = answered && !shopPrices && !rerouting && underDeliveryMinimum(visible, fulfilment);
   const pages = orderPages(all);
   // A card belongs to the answer it was opened from: none while a search
   // for other inputs is out or has failed (review of #547).
@@ -676,8 +676,9 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       // Accept-first: a home pickup point unlocks once the printer accepts.
       revealedOn: "accept",
     });
-    // A shop under the Deliver minimum is on the map but does not deliver (gridgo-client#574).
-    said = mapTitle(deliveringCount(visible, fulfilment), fulfilment, shopPrices, shopPricedWhat(prints), pricing);
+    // A shop under the Deliver minimum is on the map but does not deliver
+    // (gridgo-client#574). A shop-priced title counts the shops that print it.
+    said = mapTitle(shopPrices ? visible.length : deliveringCount(visible, fulfilment), fulfilment, shopPrices, shopPricedWhat(prints), pricing);
     // The printers themselves, not only their count: a row opens the card a pin opens.
     const listed = visible.slice(0, LISTED_PRINTERS);
     foot = (
@@ -690,6 +691,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
               card={card}
               fulfilment={fulfilment}
               shopPrices={shopPrices}
+              deliveryMinimumMinor={minimumMinor}
               onPress={() => {
                 useExpressSpot.getState().clear();
                 setSelectedId(card.supplierId);
