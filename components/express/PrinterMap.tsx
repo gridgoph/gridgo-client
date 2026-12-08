@@ -28,6 +28,7 @@ export function PrinterMap({
   locations,
   selectedId,
   minimumMinor,
+  deliveryMinimumMinor = null,
   padBottom,
   recenterKey,
   onPrinter,
@@ -43,6 +44,8 @@ export function PrinterMap({
   selectedId: string | null;
   /** Under the Deliver minimum every chip says "₱50 min" instead of a total. */
   minimumMinor: number | null;
+  /** GRIDGO's Deliver minimum: a shop it marked under it reads "₱50 min", never Closed (gridgo-client#574). */
+  deliveryMinimumMinor?: number | null;
   /** How much of the map's foot the bottom panel covers. */
   padBottom: number;
   recenterKey: number;
@@ -74,8 +77,8 @@ export function PrinterMap({
   const pins = useMemo(
     () => locations
       ? directoryPins(locations, areas, pause)
-      : printerPins(cards, { selectedId, areas, minimumMinor, pause }),
-    [cards, locations, selectedId, areas, minimumMinor, pause],
+      : printerPins(cards, { selectedId, areas, minimumMinor, deliveryMinimumMinor, pause }),
+    [cards, locations, selectedId, areas, minimumMinor, deliveryMinimumMinor, pause],
   );
   // Chips that would overlap become one numbered pin, worked out for every
   // zoom, so panning never regroups. The parent hands over a fresh card list
