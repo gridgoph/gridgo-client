@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { ExpressPrinterSort, ExpressShop } from "@/lib/api";
+import type { ExpressPrinterSort, ExpressPrintersRead, ExpressShop } from "@/lib/api";
 import type { ExpressPlace } from "@/store/express";
 
 /** What the client chose from when they sent an accept-first request. */
@@ -9,7 +9,24 @@ export type ExpressRequestContext = {
   /** The printers on the map at Send: pins behind the waiting panels, and each shop's facts. */
   cards: ExpressShop[];
   sort: ExpressPrinterSort;
+  /** GRIDGO's Deliver minimum the printers were read with: a shop under it pins as it did on the map. */
+  deliveryMinimumMinor?: number | null;
 };
+
+/** What to remember at Send, from the Express flow as it stands. */
+export function requestContext(state: {
+  place: ExpressPlace | null;
+  shops: ExpressShop[] | null;
+  printerSort: ExpressPrinterSort;
+  printers: ExpressPrintersRead | null;
+}): ExpressRequestContext {
+  return {
+    place: state.place,
+    cards: state.shops ?? [],
+    sort: state.printerSort,
+    deliveryMinimumMinor: state.printers?.expressDeliveryMinimumMinor ?? null,
+  };
+}
 
 type ExpressRequestStore = {
   /** Keyed by the request id: the first attempt's order id, shared by every reroute. */

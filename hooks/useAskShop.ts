@@ -9,7 +9,7 @@ import { ARTWORK_RIGHTS_UNPUBLISHED, ARTWORK_RIGHTS_UNREAD } from "@/lib/legal";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { askPriceBody, claimMapSend, expressFlow, releaseMapSend, useExpress } from "@/store/express";
-import { useExpressRequest } from "@/store/expressRequest";
+import { requestContext, useExpressRequest } from "@/store/expressRequest";
 
 /**
  * "Ask this shop" (gridgo-api#530): the prepared files go to a shop with no
@@ -88,7 +88,8 @@ export function useAskShop() {
       return;
     }
     // The map as it was when sent: the waiting screen draws it, whatever the store holds by then.
-    const snapshot = { place: state.place, cards: [...(state.shops ?? []), card], sort: state.printerSort };
+    const remembered = requestContext(state);
+    const snapshot = { ...remembered, cards: [...remembered.cards, card] };
     const draftKey = JSON.stringify(draft);
     const forget = () => {
       if (!mine()) return;

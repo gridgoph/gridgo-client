@@ -43,7 +43,7 @@ import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
 import { expressChoices, expressFlow, useExpress } from "@/store/express";
-import { useExpressRequest } from "@/store/expressRequest";
+import { requestContext, useExpressRequest } from "@/store/expressRequest";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useSession } from "@/store/session";
 
@@ -542,12 +542,7 @@ export function PayFooter() {
       placed.current = true;
       if (draft.acceptFirst) {
         // The waiting screens draw the map and say "Next nearest" from what the client chose from.
-        const state = useExpress.getState();
-        useExpressRequest.getState().remember(orderId, {
-          place: state.place,
-          cards: state.shops ?? [],
-          sort: state.printerSort,
-        });
+        useExpressRequest.getState().remember(orderId, requestContext(useExpress.getState()));
       }
       // Lift the back guard first; the replace runs once that render landed.
       useExpress.getState().leave();
