@@ -389,6 +389,29 @@ export function pinPesos(minor: number): string {
 /** GRIDGO's Deliver minimum, until the shops read says its own (`expressDeliveryMinimumMinor`). */
 export const DELIVERY_MINIMUM_MINOR = 5_000;
 
+/**
+ * An open shop GRIDGO priced but will not deliver from: this order's printing
+ * is under the Deliver minimum (gridgo-client#574). Read only from the card
+ * GRIDGO sent; a pending card (`deliveryMinimumMet: null`) cannot know yet.
+ */
+export function isUnderDeliveryMinimum(card: ExpressShop): boolean {
+  if (saysClosed(card)) return false;
+  return card.unavailabilityReason === "express_delivery_minimum_not_met" || card.deliveryMinimumMet === false;
+}
+
+/** How many of these printers can deliver: a shop under the minimum cannot. */
+export function deliveringCount(cards: ExpressShop[], fulfilment: ExpressFulfilment): number {
+  return fulfilment === "delivery" ? cards.filter((card) => !isUnderDeliveryMinimum(card)).length : cards.length;
+}
+
+/** "Delivery needs ₱50 of printing": the minimum as GRIDGO sends it. */
+export function deliveryMinimumWords(minimumMinor: number): string {
+  return `Delivery needs ${pinPesos(minimumMinor)} of printing`;
+}
+
+/** The ways on from under the minimum, both already on the map. */
+export const MINIMUM_WAYS_LINE = "Add pages, or pick it up. Pick up has no minimum.";
+
 /** Printing plus the GRIDGO fee, without delivery: what the Deliver minimum is measured on. */
 export function cardPrinting(card: ExpressShop): number | null {
   const value = card.quote?.clientItemSubtotalMinor;
@@ -411,7 +434,7 @@ export function minimumPanelLine(cards: ExpressShop[], pages: number | null): st
   const lowest = printing.length ? Math.min(...printing) : null;
   const pagesWords = pages ? ` (${pages} ${pages === 1 ? "page" : "pages"})` : "";
   const order = lowest != null ? `Your order is ${pinPesos(lowest)}${pagesWords}. ` : "";
-  return `${order}Add pages, or pick it up. Pick up has no minimum.`;
+  return `${order}${MINIMUM_WAYS_LINE}`;
 }
 
 /** One printer as the map page draws it. */
@@ -473,6 +496,8 @@ export function printerPins(
     selectedId: string | null;
     areas: Record<string, GeoPoint | null | undefined>;
     minimumMinor: number | null;
+    /** GRIDGO's Deliver minimum: what a shop under it shows instead of Closed (gridgo-client#574). */
+    deliveryMinimumMinor?: number | null;
     /** GRIDGO's delivery not running, on a Deliver read (`deliveryPause`). */
     pause?: DeliveryPause | null;
   },
@@ -518,6 +543,26 @@ export function printerPins(
         name: home ? `Home printer in ${area}` : card.name,
         title: `${home ? `Home printer in ${area}` : card.name}, can't take this Express order. ${unavailableWords(card, pause).replace(/\.$/, "")}.`,
         unavailable: true,
+      });
+      continue;
+    }
+    const underMinimum = (input.deliveryMinimumMinor ?? input.minimumMinor) ?? null;
+    if (underMinimum != null && isUnderDeliveryMinimum(card)) {
+      // Open, priced, but under the Deliver minimum: never Closed (gridgo-client#574).
+      const name = home ? `Home printer in ${area}` : card.name;
+      pins.push({
+        id: card.supplierId,
+        kind: home ? "home" : "shop",
+        lat: point.lat,
+        lng: point.lng,
+        label: `${pinPesos(underMinimum)} min`,
+        priceMinor: null,
+        open: false,
+        verified: isVerified(card),
+        selected: card.supplierId === input.selectedId,
+        area,
+        name,
+        title: `${name}, ${deliveryMinimumWords(underMinimum).toLowerCase()}`,
       });
       continue;
     }
@@ -763,6 +808,7 @@ export function cardPriceWords(card: ExpressShop, shopPrices: boolean): { total:
 /** What a tapped closed or busy printer says instead of Send order. */
 export function closedWords(card: ExpressShop, fulfilment: ExpressFulfilment): string {
   if (card.openStatus === "closed" || card.isOpenNow === false) return "Closed now";
+  if (fulfilment === "delivery" && isUnderDeliveryMinimum(card)) return "Under delivery minimum";
   return fulfilment === "delivery" ? "Can't deliver now" : "Too busy now";
 }
 

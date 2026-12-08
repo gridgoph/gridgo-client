@@ -7162,6 +7162,12 @@ export type ExpressPrinterFacts = {
   /** Delivery's minimum on a pending card: null until prices settle. */
   deliveryMinimumMet?: boolean | null;
   /**
+   * Why a priced card is not selectable. `express_delivery_minimum_not_met`:
+   * on Deliver its printing is under `expressDeliveryMinimumMinor`; the shop
+   * is open and Pick up has no minimum (gridgo-api `docs/EXPRESS_API.md`).
+   */
+  unavailabilityReason?: "express_delivery_minimum_not_met" | (string & {}) | null;
+  /**
    * Ask price (gridgo-api#530, `docs/EXPRESS_API.md#ask-price`): an approved,
    * open shop with no live rate for this print. No quote, no catalogue item,
    * `selectable: false` for instant checkout; the client can only ask it.

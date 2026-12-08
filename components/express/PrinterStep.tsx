@@ -6,7 +6,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PlaceSheet } from "@/components/express/PaySheets";
 import { EXPRESS_RIGHTS_SCOPE } from "@/components/express/PayStep";
-import { AskPriceCard, PrinterCard, PrinterRow, RegularWait, UnavailableCard } from "@/components/express/PrinterCard";
+import {
+  AskPriceCard,
+  DeliveryMinimumNotice,
+  type DeliveryMinimumWays,
+  PrinterCard,
+  PrinterRow,
+  RegularWait,
+  UnavailableCard,
+} from "@/components/express/PrinterCard";
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { ShopRatingsPanel } from "@/components/express/ShopRatingsPanel";
 import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
@@ -42,11 +50,12 @@ import {
   orderLine,
   shopPricedWhat,
   orderPages,
-  pinPesos,
   searchingTitle,
   sortChipLabel,
   unavailableFootLine,
   underDeliveryMinimum,
+  deliveringCount,
+  deliveryMinimumWords,
 } from "@/lib/printerMap";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { usesShopPrices } from "@/lib/whoPrints";
@@ -507,6 +516,18 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     setPanel(next === "delivery" && !place?.addressId ? "place" : null);
   };
 
+  // The map's ways on from under the Deliver minimum: the foot's and a card's (gridgo-client#574).
+  const minimumWays: DeliveryMinimumWays = {
+    minimumMinor,
+    onPickup: () => chooseFulfilment("pickup"),
+    onAddPages: () => {
+      // Pages and copies are on Preview's settings; a longer document
+      // would otherwise open on its colour-by-page view.
+      useExpress.getState().goTo("preview");
+      useExpress.getState().setPreviewView("settings");
+    },
+  };
+
   let foot: ReactNode;
   // The headline a screen reader is told when it changes: the search, then its answer.
   let said: string | null = null;
@@ -573,35 +594,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       : searchingTitle(fulfilment, shopPrices, shopPricedWhat(prints), answered);
     foot = <CountFoot title={said} lines={[]} searching start={delivering && !shopPrices} paused={!live} />;
   } else if (underMinimum) {
-    said = `Delivery needs ${pinPesos(minimumMinor)} of printing`;
-    foot = (
-      <View className="gap-4">
-        <View className="flex-row gap-3 rounded-card bg-notice-tint p-4" accessibilityRole="alert">
-          <View className="h-8 w-8 items-center justify-center rounded-pill bg-notice-ink">
-            <Text className="text-body-lg font-bold text-surface">!</Text>
-          </View>
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Text className="text-body-lg font-bold text-notice-ink">Delivery needs {pinPesos(minimumMinor)} of printing</Text>
-            <Text className="text-body text-notice-ink">{minimumPanelLine(visible, pages)}</Text>
-          </View>
-        </View>
-        <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-primary">
-          <Text className="text-button text-action-yellow-on">Switch to Pick up · no minimum</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => {
-            // Pages and copies are on Preview's settings; a longer document
-            // would otherwise open on its colour-by-page view.
-            useExpress.getState().goTo("preview");
-            useExpress.getState().setPreviewView("settings");
-          }}
-          accessibilityRole="button"
-          className="gg-touch items-center justify-center"
-        >
-          <Text className="text-body-lg font-medium text-text-secondary underline">Go back and add pages</Text>
-        </Pressable>
-      </View>
-    );
+    said = deliveryMinimumWords(minimumMinor);
+    foot = <DeliveryMinimumNotice {...minimumWays} line={minimumPanelLine(visible, pages)} />;
   } else if (printers && !visible.length && asking.length) {
     // Only shops with no price yet can take it: they are asked, never priced here.
     said = "Ask a shop for its price";
@@ -682,7 +676,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       // Accept-first: a home pickup point unlocks once the printer accepts.
       revealedOn: "accept",
     });
-    said = mapTitle(visible.length, fulfilment, shopPrices, shopPricedWhat(prints), pricing);
+    // A shop under the Deliver minimum is on the map but does not deliver (gridgo-client#574).
+    said = mapTitle(deliveringCount(visible, fulfilment), fulfilment, shopPrices, shopPricedWhat(prints), pricing);
     // The printers themselves, not only their count: a row opens the card a pin opens.
     const listed = visible.slice(0, LISTED_PRINTERS);
     foot = (
@@ -785,6 +780,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           paused={!live}
           selectedId={selected?.supplierId ?? null}
           minimumMinor={underMinimum ? minimumMinor : null}
+          deliveryMinimumMinor={minimumMinor}
           pause={pause}
           padBottom={footHeight}
           recenterKey={recenterKey}
@@ -881,6 +877,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                 onSend={send}
                 onClose={() => setSelectedId(null)}
                 onRatings={() => setRatingsOpen(true)}
+                // A placed delivery keeps its mode: the minimum only applies to a fresh request.
+                minimum={rerouting ? null : minimumWays}
               />
             </View>
           ) : (
