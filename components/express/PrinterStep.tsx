@@ -595,7 +595,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     foot = <CountFoot title={said} lines={[]} searching start={delivering && !shopPrices} paused={!live} />;
   } else if (underMinimum) {
     said = deliveryMinimumWords(minimumMinor);
-    foot = <DeliveryMinimumNotice {...minimumWays} line={minimumPanelLine(visible, pages)} />;
+    foot = <DeliveryMinimumNotice {...minimumWays} line={minimumPanelLine(visible, pages, minimumMinor)} />;
   } else if (printers && !visible.length && asking.length) {
     // Only shops with no price yet can take it: they are asked, never priced here.
     said = "Ask a shop for its price";

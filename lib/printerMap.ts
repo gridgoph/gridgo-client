@@ -430,12 +430,17 @@ export function underDeliveryMinimum(cards: ExpressShop[], fulfilment: ExpressFu
   return priced.length > 0 && priced.every(isUnderDeliveryMinimum);
 }
 
-/** "Your order is ₱6 (2 pages)." — the lowest printing any printer quoted. */
-export function minimumPanelLine(cards: ExpressShop[], pages: number | null): string {
+/**
+ * "Your order is ₱6 (2 pages)." — the lowest printing any printer quoted.
+ * That figure carries GRIDGO's fee and the minimum is measured without it,
+ * so it is said only when it is itself under the minimum; otherwise it would
+ * contradict the headline above it.
+ */
+export function minimumPanelLine(cards: ExpressShop[], pages: number | null, minimumMinor: number): string {
   const printing = cards.map(cardPrinting).filter((value): value is number => value != null);
   const lowest = printing.length ? Math.min(...printing) : null;
   const pagesWords = pages ? ` (${pages} ${pages === 1 ? "page" : "pages"})` : "";
-  const order = lowest != null ? `Your order is ${pinPesos(lowest)}${pagesWords}. ` : "";
+  const order = lowest != null && lowest < minimumMinor ? `Your order is ${pinPesos(lowest)}${pagesWords}. ` : "";
   return `${order}${MINIMUM_WAYS_LINE}`;
 }
 

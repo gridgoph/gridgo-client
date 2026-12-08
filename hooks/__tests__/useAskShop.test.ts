@@ -5,6 +5,7 @@ import * as api from "@/lib/api";
 import { ASK_UNCERTAIN } from "@/lib/askPrice";
 import { useArtworkRights } from "@/store/artworkRights";
 import { useExpress } from "@/store/express";
+import { useExpressRequest } from "@/store/expressRequest";
 import { PLACE, seedPreview } from "@/test/expressPreviewFixtures";
 import { printerCard } from "@/test/whoPrintsFixtures";
 
@@ -76,6 +77,16 @@ it("sends the prepared files, the rights consent and the handover to ask-price, 
   expect(sent[0].key).toBeTruthy();
   expect(mockReplace).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "ord_ask" } });
   expect(useExpress.getState().askSends).toEqual({});
+});
+
+// Review of gridgo-client#577, F1: the waiting map pins a shop under the
+// Deliver minimum as the shop map did, on the Ask this shop path too.
+it("remembers the Deliver minimum the map was read with", async () => {
+  const read = { shops: [], sort: "nearby", expanded: false, expandedZones: [], expansionReason: null, fareBands: [], expressDeliveryMinimumMinor: 7550 };
+  useExpress.setState({ printers: read as unknown as api.ExpressPrintersRead });
+  answers.push(() => json(201, { order: { id: "ord_min" } }));
+  await ask();
+  expect(useExpressRequest.getState().requests.ord_min).toMatchObject({ deliveryMinimumMinor: 7550, cards: [card] });
 });
 
 it("retries an unconfirmed send with the very same body and key, even after going back to Preview", async () => {
