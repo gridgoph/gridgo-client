@@ -88,13 +88,53 @@ describe("the Plans size check", () => {
     expect(openWarnings(A1, print).map((warning) => warning.message)).toEqual(["File is A1, printing on A0"]);
   });
 
-  it("re-checks on a type change, and leaves Documents as it was", () => {
+  it("re-checks on a plan type change", () => {
     const print = plans(A5, { planSize: "30x40" });
     expect(expressWarnings(A5, changePrint(A5, print, { planType: "blue_paper" })).map((warning) => warning.message)).toEqual([
       "File is A5, printing on 30×40 in",
     ]);
-    const documents = changePrint(A5, { ...print, acceptedWarnings: ["paper_size_mismatch"] }, { product: "documents", paper: "a4" });
-    expect(expressWarnings(A5, documents).map((warning) => warning.message)).toEqual(["File is A5, printing on A4"]);
+  });
+});
+
+// Review of #573 (B1): Documents and Plans share `paper_size_mismatch`, so a
+// Keep on one product must not answer the other's warning.
+describe("a kept size warning across a product change", () => {
+  function seed(print: ExpressPrint) {
+    useExpress.getState().reset();
+    useExpress.setState({ files: [A5], prints: [print], activeFileId: A5.fileId });
+  }
+
+  it("asks again on Plans after a Keep on Documents", () => {
+    seed({ ...defaultPrintV2(A5), planSize: "30x40" });
+    expect(openWarnings(A5, useExpress.getState().prints[0]).map((warning) => warning.message)).toEqual(["File is A5, printing on A4"]);
+    useExpress.getState().acceptWarning(A5.fileId, "paper_size_mismatch");
+    useExpress.getState().setProduct("plans");
+    const [print] = useExpress.getState().prints;
+    expect(print.acceptedWarnings).toEqual([]);
+    expect(openWarnings(A5, print).map((warning) => warning.message)).toEqual(["File is A5, printing on 30×40 in"]);
+    expect(canTickLooksRight([A5], [print])).toBe(false);
+  });
+
+  it("asks again on Documents after a Keep on Plans", () => {
+    seed(plans(A5, { planSize: "30x40" }));
+    useExpress.getState().acceptWarning(A5.fileId, "paper_size_mismatch");
+    useExpress.getState().setProduct("documents");
+    const [print] = useExpress.getState().prints;
+    expect(print.acceptedWarnings).toEqual([]);
+    expect(openWarnings(A5, print).map((warning) => warning.message)).toEqual(["File is A5, printing on A4"]);
+    expect(canTickLooksRight([A5], [print])).toBe(false);
+  });
+
+  it("keeps an accepted RGB warning that still applies", () => {
+    const rgb = { ...A5, detected: { ...A5.detected!, colorMode: "rgb" } } as StoredFile;
+    useExpress.getState().reset();
+    useExpress.setState({
+      files: [rgb],
+      prints: [{ ...defaultPrintV2(rgb), colour: "colour", acceptedWarnings: ["paper_size_mismatch", "rgb_colour"] }],
+      activeFileId: rgb.fileId,
+    });
+    useExpress.getState().setProduct("plans");
+    expect(useExpress.getState().prints[0].acceptedWarnings).toEqual(["rgb_colour"]);
   });
 });
 
