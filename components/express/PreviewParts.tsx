@@ -7,8 +7,8 @@ import { useArtworkImage } from "@/hooks/useArtworkImage";
 import { useThemeColors } from "@/hooks/useTheme";
 import { fileViewer } from "@/constants/theme";
 import type { StoredFile } from "@/lib/api";
-import { filePageCount, filePaperName, openWarnings, PLAN_MM, type ExpressPrint } from "@/lib/express";
-import { planInk, planPaperColour, planSheetWords, printsLandscape } from "@/lib/expressPreview";
+import { filePageCount, filePaperName, filePlanName, openWarnings, PLAN_MM, type ExpressPrint } from "@/lib/express";
+import { planInk, planPaperColour, printsLandscape } from "@/lib/expressPreview";
 import { useExpress } from "@/store/express";
 
 export function fileSizeOf(file: StoredFile) {
@@ -165,7 +165,8 @@ export function PreviewFileCard({
   const files = useExpress((state) => state.files);
   const pages = filePageCount(file);
   const plans = print.product === "plans";
-  const size = plans ? planSheetWords(print.planSize, printsLandscape(print.orientation, fileSizeOf(file))) : filePaperName(file.detected);
+  // The file's own size, as on Documents; the chosen plan size is on Size below.
+  const size = plans ? filePlanName(file.detected) : filePaperName(file.detected);
   const warnings = openWarnings(file, print);
   const show = (offset: number) => {
     const next = files[(index + offset + count) % count];
@@ -197,18 +198,19 @@ export function PreviewFileCard({
           ) : null}
         </View>
       </View>
-      {print.switchedToPlans && plans ? (
-        <NoticeRow
-          tone="info"
-          message="Plan-size file, so we switched to Plans"
-          action={{ label: "Undo", onPress: () => useExpress.getState().setProduct("documents") }}
-        />
-      ) : warnings[0] ? (
+      {/* An open warning holds "Looks right", so it is shown before the switch note. */}
+      {warnings[0] ? (
         <NoticeRow
           tone="warning"
           message={warnings[0].message}
           fix={warnings[0].fix ? { label: warnings[0].fix.label, onPress: () => useExpress.getState().changePrint(file.fileId, warnings[0].fix!.change) } : null}
           action={{ label: "Keep", onPress: () => useExpress.getState().acceptWarning(file.fileId, warnings[0].code) }}
+        />
+      ) : print.switchedToPlans && plans ? (
+        <NoticeRow
+          tone="info"
+          message="Plan-size file, so we switched to Plans"
+          action={{ label: "Undo", onPress: () => useExpress.getState().setProduct("documents") }}
         />
       ) : null}
     </View>
