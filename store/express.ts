@@ -1412,6 +1412,10 @@ export const useExpress = create<ExpressState>((set, get) => ({
           ...print,
           product,
           switchedToPlans: false,
+          // Documents and Plans share the size warning's code (gridgo-client#516):
+          // a Keep given on one product never answers the other's warning.
+          acceptedWarnings:
+            product === print.product ? print.acceptedWarnings : print.acceptedWarnings.filter((code) => code !== "paper_size_mismatch"),
           // A GRIDGO that refused a plan's forced orientation prints Plans Auto.
           ...(product === "plans" && !state.planOrientation ? { orientation: "auto" as const } : {}),
         };

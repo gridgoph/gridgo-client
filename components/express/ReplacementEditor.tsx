@@ -98,7 +98,10 @@ export function ReplacementEditor({ order, onResult, refresh, onDisabled }: Prop
   const express = order.expressOrder;
   const setting = express?.printSettings?.[lines.findIndex((line) => line.id === lineId)];
   const print = file && setting ? replacementPrint(file, setting, express?.product?.type) : null;
-  const warnings = file && print ? expressWarnings(file, print) : [];
+  // The Plans size warning (gridgo-client#516) belongs to Preview; replacement keeps its own warnings.
+  const warnings = file && print
+    ? expressWarnings(file, print).filter((warning) => print.product !== "plans" || warning.code !== "paper_size_mismatch")
+    : [];
   const price = quote?.price;
   const sendLabel = price && replacementSendLabel(price);
   const priceLines = price && replacementPriceLines(price);
