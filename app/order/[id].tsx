@@ -117,7 +117,8 @@ import { useOrderShare } from "@/store/orderShare";
 import { useSurvey } from "@/store/survey";
 import { useFoundingTester } from "@/store/foundingTester";
 import { useSession } from "@/store/session";
-import { orderPrintingMinor, serviceFeeVisibleToClient, showsServiceFee } from "@/lib/serviceFee";
+import { expressOrderPrinting } from "@/lib/expressMoneySplit";
+import { EXPRESS_SERVICE_FEE_LABEL, orderPrintingMinor, serviceFeeVisibleToClient, showsServiceFee } from "@/lib/serviceFee";
 import { latestLowered, loweredTotalLine, priceChangesOf } from "@/lib/priceDiscussion";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { openingHoursLines, orderReviewView, upcomingClosures } from "@/lib/operatingHours";
@@ -1156,6 +1157,8 @@ function MoneyDetails({
   const physicalInvoice = physicalInvoiceEntry(order, physicalInvoiceRequestsEnabled(settings));
   // The saved total less the saved fulfilment charge: both GRIDGO's figures.
   const printing = orderPrintingMinor(order);
+  // An Express order names GRIDGO's fee whatever the switch says (7AF18935); a regular order does not change.
+  const express = expressOrderPrinting(order, printing);
   // A pick-up order chosen before matching carries the hub's fee in the
   // delivery slot. Zero (today's setting) still reads as nothing to pay.
   // The one pin change moves delivery after checkout; the checkout figures stay as they were.
@@ -1183,7 +1186,15 @@ function MoneyDetails({
         </Text>
       ) : null}
       <View>
-        <SpecRow label="Printing" value={printing != null ? formatPhp(printing) : "—"} />
+        {express ? (
+          <>
+            <SpecRow label="Printing" value={formatPhp(express.printingMinor)} />
+            {express.extrasMinor > 0 ? <SpecRow label="Extras" value={formatPhp(express.extrasMinor)} /> : null}
+            <ServiceFeeRow label={EXPRESS_SERVICE_FEE_LABEL} amountMinor={express.feeMinor} rateBps={null} showInfoIcon />
+          </>
+        ) : (
+          <SpecRow label="Printing" value={printing != null ? formatPhp(printing) : "—"} />
+        )}
         <OrganizationDiscountRow source={order} />
         <MemberPerkRow source={order} label={order.basketId ? MEMBER_PERK_LABEL : undefined} />
         {/* On one part of a multi-shop order this is that part's share of the one voucher. */}
@@ -1217,7 +1228,7 @@ function MoneyDetails({
             value={`+${formatPhp(change.totalMinor)}`}
           />
         ))}
-        {showFee ? (
+        {showFee && !express ? (
           <ServiceFeeRow explainOnly rateBps={order.serviceFeeRateBps ?? null} />
         ) : null}
         {cash ? <Text className="text-body text-text-secondary">{cashOrderLine(order)}</Text> : null}

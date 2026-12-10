@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 
 import { PrinterStep } from "@/components/express/PrinterStep";
 import type { ExpressShop } from "@/lib/api";
-import { EXPRESS_SERVICE_FEE_INCLUDED_LABEL } from "@/lib/serviceFee";
+import { EXPRESS_SERVICE_FEE_LABEL } from "@/lib/serviceFee";
 import { renderScreen } from "@/test/renderScreen";
 import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
 import { printerCard, printersRead, seedWhoPrints } from "@/test/whoPrintsFixtures";
@@ -30,6 +30,8 @@ it("with the client fee switch off, a tapped shop's card still says how its tota
   fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "shop_b" }) } });
   expect(await screen.findByText("Sample Print Hub")).toBeTruthy();
   expect(screen.getByText("₱1/page · shop price")).toBeTruthy();
-  expect(screen.getByText(EXPRESS_SERVICE_FEE_INCLUDED_LABEL)).toBeTruthy();
-  expect(screen.getByRole("button", { name: `${EXPRESS_SERVICE_FEE_INCLUDED_LABEL}, ₱5` })).toBeTruthy();
+  // 1 page × ₱1 + GRIDGO's ₱5 = the ₱6 total.
+  expect(screen.getByText("1 page × ₱1 · shop price")).toBeTruthy();
+  expect(screen.getByText(EXPRESS_SERVICE_FEE_LABEL)).toBeTruthy();
+  expect(screen.getByRole("button", { name: `${EXPRESS_SERVICE_FEE_LABEL}, ₱5` })).toBeTruthy();
 });

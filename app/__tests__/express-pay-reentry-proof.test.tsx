@@ -29,7 +29,8 @@ const screenFor = (order: api.Order, openReceipt = false) => (
 it("on re-entry, a receipt added for an earlier amount stops at the price-changed notice", async () => {
   const view = await renderScreen(screenFor(acceptedOrder([QR_OPTION]), true));
   expect(await screen.findByText("Pay GRIDGO")).toBeTruthy();
-  expect(screen.getByText("₱43.50")).toBeTruthy();
+  // The QR plate and, matching it, the breakdown total (7AF18935).
+  expect(screen.getAllByText("₱43.50")).toHaveLength(2);
   await act(async () => {
     useAcceptFirstPayment.getState().setProof({ phase: "stored", fileId: "proof_of_4350", fileName: "receipt.png", localUri: null, error: null, progress: 1 });
     useAcceptFirstPayment.getState().setReference("1234567890");

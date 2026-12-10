@@ -5,6 +5,7 @@ import {
   discussionBarLine,
   discussionLapsed,
   isDiscussing,
+  loweredCard,
   newerDiscussion,
   noDealSheet,
   offerCard,
@@ -26,6 +27,7 @@ import {
   choiceOrder,
   discussingOrder,
   discussion,
+  loweredChange,
   mapOrder,
   offerLine,
   priceOffer,
@@ -113,7 +115,7 @@ describe("the card (P1-R4)", () => {
   it("says Plans per sheet", () => {
     const offer = priceOffer({ product: PLANS, oldPrice: { printingMinor: 7000, perUnitMinor: 3500, gridgoFeeMinor: 1400 }, newPrice: { printingMinor: 9000, perUnitMinor: 4500, gridgoFeeMinor: 1800 }, totalMinor: 10800 });
     const card = offerCard(offer, { shop: "Lantaw Prints", product: PLANS, showFee: true });
-    expect(card.printing.label).toBe("Printing · 2 sheets");
+    expect(card.printing?.label).toBe("Printing · 2 sheets");
     expect(card.perUnit).toBe("₱35.00 → ₱45.00 per sheet");
   });
 
@@ -128,6 +130,28 @@ describe("the card (P1-R4)", () => {
     expect(card.printing).toMatchObject({ was: "₱43.50", now: "₱65.00" });
     expect(card.extras?.now).toBe("₱3.00");
     expect(card.delivery?.now).toBe("₱60.00");
+  });
+
+  // 7AF18935: the reviewed delivery case, ₱54 + ₱11 + ₱89 − ₱7.50 = ₱146.50.
+  it("names the discount an offer's total already took, so its rows add up", () => {
+    const card = offerCard(priceOffer({ deliveryFeeMinor: 8900, totalMinor: 14650 }), { shop: "Lantaw Prints", product: DOCUMENTS, showFee: true });
+    expect([card.printing?.now, card.fee?.now, card.delivery?.now, card.discount?.now, card.total]).toEqual(["₱54.00", "₱11.00", "₱89.00", "−₱7.50", "₱146.50"]);
+  });
+
+  it("says an offer's total alone when its parts fall short of it", () => {
+    const card = offerCard(priceOffer({ totalMinor: 9000 }), { shop: "Lantaw Prints", product: DOCUMENTS, showFee: true });
+    expect([card.printing, card.fee, card.perUnit, card.extras, card.delivery, card.discount]).toEqual([null, null, null, null, null, null]);
+    expect(card.total).toBe("₱90.00");
+  });
+
+  it("completes a lower price with the order's delivery and the unnamed discount, or says the total alone", () => {
+    const change = loweredChange({ newPrintingMinor: 5400, gridgoFeeMinor: 1100, extrasMinor: 0, newTotalMinor: 14650 });
+    const card = loweredCard(change as never, true, 8900);
+    expect([card.printing?.now, card.fee?.now, card.delivery?.now, card.discount?.now, card.total.now]).toEqual(["₱54.00", "₱11.00", "₱89.00", "−₱7.50", "₱146.50"]);
+    // A delivery order whose fare is unknown: no parts that might not add up.
+    const unknown = loweredCard(change as never, true, null);
+    expect([unknown.printing, unknown.fee, unknown.delivery, unknown.discount]).toEqual([null, null, null, null]);
+    expect(unknown.total.now).toBe("₱146.50");
   });
 
   it("is answered only while it is the discussion's current card", () => {

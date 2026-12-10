@@ -22,6 +22,7 @@ import type {
 } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { pickupWalkWords, readyLine } from "@/lib/express";
+import { expressSplit } from "@/lib/expressMoneySplit";
 import { receiptKept, receiptRejection } from "@/lib/expressResend";
 import { EXPRESS_SERVICE_FEE_LABEL, SERVICE_FEE_EXPLAINER } from "@/lib/serviceFee";
 
@@ -378,7 +379,11 @@ export function offeredShopPin(
   return { lat: shop.location.lat, lng: shop.location.lng };
 }
 
-/** The pricier shop's breakdown on "The next shop costs more". */
+/**
+ * The pricier shop's breakdown on "The next shop costs more". The candidate
+ * carries its discounted total but not the discount, so a positive gap is
+ * that discount; any other gap leaves the new total alone (7AF18935).
+ */
 export function candidateRows(
   candidate: ExpressRerouteCandidate,
   options: { pages: number; showFee: boolean },
@@ -386,14 +391,24 @@ export function candidateRows(
   const unit = perPageMinor(candidate.printingMinor, options.pages);
   const pagesWord = `${options.pages} ${options.pages === 1 ? "page" : "pages"}`;
   const rows: MoneyRow[] = [];
-  if (options.showFee) {
-    rows.push({ label: unit != null ? `${pagesWord} × ${pesos(unit)}` : pagesWord, value: pesos(candidate.printingMinor) });
-    // The candidate's own fee, never labelled with the previous shop's rule.
-    rows.push({ label: EXPRESS_SERVICE_FEE_LABEL, value: pesos(candidate.gridgoFeeMinor), explainer: SERVICE_FEE_EXPLAINER });
-  } else {
-    rows.push({ label: pagesWord, value: pesos(candidate.printingMinor + candidate.gridgoFeeMinor) });
+  const split = expressSplit({
+    printingMinor: candidate.printingMinor,
+    feeMinor: candidate.gridgoFeeMinor,
+    deliveryMinor: candidate.deliveryFeeMinor,
+    totalMinor: candidate.totalMinor,
+    unnamedDiscount: "Discount",
+  });
+  if (split) {
+    if (options.showFee) {
+      rows.push({ label: unit != null ? `${pagesWord} × ${pesos(unit)}` : pagesWord, value: pesos(split.printingMinor) });
+      // The candidate's own fee, never labelled with the previous shop's rule.
+      rows.push({ label: EXPRESS_SERVICE_FEE_LABEL, value: pesos(split.feeMinor), explainer: SERVICE_FEE_EXPLAINER });
+    } else {
+      rows.push({ label: pagesWord, value: pesos(split.printingMinor + split.feeMinor) });
+    }
+    if (split.deliveryMinor > 0) rows.push({ label: "Delivery · rider", value: pesos(split.deliveryMinor) });
+    for (const discount of split.discounts) rows.push({ label: discount.label, value: `−${pesos(discount.minor)}` });
   }
-  if (candidate.deliveryFeeMinor > 0) rows.push({ label: "Delivery · rider", value: pesos(candidate.deliveryFeeMinor) });
   rows.push({
     label: "New total",
     value: pesos(candidate.totalMinor),

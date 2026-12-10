@@ -31,6 +31,7 @@ import {
   topShopLabel,
   unavailableWords,
 } from "@/lib/printerMap";
+import { expressSplit, quoteDiscounts, type ExpressSplit } from "@/lib/expressMoneySplit";
 import { EXPRESS_SERVICE_FEE_INCLUDED_LABEL, EXPRESS_SERVICE_FEE_LABEL, expressShowsServiceFee } from "@/lib/serviceFee";
 import { useArtworkRights } from "@/store/artworkRights";
 
@@ -228,8 +229,10 @@ export function ShopCard({
 }) {
   const price = cardPriceWords(card, shopPrices);
   const fee = card.quote?.gridgoFeeMinor ?? null;
-  // Express names GRIDGO's fee whatever the client fee switch says (7AF18935).
+  // Express names GRIDGO's fee whatever the client fee switch says (7AF18935),
+  // with the quote's own parts when they add up to the total shown.
   const showFee = expressShowsServiceFee(fee);
+  const split = showFee ? cardSplit(card, fulfilment) : null;
   const underMinimum = cardMinimum(card, fulfilment, minimum);
   const verified = card.verificationLevel === "verified";
   const topShop = topShopLabel(card) != null;
@@ -275,7 +278,11 @@ export function ShopCard({
         </View>
         {underMinimum ? null : <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} />}
       </View>
-      {showFee ? (
+      {split ? (
+        <View className="gap-1 rounded-field bg-surface-variant px-3 py-2" testID="shop-card-breakdown">
+          <SplitRows split={split} printingLabel={printingLabel(card, split.printingMinor, " · shop price")} />
+        </View>
+      ) : showFee ? (
         <View className="rounded-field bg-surface-variant px-3 py-1.5">
           <ServiceFeeRow
             label={EXPRESS_SERVICE_FEE_INCLUDED_LABEL}
@@ -356,6 +363,55 @@ function Tag({ label, tone }: { label: string; tone: "home" | "info" }) {
   );
 }
 
+/**
+ * A card's quote split into the parts its total is made of, or null when a
+ * part is missing or they do not add up (then the card says the total alone).
+ */
+function cardSplit(card: ExpressShop, fulfilment: ExpressFulfilment): ExpressSplit | null {
+  const quote = card.quote;
+  if (!quote) return null;
+  return expressSplit({
+    printingMinor: quote.printingMinor,
+    feeMinor: quote.gridgoFeeMinor,
+    deliveryMinor: fulfilment === "delivery" ? (quote.deliveryFeeMinor ?? card.deliveryFeeMinor ?? null) : null,
+    discounts: quoteDiscounts(quote),
+    totalMinor: cardTotal(card),
+  });
+}
+
+/** "18 pages × ₱3" when every page costs the same and makes up the printing, else "Printing". */
+function printingLabel(card: ExpressShop, printingMinor: number, suffix = ""): string {
+  const pages = card.price?.printedPages ?? null;
+  const perPage = card.price?.perPageMinor ?? null;
+  return pages && perPage && !card.price?.perPageMixed && pages * perPage === printingMinor
+    ? `${pages} ${pages === 1 ? "page" : "pages"} × ${pinPesos(perPage)}${suffix}`
+    : `Printing${suffix}`;
+}
+
+/** Printing, GRIDGO's fee (above zero only), delivery and discounts: the parts of the total. */
+function SplitRows({ split, printingLabel: label }: { split: ExpressSplit; printingLabel: string }) {
+  return (
+    <>
+      <BreakdownRow label={label} value={pinPesos(split.printingMinor)} />
+      {split.extrasMinor > 0 ? <BreakdownRow label="Extras" value={pinPesos(split.extrasMinor)} /> : null}
+      {expressShowsServiceFee(split.feeMinor) ? (
+        <ServiceFeeRow
+          label={EXPRESS_SERVICE_FEE_LABEL}
+          valueText={pinPesos(split.feeMinor)}
+          rateBps={null}
+          divider={false}
+          compact
+          showInfoIcon
+        />
+      ) : null}
+      {split.deliveryMinor > 0 ? <BreakdownRow label="Delivery" value={formatPhp(split.deliveryMinor)} /> : null}
+      {split.discounts.map((row) => (
+        <BreakdownRow key={row.label} label={row.label} value={`−${pinPesos(row.minor)}`} />
+      ))}
+    </>
+  );
+}
+
 function BreakdownRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <View className="flex-row items-center justify-between gap-3">
@@ -368,8 +424,8 @@ function BreakdownRow({ label, value, strong }: { label: string; value: string; 
 /**
  * A home printer's card: its barangay and a rounded distance, never a person,
  * a street or a pin, and what it costs. The breakdown shows whenever the
- * quote carries it, the fee row only when the fee is above zero; the total is
- * the quote's own.
+ * quote's parts add up to its total, the fee row only when the fee is above
+ * zero; the total is the quote's own.
  */
 export function HomeCard({
   card,
@@ -396,13 +452,7 @@ export function HomeCard({
   const colors = useThemeColors();
   const total = cardTotal(card);
   const underMinimum = cardMinimum(card, fulfilment, minimum);
-  const quote = card.quote;
-  const pages = card.price?.printedPages ?? null;
-  const perPage = card.price?.perPageMinor ?? null;
-  const printing = quote?.printingMinor ?? null;
-  const fee = quote?.gridgoFeeMinor ?? null;
-  const delivery = fulfilment === "delivery" ? (quote?.deliveryFeeMinor ?? card.deliveryFeeMinor ?? null) : null;
-  const showLines = printing != null && fee != null;
+  const split = cardSplit(card, fulfilment);
   const qrOnly = (card.paymentMethods ?? []).length > 0 && !(card.paymentMethods ?? []).includes("cash");
   const verified = card.verificationLevel === "verified";
   const after =
@@ -435,23 +485,9 @@ export function HomeCard({
       </View>
       {total != null ? (
         <View className="gap-1.5 rounded-field bg-surface-variant px-4 py-3">
-          {showLines ? (
+          {split ? (
             <>
-              <BreakdownRow
-                label={pages && perPage && !card.price?.perPageMixed ? `${pages} ${pages === 1 ? "page" : "pages"} × ${pinPesos(perPage)}` : "Printing"}
-                value={pinPesos(printing as number)}
-              />
-              {expressShowsServiceFee(fee) ? (
-                <ServiceFeeRow
-                  label={EXPRESS_SERVICE_FEE_LABEL}
-                  valueText={pinPesos(fee as number)}
-                  rateBps={null}
-                  divider={false}
-                  compact
-                  showInfoIcon
-                />
-              ) : null}
-              {delivery != null ? <BreakdownRow label="Delivery" value={formatPhp(delivery)} /> : null}
+              <SplitRows split={split} printingLabel={printingLabel(card, split.printingMinor)} />
               <View className="my-0.5 h-px bg-outline" />
             </>
           ) : null}

@@ -35,13 +35,34 @@ it("with no cash on offer, opens on QR Ph: GRIDGO's QR, the amount, Save QR and 
   await renderScreen(screenFor(acceptedOrder([{ ...CASH, available: false, reason: "cash_disabled" }, QR_OPTION])));
   expect(screen.getByText(`${SHOP_A.name} accepted`)).toBeTruthy();
   expect(screen.getByText("Pay GRIDGO")).toBeTruthy();
-  expect(screen.getByText("₱43.50")).toBeTruthy();
+  // The QR's amount and the breakdown's total (7AF18935 review, red 3).
+  expect(screen.getAllByText("₱43.50")).toHaveLength(2);
   expect(screen.getByRole("button", { name: /Save/ })).toBeTruthy();
   expect(screen.getByText("Add your receipt")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Send receipt" }).props.accessibilityState).toMatchObject({ disabled: true });
   expect(screen.getByText("Under ₱300, the shop starts printing as soon as you send it.")).toBeTruthy();
   // Cash is not offered, so there is no switch to it.
   expect(screen.queryByRole("tab", { name: "Cash at pickup" })).toBeNull();
+});
+
+// 7AF18935 review, red 3: cash showed ₱54 + ₱11 = ₱65, and the same order on QR Ph showed only "Pay GRIDGO ₱65".
+it("with the client fee switch off, QR Ph keeps the breakdown cash shows, for the amount the QR asks", async () => {
+  setServiceFeeSwitch(false);
+  await renderScreen(screenFor(acceptedOrder([{ ...CASH, available: false, reason: "cash_disabled" }, QR_OPTION])));
+  expect(screen.getByText("Pay GRIDGO")).toBeTruthy();
+  expect(screen.getByText("Printing · 12 pages × ₱3 · shop price")).toBeTruthy();
+  expect(screen.getByText("GRIDGO service fee")).toBeTruthy();
+  expect(screen.getByText("Total")).toBeTruthy();
+});
+
+it("on QR Ph, a breakdown that is not the QR's amount is not drawn", async () => {
+  const order = acceptedOrder([{ ...CASH, available: false, reason: "cash_disabled" }, QR_OPTION]);
+  const express = order.expressOrder as api.ExpressOrder;
+  const stale = { ...order, expressOrder: { ...express, money: { ...(express.money as api.ExpressMoney), totalMinor: 9900 } } };
+  await renderScreen(screenFor(stale));
+  expect(screen.getByText("Pay GRIDGO")).toBeTruthy();
+  expect(screen.queryByText("GRIDGO service fee")).toBeNull();
+  expect(screen.queryByText("Total")).toBeNull();
 });
 
 it("a home printer takes QR only, with cash crossed out", async () => {
@@ -71,6 +92,17 @@ it("a home printer's pickup point is unlocked for this client alone once it acce
   expect(screen.getByRole("button", { name: "Directions" })).toBeTruthy();
   expect(screen.getByText(/12 pages ₱24 \+ GRIDGO service fee ₱5/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Pay ₱29 with QR Ph" })).toBeTruthy();
+});
+
+// 7AF18935 review, amber 4: "₱54 + ₱11" beside ₱57.50 after a voucher did not add up.
+it("the unlocked pickup summary names the discount that makes it add up to the amount", async () => {
+  const order = acceptedOrder([HOME_NO_CASH, QR_OPTION], {
+    money: { printingMinor: 2400, extrasMinor: 0, gridgoFeeMinor: 500, feeRule: null, deliveryFeeMinor: null, discountMinor: 400, totalMinor: 2500, printedPages: 12 },
+    pickupPoint: { kind: "guardhouse", description: "Green gate by the chapel", lat: 7.06, lng: 125.6, barangay: "Sample Village", distanceMeters: 450, walkingTimeMinutes: 6, onlyVisibleToYou: true },
+  }, { totalMinor: 2500 });
+  await renderScreen(screenFor(order));
+  expect(screen.getByText(/12 pages ₱24 \+ GRIDGO service fee ₱5 − discount ₱4/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Pay ₱25 with QR Ph" })).toBeTruthy();
 });
 
 it("cash at pickup is the default when offered: the breakdown, then one Confirm", async () => {

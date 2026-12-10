@@ -130,17 +130,68 @@ describe("Express printer card fixes", () => {
     expectNoServiceFee(screen);
   });
 
+  // 7AF18935 review, red 2: ₱146.50 was "total / ₱3/page · shop price / fee ₱11" with nothing else.
+  it("shows a storefront delivery card's printing, fee, delivery and discount so they add up to the total", async () => {
+    const delivery = printerCard({
+      ...FAR_SHOP,
+      deliveryFeeMinor: 8900,
+      price: { totalMinor: 14650, printedPages: 18, perPageMinor: 300, perPageMixed: false },
+      quote: {
+        clientItemSubtotalMinor: 6500,
+        printingMinor: 5400,
+        gridgoFeeMinor: 1100,
+        deliveryFeeMinor: 8900,
+        voucherDiscountMinor: 750,
+        voucher: { name: "Welcome voucher" },
+        totalMinor: 14650,
+      } as unknown as ExpressShop["quote"],
+    });
+    await render(<ShopCard card={delivery} fulfilment="delivery" shopPrices={false} onSend={noop} onClose={noop} />);
+    expect(screen.getByText("₱146.50")).toBeTruthy();
+    expect(screen.getByText("18 pages × ₱3 · shop price")).toBeTruthy();
+    expect(screen.getByText("₱54")).toBeTruthy();
+    expect(screen.getByRole("button", { name: `${EXPRESS_SERVICE_FEE_LABEL}, ₱11` })).toBeTruthy();
+    expect(screen.getByText("₱89.00")).toBeTruthy();
+    expect(screen.getByText("Welcome voucher")).toBeTruthy();
+    expect(screen.getByText("−₱7.50")).toBeTruthy();
+  });
+
+  it("draws a home printer's discount, and no parts at all when they would not add up", async () => {
+    const home = printerCard({
+      supplierId: "home_3",
+      name: "Sample Hills",
+      printerType: "home",
+      location: null,
+      barangay: "Sample Hills",
+      distanceMeters: 1000,
+      readyAt: null,
+      price: { totalMinor: 700, printedPages: 1, perPageMinor: 300, perPageMixed: false },
+      quote: { clientItemSubtotalMinor: 800, totalMinor: 700, printingMinor: 300, gridgoFeeMinor: 500, organizationDiscountMinor: 100 } as ExpressShop["quote"],
+    });
+    await render(<HomeCard card={home} fulfilment="pickup" revealedOn="accept" onSend={noop} onClose={noop} />);
+    expect(screen.getByText("Organization discount")).toBeTruthy();
+    expect(screen.getByText("−₱1")).toBeTruthy();
+    const short = printerCard({ ...home, quote: { ...home.quote, organizationDiscountMinor: 0 } as ExpressShop["quote"] });
+    await render(<HomeCard card={short} fulfilment="pickup" revealedOn="accept" onSend={noop} onClose={noop} />);
+    expect(screen.queryByText("1 page × ₱3")).toBeNull();
+    expect(screen.getByText("₱7")).toBeTruthy();
+  });
+
   // One press in this file (last test): tapping the service fee row explains it inline.
-  it("with the client fee switch off, labels GRIDGO's ₱0.50 service fee and shop unit price on ShopCard, announces the peso amount, and expands inline", async () => {
+  it("with the client fee switch off, splits ShopCard's total into printing and GRIDGO's ₱0.50 fee, announces the peso amount, and expands inline", async () => {
     await render(<ShopCard card={FAR_SHOP} fulfilment="pickup" shopPrices={false} onSend={noop} onClose={noop} />);
 
     const perPageNode = screen.getByText("₱4.50/page · shop price");
     expect(perPageNode.props.numberOfLines).toBeUndefined();
-    expect(screen.getByText(EXPRESS_SERVICE_FEE_INCLUDED_LABEL)).toBeTruthy();
+    // 26 × ₱4.50 is not the ₱120 printing, so the row says Printing rather than a sum that is not.
+    expect(screen.getByText("Printing · shop price")).toBeTruthy();
+    expect(screen.getByText("₱120")).toBeTruthy();
+    expect(screen.getByText(EXPRESS_SERVICE_FEE_LABEL)).toBeTruthy();
     expect(screen.getByText("₱0.50")).toBeTruthy();
+    expect(screen.queryByText(EXPRESS_SERVICE_FEE_INCLUDED_LABEL)).toBeNull();
     expect(screen.queryByText(SERVICE_FEE_EXPLAINER)).toBeNull();
 
-    await fireEvent.press(screen.getByRole("button", { name: `${EXPRESS_SERVICE_FEE_INCLUDED_LABEL}, ₱0.50` }));
+    await fireEvent.press(screen.getByRole("button", { name: `${EXPRESS_SERVICE_FEE_LABEL}, ₱0.50` }));
     expect(screen.getByText(SERVICE_FEE_EXPLAINER)).toBeTruthy();
   });
 });

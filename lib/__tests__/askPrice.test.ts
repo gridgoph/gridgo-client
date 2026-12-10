@@ -86,7 +86,7 @@ describe("the order", () => {
     expect(card.heading).toBe("Price from Bajada Copy Centre");
     expect(card.eyebrow).toBe("PRICE FROM BAJADA COPY CENTRE");
     expect(card.totalLabel).toBe("Total");
-    expect(card.printing.was).toBeNull();
+    expect(card.printing?.was).toBeNull();
     // No rate: the offer's rate leaves out GRIDGO's fee, so it would disagree with the total.
     expect(card.perUnit).toBeNull();
     const usual = offerCard(priceOffer(), { shop: "Lantaw Prints", product: DOCUMENTS, showFee: true });

@@ -366,7 +366,11 @@ export function ExpressChat({
                         replacedBy={offerReplacedBy(message.priceOffer, changes, discussion?.offer?.id === message.priceOffer.id ? discussion?.status : null)}
                       />
                     ) : message.systemEvent === "price_lowered" && message.priceChange ? (
-                      <PriceLoweredCard change={message.priceChange} showFee={expressShowsServiceFee(message.priceChange.gridgoFeeMinor)} />
+                      <PriceLoweredCard
+                        change={message.priceChange}
+                        showFee={expressShowsServiceFee(message.priceChange.gridgoFeeMinor)}
+                        deliveryMinor={order.fulfillmentMode === "delivery" ? (order.expressOrder?.money?.deliveryFeeMinor ?? null) : 0}
+                      />
                     ) : message.systemEvent ? (
                       <SystemPill text={systemLine(message, shopName)} />
                     ) : (

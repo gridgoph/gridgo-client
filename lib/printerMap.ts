@@ -30,6 +30,7 @@ import { isHomePrinter } from "@/lib/homePrinter";
 import { DAVAO_DOWNTOWN } from "@/lib/geocode";
 import { reviewMoment } from "@/lib/operatingHours";
 import { haversineMetres, isGeoPoint, type GeoPoint } from "@/lib/tracking";
+import { formatServiceFeeRate } from "@/lib/serviceFee";
 
 export { pickupWalkWords, WALK_TIME_MAX_METERS };
 
@@ -821,10 +822,15 @@ export function searchingTitle(fulfilment: ExpressFulfilment, shopPrices: boolea
 
 /** "GRIDGO adds 20% (min ₱5)", from the fee rule a quote carries; null when it carries none. */
 export function feeRuleWords(cards: ExpressShop[]): string | null {
-  const rule = cards.map((card) => card.quote?.gridgoFeeRule).find((value) => value != null);
+  // Only a quote that charges a fee names its rule: "GRIDGO adds 0%" beside
+  // zero-fee totals said a charge nobody pays (7AF18935).
+  const rule = cards
+    .filter((card) => (card.quote?.gridgoFeeMinor ?? 0) > 0)
+    .map((card) => card.quote?.gridgoFeeRule)
+    .find((value) => value != null);
   if (!rule || typeof rule.rateBasisPoints !== "number" || typeof rule.minimumMinor !== "number") return null;
-  const rate = rule.rateBasisPoints / 100;
-  return `GRIDGO adds ${Number.isInteger(rate) ? rate : rate.toFixed(1)}% (min ${pinPesos(rule.minimumMinor)})`;
+  // The configured precision, not one decimal: 1 bps is 0.01%, never "0.0%".
+  return `GRIDGO adds ${formatServiceFeeRate(rule.rateBasisPoints)} (min ${pinPesos(rule.minimumMinor)})`;
 }
 
 /** The bottom bar's small print. */

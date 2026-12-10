@@ -138,6 +138,22 @@ describe("money", () => {
     ]);
   });
 
+  // 7AF18935: the candidate sends its discounted total, not the discount.
+  it("names a discounted candidate's gap as its discount, so the rows add up to the new total", () => {
+    const candidate = { supplierId: "b", name: "B", printerType: "shop", distanceMeters: 450, readyAt: null, printingMinor: 5400, gridgoFeeMinor: 1100, deliveryFeeMinor: 8900, totalMinor: 14650, previousTotalMinor: 12000 };
+    expect(candidateRows(candidate, { pages: 18, showFee: true })).toEqual([
+      { label: "18 pages × ₱3", value: "₱54" },
+      { label: "GRIDGO service fee", value: "₱11", explainer: SERVICE_FEE_EXPLAINER },
+      { label: "Delivery · rider", value: "₱89" },
+      { label: "Discount", value: "−₱7.50" },
+      { label: "New total", value: "₱146.50", strong: true, note: "was ₱120.00" },
+    ]);
+    // Parts below the total cannot be explained: the new total stands alone.
+    expect(candidateRows({ ...candidate, totalMinor: 16000 }, { pages: 18, showFee: true })).toEqual([
+      { label: "New total", value: "₱160", strong: true, note: "was ₱120.00" },
+    ]);
+  });
+
   it("says same price or cheaper, never a higher one, for an automatic move", () => {
     expect(priceAgainst(4350, 4350)).toBe("same price");
     expect(priceAgainst(4000, 4350)).toBe("₱3.50 cheaper");

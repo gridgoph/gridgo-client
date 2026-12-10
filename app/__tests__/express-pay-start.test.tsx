@@ -63,7 +63,8 @@ it("an older GRIDGO without the route pays as it always did", async () => {
   // seedRequest serves the older GRIDGO's 404.
   await renderScreen(screenFor(acceptedOrder([QR_OPTION])));
   expect(await screen.findByText("Pay GRIDGO")).toBeTruthy();
-  expect(screen.getByText("₱43.50")).toBeTruthy();
+  // The QR plate and, matching it, the breakdown total (7AF18935).
+  expect(screen.getAllByText("₱43.50")).toHaveLength(2);
   expect(screen.queryByTestId("price-changed-notice")).toBeNull();
   expect(screen.queryByTestId("price-lowered-line")).toBeNull();
 });
@@ -84,7 +85,8 @@ it("starts paying once before the QR shows, hands GRIDGO's answer back, and neve
   const onResult = jest.fn();
   const first = await renderScreen(screenFor(order, onResult));
   expect(await screen.findByText("Pay GRIDGO")).toBeTruthy();
-  expect(screen.getByText("₱43.50")).toBeTruthy();
+  // The QR plate and, matching it, the breakdown total (7AF18935).
+  expect(screen.getAllByText("₱43.50")).toHaveLength(2);
   expect(api.startExpressPayment).toHaveBeenCalledTimes(1);
   expect(api.startExpressPayment).toHaveBeenCalledWith(order.id);
   await waitFor(() => expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ paymentStart: expect.objectContaining({ amountMinor: 4350 }) })));

@@ -35,7 +35,8 @@ it("with lowering off, the QR shows as it always did and nothing is started", as
   setPriceLowering(false);
   await renderScreen(screenFor(acceptedOrder([QR_OPTION])));
   expect(await screen.findByText("Pay GRIDGO")).toBeTruthy();
-  expect(screen.getByText("₱43.50")).toBeTruthy();
+  // The QR plate and, matching it, the breakdown total (7AF18935).
+  expect(screen.getAllByText("₱43.50")).toHaveLength(2);
   expect(api.startExpressPayment).not.toHaveBeenCalled();
 });
 

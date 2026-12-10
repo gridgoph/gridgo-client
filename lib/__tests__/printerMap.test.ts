@@ -152,11 +152,18 @@ it("writes the bottom bar the way the report does", () => {
   expect(mapDetail({ order: "30 pages · A4 · B&W", fulfilment: "delivery", placeLabel: "Sample Gate 2", shopPrices: false, feeWords: null, revealedOn: "accept" })).toBe(
     "30 pages · A4 · B&W · to Sample Gate 2. Home printers show their barangay only.",
   );
-  const fee = feeRuleWords([priced(100, { quote: { gridgoFeeRule: { minimumMinor: 500, rateBasisPoints: 2000, applied: "rate" } } as ExpressShop["quote"] })]);
+  const fee = feeRuleWords([priced(100, { quote: { gridgoFeeMinor: 500, gridgoFeeRule: { minimumMinor: 500, rateBasisPoints: 2000, applied: "rate" } } as ExpressShop["quote"] })]);
   expect(fee).toBe("GRIDGO adds 20% (min ₱5)");
   expect(mapDetail({ order: "2 sheets · A3 · colour", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: fee, revealedOn: "accept" })).toBe(
     "2 sheets · A3 · colour. Each shop sets its own A3 price; GRIDGO adds 20% (min ₱5). Home printers do documents only.",
   );
+  // 7AF18935: a zero-fee quote names no rule, and a rate keeps its precision.
+  const rule = (bps: number, feeMinor: number) =>
+    priced(100, { quote: { gridgoFeeMinor: feeMinor, gridgoFeeRule: { minimumMinor: 0, rateBasisPoints: bps, applied: "rate" } } as ExpressShop["quote"] });
+  expect(feeRuleWords([rule(0, 0)])).toBeNull();
+  expect(feeRuleWords([rule(2000, 0)])).toBeNull();
+  expect(feeRuleWords([rule(1, 1)])).toBe("GRIDGO adds 0.01% (min ₱0)");
+  expect(feeRuleWords([rule(1250, 50)])).toBe("GRIDGO adds 12.5% (min ₱0)");
   // Operations hides the fee: no fee words at all.
   expect(mapDetail({ order: "2 sheets · A3 · colour", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: null, revealedOn: "accept" })).not.toMatch(/GRIDGO adds/);
 });
