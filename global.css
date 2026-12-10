@@ -122,6 +122,7 @@
   --font-medium: Satoshi-Medium;
   --font-bold: Satoshi-Bold;
   --font-black: Satoshi-Black;
+  --font-pixel: PressStart2P-Regular;
 
   /* Brand display. Poppins ExtraBold per the type spec; Satoshi-Black stands
      in until Poppins is licensed. Instrument Serif has no stand-in — rare

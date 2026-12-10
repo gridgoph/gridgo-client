@@ -40,7 +40,12 @@ export function summaryWith(overrides: Partial<HomeSummary> = {}): HomeSummary {
 
 export function setUpTester(foundingTester: FoundingTester) {
   useCart.getState().reset();
-  useFoundingTester.setState({ openSurveys: [] } as never);
+  useFoundingTester.setState({
+    hydrated: true,
+    questMemory: {},
+    invites: null,
+    openSurveys: [],
+  } as never);
   useSession.setState({
     user: { id: "u1", email: "client@gridgo.local", name: "Rina Cruz", role: "client", foundingTester },
   } as never);

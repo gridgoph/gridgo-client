@@ -40,6 +40,7 @@ export const fontAssets: Record<string, number> = {
   "Satoshi-Medium": require("../assets/fonts/Satoshi-Medium.otf"),
   "Satoshi-Bold": require("../assets/fonts/Satoshi-Bold.otf"),
   "Satoshi-Black": require("../assets/fonts/Satoshi-Black.otf"),
+  "PressStart2P-Regular": require("../assets/fonts/PressStart2P-Regular.ttf"),
 };
 
 /**
@@ -51,4 +52,5 @@ export const fontFamily = {
   medium: "Satoshi-Medium",
   bold: "Satoshi-Bold",
   black: "Satoshi-Black",
+  pixel: "PressStart2P-Regular",
 } as const;
