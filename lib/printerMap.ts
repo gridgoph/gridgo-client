@@ -30,6 +30,7 @@ import { isHomePrinter } from "@/lib/homePrinter";
 import { DAVAO_DOWNTOWN } from "@/lib/geocode";
 import { reviewMoment } from "@/lib/operatingHours";
 import { haversineMetres, isGeoPoint, type GeoPoint } from "@/lib/tracking";
+import { formatServiceFeeRate } from "@/lib/serviceFee";
 
 export { pickupWalkWords, WALK_TIME_MAX_METERS };
 
@@ -821,10 +822,21 @@ export function searchingTitle(fulfilment: ExpressFulfilment, shopPrices: boolea
 
 /** "GRIDGO adds 20% (min ₱5)", from the fee rule a quote carries; null when it carries none. */
 export function feeRuleWords(cards: ExpressShop[]): string | null {
-  const rule = cards.map((card) => card.quote?.gridgoFeeRule).find((value) => value != null);
+  // Only a quote that charges a fee names its rule: "GRIDGO adds 0%" beside
+  // zero-fee totals said a charge nobody pays (7AF18935).
+  const rule = cards
+    .filter((card) => (card.quote?.gridgoFeeMinor ?? 0) > 0)
+    .map((card) => card.quote?.gridgoFeeRule)
+    .find((value) => value != null);
   if (!rule || typeof rule.rateBasisPoints !== "number" || typeof rule.minimumMinor !== "number") return null;
-  const rate = rule.rateBasisPoints / 100;
-  return `GRIDGO adds ${Number.isInteger(rate) ? rate : rate.toFixed(1)}% (min ${pinPesos(rule.minimumMinor)})`;
+  // No rate and no minimum: the fee is the rounding alone (₱25.10 → ₱25.50),
+  // so "adds 0% (min ₱0)" would describe a charge of nothing (7AF18935 second review).
+  if (rule.rateBasisPoints === 0 && rule.minimumMinor === 0) {
+    const step = rule.roundTotalUpToMinor;
+    return typeof step === "number" && step > 0 ? `GRIDGO rounds the total up to the next ${pinPesos(step)}` : null;
+  }
+  // The configured precision, not one decimal: 1 bps is 0.01%, never "0.0%".
+  return `GRIDGO adds ${formatServiceFeeRate(rule.rateBasisPoints)} (min ${pinPesos(rule.minimumMinor)})`;
 }
 
 /** The bottom bar's small print. */
@@ -833,7 +845,7 @@ export function mapDetail(input: {
   fulfilment: ExpressFulfilment;
   placeLabel: string | null;
   shopPrices: boolean;
-  /** "GRIDGO adds 20% (min ₱5)" while Operations shows the fee; null hides it. */
+  /** "GRIDGO adds 20% (min ₱5)" from the quote's fee rule; null when there is none. */
   feeWords: string | null;
   /** The home printer's spot is revealed on acceptance (accept-first), else on payment. */
   revealedOn: "accept" | "payment";

@@ -72,7 +72,10 @@ it("moves on its own at the same price, and says who was busy", async () => {
 });
 
 it("after three shops, offers Away, keep trying, pick myself or cancel — nothing charged", async () => {
-  const order = acceptFirstOrder({}, { reroute: hold("exhausted", { searchAway: { available: true, deliveryFeeMinor: 0 } }) });
+  const order = acceptFirstOrder({}, {
+    reroute: hold("exhausted", { searchAway: { available: true, deliveryFeeMinor: 0 } }),
+    request: { requestId: "order_1", attempt: 3, previousOrderId: "order_0", nextOrderId: null, shopInRound: 3, shopsPerRound: 3 },
+  });
   await renderScreen(screenFor(order));
   expect(screen.getByText("No Nearby shop took it")).toBeTruthy();
   expect(screen.getByText("We asked 3 shops. Nothing was charged.")).toBeTruthy();
@@ -80,6 +83,16 @@ it("after three shops, offers Away, keep trying, pick myself or cancel — nothi
   expect(screen.getByText("We retry for 5 min and notify you")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Search Away shops" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Pick a shop myself" })).toBeTruthy();
+});
+
+it("after one shop let its minute run out, says it did not answer, not how many a round allows", async () => {
+  const order = acceptFirstOrder({}, {
+    reroute: hold("exhausted", { searchAway: { available: false, deliveryFeeMinor: null } }),
+    events: [{ state: "sending", at: "" }, { state: "timed_out", at: "" }],
+  });
+  await renderScreen(screenFor(order));
+  expect(screen.getByText("The shop did not answer in time. Nothing was charged.")).toBeTruthy();
+  expect(screen.queryByText(/We asked 3 shops/)).toBeNull();
 });
 
 it("on Deliver, the higher delivery fee is on the button", async () => {

@@ -63,6 +63,7 @@ import {
   refusalLine,
   refusalOf,
   refusedShopsLine,
+  exhaustedLine,
   rerouteErrorLine,
   reviewHoursLine,
   unavailableQrLine,
@@ -98,7 +99,8 @@ import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } fro
 import { DISCUSSION_SECONDS, latestLowered, loweredTotalLine, noDealInTimeLine, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
 import { addReceiptAgainLine, alreadyPaidLine, CASH_AFTER_QR, heldAmountMinor, mismatchReviewLine, PAY_START_FAILED, PAY_STARTING, priceChangedLine, SAVED_PAY_READ_FAILED } from "@/lib/expressPayStart";
 import { useExpressPayStart } from "@/store/expressPayStart";
-import { EXPRESS_SERVICE_FEE_LABEL, serviceFeeVisibleToClient } from "@/lib/serviceFee";
+import { expressSplit } from "@/lib/expressMoneySplit";
+import { EXPRESS_SERVICE_FEE_LABEL, expressShowsServiceFee } from "@/lib/serviceFee";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { blocked, needsCheckAgain, proofAmountFor, receiptAttemptKey, receiptDraftKey, useAcceptFirstPayment, useQrShown, useReceiptSends } from "@/store/expressReceipt";
 import { draftOf } from "@/store/checkoutPayment";
@@ -807,7 +809,6 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
   const known = useExpressShops((state) => state.shops);
   const action = useRequestAction(onResult);
   const mine = usePickMyself(order, context);
-  const settings = usePlatformSettings((state) => state.settings);
   if (!candidate) return null;
   const pages = express.money?.printedPages ?? 0;
   const outcome = refusalOf(express);
@@ -820,7 +821,7 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
   const newUnit = perPageMinor(candidate.printingMinor, pages);
   const rows = candidateRows(candidate, {
     pages,
-    showFee: serviceFeeVisibleToClient(settings),
+    showFee: expressShowsServiceFee(candidate.gridgoFeeMinor),
   });
   const candidateFacts = [nextInSortLabel(context?.sort), metresLine(candidate.distanceMeters)].filter(Boolean).join(" · ");
   const words = priceCheckWords(candidate, refused);
@@ -904,7 +905,7 @@ function ExhaustedPanel({ order, context, onResult }: PanelProps) {
         </TitleMark>
         <View className="min-w-0 flex-1">
           <Text className="text-h3 font-bold text-text-primary">No Nearby shop took it</Text>
-          <Text className="text-body text-text-secondary">We asked 3 shops. Nothing was charged.</Text>
+          <Text className="text-body text-text-secondary">{exhaustedLine(express)}</Text>
         </View>
       </View>
       <View className="gap-2" accessibilityRole="radiogroup">
@@ -1022,11 +1023,10 @@ function payByOf(express: api.ExpressOrder): string | null {
 }
 
 function useMoneyRows(order: api.Order, home: boolean) {
-  const settings = usePlatformSettings((state) => state.settings);
   const money = order.expressOrder?.money;
   if (!money) return [];
   return moneyRows(money, {
-    showFee: serviceFeeVisibleToClient(settings),
+    showFee: expressShowsServiceFee(money.gridgoFeeMinor),
     delivery: order.fulfillmentMode === "delivery",
     home,
     extras: order.expressOrder?.shopExtras ?? null,
@@ -1367,6 +1367,11 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, f
   const earlier = [recorded, proofAt].find((value) => value != null && value !== due) ?? null;
   const changed = due != null && ((waitsForTap && earlier != null) || (ready && !waitsForTap && (!(entry?.accepted ?? true) || due !== payMinor || earlier != null)));
   const amount = hydrated && ready && !changed ? payMinor : null;
+  // 7AF18935: the same breakdown as cash, from the order's price snapshot, only while
+  // it is the snapshot of the amount this QR asks for (a held or changed price is not).
+  const shownMinor = changed ? null : waitsForTap ? offeredAmount : amount;
+  const allRows = useMoneyRows(order, home === true);
+  const rows = shownMinor != null && express.money?.totalMinor === shownMinor ? allRows : [];
   useEffect(() => {
     if (amount == null || simulated) return;
     if (recorded == null) useQrShown.getState().record(attemptKey, amount);
@@ -1412,6 +1417,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, f
       </View>
       {resend ? <ResendIntro rejection={resend} /> : <LoweredLine order={order} />}
       {home || simulated || resend ? null : <MethodSwitch method={method} cashOpen={cash.available} onMethod={chooseMethod} />}
+      {rows.length ? <MoneyBox rows={rows} /> : null}
       <CashAfterQrDialog
         visible={asking}
         onReceipt={() => useExpressPayStart.getState().ask(order.id, null)}
@@ -1816,18 +1822,39 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
   const point = express.pickupPoint as api.ExpressPickupPoint;
-  const settings = usePlatformSettings((state) => state.settings);
   const money = express.money;
   // The pay stage draws AmountChecking when GRIDGO sends no figure.
   const amount = express.payment?.options?.amountMinor as number;
   const openChat = useOpenShopChat(order.id);
   const ready = readyInLine(order.promiseBy ?? null, now);
   const pages = money?.printedPages ?? 0;
-  const summary = money
-    ? serviceFeeVisibleToClient(settings)
-      ? `${pages} ${pages === 1 ? "page" : "pages"} ${shortPesos(money.printingMinor)} + ${EXPRESS_SERVICE_FEE_LABEL} ${shortPesos(money.gridgoFeeMinor)}`
-      : `${pages} ${pages === 1 ? "page" : "pages"}`
+  const pagesWord = `${pages} ${pages === 1 ? "page" : "pages"}`;
+  // 7AF18935: the parts only when they add up to the amount beside them.
+  // A zero fee is left out, while extras, delivery and a discount are still named (7AF18935 second review).
+  const parts = money
+    ? expressSplit({
+        printingMinor: money.printingMinor,
+        feeMinor: money.gridgoFeeMinor,
+        extrasMinor: money.extrasMinor,
+        deliveryMinor: order.fulfillmentMode === "delivery" ? money.deliveryFeeMinor : 0,
+        discounts: [{ label: "discount", minor: money.discountMinor }],
+        totalMinor: amount,
+      })
     : null;
+  const split =
+    parts && (expressShowsServiceFee(parts.feeMinor) || parts.extrasMinor > 0 || parts.deliveryMinor > 0 || parts.discounts.length > 0)
+      ? parts
+      : null;
+  const summary = split
+    ? [
+        `${pagesWord} ${shortPesos(split.printingMinor)}`,
+        ...(split.feeMinor > 0 ? [`${EXPRESS_SERVICE_FEE_LABEL} ${shortPesos(split.feeMinor)}`] : []),
+        ...(split.extrasMinor > 0 ? [`extras ${shortPesos(split.extrasMinor)}`] : []),
+        ...(split.deliveryMinor > 0 ? [`delivery ${shortPesos(split.deliveryMinor)}`] : []),
+      ].join(" + ") + split.discounts.map((row) => ` − ${row.label} ${shortPesos(row.minor)}`).join("")
+    : money
+      ? pagesWord
+      : null;
   return (
     <>
       <View className="flex-row items-center gap-3">

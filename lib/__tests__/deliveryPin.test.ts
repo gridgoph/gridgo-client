@@ -59,6 +59,39 @@ describe("deliveryPinView", () => {
     expect(deliveryPinNeedsClient(order(pin()))).toBe(true);
   });
 
+  // 1210N: once the rider has the order, nothing asks for the optional confirmation, but the card still offers it.
+  it("stops asking on Home and tracking once the rider has picked the order up, and keeps the optional answer on the card", () => {
+    for (const state of ["picked_up", "out_for_delivery"]) {
+      const inTrip = order(pin({ canChange: false }), { state });
+      expect(deliveryPinView(inTrip)?.kind).toBe("ask");
+      expect(deliveryPinNeedsClient(inTrip)).toBe(false);
+      expect(deliveryPinNextAction(inTrip)).toBeNull();
+      expect(orderNextAction(inTrip)?.title).not.toBe("Confirm your delivery pin");
+    }
+    const assigned = order(pin({ canChange: false }), { state: "rider_assigned" });
+    expect(deliveryPinNeedsClient(assigned)).toBe(true);
+    expect(deliveryPinNextAction(assigned)?.title).toBe("Confirm your delivery pin");
+  });
+
+  it("words the pin alert for where the order is: a saved pin once the rider has it, no change offered once assigned", () => {
+    expect(deliveryPinNotificationCopy("delivery_pin_requested", "out_for_delivery")?.title).toBe("Your rider has your delivery pin");
+    expect(deliveryPinNotificationCopy("delivery_pin_requested", "picked_up")?.body).not.toMatch(/change/i);
+    expect(deliveryPinNotificationCopy("delivery_pin_requested", "rider_assigned")?.body).toBe("A rider is assigned. Say you will be there to receive it.");
+    expect(deliveryPinNotificationCopy("delivery_pin_requested", "ready_for_dispatch")?.body).toMatch(/change the pin once/);
+  });
+
+  it("reads the old pin ask as a finished update once the order is delivered or closed", () => {
+    for (const state of ["delivered", "issue_window_open", "completed"]) {
+      expect(deliveryPinNotificationCopy("delivery_pin_requested", state)).toEqual({
+        title: "Delivered to your pin",
+        body: "Your order went to the pin you saved. Nothing more is needed.",
+      });
+    }
+    expect(deliveryPinNotificationCopy("delivery_pin_requested", "cancelled")).toEqual({ title: "Your delivery pin", body: "Nothing more is needed for this pin." });
+    // An older payload with no order state keeps the original copy.
+    expect(deliveryPinNotificationCopy("delivery_pin_requested", null)?.title).toBe("Will you be at your delivery pin?");
+  });
+
   it("has nothing to show on a legacy or pick-up order", () => {
     expect(deliveryPinView(order(null))).toBeNull();
     expect(deliveryPinView(order(pin(), { fulfillmentMode: "pickup" }))).toBeNull();

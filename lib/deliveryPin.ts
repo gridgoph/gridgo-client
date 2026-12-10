@@ -28,6 +28,24 @@ export const PIN_RECEIVER_MAX = 120;
 /** The states in which the pin may still change (the server's `deliveryPinLocked`). */
 const BEFORE_DISPATCH = ["production", "supplier_self_qc", "ready_for_dispatch"];
 
+/**
+ * The rider has the order. GRIDGO still accepts a presence confirmation here,
+ * and the pin card keeps offering it, but it is optional (an unanswered pin is
+ * used as saved), so Home, tracking and the inbox no longer ask for it: asking
+ * while the rider drives read as something left undone (production run 1210N).
+ */
+const IN_TRIP = ["picked_up", "out_for_delivery"];
+
+/** Where the old pin ask still asks for the pin itself (no state means an older payload: keep its copy). */
+const PIN_ASK_OPEN = ["production", "supplier_self_qc", "ready_for_dispatch"];
+/** Delivered: the pin step is over. */
+const PIN_DELIVERED = ["delivered", "issue_window_open", "completed", "payout_released"];
+
+/** True once the rider has picked the order up: the pin is not asked about any more. */
+export function inTrip(state: string | null | undefined): boolean {
+  return IN_TRIP.includes(state ?? "");
+}
+
 const ZONE_FALLBACK: Record<string, string> = {
   nearby: "Nearby",
   away: "Away",
@@ -60,7 +78,7 @@ export type DeliveryPinView =
  * from the ask once a rider is assigned (the window closed on it), or once the
  * client said they will be at the original pin after proposing it.
  */
-export function deliveryPinView(order: Pick<Order, "deliveryPin" | "fulfillmentMode">): DeliveryPinView | null {
+export function deliveryPinView(order: Pick<Order, "deliveryPin" | "fulfillmentMode"> & { state?: Order["state"] }): DeliveryPinView | null {
   const pin = order.deliveryPin;
   if (!pin || order.fulfillmentMode === "pickup") return null;
   const change = pin.change ?? null;
@@ -77,7 +95,8 @@ export function deliveryPinView(order: Pick<Order, "deliveryPin" | "fulfillmentM
 }
 
 /** True while the pin asks something of the client: Home's docket and the order's yellow. */
-export function deliveryPinNeedsClient(order: Pick<Order, "deliveryPin" | "fulfillmentMode">): boolean {
+export function deliveryPinNeedsClient(order: Pick<Order, "deliveryPin" | "fulfillmentMode"> & { state?: Order["state"] }): boolean {
+  if (inTrip(order.state)) return false;
   const view = deliveryPinView(order);
   return view?.kind === "ask" || view?.kind === "pay";
 }
@@ -130,7 +149,8 @@ export function appliedChangeLine(change: DeliveryPinChange | null | undefined):
 }
 
 /** Home's docket verb, keyed to the action (see `OrderNextAction`). */
-export function deliveryPinNextAction(order: Pick<Order, "deliveryPin" | "fulfillmentMode">): OrderNextAction | null {
+export function deliveryPinNextAction(order: Pick<Order, "deliveryPin" | "fulfillmentMode"> & { state?: Order["state"] }): OrderNextAction | null {
+  if (inTrip(order.state)) return null;
   const view = deliveryPinView(order);
   if (view?.kind === "ask") {
     return {
@@ -163,9 +183,33 @@ export function beforeDispatch(state: string): boolean {
  * body for the client, the rider and Operations ("The client confirmed…"), so
  * the client copy always comes from here.
  */
-export function deliveryPinNotificationCopy(type: string | null | undefined): { title: string; body: string } | null {
+export function deliveryPinNotificationCopy(
+  type: string | null | undefined,
+  orderState?: string | null,
+): { title: string; body: string } | null {
   switch (type) {
     case "delivery_pin_requested":
+      // Once the rider has it, the old ask reads as what it now is: the saved pin in use.
+      if (inTrip(orderState)) {
+        return {
+          title: "Your rider has your delivery pin",
+          body: "Your order is on its way to the pin you saved. You can still add who receives it from the order.",
+        };
+      }
+      // A rider is assigned: the pin can no longer move, so only presence is asked.
+      if (orderState === "rider_assigned") {
+        return {
+          title: "Will you be at your delivery pin?",
+          body: "A rider is assigned. Say you will be there to receive it.",
+        };
+      }
+      // Delivered, or otherwise past the pin: nothing is asked any more (GRIDGO answers 409 delivery_pin_locked).
+      if (PIN_DELIVERED.includes(orderState ?? "")) {
+        return { title: "Delivered to your pin", body: "Your order went to the pin you saved. Nothing more is needed." };
+      }
+      if (orderState && !PIN_ASK_OPEN.includes(orderState)) {
+        return { title: "Your delivery pin", body: "Nothing more is needed for this pin." };
+      }
       return {
         title: "Will you be at your delivery pin?",
         body: "Production is finished. Say you will be there, or change the pin once before a rider is assigned.",

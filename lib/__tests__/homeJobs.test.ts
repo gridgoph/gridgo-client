@@ -165,6 +165,14 @@ describe("homeNotice", () => {
     expect(moreNeedingYou(jobs, known("2026-12-06T03:41:00+08:00"), "elsewhere")).toBe(1);
   });
 
+  // Production run 1210N: an older job waiting on the client took the slot as tonight's order moved on.
+  it("leads with the newest job waiting on the client, whatever order the API lists them in", () => {
+    const tonight = order("tonight", "issue_window_open", { createdAt: "2026-12-10T21:30:00+08:00", updatedAt: "2026-12-10T22:24:00+08:00" });
+    const old = order("old-correction", "client_correction", { createdAt: "2026-11-05T10:00:00+08:00", updatedAt: "2026-12-10T22:25:00+08:00" });
+    expect(homeNotice(homeJobs([old, tonight]))?.order.id).toBe("tonight");
+    expect(homeNotice(homeJobs([tonight, old]))?.order.id).toBe("tonight");
+  });
+
   it("is the first job that needs the client otherwise, and nothing when none does", () => {
     expect(homeNotice(homeJobs([correction(), order("printing", "production")]))?.order.id).toBe("old-correction");
     expect(homeNotice(homeJobs([order("printing", "production")]))).toBeNull();

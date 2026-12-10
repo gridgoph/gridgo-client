@@ -7,6 +7,7 @@ import { Pressable } from "@/components/Pressable";
 import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
 import { MemberPerkNote } from "@/components/MemberParts";
 import { PayWithSheet, PlaceSheet, ShopSheet, ShopTags, shopFacts } from "@/components/express/PaySheets";
+import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
 import { GuideTarget } from "@/components/GuideTarget";
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
@@ -36,7 +37,9 @@ import {
   memberPerkLabel,
   memberPerkOf,
 } from "@/lib/memberships";
+import { expressSplit } from "@/lib/expressMoneySplit";
 import { checkPaymentReference } from "@/lib/payment";
+import { EXPRESS_SERVICE_FEE_LABEL, expressShowsServiceFee } from "@/lib/serviceFee";
 import { afterSheetClose } from "@/lib/sheet";
 import { voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
@@ -254,6 +257,10 @@ function Breakdown({ quote, cartId, delivery }: { quote: api.ExpressQuote; cartI
   const money = (value: number | null | undefined) => (value == null ? "—" : api.formatPhp(value));
   const voucherOff = quote.voucherDiscountMinor ?? 0;
   const orgOff = quote.organizationDiscountMinor ?? 0;
+  // 7AF18935: the draft's own printing and GRIDGO's fee, when they make up its item subtotal.
+  const split = expressShowsServiceFee(quote.gridgoFeeMinor)
+    ? expressSplit({ printingMinor: quote.printingMinor, feeMinor: quote.gridgoFeeMinor, totalMinor: quote.clientItemSubtotalMinor })
+    : null;
 
   const removeVoucher = async () => {
     setBusy(true);
@@ -282,7 +289,14 @@ function Breakdown({ quote, cartId, delivery }: { quote: api.ExpressQuote; cartI
 
   return (
     <View className="gap-1">
-      <MoneyLine label="Printing" value={money(quote.clientItemSubtotalMinor)} />
+      {split ? (
+        <>
+          <MoneyLine label="Printing" value={api.formatPhp(split.printingMinor)} />
+          <ServiceFeeRow label={EXPRESS_SERVICE_FEE_LABEL} amountMinor={split.feeMinor} rateBps={null} divider={false} compact showInfoIcon />
+        </>
+      ) : (
+        <MoneyLine label="Printing" value={money(quote.clientItemSubtotalMinor)} />
+      )}
       {delivery ? <MoneyLine label="Delivery" value={money(quote.deliveryFeeMinor)} /> : null}
       {orgOff > 0 ? <MoneyLine label="Organization discount" value={`−${api.formatPhp(orgOff)}`} /> : null}
       {memberPerkOf(quote) > 0 ? (

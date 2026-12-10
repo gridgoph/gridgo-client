@@ -30,7 +30,8 @@ it("hides the QR, says the price changed and that a paid transfer is not paid ag
   const order = acceptedOrder([QR_OPTION]);
   const view = await renderScreen(screenFor(order));
   expect(await screen.findByText("Pay GRIDGO")).toBeTruthy();
-  expect(screen.getByText("₱43.50")).toBeTruthy();
+  // The QR plate and, matching it, the breakdown total (7AF18935).
+  expect(screen.getAllByText("₱43.50")).toHaveLength(2);
   const lowered = acceptedOrder([QR_OPTION], { priceChanges: [loweredChange({ oldTotalMinor: 4350 })] as never }, { totalMinor: 2900 });
   servePayStart(lowered, 2900);
   await view.rerender(screenFor(lowered));

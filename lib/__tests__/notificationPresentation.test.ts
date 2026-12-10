@@ -64,6 +64,18 @@ describe("presentNotification", () => {
       expect(view.callout).toMatchObject({ tone: "warning", title: "Collect it, or ask for redelivery" });
     });
 
+    it("reads an old delivery pin ask as delivered once the order is, with no ask (1210N review)", () => {
+      for (const orderState of ["delivered", "issue_window_open", "completed"]) {
+        const view = presentNotification(
+          note({ title: "x", body: "x", type: "delivery_pin_requested", orderId: "ord_1", orderState, fulfillmentMode: "delivery" }),
+        );
+        expect(view.title).toBe("Delivered to your pin");
+        expect(view.body).toBe("Your order went to the pin you saved. Nothing more is needed.");
+        expect(view.callout).toBeNull();
+        expect(view.lane).toBe("update");
+      }
+    });
+
     it("does not keep asking once the order has been collected", () => {
       const view = presentNotification(
         note({

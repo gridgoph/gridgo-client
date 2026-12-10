@@ -5,6 +5,7 @@ import {
   clockFraction,
   clockLabel,
   defaultPayMethod,
+  exhaustedLine,
   moneyRows,
   nextInSortLabel,
   offeredShopPin,
@@ -16,6 +17,7 @@ import {
   refusalLine,
   refusedShopsLine,
   refusalOf,
+  rerouteErrorLine,
   reviewHoursLine,
   stageTitle,
   walkLine,
@@ -138,6 +140,22 @@ describe("money", () => {
     ]);
   });
 
+  // 7AF18935: the candidate sends its discounted total, not the discount.
+  it("names a discounted candidate's gap as its discount, so the rows add up to the new total", () => {
+    const candidate = { supplierId: "b", name: "B", printerType: "shop", distanceMeters: 450, readyAt: null, printingMinor: 5400, gridgoFeeMinor: 1100, deliveryFeeMinor: 8900, totalMinor: 14650, previousTotalMinor: 12000 };
+    expect(candidateRows(candidate, { pages: 18, showFee: true })).toEqual([
+      { label: "18 pages × ₱3", value: "₱54" },
+      { label: "GRIDGO service fee", value: "₱11", explainer: SERVICE_FEE_EXPLAINER },
+      { label: "Delivery · rider", value: "₱89" },
+      { label: "Discount", value: "−₱7.50" },
+      { label: "New total", value: "₱146.50", strong: true, note: "was ₱120.00" },
+    ]);
+    // Parts below the total cannot be explained: the new total stands alone.
+    expect(candidateRows({ ...candidate, totalMinor: 16000 }, { pages: 18, showFee: true })).toEqual([
+      { label: "New total", value: "₱160", strong: true, note: "was ₱120.00" },
+    ]);
+  });
+
   it("says same price or cheaper, never a higher one, for an automatic move", () => {
     expect(priceAgainst(4350, 4350)).toBe("same price");
     expect(priceAgainst(4000, 4350)).toBe("₱3.50 cheaper");
@@ -244,5 +262,20 @@ describe("the pay window without GRIDGO's time (review of #519)", () => {
     expect(clockLabel(new Date(1_000_000).toISOString(), 1_000_000 - 660_000, false)).toBe(CLOCK_CHECKING);
     expect(clockLabel(new Date(1_000_000).toISOString(), 1_000_000 - 60_000, true)).toBe("1:00");
     expect(clockFraction(new Date(1_000_000).toISOString(), 300, 1_000_000 + 60_000, false)).toBe(1);
+  });
+});
+
+describe("exhausted round wording (1210N)", () => {
+  const request = (shopInRound: number) => ({ requestId: "r", attempt: 1, previousOrderId: null, nextOrderId: null, shopInRound, shopsPerRound: 3 });
+  it("counts the shops this round really asked, never the round limit", () => {
+    expect(exhaustedLine({ request: request(2), events: [] })).toBe("We asked 2 shops. Nothing was charged.");
+    expect(exhaustedLine({ request: request(1), events: [{ state: "timed_out", at: "" }] })).toBe("The shop did not answer in time. Nothing was charged.");
+    expect(exhaustedLine({ request: request(1), events: [{ state: "declined", at: "" }] })).toBe("The shop said no. Nothing was charged.");
+    expect(exhaustedLine({ events: [] })).toBe("Nothing was charged.");
+  });
+  it("says a re-picked shop timed out rather than said no", () => {
+    expect(rerouteErrorLine("express_shop_already_asked", "timed_out")).toBe("That shop did not answer in time. Pick another one.");
+    expect(rerouteErrorLine("express_shop_already_asked", "declined")).toBe("That shop already said no. Pick another one.");
+    expect(rerouteErrorLine("express_shop_already_asked")).toBe("That shop already had this request. Pick another one.");
   });
 });

@@ -22,6 +22,7 @@ import type {
 } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { pickupWalkWords, readyLine } from "@/lib/express";
+import { expressSplit } from "@/lib/expressMoneySplit";
 import { receiptKept, receiptRejection } from "@/lib/expressResend";
 import { EXPRESS_SERVICE_FEE_LABEL, SERVICE_FEE_EXPLAINER } from "@/lib/serviceFee";
 
@@ -270,6 +271,21 @@ export function refusalOf(express: Pick<ExpressOrder, "events"> | null | undefin
   return null;
 }
 
+/**
+ * Under "No Nearby shop took it": how many shops this round really asked
+ * (`request.shopInRound`, never `shopsPerRound`, which is only the limit), and
+ * for a single shop what it did. A shop whose minute ran out did not answer;
+ * it did not say no (production run 1210N).
+ */
+export function exhaustedLine(express: Pick<ExpressOrder, "request" | "events"> | null | undefined): string {
+  const asked = express?.request?.shopInRound ?? null;
+  if (asked != null && asked > 1) return `We asked ${asked} shops. Nothing was charged.`;
+  const outcome = refusalOf(express);
+  if (outcome === "timed_out") return "The shop did not answer in time. Nothing was charged.";
+  if (outcome === "declined") return "The shop said no. Nothing was charged.";
+  return "Nothing was charged.";
+}
+
 /** "₱3" a page, when every page cost the same; null when it cannot be said exactly. */
 export function perPageMinor(printingMinor: number, pages: number): number | null {
   if (!pages || pages <= 0 || printingMinor % pages !== 0) return null;
@@ -278,6 +294,15 @@ export function perPageMinor(printingMinor: number, pages: number): number | nul
 
 function pesos(minor: number): string {
   return formatPhp(minor).replace(/\.00$/, "");
+}
+
+/**
+ * The tallest the breakdown's rows may stand before they scroll inside their
+ * box: a fifth of the window, never under four rows. On a 390x844 phone the
+ * QR, the receipt and Send receipt then stay on screen with 20 extras.
+ */
+export function moneyBoxRowsMaxHeight(windowHeight: number): number {
+  return Math.max(112, Math.round(windowHeight * 0.2));
 }
 
 export type MoneyRow = {
@@ -328,7 +353,7 @@ export function moneyRows(
     // named a figure it did not produce (review B4).
     rows.push({ label: EXPRESS_SERVICE_FEE_LABEL, value: pesos(money.gridgoFeeMinor), explainer: SERVICE_FEE_EXPLAINER });
   } else {
-    // With the fee switched off it stays inside Printing: no sign of it anywhere.
+    // No fee to name (zero, or an older GRIDGO without it): Printing carries it all.
     rows.push({ label: `Printing · ${pagesWord}`, value: pesos(money.printingMinor + money.gridgoFeeMinor) });
     rows.push(...extras);
   }
@@ -378,7 +403,11 @@ export function offeredShopPin(
   return { lat: shop.location.lat, lng: shop.location.lng };
 }
 
-/** The pricier shop's breakdown on "The next shop costs more". */
+/**
+ * The pricier shop's breakdown on "The next shop costs more". The candidate
+ * carries its discounted total but not the discount, so a positive gap is
+ * that discount; any other gap leaves the new total alone (7AF18935).
+ */
 export function candidateRows(
   candidate: ExpressRerouteCandidate,
   options: { pages: number; showFee: boolean },
@@ -386,14 +415,24 @@ export function candidateRows(
   const unit = perPageMinor(candidate.printingMinor, options.pages);
   const pagesWord = `${options.pages} ${options.pages === 1 ? "page" : "pages"}`;
   const rows: MoneyRow[] = [];
-  if (options.showFee) {
-    rows.push({ label: unit != null ? `${pagesWord} × ${pesos(unit)}` : pagesWord, value: pesos(candidate.printingMinor) });
-    // The candidate's own fee, never labelled with the previous shop's rule.
-    rows.push({ label: EXPRESS_SERVICE_FEE_LABEL, value: pesos(candidate.gridgoFeeMinor), explainer: SERVICE_FEE_EXPLAINER });
-  } else {
-    rows.push({ label: pagesWord, value: pesos(candidate.printingMinor + candidate.gridgoFeeMinor) });
+  const split = expressSplit({
+    printingMinor: candidate.printingMinor,
+    feeMinor: candidate.gridgoFeeMinor,
+    deliveryMinor: candidate.deliveryFeeMinor,
+    totalMinor: candidate.totalMinor,
+    unnamedDiscount: "Discount",
+  });
+  if (split) {
+    if (options.showFee) {
+      rows.push({ label: unit != null ? `${pagesWord} × ${pesos(unit)}` : pagesWord, value: pesos(split.printingMinor) });
+      // The candidate's own fee, never labelled with the previous shop's rule.
+      rows.push({ label: EXPRESS_SERVICE_FEE_LABEL, value: pesos(split.feeMinor), explainer: SERVICE_FEE_EXPLAINER });
+    } else {
+      rows.push({ label: pagesWord, value: pesos(split.printingMinor + split.feeMinor) });
+    }
+    if (split.deliveryMinor > 0) rows.push({ label: "Delivery · rider", value: pesos(split.deliveryMinor) });
+    for (const discount of split.discounts) rows.push({ label: discount.label, value: `−${pesos(discount.minor)}` });
   }
-  if (candidate.deliveryFeeMinor > 0) rows.push({ label: "Delivery · rider", value: pesos(candidate.deliveryFeeMinor) });
   rows.push({
     label: "New total",
     value: pesos(candidate.totalMinor),
@@ -526,12 +565,15 @@ export function walkLine(point: { distanceMeters: number; walkingTimeMinutes: nu
 }
 
 /** The reroute errors a client can meet, in plain words. */
-export function rerouteErrorLine(code: string | null): string {
+export function rerouteErrorLine(code: string | null, refusal: "declined" | "timed_out" | null = null): string {
   switch (code) {
     case "express_price_changed":
       return "That price just changed. Check the new total and try again.";
     case "express_shop_already_asked":
-      return "That shop already said no. Pick another one.";
+      // Say what the shop really did: only a decline is a "no".
+      if (refusal === "timed_out") return "That shop did not answer in time. Pick another one.";
+      if (refusal === "declined") return "That shop already said no. Pick another one.";
+      return "That shop already had this request. Pick another one.";
     case "express_shop_unavailable":
       return "That shop can't take it right now. Pick another one.";
     case "express_reroute_not_waiting":

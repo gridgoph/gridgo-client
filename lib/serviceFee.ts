@@ -71,6 +71,17 @@ export function serviceFeeVisibleToClient(
 }
 
 /**
+ * Whether an Express screen names GRIDGO's fee (captain, 4 and 10 Dec 2026).
+ *
+ * Express shows the fee in pesos whenever there is one, whatever Operations'
+ * `serviceFeeVisibleToClient` says: that switch governs regular orders only.
+ * A zero or unknown fee names nothing, so no "₱0.00" row appears.
+ */
+export function expressShowsServiceFee(feeMinor: number | null | undefined): boolean {
+  return feeMinor != null && feeMinor > 0;
+}
+
+/**
  * What the client is charged for printing: the shop's items with GRIDGO's
  * charge already inside them.
  *
