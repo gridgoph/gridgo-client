@@ -36,6 +36,11 @@ const BEFORE_DISPATCH = ["production", "supplier_self_qc", "ready_for_dispatch"]
  */
 const IN_TRIP = ["picked_up", "out_for_delivery"];
 
+/** Where the old pin ask still asks for the pin itself (no state means an older payload: keep its copy). */
+const PIN_ASK_OPEN = ["production", "supplier_self_qc", "ready_for_dispatch"];
+/** Delivered: the pin step is over. */
+const PIN_DELIVERED = ["delivered", "issue_window_open", "completed", "payout_released"];
+
 /** True once the rider has picked the order up: the pin is not asked about any more. */
 export function inTrip(state: string | null | undefined): boolean {
   return IN_TRIP.includes(state ?? "");
@@ -197,6 +202,13 @@ export function deliveryPinNotificationCopy(
           title: "Will you be at your delivery pin?",
           body: "A rider is assigned. Say you will be there to receive it.",
         };
+      }
+      // Delivered, or otherwise past the pin: nothing is asked any more (GRIDGO answers 409 delivery_pin_locked).
+      if (PIN_DELIVERED.includes(orderState ?? "")) {
+        return { title: "Delivered to your pin", body: "Your order went to the pin you saved. Nothing more is needed." };
+      }
+      if (orderState && !PIN_ASK_OPEN.includes(orderState)) {
+        return { title: "Your delivery pin", body: "Nothing more is needed for this pin." };
       }
       return {
         title: "Will you be at your delivery pin?",

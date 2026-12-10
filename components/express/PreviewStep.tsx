@@ -638,12 +638,27 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
         accessibilityRole="button"
         // Enabled to TalkBack and VoiceOver too: activating it says what is missing.
         accessibilityHint={ticked ? undefined : tickFirstLine(tickable)}
-        className={ticked ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
+        className={waitingButton(ticked, false)}
       >
-        <Text className="text-button text-action-yellow-on">{choosesPrinter ? "Choose who prints it" : "Continue to pay"}</Text>
+        <Text className={waitingLabel(ticked)}>{choosesPrinter ? "Choose who prints it" : "Continue to pay"}</Text>
       </Pressable>
     </View>
   );
+}
+
+/**
+ * Before the tick the button still answers a tap (it says what is missing), so
+ * it is drawn as a readable secondary button rather than a faded yellow one:
+ * at 38% the label fell to about 2:1. Yellow, the screen's one primary, comes
+ * with the tick. Only a send in flight is truly disabled.
+ */
+function waitingButton(ticked: boolean, busy: boolean): string {
+  if (!ticked) return "gg-btn-secondary";
+  return busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary";
+}
+
+function waitingLabel(ticked: boolean): string {
+  return ticked ? "text-button text-action-yellow-on" : "text-button text-text-primary";
 }
 
 const TICK_FIRST = "Tick Looks right first.";
@@ -735,9 +750,9 @@ function ClassicFooter({
         accessibilityRole="button"
         accessibilityState={{ disabled: busy }}
         accessibilityHint={ticked ? undefined : tickFirstLine(tickable)}
-        className={ticked && !busy ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
+        className={waitingButton(ticked, busy)}
       >
-        <Text className="text-button text-action-yellow-on">
+        <Text className={waitingLabel(ticked)}>
           {continueLabel ?? (choosesPrinter ? "Choose who prints it" : "Continue to pay")}
         </Text>
       </Pressable>

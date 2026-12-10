@@ -14,8 +14,13 @@ import type { ExpressEvent, Order } from "@/lib/api";
 
 export type ShopRefusal = "declined" | "timed_out";
 
-/** A request is a handful of attempts; this bounds the walk if a link ever loops. */
-const MAX_ATTEMPTS = 12;
+/**
+ * A request can run many rounds (up to 20 shops a round, and "Keep trying
+ * Nearby" starts new ones), and every attempt is its own order. This bound is
+ * only a backstop far above any real request; the `seen` set is what stops a
+ * link that loops.
+ */
+const MAX_ATTEMPTS = 500;
 
 /** The shops that refused on one attempt, by what they did; the latest event wins. */
 export function refusalsBySupplier(events: ExpressEvent[] | null | undefined): Record<string, ShopRefusal> {
@@ -28,7 +33,11 @@ export function refusalsBySupplier(events: ExpressEvent[] | null | undefined): R
   return out;
 }
 
-/** Reads back from `orderId` through earlier attempts for `supplierId`'s answer; null when unknown or unreadable. */
+/**
+ * Reads back from `orderId` through earlier attempts for `supplierId`'s answer;
+ * null when unknown or unreadable. Callers do not wait on it before releasing
+ * the screen: it can be many reads.
+ */
 export async function requestRefusalOf(
   orderId: string,
   supplierId: string,

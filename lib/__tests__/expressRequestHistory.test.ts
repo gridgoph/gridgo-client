@@ -23,6 +23,11 @@ describe("requestRefusalOf (1210N)", () => {
     expect(await requestRefusalOf("a3", "shop_c", read)).toBeNull();
     expect(await requestRefusalOf("missing", "shop_a", read)).toBeNull();
   });
+  it("reaches a decline on the first attempt of a long, many-round request", async () => {
+    const long: Record<string, Order> = { o1: attempt("o1", null, [{ state: "declined", at: "", supplierId: "shop_1" }]) };
+    for (let n = 2; n <= 60; n += 1) long[`o${n}`] = attempt(`o${n}`, `o${n - 1}`, [{ state: "timed_out", at: "", supplierId: `shop_${n}` }]);
+    expect(await requestRefusalOf("o60", "shop_1", async (id) => long[id])).toBe("declined");
+  });
   it("stops on a link that loops", async () => {
     const loop = { x: attempt("x", "x", []) };
     expect(await requestRefusalOf("x", "shop_a", async (id) => loop[id as "x"])).toBeNull();

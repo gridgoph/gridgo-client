@@ -28,6 +28,10 @@ it("says to tick Looks right when the continue button is tapped first, and does 
   // Not announced as disabled: TalkBack and VoiceOver can activate it and hear why it waits.
   expect(button.props.accessibilityState?.disabled).not.toBe(true);
   expect(button.props.accessibilityHint).toBe("Tick Looks right first.");
+  // Operable, so drawn readable: a secondary button in primary ink, never the faded 38% primary.
+  expect(button.props.className).toBe("gg-btn-secondary");
+  expect(button.props.className).not.toContain("gg-disabled");
+  expect(screen.getByText("Choose who prints it").props.className).toContain("text-text-primary");
   fireEvent.press(button);
   const hint = await screen.findByText("Tick Looks right first.");
   // Primary ink, never the amber warning hue (under 4.5:1 on white).
