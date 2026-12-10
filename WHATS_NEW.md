@@ -21,6 +21,11 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.931 (Fix)
+
+- On the Express map, a shop card now shows the GRIDGO service fee inside its total, so the total adds up.
+- A shop that ran out of time no longer reads as a "no", and the delivery pin stops asking once it is on its way.
+
 ## 1.0.920 (Fix)
 
 - Fixed Express map pin overlap, shop card prices, travel distances, closed-hours messages, and the service fee label.
