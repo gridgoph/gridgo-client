@@ -7175,6 +7175,10 @@ export type ExpressPrinterFacts = {
   askPrice?: boolean;
   /** The product and unit an Ask price pin is asked about. */
   product?: ExpressProductUnit | null;
+  /** When this closed shop next opens (ISO-8601), if GRIDGO sends it on Express cards. */
+  nextOpeningAt?: string | null;
+  /** Shop opening-hours summary, if GRIDGO sends it on Express cards. */
+  hours?: ShopHours | null;
 };
 
 export type ExpressUnavailableReason =

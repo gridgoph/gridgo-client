@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Platform, useWindowDimensions, View } from "react-native";
 
 import { PinGroupList } from "@/components/express/PinGroupList";
@@ -13,8 +13,9 @@ import { directoryPins, framedDirectoryIds, framedPrinterIds, groupListRows, hom
 import { useBarangayAreas } from "@/store/barangayAreas";
 import type { ExpressPlace } from "@/store/express";
 
-/** The locate button over the map's top right corner (PrinterStep: top-4, h-14): a fan stays below it. */
+/** The locate button over the map's top right corner (PrinterStep: top-4, right-4, h-14, w-14): fans and selected pins keep clear of it. */
 const LOCATE_BUTTON_FOOT = 72;
+const LOCATE_BUTTON_INSET = { width: LOCATE_BUTTON_FOOT, height: LOCATE_BUTTON_FOOT };
 
 /**
  * The full-screen map on Express "Who prints it?" (gridgo-client#478, report
@@ -22,7 +23,7 @@ const LOCATE_BUTTON_FOOT = 72;
  * this order's total, home printers as a dashed circle over their barangay.
  * A tap on a chip opens that printer's card; nothing is picked by the map.
  */
-export function PrinterMap({
+export const PrinterMap = memo(function PrinterMap({
   place,
   cards,
   locations,
@@ -96,25 +97,34 @@ export function PrinterMap({
     const able = cards.filter((card) => !isExpressUnavailable(card));
     return framedPrinterIds(able.length ? able : cards, pins);
   }, [locations, cards, pins, place]);
-  const model = printerMapModel({
-    theme,
-    place,
-    printers: pins,
-    routeColor: colors.actionYellow,
-    padBottom,
-    recenterKey,
-    frame,
-    longPress: onLongPress != null,
-    pending,
-    searching,
-    reduceMotion,
-    groups,
-    fanInsetTop: LOCATE_BUTTON_FOOT,
-  });
-  const pick = (id: string) => {
-    setListIds(null);
-    onPrinter(id);
-  };
+  const hasLongPress = onLongPress != null;
+  const model = useMemo(
+    () =>
+      printerMapModel({
+        theme,
+        place,
+        printers: pins,
+        routeColor: colors.actionYellow,
+        padBottom,
+        recenterKey,
+        frame,
+        longPress: hasLongPress,
+        pending,
+        searching,
+        reduceMotion,
+        groups,
+        fanInsetTop: LOCATE_BUTTON_FOOT,
+        locateInset: LOCATE_BUTTON_INSET,
+      }),
+    [theme, place, pins, colors.actionYellow, padBottom, recenterKey, frame, hasLongPress, pending, searching, reduceMotion, groups],
+  );
+  const pick = useCallback(
+    (id: string) => {
+      setListIds(null);
+      onPrinter(id);
+    },
+    [onPrinter],
+  );
   return (
     <View className="flex-1" onLayout={(event) => setMapHeight(event.nativeEvent.layout.height)}>
       <PrinterMapFrame model={model} onPrinter={pick} onLongPress={onLongPress} onGroup={setListIds} />
@@ -128,4 +138,4 @@ export function PrinterMap({
         /> : null}
     </View>
   );
-}
+});

@@ -100,6 +100,8 @@ export type MapModel = {
   printerGroups?: PinGroups | null;
   /** Map controls over the top of the printer map (the locate button): a fan keeps clear of them. */
   fanInsetTop?: number;
+  /** Top-right control footprint (my-location button) that a selected pin stays clear of. */
+  locateInset?: { width: number; height: number } | null;
   /** A key for the printers the view frames with the client's place; refit only when this changes. */
   frame?: string[];
   /** The client's place as the blue "you are here" dot instead of the drop-off teardrop. */
@@ -448,6 +450,13 @@ export function buildMapHtml(model: MapModel): string {
     var lastZoom = null;
     // Where the last draw put each chip, for checking what a fan would cover.
     var drawnBoxes = [];
+    // Selected pin clearance: checked once per selection or panel-height change, never during a pan.
+    // After a client hand-pans the map, re-check only when the selected pin itself changes.
+    var clearedSelectId = null;
+    var clearedSelectKey = null;
+    var pendingSelectCheck = false;
+    var userPannedForSelection = false;
+    var userDragging = false;
     var FAN_ZOOM = ${FAN_ZOOM};
     var dragging = false;
     // The client moved the map themselves; stop fitting it until they ask.
@@ -457,6 +466,8 @@ export function buildMapHtml(model: MapModel): string {
     var recenterKey = null;
 
     function userMove() {
+      userPannedForSelection = true;
+      pendingSelectCheck = false;
       if (userMoved) return;
       userMoved = true;
       notify({ type: 'moved' });
@@ -469,10 +480,117 @@ export function buildMapHtml(model: MapModel): string {
     }
 
     function fitOptions(m) {
-      var top = 36 + (m.padTop || 0);
+      var top = Math.max(36 + (m.padTop || 0), m.locateInset ? m.locateInset.height + 16 : 0);
       var bottom = 36 + (m.padBottom || 0);
       // Reduced motion moves the camera in one step, never a pan (UX review of #547).
       return { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], maxZoom: 17, animate: !m.reduceMotion };
+    }
+
+    // Minimal pan [dx, dy] so a selected chip clears the map edges, the bottom
+    // shop card (and attribution), and the top-right my-location button.
+    // Mirrors selectedPinPanOffset in lib/mapHtml.ts.
+    function computeSelectedPan(x, y, w, h, mapW, mapH, padTop, padBottom, attrH, locateInset) {
+      var margin = 12;
+      var hw = w / 2;
+      var hh = h / 2;
+      var safeLeft = margin + hw;
+      var safeRight = mapW - margin - hw;
+      var safeTop = padTop + margin + hh;
+      var safeBottom = mapH - padBottom - attrH - margin - hh;
+      var tx = x;
+      var ty = y;
+      if (safeLeft <= safeRight) tx = Math.min(safeRight, Math.max(safeLeft, tx));
+      else tx = mapW / 2;
+      if (safeTop <= safeBottom) ty = Math.min(safeBottom, Math.max(safeTop, ty));
+      else ty = (padTop + Math.max(padTop, mapH - padBottom)) / 2;
+      if (locateInset && locateInset.width > 0 && locateInset.height > 0) {
+        var avoidLeft = mapW - locateInset.width - margin;
+        var avoidBottom = locateInset.height + margin;
+        if (tx + hw > avoidLeft && ty - hh < avoidBottom) {
+          var downY = avoidBottom + hh;
+          var leftX = avoidLeft - hw;
+          var canDown = downY <= safeBottom;
+          var canLeft = leftX >= safeLeft;
+          if (canDown && (!canLeft || Math.abs(downY - ty) <= Math.abs(tx - leftX))) {
+            ty = downY;
+          } else if (canLeft) {
+            tx = leftX;
+          } else {
+            tx = Math.max(safeLeft, leftX);
+          }
+        }
+      }
+      return [Math.round(x - tx), Math.round(y - ty)];
+    }
+
+    function ensureSelectedVisible(m) {
+      var printers = m.printers || [];
+      var selected = null;
+      for (var i = 0; i < printers.length; i++) {
+        if (printers[i].selected) { selected = printers[i]; break; }
+      }
+      if (!selected || m.searching) {
+        clearedSelectId = null;
+        clearedSelectKey = null;
+        pendingSelectCheck = false;
+        userPannedForSelection = false;
+        return;
+      }
+      var selectionChanged = selected.id !== clearedSelectId;
+      if (selectionChanged) {
+        userPannedForSelection = false;
+      } else if (userPannedForSelection) {
+        pendingSelectCheck = false;
+        return;
+      }
+      if (!mapLoaded || pendingFan) return;
+      var selectKey = selected.id + '|' + (m.padBottom || 0) + '|' + (m.padTop || 0) + '|'
+        + (m.locateInset ? m.locateInset.width + 'x' + m.locateInset.height : '');
+      if (selectKey === clearedSelectKey) return;
+      if (moving) {
+        if (!userDragging && !userPannedForSelection) pendingSelectCheck = true;
+        return;
+      }
+      var size = map.getSize();
+      if (!size || size.x <= 0 || size.y <= 0) return;
+      var px = null, py = null, w = 104, h = 44;
+      if (fan && fan.ids.indexOf(selected.id) !== -1) {
+        var def = m.printerGroups && m.printerGroups.fans ? m.printerGroups.fans[fan.key] : null;
+        var k = fan.ids.indexOf(selected.id);
+        var centre = map.latLngToContainerPoint([fan.lat, fan.lng]);
+        var off = (def && def.offsets[k]) || [0, 0];
+        var tgt = (def && def.targets[k]) || [104, 44];
+        px = centre.x + off[0];
+        py = centre.y + off[1];
+        w = tgt[0];
+        h = tgt[1];
+      } else {
+        for (var j = 0; j < drawnBoxes.length; j++) {
+          var b = drawnBoxes[j];
+          if (b.ids.indexOf(selected.id) !== -1) {
+            var pt = map.latLngToContainerPoint([b.lat, b.lng]);
+            px = pt.x;
+            py = pt.y;
+            w = Math.ceil(b.w * 1.08);
+            h = Math.ceil(b.h * 1.08) + 6;
+            break;
+          }
+        }
+        if (px == null) {
+          var fallback = map.latLngToContainerPoint([selected.lat, selected.lng]);
+          px = fallback.x;
+          py = fallback.y;
+        }
+      }
+      var attrEl = document.querySelector('.leaflet-control-attribution');
+      var attrH = attrEl && attrEl.offsetHeight ? attrEl.offsetHeight + 6 : 0;
+      var delta = computeSelectedPan(px, py, w, h, size.x, size.y, m.padTop || 0, m.padBottom || 0, attrH, m.locateInset || null);
+      clearedSelectId = selected.id;
+      clearedSelectKey = selectKey;
+      pendingSelectCheck = false;
+      if ((delta[0] !== 0 || delta[1] !== 0) && typeof map.panBy === 'function') {
+        map.panBy(delta, { animate: !m.reduceMotion });
+      }
     }
 
     // The client put the pin down themselves (tap or drag): it is where they
@@ -885,7 +1003,8 @@ export function buildMapHtml(model: MapModel): string {
       if (!map) {
         map = L.map('map', { zoomControl: false, attributionControl: true });
         L.control.zoom({ position: 'bottomright' }).addTo(map);
-        map.on('dragstart', userMove);
+        map.on('dragstart', function () { userDragging = true; userMove(); });
+        map.on('dragend', function () { userDragging = false; });
         map.on('dblclick', userMove);
         var surface = map.getContainer();
         surface.addEventListener('wheel', userMove, { passive: true });
@@ -906,6 +1025,12 @@ export function buildMapHtml(model: MapModel): string {
         map.on('moveend', function () {
           moving = false;
           if (pendingFan && mapLoaded) commitFan();
+          else if (pendingSelectCheck && mapLoaded && !userDragging && !userPannedForSelection) {
+            pendingSelectCheck = false;
+            ensureSelectedVisible(MODEL);
+          } else {
+            pendingSelectCheck = false;
+          }
         });
         map.on('load', function () { mapLoaded = true; });
         // A smaller map (a rotated phone, a resized window) rechecks an open fan.
@@ -1044,13 +1169,18 @@ export function buildMapHtml(model: MapModel): string {
           }).addTo(map));
         }
         // Refit only when the place or the framed printers change: a tap that
-        // picks a printer must not slide the map out from under the finger.
+        // picks a printer must not slide the map out from under the finger
+        // unless the selected pin is obscured by the locate button or shop card.
         var key = JSON.stringify([m.dropoff && [m.dropoff.lat, m.dropoff.lng], m.frame || [], m.recenterKey || 0]);
-        if (key === printerFrameKey || userMoved) return;
+        if (key === printerFrameKey || userMoved) {
+          ensureSelectedVisible(m);
+          return;
+        }
         printerFrameKey = key;
         if (bounds.length >= 2) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 16 }));
         else if (bounds.length === 1) map.setView(bounds[0], 14, { animate: !m.reduceMotion });
         else map.setView([${DAVAO_CENTRE.lat}, ${DAVAO_CENTRE.lng}], ${DAVAO_CENTRE.zoom});
+        ensureSelectedVisible(m);
         return;
       }
 
@@ -1100,6 +1230,8 @@ export function buildMapHtml(model: MapModel): string {
 
     applyModel(MODEL);
     bindPicking();
+    // Printer maps accept host updates as soon as Leaflet is wired, without waiting for every map tile image to download.
+    if (MODEL.printers) notify({ type: 'ready' });
 
     // Search / Use my location set the pin from JS. Clear the tap-guard so
     // the map pans to the new point; a finger-tap still skips that pan.
@@ -1234,12 +1366,15 @@ export type MapMessage =
   | { type: "printer"; id: string }
   | { type: "longpress"; lat: number; lng: number }
   /** A same-building group too big to fan out: list these shops instead. */
-  | { type: "group"; ids: string[] };
+  | { type: "group"; ids: string[] }
+  /** Printer map script finished initializing and can receive host updates immediately. */
+  | { type: "ready" };
 
 export function parseMapMessage(data: unknown): MapMessage | null {
   if (typeof data !== "string") return null;
   try {
     const value = JSON.parse(data) as { type?: unknown; lat?: unknown; lng?: unknown; id?: unknown; ids?: unknown };
+    if (value.type === "ready") return { type: "ready" };
     if (value.type === "printer" && typeof value.id === "string" && value.id) return { type: "printer", id: value.id };
     if (value.type === "group" && Array.isArray(value.ids) && value.ids.length > 0 && value.ids.length <= 500) {
       const ids = (value.ids as unknown[]).filter((id): id is string => typeof id === "string" && id.length > 0);
@@ -1287,6 +1422,8 @@ export function printerMapModel(input: {
   groups?: PinGroups | null;
   /** Controls over the top of the map that a fan must not sit under. */
   fanInsetTop?: number;
+  /** Top-right control footprint (my-location button) that a selected pin stays clear of. */
+  locateInset?: { width: number; height: number } | null;
 }): MapModel {
   return {
     theme: input.theme,
@@ -1302,6 +1439,7 @@ export function printerMapModel(input: {
     printers: input.printers,
     printerGroups: input.groups ?? null,
     fanInsetTop: input.fanInsetTop ?? 0,
+    locateInset: input.locateInset ?? null,
     // Refit when the framed set changes, not when one is tapped.
     frame: (input.frame ?? input.printers.map((pin) => pin.id)).slice().sort(),
     // A saved address is not where the client is: only a measured point is "you are here".
@@ -1315,4 +1453,70 @@ export function printerMapModel(input: {
     searching: input.searching ?? false,
     reduceMotion: input.reduceMotion ?? false,
   };
+}
+
+export type SelectedPinPanInput = {
+  /** Selected chip centre in map container pixels. */
+  x: number;
+  y: number;
+  /** Selected chip width and height in pixels. */
+  width: number;
+  height: number;
+  /** Map container dimensions in pixels. */
+  mapWidth: number;
+  mapHeight: number;
+  /** Top inset and bottom panel height in pixels. */
+  padTop?: number;
+  padBottom?: number;
+  /** Attribution bar height above padBottom in pixels. */
+  attributionHeight?: number;
+  /** Top-right my-location button footprint to keep clear of. */
+  locateInset?: { width: number; height: number } | null;
+  /** Breathing room around edges and overlays. */
+  margin?: number;
+};
+
+/**
+ * Minimal Leaflet `panBy([dx, dy])` offset so a selected pin chip stays clear
+ * of the map edges, the bottom shop card (and attribution), and the top-right
+ * my-location button. Returns `{ dx: 0, dy: 0 }` when already clear.
+ *
+ * Mirrors `computeSelectedPan` embedded in `buildMapHtml`.
+ */
+export function selectedPinPanOffset(input: SelectedPinPanInput): { dx: number; dy: number } {
+  const margin = input.margin ?? 12;
+  const padTop = input.padTop ?? 0;
+  const padBottom = input.padBottom ?? 0;
+  const attrH = input.attributionHeight ?? 0;
+  const hw = input.width / 2;
+  const hh = input.height / 2;
+  const safeLeft = margin + hw;
+  const safeRight = input.mapWidth - margin - hw;
+  const safeTop = padTop + margin + hh;
+  const safeBottom = input.mapHeight - padBottom - attrH - margin - hh;
+  let tx = input.x;
+  let ty = input.y;
+  if (safeLeft <= safeRight) tx = Math.min(safeRight, Math.max(safeLeft, tx));
+  else tx = input.mapWidth / 2;
+  if (safeTop <= safeBottom) ty = Math.min(safeBottom, Math.max(safeTop, ty));
+  else ty = (padTop + Math.max(padTop, input.mapHeight - padBottom)) / 2;
+  const inset = input.locateInset;
+  if (inset && inset.width > 0 && inset.height > 0) {
+    const avoidLeft = input.mapWidth - inset.width - margin;
+    const avoidBottom = inset.height + margin;
+    if (tx + hw > avoidLeft && ty - hh < avoidBottom) {
+      const downY = avoidBottom + hh;
+      const leftX = avoidLeft - hw;
+      const canDown = downY <= safeBottom;
+      const canLeft = leftX >= safeLeft;
+      if (canDown && (!canLeft || Math.abs(downY - ty) <= Math.abs(tx - leftX))) {
+        ty = downY;
+      } else if (canLeft) {
+        tx = leftX;
+      } else {
+        tx = Math.max(safeLeft, leftX);
+      }
+    }
+  }
+  return { dx: Math.round(input.x - tx), dy: Math.round(input.y - ty) };
 }

@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { EXPRESS_RIGHTS_SCOPE } from "@/components/express/PayStep";
 import * as api from "@/lib/api";
@@ -133,5 +133,6 @@ export function useAskShop() {
     }
   };
 
-  return { ask, busy, error, clearError: () => setError(null) };
+  const clearError = useCallback(() => setError(null), []);
+  return { ask, busy, error, clearError };
 }

@@ -16,12 +16,22 @@
  */
 
 import { formatPhp, type ExpressPrinterLocation, type ExpressPaymentMethod, type ExpressService, type ExpressShop } from "@/lib/api";
-import { distanceLabel as shopDistance, readyLine, type ExpressFulfilment, type ExpressPrint } from "@/lib/express";
+import {
+  distanceLabel as shopDistance,
+  pickupWalkWords,
+  readyLine,
+  WALK_TIME_MAX_METERS,
+  type ExpressFulfilment,
+  type ExpressPrint,
+} from "@/lib/express";
 import { planSizeLabel, planTypeLabel } from "@/lib/expressPreview";
 import type { DeliveryPause } from "@/lib/gridgoHours";
 import { isHomePrinter } from "@/lib/homePrinter";
 import { DAVAO_DOWNTOWN } from "@/lib/geocode";
+import { reviewMoment } from "@/lib/operatingHours";
 import { haversineMetres, isGeoPoint, type GeoPoint } from "@/lib/tracking";
+
+export { pickupWalkWords, WALK_TIME_MAX_METERS };
 
 export type MapSort = "nearest" | "cheapest" | "top_rated" | "fewest_jobs" | "ready_soonest";
 
@@ -288,6 +298,120 @@ export function unavailableFootLine(count: number, pause: DeliveryPause | null =
   return count === 1
     ? "1 shop near you is on the map, but can't take this Express order. Tap it to see why."
     : `${count} shops near you are on the map, but can't take this Express order. Tap one to see why.`;
+}
+
+/** True when every shop on the map is closed right now (for example at night). */
+export function allShopsClosed(
+  cards: Pick<ExpressShop, "unavailableReason" | "isOpenNow" | "openStatus">[],
+): boolean {
+  return cards.length > 0 && cards.every((card) => card.unavailableReason === "closed_now" || saysClosed(card));
+}
+
+/**
+ * The earliest future opening time among closed shops when GRIDGO includes
+ * `nextOpeningAt` (or `hours.nextOpeningAt`) on the cards; null when none carry it.
+ */
+export function earliestOpeningLabel(
+  cards: Pick<ExpressShop, "nextOpeningAt" | "hours">[],
+  now: Date = new Date(),
+): string | null {
+  let soonestIso: string | null = null;
+  let soonestMs = Number.POSITIVE_INFINITY;
+  const nowMs = now.getTime();
+  for (const card of cards) {
+    const raw = card.nextOpeningAt ?? card.hours?.nextOpeningAt ?? null;
+    if (!raw) continue;
+    const ms = Date.parse(raw);
+    if (!Number.isFinite(ms) || ms <= nowMs) continue;
+    if (ms < soonestMs) {
+      soonestMs = ms;
+      soonestIso = raw;
+    }
+  }
+  return soonestIso ? reviewMoment(soonestIso, now) : null;
+}
+
+/**
+ * Honest bottom-bar and sheet copy whenever no shop can take an Express job now:
+ * preserves GRIDGO's delivery-pause wording, names closed shops (and the first
+ * opening when the server provides it), and directs the client to the regular flow.
+ */
+export function noShopNotice(input: {
+  greyed: Pick<ExpressShop, "unavailableReason" | "isOpenNow" | "openStatus" | "nextOpeningAt" | "hours">[];
+  pause: DeliveryPause | null;
+  canSwitch: boolean;
+  now?: Date;
+}): { title: string; body: string } {
+  if (input.greyed.length > 0) {
+    if (input.pause) {
+      return {
+        title: "No printer can take this Express order",
+        body: unavailableFootLine(input.greyed.length, input.pause, input.canSwitch),
+      };
+    }
+    if (allShopsClosed(input.greyed)) {
+      const firstOpens = earliestOpeningLabel(input.greyed, input.now);
+      return {
+        title: "Nearby shops are closed",
+        body: firstOpens
+          ? `First shop opens ${firstOpens}. Order the regular way to schedule it.`
+          : "No shop near you is open for Express right now. Order the regular way to schedule it.",
+      };
+    }
+    return {
+      title: "No printer can take this Express order",
+      body: unavailableFootLine(input.greyed.length, null, input.canSwitch),
+    };
+  }
+  return {
+    title: "No printer can take these files right now",
+    body: input.canSwitch ? "Try Pick up, or try again in a little while." : "Try again in a little while.",
+  };
+}
+
+export type PanelAction = {
+  mode: "searching" | "show" | "regular" | "close" | "empty_filters";
+  label: string;
+  disabled: boolean;
+};
+
+/**
+ * Primary button rule for Sort and Filters sheets:
+ * - While searching (`!settled`), keep PR #547's uncounted "Show print shops" / "Show printers".
+ * - When printers match, show the live positive count.
+ * - Never say "Show 0 printers" or "Show 0 print shops".
+ */
+export function panelActionState(input: {
+  kind: "sort" | "filters";
+  settled: boolean;
+  totalAvailable: number;
+  matchingCount: number;
+  hasActiveFilters: boolean;
+  canOrderRegular: boolean;
+}): PanelAction {
+  if (!input.settled) {
+    return {
+      mode: "searching",
+      label: input.kind === "sort" ? "Show print shops" : "Show printers",
+      disabled: false,
+    };
+  }
+  if (input.matchingCount > 0) {
+    const label =
+      input.kind === "sort"
+        ? `Show ${input.matchingCount} print ${input.matchingCount === 1 ? "shop" : "shops"}`
+        : `Show ${input.matchingCount} ${input.matchingCount === 1 ? "printer" : "printers"}`;
+    return { mode: "show", label, disabled: false };
+  }
+  if (input.totalAvailable === 0) {
+    return input.canOrderRegular
+      ? { mode: "regular", label: "Order the regular way", disabled: false }
+      : { mode: "close", label: "Back to map", disabled: false };
+  }
+  if (input.kind === "filters" && input.hasActiveFilters) {
+    return { mode: "empty_filters", label: "No matching printers", disabled: true };
+  }
+  return { mode: "close", label: "Back to map", disabled: false };
 }
 
 /** A3 and Plans are shops only: home printers do documents. */
@@ -772,10 +896,9 @@ export function readyWords(readyAt: string | null | undefined, now: Date = new D
   return line ? line.replace(/^Ready/, "ready") : null;
 }
 
-/** "3 min walk". A straight-line estimate, so it is never more exact than a minute. */
-export function walkWords(minutes: number | null | undefined): string | null {
-  if (minutes == null || !Number.isFinite(minutes) || minutes < 0) return null;
-  return `${Math.max(1, Math.round(minutes))} min walk`;
+/** "3 min walk" for short pick-up walks only (under 1 km and at most 12 min); null farther away. */
+export function walkWords(minutes: number | null | undefined, distanceMeters?: number | null): string | null {
+  return pickupWalkWords({ fulfilment: "pickup", distanceMeters, walkingTimeMinutes: minutes });
 }
 
 /** "about 1 km": a home's distance is rounded up to 500 m by GRIDGO, so it is never said exactly. */
@@ -787,14 +910,14 @@ export function homeDistanceWords(meters: number | null | undefined): string | n
   return `about ${Number.isInteger(km) ? km : km.toFixed(1)} km`;
 }
 
-/** The shop card's facts line: "250 m · 3 min walk · 1 in line · ready in ~10 min". */
+/** The shop card's facts line: "250 m · 3 min walk · 1 in line · ready in ~10 min" (walk time under 1 km on pick-up only). */
 export function cardFacts(card: ExpressShop, fulfilment: ExpressFulfilment, now: Date = new Date()): string {
   const home = isHomePrinter(card);
   const parts = home
     ? [homeArea(card), homeDistanceWords(card.distanceMeters), readyWords(card.readyAt, now)]
     : [
         shopDistance(card.distanceMeters),
-        fulfilment === "pickup" ? walkWords(card.walkingTimeMinutes) : null,
+        pickupWalkWords({ fulfilment, distanceMeters: card.distanceMeters, walkingTimeMinutes: card.walkingTimeMinutes }),
         lineWords(card.jobsAhead),
         readyWords(card.readyAt, now),
       ];

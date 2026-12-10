@@ -102,7 +102,7 @@ describe("the card (P1-R4)", () => {
       note: "8 pages are full-page photos",
       printing: { label: "Printing · 12 pages", was: "₱36.00", now: "₱54.00" },
       perUnit: "₱3.00 → ₱4.50 per page",
-      fee: { label: "GRIDGO fee", was: "₱7.50", now: "₱11.00" },
+      fee: { label: "GRIDGO service fee", was: "₱7.50", now: "₱11.00" },
       extras: null,
       delivery: null,
       total: "₱65.00",

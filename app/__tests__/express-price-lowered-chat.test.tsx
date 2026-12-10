@@ -118,7 +118,7 @@ it("with GRIDGO's fee switched off, the lower price says no fee and no printing 
   await renderScreen(<ShopChatScreen />);
   expect(await screen.findByText("SHOP LOWERED THE PRICE")).toBeTruthy();
   expect(screen.getByTestId("price-lowered-total").props.children).toBe("₱29.00");
-  expect(screen.queryByText("GRIDGO fee")).toBeNull();
+  expect(screen.queryByText(/GRIDGO.*fee/i)).toBeNull();
 });
 
 it("an older GRIDGO: an agreed card with no price history reads as it always did", async () => {

@@ -46,7 +46,7 @@ it("a home printer's card shows its barangay, a rounded distance and the fee lin
   expect(screen.getByText("QR Ph only")).toBeTruthy();
   expect(screen.getByText("Verified home")).toBeTruthy();
   expect(screen.getByText("12 pages × ₱2")).toBeTruthy();
-  expect(screen.getByText("GRIDGO fee · minimum")).toBeTruthy();
+  expect(screen.getByText("GRIDGO service fee")).toBeTruthy();
   expect(screen.getByText("Total · pick up")).toBeTruthy();
   expect(screen.getByText(/^This printer works from home\. You see the pickup point/)).toBeTruthy();
   expect(screen.queryByText(/Sample Print|Street/)).toBeNull();
