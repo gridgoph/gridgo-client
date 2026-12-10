@@ -1580,7 +1580,9 @@ useExpress.subscribe((state, previous) => {
 export function refusalsBySupplier(events: api.ExpressEvent[] | null | undefined): Record<string, "declined" | "timed_out"> {
   const out: Record<string, "declined" | "timed_out"> = {};
   for (const event of events ?? []) {
-    if (event.supplierId && (event.state === "declined" || event.state === "timed_out")) out[event.supplierId] = event.state;
+    if (!event.supplierId) continue;
+    if (event.state === "declined") out[event.supplierId] = "declined";
+    else if (event.state === "timed_out") out[event.supplierId] = "timed_out";
   }
   return out;
 }
