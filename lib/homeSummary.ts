@@ -178,7 +178,7 @@ export function smartTileView(
           // The mission's own voucher is shown with its code on the Founding
           // Tester screen; any other programme voucher lives in the wallet.
           href: voucher.kind === "mission" ? FOUNDING_TESTER_ROUTE : VOUCHERS_ROUTE,
-          label: `Tester voucher, ${amount} off, ${daysLeftLine(daysLeft)}`,
+          label: `${FOUNDING_TESTER_LABEL} voucher, ${amount} off, ${daysLeftLine(daysLeft)}`,
         };
       }
       if (state === "invite") return INVITE_TILE;

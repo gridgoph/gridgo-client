@@ -132,7 +132,7 @@ function TileBody({
       return (
         <HomeTileSlots
           onIntrinsicHeight={onIntrinsicHeight}
-          top={<Overline text="TESTER VOUCHER" icon={<Ticket size={18} color={colors.textPrimary} strokeWidth={2} />} />}
+          top={<Overline text="FOUNDING USER VOUCHER" icon={<Ticket size={18} color={colors.textPrimary} strokeWidth={2} />} />}
           title={<Text className="text-h3 text-text-primary">{view.amount} off</Text>}
           subtitle={
             <View className="flex-row items-center gap-1" style={{ minWidth: 0 }}>

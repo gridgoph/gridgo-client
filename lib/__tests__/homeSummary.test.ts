@@ -107,10 +107,11 @@ describe("smartTileView — the four states GRIDGO picks", () => {
     expect(promiseOverdue(dated, Date.parse("2026-11-04T16:30:00Z"))).toBe(true);
   });
 
-  it("shows an unused tester voucher with its days left", () => {
+  it("shows an unused Founding User voucher with its days left", () => {
     const view = smartTileView(summary({ tile: "tester_voucher", testerVoucher: voucher }), null, NOW);
     expect(view).toMatchObject({ kind: "tester_voucher", daysLeft: 27, href: "/founding-tester" });
     expect(view.kind === "tester_voucher" && view.amount).toContain("15");
+    expect(view.label).toBe("Founding User voucher, ₱15 off, 27 days left");
   });
 
   it("sends a non-mission voucher to the wallet, not the mission screen", () => {
