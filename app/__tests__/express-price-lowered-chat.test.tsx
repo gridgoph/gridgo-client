@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { screen, within } from "@testing-library/react-native";
 
 import ShopChatScreen from "@/app/order/shop-chat";
 import * as api from "@/lib/api";
@@ -111,14 +111,26 @@ it("a second lower price updates the total again", async () => {
   expect(screen.getAllByTestId("price-lowered-total").map((node) => node.props.children)).toEqual(["₱29.00", "₱25.00"]);
 });
 
-it("with GRIDGO's fee switched off, the lower price says no fee and no printing price apart from it", async () => {
+// 7AF18935: Express names GRIDGO's fee whatever the client fee switch says (captain, 10 Dec 2026).
+it("with the client fee switch off, the lower price still names GRIDGO's fee and the printing price", async () => {
   setServiceFeeSwitch(false);
   const lowered = loweredChange();
   serve(sentDiscussion({ status: "lowered" }), [lowered], [loweredLine(lowered)]);
   await renderScreen(<ShopChatScreen />);
   expect(await screen.findByText("SHOP LOWERED THE PRICE")).toBeTruthy();
   expect(screen.getByTestId("price-lowered-total").props.children).toBe("₱29.00");
-  expect(screen.queryByText(/GRIDGO.*fee/i)).toBeNull();
+  const card = within(screen.getByTestId("price-lowered-card"));
+  expect(card.getByText("GRIDGO service fee")).toBeTruthy();
+  expect(card.getByText("₱5.00")).toBeTruthy();
+});
+
+it("a lower price with no GRIDGO fee names no fee", async () => {
+  setServiceFeeSwitch(false);
+  const lowered = loweredChange({ gridgoFeeMinor: 0 });
+  serve(sentDiscussion({ status: "lowered" }), [lowered], [loweredLine(lowered)]);
+  await renderScreen(<ShopChatScreen />);
+  expect(await screen.findByText("SHOP LOWERED THE PRICE")).toBeTruthy();
+  expect(within(screen.getByTestId("price-lowered-card")).queryByText(/GRIDGO.*fee/i)).toBeNull();
 });
 
 it("an older GRIDGO: an agreed card with no price history reads as it always did", async () => {

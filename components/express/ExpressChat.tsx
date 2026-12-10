@@ -40,10 +40,9 @@ import {
 import { acceptFirstStage } from "@/lib/acceptFirst";
 import type { ExpressPlace } from "@/store/express";
 import { canAnswer, discussionLapsed, isDiscussing, newerDiscussion, newestPriceChanges, offerReplacedBy, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
-import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
+import { expressShowsServiceFee } from "@/lib/serviceFee";
 import { mergeMessages, unreadShopChatNoticeIds } from "@/lib/shopChat";
 import { useNotifications } from "@/store/notifications";
-import { usePlatformSettings } from "@/store/platformSettings";
 
 const MAX_PAGES = 20;
 
@@ -127,7 +126,6 @@ export function ExpressChat({
   const [sendError, setSendError] = useState<string | null>(null);
   const [callNote, setCallNote] = useState(false);
   const fileName = useClientFileName(order);
-  const settings = usePlatformSettings((state) => state.settings);
 
   const load = useCallback(async () => {
     const current = ++sequence.current;
@@ -358,7 +356,7 @@ export function ExpressChat({
                         discussion={discussion}
                         shop={message.senderShop ?? shopName}
                         product={product}
-                        showFee={serviceFeeVisibleToClient(settings)}
+                        showFee={expressShowsServiceFee(message.priceOffer.newPrice.gridgoFeeMinor)}
                         // Confirmed only by a fresh read of the order that carries this very card:
                         // a card the chat heard of first waits for that read.
                         fresh={orderFresh && canAnswer(orderDiscussion, message.priceOffer.id) && !discussionLapsed(discussion, now)}
@@ -368,7 +366,7 @@ export function ExpressChat({
                         replacedBy={offerReplacedBy(message.priceOffer, changes, discussion?.offer?.id === message.priceOffer.id ? discussion?.status : null)}
                       />
                     ) : message.systemEvent === "price_lowered" && message.priceChange ? (
-                      <PriceLoweredCard change={message.priceChange} showFee={serviceFeeVisibleToClient(settings)} />
+                      <PriceLoweredCard change={message.priceChange} showFee={expressShowsServiceFee(message.priceChange.gridgoFeeMinor)} />
                     ) : message.systemEvent ? (
                       <SystemPill text={systemLine(message, shopName)} />
                     ) : (

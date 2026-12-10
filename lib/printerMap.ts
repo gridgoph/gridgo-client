@@ -833,7 +833,7 @@ export function mapDetail(input: {
   fulfilment: ExpressFulfilment;
   placeLabel: string | null;
   shopPrices: boolean;
-  /** "GRIDGO adds 20% (min ₱5)" while Operations shows the fee; null hides it. */
+  /** "GRIDGO adds 20% (min ₱5)" from the quote's fee rule; null when there is none. */
   feeWords: string | null;
   /** The home printer's spot is revealed on acceptance (accept-first), else on payment. */
   revealedOn: "accept" | "payment";

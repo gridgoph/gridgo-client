@@ -147,8 +147,9 @@ export type OfferCard = {
 };
 
 /**
- * The card as P1-R4 draws it. With GRIDGO's fee switched off for clients the
- * fee stays inside Printing and no per-unit shop price is said.
+ * The card as P1-R4 draws it. Without a fee to name (`showFee` false: zero or
+ * unknown, see `expressShowsServiceFee`) the fee stays inside Printing and no
+ * per-unit shop price is said.
  */
 export function offerCard(
   offer: ExpressPriceOffer,
@@ -309,8 +310,8 @@ export type LoweredCard = {
 
 /**
  * The shop's lower price as the chat draws it (gridgo-api#570): the card's
- * rows, no Agree or Disagree. With GRIDGO's fee switched off for clients the
- * fee stays inside the total and no printing price is said apart from it.
+ * rows, no Agree or Disagree. Without a fee to name (`showFee` false) the fee
+ * stays inside the total and no printing price is said apart from it.
  */
 export function loweredCard(change: ExpressPriceChange, showFee: boolean): LoweredCard {
   return {

@@ -328,7 +328,7 @@ export function moneyRows(
     // named a figure it did not produce (review B4).
     rows.push({ label: EXPRESS_SERVICE_FEE_LABEL, value: pesos(money.gridgoFeeMinor), explainer: SERVICE_FEE_EXPLAINER });
   } else {
-    // With the fee switched off it stays inside Printing: no sign of it anywhere.
+    // No fee to name (zero, or an older GRIDGO without it): Printing carries it all.
     rows.push({ label: `Printing · ${pagesWord}`, value: pesos(money.printingMinor + money.gridgoFeeMinor) });
     rows.push(...extras);
   }

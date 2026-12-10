@@ -98,7 +98,7 @@ import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } fro
 import { DISCUSSION_SECONDS, latestLowered, loweredTotalLine, noDealInTimeLine, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
 import { addReceiptAgainLine, alreadyPaidLine, CASH_AFTER_QR, heldAmountMinor, mismatchReviewLine, PAY_START_FAILED, PAY_STARTING, priceChangedLine, SAVED_PAY_READ_FAILED } from "@/lib/expressPayStart";
 import { useExpressPayStart } from "@/store/expressPayStart";
-import { EXPRESS_SERVICE_FEE_LABEL, serviceFeeVisibleToClient } from "@/lib/serviceFee";
+import { EXPRESS_SERVICE_FEE_LABEL, expressShowsServiceFee } from "@/lib/serviceFee";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { blocked, needsCheckAgain, proofAmountFor, receiptAttemptKey, receiptDraftKey, useAcceptFirstPayment, useQrShown, useReceiptSends } from "@/store/expressReceipt";
 import { draftOf } from "@/store/checkoutPayment";
@@ -807,7 +807,6 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
   const known = useExpressShops((state) => state.shops);
   const action = useRequestAction(onResult);
   const mine = usePickMyself(order, context);
-  const settings = usePlatformSettings((state) => state.settings);
   if (!candidate) return null;
   const pages = express.money?.printedPages ?? 0;
   const outcome = refusalOf(express);
@@ -820,7 +819,7 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
   const newUnit = perPageMinor(candidate.printingMinor, pages);
   const rows = candidateRows(candidate, {
     pages,
-    showFee: serviceFeeVisibleToClient(settings),
+    showFee: expressShowsServiceFee(candidate.gridgoFeeMinor),
   });
   const candidateFacts = [nextInSortLabel(context?.sort), metresLine(candidate.distanceMeters)].filter(Boolean).join(" · ");
   const words = priceCheckWords(candidate, refused);
@@ -1022,11 +1021,10 @@ function payByOf(express: api.ExpressOrder): string | null {
 }
 
 function useMoneyRows(order: api.Order, home: boolean) {
-  const settings = usePlatformSettings((state) => state.settings);
   const money = order.expressOrder?.money;
   if (!money) return [];
   return moneyRows(money, {
-    showFee: serviceFeeVisibleToClient(settings),
+    showFee: expressShowsServiceFee(money.gridgoFeeMinor),
     delivery: order.fulfillmentMode === "delivery",
     home,
     extras: order.expressOrder?.shopExtras ?? null,
@@ -1816,7 +1814,6 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
   const point = express.pickupPoint as api.ExpressPickupPoint;
-  const settings = usePlatformSettings((state) => state.settings);
   const money = express.money;
   // The pay stage draws AmountChecking when GRIDGO sends no figure.
   const amount = express.payment?.options?.amountMinor as number;
@@ -1824,7 +1821,7 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
   const ready = readyInLine(order.promiseBy ?? null, now);
   const pages = money?.printedPages ?? 0;
   const summary = money
-    ? serviceFeeVisibleToClient(settings)
+    ? expressShowsServiceFee(money.gridgoFeeMinor)
       ? `${pages} ${pages === 1 ? "page" : "pages"} ${shortPesos(money.printingMinor)} + ${EXPRESS_SERVICE_FEE_LABEL} ${shortPesos(money.gridgoFeeMinor)}`
       : `${pages} ${pages === 1 ? "page" : "pages"}`
     : null;

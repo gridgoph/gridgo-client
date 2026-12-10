@@ -31,7 +31,7 @@ import {
   topShopLabel,
   unavailableWords,
 } from "@/lib/printerMap";
-import { EXPRESS_SERVICE_FEE_INCLUDED_LABEL, EXPRESS_SERVICE_FEE_LABEL } from "@/lib/serviceFee";
+import { EXPRESS_SERVICE_FEE_INCLUDED_LABEL, EXPRESS_SERVICE_FEE_LABEL, expressShowsServiceFee } from "@/lib/serviceFee";
 import { useArtworkRights } from "@/store/artworkRights";
 
 /** The small blue tick a verified printer carries, on its logo or house. */
@@ -208,7 +208,6 @@ export function ShopCard({
   card,
   fulfilment,
   shopPrices,
-  feeVisible = false,
   sending,
   held,
   onSend,
@@ -219,8 +218,6 @@ export function ShopCard({
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
   shopPrices: boolean;
-  /** Whether Operations allows GRIDGO's service fee to be named for clients. */
-  feeVisible?: boolean;
   sending?: boolean;
   /** The map's printers are being read again, or that read failed: Send waits. */
   held?: boolean;
@@ -231,7 +228,8 @@ export function ShopCard({
 }) {
   const price = cardPriceWords(card, shopPrices);
   const fee = card.quote?.gridgoFeeMinor ?? null;
-  const showFee = feeVisible && fee != null && fee > 0;
+  // Express names GRIDGO's fee whatever the client fee switch says (7AF18935).
+  const showFee = expressShowsServiceFee(fee);
   const underMinimum = cardMinimum(card, fulfilment, minimum);
   const verified = card.verificationLevel === "verified";
   const topShop = topShopLabel(card) != null;
@@ -281,7 +279,7 @@ export function ShopCard({
         <View className="rounded-field bg-surface-variant px-3 py-1.5">
           <ServiceFeeRow
             label={EXPRESS_SERVICE_FEE_INCLUDED_LABEL}
-            valueText={pinPesos(fee)}
+            valueText={pinPesos(fee as number)}
             rateBps={null}
             divider={false}
             compact
@@ -369,13 +367,13 @@ function BreakdownRow({ label, value, strong }: { label: string; value: string; 
 
 /**
  * A home printer's card: its barangay and a rounded distance, never a person,
- * a street or a pin, and what it costs. The fee lines show only while
- * Operations shows the fee (`feeVisible`); the total is the quote's own.
+ * a street or a pin, and what it costs. The breakdown shows whenever the
+ * quote carries it, the fee row only when the fee is above zero; the total is
+ * the quote's own.
  */
 export function HomeCard({
   card,
   fulfilment,
-  feeVisible,
   revealedOn,
   sending,
   held,
@@ -386,7 +384,6 @@ export function HomeCard({
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
-  feeVisible: boolean;
   revealedOn: "accept" | "payment";
   sending?: boolean;
   /** The map's printers are being read again, or that read failed: Send waits. */
@@ -405,7 +402,7 @@ export function HomeCard({
   const printing = quote?.printingMinor ?? null;
   const fee = quote?.gridgoFeeMinor ?? null;
   const delivery = fulfilment === "delivery" ? (quote?.deliveryFeeMinor ?? card.deliveryFeeMinor ?? null) : null;
-  const showLines = feeVisible && printing != null && fee != null;
+  const showLines = printing != null && fee != null;
   const qrOnly = (card.paymentMethods ?? []).length > 0 && !(card.paymentMethods ?? []).includes("cash");
   const verified = card.verificationLevel === "verified";
   const after =
@@ -444,14 +441,16 @@ export function HomeCard({
                 label={pages && perPage && !card.price?.perPageMixed ? `${pages} ${pages === 1 ? "page" : "pages"} × ${pinPesos(perPage)}` : "Printing"}
                 value={pinPesos(printing as number)}
               />
-              <ServiceFeeRow
-                label={EXPRESS_SERVICE_FEE_LABEL}
-                valueText={pinPesos(fee as number)}
-                rateBps={null}
-                divider={false}
-                compact
-                showInfoIcon
-              />
+              {expressShowsServiceFee(fee) ? (
+                <ServiceFeeRow
+                  label={EXPRESS_SERVICE_FEE_LABEL}
+                  valueText={pinPesos(fee as number)}
+                  rateBps={null}
+                  divider={false}
+                  compact
+                  showInfoIcon
+                />
+              ) : null}
               {delivery != null ? <BreakdownRow label="Delivery" value={formatPhp(delivery)} /> : null}
               <View className="my-0.5 h-px bg-outline" />
             </>
@@ -477,7 +476,6 @@ export function PrinterCard(props: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
   shopPrices: boolean;
-  feeVisible: boolean;
   revealedOn: "accept" | "payment";
   sending?: boolean;
   /** The map's printers are being read again, or that read failed: Send waits. */
