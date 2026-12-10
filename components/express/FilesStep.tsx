@@ -210,6 +210,7 @@ export function FilesStep() {
             label="Paste a link"
             onPress={() => useExpress.getState().setLinkOpen(true)}
             disabled={links.length >= EXPRESS_MAX_LINKS}
+            fill={false}
           />
         )
       ) : null}
