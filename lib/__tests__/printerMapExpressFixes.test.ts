@@ -34,7 +34,24 @@ describe("Express distance and walking time rule", () => {
     expect(facts).toBe("5.2 km · 1 in line");
     expect(facts).not.toMatch(/min walk/i);
     expect(walkLine({ distanceMeters: 5200, walkingTimeMinutes: 65 })).toBe("5.2 km");
-    expect(comingLine("Sample Print Hub", 65)).toBe("Sample Print Hub knows you're coming");
+    expect(comingLine("Sample Print Hub", 65, 5200)).toBe("Sample Print Hub knows you're coming");
+  });
+
+  it("uses one exact threshold across cards, walkLine and comingLine", () => {
+    // 950 m with a 13 min routed walk exceeds the 12 min cap everywhere.
+    const routed = printerCard({ distanceMeters: 950, walkingTimeMinutes: 13, jobsAhead: 0, readyAt: null });
+    expect(cardFacts(routed, "pickup", NOW)).toBe("950 m · No line");
+    expect(walkLine({ distanceMeters: 950, walkingTimeMinutes: 13 })).toBe("950 m");
+    expect(comingLine("Sample Print Hub", 13, 950)).toBe("Sample Print Hub knows you're coming");
+
+    // 950 m within 12 min shows on both cards and comingLine.
+    const short = printerCard({ distanceMeters: 950, walkingTimeMinutes: 12, jobsAhead: 0, readyAt: null });
+    expect(cardFacts(short, "pickup", NOW)).toBe("950 m · 12 min walk · No line");
+    expect(comingLine("Sample Print Hub", 12, 950)).toBe("Sample Print Hub knows you're coming · ~12 min walk");
+
+    // At 1000 m, even a 10 min walk is omitted everywhere.
+    expect(pickupWalkWords({ fulfilment: "pickup", distanceMeters: 1000, walkingTimeMinutes: 10 })).toBeNull();
+    expect(comingLine("Sample Print Hub", 10, 1000)).toBe("Sample Print Hub knows you're coming");
   });
 
   it("never shows a walking time for delivery, even for short distances", () => {

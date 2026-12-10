@@ -258,6 +258,25 @@ export function ShopCard({
         <CloseButton onPress={onClose} />
       </View>
       <Text className="text-body text-text-secondary">{cardFacts(card, fulfilment)}</Text>
+      <View className="flex-row items-center gap-3">
+        <View className="min-w-0 flex-1 gap-0.5">
+          {price.total ? (
+            <Text className="text-body text-text-secondary">
+              <Text className="text-h3 text-text-primary">{price.total}</Text>
+              {" total"}
+            </Text>
+          ) : isPricePending(card) ? (
+            <Text className="text-body text-text-secondary">{FINDING_PRICE}</Text>
+          ) : null}
+          {price.perPage ? (
+            <Text className="text-body text-text-secondary">
+              {price.perPage}
+              {showFee ? " · shop price" : null}
+            </Text>
+          ) : null}
+        </View>
+        {underMinimum ? null : <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} />}
+      </View>
       {showFee ? (
         <View className="rounded-field bg-surface-variant px-3 py-1.5">
           <ServiceFeeRow
@@ -270,22 +289,6 @@ export function ShopCard({
           />
         </View>
       ) : null}
-      <View className="flex-row items-center gap-3">
-        <View className="min-w-0 flex-1 gap-0.5">
-          {price.total ? (
-            <Text className="text-body text-text-secondary">
-              <Text className="text-h3 text-text-primary">{price.total}</Text>
-              {" total"}
-            </Text>
-          ) : isPricePending(card) ? (
-            <Text className="text-body text-text-secondary">{FINDING_PRICE}</Text>
-          ) : null}
-          {price.perPage ? (
-            <Text className="text-body text-text-secondary">{price.perPage}</Text>
-          ) : null}
-        </View>
-        {underMinimum ? null : <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} />}
-      </View>
       {underMinimum}
     </View>
   );

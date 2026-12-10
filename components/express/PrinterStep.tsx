@@ -385,6 +385,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     [askOffered, printers?.shops, shopPrices, excluded],
   );
   const asking = useMemo(() => applyFilters(askable, filters), [askable, filters]);
+  const filterable = useMemo(() => [...all, ...askable], [all, askable]);
   const mapCards = useMemo(() => (ready && !failed ? [...visible, ...asking, ...greyed] : []), [ready, failed, visible, asking, greyed]);
   const minimumMinor = printers?.expressDeliveryMinimumMinor ?? DELIVERY_MINIMUM_MINOR;
   const underMinimum = answered && !shopPrices && !rerouting && underDeliveryMinimum(visible, fulfilment);
@@ -552,7 +553,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   };
 
   const emptyNotice = noShopNotice({ greyed, pause, canSwitch: delivering && !rerouting });
-  const totalAvailable = all.length + askable.length;
+  const totalAvailable = filterable.length;
   const panelNoShopSummary =
     settled && totalAvailable === 0
       ? emptyNotice.title === "Nearby shops are closed"
@@ -918,7 +919,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         onClose={closePanel("sort")}
         sort={sort}
         pages={pages}
-        count={settled ? (visible.length || asking.length) : null}
+        count={settled ? visible.length + asking.length : null}
         availableCount={totalAvailable}
         noShopSummary={panelNoShopSummary}
         onOrderRegular={panelOrderRegular}
@@ -927,7 +928,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       <FiltersPanel
         open={panel === "filters"}
         onClose={closePanel("filters")}
-        cards={all.length ? all : askable}
+        cards={filterable}
         filters={filters}
         onApply={setFilters}
         counting={settled}

@@ -451,8 +451,12 @@ export function buildMapHtml(model: MapModel): string {
     // Where the last draw put each chip, for checking what a fan would cover.
     var drawnBoxes = [];
     // Selected pin clearance: checked once per selection or panel-height change, never during a pan.
+    // After a client hand-pans the map, re-check only when the selected pin itself changes.
+    var clearedSelectId = null;
     var clearedSelectKey = null;
     var pendingSelectCheck = false;
+    var userPannedForSelection = false;
+    var userDragging = false;
     var FAN_ZOOM = ${FAN_ZOOM};
     var dragging = false;
     // The client moved the map themselves; stop fitting it until they ask.
@@ -462,6 +466,8 @@ export function buildMapHtml(model: MapModel): string {
     var recenterKey = null;
 
     function userMove() {
+      userPannedForSelection = true;
+      pendingSelectCheck = false;
       if (userMoved) return;
       userMoved = true;
       notify({ type: 'moved' });
@@ -524,7 +530,16 @@ export function buildMapHtml(model: MapModel): string {
         if (printers[i].selected) { selected = printers[i]; break; }
       }
       if (!selected || m.searching) {
+        clearedSelectId = null;
         clearedSelectKey = null;
+        pendingSelectCheck = false;
+        userPannedForSelection = false;
+        return;
+      }
+      var selectionChanged = selected.id !== clearedSelectId;
+      if (selectionChanged) {
+        userPannedForSelection = false;
+      } else if (userPannedForSelection) {
         pendingSelectCheck = false;
         return;
       }
@@ -533,7 +548,7 @@ export function buildMapHtml(model: MapModel): string {
         + (m.locateInset ? m.locateInset.width + 'x' + m.locateInset.height : '');
       if (selectKey === clearedSelectKey) return;
       if (moving) {
-        pendingSelectCheck = true;
+        if (!userDragging && !userPannedForSelection) pendingSelectCheck = true;
         return;
       }
       var size = map.getSize();
@@ -570,6 +585,7 @@ export function buildMapHtml(model: MapModel): string {
       var attrEl = document.querySelector('.leaflet-control-attribution');
       var attrH = attrEl && attrEl.offsetHeight ? attrEl.offsetHeight + 6 : 0;
       var delta = computeSelectedPan(px, py, w, h, size.x, size.y, m.padTop || 0, m.padBottom || 0, attrH, m.locateInset || null);
+      clearedSelectId = selected.id;
       clearedSelectKey = selectKey;
       pendingSelectCheck = false;
       if ((delta[0] !== 0 || delta[1] !== 0) && typeof map.panBy === 'function') {
@@ -987,7 +1003,8 @@ export function buildMapHtml(model: MapModel): string {
       if (!map) {
         map = L.map('map', { zoomControl: false, attributionControl: true });
         L.control.zoom({ position: 'bottomright' }).addTo(map);
-        map.on('dragstart', userMove);
+        map.on('dragstart', function () { userDragging = true; userMove(); });
+        map.on('dragend', function () { userDragging = false; });
         map.on('dblclick', userMove);
         var surface = map.getContainer();
         surface.addEventListener('wheel', userMove, { passive: true });
@@ -1008,9 +1025,11 @@ export function buildMapHtml(model: MapModel): string {
         map.on('moveend', function () {
           moving = false;
           if (pendingFan && mapLoaded) commitFan();
-          else if (pendingSelectCheck && mapLoaded) {
+          else if (pendingSelectCheck && mapLoaded && !userDragging && !userPannedForSelection) {
             pendingSelectCheck = false;
             ensureSelectedVisible(MODEL);
+          } else {
+            pendingSelectCheck = false;
           }
         });
         map.on('load', function () { mapLoaded = true; });

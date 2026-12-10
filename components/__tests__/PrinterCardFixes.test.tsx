@@ -114,10 +114,11 @@ describe("Express printer card fixes", () => {
     expect(screen.getByText("1 page × ₱4.50")).toBeTruthy();
     expect(screen.getByText(EXPRESS_SERVICE_FEE_LABEL)).toBeTruthy();
     expect(screen.getByText("₱0.50")).toBeTruthy();
+    expect(screen.getByRole("button", { name: `${EXPRESS_SERVICE_FEE_LABEL}, ₱0.50` })).toBeTruthy();
   });
 
   // One press in this file (last test): tapping the service fee row explains it inline.
-  it("labels GRIDGO's ₱0.50 service fee on ShopCard and expands the explainer on tap", async () => {
+  it("labels GRIDGO's ₱0.50 service fee and shop unit price on ShopCard, announces the peso amount, and expands inline", async () => {
     await render(
       <ShopCard
         card={FAR_SHOP}
@@ -129,11 +130,13 @@ describe("Express printer card fixes", () => {
       />,
     );
 
+    const perPageNode = screen.getByText("₱4.50/page · shop price");
+    expect(perPageNode.props.numberOfLines).toBeUndefined();
     expect(screen.getByText(EXPRESS_SERVICE_FEE_INCLUDED_LABEL)).toBeTruthy();
     expect(screen.getByText("₱0.50")).toBeTruthy();
     expect(screen.queryByText(SERVICE_FEE_EXPLAINER)).toBeNull();
 
-    await fireEvent.press(screen.getByRole("button", { name: EXPRESS_SERVICE_FEE_INCLUDED_LABEL }));
+    await fireEvent.press(screen.getByRole("button", { name: `${EXPRESS_SERVICE_FEE_INCLUDED_LABEL}, ₱0.50` }));
     expect(screen.getByText(SERVICE_FEE_EXPLAINER)).toBeTruthy();
   });
 });

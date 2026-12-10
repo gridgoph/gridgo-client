@@ -456,30 +456,39 @@ export function distanceLabel(meters: number): string {
   return `${(meters / 1000).toFixed(meters < 10_000 ? 1 : 0)} km`;
 }
 
-/** Walking time is only shown for short pick-up walks (under 1 km). */
+/** Walking time is only shown for short pick-up walks (under 1 km and at most 12 min). */
 export const WALK_TIME_MAX_METERS = 1000;
-/** Equivalent cap when a surface only carries walk minutes (1 km at 80 m/min). */
+/** Equivalent walking-minute cap (1 km at ~80 m/min). */
 export const WALK_TIME_MAX_MINUTES = 12;
 
 /**
- * One rule for Express walking times everywhere a card or pickup point shows
- * distance: "3 min walk" only for pick-up under 1 km; never for delivery,
- * never for 1 km or farther (so 5.2 km never says "65 min walk").
+ * Single rule for Express walking times everywhere a card, pickup point, or
+ * "on my way" status shows a walk estimate: short pick-up walks only (under
+ * 1 km when distance is known, and at most 12 min); never for delivery, never
+ * for farther shops (so 5.2 km never says "65 min walk").
  */
 export function pickupWalkWords(input: {
   fulfilment: ExpressFulfilment;
-  distanceMeters: number | null | undefined;
+  distanceMeters?: number | null;
   walkingTimeMinutes: number | null | undefined;
+  /** Prefix with "~" (used on the "knows you're coming" tracker line). */
+  approximate?: boolean;
 }): string | null {
   if (input.fulfilment !== "pickup") return null;
   const { distanceMeters, walkingTimeMinutes } = input;
-  if (distanceMeters == null || !Number.isFinite(distanceMeters) || distanceMeters < 0 || distanceMeters >= WALK_TIME_MAX_METERS) {
-    return null;
+  if (distanceMeters != null) {
+    if (!Number.isFinite(distanceMeters) || distanceMeters < 0 || distanceMeters >= WALK_TIME_MAX_METERS) {
+      return null;
+    }
   }
   if (walkingTimeMinutes == null || !Number.isFinite(walkingTimeMinutes) || walkingTimeMinutes < 0) {
     return null;
   }
-  return `${Math.max(1, Math.round(walkingTimeMinutes))} min walk`;
+  if (input.approximate && walkingTimeMinutes <= 0) return null;
+  const rounded = Math.round(walkingTimeMinutes);
+  if (rounded > WALK_TIME_MAX_MINUTES) return null;
+  const minutes = Math.max(1, rounded);
+  return input.approximate ? `~${minutes} min walk` : `${minutes} min walk`;
 }
 
 /** Printed pages for one file: selected pages × copies. Duplex does not change the count. */

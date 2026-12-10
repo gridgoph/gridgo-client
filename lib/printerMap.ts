@@ -21,7 +21,6 @@ import {
   pickupWalkWords,
   readyLine,
   WALK_TIME_MAX_METERS,
-  WALK_TIME_MAX_MINUTES,
   type ExpressFulfilment,
   type ExpressPrint,
 } from "@/lib/express";
@@ -897,13 +896,9 @@ export function readyWords(readyAt: string | null | undefined, now: Date = new D
   return line ? line.replace(/^Ready/, "ready") : null;
 }
 
-/** "3 min walk" for short pick-up walks only (under 1 km / 12 min); null farther away. */
+/** "3 min walk" for short pick-up walks only (under 1 km and at most 12 min); null farther away. */
 export function walkWords(minutes: number | null | undefined, distanceMeters?: number | null): string | null {
-  if (distanceMeters !== undefined) {
-    return pickupWalkWords({ fulfilment: "pickup", distanceMeters, walkingTimeMinutes: minutes });
-  }
-  if (minutes == null || !Number.isFinite(minutes) || minutes < 0 || minutes > WALK_TIME_MAX_MINUTES) return null;
-  return `${Math.max(1, Math.round(minutes))} min walk`;
+  return pickupWalkWords({ fulfilment: "pickup", distanceMeters, walkingTimeMinutes: minutes });
 }
 
 /** "about 1 km": a home's distance is rounded up to 500 m by GRIDGO, so it is never said exactly. */

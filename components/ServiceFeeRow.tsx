@@ -65,6 +65,11 @@ export function ServiceFeeRow({
         ? pendingLabel
         : formatPhp(amountMinor);
   const moreLabel = open ? "View less" : "View more";
+  const spokenLabel = explainOnly
+    ? `${label}. ${moreLabel}`
+    : value != null
+      ? `${label}, ${wasText ? `was ${wasText}, now ` : ""}${value}`
+      : label;
 
   return (
     <View className={divider ? "border-b border-outline-subtle" : undefined}>
@@ -72,7 +77,7 @@ export function ServiceFeeRow({
         onPress={() => setOpen((current) => !current)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={explainOnly ? `${label}. ${moreLabel}` : label}
+        accessibilityLabel={spokenLabel}
         accessibilityHint="What the service fee is for"
         hitSlop={compact ? 10 : undefined}
         className={compact ? "flex-row items-center justify-between gap-3 py-0.5" : "flex-row items-baseline justify-between gap-4 py-3"}
@@ -82,7 +87,7 @@ export function ServiceFeeRow({
           {showInfoIcon ? <Info size={14} color={colors.textMuted} strokeWidth={2} aria-hidden /> : null}
         </View>
         {value != null ? (
-          <View className="flex-row items-baseline gap-1.5">
+          <View className="shrink flex-row items-baseline gap-1.5">
             {wasText ? (
               <Text
                 className="text-body text-text-muted"

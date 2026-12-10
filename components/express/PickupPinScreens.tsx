@@ -383,7 +383,9 @@ function OnMyWayPanel({ order, shop, now }: { order: api.Order; shop: ShopFacts;
         accessibilityLiveRegion="polite"
       >
         <Check size={18} color={colors.success} strokeWidth={2.5} aria-hidden />
-        <Text className="min-w-0 flex-1 text-body-lg font-bold text-success">{comingLine(name, walk)}</Text>
+        <Text className="min-w-0 flex-1 text-body-lg font-bold text-success">
+          {comingLine(name, walk, shop.card?.distanceMeters ?? null)}
+        </Text>
       </View>
       {groups ? (
         <View className="items-center gap-2">
