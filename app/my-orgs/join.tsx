@@ -1,24 +1,28 @@
 import { useRouter } from "expo-router";
-import { ImageUp, Lock, QrCode } from "lucide-react-native";
+import { Camera, ImageUp, Lock, QrCode } from "lucide-react-native";
 import { useCallback, useState } from "react";
-import { Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
 
 import { FormScreen } from "@/components/FormScreen";
 import { TextField } from "@/components/form/TextField";
 import { Pressable } from "@/components/Pressable";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { QrCameraScanner } from "@/components/QrCameraScanner";
 import { QrPictureReader } from "@/components/QrPictureReader";
 import { useThemeColors } from "@/hooks/useTheme";
 import { MEMBER_PRIVACY_LINE, readJoinText } from "@/lib/memberships";
 import type { JoinSource } from "@/lib/membershipsApi";
+import { getCameraNative } from "@/lib/nativeModules";
 import { pickImage } from "@/lib/pickImage";
+import { cameraRefusal, type CameraRefusal, joinQrCardLine, QR_CAMERA_FAILED, QR_NOT_MEMBER } from "@/lib/qrCamera";
 import { QR_PICTURE_FAILED, QR_PICTURE_NONE, QR_PICTURE_OFFLINE, type QrPictureMessage } from "@/lib/qrPicture";
 import { imageUriToDataUrl } from "@/lib/receiptOcrRecognize";
 
 /**
- * Join an org: scan its QR with the phone's camera, pick a picture of it, or
+ * Join an org: scan its QR with the camera here, pick a picture of it, or
  * paste the link. All three end on the same invite screen, where the person
- * reads which org it is before asking to join.
+ * reads which org it is before asking to join. A build without the camera
+ * module offers the picture and the link only, and its card says so.
  */
 export default function JoinOrgScreen() {
   const router = useRouter();
@@ -27,6 +31,9 @@ export default function JoinOrgScreen() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [picture, setPicture] = useState<string | null>(null);
   const [pictureError, setPictureError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [cameraError, setCameraError] = useState<CameraRefusal | null>(null);
+  const camera = getCameraNative();
 
   const open = useCallback(
     (value: string, source: JoinSource): string | null => {
@@ -40,12 +47,33 @@ export default function JoinOrgScreen() {
 
   const followLink = () => {
     setPictureError(null);
+    setCameraError(null);
     setLinkError(open(text, "link"));
+  };
+
+  const scan = async () => {
+    if (!camera) return;
+    setPictureError(null);
+    setLinkError(null);
+    setCameraError(null);
+    try {
+      const refusal = cameraRefusal(await camera.Camera.requestCameraPermissionsAsync());
+      if (refusal) setCameraError(refusal);
+      else setScanning(true);
+    } catch {
+      setCameraError({ message: QR_CAMERA_FAILED, settings: false });
+    }
+  };
+
+  const onScanned = (data: string) => {
+    setScanning(false);
+    if (open(data, "qr")) setCameraError({ message: QR_NOT_MEMBER, settings: false });
   };
 
   const choosePicture = async () => {
     setPictureError(null);
     setLinkError(null);
+    setCameraError(null);
     const picked = await pickImage(QR_PICTURE_FAILED);
     if (!picked) return;
     if ("error" in picked) {
@@ -65,7 +93,7 @@ export default function JoinOrgScreen() {
       if (result.type === "offline") setPictureError(QR_PICTURE_OFFLINE);
       else if (result.type === "error") setPictureError(QR_PICTURE_FAILED);
       else if (!result.text) setPictureError(QR_PICTURE_NONE);
-      else if (open(result.text, "qr")) setPictureError("That QR is not a member QR. Ask your officer for the one in Members.");
+      else if (open(result.text, "qr")) setPictureError(QR_NOT_MEMBER);
     },
     [open],
   );
@@ -73,7 +101,14 @@ export default function JoinOrgScreen() {
   return (
     <FormScreen
       contentContainerStyle={{ padding: 16, gap: 24, paddingBottom: 32 }}
-      overlay={picture ? <QrPictureReader dataUrl={picture} onResult={onPicture} /> : null}
+      overlay={
+        <>
+          {picture ? <QrPictureReader dataUrl={picture} onResult={onPicture} /> : null}
+          {scanning && camera ? (
+            <QrCameraScanner camera={camera} onScanned={onScanned} onClose={() => setScanning(false)} />
+          ) : null}
+        </>
+      }
     >
       <View className="gg-card items-center gap-3 py-6">
         <View className="h-20 w-20 items-center justify-center rounded-card bg-surface-variant">
@@ -81,12 +116,38 @@ export default function JoinOrgScreen() {
         </View>
         <View className="items-center gap-1">
           <Text className="text-center text-h3 text-text-primary" accessibilityRole="header">
-            Scan your org’s QR
+            Join with your org’s QR
           </Text>
-          <Text className="text-center text-body text-text-secondary">
-            Open your phone’s camera, point it at the QR, and tap the link. It opens here.
-          </Text>
+          <Text className="text-center text-body text-text-secondary">{joinQrCardLine(camera !== null)}</Text>
         </View>
+        {camera ? (
+          <Pressable
+            onPress={() => void scan()}
+            disabled={picture !== null}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: picture !== null }}
+            className={picture ? "gg-btn-secondary gg-disabled w-full" : "gg-btn-secondary w-full"}
+          >
+            <Camera size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+            <Text className="text-button text-text-primary">Scan the QR</Text>
+          </Pressable>
+        ) : null}
+        {cameraError ? (
+          <View className="items-center gap-1">
+            <Text className="text-center text-caption text-error" accessibilityRole="alert">
+              {cameraError.message}
+            </Text>
+            {cameraError.settings ? (
+              <Pressable
+                onPress={() => void Linking.openSettings()}
+                accessibilityRole="link"
+                className="min-h-11 justify-center px-2"
+              >
+                <Text className="text-caption font-bold text-text-primary underline">Open Settings</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
         <Pressable
           onPress={() => void choosePicture()}
           disabled={picture !== null}
