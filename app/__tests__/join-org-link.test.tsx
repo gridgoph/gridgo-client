@@ -9,10 +9,12 @@ jest.mock("expo-router", () => {
   const router = { push: jest.fn(), replace: jest.fn() };
   return { useRouter: () => router };
 });
+jest.mock("expo-camera", () => require("@/test/cameraMock").expoCameraModule());
 
 it("offers the camera, a picture of the QR and the link, with the privacy line", async () => {
   await renderScreen(<JoinOrgScreen />);
-  expect(screen.getByText("Scan your org’s QR")).toBeTruthy();
+  expect(screen.getByText("Join with your org’s QR")).toBeTruthy();
+  expect(screen.getByText("Scan the QR")).toBeTruthy();
   expect(screen.getByText("Choose a picture of the QR")).toBeTruthy();
   expect(screen.getByLabelText("Invite link")).toBeTruthy();
   expect(screen.getByText(/Never what you printed/)).toBeTruthy();

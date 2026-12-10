@@ -8,6 +8,7 @@ jest.mock("expo-router", () => {
   const router = { push: jest.fn() };
   return { useRouter: () => router };
 });
+jest.mock("expo-camera", () => require("@/test/cameraMock").expoCameraModule());
 
 it("says what is missing beside the field and goes nowhere", async () => {
   await renderScreen(<JoinOrgScreen />);

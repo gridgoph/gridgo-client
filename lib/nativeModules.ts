@@ -220,3 +220,28 @@ export function getImageManipulatorNative(): ImageManipulatorNative | null {
     return null;
   }
 }
+
+type CameraNative = typeof import("expo-camera");
+let cameraNative: CameraNative | null | undefined;
+
+/**
+ * expo-camera: the in-app QR scanner on Join an org. A build from before it
+ * was added has no `ExpoCamera`, and the screen then offers only the picture
+ * and the link, never a camera button that cannot open. The web build loads
+ * the package's browser camera.
+ */
+export function getCameraNative(): CameraNative | null {
+  if (cameraNative !== undefined) return cameraNative;
+  if (!canPickOnWeb() && !inJest() && !optionalNative("ExpoCamera")) {
+    cameraNative = null;
+    return null;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    cameraNative = require("expo-camera") as CameraNative;
+    return cameraNative;
+  } catch {
+    cameraNative = null;
+    return null;
+  }
+}

@@ -11,6 +11,7 @@ jest.mock("expo-router", () => {
   const router = { push: jest.fn() };
   return { useRouter: () => router };
 });
+jest.mock("expo-camera", () => require("@/test/cameraMock").expoCameraModule());
 jest.mock("@/components/QrPictureReader", () => ({
   QrPictureReader: (props: QrPictureReaderProps) => {
     mockReader = props;
