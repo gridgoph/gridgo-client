@@ -22,7 +22,7 @@ export const EARNED: FoundingTester = {
   reward: { id: "vch_1", valueMinor: 1500, expiresAt: "2026-11-19T08:00:00.000Z" },
 };
 
-export const CELEBRATION_TITLE = "You're a Founding Tester";
+export const CELEBRATION_TITLE = "You're a Founding User";
 
 /**
  * A signed-in account whose label has arrived. By default this installation

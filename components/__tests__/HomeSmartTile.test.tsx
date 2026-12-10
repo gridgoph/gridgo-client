@@ -7,7 +7,7 @@ import type { SmartTileView } from "@/lib/homeSummary";
 /** Home's smart tile (client#335): one size in every state, so Home never moves. */
 
 const VIEWS: SmartTileView[] = [
-  { kind: "missions", done: 2, total: 5, href: "/founding-tester", label: "Founding Tester, 2 of 5 steps done" },
+  { kind: "missions", done: 2, total: 5, href: "/founding-tester", label: "Founding User, 2 of 5 steps done" },
   {
     kind: "active_order",
     orderId: "ord_1",
@@ -22,7 +22,7 @@ const VIEWS: SmartTileView[] = [
     href: "/order/ord_1",
     label: "Your order, Printing, and 1 more",
   },
-  { kind: "tester_voucher", amount: "₱15", daysLeft: 27, href: "/founding-tester", label: "Tester voucher, ₱15 off, 27 days left" },
+  { kind: "tester_voucher", amount: "₱15", daysLeft: 27, href: "/founding-tester", label: "Founding User voucher, ₱15 off, 27 days left" },
   { kind: "invite", href: "/invite", label: "Invite a friend" },
   { kind: "orders", href: "/(tabs)/orders", label: "Your orders" },
 ];
@@ -54,4 +54,11 @@ it("says what the active order is doing with no line-cap truncation on overline,
   expect(screen.getByText("YOUR ORDER · +1").props.numberOfLines).toBeUndefined();
   expect(screen.getByText("Printing").props.numberOfLines).toBeUndefined();
   expect(screen.getByText("Ready by Wed, 4 Nov").props.numberOfLines).toBeUndefined();
+});
+
+it("labels the Founding User voucher tile without legacy tester wording", async () => {
+  await render(<HomeSmartTile view={VIEWS[2]} onPress={jest.fn()} />);
+
+  expect(screen.getByText("FOUNDING USER VOUCHER")).toBeTruthy();
+  expect(screen.queryByText(/TESTER/i)).toBeNull();
 });

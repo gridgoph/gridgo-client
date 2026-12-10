@@ -48,7 +48,7 @@ export function FoundingTesterCard({ view, context }: { view: MissionsView; cont
             <Award size={19} color={colors.brand} strokeWidth={2} />
           </View>
           <View className="min-w-0 flex-1">
-            <Text className="text-body-lg font-bold text-text-primary">Become a Founding Tester</Text>
+            <Text className="text-body-lg font-bold text-text-primary">Become a Founding User</Text>
             <Text className="text-caption font-medium text-text-secondary">{progressLine(view)}</Text>
           </View>
         </View>

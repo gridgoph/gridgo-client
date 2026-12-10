@@ -100,9 +100,9 @@ describe("the five steps, as GRIDGO counted them", () => {
 
   it("says the reward in words, counted from the steps it shows", () => {
     const view = path(NONE);
-    expect(rewardLine(view)).toBe("Finish all five to earn the Founding Tester label and a voucher, valid 30 days.");
+    expect(rewardLine(view)).toBe("Finish all five to earn the Founding User label and a voucher, valid 30 days.");
     expect(pathAccessibilityLabel(view)).toBe(
-      "Founding Tester steps, 0 of 5 done. Finish all five to earn the Founding Tester label and a voucher, valid 30 days.",
+      "Founding User steps, 0 of 5 done. Finish all five to earn the Founding User label and a voucher, valid 30 days.",
     );
   });
 
@@ -120,7 +120,7 @@ describe("all five done, before the label lands", () => {
     expect(view.complete).toBe(true);
     expect(completeLine(view)).toBe(REWARD_AWAITING);
     expect(REWARD_AWAITING).toBe("Reward awaiting approval/budget");
-    expect(pathAccessibilityLabel(view)).toBe("Founding Tester steps, 5 of 5 done. Reward awaiting approval/budget");
+    expect(pathAccessibilityLabel(view)).toBe("Founding User steps, 5 of 5 done. Reward awaiting approval/budget");
   });
 
   it("says it is on its way while GRIDGO has not reconciled it yet", () => {
@@ -305,13 +305,13 @@ describe("invite a friend", () => {
 
   it("says when both get a voucher without naming an amount GRIDGO has not sent (review finding 8)", () => {
     expect(inviteExplainer()).toBe(
-      "When a friend signs up with your link and finishes all five Founding Tester steps, you each get an invite voucher, valid 30 days. Your friend's comes on top of their own Founding Tester voucher. Signing up alone does not earn one.",
+      "When a friend signs up with your link and finishes all five Founding User steps, you each get an invite voucher, valid 30 days. Your friend's comes on top of their own Founding User voucher. Signing up alone does not earn one.",
     );
     expect(`${inviteExplainer()} ${INVITE_CONDITIONS}`).not.toMatch(/₱/);
   });
 
   it("says the checks and the budget apply, and that Completed is not a voucher issued (review finding 7)", () => {
-    expect(INVITE_CONDITIONS).toMatch(/must be able to join the Founding Tester steps/);
+    expect(INVITE_CONDITIONS).toMatch(/must be able to join the Founding User steps/);
     expect(INVITE_CONDITIONS).toMatch(/with someone you invited who already earned an invite voucher, even one GRIDGO later voided/);
     expect(INVITE_CONDITIONS).toMatch(/monthly voucher budget/);
     const completed = inviteCounts({ code: "C", link: null, invited: 1, joined: 1, completed: 1 }).find((c) => c.key === "completed");
@@ -336,9 +336,9 @@ describe("invite a friend", () => {
 });
 
 describe("the earned label", () => {
-  it("is the client's once GRIDGO stamps awardedAt", () => {
+  it("is the client's once GRIDGO stamps awardedAt (normalizing legacy server wording to Founding User)", () => {
     const view = earned({ foundingTester: earnedTester });
-    expect(view.label).toBe("Founding Tester");
+    expect(view.label).toBe("Founding User");
     expect(view.awardedAt).toBe(AWARDED_AT);
   });
 
@@ -348,7 +348,7 @@ describe("the earned label", () => {
   });
 
   it("falls back to the label's name when GRIDGO leaves it out", () => {
-    expect(earned({ foundingTester: { ...earnedTester, label: null } }).label).toBe("Founding Tester");
+    expect(earned({ foundingTester: { ...earnedTester, label: null } }).label).toBe("Founding User");
   });
 });
 
@@ -390,7 +390,7 @@ describe("the celebration plays once per awardedAt", () => {
 describe("what the celebration says about the voucher", () => {
   it("names the new voucher and the moment it runs out, in Davao", () => {
     const copy = celebrationCopy(earned({ foundingTester: earnedTester }));
-    expect(copy.title).toBe("You're a Founding Tester");
+    expect(copy.title).toBe("You're a Founding User");
     expect(copy.body).toBe(
       "You finished all five steps, from your first cart to the survey. A ₱15 voucher is in your wallet. Use it on an order before Thu, 19 Nov, 4:00 PM.",
     );

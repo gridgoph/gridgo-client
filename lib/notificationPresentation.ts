@@ -610,8 +610,8 @@ export function presentNotification(
           : collect
             ? collectCopy(event, hold && eventState === notification.orderState)
             : {
-                title: notification.title,
-                body: notification.body,
+                title: renameFoundingNotice(notification.type, notification.title),
+                body: renameFoundingNotice(notification.type, notification.body),
                 hint: notification.orderId
                   ? "Opens this job"
                   : isApplicationNotification(notification.type)
@@ -867,6 +867,13 @@ function dayLabel(ms: number, now: number): string {
 }
 
 /** Earlier updates, newest first as given, with a heading at each new day. */
+const FOUNDING_NOTICE_TYPES = new Set(["founding_tester_awarded", "founding_tester_reminder"]);
+
+function renameFoundingNotice(type: string | null | undefined, text: string): string {
+  if (!type || !FOUNDING_NOTICE_TYPES.has(type)) return text;
+  return text.replace(/Founding Tester/gi, "Founding User");
+}
+
 export function timelineRows(
   items: Notification[],
   now: number = Date.now(),

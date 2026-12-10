@@ -421,7 +421,7 @@ export function rewardBadge(
   const reward = surveyReward(survey, rewardMinor);
   if (!reward) return null;
   return reward.kind === "founding_tester"
-    ? "Counts as your Founding Tester survey step. Your voucher comes with all five steps."
+    ? "Counts as your Founding User survey step. Your voucher comes with all five steps."
     : `${reward.amount} voucher for the first three answers`;
 }
 
@@ -433,7 +433,7 @@ export function rewardOffer(
   const reward = surveyReward(survey, rewardMinor);
   if (!reward) return null;
   return reward.kind === "founding_tester"
-    ? "Answer the first three questions to finish your Founding Tester survey step. Your voucher comes with all five steps."
+    ? "Answer the first three questions to finish your Founding User survey step. Your voucher comes with all five steps."
     : `Answer the first three questions and GRIDGO adds a ${reward.amount} voucher to your wallet.`;
 }
 
@@ -443,8 +443,8 @@ export function rewardMeterLine(answered: number, reward: SurveyReward): string 
   const more = left === 1 ? "One more" : `${left} more`;
   if (reward?.kind === "founding_tester") {
     return answered >= SURVEY_REQUIRED
-      ? "Ready to send. It finishes your Founding Tester survey step."
-      : `${answered} of ${SURVEY_REQUIRED} answered. ${more} to finish your Founding Tester survey step.`;
+      ? "Ready to send. It finishes your Founding User survey step."
+      : `${answered} of ${SURVEY_REQUIRED} answered. ${more} to finish your Founding User survey step.`;
   }
   if (reward?.kind === "survey") {
     return answered >= SURVEY_REQUIRED
@@ -498,7 +498,7 @@ export function surveyThanks(survey: OrderSurvey): SurveyThanks {
   if (survey.rewardStatus === "founding_tester") {
     return {
       title: "Thank you",
-      body: "Your answers reached GRIDGO. Your Founding Tester voucher comes once GRIDGO counts all five steps.",
+      body: "Your answers reached GRIDGO. Your Founding User voucher comes once GRIDGO counts all five steps.",
       rewardIssued: false,
     };
   }
@@ -596,7 +596,7 @@ export function surveyNotificationCallout(
     return { title: "Three quick questions", detail: "The rest are optional." };
   }
   if (rewardProgram === "founding_tester") {
-    return { title: "Your Founding Tester survey step", detail: "Your voucher comes with all five steps." };
+    return { title: "Your Founding User survey step", detail: "Your voucher comes with all five steps." };
   }
   return {
     title: `${formatPhp(rewardMinor)} voucher for the first three answers`,

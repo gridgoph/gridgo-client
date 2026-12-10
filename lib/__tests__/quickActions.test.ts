@@ -43,7 +43,7 @@ describe("quickActions", () => {
 
   it("tags Report a problem only while the reward is available", () => {
     expect(byKey({}).report.tag).toBeNull();
-    expect(byKey({ bugReward: "₱15" }).report.tag).toBe("+₱15 TESTER");
+    expect(byKey({ bugReward: "₱15" }).report.tag).toBe("+₱15 REWARD");
   });
 
   it("adds the mission row only for a tester", () => {

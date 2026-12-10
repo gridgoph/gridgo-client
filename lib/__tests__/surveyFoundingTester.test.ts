@@ -31,14 +31,14 @@ describe("a Founding Tester survey", () => {
     expect(surveyReward(tester)).toEqual({ kind: "founding_tester" });
     const words = [rewardBadge(tester), rewardOffer(tester), rewardMeterLine(1, surveyReward(tester)), rewardMeterLine(3, surveyReward(tester))];
     for (const line of words) expect(line).not.toMatch(/₱|\d+\.\d{2}/);
-    expect(rewardBadge(tester)).toBe("Counts as your Founding Tester survey step. Your voucher comes with all five steps.");
-    expect(rewardMeterLine(1, surveyReward(tester))).toBe("1 of 3 answered. 2 more to finish your Founding Tester survey step.");
-    expect(rewardMeterLine(3, surveyReward(tester))).toBe("Ready to send. It finishes your Founding Tester survey step.");
+    expect(rewardBadge(tester)).toBe("Counts as your Founding User survey step. Your voucher comes with all five steps.");
+    expect(rewardMeterLine(1, surveyReward(tester))).toBe("1 of 3 answered. 2 more to finish your Founding User survey step.");
+    expect(rewardMeterLine(3, surveyReward(tester))).toBe("Ready to send. It finishes your Founding User survey step.");
   });
 
   it("promises no fixed amount in the inbox", () => {
     const callout = surveyNotificationCallout(new Date().toISOString(), true, Date.now(), "founding_tester");
-    expect(callout).toEqual({ title: "Your Founding Tester survey step", detail: "Your voucher comes with all five steps." });
+    expect(callout).toEqual({ title: "Your Founding User survey step", detail: "Your voucher comes with all five steps." });
   });
 
   it("offers nothing once GRIDGO says it cannot earn (the label already earned)", () => {
@@ -58,7 +58,7 @@ describe("a Founding Tester survey", () => {
     expect(issuedSurveyReward(waiting)).toBeNull();
     const thanks = surveyThanks(waiting);
     expect(thanks.rewardIssued).toBe(false);
-    expect(thanks.body).toBe("Your answers reached GRIDGO. Your Founding Tester voucher comes once GRIDGO counts all five steps.");
+    expect(thanks.body).toBe("Your answers reached GRIDGO. Your Founding User voucher comes once GRIDGO counts all five steps.");
     expect(thanks.body).not.toMatch(/₱/);
   });
 });

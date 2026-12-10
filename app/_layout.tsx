@@ -610,10 +610,10 @@ function AppNavigation() {
                 {/* Founding Tester invites (client#323), from the path card and Account. */}
                 <Stack.Screen name="invite" options={pushedScreenOptions("Invite a friend")} />
                 {/* The five mission steps and the voucher (client#335), from Home and the "+" sheet. */}
-                <Stack.Screen name="founding-tester" options={pushedScreenOptions("Founding Tester")} />
+                <Stack.Screen name="founding-tester" options={pushedScreenOptions("Founding User")} />
                 <Stack.Screen
                   name="mission"
-                  options={{ ...pushedScreenOptions("Founding Tester"), animation: "slide_from_bottom" }}
+                  options={{ ...pushedScreenOptions("Founding User"), animation: "slide_from_bottom" }}
                 />
                 <Stack.Screen name="play-optin" options={pushedScreenOptions("Play tester")} />
                 {/*

@@ -233,7 +233,7 @@ export default function AccountScreen() {
           */}
           {foundingTester?.kind === "missions" ? (
             <View className="gap-2">
-              <Text className="text-overline text-text-muted">FOUNDING TESTER</Text>
+              <Text className="text-overline text-text-muted">FOUNDING USER</Text>
               <FoundingTesterCard view={foundingTester} context={{ cartOpen, startHref: startPrintHref() }} />
             </View>
           ) : null}
