@@ -354,15 +354,15 @@ const TYPE_CALLOUTS: Record<string, { states: string[]; callout: NotificationCal
     states: ["production", "supplier_self_qc"],
     callout: SHOP_CHOICE_CALLOUT,
   },
-  // A pin can change only before a rider is assigned; presence can still be
-  // confirmed while the rider is on the way.
+  // A pin can change only before a rider is assigned; presence is asked until
+  // the rider picks the order up (after that it is optional and not asked).
   delivery_pin_requested: {
-    states: ["production", "supplier_self_qc", "ready_for_dispatch", "rider_assigned", "picked_up", "out_for_delivery"],
+    states: ["production", "supplier_self_qc", "ready_for_dispatch", "rider_assigned"],
     callout: {
       tone: "warning",
       icon: "map-pin",
       title: "Confirm your delivery pin",
-      detail: "Or change it once before a rider is assigned.",
+      detail: "Open the order to say you will be there.",
     },
   },
   delivery_pin_proposed: {
@@ -582,7 +582,7 @@ export function presentNotification(
   if (isGroupNotification(notification.type)) return presentGroup(notification);
   const refund =
     replacementNotificationCopy(notification, jobRows) ??
-    deliveryPinNotificationCopy(notification.type) ??
+    deliveryPinNotificationCopy(notification.type, notification.orderState) ??
     changeNotificationCopy(notification.type) ??
     refundNotificationCopy(notification.type) ??
     shopRecoveryNotificationCopy(notification) ??

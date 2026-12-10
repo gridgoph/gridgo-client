@@ -97,7 +97,8 @@ it("draws a one-page file's settings with its paper warning, and holds Looks rig
   expect(screen.getByText("1 copy")).toBeTruthy();
   expect(screen.getByText("Fix or keep the warning first")).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: "Looks right" }).props.accessibilityState).toMatchObject({ disabled: true });
-  expect(screen.getByRole("button", { name: "Choose who prints it" }).props.accessibilityState).toMatchObject({ disabled: true });
+  // The button stays operable and says what holds it (1210N review).
+  expect(screen.getByRole("button", { name: "Choose who prints it" }).props.accessibilityHint).toBe("Fix or keep the warning, then tick Looks right.");
 });
 
 it("opens a plan-sized drawing as Plans, with the blue types' ink locked and one side only", async () => {

@@ -7,7 +7,10 @@
  * to know where it has got to. Finished: nothing more will happen, so it is a
  * quiet line the client can reopen, never a card competing with live work.
  *
- * Waiting and in-progress jobs keep the API's own order. Finished jobs are
+ * Waiting jobs are newest first by when they were placed, so the job the
+ * client is working on now leads Home's slot and an older one waiting there
+ * cannot take it as the newer one moves on (production run 1210N). In-progress
+ * jobs keep the API's own order. Finished jobs are
  * the latest ones — whatever finished last, the way Orders sorts by default —
  * because a client looking back wants the job that just came in, not the
  * first one they ever placed.
@@ -50,7 +53,7 @@ export function homeJobs(orders: Order[]): HomeJobs {
   const active: Order[] = [];
   const done: Order[] = [];
 
-  for (const order of orders) {
+  for (const order of sortOrders(orders, "newest")) {
     if (orderNeedsClient(order)) needsYou.push(order);
     else if (isFinishedOrderState(order.state)) done.push(order);
     // A state this app does not know is treated as live: calling an unknown
@@ -60,11 +63,11 @@ export function homeJobs(orders: Order[]): HomeJobs {
 
   return {
     needsYou,
-    inProgress: active.slice(0, HOME_IN_PROGRESS_LIMIT),
+    inProgress: orders.filter((order) => active.includes(order)).slice(0, HOME_IN_PROGRESS_LIMIT),
     inProgressTotal: active.length,
     finished: sortOrders(done, "recent").slice(0, HOME_FINISHED_LIMIT),
     // From every live job: a delivery on its way may also be waiting on the client (a balance due).
-    liveDelivery: orders.find((order) => order.fulfillmentMode === "delivery" && isTrackingState(order.state) && !isFinishedOrderState(order.state)) ?? null,
+    liveDelivery: sortOrders(orders, "newest").find((order) => order.fulfillmentMode === "delivery" && isTrackingState(order.state) && !isFinishedOrderState(order.state)) ?? null,
   };
 }
 
@@ -87,7 +90,7 @@ export type HomeNotice = {
 
 /**
  * The one job Home's notice slot shows (prodqa 1206): an Express payment
- * running out first, then a delivery on its way, then the first job waiting
+ * running out first, then a delivery on its way, then the newest job waiting
  * on the client. An older job waiting on the client must not hold the slot
  * while something happening now has minutes on it; a payment whose minutes
  * ran out holds nothing (review of #555).

@@ -483,7 +483,7 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
         />
       )}
       {pagesView && fallback ? (
-        <Text className="text-caption text-warning" accessibilityRole="alert">
+        <Text className="text-caption font-medium text-text-primary" accessibilityRole="alert">
           {fallback}
         </Text>
       ) : null}
@@ -562,6 +562,7 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
   const active = prints.find((row) => row.fileId === activeFileId) ?? prints[0];
   const plans = prints.some((print) => print.product === "plans");
   const where = { place, fulfilment };
+  const [nudged, setNudged] = useState(false);
 
   if (view === "pages" && active?.product === "documents") {
     const now = fromPrices[fromKey(prints, where)];
@@ -630,16 +631,52 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
           <Text className="text-caption text-text-secondary">{plans ? "Each shop prices it" : "Priced next"}</Text>
         </View>
       </View>
+      <TickFirstHint shown={nudged && !ticked} tickable={tickable} />
       <Pressable
-        onPress={onContinue}
-        disabled={!ticked}
+        // Still pressable before the tick, so a tap says why it waits (1210N).
+        onPress={() => (ticked ? onContinue() : setNudged(true))}
         accessibilityRole="button"
-        accessibilityState={{ disabled: !ticked }}
-        className={ticked ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
+        // Enabled to TalkBack and VoiceOver too: activating it says what is missing.
+        accessibilityHint={ticked ? undefined : tickFirstLine(tickable)}
+        className={waitingButton(ticked, false)}
       >
-        <Text className="text-button text-action-yellow-on">{choosesPrinter ? "Choose who prints it" : "Continue to pay"}</Text>
+        <Text className={waitingLabel(ticked)}>{choosesPrinter ? "Choose who prints it" : "Continue to pay"}</Text>
       </Pressable>
     </View>
+  );
+}
+
+/**
+ * Before the tick the button still answers a tap (it says what is missing), so
+ * it is drawn as a readable secondary button rather than a faded yellow one:
+ * at 38% the label fell to about 2:1. Yellow, the screen's one primary, comes
+ * with the tick. Only a send in flight is truly disabled.
+ */
+function waitingButton(ticked: boolean, busy: boolean): string {
+  if (!ticked) return "gg-btn-secondary";
+  return busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary";
+}
+
+function waitingLabel(ticked: boolean): string {
+  return ticked ? "text-button text-action-yellow-on" : "text-button text-text-primary";
+}
+
+const TICK_FIRST = "Tick Looks right first.";
+const SETTLE_FIRST = "Fix or keep the warning, then tick Looks right.";
+
+/** What the continue button waits on: the tick, or the warning that holds the tick. */
+function tickFirstLine(tickable: boolean): string {
+  return tickable ? TICK_FIRST : SETTLE_FIRST;
+}
+
+/** Said when the continue button is tapped before "Looks right" is ticked. */
+function TickFirstHint({ shown, tickable }: { shown: boolean; tickable: boolean }) {
+  if (!shown) return null;
+  return (
+    // Primary ink, not the warning hue: amber on white is under 4.5:1 for a caption.
+    <Text className="text-caption font-medium text-text-primary" accessibilityRole="alert">
+      {tickFirstLine(tickable)}
+    </Text>
   );
 }
 
@@ -675,6 +712,7 @@ function ClassicFooter({
   const tickable = canTickLooksRight(files, prints);
   const price = draft.status === "ready" && draft.key === key && !shopPrices ? draft.draft.quote.clientItemSubtotalMinor : null;
   const pricing = draft.status === "loading" || (draft.status === "ready" && draft.key !== key);
+  const [nudged, setNudged] = useState(false);
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
       <View className="flex-row items-center gap-3">
@@ -704,14 +742,17 @@ function ClassicFooter({
           {error}
         </Text>
       ) : null}
+      <TickFirstHint shown={nudged && !ticked} tickable={tickable} />
       <Pressable
-        onPress={onContinue}
-        disabled={!ticked || busy}
+        // Still pressable before the tick, so a tap says why it waits (1210N).
+        onPress={() => (ticked ? onContinue() : setNudged(true))}
+        disabled={busy}
         accessibilityRole="button"
-        accessibilityState={{ disabled: !ticked || busy }}
-        className={ticked && !busy ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
+        accessibilityState={{ disabled: busy }}
+        accessibilityHint={ticked ? undefined : tickFirstLine(tickable)}
+        className={waitingButton(ticked, busy)}
       >
-        <Text className="text-button text-action-yellow-on">
+        <Text className={waitingLabel(ticked)}>
           {continueLabel ?? (choosesPrinter ? "Choose who prints it" : "Continue to pay")}
         </Text>
       </Pressable>
