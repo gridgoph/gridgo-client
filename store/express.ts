@@ -202,6 +202,8 @@ type ExpressState = {
     orderId: string;
     requestId: string;
     excluded?: string[];
+    /** What each shop on this attempt did, so a re-pick of it says "did not answer" or "said no" truthfully. */
+    refusals?: Record<string, "declined" | "timed_out">;
     /** After a price discussion: GRIDGO lists this request's choices itself (`/express/reroute/shops`). */
     scoped?: boolean;
   } | null;
@@ -1306,6 +1308,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
         requestId: order.expressOrder?.request?.requestId ?? order.id,
         // After a price discussion the shop that asked is hidden for this order (14BC3220).
         excluded: order.expressOrder?.reroute?.excludedSupplierIds ?? [],
+        refusals: refusalsBySupplier(order.expressOrder?.events),
         scoped: order.expressOrder?.reroute?.status === "discussion_map",
       },
       step: "printer",
@@ -1572,3 +1575,12 @@ useExpress.subscribe((state, previous) => {
     }
   }
 });
+
+/** The shops that refused on this attempt, by what they did; the latest event wins. */
+export function refusalsBySupplier(events: api.ExpressEvent[] | null | undefined): Record<string, "declined" | "timed_out"> {
+  const out: Record<string, "declined" | "timed_out"> = {};
+  for (const event of events ?? []) {
+    if (event.supplierId && (event.state === "declined" || event.state === "timed_out")) out[event.supplierId] = event.state;
+  }
+  return out;
+}

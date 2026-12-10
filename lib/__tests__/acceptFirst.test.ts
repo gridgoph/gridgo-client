@@ -5,6 +5,7 @@ import {
   clockFraction,
   clockLabel,
   defaultPayMethod,
+  exhaustedLine,
   moneyRows,
   nextInSortLabel,
   offeredShopPin,
@@ -16,6 +17,7 @@ import {
   refusalLine,
   refusedShopsLine,
   refusalOf,
+  rerouteErrorLine,
   reviewHoursLine,
   stageTitle,
   walkLine,
@@ -244,5 +246,20 @@ describe("the pay window without GRIDGO's time (review of #519)", () => {
     expect(clockLabel(new Date(1_000_000).toISOString(), 1_000_000 - 660_000, false)).toBe(CLOCK_CHECKING);
     expect(clockLabel(new Date(1_000_000).toISOString(), 1_000_000 - 60_000, true)).toBe("1:00");
     expect(clockFraction(new Date(1_000_000).toISOString(), 300, 1_000_000 + 60_000, false)).toBe(1);
+  });
+});
+
+describe("exhausted round wording (1210N)", () => {
+  const request = (shopInRound: number) => ({ requestId: "r", attempt: 1, previousOrderId: null, nextOrderId: null, shopInRound, shopsPerRound: 3 });
+  it("counts the shops this round really asked, never the round limit", () => {
+    expect(exhaustedLine({ request: request(2), events: [] })).toBe("We asked 2 shops. Nothing was charged.");
+    expect(exhaustedLine({ request: request(1), events: [{ state: "timed_out", at: "" }] })).toBe("The shop did not answer in time. Nothing was charged.");
+    expect(exhaustedLine({ request: request(1), events: [{ state: "declined", at: "" }] })).toBe("The shop said no. Nothing was charged.");
+    expect(exhaustedLine({ events: [] })).toBe("Nothing was charged.");
+  });
+  it("says a re-picked shop timed out rather than said no", () => {
+    expect(rerouteErrorLine("express_shop_already_asked", "timed_out")).toBe("That shop did not answer in time. Pick another one.");
+    expect(rerouteErrorLine("express_shop_already_asked", "declined")).toBe("That shop already said no. Pick another one.");
+    expect(rerouteErrorLine("express_shop_already_asked")).toBe("That shop already had this request. Pick another one.");
   });
 });

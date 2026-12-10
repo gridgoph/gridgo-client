@@ -31,7 +31,7 @@ export function useRequestPick() {
       requestAnimationFrame(() => router.replace({ pathname: "/express/order/[id]", params: { id: result.orderId } }));
     } catch (failure) {
       const code = apiErrorCode(failure);
-      setError(rerouteErrorLine(code));
+      setError(rerouteErrorLine(code, target.refusals?.[card.supplierId] ?? null));
       if (code === "express_price_changed" || code === "express_shop_unavailable") void useExpress.getState().loadPrinters();
       if (code === "express_reroute_not_waiting") {
         useExpress.getState().leave();

@@ -63,6 +63,7 @@ import {
   refusalLine,
   refusalOf,
   refusedShopsLine,
+  exhaustedLine,
   rerouteErrorLine,
   reviewHoursLine,
   unavailableQrLine,
@@ -904,7 +905,7 @@ function ExhaustedPanel({ order, context, onResult }: PanelProps) {
         </TitleMark>
         <View className="min-w-0 flex-1">
           <Text className="text-h3 font-bold text-text-primary">No Nearby shop took it</Text>
-          <Text className="text-body text-text-secondary">We asked 3 shops. Nothing was charged.</Text>
+          <Text className="text-body text-text-secondary">{exhaustedLine(express)}</Text>
         </View>
       </View>
       <View className="gap-2" accessibilityRole="radiogroup">

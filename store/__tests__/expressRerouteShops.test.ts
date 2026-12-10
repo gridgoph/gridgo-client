@@ -1,6 +1,6 @@
 import * as api from "@/lib/api";
 import { sortShops } from "@/lib/printerMap";
-import { printerSearch, retryPrinters, useExpress } from "@/store/express";
+import { printerSearch, refusalsBySupplier, retryPrinters, useExpress } from "@/store/express";
 import { mapOrder } from "@/test/priceDiscussionFixtures";
 
 jest.mock("@/lib/api", () => ({
@@ -100,4 +100,17 @@ it("reads again for a flow reopened on the same order, and never stays searching
   await reopened;
   expect(printerSearch(useExpress.getState()).status).toBe("answered");
   expect(useExpress.getState().shops?.map((row) => row.supplierId)).toEqual(["near"]);
+});
+
+// 1210N: a re-picked shop that only ran out of time must not read as "said no".
+it("records what each shop on the attempt did, the latest event winning", () => {
+  expect(
+    refusalsBySupplier([
+      { state: "sending", at: "", supplierId: "a" },
+      { state: "timed_out", at: "", supplierId: "a" },
+      { state: "declined", at: "", supplierId: "b" },
+      { state: "declined", at: "" },
+    ]),
+  ).toEqual({ a: "timed_out", b: "declined" });
+  expect(refusalsBySupplier(undefined)).toEqual({});
 });

@@ -270,6 +270,21 @@ export function refusalOf(express: Pick<ExpressOrder, "events"> | null | undefin
   return null;
 }
 
+/**
+ * Under "No Nearby shop took it": how many shops this round really asked
+ * (`request.shopInRound`, never `shopsPerRound`, which is only the limit), and
+ * for a single shop what it did. A shop whose minute ran out did not answer;
+ * it did not say no (production run 1210N).
+ */
+export function exhaustedLine(express: Pick<ExpressOrder, "request" | "events"> | null | undefined): string {
+  const asked = express?.request?.shopInRound ?? null;
+  if (asked != null && asked > 1) return `We asked ${asked} shops. Nothing was charged.`;
+  const outcome = refusalOf(express);
+  if (outcome === "timed_out") return "The shop did not answer in time. Nothing was charged.";
+  if (outcome === "declined") return "The shop said no. Nothing was charged.";
+  return "Nothing was charged.";
+}
+
 /** "₱3" a page, when every page cost the same; null when it cannot be said exactly. */
 export function perPageMinor(printingMinor: number, pages: number): number | null {
   if (!pages || pages <= 0 || printingMinor % pages !== 0) return null;
@@ -526,12 +541,15 @@ export function walkLine(point: { distanceMeters: number; walkingTimeMinutes: nu
 }
 
 /** The reroute errors a client can meet, in plain words. */
-export function rerouteErrorLine(code: string | null): string {
+export function rerouteErrorLine(code: string | null, refusal: "declined" | "timed_out" | null = null): string {
   switch (code) {
     case "express_price_changed":
       return "That price just changed. Check the new total and try again.";
     case "express_shop_already_asked":
-      return "That shop already said no. Pick another one.";
+      // Say what the shop really did: only a decline is a "no".
+      if (refusal === "timed_out") return "That shop did not answer in time. Pick another one.";
+      if (refusal === "declined") return "That shop already said no. Pick another one.";
+      return "That shop already had this request. Pick another one.";
     case "express_shop_unavailable":
       return "That shop can't take it right now. Pick another one.";
     case "express_reroute_not_waiting":
