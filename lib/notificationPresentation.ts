@@ -362,7 +362,7 @@ const TYPE_CALLOUTS: Record<string, { states: string[]; callout: NotificationCal
       tone: "warning",
       icon: "map-pin",
       title: "Confirm your delivery pin",
-      detail: "Or change it once before a rider is assigned.",
+      detail: "Open the order to say you will be there.",
     },
   },
   delivery_pin_proposed: {
@@ -582,7 +582,7 @@ export function presentNotification(
   if (isGroupNotification(notification.type)) return presentGroup(notification);
   const refund =
     replacementNotificationCopy(notification, jobRows) ??
-    deliveryPinNotificationCopy(notification.type) ??
+    deliveryPinNotificationCopy(notification.type, notification.orderState) ??
     changeNotificationCopy(notification.type) ??
     refundNotificationCopy(notification.type) ??
     shopRecoveryNotificationCopy(notification) ??

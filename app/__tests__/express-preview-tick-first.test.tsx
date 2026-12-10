@@ -25,8 +25,13 @@ it("says to tick Looks right when the continue button is tapped first, and does 
   );
   expect(screen.queryByText("Tick Looks right first.")).toBeNull();
   const button = screen.getByRole("button", { name: "Choose who prints it" });
-  expect(button.props.accessibilityState).toMatchObject({ disabled: true });
+  // Not announced as disabled: TalkBack and VoiceOver can activate it and hear why it waits.
+  expect(button.props.accessibilityState?.disabled).not.toBe(true);
+  expect(button.props.accessibilityHint).toBe("Tick Looks right first.");
   fireEvent.press(button);
-  expect(await screen.findByText("Tick Looks right first.")).toBeTruthy();
+  const hint = await screen.findByText("Tick Looks right first.");
+  // Primary ink, never the amber warning hue (under 4.5:1 on white).
+  expect(hint.props.className).toContain("text-text-primary");
+  expect(hint.props.className).not.toContain("text-warning");
   expect(onContinue).not.toHaveBeenCalled();
 });

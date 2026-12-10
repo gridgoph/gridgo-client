@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import * as api from "@/lib/api";
 import { rerouteErrorLine } from "@/lib/acceptFirst";
+import { requestRefusalOf } from "@/lib/expressRequestHistory";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { useExpress } from "@/store/express";
 import { useExpressRequest } from "@/store/expressRequest";
@@ -31,7 +32,9 @@ export function useRequestPick() {
       requestAnimationFrame(() => router.replace({ pathname: "/express/order/[id]", params: { id: result.orderId } }));
     } catch (failure) {
       const code = apiErrorCode(failure);
-      setError(rerouteErrorLine(code, target.refusals?.[card.supplierId] ?? null));
+      // Which answer that shop gave lives on whichever attempt asked it: read back through the request.
+      const refusal = code === "express_shop_already_asked" ? await requestRefusalOf(target.orderId, card.supplierId, api.getOrder) : null;
+      setError(rerouteErrorLine(code, refusal));
       if (code === "express_price_changed" || code === "express_shop_unavailable") void useExpress.getState().loadPrinters();
       if (code === "express_reroute_not_waiting") {
         useExpress.getState().leave();
