@@ -891,6 +891,11 @@ export type PlatformSettings = {
    */
   colourDetection?: { minSaturationBps: number; minLightnessBps: number; maxLightnessBps: number; a3MonochromeMaxBps: number };
   /**
+   * Whether closed-for-hours Express shops show their greyed Express price on
+   * the map pin and card (gridgo-api#597, PR #618). Absent or false means off.
+   */
+  closedShopPrice?: { enabled: boolean };
+  /**
    * Whether checkout refuses a hardbound line without its cover and spine
    * (gridgo-api `docs/HARDBOUND_COVER_API.md`). Absent reads as off. A line
    * says the same per item in `coverSpineRequired`.
@@ -7110,6 +7115,7 @@ export type ExpressPaymentTiming = "checkout" | "after_acceptance" | (string & {
  */
 export type ExpressPrinterFacts = {
   printerType: "shop" | "home" | (string & {});
+  verified?: boolean;
   verificationLevel: "verified" | "starter" | (string & {});
   isOpenNow: boolean;
   /** The only thing that enables a card: open alone is not enough (rider hours). */
@@ -7154,6 +7160,11 @@ export type ExpressPrinterFacts = {
   /** Why `expressAvailable` is false. Open: an unknown reason reads generically. */
   unavailableReason?: ExpressUnavailableReason | null;
   /**
+   * Closed only by its weekly hours or a closed day, priced like an open shop
+   * behind the `closedShopPrice` switch (gridgo-api#597, PR #618).
+   */
+  closedPrice?: boolean;
+  /**
    * The shop offers this print but its price waits on the files' preparation
    * (`allowPendingPreviews`, gridgo-api#543): `quote` and `price` are null and
    * the card cannot be drafted until the settled read prices it.
@@ -7185,6 +7196,8 @@ export type ExpressUnavailableReason =
   | "express_off"
   | "product_not_offered"
   | "closed_now"
+  | "closed_hours"
+  | "on_hold"
   | "too_far_for_delivery"
   | (string & {});
 
@@ -7844,7 +7857,7 @@ export type FriendPass = { link: string | null; signups: number; successful: num
 export type ExpressPrinterLocation = Pick<ExpressShop, "supplierId" | "name" | "location"> & {
   printerType: "shop" | "home";
   barangay: string | null;
-  availability: "open" | "closed_now" | "express_off" | "product_not_offered";
+  availability: "open" | "closed_now" | "closed_hours" | "on_hold" | "express_off" | "product_not_offered";
 };
 
 export async function listExpressPrinterLocations(

@@ -8,6 +8,7 @@ import { PlaceSheet } from "@/components/express/PaySheets";
 import { EXPRESS_RIGHTS_SCOPE } from "@/components/express/PayStep";
 import {
   AskPriceCard,
+  ClosedPriceCard,
   DeliveryMinimumNotice,
   type DeliveryMinimumWays,
   PrinterCard,
@@ -40,6 +41,8 @@ import {
   filtersHideAllLine,
   forPaper,
   isAskPrice,
+  isClosedPrice,
+  isClosedUnavailable,
   isExpressUnavailable,
   isPricePending,
   mapDetail,
@@ -370,6 +373,21 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     () => (ready && !rerouting ? forPaper(printers?.shops ?? [], shopPrices).filter(isExpressUnavailable) : []),
     [ready, rerouting, printers?.shops, shopPrices],
   );
+  // Closed-for-hours shops with a greyed Express price (gridgo-api#597):
+  // filtered by Verified / Open now like open shops, and counted in Filters'
+  // "Show N printers" only while Open now is off. Never enter sorting or Pay.
+  const closedPriced = useMemo(() => greyed.filter(isClosedPrice), [greyed]);
+  const visibleClosedPriced = useMemo(() => applyFilters(closedPriced, filters), [closedPriced, filters]);
+  const visibleUnpricedGreyed = useMemo(
+    () =>
+      greyed.filter((card) => {
+        if (isClosedPrice(card)) return false;
+        // "Open now" hides all closed shops (gridgo-api#597).
+        if (filters.openNow && isClosedUnavailable(card)) return false;
+        return true;
+      }),
+    [greyed, filters.openNow],
+  );
   // Shops with no live rate that GRIDGO lets the client ask (gridgo-api#530).
   // Only GRIDGO sends them, so with Ask price off there are none to draw. They
   // are offered on a fresh request and on a price discussion's own map, the
@@ -384,17 +402,22 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     [askOffered, printers?.shops, shopPrices, excluded],
   );
   const asking = useMemo(() => applyFilters(askable, filters), [askable, filters]);
-  const filterable = useMemo(() => [...all, ...askable], [all, askable]);
-  const mapCards = useMemo(() => (ready && !failed ? [...visible, ...asking, ...greyed] : []), [ready, failed, visible, asking, greyed]);
+  const openFilterable = useMemo(() => [...all, ...askable], [all, askable]);
+  const filterable = useMemo(() => [...openFilterable, ...closedPriced], [openFilterable, closedPriced]);
+  const mapCards = useMemo(
+    () => (ready && !failed ? [...visible, ...asking, ...visibleClosedPriced, ...visibleUnpricedGreyed] : []),
+    [ready, failed, visible, asking, visibleClosedPriced, visibleUnpricedGreyed],
+  );
   const minimumMinor = printers?.expressDeliveryMinimumMinor ?? DELIVERY_MINIMUM_MINOR;
   const underMinimum = answered && !shopPrices && !rerouting && underDeliveryMinimum(visible, fulfilment);
-  const pages = orderPages(all);
+  const pages = orderPages(all) ?? orderPages(closedPriced);
   // A card belongs to the answer it was opened from: none while a search
   // for other inputs is out or has failed (review of #547).
   const selected = selectedId && answered && !failed
     ? (visible.find((card) => card.supplierId === selectedId) ??
       asking.find((card) => card.supplierId === selectedId) ??
-      greyed.find((card) => card.supplierId === selectedId) ??
+      visibleClosedPriced.find((card) => card.supplierId === selectedId) ??
+      visibleUnpricedGreyed.find((card) => card.supplierId === selectedId) ??
       null)
     : null;
   const filterCount = activeFilterCount(filters);
@@ -551,7 +574,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   };
 
   const emptyNotice = noShopNotice({ greyed, pause, canSwitch: delivering && !rerouting });
-  const totalAvailable = filterable.length;
+  const totalAvailable = openFilterable.length;
   const panelNoShopSummary =
     settled && totalAvailable === 0
       ? emptyNotice.title === "Nearby shops are closed"
@@ -637,7 +660,11 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         <Text className="text-center text-body text-text-secondary">{askFootLine(asking.length)}</Text>
       </View>
     );
-  } else if (printers && !visible.length && (all.length || askable.length)) {
+  } else if (
+    printers &&
+    !visible.length &&
+    (all.length || askable.length || (closedPriced.length > 0 && visibleClosedPriced.length === 0))
+  ) {
     // Filters only ever narrow: say which ones emptied the map, and undo them in one tap.
     const names = activeFilterNames(filters);
     said = "No printer matches your filters";
@@ -861,6 +888,33 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
               {/* Same as a priced card: a failed read of this place is said over it, with Try again. */}
               {failedNow && searchError ? <PriceTrouble line={searchError} onRetry={() => void retryPrinters()} inset /> : null}
             </View>
+          ) : selected && isClosedPrice(selected) && ratingsOpen ? (
+            <View>
+              {cardTrouble ? <PriceTrouble line={cardTrouble} onRetry={retryCard} inset /> : null}
+              <ShopRatingsPanel
+                card={selected}
+                fulfilment={fulfilment}
+                sending={pick.busy || asker.busy}
+                held={!settled}
+                onSend={send}
+                onClose={() => setRatingsOpen(false)}
+                onLayout={setFootHeight}
+                maxHeight={mapHeight || undefined}
+              />
+            </View>
+          ) : selected && isClosedPrice(selected) ? (
+            <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
+              <ClosedPriceCard
+                key={selected.supplierId}
+                card={selected}
+                fulfilment={fulfilment}
+                shopPrices={shopPrices}
+                onRegular={orderRegular}
+                regularWait={regularWait}
+                onRatings={() => setRatingsOpen(true)}
+                onClose={() => setSelectedId(null)}
+              />
+            </View>
           ) : selected && isExpressUnavailable(selected) ? (
             <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
               <UnavailableCard card={selected} pause={pause} onRegular={orderRegular} regularWait={regularWait} onClose={() => setSelectedId(null)} />
@@ -893,6 +947,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                 </Text>
               ) : null}
               <PrinterCard
+                key={selected.supplierId}
                 card={selected}
                 fulfilment={fulfilment}
                 shopPrices={shopPrices}

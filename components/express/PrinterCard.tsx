@@ -1,12 +1,13 @@
-import { Check, CircleSlash, House, Lock, MessageCircleQuestion, Star, X } from "lucide-react-native";
+import { Check, CircleSlash, House, Info, Lock, MessageCircleQuestion, Moon, ShieldCheck, Star, X } from "lucide-react-native";
 import { useState } from "react";
 import type { Href } from "expo-router";
-import { Image, Text, View } from "react-native";
+import { Image, Platform, Text, View } from "react-native";
 
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 
 import { Pressable } from "@/components/Pressable";
 import { ServiceFeeRow } from "@/components/ServiceFeeRow";
+import { Sheet } from "@/components/Sheet";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressShop } from "@/lib/api";
 import { distanceLabel, pickupWalkWords, type ExpressFulfilment } from "@/lib/express";
@@ -17,6 +18,7 @@ import {
   cardFacts,
   cardPriceWords,
   cardTotal,
+  closedHoursLine,
   closedWords,
   deliveryMinimumWords,
   FINDING_PRICE,
@@ -26,6 +28,7 @@ import {
   isOpenPrinter,
   isPricePending,
   isUnderDeliveryMinimum,
+  isVerifiedPrinter,
   MINIMUM_WAYS_LINE,
   pinPesos,
   topShopLabel,
@@ -52,15 +55,22 @@ function Tick({ size = 18 }: { size?: number }) {
 function ShopMark({ card, muted = false }: { card: ExpressShop; muted?: boolean }) {
   const url = card.logo?.downloadUrl ?? null;
   const [failed, setFailed] = useState(false);
+  // React Native 0.86 native takes filter arrays; react-native-web takes CSS filter strings.
+  const greyscale = muted
+    ? Platform.OS === "web"
+      ? ({ filter: "grayscale(1)" } as Record<string, unknown>)
+      : { filter: [{ grayscale: 1 }] }
+    : null;
   return (
     <View className="h-14 w-14">
       {url && !failed ? (
         <Image
+          testID="shop-mark-logo"
           source={{ uri: url }}
           onError={() => setFailed(true)}
           accessibilityIgnoresInvertColors
           className="h-14 w-14 rounded-pill bg-surface-variant"
-          style={{ width: 56, height: 56, borderRadius: 999 }}
+          style={[{ width: 56, height: 56, borderRadius: 999 }, greyscale]}
         />
       ) : (
         // A shop that cannot take the job is never drawn in the yellow a pick wears.
@@ -68,8 +78,101 @@ function ShopMark({ card, muted = false }: { card: ExpressShop; muted?: boolean 
           <Text className={muted ? "text-h3 text-text-muted" : "text-h3 text-action-yellow-on"}>{initials(card.name)}</Text>
         </View>
       )}
-      {card.verificationLevel === "verified" ? <Tick /> : null}
+      {isVerifiedPrinter(card) ? <Tick /> : null}
     </View>
+  );
+}
+
+/**
+ * Explainer panel for what "Verified shop" means (gridgo-api#597, report
+ * 229EE573). Opened from the small "i" beside "Verified shop" on a shop card.
+ */
+export function VerifiedShopSheet({
+  open,
+  shopName,
+  onClose,
+}: {
+  open: boolean;
+  shopName: string;
+  onClose: () => void;
+}) {
+  // Mount `<Sheet>` only after the first tap so closed cards render with no
+  // safe-area context dependency and still animate smoothly on close.
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return <VerifiedShopSheetBody open={open} shopName={shopName} onClose={onClose} />;
+}
+
+function VerifiedShopSheetBody({
+  open,
+  shopName,
+  onClose,
+}: {
+  open: boolean;
+  shopName: string;
+  onClose: () => void;
+}) {
+  const colors = useThemeColors();
+  const points = [
+    { icon: ShieldCheck, text: "Approved by GRIDGO's team" },
+    { icon: Star, text: "Rated by GRIDGO clients" },
+    { icon: Lock, text: "Your payment is held by GRIDGO until you get your prints" },
+  ];
+  return (
+    <Sheet open={open} onClose={onClose} title="Verified shop" header="grabber">
+      <View className="gap-4 px-6 pb-2 pt-2">
+        <View className="flex-row items-center gap-3">
+          <View className="h-10 w-10 items-center justify-center rounded-pill bg-verified-tick">
+            <Check size={20} color={colors.printerMarkInk} strokeWidth={3.25} aria-hidden />
+          </View>
+          <View className="min-w-0 flex-1">
+            <Text accessibilityRole="header" className="text-h2 text-text-primary">
+              Verified shop
+            </Text>
+            <Text className="text-body text-text-secondary" numberOfLines={1}>
+              {shopName}
+            </Text>
+          </View>
+        </View>
+        <View className="gap-3">
+          {points.map(({ icon: Icon, text }) => (
+            <View key={text} className="flex-row items-start gap-3">
+              <View className="mt-0.5 h-6 w-6 items-center justify-center rounded-pill bg-surface-variant">
+                <Icon size={14} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+              </View>
+              <Text className="min-w-0 flex-1 text-body-lg text-text-primary">{text}</Text>
+            </View>
+          ))}
+        </View>
+        <View className="rounded-field bg-surface-variant px-3.5 py-2.5">
+          <Text className="text-body text-text-secondary">
+            Shops without the blue tick are new on GRIDGO and still being reviewed
+          </Text>
+        </View>
+        <Pressable onPress={onClose} accessibilityRole="button" className="gg-btn-primary">
+          <Text className="text-button text-action-yellow-on">Got it</Text>
+        </Pressable>
+      </View>
+    </Sheet>
+  );
+}
+
+/** "Verified shop" with a small "i" button, or plain "Shop" when not yet approved. */
+function VerifiedLabel({ verified, onExplain }: { verified: boolean; onExplain: () => void }) {
+  const colors = useThemeColors();
+  if (!verified) return <Text className="text-body text-text-secondary">Shop</Text>;
+  return (
+    <Pressable
+      onPress={onExplain}
+      accessibilityRole="button"
+      accessibilityLabel="Verified shop. What Verified means"
+      hitSlop={10}
+      className="flex-row items-center gap-1"
+    >
+      <Text className="text-body text-text-secondary">Verified shop</Text>
+      <Info size={14} color={colors.textMuted} strokeWidth={2} aria-hidden />
+    </Pressable>
   );
 }
 
@@ -236,8 +339,9 @@ export function ShopCard({
   // a split that is only the printing would repeat the total, so it is left out.
   const split = splitWorthDrawing(cardSplit(card, fulfilment));
   const underMinimum = cardMinimum(card, fulfilment, minimum);
-  const verified = card.verificationLevel === "verified";
+  const verified = isVerifiedPrinter(card);
   const topShop = topShopLabel(card) != null;
+  const [verifiedOpen, setVerifiedOpen] = useState(false);
   return (
     <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${card.name}, shop`}>
       <View className="flex-row items-center gap-3">
@@ -251,7 +355,7 @@ export function ShopCard({
               <TopShopBadge card={card} />
             ) : (
               <>
-                <Text className="text-body text-text-secondary">{verified ? "Verified shop" : "Shop"}</Text>
+                <VerifiedLabel verified={verified} onExplain={() => setVerifiedOpen(true)} />
                 {card.rating ? <Text className="text-body text-text-secondary">·</Text> : null}
               </>
             )}
@@ -297,6 +401,7 @@ export function ShopCard({
         </View>
       ) : null}
       {underMinimum}
+      {verified ? <VerifiedShopSheet open={verifiedOpen} shopName={card.name} onClose={() => setVerifiedOpen(false)} /> : null}
     </View>
   );
 }
@@ -462,7 +567,7 @@ export function HomeCard({
   const underMinimum = cardMinimum(card, fulfilment, minimum);
   const split = cardSplit(card, fulfilment);
   const qrOnly = (card.paymentMethods ?? []).length > 0 && !(card.paymentMethods ?? []).includes("cash");
-  const verified = card.verificationLevel === "verified";
+  const verified = isVerifiedPrinter(card);
   const after =
     revealedOn === "accept"
       ? "This printer works from home. You see the pickup point only after they accept, and it hides again after pickup."
@@ -534,6 +639,134 @@ export function PrinterCard(props: {
 }
 
 /**
+ * A shop closed only by its weekly hours or a closed day, priced behind the
+ * `closedShopPrice` switch (gridgo-api#597, PR #618). Keeps the open card's
+ * layout with a greyscale logo, blue verified tick, opening time with moon,
+ * greyed total, and (until Knock ships) "You can order when it opens" plus
+ * "Order the regular way".
+ */
+export function ClosedPriceCard({
+  card,
+  fulfilment,
+  shopPrices,
+  onRegular,
+  regularWait = null,
+  onRatings,
+  onClose,
+}: {
+  card: ExpressShop;
+  fulfilment: ExpressFulfilment;
+  shopPrices: boolean;
+  onRegular: () => void;
+  /** Why the regular way waits (an Express attempt still unsettled), with its Check again. */
+  regularWait?: RegularWaitProps | null;
+  onRatings?: () => void;
+  onClose: () => void;
+}) {
+  const colors = useThemeColors();
+  const home = isHomePrinter(card);
+  const name = home ? "Home printer" : card.name;
+  const verified = isVerifiedPrinter(card);
+  const topShop = topShopLabel(card) != null;
+  const facts = cardFacts(card, fulfilment);
+  const hoursLine = closedHoursLine(card);
+  const price = cardPriceWords(card, shopPrices);
+  const fee = card.quote?.gridgoFeeMinor ?? null;
+  const showFee = expressShowsServiceFee(fee);
+  const split = splitWorthDrawing(cardSplit(card, fulfilment));
+  const regularBlocked = regularWait?.blocked ?? null;
+  const [verifiedOpen, setVerifiedOpen] = useState(false);
+
+  return (
+    <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${name}, closed for its hours`}>
+      <View className="flex-row items-center gap-3">
+        {home ? (
+          <View className="h-14 w-14">
+            <View className="h-14 w-14 items-center justify-center rounded-card bg-surface-variant">
+              <House size={26} color={colors.textMuted} strokeWidth={2.25} aria-hidden />
+            </View>
+            {verified ? <Tick /> : null}
+          </View>
+        ) : (
+          <ShopMark card={card} muted />
+        )}
+        <View className="min-w-0 flex-1">
+          <Text className="text-h3 text-text-primary" numberOfLines={1}>
+            {name}
+          </Text>
+          <View className="flex-row flex-wrap items-center gap-x-1.5">
+            {home ? (
+              <Text className="text-body text-text-secondary">{verified ? "Verified home" : "Home printer"}</Text>
+            ) : topShop ? (
+              <TopShopBadge card={card} />
+            ) : (
+              <>
+                <VerifiedLabel verified={verified} onExplain={() => setVerifiedOpen(true)} />
+                {card.rating ? <Text className="text-body text-text-secondary">·</Text> : null}
+              </>
+            )}
+            <Rating card={card} onPress={onRatings} />
+          </View>
+        </View>
+        <CloseButton onPress={onClose} />
+      </View>
+
+      {facts ? <Text className="text-body text-text-secondary">{facts}</Text> : null}
+
+      <View className="flex-row items-center gap-1.5" accessible accessibilityLabel={hoursLine}>
+        <Moon size={15} color={colors.textMuted} strokeWidth={2.25} aria-hidden />
+        <Text className="min-w-0 flex-1 text-body text-text-secondary">{hoursLine}</Text>
+      </View>
+
+      <View className="gap-0.5">
+        {price.total ? (
+          <Text className="text-body text-text-muted">
+            <Text className="text-h3 text-text-muted">{price.total}</Text>
+            {" total"}
+          </Text>
+        ) : isPricePending(card) ? (
+          <Text className="text-body text-text-muted">{FINDING_PRICE}</Text>
+        ) : null}
+        {price.perPage ? (
+          <Text className="text-body text-text-muted">
+            {price.perPage}
+            {showFee ? " · shop price" : null}
+          </Text>
+        ) : null}
+        <Text className="text-caption text-text-muted">You can order when it opens</Text>
+      </View>
+
+      {split ? (
+        <View className="gap-1 rounded-field bg-surface-variant px-3 py-2" testID="closed-shop-card-breakdown">
+          <SplitRows split={split} printingLabel={printingLabel(card, split.printingMinor, showFee ? " · shop price" : "")} />
+        </View>
+      ) : showFee ? (
+        <View className="rounded-field bg-surface-variant px-3 py-1.5">
+          <ServiceFeeRow
+            label={EXPRESS_SERVICE_FEE_INCLUDED_LABEL}
+            valueText={pinPesos(fee as number)}
+            rateBps={null}
+            divider={false}
+            compact
+            showInfoIcon
+          />
+        </View>
+      ) : null}
+
+      {regularWait && regularBlocked ? (
+        <RegularWait {...regularWait} />
+      ) : (
+        <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
+          <Text className="text-button text-text-primary">Order the regular way</Text>
+        </Pressable>
+      )}
+
+      {!home && verified ? <VerifiedShopSheet open={verifiedOpen} shopName={card.name} onClose={() => setVerifiedOpen(false)} /> : null}
+    </View>
+  );
+}
+
+/**
  * A greyed shop (gridgo-client#498): approved and live, but it cannot take
  * this Express order. It says why in one plain line and offers the regular
  * way to order. It is never priced and has no Send.
@@ -571,7 +804,7 @@ export function UnavailableCard({
           </View>
         ) : (
           <View style={card.logo?.downloadUrl ? { opacity: 0.45 } : undefined}>
-            <ShopMark card={{ ...card, verificationLevel: "starter" }} muted />
+            <ShopMark card={{ ...card, verificationLevel: "starter", verified: false }} muted />
           </View>
         )}
         <View className="min-w-0 flex-1">

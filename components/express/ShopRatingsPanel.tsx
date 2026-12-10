@@ -11,7 +11,7 @@ import * as api from "@/lib/api";
 import type { ExpressFulfilment } from "@/lib/express";
 import { userFacingError } from "@/lib/copy";
 import { isHomePrinter } from "@/lib/homePrinter";
-import { cardTotal, closedWords, isOpenPrinter } from "@/lib/printerMap";
+import { cardTotal, closedWords, isOpenPrinter, isVerifiedPrinter } from "@/lib/printerMap";
 import {
   acceptWords,
   answerWords,
@@ -208,7 +208,7 @@ export function ShopRatingsPanel({
               {name}
             </Text>
             <Text className="text-body text-text-secondary" numberOfLines={1}>
-              {kindLine({ home, verified: card.verificationLevel === "verified", open })}
+              {kindLine({ home, verified: isVerifiedPrinter(card), open })}
             </Text>
           </View>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close ratings" className="gg-touch items-center justify-center">
