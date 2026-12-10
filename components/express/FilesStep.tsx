@@ -10,7 +10,14 @@ import { UploadRow } from "@/components/upload/UploadRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
 import { EXPRESS_DOCUMENT_TYPES, EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } from "@/lib/express";
-import { EXPRESS_LINK_HINT, EXPRESS_LINK_NEEDS_FILE, EXPRESS_MAX_LINKS, expressLinksOffered } from "@/lib/expressDesignLinks";
+import {
+  EXPRESS_LINK_HINT,
+  EXPRESS_LINK_LISTED_PRICE_ONLY,
+  EXPRESS_LINK_NEEDS_FILE,
+  EXPRESS_MAX_LINKS,
+  expressLinksOffered,
+} from "@/lib/expressDesignLinks";
+import { usesShopPrices } from "@/lib/whoPrints";
 import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
 import { liveGeneration } from "@/lib/live";
@@ -137,13 +144,19 @@ export function FilesStep() {
   // A group's files and the guide's sample carry no links; an older GRIDGO would drop them unsaid.
   const ownOrder = useExpress((state) => !state.group && !state.sample);
   const settings = usePlatformSettings((state) => state.settings);
-  const linksOffered = ownOrder && expressLinksOffered(settings);
+  const prints = useExpress((state) => state.prints);
+  const linksTaken = ownOrder && expressLinksOffered(settings);
+  // A3 and plans go to the shop for a price, and a price request carries no link.
+  const shopPriced = usesShopPrices(prints);
+  const linksOffered = linksTaken && !shopPriced;
   const shownLinks = linksOffered ? links : [];
   const empty = files.length === 0 && uploads.length === 0 && shownLinks.length === 0;
   const plan = useExpress((state) => state.planPreset);
   const hint = full
     ? `Up to ${EXPRESS_MAX_FILES} files per order.`
-    : !linksOffered
+    : linksTaken && shopPriced
+      ? EXPRESS_LINK_LISTED_PRICE_ONLY
+      : !linksOffered
       ? "From Drive or Canva? Download it first, then add it here."
       : shownLinks.length && !files.length && !uploads.length
         ? EXPRESS_LINK_NEEDS_FILE

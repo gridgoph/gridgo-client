@@ -704,7 +704,8 @@ export function askPriceBody(state: ExpressState, card: ExpressShop): Omit<Param
     supplierId: card.supplierId,
     ...where,
     ...(state.printVersion === 2 ? { productType: orderProduct(state.prints) } : {}),
-    files: withExpressLinks(draftFiles(state.prints, null, state), state.links),
+    // A price request keeps no design link (gridgo-api: "ask-price requests do not take links").
+    files: draftFiles(state.prints, null, state),
     acceptFirst: true,
     looksRight: true,
     sort: mapSort(state.printerSort),

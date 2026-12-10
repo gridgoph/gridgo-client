@@ -1,4 +1,5 @@
-import type { AcceptedFormat, ArtworkLink, ExpressDraftFile, PlatformSettings } from "@/lib/api";
+import type { AcceptedFormat, ArtworkLink, ExpressDraftFile, PlatformSettings, ProductionItem } from "@/lib/api";
+import { attachmentLinks } from "@/lib/artworkAttachments";
 
 /**
  * Design links on an Express order: a Canva, Google Drive, Dropbox or
@@ -48,6 +49,36 @@ export function withExpressLinks(files: ExpressDraftFile[], links: ArtworkLink[]
   const [first, ...rest] = files;
   return [{ ...first, artworkLinks: links.map((link) => ({ ...link })) }, ...rest];
 }
+
+/**
+ * The links that went with a placed Express order, as GRIDGO projects them
+ * on its items (`productionItems[].artworkLinks`), each once. An older
+ * GRIDGO sends none.
+ */
+export function expressOrderLinks(order: { productionItems?: Pick<ProductionItem, "artworkLinks" | "artworkAttachments">[] | null }): ArtworkLink[] {
+  const seen = new Set<string>();
+  const links: ArtworkLink[] = [];
+  for (const item of order.productionItems ?? []) {
+    const held = item.artworkAttachments?.length ? attachmentLinks(item.artworkAttachments) : (item.artworkLinks ?? []);
+    for (const link of held) {
+      if (seen.has(link.url)) continue;
+      seen.add(link.url);
+      links.push({ formatCode: link.formatCode, url: link.url });
+    }
+  }
+  return links;
+}
+
+/**
+ * Asking a shop for its price sends the files only: GRIDGO keeps no design
+ * link on a price request. A3 and plans are priced by the shop, so their
+ * Files step says so instead of offering a link that would be dropped.
+ */
+export const EXPRESS_LINK_LISTED_PRICE_ONLY =
+  "A design link can be added to orders with a listed price. For A3 and plans, the shop prices your files.";
+
+/** On an Ask price card, while links are on the order. */
+export const EXPRESS_LINK_NOT_ASKED = "Your design link is not sent with a price request. The shop gets your files.";
 
 /** Said under the buttons while links are on the order and no file is. */
 export const EXPRESS_LINK_NEEDS_FILE =

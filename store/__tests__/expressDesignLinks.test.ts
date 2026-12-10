@@ -5,6 +5,7 @@ import {
   EXPRESS_LINK_FIELD,
   EXPRESS_LINK_FORMATS,
   expressLinksOffered,
+  expressOrderLinks,
   withExpressLinks,
 } from "@/lib/expressDesignLinks";
 import { commitExpressLink } from "@/components/express/ExpressLinks";
@@ -81,10 +82,11 @@ describe("the draft body", () => {
     expect(body?.files[1]).not.toHaveProperty("artworkLinks");
   });
 
-  it("sends them with an Ask price request too", () => {
+  it("never sends them with an Ask price request, which keeps no link (review of #594, F1)", () => {
     seed({ links: [LINK], printVersion: 1 });
     const body = askPriceBody(useExpress.getState(), { ...SHOP, askPrice: true } as unknown as api.ExpressShop);
-    expect(body?.files[0]).toMatchObject({ artworkLinks: [LINK] });
+    expect(body).not.toBeNull();
+    expect(body?.files[0]).not.toHaveProperty("artworkLinks");
   });
 
   it("needs a file: links alone make no draft, since Express prices from the file's pages", () => {
@@ -99,6 +101,22 @@ describe("the draft body", () => {
     expect(choicesKey(expressChoices({ ...useExpress.getState(), links: [] }))).toBe(without);
     useExpress.getState().addLink(LINK);
     expect(choicesKey(expressChoices(useExpress.getState()))).not.toBe(without);
+  });
+});
+
+describe("the links a placed order carries", () => {
+  it("reads each item's links once, from attachments where GRIDGO sends them", () => {
+    const other: api.ArtworkLink = { formatCode: "google_drive", url: "https://drive.google.com/file/d/abc/view" };
+    expect(
+      expressOrderLinks({
+        productionItems: [
+          { artworkLinks: [LINK] },
+          { artworkLinks: [LINK, other] },
+          { artworkAttachments: [{ kind: "file", fileId: "file_1" }, { kind: "link", ...other }] } as api.ProductionItem,
+        ],
+      }),
+    ).toEqual([LINK, other]);
+    expect(expressOrderLinks({})).toEqual([]);
   });
 });
 

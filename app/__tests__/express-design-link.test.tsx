@@ -29,6 +29,11 @@ const CANVA = "https://www.canva.com/design/DAF1/view";
 const LINK: ArtworkLink = { formatCode: "canva_link", url: CANVA };
 const PUBLIC: ArtworkLinkCheck = { ok: true, reachable: true, httpStatus: 200, provider: "canva", access: "public_view", message: "" };
 
+/** The status marks carrying `label`: the icon's own label repeats on its drawn shapes. */
+function ticks(label: string) {
+  return screen.getAllByLabelText(label).filter((node) => String(node.type) === "RNSVGSvgView");
+}
+
 function settings(overrides: Partial<PlatformSettings> = {}) {
   usePlatformSettings.setState({
     settings: { issueWindowHours: 48, deliveryFeeBands: [], serviceFeeRateBps: 300, ...overrides },
@@ -61,7 +66,8 @@ describe("Express Files step design links", () => {
     useDesignLink.setState({ checks: { [checkKey(LINK)]: { phase: "checked", check: PUBLIC } } });
     await renderScreen(<FilesStep />);
     expect(screen.getByText("Canva link")).toBeTruthy();
-    expect(screen.getByText("Anyone with the link can view it")).toBeTruthy();
+    expect(screen.getByText("canva.com/design/DAF1/view")).toBeTruthy();
+    expect(ticks("Anyone with the link can view it")).toHaveLength(1);
     expect(
       screen.getByText("Add the file too. GRIDGO counts the pages from the file; the link goes to the shop with it."),
     ).toBeTruthy();
@@ -104,6 +110,30 @@ describe("Express Files step design links", () => {
     });
     await renderScreen(<FilesStep />);
     expect(screen.getByText("We couldn't open this link")).toBeTruthy();
+  });
+
+  it("tells two links from one provider apart by their address (review of #594, F3)", async () => {
+    const back: ArtworkLink = { formatCode: "canva_link", url: "https://www.canva.com/design/DABack2/view" };
+    useExpress.setState({ files: [FILE], prints: [defaultPrint(FILE)], links: [LINK, back] });
+    useDesignLink.setState({
+      checks: {
+        [checkKey(LINK)]: { phase: "checked", check: PUBLIC },
+        [checkKey(back)]: { phase: "checked", check: PUBLIC },
+      },
+    });
+    await renderScreen(<FilesStep />);
+    expect(screen.getByText("canva.com/design/DAF1/view")).toBeTruthy();
+    expect(screen.getByText("canva.com/design/DABack2/view")).toBeTruthy();
+    expect(ticks("Anyone with the link can view it")).toHaveLength(2);
+  });
+
+  it("offers no link on A3, which goes to the shop for a price, and says why (review of #594, F1)", async () => {
+    useExpress.setState({ files: [FILE], prints: [{ ...defaultPrint(FILE), paper: "a3" }] });
+    await renderScreen(<FilesStep />);
+    expect(screen.queryByRole("button", { name: "Paste a link" })).toBeNull();
+    expect(
+      screen.getByText("A design link can be added to orders with a listed price. For A3 and plans, the shop prices your files."),
+    ).toBeTruthy();
   });
 
   it("offers no link on a group's files", async () => {
