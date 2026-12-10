@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.920 (Fix)
+
+- Fixed Express map pin overlap, shop card prices, travel distances, closed-hours messages, and the service fee label.
+
 ## 1.0.913 (New feature)
 
 - The app no longer loses its connection to GRIDGO until you restart it after a sign-in refresh gets stuck.
