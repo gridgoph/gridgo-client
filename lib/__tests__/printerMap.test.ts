@@ -164,6 +164,12 @@ it("writes the bottom bar the way the report does", () => {
   expect(feeRuleWords([rule(2000, 0)])).toBeNull();
   expect(feeRuleWords([rule(1, 1)])).toBe("GRIDGO adds 0.01% (min ₱0)");
   expect(feeRuleWords([rule(1250, 50)])).toBe("GRIDGO adds 12.5% (min ₱0)");
+  // No rate and no minimum: a ₱0.40 fee is the ₱25.10 → ₱25.50 rounding alone, said as such.
+  const rounding = (step?: number) =>
+    priced(100, { quote: { gridgoFeeMinor: 40, gridgoFeeRule: { minimumMinor: 0, rateBasisPoints: 0, applied: "rate", roundTotalUpToMinor: step } } as ExpressShop["quote"] });
+  expect(feeRuleWords([rounding(50)])).toBe("GRIDGO rounds the total up to the next ₱0.50");
+  expect(feeRuleWords([rounding(100)])).toBe("GRIDGO rounds the total up to the next ₱1");
+  expect(feeRuleWords([rounding()])).toBeNull();
   // Operations hides the fee: no fee words at all.
   expect(mapDetail({ order: "2 sheets · A3 · colour", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: null, revealedOn: "accept" })).not.toMatch(/GRIDGO adds/);
 });

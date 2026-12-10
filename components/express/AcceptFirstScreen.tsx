@@ -1829,7 +1829,8 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
   const pages = money?.printedPages ?? 0;
   const pagesWord = `${pages} ${pages === 1 ? "page" : "pages"}`;
   // 7AF18935: the parts only when they add up to the amount beside them.
-  const split = money && expressShowsServiceFee(money.gridgoFeeMinor)
+  // A zero fee is left out, while extras, delivery and a discount are still named (7AF18935 second review).
+  const parts = money
     ? expressSplit({
         printingMinor: money.printingMinor,
         feeMinor: money.gridgoFeeMinor,
@@ -1839,10 +1840,14 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
         totalMinor: amount,
       })
     : null;
+  const split =
+    parts && (expressShowsServiceFee(parts.feeMinor) || parts.extrasMinor > 0 || parts.deliveryMinor > 0 || parts.discounts.length > 0)
+      ? parts
+      : null;
   const summary = split
     ? [
         `${pagesWord} ${shortPesos(split.printingMinor)}`,
-        `${EXPRESS_SERVICE_FEE_LABEL} ${shortPesos(split.feeMinor)}`,
+        ...(split.feeMinor > 0 ? [`${EXPRESS_SERVICE_FEE_LABEL} ${shortPesos(split.feeMinor)}`] : []),
         ...(split.extrasMinor > 0 ? [`extras ${shortPesos(split.extrasMinor)}`] : []),
         ...(split.deliveryMinor > 0 ? [`delivery ${shortPesos(split.deliveryMinor)}`] : []),
       ].join(" + ") + split.discounts.map((row) => ` − ${row.label} ${shortPesos(row.minor)}`).join("")

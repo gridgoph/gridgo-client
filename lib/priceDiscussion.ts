@@ -337,8 +337,8 @@ export type LoweredCard = {
  * the new total stands alone (7AF18935).
  */
 export function loweredCard(change: ExpressPriceChange, showFee: boolean, deliveryMinor: number | null = 0): LoweredCard {
-  const split =
-    showFee && deliveryMinor != null
+  const parts =
+    deliveryMinor != null
       ? expressSplit({
           printingMinor: change.newPrintingMinor,
           feeMinor: change.gridgoFeeMinor,
@@ -348,13 +348,19 @@ export function loweredCard(change: ExpressPriceChange, showFee: boolean, delive
           unnamedDiscount: "Discount",
         })
       : null;
+  // A positive fee is drawn only where it may be named; a zero fee never is, and
+  // the delivery and discount are still explained (7AF18935 second review).
+  const split =
+    parts && (parts.feeMinor > 0 ? showFee : parts.extrasMinor > 0 || parts.deliveryMinor > 0 || parts.discounts.length > 0)
+      ? parts
+      : null;
   const discount = split?.discounts[0] ?? null;
   return {
     heading: PRICE_LOWERED_LINE,
     printing: split
       ? { label: "Printing", was: change.oldPrintingMinor != null ? formatPhp(change.oldPrintingMinor) : null, now: formatPhp(split.printingMinor) }
       : null,
-    fee: split ? { label: EXPRESS_SERVICE_FEE_LABEL, was: null, now: formatPhp(split.feeMinor) } : null,
+    fee: split && split.feeMinor > 0 ? { label: EXPRESS_SERVICE_FEE_LABEL, was: null, now: formatPhp(split.feeMinor) } : null,
     extras: split && split.extrasMinor > 0 ? { label: "Extras", was: null, now: formatPhp(split.extrasMinor) } : null,
     delivery: split && split.deliveryMinor > 0 ? { label: "Delivery", was: null, now: formatPhp(split.deliveryMinor) } : null,
     discount: discount ? { label: discount.label, was: null, now: `−${formatPhp(discount.minor)}` } : null,

@@ -281,6 +281,15 @@ function pesos(minor: number): string {
   return formatPhp(minor).replace(/\.00$/, "");
 }
 
+/**
+ * The tallest the breakdown's rows may stand before they scroll inside their
+ * box: a fifth of the window, never under four rows. On a 390x844 phone the
+ * QR, the receipt and Send receipt then stay on screen with 20 extras.
+ */
+export function moneyBoxRowsMaxHeight(windowHeight: number): number {
+  return Math.max(112, Math.round(windowHeight * 0.2));
+}
+
 export type MoneyRow = {
   label: string;
   value: string;

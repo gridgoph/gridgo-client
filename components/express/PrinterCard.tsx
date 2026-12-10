@@ -232,7 +232,9 @@ export function ShopCard({
   // Express names GRIDGO's fee whatever the client fee switch says (7AF18935),
   // with the quote's own parts when they add up to the total shown.
   const showFee = expressShowsServiceFee(fee);
-  const split = showFee ? cardSplit(card, fulfilment) : null;
+  // Delivery and discounts are explained whatever the fee is, as on the home card;
+  // a split that is only the printing would repeat the total, so it is left out.
+  const split = splitWorthDrawing(cardSplit(card, fulfilment));
   const underMinimum = cardMinimum(card, fulfilment, minimum);
   const verified = card.verificationLevel === "verified";
   const topShop = topShopLabel(card) != null;
@@ -280,7 +282,7 @@ export function ShopCard({
       </View>
       {split ? (
         <View className="gap-1 rounded-field bg-surface-variant px-3 py-2" testID="shop-card-breakdown">
-          <SplitRows split={split} printingLabel={printingLabel(card, split.printingMinor, " · shop price")} />
+          <SplitRows split={split} printingLabel={printingLabel(card, split.printingMinor, showFee ? " · shop price" : "")} />
         </View>
       ) : showFee ? (
         <View className="rounded-field bg-surface-variant px-3 py-1.5">
@@ -367,6 +369,12 @@ function Tag({ label, tone }: { label: string; tone: "home" | "info" }) {
  * A card's quote split into the parts its total is made of, or null when a
  * part is missing or they do not add up (then the card says the total alone).
  */
+function splitWorthDrawing(split: ExpressSplit | null): ExpressSplit | null {
+  if (!split) return null;
+  const more = split.feeMinor > 0 || split.extrasMinor > 0 || split.deliveryMinor > 0 || split.discounts.length > 0;
+  return more ? split : null;
+}
+
 function cardSplit(card: ExpressShop, fulfilment: ExpressFulfilment): ExpressSplit | null {
   const quote = card.quote;
   if (!quote) return null;

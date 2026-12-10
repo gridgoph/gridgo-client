@@ -154,6 +154,16 @@ describe("the card (P1-R4)", () => {
     expect(unknown.total.now).toBe("₱146.50");
   });
 
+  it("explains a zero-fee lower price's delivery and discount, without a fee row", () => {
+    // ₱54 + ₱0 fee + ₱89 − ₱7.50 = ₱135.50 (7AF18935 second review).
+    const change = loweredChange({ newPrintingMinor: 5400, gridgoFeeMinor: 0, extrasMinor: 0, newTotalMinor: 13550 });
+    const card = loweredCard(change as never, false, 8900);
+    expect([card.printing?.now, card.fee, card.delivery?.now, card.discount?.now, card.total.now]).toEqual(["₱54.00", null, "₱89.00", "−₱7.50", "₱135.50"]);
+    // Zero fee and nothing else: the total alone, never a lone Printing row repeating it.
+    const plain = loweredCard(loweredChange({ newPrintingMinor: 5400, gridgoFeeMinor: 0, extrasMinor: 0, newTotalMinor: 5400 }) as never, false, 0);
+    expect([plain.printing, plain.fee, plain.delivery]).toEqual([null, null, null]);
+  });
+
   it("is answered only while it is the discussion's current card", () => {
     expect(canAnswer(sentDiscussion(), "offer_1")).toBe(true);
     expect(canAnswer(sentDiscussion(), "offer_old")).toBe(false);

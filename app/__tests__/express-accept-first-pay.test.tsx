@@ -105,6 +105,17 @@ it("the unlocked pickup summary names the discount that makes it add up to the a
   expect(screen.getByRole("button", { name: "Pay ₱25 with QR Ph" })).toBeTruthy();
 });
 
+it("a zero-fee unlocked pickup still names its discount, and no fee", async () => {
+  // 7AF18935 second review, amber 3: ₱24 − ₱4 = ₱20 read only "12 pages".
+  const order = acceptedOrder([HOME_NO_CASH, QR_OPTION], {
+    money: { printingMinor: 2400, extrasMinor: 0, gridgoFeeMinor: 0, feeRule: null, deliveryFeeMinor: null, discountMinor: 400, totalMinor: 2000, printedPages: 12 },
+    pickupPoint: { kind: "guardhouse", description: "Green gate by the chapel", lat: 7.06, lng: 125.6, barangay: "Sample Village", distanceMeters: 450, walkingTimeMinutes: 6, onlyVisibleToYou: true },
+  }, { totalMinor: 2000 });
+  await renderScreen(screenFor(order));
+  expect(screen.getByText(/12 pages ₱24 − discount ₱4/)).toBeTruthy();
+  expect(screen.queryByText(/GRIDGO service fee/)).toBeNull();
+});
+
 it("cash at pickup is the default when offered: the breakdown, then one Confirm", async () => {
   jest.mocked(api.payExpress).mockResolvedValue({ orderId: "order_1", state: "payment_authorized", expressOrder: acceptedOrder([CASH, QR_OPTION]).expressOrder as api.ExpressOrder });
   await renderScreen(screenFor(acceptedOrder([CASH, QR_OPTION])));

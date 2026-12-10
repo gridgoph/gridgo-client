@@ -92,3 +92,28 @@ it("an Express order whose figures do not make up its Printing keeps the one Pri
   expect((await screen.findAllByText("₱43.50")).length).toBeGreaterThan(0);
   expect(screen.queryByText("GRIDGO service fee")).toBeNull();
 });
+
+it("after a paid file replacement, the combined snapshot splits Printing and the change is not added twice", async () => {
+  // Checkout ₱43.50 (₱36 + ₱7.50), then a paid ₱36 replacement (₱30 + ₱6):
+  // GRIDGO's snapshot is ₱66 printing + ₱13.50 fee = ₱79.50 (7AF18935 second review).
+  const order = acceptedOrder([QR_OPTION]);
+  const express = order.expressOrder as NonNullable<Order["expressOrder"]>;
+  api.getOrder.mockResolvedValue(
+    withRecord({
+      ...order,
+      deliveryFeeMinor: 0,
+      supplementalTotalMinor: 3600,
+      changeRequests: [
+        { id: "change_1", orderId: order.id, lineItemId: null, status: "applied", version: 1, totalMinor: 3600, createdAt: "2026-12-06T01:05:00.000Z", reason: "New file" },
+      ],
+      expressOrder: { ...express, money: { ...express.money!, printingMinor: 6600, gridgoFeeMinor: 1350, totalMinor: 7950 } },
+    } as Order),
+  );
+  await renderInSafeArea(<OrderDetailScreen />);
+  expect(await screen.findByText("GRIDGO service fee")).toBeTruthy();
+  expect(screen.getByText("₱66.00")).toBeTruthy();
+  expect(screen.getByText("₱13.50")).toBeTruthy();
+  expect(screen.queryByText("+₱36.00")).toBeNull();
+  expect(screen.getByText("Change · paid by QR: ₱36.00, already in Printing and the fee above.")).toBeTruthy();
+  expect(screen.getAllByText("₱79.50").length).toBeGreaterThan(0);
+});

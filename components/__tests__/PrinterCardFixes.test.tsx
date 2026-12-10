@@ -156,6 +156,30 @@ describe("Express printer card fixes", () => {
     expect(screen.getByText("−₱7.50")).toBeTruthy();
   });
 
+  // 7AF18935 second review, amber 3: a zero-fee delivery quote still explains its fare and voucher.
+  it("shows a zero-fee storefront delivery card's printing, delivery and discount, with no fee row", async () => {
+    const delivery = printerCard({
+      ...FAR_SHOP,
+      deliveryFeeMinor: 8900,
+      price: { totalMinor: 13550, printedPages: 18, perPageMinor: 300, perPageMixed: false },
+      quote: {
+        clientItemSubtotalMinor: 5400,
+        printingMinor: 5400,
+        gridgoFeeMinor: 0,
+        deliveryFeeMinor: 8900,
+        voucherDiscountMinor: 750,
+        voucher: { name: "Welcome voucher" },
+        totalMinor: 13550,
+      } as unknown as ExpressShop["quote"],
+    });
+    await render(<ShopCard card={delivery} fulfilment="delivery" shopPrices={false} onSend={noop} onClose={noop} />);
+    expect(screen.getByTestId("shop-card-breakdown")).toBeTruthy();
+    expect(screen.getByText("18 pages × ₱3")).toBeTruthy();
+    expect(screen.getByText("₱89")).toBeTruthy();
+    expect(screen.getByText("−₱7.50")).toBeTruthy();
+    expectNoServiceFee(screen);
+  });
+
   it("draws a home printer's discount, and no parts at all when they would not add up", async () => {
     const home = printerCard({
       supplierId: "home_3",

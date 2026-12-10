@@ -36,7 +36,21 @@ describe("expressOrderPrinting", () => {
   const money = { printingMinor: 5400, extrasMinor: 300, gridgoFeeMinor: 1100 };
 
   it("splits an Express order's Printing into the shop's printing, extras and GRIDGO's fee", () => {
-    expect(expressOrderPrinting({ expressOrder: { money } }, 6800)).toEqual({ printingMinor: 5400, extrasMinor: 300, feeMinor: 1100 });
+    expect(expressOrderPrinting({ expressOrder: { money } }, 6800)).toEqual({ printingMinor: 5400, extrasMinor: 300, feeMinor: 1100, includesChangesMinor: 0 });
+  });
+
+  it("after a paid change, takes the combined snapshot when it is checkout Printing plus the changes", () => {
+    // Checkout ₱68 Printing, then a paid ₱10 change: the snapshot is ₱78.
+    const combined = { printingMinor: 6200, extrasMinor: 300, gridgoFeeMinor: 1300 };
+    expect(expressOrderPrinting({ expressOrder: { money: combined } }, 6800, 1000)).toEqual({
+      printingMinor: 6200,
+      extrasMinor: 300,
+      feeMinor: 1300,
+      includesChangesMinor: 1000,
+    });
+    // Without the change it adds up to nothing the screen draws.
+    expect(expressOrderPrinting({ expressOrder: { money: combined } }, 6800)).toBeNull();
+    expect(expressOrderPrinting({ expressOrder: { money: combined } }, 6800, 900)).toBeNull();
   });
 
   it("leaves a regular order, a zero fee or a Printing it does not make up as it was", () => {

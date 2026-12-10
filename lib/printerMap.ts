@@ -829,6 +829,12 @@ export function feeRuleWords(cards: ExpressShop[]): string | null {
     .map((card) => card.quote?.gridgoFeeRule)
     .find((value) => value != null);
   if (!rule || typeof rule.rateBasisPoints !== "number" || typeof rule.minimumMinor !== "number") return null;
+  // No rate and no minimum: the fee is the rounding alone (₱25.10 → ₱25.50),
+  // so "adds 0% (min ₱0)" would describe a charge of nothing (7AF18935 second review).
+  if (rule.rateBasisPoints === 0 && rule.minimumMinor === 0) {
+    const step = rule.roundTotalUpToMinor;
+    return typeof step === "number" && step > 0 ? `GRIDGO rounds the total up to the next ${pinPesos(step)}` : null;
+  }
   // The configured precision, not one decimal: 1 bps is 0.01%, never "0.0%".
   return `GRIDGO adds ${formatServiceFeeRate(rule.rateBasisPoints)} (min ${pinPesos(rule.minimumMinor)})`;
 }
