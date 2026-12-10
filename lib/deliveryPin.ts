@@ -28,6 +28,14 @@ export const PIN_RECEIVER_MAX = 120;
 /** The states in which the pin may still change (the server's `deliveryPinLocked`). */
 const BEFORE_DISPATCH = ["production", "supplier_self_qc", "ready_for_dispatch"];
 
+/**
+ * The rider has the order. GRIDGO still accepts a presence confirmation here,
+ * but it is optional (an unanswered pin is used as saved), so the client is no
+ * longer asked: asking on Home and tracking while the rider drives read as
+ * something left undone (production run 1210N).
+ */
+const IN_TRIP = ["picked_up", "out_for_delivery"];
+
 const ZONE_FALLBACK: Record<string, string> = {
   nearby: "Nearby",
   away: "Away",
@@ -60,7 +68,7 @@ export type DeliveryPinView =
  * from the ask once a rider is assigned (the window closed on it), or once the
  * client said they will be at the original pin after proposing it.
  */
-export function deliveryPinView(order: Pick<Order, "deliveryPin" | "fulfillmentMode">): DeliveryPinView | null {
+export function deliveryPinView(order: Pick<Order, "deliveryPin" | "fulfillmentMode"> & { state?: Order["state"] }): DeliveryPinView | null {
   const pin = order.deliveryPin;
   if (!pin || order.fulfillmentMode === "pickup") return null;
   const change = pin.change ?? null;
@@ -72,12 +80,12 @@ export function deliveryPinView(order: Pick<Order, "deliveryPin" | "fulfillmentM
     if (pin.canChange && !keptOriginal) return { kind: "pay", pin, change };
     lapsed = change;
   }
-  if (pin.status === "pending" && pin.canConfirm) return { kind: "ask", pin, lapsed };
+  if (pin.status === "pending" && pin.canConfirm && !IN_TRIP.includes(order.state ?? "")) return { kind: "ask", pin, lapsed };
   return { kind: "set", pin, lapsed };
 }
 
 /** True while the pin asks something of the client: Home's docket and the order's yellow. */
-export function deliveryPinNeedsClient(order: Pick<Order, "deliveryPin" | "fulfillmentMode">): boolean {
+export function deliveryPinNeedsClient(order: Pick<Order, "deliveryPin" | "fulfillmentMode"> & { state?: Order["state"] }): boolean {
   const view = deliveryPinView(order);
   return view?.kind === "ask" || view?.kind === "pay";
 }
@@ -130,7 +138,7 @@ export function appliedChangeLine(change: DeliveryPinChange | null | undefined):
 }
 
 /** Home's docket verb, keyed to the action (see `OrderNextAction`). */
-export function deliveryPinNextAction(order: Pick<Order, "deliveryPin" | "fulfillmentMode">): OrderNextAction | null {
+export function deliveryPinNextAction(order: Pick<Order, "deliveryPin" | "fulfillmentMode"> & { state?: Order["state"] }): OrderNextAction | null {
   const view = deliveryPinView(order);
   if (view?.kind === "ask") {
     return {

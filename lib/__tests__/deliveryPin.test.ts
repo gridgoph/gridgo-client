@@ -59,6 +59,18 @@ describe("deliveryPinView", () => {
     expect(deliveryPinNeedsClient(order(pin()))).toBe(true);
   });
 
+  // 1210N: once the rider has the order, the optional confirmation is not asked any more.
+  it("stops asking once the rider has picked the order up, and shows the pin as not confirmed", () => {
+    for (const state of ["picked_up", "out_for_delivery"]) {
+      const inTrip = order(pin({ canChange: false }), { state });
+      expect(deliveryPinView(inTrip)?.kind).toBe("set");
+      expect(deliveryPinNeedsClient(inTrip)).toBe(false);
+      expect(deliveryPinNextAction(inTrip)).toBeNull();
+      expect(orderNextAction(inTrip)?.title).not.toBe("Confirm your delivery pin");
+    }
+    expect(deliveryPinView(order(pin({ canChange: false }), { state: "rider_assigned" }))?.kind).toBe("ask");
+  });
+
   it("has nothing to show on a legacy or pick-up order", () => {
     expect(deliveryPinView(order(null))).toBeNull();
     expect(deliveryPinView(order(pin(), { fulfillmentMode: "pickup" }))).toBeNull();
