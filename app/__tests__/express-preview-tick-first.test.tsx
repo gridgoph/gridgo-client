@@ -1,0 +1,32 @@
+import { fireEvent, screen } from "@testing-library/react-native";
+
+import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
+import { renderScreen } from "@/test/renderScreen";
+import { seedPreview } from "@/test/expressPreviewFixtures";
+
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
+jest.mock("@/lib/api", () => ({
+  ...jest.requireActual("@/lib/api"),
+  prepareExpressPreview: jest.fn(async () => []),
+  readExpressPrinters: jest.fn(async () => ({ shops: [], sort: "nearby", expanded: false, expandedZones: [], expansionReason: null, fareBands: [] })),
+  getFile: jest.fn(() => new Promise(() => undefined)),
+}));
+
+// Production run 1210N: "Choose who prints it" did nothing before "Looks right" was ticked, with no hint why.
+// One press in this file.
+it("says to tick Looks right when the continue button is tapped first, and does not continue", async () => {
+  seedPreview({ view: "settings", pages: [{ page: 1, strongColourBps: 0, measuredTier: "bw" }] });
+  const onContinue = jest.fn();
+  await renderScreen(
+    <>
+      <PreviewStep />
+      <PreviewFooter onContinue={onContinue} />
+    </>,
+  );
+  expect(screen.queryByText("Tick Looks right first.")).toBeNull();
+  const button = screen.getByRole("button", { name: "Choose who prints it" });
+  expect(button.props.accessibilityState).toMatchObject({ disabled: true });
+  fireEvent.press(button);
+  expect(await screen.findByText("Tick Looks right first.")).toBeTruthy();
+  expect(onContinue).not.toHaveBeenCalled();
+});

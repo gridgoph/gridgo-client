@@ -562,6 +562,7 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
   const active = prints.find((row) => row.fileId === activeFileId) ?? prints[0];
   const plans = prints.some((print) => print.product === "plans");
   const where = { place, fulfilment };
+  const [nudged, setNudged] = useState(false);
 
   if (view === "pages" && active?.product === "documents") {
     const now = fromPrices[fromKey(prints, where)];
@@ -630,16 +631,30 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
           <Text className="text-caption text-text-secondary">{plans ? "Each shop prices it" : "Priced next"}</Text>
         </View>
       </View>
+      <TickFirstHint shown={nudged && !ticked} />
       <Pressable
-        onPress={onContinue}
-        disabled={!ticked}
+        // Still pressable before the tick, so a tap says why it waits (1210N).
+        onPress={() => (ticked ? onContinue() : setNudged(true))}
         accessibilityRole="button"
         accessibilityState={{ disabled: !ticked }}
+        accessibilityHint={ticked ? undefined : TICK_FIRST}
         className={ticked ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
       >
         <Text className="text-button text-action-yellow-on">{choosesPrinter ? "Choose who prints it" : "Continue to pay"}</Text>
       </Pressable>
     </View>
+  );
+}
+
+const TICK_FIRST = "Tick Looks right first.";
+
+/** Said when the continue button is tapped before "Looks right" is ticked. */
+function TickFirstHint({ shown }: { shown: boolean }) {
+  if (!shown) return null;
+  return (
+    <Text className="text-caption text-warning" accessibilityRole="alert">
+      {TICK_FIRST}
+    </Text>
   );
 }
 
@@ -675,6 +690,7 @@ function ClassicFooter({
   const tickable = canTickLooksRight(files, prints);
   const price = draft.status === "ready" && draft.key === key && !shopPrices ? draft.draft.quote.clientItemSubtotalMinor : null;
   const pricing = draft.status === "loading" || (draft.status === "ready" && draft.key !== key);
+  const [nudged, setNudged] = useState(false);
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
       <View className="flex-row items-center gap-3">
@@ -704,11 +720,14 @@ function ClassicFooter({
           {error}
         </Text>
       ) : null}
+      <TickFirstHint shown={nudged && !ticked} />
       <Pressable
-        onPress={onContinue}
-        disabled={!ticked || busy}
+        // Still pressable before the tick, so a tap says why it waits (1210N).
+        onPress={() => (ticked ? onContinue() : setNudged(true))}
+        disabled={busy}
         accessibilityRole="button"
         accessibilityState={{ disabled: !ticked || busy }}
+        accessibilityHint={ticked ? undefined : TICK_FIRST}
         className={ticked && !busy ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
       >
         <Text className="text-button text-action-yellow-on">
