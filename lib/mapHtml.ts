@@ -319,8 +319,20 @@ export function buildMapHtml(model: MapModel): string {
     }
     .dark-attr .pchip-tick { border-color: #1E1E1E; }
     .pchip-tick svg { width: 8px; height: 8px; }
+    .pchip-moon { width: 13px; height: 13px; flex: none; display: block; margin-left: -2px; opacity: 0.85; }
     .pchip.is-selected { background: var(--gg-highlight, #FFDE58); color: #1a1a1a; border-color: rgba(0,0,0,0.1); transform: translate(-50%, -50%) scale(1.08); }
     .pchip.is-selected .pchip-icon { background: #1a1a1a; }
+    /* Tapped closed-price pin (gridgo-api#597): stays grey with a white ring, never yellow. */
+    .pchip.is-closed-price.is-selected {
+      background: #F0F0F0; color: #7A7A7A; border: 2px solid #ffffff;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.20), 0 3px 10px rgba(0,0,0,0.28);
+      transform: translate(-50%, -50%) scale(1.08);
+    }
+    .dark-attr .pchip.is-closed-price.is-selected {
+      background: #1E1E1E; color: #9A9A9A; border: 2px solid #ffffff;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.70);
+    }
+    .pchip.is-closed-price.is-selected .pchip-icon { background: #A0A0A0; }
     .pring {
       position: absolute; left: 0; top: 0; width: 132px; height: 132px; transform: translate(-50%, -50%);
       border-radius: 999px; border: 2px dashed #E07B00; background: rgba(224,123,0,0.14); box-sizing: border-box;
@@ -743,14 +755,19 @@ export function buildMapHtml(model: MapModel): string {
       + '<path d="M3 11 12 4l9 7M5 10v10h14V10M8.5 17h7v-3.5h-7z"/></svg>';
     var TICK_GLYPH = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="4"'
       + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>';
+    var MOON_GLYPH = '<svg class="pchip-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+      + '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
     function chipHtml(p, extra) {
       var home = p.kind === 'home';
-      var cls = 'pchip' + (home ? ' is-home' : '') + (p.open ? '' : ' is-closed') + (p.unavailable ? ' is-unavailable' : '') + (p.ask ? ' is-ask' : '')
+      var cls = 'pchip' + (home ? ' is-home' : '') + (p.open ? '' : ' is-closed')
+        + (p.closedPrice ? ' is-closed-price' : '')
+        + (p.unavailable ? ' is-unavailable' : '') + (p.ask ? ' is-ask' : '')
         + (p.selected ? ' is-selected' : '') + (extra || '');
       return '<div class="' + cls + '"><div class="pchip-icon">' + (home ? HOME_GLYPH : STORE_GLYPH)
-        + (p.verified && p.open ? '<div class="pchip-tick">' + TICK_GLYPH + '</div>' : '')
-        + '</div>' + (p.label ? '<span>' + escapeHtml(p.label) + '</span>' : '') + '</div>';
+        + (p.verified && (p.open || p.closedPrice) ? '<div class="pchip-tick">' + TICK_GLYPH + '</div>' : '')
+        + '</div>' + (p.label ? '<span>' + escapeHtml(p.label) + '</span>' : '')
+        + (p.closedPrice ? MOON_GLYPH : '') + '</div>';
     }
 
     function printerHtml(p, extra) {

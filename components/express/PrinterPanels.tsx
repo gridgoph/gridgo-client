@@ -12,6 +12,7 @@ import {
   activeFilterCount,
   applyFilters,
   filterCounts,
+  isClosedPrice,
   MAP_SORTS,
   NO_FILTERS,
   panelActionState,
@@ -467,6 +468,7 @@ export function FiltersPanel({
     }
   }
   const counts = filterCounts(cards);
+  const openPriceCards = cards.filter((card) => !isClosedPrice(card));
   const showing = applyFilters(cards, draft).length;
   const action = panelActionState({
     kind: "filters",
@@ -620,11 +622,11 @@ export function FiltersPanel({
                   </View>
                   {counting ? (
                     <PriceRange
-                      cards={cards}
+                      cards={openPriceCards}
                       filters={draft}
                       onChange={setDraft}
                       short={short}
-                      emptyLine={cards.length === 0 && noShopSummary ? "No open shop prices right now." : undefined}
+                      emptyLine={openPriceCards.length === 0 && noShopSummary ? "No open shop prices right now." : undefined}
                     />
                   ) : (
                     <Text className="text-body text-text-secondary">Prices show once GRIDGO has found the printers.</Text>
