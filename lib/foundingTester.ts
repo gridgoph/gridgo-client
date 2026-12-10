@@ -26,7 +26,7 @@ import { startOrderAction } from "@/lib/expressGuide";
 import { canHaveSurvey, isSurveyOpen, surveyRoute } from "@/lib/survey";
 import { exactTime, stubAmount } from "@/lib/vouchers";
 
-export const FOUNDING_TESTER_LABEL = "Founding Tester";
+export const FOUNDING_TESTER_LABEL = "Founding User";
 export const INVITE_TITLE = "Invite a friend";
 export const INVITE_ROUTE = "/invite";
 
@@ -98,13 +98,19 @@ export function readFoundingTester(user: Pick<User, "foundingTester"> | null | u
  * longer let the account start the path, or the voucher was voided. Before
  * that, the path shows only while GRIDGO says the account is eligible.
  */
+function displayFoundingLabel(raw: string | null | undefined): string {
+  const trimmed = raw?.trim();
+  if (!trimmed || /^founding\s+tester$/i.test(trimmed)) return FOUNDING_TESTER_LABEL;
+  return trimmed;
+}
+
 export function foundingTesterView(user: Pick<User, "foundingTester"> | null | undefined): FoundingTesterView | null {
   const tester = readFoundingTester(user);
   if (!tester) return null;
   if (tester.awardedAt) {
     return {
       kind: "earned",
-      label: tester.label?.trim() || FOUNDING_TESTER_LABEL,
+      label: displayFoundingLabel(tester.label),
       awardedAt: tester.awardedAt,
       rewardStatus: tester.rewardStatus ?? null,
       reward: tester.reward ?? null,
@@ -308,7 +314,7 @@ export function inviteExplainer(): string {
 
 /** What an invite voucher depends on, so a finished friend is never read as a voucher issued. */
 export const INVITE_CONDITIONS =
-  "Invite vouchers depend on GRIDGO's checks. Your friend must be able to join the Founding Tester steps, and must not share a phone number, a phone or a delivery address with you or with someone you invited who already earned an invite voucher, even one GRIDGO later voided. GRIDGO also has a monthly voucher budget, so some vouchers wait for approval.";
+  "Invite vouchers depend on GRIDGO's checks. Your friend must be able to join the Founding User steps, and must not share a phone number, a phone or a delivery address with you or with someone you invited who already earned an invite voucher, even one GRIDGO later voided. GRIDGO also has a monthly voucher budget, so some vouchers wait for approval.";
 
 export type InviteCount = { key: "invited" | "joined" | "completed"; label: string; detail: string; value: number };
 

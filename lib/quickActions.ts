@@ -81,7 +81,7 @@ export function quickActions(input: QuickActionsInput): QuickAction[] {
     list.push(
       action({
         key: "missions",
-        title: "Founding Tester mission",
+        title: "Founding User mission",
         detail: `${input.missions.done} / ${input.missions.total}`,
         href: MISSIONS_ROUTE,
       }),

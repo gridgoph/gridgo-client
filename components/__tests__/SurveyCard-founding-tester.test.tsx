@@ -22,7 +22,7 @@ it("says the survey is a Founding Tester step whose voucher comes with all five,
   show(survey({ rewardProgram: "founding_tester" }));
   await render(<SurveyCard orderId={ORDER} primary />);
 
-  expect(screen.getByText("Counts as your Founding Tester survey step. Your voucher comes with all five steps.")).toBeTruthy();
+  expect(screen.getByText("Counts as your Founding User survey step. Your voucher comes with all five steps.")).toBeTruthy();
   expect(screen.queryByText(/₱/)).toBeNull();
 });
 

@@ -37,7 +37,7 @@ export const SHARE_NOT_AVAILABLE = "This order cannot be shared yet. Sharing ope
 
 /** Fixed lines on the story image. */
 export const STORY_HEADLINE = ["Delivered", "by GRIDGO"] as const;
-export const STORY_FOUNDING_TESTER = "Founding Tester";
+export const STORY_FOUNDING_TESTER = "Founding User";
 export const STORY_SCAN = "Scan to print with GRIDGO";
 export const STORY_CODE_HEADING = "Sign up with my invite code";
 

@@ -40,7 +40,7 @@ it.each([
 ])("draws the five steps with %j as %i of 5 done, each finished step marked Done", async (missions, count) => {
   await render(<FoundingTesterCard view={path(missions)} context={CONTEXT} />);
 
-  expect(screen.getByText("Become a Founding Tester")).toBeTruthy();
+  expect(screen.getByText("Become a Founding User")).toBeTruthy();
   expect(screen.getByText(`${count} of 5 done`)).toBeTruthy();
   for (const title of ["Start an order", "Place your order", "Track your order", "Receive your order", "Complete the survey"]) {
     expect(screen.getByText(title)).toBeTruthy();
@@ -48,7 +48,7 @@ it.each([
   // Every tick is said in words as well as drawn.
   expect(screen.queryAllByText("Done")).toHaveLength(count);
   expect(screen.getByText(/label and a voucher, valid 30 days/)).toBeTruthy();
-  expect(screen.getByLabelText(new RegExp(`^Founding Tester steps, ${count} of 5 done`))).toBeTruthy();
+  expect(screen.getByLabelText(new RegExp(`^Founding User steps, ${count} of 5 done`))).toBeTruthy();
   // Exactly one step is a button: the next one.
   expect(screen.getAllByRole("button", { name: /next step$/ })).toHaveLength(1);
   expect(screen.getByLabelText(`Step ${count + 1} of 5, ${path(missions).steps[count].title}, next step`, { exact: false })).toBeTruthy();
@@ -97,8 +97,8 @@ it("says no survey is open rather than offering one that is not (review finding 
 });
 
 it("draws the earned label as a chip", async () => {
-  await render(<FoundingTesterChip label="Founding Tester" />);
-  expect(screen.getByText("Founding Tester")).toBeTruthy();
+  await render(<FoundingTesterChip label="Founding User" />);
+  expect(screen.getByText("Founding User")).toBeTruthy();
 });
 
 // Last: one press per file (AGENTS.md § "Running and testing").
