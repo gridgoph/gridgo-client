@@ -1,5 +1,6 @@
 import {
   SERVICE_FEE_EXPLAINER,
+  expressShowsServiceFee,
   formatServiceFeeRate,
   serviceFeeLabel,
   serviceFeeVisibleToClient,
@@ -41,6 +42,20 @@ describe("serviceFeeVisibleToClient", () => {
   it("names nothing before settings are read, since the switch may be off", () => {
     expect(serviceFeeVisibleToClient(null)).toBe(false);
     expect(serviceFeeVisibleToClient(undefined)).toBe(false);
+  });
+});
+
+describe("expressShowsServiceFee", () => {
+  // 7AF18935 (captain, 10 Dec 2026): Express names the fee whatever the client switch says.
+  it("names a fee above zero, and takes no settings at all", () => {
+    expect(expressShowsServiceFee(50)).toBe(true);
+    expect(expressShowsServiceFee.length).toBe(1);
+  });
+
+  it("names no zero or unknown fee", () => {
+    expect(expressShowsServiceFee(0)).toBe(false);
+    expect(expressShowsServiceFee(null)).toBe(false);
+    expect(expressShowsServiceFee(undefined)).toBe(false);
   });
 });
 

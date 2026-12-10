@@ -1,6 +1,6 @@
 import { Check } from "lucide-react-native";
-import { useEffect, useRef, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
@@ -8,7 +8,7 @@ import Svg, { Circle } from "react-native-svg";
 import { Pressable } from "@/components/Pressable";
 import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { useThemeColors } from "@/hooks/useTheme";
-import { CLOCK_CHECKING, type MoneyRow } from "@/lib/acceptFirst";
+import { CLOCK_CHECKING, moneyBoxRowsMaxHeight, type MoneyRow } from "@/lib/acceptFirst";
 import { serverClockKnown } from "@/lib/serverClock";
 
 const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
@@ -202,45 +202,61 @@ export function StepList({ steps }: { steps: { label: string; state: StepState }
   );
 }
 
-/** Printing, fee, delivery and the total, in one quiet box. */
+/**
+ * Printing, fee, delivery and the total, in one quiet box. The panel under
+ * the map never scrolls, so a long list (up to 20 agreed extras) scrolls
+ * inside the box instead: the total stays in view and the payment controls
+ * below it stay on screen (7AF18935, second review).
+ */
 export function MoneyBox({ rows }: { rows: MoneyRow[] }) {
+  const { height } = useWindowDimensions();
+  const maxHeight = moneyBoxRowsMaxHeight(height);
+  const [overflows, setOverflows] = useState(false);
+  const parts = rows.filter((row) => !row.strong);
+  const totals = rows.filter((row) => row.strong);
   return (
     <View className="gap-1.5 rounded-card bg-surface-variant px-4 py-3">
-      {rows.map((row) =>
-        row.strong ? (
-          <View key={row.label} className="mt-1 flex-row items-baseline justify-between gap-3 border-t border-outline pt-2">
-            <Text className="text-body-lg font-bold text-text-primary">{row.label}</Text>
-            <Text className="text-body-lg font-bold text-text-primary">
-              {row.value}
-              {row.note ? <Text className="text-caption font-medium text-text-muted">{`  ${row.note}`}</Text> : null}
-            </Text>
+      <ScrollView
+        testID="money-box-rows"
+        style={{ maxHeight, flexGrow: 0 }}
+        contentContainerStyle={{ gap: 6 }}
+        nestedScrollEnabled
+        persistentScrollbar
+        showsVerticalScrollIndicator={overflows}
+        onContentSizeChange={(_, contentHeight) => setOverflows(contentHeight > maxHeight + 1)}
+      >
+        {parts.map((row) => <MoneyLine key={row.label} row={row} />)}
+      </ScrollView>
+      {overflows ? <Text className="text-caption text-text-muted">Scroll the list to see every item.</Text> : null}
+      {totals.map((row) => <MoneyLine key={row.label} row={row} />)}
+    </View>
+  );
+}
+
+function MoneyLine({ row }: { row: MoneyRow }) {
+  return row.strong ? (
+    <View className="mt-1 flex-row items-baseline justify-between gap-3 border-t border-outline pt-2">
+      <Text className="text-body-lg font-bold text-text-primary">{row.label}</Text>
+      <Text className="text-body-lg font-bold text-text-primary">
+        {row.value}
+        {row.note ? <Text className="text-caption font-medium text-text-muted">{`  ${row.note}`}</Text> : null}
+      </Text>
+    </View>
+  ) : row.explainer ? (
+    <ServiceFeeRow label={row.label} valueText={row.value} rateBps={null} divider={false} compact showInfoIcon />
+  ) : (
+    <View className="flex-row items-center justify-between gap-3">
+      <View className="min-w-0 shrink flex-row items-center gap-1.5">
+        <Text className="min-w-0 shrink text-body text-text-secondary" numberOfLines={1}>
+          {row.label}
+        </Text>
+        {row.tag ? (
+          <View className="rounded-field bg-surface-high px-1.5 py-0.5">
+            <Text className="text-caption font-bold text-text-secondary">{row.tag}</Text>
           </View>
-        ) : row.explainer ? (
-          <ServiceFeeRow
-            key={row.label}
-            label={row.label}
-            valueText={row.value}
-            rateBps={null}
-            divider={false}
-            compact
-            showInfoIcon
-          />
-        ) : (
-          <View key={row.label} className="flex-row items-center justify-between gap-3">
-            <View className="min-w-0 shrink flex-row items-center gap-1.5">
-              <Text className="min-w-0 shrink text-body text-text-secondary" numberOfLines={1}>
-                {row.label}
-              </Text>
-              {row.tag ? (
-                <View className="rounded-field bg-surface-high px-1.5 py-0.5">
-                  <Text className="text-caption font-bold text-text-secondary">{row.tag}</Text>
-                </View>
-              ) : null}
-            </View>
-            <Text className="text-body text-text-primary">{row.value}</Text>
-          </View>
-        ),
-      )}
+        ) : null}
+      </View>
+      <Text className="text-body text-text-primary">{row.value}</Text>
     </View>
   );
 }

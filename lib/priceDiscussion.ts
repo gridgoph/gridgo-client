@@ -24,6 +24,7 @@
 
 import type { ExpressOrder, ExpressPriceChange, ExpressPriceDiscussion, ExpressPriceOffer, ExpressProductUnit, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
+import { expressSplit } from "@/lib/expressMoneySplit";
 import { readExpressProduct, readPriceChanges, readPriceDiscussion } from "@/lib/priceDiscussionPayload";
 import { serverClockKnown } from "@/lib/serverClock";
 import { EXPRESS_SERVICE_FEE_LABEL } from "@/lib/serviceFee";
@@ -134,12 +135,15 @@ export type OfferCard = {
   heading: string;
   reason: string | null;
   note: string | null;
-  printing: OfferRow;
+  /** Null when the offer's parts do not add up to its total: the card says the total alone (7AF18935). */
+  printing: OfferRow | null;
   /** "₱3.00 → ₱4.50 per page"; null when the fee is folded in or a side is unknown. */
   perUnit: string | null;
   fee: OfferRow | null;
   extras: OfferRow | null;
   delivery: OfferRow | null;
+  /** What GRIDGO took off: the offer sends the discounted total, not the discount. */
+  discount: OfferRow | null;
   total: string;
   /** "New total", or "Total" on an Ask price card, which has no earlier total. */
   totalLabel: string;
@@ -147,8 +151,10 @@ export type OfferCard = {
 };
 
 /**
- * The card as P1-R4 draws it. With GRIDGO's fee switched off for clients the
- * fee stays inside Printing and no per-unit shop price is said.
+ * The card as P1-R4 draws it. Without a fee to name (`showFee` false: zero or
+ * unknown, see `expressShowsServiceFee`) the fee stays inside Printing and no
+ * per-unit shop price is said. The rows are drawn only when they add up to
+ * the total; a gap above it is the discount the offer does not name.
  */
 export function offerCard(
   offer: ExpressPriceOffer,
@@ -169,6 +175,15 @@ export function offerCard(
   const extras = offer.extrasMinor ?? 0;
   const delivery = offer.deliveryFeeMinor ?? 0;
   const total = formatPhp(offer.totalMinor);
+  const split = expressSplit({
+    printingMinor: fresh.printingMinor,
+    feeMinor: fresh.gridgoFeeMinor ?? 0,
+    extrasMinor: extras,
+    deliveryMinor: delivery,
+    totalMinor: offer.totalMinor,
+    unnamedDiscount: "Discount",
+  });
+  const discount = split?.discounts[0] ?? null;
   // An Ask price card is the shop's first price, so nothing about it is new (gridgo-api#530).
   const heading = `${offer.source === "ask_price" ? "Price" : "New price"} from ${input.shop}`;
   return {
@@ -176,20 +191,21 @@ export function offerCard(
     heading,
     reason: offer.reason ? (PRICE_REASON_LABELS[offer.reason] ?? null) : null,
     note: offer.note,
-    printing: { label, was: oldPrinting != null ? formatPhp(oldPrinting) : null, now: formatPhp(newPrinting) },
+    printing: split ? { label, was: oldPrinting != null ? formatPhp(oldPrinting) : null, now: formatPhp(newPrinting) } : null,
     // A first price (Ask price) draws no rate: the offer's rate is the shop's
     // own, without GRIDGO's fee, so it would disagree with the total paid.
-    perUnit: input.showFee && oldUnit != null && newUnit != null ? `${formatPhp(oldUnit)} → ${formatPhp(newUnit)} per ${unit}` : null,
+    perUnit: split && input.showFee && oldUnit != null && newUnit != null ? `${formatPhp(oldUnit)} → ${formatPhp(newUnit)} per ${unit}` : null,
     fee:
-      input.showFee && feeKnown
+      split && input.showFee && feeKnown
         ? {
             label: EXPRESS_SERVICE_FEE_LABEL,
             was: old?.gridgoFeeMinor != null ? formatPhp(old.gridgoFeeMinor) : null,
             now: formatPhp(fresh.gridgoFeeMinor as number),
           }
         : null,
-    extras: extras > 0 ? { label: "Extras", was: null, now: formatPhp(extras) } : null,
-    delivery: delivery > 0 ? { label: "Delivery", was: null, now: formatPhp(delivery) } : null,
+    extras: split && extras > 0 ? { label: "Extras", was: null, now: formatPhp(extras) } : null,
+    delivery: split && delivery > 0 ? { label: "Delivery", was: null, now: formatPhp(delivery) } : null,
+    discount: discount ? { label: discount.label, was: null, now: `−${formatPhp(discount.minor)}` } : null,
     total,
     totalLabel: offer.source === "ask_price" ? "Total" : "New total",
     agreeLabel: `Agree · ${total}`,
@@ -303,22 +319,51 @@ export type LoweredCard = {
   heading: string;
   printing: OfferRow | null;
   fee: OfferRow | null;
+  extras: OfferRow | null;
+  delivery: OfferRow | null;
+  discount: OfferRow | null;
   total: OfferRow;
   note: string;
 };
 
 /**
  * The shop's lower price as the chat draws it (gridgo-api#570): the card's
- * rows, no Agree or Disagree. With GRIDGO's fee switched off for clients the
- * fee stays inside the total and no printing price is said apart from it.
+ * rows, no Agree or Disagree. Without a fee to name (`showFee` false) the fee
+ * stays inside the total and no printing price is said apart from it.
+ *
+ * A change carries no delivery or discount, so the order's own delivery
+ * (`deliveryMinor`, zero on pick up, null when unknown) completes it; a gap
+ * above the total is a discount. Parts that do not add up are not drawn:
+ * the new total stands alone (7AF18935).
  */
-export function loweredCard(change: ExpressPriceChange, showFee: boolean): LoweredCard {
+export function loweredCard(change: ExpressPriceChange, showFee: boolean, deliveryMinor: number | null = 0): LoweredCard {
+  const parts =
+    deliveryMinor != null
+      ? expressSplit({
+          printingMinor: change.newPrintingMinor,
+          feeMinor: change.gridgoFeeMinor,
+          extrasMinor: change.extrasMinor,
+          deliveryMinor,
+          totalMinor: change.newTotalMinor,
+          unnamedDiscount: "Discount",
+        })
+      : null;
+  // A positive fee is drawn only where it may be named; a zero fee never is, and
+  // the delivery and discount are still explained (7AF18935 second review).
+  const split =
+    parts && (parts.feeMinor > 0 ? showFee : parts.extrasMinor > 0 || parts.deliveryMinor > 0 || parts.discounts.length > 0)
+      ? parts
+      : null;
+  const discount = split?.discounts[0] ?? null;
   return {
     heading: PRICE_LOWERED_LINE,
-    printing: showFee
-      ? { label: "Printing", was: change.oldPrintingMinor != null ? formatPhp(change.oldPrintingMinor) : null, now: formatPhp(change.newPrintingMinor) }
+    printing: split
+      ? { label: "Printing", was: change.oldPrintingMinor != null ? formatPhp(change.oldPrintingMinor) : null, now: formatPhp(split.printingMinor) }
       : null,
-    fee: showFee && change.gridgoFeeMinor != null ? { label: EXPRESS_SERVICE_FEE_LABEL, was: null, now: formatPhp(change.gridgoFeeMinor) } : null,
+    fee: split && split.feeMinor > 0 ? { label: EXPRESS_SERVICE_FEE_LABEL, was: null, now: formatPhp(split.feeMinor) } : null,
+    extras: split && split.extrasMinor > 0 ? { label: "Extras", was: null, now: formatPhp(split.extrasMinor) } : null,
+    delivery: split && split.deliveryMinor > 0 ? { label: "Delivery", was: null, now: formatPhp(split.deliveryMinor) } : null,
+    discount: discount ? { label: discount.label, was: null, now: `−${formatPhp(discount.minor)}` } : null,
     total: { label: "New total", was: change.oldTotalMinor != null ? formatPhp(change.oldTotalMinor) : null, now: formatPhp(change.newTotalMinor) },
     note: "Applied at once. No need to agree.",
   };

@@ -145,7 +145,7 @@ export function PriceOfferCard({
         </Text>
       ) : null}
       <View className="mt-2">
-        <PriceRow row={card.printing} large />
+        {card.printing ? <PriceRow row={card.printing} large /> : null}
         {card.perUnit ? (
           <Text className="mt-0.5 text-text-muted" style={{ fontSize: 13, lineHeight: 18 }}>
             {card.perUnit}
@@ -164,6 +164,7 @@ export function PriceOfferCard({
         ) : null}
         {card.extras ? <PriceRow row={card.extras} /> : null}
         {card.delivery ? <PriceRow row={card.delivery} /> : null}
+        {card.discount ? <PriceRow row={card.discount} /> : null}
       </View>
       <View className="mt-1 flex-row items-baseline justify-between gap-3 border-t border-action-yellow-rule pt-1">
         <Text className="font-bold text-text-primary" style={{ fontSize: 18, lineHeight: 24 }}>
@@ -235,8 +236,17 @@ export function PriceOfferCard({
  * "Shop lowered the price" and the new total, and no Agree or Disagree —
  * a lower price applies at once.
  */
-export function PriceLoweredCard({ change, showFee }: { change: api.ExpressPriceChange; showFee: boolean }) {
-  const card = loweredCard(change, showFee);
+export function PriceLoweredCard({
+  change,
+  showFee,
+  deliveryMinor = 0,
+}: {
+  change: api.ExpressPriceChange;
+  showFee: boolean;
+  /** The order's delivery fare: zero on pick up, null when unknown. */
+  deliveryMinor?: number | null;
+}) {
+  const card = loweredCard(change, showFee, deliveryMinor);
   return (
     <View className="rounded-card border-2 border-action-yellow bg-action-yellow-wash px-3.5 pb-3.5 pt-3.5" testID="price-lowered-card">
       <Text className="text-overline font-bold text-text-primary" accessibilityLabel={card.heading}>
@@ -256,6 +266,9 @@ export function PriceLoweredCard({ change, showFee }: { change: api.ExpressPrice
               showInfoIcon
             />
           ) : null}
+          {card.extras ? <PriceRow row={card.extras} /> : null}
+          {card.delivery ? <PriceRow row={card.delivery} /> : null}
+          {card.discount ? <PriceRow row={card.discount} /> : null}
         </View>
       ) : null}
       <View className="mt-1 flex-row items-baseline justify-between gap-3 border-t border-action-yellow-rule pt-1">

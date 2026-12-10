@@ -57,7 +57,6 @@ import {
   deliveringCount,
   deliveryMinimumWords,
 } from "@/lib/printerMap";
-import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { usesShopPrices } from "@/lib/whoPrints";
 import {
   claimMapSend,
@@ -398,7 +397,6 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       greyed.find((card) => card.supplierId === selectedId) ??
       null)
     : null;
-  const feeVisible = serviceFeeVisibleToClient(settings);
   const filterCount = activeFilterCount(filters);
   const directory = !printers && !rerouting && !filterCount ? locations : undefined;
   const setFilters = useExpress.getState().setPrinterFilters;
@@ -704,7 +702,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       fulfilment,
       placeLabel: place?.label ?? null,
       shopPrices,
-      feeWords: feeVisible ? feeRuleWords(all) : null,
+      // Express names GRIDGO's fee rule whatever the client fee switch says (7AF18935).
+      feeWords: feeRuleWords(all),
       // Accept-first: a home pickup point unlocks once the printer accepts.
       revealedOn: "accept",
     });
@@ -897,7 +896,6 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                 card={selected}
                 fulfilment={fulfilment}
                 shopPrices={shopPrices}
-                feeVisible={feeVisible}
                 revealedOn="accept"
                 sending={pick.busy || asker.busy}
                 held={!settled}

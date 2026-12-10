@@ -1,0 +1,31 @@
+import { render, screen, within } from "@testing-library/react-native";
+import { Dimensions, StyleSheet } from "react-native";
+
+import { MoneyBox } from "@/components/express/AcceptFirstParts";
+import { moneyBoxRowsMaxHeight, type MoneyRow } from "@/lib/acceptFirst";
+
+// 7AF18935 second review, red 1: 20 agreed extras pushed Pay GRIDGO, the receipt
+// and Send receipt below a 390x844 screen that never scrolls.
+
+const TWENTY_EXTRAS: MoneyRow[] = [
+  { label: "Printing · 12 pages × ₱3 · shop price", value: "₱36" },
+  { label: "GRIDGO service fee", value: "₱13", explainer: "What GRIDGO charges for running the order." },
+  ...Array.from({ length: 20 }, (_, i) => ({ label: `Extra ${i + 1} · 1 ×`, value: "₱0.50" })),
+  { label: "Delivery · rider", value: "₱89" },
+  { label: "Total", value: "₱158.50", strong: true },
+];
+
+it("caps the rows at a fifth of the window, never under four rows", () => {
+  expect(moneyBoxRowsMaxHeight(844)).toBe(169);
+  expect(moneyBoxRowsMaxHeight(480)).toBe(112);
+});
+
+it("scrolls a long breakdown inside its box and keeps the total outside the scroll", async () => {
+  await render(<MoneyBox rows={TWENTY_EXTRAS} />);
+  const rows = screen.getByTestId("money-box-rows");
+  expect(StyleSheet.flatten(rows.props.style).maxHeight).toBe(moneyBoxRowsMaxHeight(Dimensions.get("window").height));
+  expect(within(rows).getByText("Extra 20 · 1 ×")).toBeTruthy();
+  expect(within(rows).queryByText("Total")).toBeNull();
+  expect(screen.getByText("Total")).toBeTruthy();
+  expect(screen.getByText("₱158.50")).toBeTruthy();
+});

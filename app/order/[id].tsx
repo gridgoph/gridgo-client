@@ -117,7 +117,8 @@ import { useOrderShare } from "@/store/orderShare";
 import { useSurvey } from "@/store/survey";
 import { useFoundingTester } from "@/store/foundingTester";
 import { useSession } from "@/store/session";
-import { orderPrintingMinor, serviceFeeVisibleToClient, showsServiceFee } from "@/lib/serviceFee";
+import { expressOrderPrinting } from "@/lib/expressMoneySplit";
+import { EXPRESS_SERVICE_FEE_LABEL, orderPrintingMinor, serviceFeeVisibleToClient, showsServiceFee } from "@/lib/serviceFee";
 import { latestLowered, loweredTotalLine, priceChangesOf } from "@/lib/priceDiscussion";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { openingHoursLines, orderReviewView, upcomingClosures } from "@/lib/operatingHours";
@@ -1166,6 +1167,14 @@ function MoneyDetails({
   const checkoutTotal = order.totalMinor ?? total;
   // Approved changes the client paid for by QR, on top of checkout (report F9FCD485).
   const changes = paidChanges(order);
+  // An Express order names GRIDGO's fee whatever the switch says (7AF18935); a regular order does not change.
+  // Its snapshot may already carry the paid changes: then they are listed, never added twice.
+  const express = expressOrderPrinting(
+    order,
+    printing,
+    changes.reduce((sum, change) => sum + change.totalMinor, 0),
+  );
+  const changesInside = (express?.includesChangesMinor ?? 0) > 0;
   const moves = shopMoveLines(order);
   const pickupFee =
     order.fulfillmentMode === "pickup" && (order.deliveryFeeMinor ?? 0) > 0
@@ -1183,7 +1192,15 @@ function MoneyDetails({
         </Text>
       ) : null}
       <View>
-        <SpecRow label="Printing" value={printing != null ? formatPhp(printing) : "—"} />
+        {express ? (
+          <>
+            <SpecRow label="Printing" value={formatPhp(express.printingMinor)} />
+            {express.extrasMinor > 0 ? <SpecRow label="Extras" value={formatPhp(express.extrasMinor)} /> : null}
+            <ServiceFeeRow label={EXPRESS_SERVICE_FEE_LABEL} amountMinor={express.feeMinor} rateBps={null} showInfoIcon />
+          </>
+        ) : (
+          <SpecRow label="Printing" value={printing != null ? formatPhp(printing) : "—"} />
+        )}
         <OrganizationDiscountRow source={order} />
         <MemberPerkRow source={order} label={order.basketId ? MEMBER_PERK_LABEL : undefined} />
         {/* On one part of a multi-shop order this is that part's share of the one voucher. */}
@@ -1206,18 +1223,20 @@ function MoneyDetails({
             value={`${pinChange.feeDifferenceMinor > 0 ? "+" : "−"}${formatPhp(Math.abs(pinChange.feeDifferenceMinor))}`}
           />
         ) : null}
-        {changes.map((change) => (
-          <SpecRow
-            key={change.id}
-            label={
-              isShopMoveTopUp(order, change.id)
-                ? "New shop · rest paid by QR"
-                : `Change${changeItemName(order, change.lineItemId) ? ` to ${changeItemName(order, change.lineItemId)}` : ""} · paid by QR`
-            }
-            value={`+${formatPhp(change.totalMinor)}`}
-          />
-        ))}
-        {showFee ? (
+        {changes.map((change) => {
+          const label = isShopMoveTopUp(order, change.id)
+            ? "New shop · rest paid by QR"
+            : `Change${changeItemName(order, change.lineItemId) ? ` to ${changeItemName(order, change.lineItemId)}` : ""} · paid by QR`;
+          // Already inside Printing and the fee above: said once, not added again.
+          return changesInside ? (
+            <Text key={change.id} className="text-caption text-text-muted">
+              {`${label}: ${formatPhp(change.totalMinor)}, already in Printing and the fee above.`}
+            </Text>
+          ) : (
+            <SpecRow key={change.id} label={label} value={`+${formatPhp(change.totalMinor)}`} />
+          );
+        })}
+        {showFee && !express ? (
           <ServiceFeeRow explainOnly rateBps={order.serviceFeeRateBps ?? null} />
         ) : null}
         {cash ? <Text className="text-body text-text-secondary">{cashOrderLine(order)}</Text> : null}
