@@ -65,7 +65,8 @@ function useExpressPay() {
   const tickedKey = useExpress((state) => state.tickedKey);
   const shopsOnly = useExpress((state) => state.shopsOnly);
   const verifiedOnly = useExpress((state) => state.verifiedOnly);
-  const choices = expressChoices({ prints, supplierId, fulfilment, place, fareLimit, shopsOnly, verifiedOnly });
+  const links = useExpress((state) => state.links);
+  const choices = expressChoices({ prints, supplierId, fulfilment, place, fareLimit, shopsOnly, verifiedOnly, links });
   const key = choicesKey(choices);
   const draft = draftState.status === "ready" && draftState.key === key ? draftState.draft : null;
   const settings = usePlatformSettings((state) => state.settings);
