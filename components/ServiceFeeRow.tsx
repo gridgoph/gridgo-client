@@ -1,6 +1,8 @@
+import { Info } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp } from "@/lib/api";
 import {
   SERVICE_FEE_EXPLAINER,
@@ -10,6 +12,12 @@ import {
 type Props = {
   amountMinor?: number | null;
   rateBps: number | null;
+  /** Explicit row label (e.g. "GRIDGO service fee" on Express), overriding `serviceFeeLabel`. */
+  label?: string;
+  /** Pre-formatted peso value (e.g. "₱0.50", "₱5"), overriding `formatPhp(amountMinor)`. */
+  valueText?: string | null;
+  /** Optional previous peso amount shown struck through beside `valueText` (price discussion). */
+  wasText?: string | null;
   /** Shown when the amount is not known yet. */
   pendingLabel?: string;
   /**
@@ -19,31 +27,49 @@ type Props = {
   explainOnly?: boolean;
   /** Close the row with a hairline, as in a list of SpecRows. Off on the slip. */
   divider?: boolean;
+  /** Tighter vertical spacing inside cards and breakdown boxes. */
+  compact?: boolean;
+  /** Quiet info glyph beside the label so clients know the row expands on tap. */
+  showInfoIcon?: boolean;
 };
 
 /**
  * Printing + delivery's missing third line — or, on client checkout and
  * receipt, an explainer for a fee that is already inside Printing.
  *
- * The amount is the row when this is a charged split. Tapping it is how a
- * client asks what the fee is for — the explainer is not a second yellow
- * control, and it is not on screen until they ask.
+ * The amount is the row when this is a charged split (such as Express, which
+ * shows GRIDGO's service fee in pesos). Tapping it is how a client asks what
+ * the fee is for — the explainer is not a second yellow control, and it is not
+ * on screen until they ask.
  */
 export function ServiceFeeRow({
   amountMinor,
   rateBps,
+  label: customLabel,
+  valueText,
+  wasText = null,
   pendingLabel = "—",
   explainOnly = false,
   divider = true,
+  compact = false,
+  showInfoIcon = false,
 }: Props) {
+  const colors = useThemeColors();
   const [open, setOpen] = useState(false);
-  const label = serviceFeeLabel(rateBps);
+  const label = customLabel ?? serviceFeeLabel(rateBps);
   const value = explainOnly
     ? null
-    : amountMinor == null
-      ? pendingLabel
-      : formatPhp(amountMinor);
+    : valueText !== undefined
+      ? valueText
+      : amountMinor == null
+        ? pendingLabel
+        : formatPhp(amountMinor);
   const moreLabel = open ? "View less" : "View more";
+  const spokenLabel = explainOnly
+    ? `${label}. ${moreLabel}`
+    : value != null
+      ? `${label}, ${wasText ? `was ${wasText}, now ` : ""}${value}`
+      : label;
 
   return (
     <View className={divider ? "border-b border-outline-subtle" : undefined}>
@@ -51,19 +77,36 @@ export function ServiceFeeRow({
         onPress={() => setOpen((current) => !current)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={explainOnly ? `${label}. ${moreLabel}` : label}
+        accessibilityLabel={spokenLabel}
         accessibilityHint="What the service fee is for"
-        className="flex-row items-baseline justify-between gap-4 py-3"
+        hitSlop={compact ? 10 : undefined}
+        className={compact ? "flex-row items-center justify-between gap-3 py-0.5" : "flex-row items-baseline justify-between gap-4 py-3"}
       >
-        <Text className="text-body text-text-secondary">{label}</Text>
+        <View className="min-w-0 shrink flex-row items-center gap-1">
+          <Text className="min-w-0 shrink text-body text-text-secondary">{label}</Text>
+          {showInfoIcon ? <Info size={14} color={colors.textMuted} strokeWidth={2} aria-hidden /> : null}
+        </View>
         {value != null ? (
-          <Text className="shrink text-body text-text-primary">{value}</Text>
+          <View className="shrink flex-row items-baseline gap-1.5">
+            {wasText ? (
+              <Text
+                className="text-body text-text-muted"
+                style={{ textDecorationLine: "line-through" }}
+                accessibilityLabel={`was ${wasText}`}
+              >
+                {wasText}
+              </Text>
+            ) : null}
+            <Text className="shrink text-body text-text-primary">{value}</Text>
+          </View>
         ) : explainOnly ? (
           <Text className="shrink text-button text-text-primary">{moreLabel}</Text>
         ) : null}
       </Pressable>
       {open ? (
-        <Text className="pb-3 text-caption text-text-muted">{SERVICE_FEE_EXPLAINER}</Text>
+        <Text className={compact ? "pt-1 text-caption text-text-muted" : "pb-3 text-caption text-text-muted"}>
+          {SERVICE_FEE_EXPLAINER}
+        </Text>
       ) : null}
     </View>
   );

@@ -21,8 +21,9 @@ import type {
   Order,
 } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
-import { readyLine } from "@/lib/express";
+import { pickupWalkWords, readyLine } from "@/lib/express";
 import { receiptKept, receiptRejection } from "@/lib/expressResend";
+import { EXPRESS_SERVICE_FEE_LABEL, SERVICE_FEE_EXPLAINER } from "@/lib/serviceFee";
 
 export type AcceptFirstStage =
   /** The first shop has its minute. */
@@ -286,6 +287,8 @@ export type MoneyRow = {
   note?: string | null;
   /** A small chip after the label: "added by shop" on an extra agreed in chat. */
   tag?: string | null;
+  /** Tap-to-explain copy for GRIDGO's service fee row; null/omitted for plain rows. */
+  explainer?: string | null;
 };
 
 /** The chip on an extra the shop added after agreeing it in chat (2F969819). */
@@ -323,7 +326,7 @@ export function moneyRows(
     // The fee's name and GRIDGO's amount only: the server rounds printing plus
     // fee up to the next ₱0.50, so a rule beside it ("min ₱5" next to ₱5.49)
     // named a figure it did not produce (review B4).
-    rows.push({ label: "GRIDGO fee", value: pesos(money.gridgoFeeMinor) });
+    rows.push({ label: EXPRESS_SERVICE_FEE_LABEL, value: pesos(money.gridgoFeeMinor), explainer: SERVICE_FEE_EXPLAINER });
   } else {
     // With the fee switched off it stays inside Printing: no sign of it anywhere.
     rows.push({ label: `Printing · ${pagesWord}`, value: pesos(money.printingMinor + money.gridgoFeeMinor) });
@@ -386,7 +389,7 @@ export function candidateRows(
   if (options.showFee) {
     rows.push({ label: unit != null ? `${pagesWord} × ${pesos(unit)}` : pagesWord, value: pesos(candidate.printingMinor) });
     // The candidate's own fee, never labelled with the previous shop's rule.
-    rows.push({ label: "GRIDGO fee", value: pesos(candidate.gridgoFeeMinor) });
+    rows.push({ label: EXPRESS_SERVICE_FEE_LABEL, value: pesos(candidate.gridgoFeeMinor), explainer: SERVICE_FEE_EXPLAINER });
   } else {
     rows.push({ label: pagesWord, value: pesos(candidate.printingMinor + candidate.gridgoFeeMinor) });
   }
@@ -512,9 +515,14 @@ export function pickupPointTitle(point: { kind: string; description: string }): 
   return kind ? `${kind} · ${point.description}` : point.description;
 }
 
-/** "450 m · 6 min walk". */
+/** "450 m · 6 min walk" for short walks under 1 km; "5.2 km" farther away. */
 export function walkLine(point: { distanceMeters: number; walkingTimeMinutes: number }): string {
-  return [metresLine(point.distanceMeters), `${point.walkingTimeMinutes} min walk`].filter(Boolean).join(" · ");
+  return [
+    metresLine(point.distanceMeters),
+    pickupWalkWords({ fulfilment: "pickup", distanceMeters: point.distanceMeters, walkingTimeMinutes: point.walkingTimeMinutes }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** The reroute errors a client can meet, in plain words. */

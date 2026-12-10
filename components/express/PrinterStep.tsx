@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { ChevronDown, Navigation, SlidersHorizontal, X } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, BackHandler, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -47,12 +47,12 @@ import {
   mapTitle,
   minimumPanelLine,
   NO_FILTERS,
+  noShopNotice,
   orderLine,
   shopPricedWhat,
   orderPages,
   searchingTitle,
   sortChipLabel,
-  unavailableFootLine,
   underDeliveryMinimum,
   deliveringCount,
   deliveryMinimumWords,
@@ -358,23 +358,35 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   // With a card open, a failed read of the same place is said over it, with Try again.
   const cardTrouble = priceTrouble ?? (failedNow ? searchError : null);
   const retryCard = priceTrouble ? retryPrices : () => void retryPrinters();
-  const all = ready ? forPaper(shops ?? [], shopPrices).filter((card) => !excluded?.includes(card.supplierId)) : [];
-  const visible = applyFilters(all, filters);
+  const all = useMemo(
+    () => (ready ? forPaper(shops ?? [], shopPrices).filter((card) => !excluded?.includes(card.supplierId)) : []),
+    [ready, shops, shopPrices, excluded],
+  );
+  const visible = useMemo(() => applyFilters(all, filters), [all, filters]);
   // Approved shops that cannot take this job, greyed after the rest so the
   // map is never empty while shops exist (gridgo-client#498). Filters narrow
   // the printers that can take it; these only ever explain the map. A
   // waiting request's next shop is picked from real choices only.
-  const greyed = ready && !rerouting ? forPaper(printers?.shops ?? [], shopPrices).filter(isExpressUnavailable) : [];
+  const greyed = useMemo(
+    () => (ready && !rerouting ? forPaper(printers?.shops ?? [], shopPrices).filter(isExpressUnavailable) : []),
+    [ready, rerouting, printers?.shops, shopPrices],
+  );
   // Shops with no live rate that GRIDGO lets the client ask (gridgo-api#530).
   // Only GRIDGO sends them, so with Ask price off there are none to draw. They
   // are offered on a fresh request and on a price discussion's own map, the
   // only reroute GRIDGO lets pick one. The map's filters narrow them like any
   // printer; a price range hides them, having no price to judge.
   const askOffered = ready && (!rerouting || scoped);
-  const askable = askOffered
-    ? forPaper(printers?.shops ?? [], shopPrices).filter((card) => isAskPrice(card) && !excluded?.includes(card.supplierId))
-    : [];
-  const asking = applyFilters(askable, filters);
+  const askable = useMemo(
+    () =>
+      askOffered
+        ? forPaper(printers?.shops ?? [], shopPrices).filter((card) => isAskPrice(card) && !excluded?.includes(card.supplierId))
+        : [],
+    [askOffered, printers?.shops, shopPrices, excluded],
+  );
+  const asking = useMemo(() => applyFilters(askable, filters), [askable, filters]);
+  const filterable = useMemo(() => [...all, ...askable], [all, askable]);
+  const mapCards = useMemo(() => (ready && !failed ? [...visible, ...asking, ...greyed] : []), [ready, failed, visible, asking, greyed]);
   const minimumMinor = printers?.expressDeliveryMinimumMinor ?? DELIVERY_MINIMUM_MINOR;
   const underMinimum = answered && !shopPrices && !rerouting && underDeliveryMinimum(visible, fulfilment);
   const pages = orderPages(all);
@@ -468,12 +480,24 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const closePanel = (own: NonNullable<typeof panel>) => () => setPanel((open) => (open === own ? null : open));
 
   // A long press drops a pin; the map looks from there once the client says so.
-  const pressSpot = (point: { lat: number; lng: number }) => {
+  const pressSpot = useCallback((point: { lat: number; lng: number }) => {
     setSelectedId(null);
     setRatingsOpen(false);
     setPanel(null);
     void useExpressSpot.getState().press(point);
-  };
+  }, [setPanel]);
+  const clearAskError = asker.clearError;
+  const selectPrinter = useCallback(
+    (id: string) => {
+      // The last place's pins are dimmed while this place is read: not a choice.
+      if (searching) return;
+      useExpressSpot.getState().clear();
+      setSelectedId(id);
+      setRatingsOpen(false);
+      clearAskError();
+    },
+    [searching, clearAskError],
+  );
   const confirmSpot = () => {
     if (!spot || spot.status === "outside") return;
     useExpressSpot.getState().clear();
@@ -527,6 +551,16 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       useExpress.getState().setPreviewView("settings");
     },
   };
+
+  const emptyNotice = noShopNotice({ greyed, pause, canSwitch: delivering && !rerouting });
+  const totalAvailable = filterable.length;
+  const panelNoShopSummary =
+    settled && totalAvailable === 0
+      ? emptyNotice.title === "Nearby shops are closed"
+        ? `${emptyNotice.title}. ${emptyNotice.body}`
+        : emptyNotice.body
+      : null;
+  const panelOrderRegular = !rerouting && greyed.length > 0 && !regular.blocked ? orderRegular : undefined;
 
   let foot: ReactNode;
   // The headline a screen reader is told when it changes: the search, then its answer.
@@ -621,12 +655,12 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       </View>
     );
   } else if (printers && !visible.length && greyed.length) {
-    said = "No printer can take this Express order";
+    said = emptyNotice.title;
     foot = (
       <View className="gap-3">
         <View className="gap-1">
-          <Text className="text-center text-h3 text-text-primary">No printer can take this Express order</Text>
-          <Text className="text-center text-body text-text-secondary">{unavailableFootLine(greyed.length, pause, delivering && !rerouting)}</Text>
+          <Text className="text-center text-h3 text-text-primary">{emptyNotice.title}</Text>
+          <Text className="text-center text-body text-text-secondary">{emptyNotice.body}</Text>
         </View>
         {/* Pick up is not promised: switching shows which shops can take it now. A placed delivery keeps its mode. */}
         {pause && delivering && !rerouting ? (
@@ -644,16 +678,14 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       </View>
     );
   } else if (printers && !visible.length) {
-    said = "No printer can take these files right now";
+    said = emptyNotice.title;
     // Only a fresh request can still change how it is got: a delivery already
     // placed (the reroute map) keeps its mode, like the mode chip (review of #555).
     const offerPickup = delivering && !rerouting;
     foot = (
       <View className="gap-3">
-        <Text className="text-center text-h3 text-text-primary">No printer can take these files right now</Text>
-        <Text className="text-center text-body text-text-secondary">
-          {offerPickup ? "Try Pick up, or try again in a little while." : "Try again in a little while."}
-        </Text>
+        <Text className="text-center text-h3 text-text-primary">{emptyNotice.title}</Text>
+        <Text className="text-center text-body text-text-secondary">{emptyNotice.body}</Text>
         {/* A real zero is not a dead end (UX review of #547). */}
         {offerPickup ? (
           <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-secondary">
@@ -777,7 +809,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           place={place}
           // A failed search takes the directory's "Checking…" pins away: nothing is checking any more.
           locations={failed ? undefined : directory}
-          cards={ready && !failed ? [...visible, ...asking, ...greyed] : []}
+          cards={mapCards}
           searching={searching}
           paused={!live}
           selectedId={selected?.supplierId ?? null}
@@ -789,14 +821,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           pending={rerouting ? null : (spot?.point ?? null)}
           // Rerouting keeps the order's own place: no new spot there.
           onLongPress={rerouting ? undefined : pressSpot}
-          onPrinter={(id) => {
-            // The last place's pins are dimmed while this place is read: not a choice.
-            if (searching) return;
-            useExpressSpot.getState().clear();
-            setSelectedId(id);
-            setRatingsOpen(false);
-            asker.clearError();
-          }}
+          onPrinter={selectPrinter}
         />
         <Pressable
           onPress={() => void locate()}
@@ -894,16 +919,21 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         onClose={closePanel("sort")}
         sort={sort}
         pages={pages}
-        count={settled ? visible.length : null}
+        count={settled ? visible.length + asking.length : null}
+        availableCount={totalAvailable}
+        noShopSummary={panelNoShopSummary}
+        onOrderRegular={panelOrderRegular}
         onSort={(next) => useExpress.getState().setPrinterSort(next)}
       />
       <FiltersPanel
         open={panel === "filters"}
         onClose={closePanel("filters")}
-        cards={all}
+        cards={filterable}
         filters={filters}
         onApply={setFilters}
         counting={settled}
+        noShopSummary={panelNoShopSummary}
+        onOrderRegular={panelOrderRegular}
       />
       <FulfilmentPanel
         open={panel === "fulfilment"}

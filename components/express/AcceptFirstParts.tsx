@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 
 import { Pressable } from "@/components/Pressable";
+import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import { CLOCK_CHECKING, type MoneyRow } from "@/lib/acceptFirst";
 import { serverClockKnown } from "@/lib/serverClock";
@@ -214,6 +215,16 @@ export function MoneyBox({ rows }: { rows: MoneyRow[] }) {
               {row.note ? <Text className="text-caption font-medium text-text-muted">{`  ${row.note}`}</Text> : null}
             </Text>
           </View>
+        ) : row.explainer ? (
+          <ServiceFeeRow
+            key={row.label}
+            label={row.label}
+            valueText={row.value}
+            rateBps={null}
+            divider={false}
+            compact
+            showInfoIcon
+          />
         ) : (
           <View key={row.label} className="flex-row items-center justify-between gap-3">
             <View className="min-w-0 shrink flex-row items-center gap-1.5">

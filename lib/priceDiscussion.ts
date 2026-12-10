@@ -26,6 +26,7 @@ import type { ExpressOrder, ExpressPriceChange, ExpressPriceDiscussion, ExpressP
 import { formatPhp } from "@/lib/api";
 import { readExpressProduct, readPriceChanges, readPriceDiscussion } from "@/lib/priceDiscussionPayload";
 import { serverClockKnown } from "@/lib/serverClock";
+import { EXPRESS_SERVICE_FEE_LABEL } from "@/lib/serviceFee";
 
 /** The five minutes both sides share, for the ring's fraction. */
 export const DISCUSSION_SECONDS = 5 * 60;
@@ -182,7 +183,7 @@ export function offerCard(
     fee:
       input.showFee && feeKnown
         ? {
-            label: "GRIDGO fee",
+            label: EXPRESS_SERVICE_FEE_LABEL,
             was: old?.gridgoFeeMinor != null ? formatPhp(old.gridgoFeeMinor) : null,
             now: formatPhp(fresh.gridgoFeeMinor as number),
           }
@@ -317,7 +318,7 @@ export function loweredCard(change: ExpressPriceChange, showFee: boolean): Lower
     printing: showFee
       ? { label: "Printing", was: change.oldPrintingMinor != null ? formatPhp(change.oldPrintingMinor) : null, now: formatPhp(change.newPrintingMinor) }
       : null,
-    fee: showFee && change.gridgoFeeMinor != null ? { label: "GRIDGO fee", was: null, now: formatPhp(change.gridgoFeeMinor) } : null,
+    fee: showFee && change.gridgoFeeMinor != null ? { label: EXPRESS_SERVICE_FEE_LABEL, was: null, now: formatPhp(change.gridgoFeeMinor) } : null,
     total: { label: "New total", was: change.oldTotalMinor != null ? formatPhp(change.oldTotalMinor) : null, now: formatPhp(change.newTotalMinor) },
     note: "Applied at once. No need to agree.",
   };

@@ -20,6 +20,7 @@ import {
   stageTitle,
   walkLine,
 } from "@/lib/acceptFirst";
+import { SERVICE_FEE_EXPLAINER } from "@/lib/serviceFee";
 import { acceptedOrder, acceptFirstOrder, FIXED_NOW, MONEY, QR_OPTION } from "@/test/acceptFirstFixtures";
 
 const CASH = { method: "cash_at_pickup", available: true, reason: null };
@@ -89,7 +90,7 @@ describe("money", () => {
   it("states printing as pages × the shop's price, GRIDGO's fee as sent, then the total", () => {
     expect(moneyRows(MONEY, { showFee: true, delivery: false, home: false })).toEqual([
       { label: "Printing · 12 pages × ₱3 · shop price", value: "₱36" },
-      { label: "GRIDGO fee", value: "₱7.50" },
+      { label: "GRIDGO service fee", value: "₱7.50", explainer: SERVICE_FEE_EXPLAINER },
       { label: "Total", value: "₱43.50", strong: true },
     ]);
   });
@@ -99,9 +100,17 @@ describe("money", () => {
   // The row is the fee's name and GRIDGO's amount, never a rule it does not produce.
   it("names no rule beside a fee the rule does not produce", () => {
     const minimum = { ...MONEY, printingMinor: 501, gridgoFeeMinor: 549, totalMinor: 1050, printedPages: 1, feeRule: { ...MONEY.feeRule, applied: "minimum" as const } };
-    expect(moneyRows(minimum, { showFee: true, delivery: false, home: false })[1]).toEqual({ label: "GRIDGO fee", value: "₱5.49" });
+    expect(moneyRows(minimum, { showFee: true, delivery: false, home: false })[1]).toEqual({
+      label: "GRIDGO service fee",
+      value: "₱5.49",
+      explainer: SERVICE_FEE_EXPLAINER,
+    });
     const rate = { ...MONEY, printingMinor: 2600, gridgoFeeMinor: 550, totalMinor: 3150, printedPages: 13 };
-    expect(moneyRows(rate, { showFee: true, delivery: false, home: false })[1]).toEqual({ label: "GRIDGO fee", value: "₱5.50" });
+    expect(moneyRows(rate, { showFee: true, delivery: false, home: false })[1]).toEqual({
+      label: "GRIDGO service fee",
+      value: "₱5.50",
+      explainer: SERVICE_FEE_EXPLAINER,
+    });
   });
 
   it("keeps the fee inside Printing when Operations switched it off", () => {
@@ -113,7 +122,7 @@ describe("money", () => {
   it("adds the rider for a delivery", () => {
     const rows = moneyRows({ ...MONEY, deliveryFeeMinor: 3900, totalMinor: 8250 }, { showFee: true, delivery: true, home: true });
     expect(rows).toContainEqual({ label: "Delivery · rider", value: "₱39" });
-    expect(rows[1].label).toBe("GRIDGO fee");
+    expect(rows[1].label).toBe("GRIDGO service fee");
   });
 
   it("shows a pricier shop's new total against the old one", () => {
@@ -124,7 +133,7 @@ describe("money", () => {
     // Not labelled with the previous shop's rule: the candidate's fee is its own (review B4).
     expect(rows).toEqual([
       { label: "12 pages × ₱4", value: "₱48" },
-      { label: "GRIDGO fee", value: "₱10" },
+      { label: "GRIDGO service fee", value: "₱10", explainer: SERVICE_FEE_EXPLAINER },
       { label: "New total", value: "₱58", strong: true, note: "was ₱43.50" },
     ]);
   });

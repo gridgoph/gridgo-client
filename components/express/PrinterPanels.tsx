@@ -9,10 +9,12 @@ import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import type { ExpressShop } from "@/lib/api";
 import type { ExpressFulfilment } from "@/lib/express";
 import {
+  activeFilterCount,
   applyFilters,
   filterCounts,
   MAP_SORTS,
   NO_FILTERS,
+  panelActionState,
   PAYMENT_OPTIONS,
   pinPesos,
   priceHistogram,
@@ -41,6 +43,9 @@ export function SortPanel({
   sort,
   pages,
   count,
+  availableCount,
+  noShopSummary,
+  onOrderRegular,
   onSort,
 }: {
   open: boolean;
@@ -49,8 +54,27 @@ export function SortPanel({
   pages: number | null;
   /** Null while the search for this place has not answered: no count to show (gridgo-client#546). */
   count: number | null;
+  /** Open printers before active filters; used to distinguish closed-at-night from filtered-out. */
+  availableCount?: number;
+  /** Honest reason when no shop can take an Express job right now (never "Show 0 print shops"). */
+  noShopSummary?: string | null;
+  /** Starts the regular order flow when no shop can take Express right now. */
+  onOrderRegular?: () => void;
   onSort: (sort: MapSort) => void;
 }) {
+  const totalAvailable = availableCount ?? (count ?? 0);
+  const action = panelActionState({
+    kind: "sort",
+    settled: count != null,
+    totalAvailable,
+    matchingCount: count ?? 0,
+    hasActiveFilters: false,
+    canOrderRegular: Boolean(onOrderRegular),
+  });
+  const handleAction = () => {
+    onClose();
+    if (action.mode === "regular") onOrderRegular?.();
+  };
   return (
     <Sheet open={open} onClose={onClose} title="Sort by" header="plain" maxHeightRatio={0.9}>
       <View className="px-6" accessibilityRole="radiogroup" accessibilityLabel="Sort by">
@@ -71,10 +95,11 @@ export function SortPanel({
           </Pressable>
         ))}
         <Text className="pt-3 text-body text-text-secondary">{SORT_NOTE}</Text>
-        <Pressable onPress={onClose} accessibilityRole="button" className="gg-btn-primary mt-4">
-          <Text className="text-button text-action-yellow-on">
-            {count == null ? "Show print shops" : `Show ${count} print ${count === 1 ? "shop" : "shops"}`}
-          </Text>
+        {count != null && totalAvailable === 0 && noShopSummary ? (
+          <Text className="pt-2 text-body font-medium text-text-primary">{noShopSummary}</Text>
+        ) : null}
+        <Pressable onPress={handleAction} accessibilityRole="button" className="gg-btn-primary mt-4">
+          <Text className="text-button text-action-yellow-on">{action.label}</Text>
         </Pressable>
       </View>
     </Sheet>
@@ -231,16 +256,18 @@ function PriceRange({
   filters,
   onChange,
   short,
+  emptyLine,
 }: {
   cards: ExpressShop[];
   filters: MapFilters;
   onChange: (next: MapFilters) => void;
   /** A short phone draws the bars lower so the panel fits without scrolling. */
   short?: boolean;
+  emptyLine?: string;
 }) {
   const colors = useThemeColors();
   const histogram = priceHistogram(cards, filters.priceBasis);
-  if (!histogram) return <Text className="text-body text-text-secondary">No prices yet for this order.</Text>;
+  if (!histogram) return <Text className="text-body text-text-secondary">{emptyLine ?? "No prices yet for this order."}</Text>;
   const low = filters.minMinor ?? histogram.minMinor;
   const high = filters.maxMinor ?? histogram.maxMinor;
   const tallest = Math.max(1, ...histogram.buckets.map((bucket) => bucket.count));
@@ -402,6 +429,8 @@ export function FiltersPanel({
   filters,
   onApply,
   counting = true,
+  noShopSummary,
+  onOrderRegular,
 }: {
   open: boolean;
   onClose: () => void;
@@ -413,6 +442,10 @@ export function FiltersPanel({
    * that has not come (gridgo-client#546).
    */
   counting?: boolean;
+  /** Honest reason when no shop can take an Express job right now (never "Show 0 printers"). */
+  noShopSummary?: string | null;
+  /** Starts the regular order flow when no shop can take Express right now. */
+  onOrderRegular?: () => void;
   onApply: (filters: MapFilters) => void;
 }) {
   const colors = useThemeColors();
@@ -435,6 +468,24 @@ export function FiltersPanel({
   }
   const counts = filterCounts(cards);
   const showing = applyFilters(cards, draft).length;
+  const action = panelActionState({
+    kind: "filters",
+    settled: counting,
+    totalAvailable: cards.length,
+    matchingCount: showing,
+    hasActiveFilters: activeFilterCount(draft) > 0,
+    canOrderRegular: Boolean(onOrderRegular),
+  });
+  const handleAction = () => {
+    if (action.disabled) return;
+    if (action.mode === "regular") {
+      onClose();
+      onOrderRegular?.();
+      return;
+    }
+    onApply(draft);
+    onClose();
+  };
   const matches = query.trim()
     ? allFilterOptions(draft, counts).filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()))
     : null;
@@ -568,7 +619,13 @@ export function FiltersPanel({
                     />
                   </View>
                   {counting ? (
-                    <PriceRange cards={cards} filters={draft} onChange={setDraft} short={short} />
+                    <PriceRange
+                      cards={cards}
+                      filters={draft}
+                      onChange={setDraft}
+                      short={short}
+                      emptyLine={cards.length === 0 && noShopSummary ? "No open shop prices right now." : undefined}
+                    />
                   ) : (
                     <Text className="text-body text-text-secondary">Prices show once GRIDGO has found the printers.</Text>
                   )}
@@ -583,20 +640,42 @@ export function FiltersPanel({
             </>
           )}
         </ScrollView>
-        <View className="flex-row items-center justify-between gap-4 border-t border-outline-subtle bg-surface px-6 pt-3">
+        {counting && cards.length === 0 && noShopSummary ? (
+          <View className="border-t border-outline-subtle bg-surface px-6 pt-3">
+            <Text className="text-body text-text-secondary">{noShopSummary}</Text>
+          </View>
+        ) : null}
+        <View
+          className={
+            counting && cards.length === 0 && noShopSummary
+              ? "flex-row items-center justify-between gap-4 bg-surface px-6 pt-3"
+              : "flex-row items-center justify-between gap-4 border-t border-outline-subtle bg-surface px-6 pt-3"
+          }
+        >
           <Pressable onPress={() => setDraft(NO_FILTERS)} accessibilityRole="button" className="gg-touch justify-center">
             <Text className="text-body-lg font-bold text-text-primary underline">Clear all</Text>
           </Pressable>
           <Pressable
-            onPress={() => {
-              onApply(draft);
-              onClose();
-            }}
+            onPress={handleAction}
+            disabled={action.disabled}
             accessibilityRole="button"
-            className={dark ? "gg-btn-primary px-8" : "min-h-12 items-center justify-center rounded-pill bg-accent px-8"}
+            accessibilityState={{ disabled: action.disabled }}
+            className={
+              action.disabled
+                ? "gg-btn-primary gg-disabled px-6"
+                : dark || action.mode === "regular"
+                  ? "gg-btn-primary px-6"
+                  : "min-h-12 items-center justify-center rounded-pill bg-accent px-6"
+            }
           >
-            <Text className={dark ? "text-button text-action-yellow-on" : "text-button text-accent-on"}>
-              {counting ? `Show ${showing} ${showing === 1 ? "printer" : "printers"}` : "Show printers"}
+            <Text
+              className={
+                action.disabled || dark || action.mode === "regular"
+                  ? "text-button text-action-yellow-on"
+                  : "text-button text-accent-on"
+              }
+            >
+              {action.label}
             </Text>
           </Pressable>
         </View>

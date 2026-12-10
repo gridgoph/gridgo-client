@@ -10,6 +10,11 @@
 export const SERVICE_FEE_EXPLAINER =
   "The fee directly goes into improving app operations and customer care.";
 
+/** Express client screens show GRIDGO's fee in pesos under this clear label. */
+export const EXPRESS_SERVICE_FEE_LABEL = "GRIDGO service fee";
+/** Shop card compact line when the fee is already inside the displayed total. */
+export const EXPRESS_SERVICE_FEE_INCLUDED_LABEL = "Includes GRIDGO service fee";
+
 /**
  * 1,000 bps → "10%"; 300 → "3%"; 1,250 → "12.5%".
  *
