@@ -69,7 +69,7 @@ it("a home printer's pickup point is unlocked for this client alone once it acce
   expect(screen.getByText("Guardhouse · Green gate by the chapel")).toBeTruthy();
   expect(screen.getByText(/^450 m · 6 min walk/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Directions" })).toBeTruthy();
-  expect(screen.getByText(/12 pages ₱24 \+ fee ₱5/)).toBeTruthy();
+  expect(screen.getByText(/12 pages ₱24 \+ GRIDGO service fee ₱5/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Pay ₱29 with QR Ph" })).toBeTruthy();
 });
 
@@ -78,8 +78,8 @@ it("cash at pickup is the default when offered: the breakdown, then one Confirm"
   await renderScreen(screenFor(acceptedOrder([CASH, QR_OPTION])));
   expect(screen.getByText(`${SHOP_A.name} accepted`)).toBeTruthy();
   expect(screen.getByText("Printing · 12 pages × ₱3 · shop price")).toBeTruthy();
-  expect(screen.getByText("GRIDGO fee")).toBeTruthy();
-  expect(screen.queryByText(/GRIDGO fee ·/)).toBeNull();
+  expect(screen.getByText("GRIDGO service fee")).toBeTruthy();
+  expect(screen.queryByText(/GRIDGO service fee ·/)).toBeNull();
   expect(screen.getByText("₱43.50")).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Cash at pickup" }).props.accessibilityState).toMatchObject({ selected: true });
   expect(screen.getByRole("radio", { name: "QR Ph" })).toBeTruthy();

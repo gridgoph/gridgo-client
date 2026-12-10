@@ -6,9 +6,10 @@ import { Image, Text, View } from "react-native";
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 
 import { Pressable } from "@/components/Pressable";
+import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp, type ExpressShop } from "@/lib/api";
-import { distanceLabel, type ExpressFulfilment } from "@/lib/express";
+import { distanceLabel, pickupWalkWords, type ExpressFulfilment } from "@/lib/express";
 import type { DeliveryPause } from "@/lib/gridgoHours";
 import { isHomePrinter } from "@/lib/homePrinter";
 import {
@@ -29,8 +30,8 @@ import {
   pinPesos,
   topShopLabel,
   unavailableWords,
-  walkWords,
 } from "@/lib/printerMap";
+import { EXPRESS_SERVICE_FEE_INCLUDED_LABEL, EXPRESS_SERVICE_FEE_LABEL } from "@/lib/serviceFee";
 import { useArtworkRights } from "@/store/artworkRights";
 
 /** The small blue tick a verified printer carries, on its logo or house. */
@@ -207,6 +208,7 @@ export function ShopCard({
   card,
   fulfilment,
   shopPrices,
+  feeVisible = false,
   sending,
   held,
   onSend,
@@ -217,6 +219,8 @@ export function ShopCard({
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
   shopPrices: boolean;
+  /** Whether Operations allows GRIDGO's service fee to be named for clients. */
+  feeVisible?: boolean;
   sending?: boolean;
   /** The map's printers are being read again, or that read failed: Send waits. */
   held?: boolean;
@@ -226,6 +230,8 @@ export function ShopCard({
   minimum?: DeliveryMinimumWays | null;
 }) {
   const price = cardPriceWords(card, shopPrices);
+  const fee = card.quote?.gridgoFeeMinor ?? null;
+  const showFee = feeVisible && fee != null && fee > 0;
   const underMinimum = cardMinimum(card, fulfilment, minimum);
   const verified = card.verificationLevel === "verified";
   const topShop = topShopLabel(card) != null;
@@ -252,13 +258,32 @@ export function ShopCard({
         <CloseButton onPress={onClose} />
       </View>
       <Text className="text-body text-text-secondary">{cardFacts(card, fulfilment)}</Text>
+      {showFee ? (
+        <View className="rounded-field bg-surface-variant px-3 py-1.5">
+          <ServiceFeeRow
+            label={EXPRESS_SERVICE_FEE_INCLUDED_LABEL}
+            valueText={pinPesos(fee)}
+            rateBps={null}
+            divider={false}
+            compact
+            showInfoIcon
+          />
+        </View>
+      ) : null}
       <View className="flex-row items-center gap-3">
-        <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
-          {price.total ? <Text className="text-h3 text-text-primary">{price.total}</Text> : null}
-          {price.total ? " total" : null}
-          {price.perPage ? ` · ${price.perPage}` : null}
-          {!price.total && isPricePending(card) ? FINDING_PRICE : null}
-        </Text>
+        <View className="min-w-0 flex-1 gap-0.5">
+          {price.total ? (
+            <Text className="text-body text-text-secondary">
+              <Text className="text-h3 text-text-primary">{price.total}</Text>
+              {" total"}
+            </Text>
+          ) : isPricePending(card) ? (
+            <Text className="text-body text-text-secondary">{FINDING_PRICE}</Text>
+          ) : null}
+          {price.perPage ? (
+            <Text className="text-body text-text-secondary">{price.perPage}</Text>
+          ) : null}
+        </View>
         {underMinimum ? null : <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} />}
       </View>
       {underMinimum}
@@ -413,12 +438,16 @@ export function HomeCard({
           {showLines ? (
             <>
               <BreakdownRow
-                label={pages && perPage && !card.price?.perPageMixed ? `${pages} pages × ${pinPesos(perPage)}` : "Printing"}
+                label={pages && perPage && !card.price?.perPageMixed ? `${pages} ${pages === 1 ? "page" : "pages"} × ${pinPesos(perPage)}` : "Printing"}
                 value={pinPesos(printing as number)}
               />
-              <BreakdownRow
-                label={quote?.gridgoFeeRule?.applied === "minimum" ? "GRIDGO fee · minimum" : "GRIDGO fee"}
-                value={pinPesos(fee as number)}
+              <ServiceFeeRow
+                label={EXPRESS_SERVICE_FEE_LABEL}
+                valueText={pinPesos(fee as number)}
+                rateBps={null}
+                divider={false}
+                compact
+                showInfoIcon
               />
               {delivery != null ? <BreakdownRow label="Delivery" value={formatPhp(delivery)} /> : null}
               <View className="my-0.5 h-px bg-outline" />
@@ -562,7 +591,7 @@ export function AskPriceCard({
   const facts = [
     open ? "Open now" : closedWords(card, fulfilment),
     home ? homeDistanceWords(card.distanceMeters) : distanceLabel(card.distanceMeters),
-    fulfilment === "pickup" && !home ? walkWords(card.walkingTimeMinutes) : null,
+    !home ? pickupWalkWords({ fulfilment, distanceMeters: card.distanceMeters, walkingTimeMinutes: card.walkingTimeMinutes }) : null,
   ].filter(Boolean).join(" · ");
   // GRIDGO sends the delivery fare on its own; only the printing price waits on the shop (EXPRESS_API.md, Ask price).
   const fare = fulfilment === "delivery" && typeof card.deliveryFareMinor === "number" ? card.deliveryFareMinor : null;

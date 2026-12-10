@@ -105,7 +105,7 @@ describe("the chat line", () => {
     expect(loweredCard(change, true)).toEqual({
       heading: "Shop lowered the price",
       printing: { label: "Printing", was: "₱50.01", now: "₱24.00" },
-      fee: { label: "GRIDGO fee", was: null, now: "₱5.00" },
+      fee: { label: "GRIDGO service fee", was: null, now: "₱5.00" },
       total: { label: "New total", was: "₱60.50", now: "₱29.00" },
       note: "Applied at once. No need to agree.",
     });

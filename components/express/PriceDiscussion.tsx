@@ -8,6 +8,7 @@ import { replacementOutcome } from "@/lib/expressReplacement";
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { CountdownPill } from "@/components/express/AcceptFirstParts";
 import { Pressable } from "@/components/Pressable";
+import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
@@ -150,7 +151,17 @@ export function PriceOfferCard({
             {card.perUnit}
           </Text>
         ) : null}
-        {card.fee ? <PriceRow row={card.fee} /> : null}
+        {card.fee ? (
+          <ServiceFeeRow
+            label={card.fee.label}
+            valueText={card.fee.now}
+            wasText={card.fee.was}
+            rateBps={null}
+            divider={false}
+            compact
+            showInfoIcon
+          />
+        ) : null}
         {card.extras ? <PriceRow row={card.extras} /> : null}
         {card.delivery ? <PriceRow row={card.delivery} /> : null}
       </View>
@@ -234,7 +245,17 @@ export function PriceLoweredCard({ change, showFee }: { change: api.ExpressPrice
       {card.printing || card.fee ? (
         <View className="mt-2">
           {card.printing ? <PriceRow row={card.printing} large /> : null}
-          {card.fee ? <PriceRow row={card.fee} /> : null}
+          {card.fee ? (
+            <ServiceFeeRow
+              label={card.fee.label}
+              valueText={card.fee.now}
+              wasText={card.fee.was}
+              rateBps={null}
+              divider={false}
+              compact
+              showInfoIcon
+            />
+          ) : null}
         </View>
       ) : null}
       <View className="mt-1 flex-row items-baseline justify-between gap-3 border-t border-action-yellow-rule pt-1">

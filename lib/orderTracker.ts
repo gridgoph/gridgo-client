@@ -13,6 +13,7 @@
 import type { ExpressOrder, ExpressPrintSetting, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { metresLine } from "@/lib/acceptFirst";
+import { WALK_TIME_MAX_MINUTES } from "@/lib/express";
 import { orderLine } from "@/lib/printerMap";
 import { paymentInstallment, paysInFull } from "@/lib/payment";
 
@@ -248,9 +249,9 @@ export function pinGroups(pin: string | null | undefined): [string[], string[]] 
   return [pin.slice(0, 3).split(""), pin.slice(3).split("")];
 }
 
-/** "PrintHub Matina knows you're coming · ~6 min walk". */
+/** "Sample Print Hub knows you're coming · ~6 min walk" (short walks only, up to 12 min). */
 export function comingLine(shop: string, walkMinutes: number | null | undefined): string {
-  const walk = walkMinutes != null && walkMinutes > 0 ? ` · ~${Math.round(walkMinutes)} min walk` : "";
+  const walk = walkMinutes != null && walkMinutes > 0 && walkMinutes <= WALK_TIME_MAX_MINUTES ? ` · ~${Math.round(walkMinutes)} min walk` : "";
   return `${shop} knows you're coming${walk}`;
 }
 

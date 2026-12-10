@@ -109,8 +109,8 @@ it("a pricier next shop waits for one tap, with the new total against the old", 
   expect(screen.getByText("₱3/page")).toBeTruthy();
   expect(screen.getByText("₱4/page")).toBeTruthy();
   expect(screen.getByText("12 pages × ₱4")).toBeTruthy();
-  expect(screen.getByText("GRIDGO fee")).toBeTruthy();
-  expect(screen.queryByText(/GRIDGO fee ·/)).toBeNull();
+  expect(screen.getByText("GRIDGO service fee")).toBeTruthy();
+  expect(screen.queryByText(/GRIDGO service fee ·/)).toBeNull();
   expect(screen.getByText("was ₱43.50", { exact: false })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Pick another shop on the map" })).toBeTruthy();
   expect(screen.getByText("Same price or cheaper? We send it on our own, no tap needed.")).toBeTruthy();

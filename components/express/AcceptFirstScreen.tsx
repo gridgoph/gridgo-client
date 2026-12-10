@@ -98,7 +98,7 @@ import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } fro
 import { DISCUSSION_SECONDS, latestLowered, loweredTotalLine, noDealInTimeLine, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
 import { addReceiptAgainLine, alreadyPaidLine, CASH_AFTER_QR, heldAmountMinor, mismatchReviewLine, PAY_START_FAILED, PAY_STARTING, priceChangedLine, SAVED_PAY_READ_FAILED } from "@/lib/expressPayStart";
 import { useExpressPayStart } from "@/store/expressPayStart";
-import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
+import { EXPRESS_SERVICE_FEE_LABEL, serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { blocked, needsCheckAgain, proofAmountFor, receiptAttemptKey, receiptDraftKey, useAcceptFirstPayment, useQrShown, useReceiptSends } from "@/store/expressReceipt";
 import { draftOf } from "@/store/checkoutPayment";
@@ -1825,7 +1825,7 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
   const pages = money?.printedPages ?? 0;
   const summary = money
     ? serviceFeeVisibleToClient(settings)
-      ? `${pages} ${pages === 1 ? "page" : "pages"} ${shortPesos(money.printingMinor)} + fee ${shortPesos(money.gridgoFeeMinor)}`
+      ? `${pages} ${pages === 1 ? "page" : "pages"} ${shortPesos(money.printingMinor)} + ${EXPRESS_SERVICE_FEE_LABEL} ${shortPesos(money.gridgoFeeMinor)}`
       : `${pages} ${pages === 1 ? "page" : "pages"}`
     : null;
   return (
@@ -1859,7 +1859,7 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
         />
       </View>
       <View className="flex-row items-center justify-between gap-3">
-        <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
+        <Text className="min-w-0 flex-1 text-body text-text-secondary">
           {summary ? `${summary} · ` : ""}
           <Text className="font-bold text-text-primary">QR Ph only</Text>
         </Text>

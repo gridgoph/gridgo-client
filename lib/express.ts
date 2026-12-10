@@ -456,6 +456,32 @@ export function distanceLabel(meters: number): string {
   return `${(meters / 1000).toFixed(meters < 10_000 ? 1 : 0)} km`;
 }
 
+/** Walking time is only shown for short pick-up walks (under 1 km). */
+export const WALK_TIME_MAX_METERS = 1000;
+/** Equivalent cap when a surface only carries walk minutes (1 km at 80 m/min). */
+export const WALK_TIME_MAX_MINUTES = 12;
+
+/**
+ * One rule for Express walking times everywhere a card or pickup point shows
+ * distance: "3 min walk" only for pick-up under 1 km; never for delivery,
+ * never for 1 km or farther (so 5.2 km never says "65 min walk").
+ */
+export function pickupWalkWords(input: {
+  fulfilment: ExpressFulfilment;
+  distanceMeters: number | null | undefined;
+  walkingTimeMinutes: number | null | undefined;
+}): string | null {
+  if (input.fulfilment !== "pickup") return null;
+  const { distanceMeters, walkingTimeMinutes } = input;
+  if (distanceMeters == null || !Number.isFinite(distanceMeters) || distanceMeters < 0 || distanceMeters >= WALK_TIME_MAX_METERS) {
+    return null;
+  }
+  if (walkingTimeMinutes == null || !Number.isFinite(walkingTimeMinutes) || walkingTimeMinutes < 0) {
+    return null;
+  }
+  return `${Math.max(1, Math.round(walkingTimeMinutes))} min walk`;
+}
+
 /** Printed pages for one file: selected pages × copies. Duplex does not change the count. */
 export function printedPages(totalPages: number, print: ExpressPrint): number {
   return selectedPages(totalPages, print.pageRange) * print.copies;
