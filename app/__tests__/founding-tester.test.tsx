@@ -38,7 +38,8 @@ it("shows Done, one Current step and Locked steps from GRIDGO's ticks", async ()
   api.getHomeSummary.mockResolvedValue(summaryWith({ bugReport: { rewardAvailable: true, amountMinor: 1500 } }));
   await renderScreen(<FoundingTesterScreen />);
 
-  expect(await screen.findByText("Become a Founding Tester")).toBeTruthy();
+  expect(await screen.findByText("Become a Founding User")).toBeTruthy();
+  expect(screen.queryByText(/Founding Tester/i)).toBeNull();
   expect(screen.getAllByText("Done")).toHaveLength(2);
   expect(screen.getByLabelText(/^Step 3 of 5, .*, next step/)).toBeTruthy();
   expect(screen.getByText("Unlocks after step 3")).toBeTruthy();
@@ -77,7 +78,8 @@ it("shows the voucher's code, Copy and expiry once all five count", async () => 
   );
   await renderScreen(<FoundingTesterScreen />);
 
-  expect(await screen.findByText("You're a Founding Tester!")).toBeTruthy();
+  expect(await screen.findByText("You're a Founding User!")).toBeTruthy();
+  expect(screen.queryByText(/Founding Tester/i)).toBeNull();
   expect(await screen.findByText("A1B2 C3D4 E5F6 0718")).toBeTruthy();
   expect(screen.getByLabelText("Copy voucher code")).toBeTruthy();
   expect(screen.getByText(/YOUR VOUCHER · EXPIRES /)).toBeTruthy();

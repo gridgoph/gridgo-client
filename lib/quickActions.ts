@@ -28,7 +28,7 @@ export type QuickAction = {
   disabledReason: string | null;
   /** A count beside the title ("2 new"). */
   badge: string | null;
-  /** A reward tag ("+₱15 TESTER"). */
+  /** A reward tag ("+₱15 REWARD"). */
   tag: string | null;
 };
 
@@ -74,14 +74,14 @@ export function quickActions(input: QuickActionsInput): QuickAction[] {
       title: "Report a problem",
       detail: "Tell GRIDGO what went wrong",
       href: REPORT_ROUTE,
-      tag: input.bugReward ? `+${input.bugReward} TESTER` : null,
+      tag: input.bugReward ? `+${input.bugReward} REWARD` : null,
     }),
   ];
   if (input.missions) {
     list.push(
       action({
         key: "missions",
-        title: "Founding Tester mission",
+        title: "Founding User mission",
         detail: `${input.missions.done} / ${input.missions.total}`,
         href: MISSIONS_ROUTE,
       }),

@@ -60,7 +60,7 @@ export function storyDescription(share: OrderShare): string {
   const parts = ["Story picture: Delivered by GRIDGO."];
   const greeting = storyGreeting(share);
   if (greeting) parts.push(`${greeting}.`);
-  if (share.foundingTester) parts.push("Founding Tester.");
+  if (share.foundingTester) parts.push("Founding User.");
   if (share.inviteLink) parts.push("With a QR code for your invite link.");
   else if (share.inviteCode) parts.push(`With your invite code, ${groupedCode(share.inviteCode)}.`);
   return parts.join(" ");

@@ -32,7 +32,7 @@ it("asks GRIDGO for the code and shows the link, the counts and who earns what",
   expect(api.createTesterInvite).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f-]{36}$/));
   expect(
     screen.getByText(
-      "When a friend signs up with your link and finishes all five Founding Tester steps, you each get an invite voucher, valid 30 days. Your friend's comes on top of their own Founding Tester voucher. Signing up alone does not earn one.",
+      "When a friend signs up with your link and finishes all five Founding User steps, you each get an invite voucher, valid 30 days. Your friend's comes on top of their own Founding User voucher. Signing up alone does not earn one.",
     ),
   ).toBeTruthy();
   expect(screen.getByLabelText("Invited: 3. Sent the sign-up form with your code")).toBeTruthy();

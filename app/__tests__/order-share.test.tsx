@@ -49,7 +49,7 @@ describe("the share card", () => {
     expect(screen.getByText("Share your GRIDGO moment")).toBeTruthy();
     expect(
       screen.getByLabelText(
-        "Story picture: Delivered by GRIDGO. Printed for Ana. Founding Tester. With a QR code for your invite link.",
+        "Story picture: Delivered by GRIDGO. Printed for Ana. Founding User. With a QR code for your invite link.",
       ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
@@ -67,7 +67,7 @@ describe("the share card", () => {
     await renderScreen(<OrderShareScreen />);
 
     expect(screen.getByLabelText(/^Story picture: Delivered by GRIDGO\. Printed for Ana\. With a QR code/)).toBeTruthy();
-    expect(screen.queryByLabelText(/Founding Tester/)).toBeNull();
+    expect(screen.queryByLabelText(/Founding (Tester|User)/)).toBeNull();
   });
 
   it("shares the code alone when GRIDGO has no invite link: no QR, no Send to a friend", async () => {

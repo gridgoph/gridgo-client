@@ -100,7 +100,7 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
           ) : (
             <EmptyState
               title="Not open for this account"
-              body="The Founding Tester steps are for GRIDGO's first clients. You can still invite a friend."
+              body="The Founding User steps are for GRIDGO's first clients. You can still invite a friend."
             />
           )}
 
@@ -145,7 +145,7 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
               onPress={() => go(REPORT_ROUTE)}
             />
             {canInvite(user) ? (
-              <FooterTile icon={UserPlus} title="Invite a friend" detail="Share your tester link" onPress={() => go(INVITE_ROUTE)} />
+              <FooterTile icon={UserPlus} title="Invite a friend" detail="Share your invite link" onPress={() => go(INVITE_ROUTE)} />
             ) : null}
           </View>
         </View>

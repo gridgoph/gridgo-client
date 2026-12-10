@@ -34,7 +34,7 @@ it("offers every action, keeping unusable ones with their reason", async () => {
   expect(screen.getByText("Report a problem")).toBeTruthy();
   expect(await screen.findByText("No order in progress")).toBeTruthy();
   expect(screen.getByText("No past print yet")).toBeTruthy();
-  expect(screen.getByText("Founding Tester mission")).toBeTruthy();
+  expect(screen.getByText("Founding User mission")).toBeTruthy();
   expect(screen.getByText("2 / 5")).toBeTruthy();
 });
 
@@ -43,7 +43,7 @@ it("leaves the mission row out for a client who is not a tester", async () => {
   await renderQuickActions();
 
   expect(await screen.findByText("What do you need?")).toBeTruthy();
-  expect(screen.queryByText("Founding Tester mission")).toBeNull();
+  expect(screen.queryByText("Founding User mission")).toBeNull();
 });
 
 /** A host view's style as one object, the way React Native will draw it. */
