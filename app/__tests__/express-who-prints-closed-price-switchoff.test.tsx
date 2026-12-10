@@ -57,3 +57,26 @@ it("keeps the existing Closed pin and UnavailableCard when closed-price fields a
   expect(screen.getByRole("button", { name: "Order the regular way" })).toBeTruthy();
   expect(screen.queryByText("You can order when it opens")).toBeNull();
 });
+
+it("keeps a busy open shop's 'N in line' count when closed-price fields are absent", async () => {
+  const busy = printerCard({
+    supplierId: "shop_busy",
+    name: "Sample Busy Shop",
+    distanceMeters: 300,
+    walkingTimeMinutes: 4,
+    isOpenNow: true,
+    openStatus: "open",
+    selectable: false,
+    jobsAhead: 6,
+    readyAt: new Date(Date.now() + 60_000).toISOString(),
+    price: { totalMinor: 4500, printedPages: 10, perPageMinor: 450, perPageMixed: false },
+    quote: { clientItemSubtotalMinor: 4500, totalMinor: 4500 } as ExpressShop["quote"],
+  });
+
+  const read = printersRead([busy]);
+  seedWhoPrints({ fulfilment: "pickup", printers: read, shops: [busy] });
+  await renderScreen(<PrinterStep />);
+
+  expect(screen.getByText("Sample Busy Shop")).toBeTruthy();
+  expect(screen.getByText(/300 m · 4 min walk · 6 in line/)).toBeTruthy();
+});

@@ -1030,7 +1030,7 @@ export function homeDistanceWords(meters: number | null | undefined): string | n
 /** The shop card's facts line: "250 m · 3 min walk · 1 in line · ready in ~10 min" (walk time under 1 km on pick-up only; queue and ready time hidden while closed). */
 export function cardFacts(card: ExpressShop, fulfilment: ExpressFulfilment, now: Date = new Date()): string {
   const home = isHomePrinter(card);
-  const closed = isClosedPrice(card) || !isOpenPrinter(card);
+  const closed = isClosedPrice(card) || saysClosed(card);
   const parts = home
     ? [homeArea(card), homeDistanceWords(card.distanceMeters), closed ? null : readyWords(card.readyAt, now)]
     : [

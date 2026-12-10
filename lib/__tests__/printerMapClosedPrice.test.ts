@@ -225,17 +225,31 @@ describe("closed-for-hours vs on-hold vs open shops (gridgo-api#597)", () => {
     expect(pins.map((pin) => pin.label)).toEqual(["Closed", "Closed", "Closed"]);
   });
 
-  it("hides 'in line' and ready time on closed cards while keeping distance and walk time", () => {
+  it("hides 'in line' and ready time on closed cards while keeping distance, walk time, and busy open shop queue counts", () => {
+    const now = manila("2026-12-13T18:10:00");
     const open = openShop(4500, { distanceMeters: 250, walkingTimeMinutes: 3, jobsAhead: 1 });
+    // Switch-off busy shop: open, selectable false, no closed-price fields — queue count must stay visible.
+    const busy = openShop(4500, {
+      supplierId: "shop_busy",
+      distanceMeters: 300,
+      walkingTimeMinutes: 4,
+      isOpenNow: true,
+      openStatus: "open",
+      selectable: false,
+      jobsAhead: 6,
+      readyAt: "2026-12-13T10:11:00.000Z",
+    });
     const closed = closedHoursShop(3500, {
       distanceMeters: 250,
       walkingTimeMinutes: 3,
       jobsAhead: 0,
       readyAt: "2026-12-13T10:20:00.000Z",
     });
-    expect(cardFacts(open, "pickup", manila("2026-12-13T18:10:00"))).toBe("250 m · 3 min walk · 1 in line · ready in ~10 min");
-    expect(cardFacts(closed, "pickup", manila("2026-12-13T18:10:00"))).toBe("250 m · 3 min walk");
-    expect(cardFacts(closed, "delivery", manila("2026-12-13T18:10:00"))).toBe("250 m");
+    expect(cardFacts(open, "pickup", now)).toBe("250 m · 3 min walk · 1 in line · ready in ~10 min");
+    expect(cardFacts(busy, "pickup", now)).toBe("300 m · 4 min walk · 6 in line · ready now");
+    expect(cardFacts(busy, "delivery", now)).toBe("300 m · 6 in line · ready now");
+    expect(cardFacts(closed, "pickup", now)).toBe("250 m · 3 min walk");
+    expect(cardFacts(closed, "delivery", now)).toBe("250 m");
   });
 
   it("labels closed-price rows cleanly in same-building group lists", () => {
