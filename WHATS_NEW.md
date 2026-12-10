@@ -21,6 +21,11 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.947 (New feature)
+
+- Founding Tester is now called Founding User across the app.
+- Join an organization by scanning its QR with the camera, right on the Join screen.
+
 ## 1.0.931 (Fix)
 
 - On the Express map, a shop card now shows the GRIDGO service fee inside its total, so the total adds up.
