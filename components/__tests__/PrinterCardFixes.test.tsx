@@ -151,7 +151,7 @@ describe("Express printer card fixes", () => {
     expect(screen.getByText("18 pages × ₱3 · shop price")).toBeTruthy();
     expect(screen.getByText("₱54")).toBeTruthy();
     expect(screen.getByRole("button", { name: `${EXPRESS_SERVICE_FEE_LABEL}, ₱11` })).toBeTruthy();
-    expect(screen.getByText("₱89.00")).toBeTruthy();
+    expect(screen.getByText("₱89")).toBeTruthy();
     expect(screen.getByText("Welcome voucher")).toBeTruthy();
     expect(screen.getByText("−₱7.50")).toBeTruthy();
   });

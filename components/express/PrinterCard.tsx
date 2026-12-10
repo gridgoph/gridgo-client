@@ -8,7 +8,7 @@ import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 import { Pressable } from "@/components/Pressable";
 import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { useThemeColors } from "@/hooks/useTheme";
-import { formatPhp, type ExpressShop } from "@/lib/api";
+import type { ExpressShop } from "@/lib/api";
 import { distanceLabel, pickupWalkWords, type ExpressFulfilment } from "@/lib/express";
 import type { DeliveryPause } from "@/lib/gridgoHours";
 import { isHomePrinter } from "@/lib/homePrinter";
@@ -404,7 +404,7 @@ function SplitRows({ split, printingLabel: label }: { split: ExpressSplit; print
           showInfoIcon
         />
       ) : null}
-      {split.deliveryMinor > 0 ? <BreakdownRow label="Delivery" value={formatPhp(split.deliveryMinor)} /> : null}
+      {split.deliveryMinor > 0 ? <BreakdownRow label="Delivery" value={pinPesos(split.deliveryMinor)} /> : null}
       {split.discounts.map((row) => (
         <BreakdownRow key={row.label} label={row.label} value={`−${pinPesos(row.minor)}`} />
       ))}
