@@ -16,6 +16,7 @@ import {
   EXPRESS_MAX_COPIES,
   EXPRESS_NOTE_MAX,
   filePageCount,
+  needsA3Choice,
   type ExpressColourMode,
   type ExpressOrientation,
   type ExpressPlanType,
@@ -118,7 +119,7 @@ function PaperChips({
   onChange,
 }: {
   options: { value: ExpressPrint["paper"]; label: string; detail: string }[];
-  value: ExpressPrint["paper"];
+  value: ExpressPrint["paper"] | null;
   onChange: (paper: ExpressPrint["paper"]) => void;
 }) {
   return (
@@ -406,6 +407,7 @@ export function PreviewSettings({
   views,
   prepared = null,
   planPrices,
+  a3Prices = null,
   allBwPrice,
   lightMaxBps = LIGHT_MAX_BPS_DEFAULT,
   fallback = null,
@@ -421,6 +423,7 @@ export function PreviewSettings({
   /** Prepared preview result from `POST /express/preview` for loading real page thumbnails. */
   prepared?: ExpressPreviewFile | null;
   planPrices: Record<ExpressPlanType, FromPrice | undefined>;
+  a3Prices?: { a3: FromPrice | undefined; a4: FromPrice | undefined } | null;
   /** Cheapest all-B&W near-you price for multi-page documents. */
   allBwPrice?: FromPrice;
   /** Light-colour threshold in basis points from platform settings. */
@@ -432,6 +435,7 @@ export function PreviewSettings({
   onOpenPage?: (page: number) => void;
 }) {
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
+  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const planOrientation = useExpress((state) => state.planOrientation);
   const sample = useExpress((state) => state.sample);
   const { height } = useWindowDimensions();
@@ -448,6 +452,7 @@ export function PreviewSettings({
   };
   const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
   const plans = print.product === "plans";
+  const askA3 = needsA3Choice(file, print, offersA3);
   const pages = filePageCount(file) ?? 1;
   const multiPageDoc = !plans && pages > 1;
   const thumbs = useExpressPageThumbs(prepared, multiPageDoc ? pages : 1, multiPageDoc ? thumbWindow : 1, !sample);
@@ -496,6 +501,7 @@ export function PreviewSettings({
         print={print}
         index={index}
         count={count}
+        a3Prices={a3Prices}
         pageOneUri={pageOne.uri}
         pageOneCacheKey={pageOne.cacheKey}
         onExpand={onExpand}
@@ -567,7 +573,7 @@ export function PreviewSettings({
             <Overline>Paper</Overline>
             <PaperChips
               options={choosesPrinter ? DOCUMENT_PAPERS : DOCUMENT_PAPERS.filter((option) => option.value !== "a3")}
-              value={print.paper}
+              value={askA3 ? null : print.paper}
               onChange={(paper) => change({ paper })}
             />
           </View>

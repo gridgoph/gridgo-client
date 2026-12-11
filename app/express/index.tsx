@@ -14,7 +14,7 @@ import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { usePrinterLocations } from "@/hooks/usePrinterLocations";
 import { FormScreen } from "@/components/FormScreen";
 import { GuideTarget } from "@/components/GuideTarget";
-import { expressFileProblem, looksRightHolds } from "@/lib/express";
+import { expressFileProblem, fileA3Kind, looksRightHolds, needsA3Choice } from "@/lib/express";
 import { groupFiles } from "@/lib/expressGroup";
 import { planTypeParam } from "@/lib/planExpress";
 import { useExpressLinkBusy } from "@/components/express/ExpressLinks";
@@ -95,6 +95,21 @@ export default function ExpressScreen() {
   // Continue waits for a pasted link's check, so the link is on the order or plainly refused.
   const linkBusy = useExpressLinkBusy();
   const filesReady = files.length > 0 && uploads.length === 0 && files.every((file) => !expressFileProblem(file));
+  const offersA3 = !group && !sample && whoPrints !== "off";
+  const hasA3Doc =
+    offersA3 &&
+    filesReady &&
+    prints.some((print) => {
+      const file = files.find((row) => row.fileId === print.fileId);
+      return file != null && print.product === "documents" && fileA3Kind(file.detected) != null;
+    });
+  const a3Pending =
+    offersA3 &&
+    prints.some((print) => {
+      const file = files.find((row) => row.fileId === print.fileId);
+      return file != null && needsA3Choice(file, print, true);
+    });
+  const canContinueFiles = filesReady && !linkBusy && !a3Pending;
   const ticked = looksRightHolds(tickedKey, { prints });
   const withPrinter = whoPrints !== "off";
   // A pick whose card is back to "Finding price…" waits for its price before Pay (gridgo-api#543).
@@ -104,10 +119,10 @@ export default function ExpressScreen() {
       ? target === "printer"
       : target === "files"
     || (target === "preview"
-      ? filesReady
+      ? filesReady && !a3Pending
       : target === "printer"
-        ? filesReady && ticked
-        : filesReady && ticked && (!withPrinter || printerChosen));
+        ? filesReady && !a3Pending && ticked
+        : filesReady && !a3Pending && ticked && (!withPrinter || printerChosen));
 
   usePreventRemove(step !== "files" && !leaving && !sample && !rerouteFor, () => {
     if (useExpress.getState().group) {
@@ -126,8 +141,9 @@ export default function ExpressScreen() {
 
   // Where the client is: the phone's position by default, asked for once at
   // the first step that prices from it (lib/expressPlace.ts); the saved place
-  // when location is refused. Pay's place row still asks on a tap.
-  useExpressDefaultPlace(!sample && !group && !rerouteFor, step !== "files" && focused);
+  // when location is refused. An A3 document on Files asks for both paper
+  // prices straight away, so it resolves the place there too.
+  useExpressDefaultPlace(!sample && !group && !rerouteFor, (step !== "files" || hasA3Doc) && focused);
 
   // A plan card opened this: the files added here open as that plan.
   useEffect(() => {
@@ -210,10 +226,11 @@ export default function ExpressScreen() {
       <View className="border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
         <Pressable
           onPress={() => useExpress.getState().goTo("preview")}
-          disabled={!filesReady || linkBusy}
+          disabled={!canContinueFiles}
           accessibilityRole="button"
-          accessibilityState={{ disabled: !filesReady || linkBusy }}
-          className={filesReady && !linkBusy ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
+          accessibilityState={{ disabled: !canContinueFiles }}
+          accessibilityHint={a3Pending ? "Choose Print on A3 or Shrink to fit A4 first" : undefined}
+          className={canContinueFiles ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
         >
           <Text className="text-button text-action-yellow-on">Continue</Text>
         </Pressable>
@@ -254,7 +271,7 @@ export default function ExpressScreen() {
       {stepBar}
       <View className="gg-page pt-1">
         {step === "files" ? (
-          <FilesStep />
+          <FilesStep focused={focused} />
         ) : step === "preview" ? (
           <PreviewStep focused={focused} />
         ) : (
