@@ -70,14 +70,9 @@ export function expressOrderLinks(order: { productionItems?: Pick<ProductionItem
 }
 
 /**
- * Asking a shop for its price sends the files only: GRIDGO keeps no design
- * link on a price request. A3 and plans are priced by the shop, so their
- * Files step says so instead of offering a link that would be dropped.
+ * On an Ask price card, while links are on the order: asking a shop for its
+ * price sends the files only, and GRIDGO keeps no design link on the request.
  */
-export const EXPRESS_LINK_LISTED_PRICE_ONLY =
-  "A design link can be added to orders with a listed price. For A3 and plans, the shop prices your files.";
-
-/** On an Ask price card, while links are on the order. */
 export const EXPRESS_LINK_NOT_ASKED = "Your design link is not sent with a price request. The shop gets your files.";
 
 /** Said under the buttons while links are on the order and no file is. */

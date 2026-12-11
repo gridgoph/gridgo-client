@@ -89,6 +89,14 @@ describe("the draft body", () => {
     expect(body?.files[0]).not.toHaveProperty("artworkLinks");
   });
 
+  it.each([
+    ["A3", { paper: "a3" as const }],
+    ["plans", { product: "plans" as const }],
+  ])("keeps them on a priced %s draft, which GRIDGO takes them on (re-check of #594, N1)", (_name, print) => {
+    seed({ prints: [{ ...defaultPrint(FILE), ...print }], links: [LINK] });
+    expect(draftBody(useExpress.getState())?.files[0]).toMatchObject({ artworkLinks: [LINK] });
+  });
+
   it("needs a file: links alone make no draft, since Express prices from the file's pages", () => {
     seed({ files: [], prints: [], links: [LINK] });
     expect(draftBody(useExpress.getState())).toBeNull();

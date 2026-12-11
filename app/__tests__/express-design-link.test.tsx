@@ -127,13 +127,16 @@ describe("Express Files step design links", () => {
     expect(ticks("Anyone with the link can view it")).toHaveLength(2);
   });
 
-  it("offers no link on A3, which goes to the shop for a price, and says why (review of #594, F1)", async () => {
-    useExpress.setState({ files: [FILE], prints: [{ ...defaultPrint(FILE), paper: "a3" }] });
+  it.each([
+    ["A3", { paper: "a3" as const }],
+    ["plans", { product: "plans" as const }],
+  ])("keeps the links on a %s draft visible and removable, and still offers one (re-check of #594, N1)", async (_name, print) => {
+    useExpress.setState({ files: [FILE], prints: [{ ...defaultPrint(FILE), ...print }], links: [LINK] });
     await renderScreen(<FilesStep />);
-    expect(screen.queryByRole("button", { name: "Paste a link" })).toBeNull();
-    expect(
-      screen.getByText("A design link can be added to orders with a listed price. For A3 and plans, the shop prices your files."),
-    ).toBeTruthy();
+    expect(screen.getByText("canva.com/design/DAF1/view")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove Canva link" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Paste a link" })).toBeTruthy();
+    expect(screen.queryByText(/listed price/)).toBeNull();
   });
 
   it("offers no link on a group's files", async () => {
