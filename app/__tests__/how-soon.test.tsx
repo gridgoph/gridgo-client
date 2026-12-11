@@ -21,8 +21,8 @@ it("asks how soon with two plain choices, reads nothing, and opens Express for a
   await renderScreen(<HowSoonScreen />);
 
   expect(screen.getByRole("header", { name: "How soon do you need it?" })).toBeTruthy();
-  const soon = screen.getByRole("radio", { name: "As soon as possible. See shops near you that can print it now." });
-  expect(screen.getByRole("radio", { name: "Plan it for later. Pick a day. GRIDGO finds the best shop for the job." })).toBeTruthy();
+  const soon = screen.getByRole("radio", { name: "As soon as possible. Upload your files first, then pick a shop near you that can print now." });
+  expect(screen.getByRole("radio", { name: "Plan it for later. Pick a day first. GRIDGO matches a shop, then you choose options and add your file." })).toBeTruthy();
   expect(soon.props.accessibilityState).toMatchObject({ checked: false });
   // No prices, fees or the word Express on the question.
   expect(screen.queryByText(/₱|fee|Express/)).toBeNull();

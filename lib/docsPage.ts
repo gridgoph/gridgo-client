@@ -10,12 +10,22 @@
 
 import type { CatalogItem, ExpressShop, ShopBoard } from "@/lib/api";
 import { productionDays, unitLine, workingDaysLabel } from "@/lib/listing";
-import type { ProductCategory } from "@/lib/productCategories";
+import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCategories";
 import { fromPriceKey, listingsFor } from "@/lib/shopBoards";
 
 /** The Docs family, and the subcategory Express prints. */
 export const DOCS_CATEGORY_CODE = "document_publication";
 export const EXPRESS_SUBCATEGORY_CODE = "document_printing";
+
+/**
+ * Where any category opens: Docs always opens the Docs page (Express pinned on
+ * top, sibling document products below); every other category opens its family
+ * sample wall. Shared by Home and "What are you printing?" so both routes open
+ * the same view for Documents.
+ */
+export function categoryHref(categoryCode: string): "/docs" | `/request/${string}` {
+  return canonicalCategoryCode(categoryCode) === DOCS_CATEGORY_CODE ? "/docs" : `/request/${categoryCode}`;
+}
 
 export const DOCS_TITLE = "Docs";
 export const DOCS_LINE = "Everything for documents. The bolt means ready in minutes.";

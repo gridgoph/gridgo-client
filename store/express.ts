@@ -9,7 +9,6 @@ import {
   defaultPrintV2,
   EXPRESS_MAX_FILES,
   planPrint,
-  filePageCount,
   previewKey,
   expressFileProblem,
   expressLimitProblem,
@@ -39,6 +38,7 @@ import {
   previewFile,
   specKey,
 } from "@/lib/expressPreview";
+import { clearThumbCache } from "@/lib/expressPageThumbs";
 import { SAMPLE_FILE, SAMPLE_PLACE, SAMPLE_SHOP, sampleDraft } from "@/lib/expressGuide";
 import { useExpressGuide } from "@/store/expressGuide";
 import { useExpressShops } from "@/store/expressShops";
@@ -969,12 +969,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
       set({ step });
       return;
     }
-    // A longer document opens on every page's colour; one page, or Plans, on its settings.
-    const state = get();
-    const print = state.prints.find((row) => row.fileId === state.activeFileId) ?? state.prints[0];
-    const file = state.files.find((row) => row.fileId === print?.fileId);
-    const pages = file ? filePageCount(file) : null;
-    set({ step, previewView: print?.product === "documents" && (pages ?? 1) > 1 ? "pages" : "settings" });
+    // Single Preview layout for every file: settings and per-page colour live together.
+    set({ step, previewView: "settings" });
   },
 
   leave: () => set({ leaving: true }),
@@ -1549,6 +1545,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     for (const handle of handles.values()) handle.cancel();
     handles.clear();
     pickedFiles.clear();
+    clearThumbCache();
     draftSeq++;
     cancelPrinterRead();
     cancelFromPriceReads();

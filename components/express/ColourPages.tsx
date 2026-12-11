@@ -1,13 +1,16 @@
+import { Image } from "expo-image";
+import { FileText } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Switch, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 
-import { Overline, Segmented } from "@/components/express/PreviewParts";
-import { claimSlip, fileViewer } from "@/constants/theme";
+import { SkeletonBlock } from "@/components/Skeleton";
+import { claimSlip } from "@/constants/theme";
+import type { ThumbView } from "@/hooks/useExpressPageThumbs";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
-import { filePageCount, paperLabel, type ExpressPrint } from "@/lib/express";
+import { filePageCount, type ExpressPrint } from "@/lib/express";
+import { nextThumbWindow } from "@/lib/expressPageThumbs";
 import {
-  COLOUR_MODE_OPTIONS,
   lightLimitPercent,
   normalColourPages,
   parsePageList,
@@ -20,30 +23,61 @@ import {
 import { pinPesos } from "@/lib/printerMap";
 import { useExpress, type FromPrice } from "@/store/express";
 
-const COLUMNS = 6;
-const GAP = 8;
+const THUMB_WIDTH = 68;
+const THUMB_HEIGHT = 88;
+const THUMB_GAP = 8;
+const THUMB_STRIDE = THUMB_WIDTH + THUMB_GAP;
 
-/** A page drawn small: lines of type, a blue heading for light colour, a picture for full. */
-function PageThumb({ tier, width, ring }: { tier: PageTier; width: number; ring: "none" | "info" | "yellow" }) {
+/**
+ * Real rendered page thumbnail from `POST /express/preview`.
+ * Shows the actual page image once loaded, a skeleton while rendering, or a
+ * clean minimal paper tile with the page number when no preview image exists
+ * — never fake schematic bars or lines.
+ */
+function RealPageThumb({
+  page,
+  thumb,
+  ring,
+  bw,
+  onError,
+}: {
+  page: number;
+  thumb: ThumbView;
+  ring: "none" | "info" | "yellow";
+  bw: boolean;
+  onError: () => void;
+}) {
   const colors = useThemeColors();
-  const height = Math.round(width * 1.3);
-  const border = ring === "info" ? colors.info : ring === "yellow" ? colors.actionYellow : undefined;
+  const borderColor = ring === "info" ? colors.info : ring === "yellow" ? colors.actionYellow : colors.outline;
   return (
     <View
       className="overflow-hidden rounded-sm bg-slip-paper"
-      style={{ width, height, borderWidth: ring === "none" ? 1 : 2.5, borderColor: border ?? fileViewer.inkMuted, padding: 6, gap: 3 }}
+      style={{
+        width: THUMB_WIDTH,
+        height: THUMB_HEIGHT,
+        borderWidth: ring === "none" ? 1 : 2.5,
+        borderColor,
+      }}
     >
-      {tier === "light" ? <View style={{ height: 4, width: "45%", backgroundColor: fileViewer.blueInk, borderRadius: 1 }} /> : null}
-      {tier === "full" ? (
-        <View style={{ height: height * 0.32, flexDirection: "row", borderRadius: 2, overflow: "hidden" }}>
-          <View style={{ flex: 1, backgroundColor: colors.actionYellow }} />
-          <View style={{ flex: 1, backgroundColor: colors.warning }} />
-          <View style={{ flex: 1, backgroundColor: colors.info }} />
+      {thumb.kind === "image" ? (
+        <Image
+          source={{ uri: thumb.uri }}
+          contentFit="cover"
+          style={{ width: "100%", height: "100%", ...(bw ? { filter: [{ grayscale: 1 }] } : {}) }}
+          onError={onError}
+          testID={`preview-page-thumb-${page}`}
+          accessibilityIgnoresInvertColors
+        />
+      ) : thumb.kind === "loading" ? (
+        <View className="flex-1" testID={`preview-page-loading-${page}`}>
+          <SkeletonBlock className="h-full w-full" />
         </View>
-      ) : null}
-      {[0.9, 0.75, 0.85, 0.6].map((share, index) => (
-        <View key={index} style={{ height: 2, width: `${share * 100}%`, backgroundColor: fileViewer.inkMuted, opacity: 0.55 }} />
-      ))}
+      ) : (
+        <View className="flex-1 items-center justify-center gap-1 bg-surface-variant" testID={`preview-page-fallback-${page}`}>
+          <FileText size={20} color={colors.textMuted} strokeWidth={1.75} aria-hidden />
+          <Text className="text-caption font-medium text-text-muted">{page}</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -120,9 +154,10 @@ export function priceWords(price: FromPrice | undefined): string | null {
 }
 
 /**
- * Colour on every page (CEB14BA0 screens 4.5 and 4.6). Auto and All B&W show
- * what GRIDGO measured with the B&W switch; Choose gives every page its own
- * CLR | B&W and a box to type the colour pages.
+ * Inline per-page colour strip and summary inside the unified Express Preview
+ * screen for multi-page documents. Renders real per-page thumbnails in a
+ * horizontal strip; Auto and All B&W show the measured breakdown and B&W
+ * switch, while Choose adds per-page CLR | B&W toggles and a page-number input.
  */
 export function ColourPages({
   file,
@@ -130,7 +165,10 @@ export function ColourPages({
   views,
   lightMaxBps,
   allBwPrice,
-  width,
+  thumbFor,
+  onThumbError,
+  windowEnd,
+  onExtendWindow,
   onOpenPage,
 }: {
   file: StoredFile;
@@ -138,8 +176,10 @@ export function ColourPages({
   views: PageView[] | null;
   lightMaxBps: number;
   allBwPrice: FromPrice | undefined;
-  /** The content width, so six pages fill a row. */
-  width: number;
+  thumbFor: (index: number) => ThumbView;
+  onThumbError: (index: number) => void;
+  windowEnd: number;
+  onExtendWindow: (nextEnd: number) => void;
   onOpenPage: (page: number) => void;
 }) {
   const colors = useThemeColors();
@@ -147,96 +187,82 @@ export function ColourPages({
   const total = filePageCount(file) ?? 1;
   const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
   const choose = print.colourMode === "choose";
-  const thumb = Math.floor((width - GAP * (COLUMNS - 1)) / COLUMNS);
   const counts = views ? tierCounts(views) : null;
   const measured = views ? tierCounts(views.map((view) => ({ tier: view.measured }))) : null;
   const typedError = typed != null && parsePageList(typed, total) == null ? `Use page numbers from 1 to ${total}, e.g. 8, 12.` : null;
   const bwPrice = priceWords(allBwPrice);
-  const fileLine = `${total} ${total === 1 ? "page" : "pages"} · ${paperLabel(print.paper)} · ${print.sides === "one" ? "one side" : "two sides"} · ${print.copies} ${print.copies === 1 ? "copy" : "copies"}`;
+
+  const onStripScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, layoutMeasurement } = event.nativeEvent;
+    const next = nextThumbWindow(windowEnd, contentOffset.x, layoutMeasurement.width, THUMB_STRIDE, total);
+    if (next > windowEnd) onExtendWindow(next);
+  };
 
   return (
-    <View className="gap-2.5">
-      <View className="flex-row items-center gap-3">
-        <View className="min-w-0 flex-1">
-          <Text className="text-h3 font-bold text-text-primary" numberOfLines={1}>
-            {file.originalFilename}
-          </Text>
-          <Text className="text-body text-text-secondary" numberOfLines={1}>
-            {fileLine}
-          </Text>
-        </View>
-        <Pressable
-          onPress={() => useExpress.getState().setPreviewView("settings")}
-          accessibilityRole="button"
-          accessibilityLabel="Settings: paper, sides, orientation and layout"
-          className="min-h-11 justify-center rounded-pill border border-outline px-4"
-        >
-          <Text className="text-body-lg font-medium text-text-primary">Settings</Text>
-        </Pressable>
-      </View>
-
+    <View className="gap-2">
       {choose ? (
-        <View className="gap-1.5">
-          <Overline>Colour</Overline>
-          <Segmented
-            label="Colour"
-            options={COLOUR_MODE_OPTIONS}
-            value={print.colourMode}
-            onChange={(colourMode) => {
-              setTyped(null);
-              change({ colourMode });
-            }}
-          />
-          <Text className="text-body text-text-secondary">Tap CLR or B&W under any page. Colour pages are priced by how much colour they have.</Text>
-        </View>
+        <Text className="text-body text-text-secondary">
+          Tap CLR or B&W under any page. Colour pages are priced by how much colour they have.
+        </Text>
       ) : null}
 
       {views ? (
         <ScrollView
-          style={{ maxHeight: choose ? (thumb * 1.3 + 50) * 2 + GAP : (thumb * 1.3 + 22) * 2 + GAP * 2 }}
+          horizontal
           nestedScrollEnabled
-          showsVerticalScrollIndicator={views.length > COLUMNS * 2}
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={100}
+          onScroll={onStripScroll}
+          contentContainerStyle={{ gap: THUMB_GAP, paddingVertical: 2 }}
         >
-          <View className="flex-row flex-wrap" style={{ gap: GAP }}>
-            {views.map((view) => {
-              const ring = choose ? (view.chosen && view.tier !== "bw" ? "yellow" : "none") : view.tier === "light" ? "info" : view.tier === "full" ? "yellow" : "none";
-              return (
-                <View key={view.page} className="items-center gap-1" style={{ width: thumb }}>
-                  <Pressable onPress={() => onOpenPage(view.page)} accessibilityRole="button" accessibilityLabel={`Page ${view.page}, ${tierTag(view.tier)}. Open full screen`}>
-                    <PageThumb tier={choose && !view.chosen ? "bw" : view.measured} width={thumb} ring={ring} />
-                  </Pressable>
-                  {choose ? (
-                    <>
-                      {/* The tag may use the gap beside its page, so "12 · you set" stays whole on a 360 phone. */}
-                      <Text
-                        className="text-center text-caption text-text-secondary"
-                        style={view.youSet ? { fontSize: 10, width: thumb + GAP, marginHorizontal: -GAP / 2 } : undefined}
-                        numberOfLines={1}
-                      >
-                        {view.youSet ? `${view.page} · you set` : `${view.page}`}
-                      </Text>
-                      <PageSwitch
-                        page={view.page}
-                        width={thumb}
-                        colour={view.chosen}
-                        onChange={(colour) => {
-                          setTyped(null);
-                          change({ colourPages: togglePage(print.colourPages, view.page, total, colour) });
-                        }}
-                      />
-                    </>
-                  ) : (
-                    <Text className={tagClass(view.tier)} numberOfLines={1}>
-                      {view.page} · {tierTag(view.tier)}
+          {views.map((view, index) => {
+            const ring = choose ? (view.chosen && view.tier !== "bw" ? "yellow" : "none") : view.tier === "light" ? "info" : view.tier === "full" ? "yellow" : "none";
+            const bw = print.colourMode === "all_bw" || (choose && !view.chosen);
+            return (
+              <View key={view.page} className="items-center gap-1" style={{ width: THUMB_WIDTH }}>
+                <Pressable
+                  onPress={() => onOpenPage(view.page)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Page ${view.page}, ${tierTag(view.tier)}. Open full screen`}
+                >
+                  <RealPageThumb
+                    page={view.page}
+                    thumb={thumbFor(index)}
+                    ring={ring}
+                    bw={bw}
+                    onError={() => onThumbError(index)}
+                  />
+                </Pressable>
+                {choose ? (
+                  <>
+                    <Text
+                      className="text-center text-caption text-text-secondary"
+                      style={view.youSet ? { fontSize: 10, width: THUMB_WIDTH + THUMB_GAP, marginHorizontal: -THUMB_GAP / 2 } : undefined}
+                      numberOfLines={1}
+                    >
+                      {view.youSet ? `${view.page} · you set` : `${view.page}`}
                     </Text>
-                  )}
-                </View>
-              );
-            })}
-          </View>
+                    <PageSwitch
+                      page={view.page}
+                      width={THUMB_WIDTH}
+                      colour={view.chosen}
+                      onChange={(colour) => {
+                        setTyped(null);
+                        change({ colourPages: togglePage(print.colourPages, view.page, total, colour) });
+                      }}
+                    />
+                  </>
+                ) : (
+                  <Text className={tagClass(view.tier)} numberOfLines={1}>
+                    {view.page} · {tierTag(view.tier)}
+                  </Text>
+                )}
+              </View>
+            );
+          })}
         </ScrollView>
       ) : (
-        <View className="items-center justify-center rounded-card bg-surface-variant px-4 py-8" accessibilityLiveRegion="polite">
+        <View className="items-center justify-center rounded-card bg-surface-variant px-4 py-6" accessibilityLiveRegion="polite">
           <Text className="text-body text-text-secondary">
             Checking colour on {total} {total === 1 ? "page" : "pages"}…
           </Text>
