@@ -1,11 +1,13 @@
 import {
   acceptFirstStage,
+  backdropPinCards,
   candidateRows,
   CLOCK_CHECKING,
   clockFraction,
   clockLabel,
   defaultPayMethod,
   exhaustedLine,
+  liveOrderTotalMinor,
   moneyRows,
   nextInSortLabel,
   offeredShopPin,
@@ -22,8 +24,9 @@ import {
   stageTitle,
   walkLine,
 } from "@/lib/acceptFirst";
+import { printerPins } from "@/lib/printerMap";
 import { SERVICE_FEE_EXPLAINER } from "@/lib/serviceFee";
-import { acceptedOrder, acceptFirstOrder, FIXED_NOW, MONEY, QR_OPTION } from "@/test/acceptFirstFixtures";
+import { acceptedOrder, acceptFirstOrder, FIXED_NOW, MONEY, QR_OPTION, SHOP_A, SHOP_B } from "@/test/acceptFirstFixtures";
 
 const CASH = { method: "cash_at_pickup", available: true, reason: null };
 const NO_CASH = { method: "cash_at_pickup", available: false, reason: "home_printer_qr_only" };
@@ -277,5 +280,97 @@ describe("exhausted round wording (1210N)", () => {
     expect(rerouteErrorLine("express_shop_already_asked", "timed_out")).toBe("That shop did not answer in time. Pick another one.");
     expect(rerouteErrorLine("express_shop_already_asked", "declined")).toBe("That shop already said no. Pick another one.");
     expect(rerouteErrorLine("express_shop_already_asked")).toBe("That shop already had this request. Pick another one.");
+  });
+});
+
+describe("backdropPinCards after price changes", () => {
+  it("replaces the active shop's stale pin total after the shop lowers the price, leaving other shops alone", () => {
+    const oldShopA = {
+      ...SHOP_A,
+      price: { totalMinor: 2400, printedPages: 20, perPageMinor: 100, perPageMixed: false },
+      quote: { totalMinor: 2400, clientItemSubtotalMinor: 2400 } as never,
+    };
+    const oldShopB = {
+      ...SHOP_B,
+      price: { totalMinor: 8050, printedPages: 20, perPageMinor: 350, perPageMixed: false },
+      quote: { totalMinor: 8050, clientItemSubtotalMinor: 8050 } as never,
+    };
+    const lowered = acceptedOrder(
+      [QR_OPTION],
+      { money: { ...MONEY, printingMinor: 1500, gridgoFeeMinor: 500, discountMinor: 75, totalMinor: 1925, printedPages: 20 } },
+      { totalMinor: 1925 },
+    );
+    expect(liveOrderTotalMinor(lowered)).toBe(1925);
+    const updated = backdropPinCards([oldShopA, oldShopB], lowered);
+    const pins = printerPins(updated, { selectedId: SHOP_A.supplierId, areas: {}, minimumMinor: null });
+    expect(pins.find((pin) => pin.id === SHOP_A.supplierId)).toMatchObject({ label: "₱19.25", priceMinor: 1925 });
+    expect(pins.find((pin) => pin.id === SHOP_B.supplierId)).toMatchObject({ label: "₱80.50", priceMinor: 8050 });
+  });
+
+  it("uses the offered candidate's total on a price check, and updates agreed Ask-price pins", () => {
+    const check = acceptFirstOrder(
+      {},
+      {
+        reroute: {
+          status: "price_check",
+          at: "",
+          expiresAt: null,
+          nextOrderId: null,
+          retryUntil: null,
+          searchAway: null,
+          options: [],
+          candidate: {
+            supplierId: SHOP_B.supplierId,
+            name: SHOP_B.name,
+            printerType: "shop",
+            distanceMeters: 450,
+            readyAt: null,
+            printingMinor: 7000,
+            gridgoFeeMinor: 1400,
+            deliveryFeeMinor: 0,
+            totalMinor: 8050,
+            previousTotalMinor: 2400,
+          },
+        },
+      },
+    );
+    const pins = printerPins(backdropPinCards([SHOP_A, SHOP_B], check), { selectedId: SHOP_B.supplierId, areas: {}, minimumMinor: null });
+    expect(pins.find((pin) => pin.id === SHOP_B.supplierId)).toMatchObject({ label: "₱80.50", priceMinor: 8050 });
+
+    const askCard = { ...SHOP_A, askPrice: true, price: null, quote: null };
+    const agreedAndLowered = acceptedOrder(
+      [QR_OPTION],
+      {
+        money: { ...MONEY, totalMinor: 1925 },
+        priceChanges: [{ id: "pc_1", at: "", direction: "lowered", oldPrintingMinor: 2000, newPrintingMinor: 1500, perUnitMinor: 75, gridgoFeeMinor: 500, extrasMinor: 0, oldTotalMinor: 2400, newTotalMinor: 1925 }],
+        priceDiscussion: {
+          status: "agreed",
+          source: "ask_price",
+          startedAt: "",
+          deadlineAt: null,
+          listedPrintingMinor: null,
+          product: null,
+          offer: {
+            id: "o1",
+            source: "ask_price",
+            sentAt: "",
+            reason: null,
+            note: null,
+            oldPrice: null,
+            newPrice: { printingMinor: 2000, perUnitMinor: 100, gridgoFeeMinor: 500 },
+            extrasMinor: 0,
+            deliveryFeeMinor: 0,
+            discountMinor: 100,
+            totalMinor: 2400,
+          },
+          resolvedAt: "",
+          choiceDeadlineAt: null,
+          destination: null,
+        } as never,
+      },
+      { totalMinor: 1925 },
+    );
+    const askPins = printerPins(backdropPinCards([askCard], agreedAndLowered), { selectedId: SHOP_A.supplierId, areas: {}, minimumMinor: null });
+    expect(askPins[0]).toMatchObject({ label: "₱19.25", priceMinor: 1925 });
   });
 });

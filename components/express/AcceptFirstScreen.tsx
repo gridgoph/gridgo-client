@@ -41,9 +41,10 @@ import { usePickerResume } from "@/store/pickerResume";
 import { useThemeColors } from "@/hooks/useTheme";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import * as api from "@/lib/api";
-import { ASK_STEPS, ASK_WAIT_LINE, askedPinCard, askNoDealLine, askNoDealTitle, isAskPriceOrder } from "@/lib/askPrice";
+import { ASK_STEPS, ASK_WAIT_LINE, askNoDealLine, askNoDealTitle, isAskPriceOrder } from "@/lib/askPrice";
 import {
   acceptFirstStage,
+  backdropPinCards,
   candidateRows,
   clockFraction,
   CLOCK_CHECKING,
@@ -78,7 +79,7 @@ import {
 import { CALL_LATER } from "@/lib/expressChat";
 import { directionsUrl } from "@/lib/expressOrder";
 import { acceptWindowWords } from "@/lib/express";
-import { paidInFull, paymentConfirmed } from "@/lib/orderTracker";
+import { orderReadyAt, paidInFull, paymentConfirmed } from "@/lib/orderTracker";
 import {
   ALREADY_PAID_LINE,
   deadlinePassed,
@@ -316,8 +317,8 @@ export function MapBackdrop({
   // Offered a pricier shop, the map lights that shop, not the one that said no (UX review C-07).
   const offered = order.expressOrder?.reroute?.status === "price_check" ? (order.expressOrder.reroute.candidate?.supplierId ?? null) : null;
   const current = offered ?? order.supplierId ?? order.expressOrder?.currentSupplierId ?? null;
-  // The asked shop is the chosen shop now, never a call to ask it (gridgo-api#530).
-  const cards = (context?.cards ?? []).map((card) => (card.supplierId === current && card.askPrice === true ? askedPinCard(card, order) : card));
+  // The lit shop carries the live order total (after price lowering or change) or the offered candidate's total.
+  const cards = backdropPinCards(context?.cards ?? [], order);
   return (
     <PrinterMap
       place={place}
@@ -809,6 +810,7 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
   const known = useExpressShops((state) => state.shops);
   const action = useRequestAction(onResult);
   const mine = usePickMyself(order, context);
+  const [asking, setAsking] = useState(false);
   if (!candidate) return null;
   const pages = express.money?.printedPages ?? 0;
   const outcome = refusalOf(express);
@@ -870,9 +872,31 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
       <View className="flex-row">
         <SecondaryButton label={mine.busy ? "Opening…" : "Pick another shop on the map"} onPress={() => void mine.pick()} disabled={mine.busy} />
       </View>
+      {paymentConfirmed(order) ? (
+        <MessageGridgoLink />
+      ) : (
+        <Pressable
+          onPress={() => setAsking(true)}
+          disabled={Boolean(action.busy)}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: Boolean(action.busy) }}
+          className="min-h-11 items-center justify-center"
+        >
+          <Text className="text-body font-medium text-text-primary underline">Cancel request</Text>
+        </Pressable>
+      )}
       {words.automaticNote ? (
         <Text className="text-center text-caption text-text-secondary">Same price or cheaper? We send it on our own, no tap needed.</Text>
       ) : null}
+      <CancelDialog
+        open={asking}
+        busy={action.busy === "cancel"}
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          void action.run("cancel", () => api.cancelExpressRequest(order.id));
+        }}
+      />
     </>
   );
 }
@@ -1000,7 +1024,7 @@ function RetryingPanel({ order, now, context, onResult }: PanelProps) {
 
 /** "Ready in ~10 min · pick up at the counter". */
 function readyLine(order: api.Order, shop: ShopFacts, now: number): string {
-  const ready = readyInLine(shop.card?.readyAt ?? order.promiseBy ?? null, now);
+  const ready = readyInLine(orderReadyAt(order) ?? shop.card?.readyAt ?? null, now);
   const how = order.expressOrder?.shopExtras?.applied && order.expressOrder.shopExtras.items.length
     ? "total updated with your extra"
     : order.fulfillmentMode === "delivery" ? "a rider brings it" : shop.home ? "pick up at the pickup point" : "pick up at the counter";
@@ -1771,7 +1795,7 @@ function HomeDeliveryPay({ order, now, onPay }: PanelProps & { onPay: () => void
   const amount = express.payment?.options?.amountMinor as number;
   const rows = useMoneyRows(order, true);
   const drop = order.dropoff?.label ?? null;
-  const ready = readyInLine(order.promiseBy ?? null, now);
+  const ready = readyInLine(orderReadyAt(order), now);
   return (
     <>
       <View className="flex-row items-center gap-3">
@@ -1826,7 +1850,7 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
   // The pay stage draws AmountChecking when GRIDGO sends no figure.
   const amount = express.payment?.options?.amountMinor as number;
   const openChat = useOpenShopChat(order.id);
-  const ready = readyInLine(order.promiseBy ?? null, now);
+  const ready = readyInLine(orderReadyAt(order), now);
   const pages = money?.printedPages ?? 0;
   const pagesWord = `${pages} ${pages === 1 ? "page" : "pages"}`;
   // 7AF18935: the parts only when they add up to the amount beside them.

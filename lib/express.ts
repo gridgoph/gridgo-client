@@ -588,9 +588,10 @@ export function readyLine(readyAt: string | null | undefined, now: Date = new Da
   const date = new Date(readyAt);
   if (Number.isNaN(date.getTime())) return null;
   const zone = { timeZone: "Asia/Manila" } as const;
-  const time = date.toLocaleTimeString("en-PH", { ...zone, hour: "numeric", minute: "2-digit" });
+  // en-US keeps AM/PM uppercase on Android Hermes, matching orderTracker's clockOf.
+  const time = date.toLocaleTimeString("en-US", { ...zone, hour: "numeric", minute: "2-digit" });
   const sameDay = date.toLocaleDateString("en-CA", zone) === now.toLocaleDateString("en-CA", zone);
-  return sameDay ? `Ready ${time}` : `Ready ${date.toLocaleDateString("en-PH", { ...zone, weekday: "short" })} ${time}`;
+  return sameDay ? `Ready ${time}` : `Ready ${date.toLocaleDateString("en-US", { ...zone, weekday: "short" })} ${time}`;
 }
 
 /**
