@@ -68,6 +68,7 @@ export function PlanExpressRow({ name, plan, listing, hours, onPress, onStalePho
           <SamplePhoto
             url={photo}
             expiresAt={listing?.photos[0]?.downloadUrlExpiresAt}
+            fileId={listing?.photos[0]?.fileId}
             onStale={onStalePhoto}
             altText={listing?.photos[0]?.altText ?? name}
             emptyLabel="No sample"
@@ -155,6 +156,7 @@ export function PlanExpressTile({ name, plan, listing, hours, onPress, onStalePh
           <SamplePhoto
             url={photo}
             expiresAt={listing?.photos[0]?.downloadUrlExpiresAt}
+            fileId={listing?.photos[0]?.fileId}
             onStale={onStalePhoto}
             altText={listing?.photos[0]?.altText ?? name}
             emptyLabel="No sample"

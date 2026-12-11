@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { SamplePhotoViewer } from "@/components/SamplePhotoViewer";
+import { imageSource } from "@/test/imageSource";
 
 const metrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -72,7 +73,7 @@ describe("SamplePhotoViewer next, previous and thumbnails", () => {
     await fireEvent.press(screen.getByLabelText("Next photo"));
 
     expect(await screen.findByText("2 / 3")).toBeTruthy();
-    expect(screen.getByTestId("sample-photo-viewer-image").props.source).toEqual({
+    expect(imageSource(screen.getByTestId("sample-photo-viewer-image"))).toEqual({
       uri: "https://cdn.example/b.jpg",
     });
     expect(screen.getByTestId("sample-photo-thumb-1", hidden)).toBeSelected();

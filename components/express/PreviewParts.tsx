@@ -2,14 +2,15 @@ import { ChevronDown, ChevronLeft, ChevronRight, Info, Lock, Maximize2, Triangle
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { A3PaperAsk } from "@/components/express/A3PaperAsk";
 import { PaperSheet } from "@/components/express/PaperSheet";
 import { useArtworkImage } from "@/hooks/useArtworkImage";
 import { useThemeColors } from "@/hooks/useTheme";
 import { fileViewer } from "@/constants/theme";
 import type { StoredFile } from "@/lib/api";
-import { filePageCount, filePaperName, filePlanName, openWarnings, PLAN_MM, type ExpressPrint } from "@/lib/express";
+import { filePageCount, filePaperName, filePlanName, needsA3Choice, openWarnings, PLAN_MM, type ExpressPrint } from "@/lib/express";
 import { planInk, planPaperColour, printsLandscape } from "@/lib/expressPreview";
-import { useExpress } from "@/store/express";
+import { useExpress, type FromPrice } from "@/store/express";
 
 export function fileSizeOf(file: StoredFile) {
   const { widthMilli, heightMilli } = file.detected ?? {};
@@ -111,10 +112,26 @@ export function LockedChoice({ label }: { label: string }) {
  * The file's first page as it prints, with the yellow expand mark that opens
  * the full-screen viewer.
  */
-export function ExpandableThumb({ file, print, onExpand, height = 54 }: { file: StoredFile; print: ExpressPrint; onExpand: () => void; height?: number }) {
+export function ExpandableThumb({
+  file,
+  print,
+  previewUri = null,
+  previewCacheKey = null,
+  onExpand,
+  height = 54,
+}: {
+  file: StoredFile;
+  print: ExpressPrint;
+  /** Prepared page 1 image from `POST /express/preview`, preferred over the original upload preview. */
+  previewUri?: string | null;
+  /** Stable `expo-image` cache key matching page 1 in the thumbnail strip. */
+  previewCacheKey?: string | null;
+  onExpand: () => void;
+  height?: number;
+}) {
   const colors = useThemeColors();
   const sample = useExpress((state) => state.sample);
-  const image = useArtworkImage(sample ? null : file.fileId, file);
+  const image = useArtworkImage(sample || previewUri ? null : file.fileId, file);
   const plans = print.product === "plans";
   const size = PLAN_MM[print.planSize];
   const blue = planPaperColour(print) === "blue";
@@ -130,7 +147,8 @@ export function ExpandableThumb({ file, print, onExpand, height = 54 }: { file: 
         layout={print.layout}
         colour={plans ? (planInk(print) === "colour" ? "colour" : "bw") : print.colourMode === "all_bw" ? "bw" : "colour"}
         sides={plans ? "one" : print.sides}
-        uri={image.uri}
+        uri={previewUri ?? image.uri}
+        cacheKey={previewUri ? previewCacheKey : null}
         fileSize={fileSizeOf(file)}
         height={height}
         landscape={printsLandscape(print.orientation, fileSizeOf(file))}
@@ -153,20 +171,30 @@ export function PreviewFileCard({
   print,
   index,
   count,
+  a3Prices,
+  pageOneUri = null,
+  pageOneCacheKey = null,
   onExpand,
 }: {
   file: StoredFile;
   print: ExpressPrint;
   index: number;
   count: number;
+  a3Prices?: { a3: FromPrice | undefined; a4: FromPrice | undefined } | null;
+  /** Real rendered page 1 from `POST /express/preview`, when available. */
+  pageOneUri?: string | null;
+  /** Stable `expo-image` cache key matching page 1 in the thumbnail strip. */
+  pageOneCacheKey?: string | null;
   onExpand: () => void;
 }) {
   const colors = useThemeColors();
   const files = useExpress((state) => state.files);
+  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const pages = filePageCount(file);
   const plans = print.product === "plans";
   // The file's own size, as on Documents; the chosen plan size is on Size below.
   const size = plans ? filePlanName(file.detected) : filePaperName(file.detected);
+  const askA3 = needsA3Choice(file, print, offersA3);
   const warnings = openWarnings(file, print);
   const show = (offset: number) => {
     const next = files[(index + offset + count) % count];
@@ -175,7 +203,7 @@ export function PreviewFileCard({
   return (
     <View className="rounded-card bg-surface-variant px-3 pt-2.5">
       <View className="flex-row items-center gap-3 pb-1.5">
-        <ExpandableThumb file={file} print={print} onExpand={onExpand} />
+        <ExpandableThumb file={file} print={print} previewUri={pageOneUri} previewCacheKey={pageOneCacheKey} onExpand={onExpand} />
         <View className="min-w-0 flex-1 gap-0.5">
           <Text className="text-body-lg font-bold text-text-primary" numberOfLines={1}>
             {file.originalFilename}
@@ -198,8 +226,12 @@ export function PreviewFileCard({
           ) : null}
         </View>
       </View>
-      {/* An open warning holds "Looks right", so it is shown before the switch note. */}
-      {warnings[0] ? (
+      {/* An unanswered A3 question comes before any warning; otherwise an open warning holds "Looks right". */}
+      {askA3 ? (
+        <View className="border-t border-outline py-2.5">
+          <A3PaperAsk file={file} print={print} a3Price={a3Prices?.a3} a4Price={a3Prices?.a4} surface="variant" />
+        </View>
+      ) : warnings[0] ? (
         <NoticeRow
           tone="warning"
           message={warnings[0].message}

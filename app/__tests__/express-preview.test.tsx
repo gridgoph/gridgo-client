@@ -4,8 +4,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as api from "@/lib/api";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
 import { renderScreen } from "@/test/renderScreen";
-import { PLAN_FILE, QUOTE_FILE, seedPreview } from "@/test/expressPreviewFixtures";
-import { useExpress } from "@/store/express";
+import { fromKey, useExpress } from "@/store/express";
+import { PLACE, PLAN_FILE, QUOTE_FILE, seedPreview } from "@/test/expressPreviewFixtures";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
 jest.mock("@/lib/api", () => ({
@@ -13,6 +13,7 @@ jest.mock("@/lib/api", () => ({
   prepareExpressPreview: jest.fn(async () => []),
   readExpressPrinters: jest.fn(async () => ({ shops: [], sort: "nearby", expanded: false, expandedZones: [], expansionReason: null, fareBands: [] })),
   getFile: jest.fn(() => new Promise(() => undefined)),
+  getPagePreviewUrl: jest.fn(() => new Promise(() => undefined)),
 }));
 
 // gridgo-client#480 (CEB14BA0): the one-screen Express Preview. No presses in this file.
@@ -24,7 +25,7 @@ const step = (
   </>
 );
 
-it("opens a longer document on every page's colour, with the cheaper B&W price and the total near you", async () => {
+it("shows a longer document in the same layout as one-page files, with inline page colour, cheaper B&W price and total near you", async () => {
   seedPreview({
     prices: [
       { prints: {}, minor: 5400 },
@@ -32,7 +33,10 @@ it("opens a longer document on every page's colour, with the cheaper B&W price a
     ],
   });
   await renderScreen(step);
-  expect(screen.getByText("12 pages · A4 · one side · 1 copy")).toBeTruthy();
+  expect(screen.getByText("12 pages · A4")).toBeTruthy();
+  for (const label of ["Documents", "Plans", "A4, 210×297 mm", "Auto", "All B&W", "Choose", "One", "Two", "Portrait", "Landscape", "Fit to page", "Centred", "Top-left"]) {
+    expect(screen.getAllByLabelText(label).length).toBeGreaterThan(0);
+  }
   expect(screen.getByText("5 · Light")).toBeTruthy();
   expect(screen.getByText("8 · Full")).toBeTruthy();
   expect(screen.getByText("GRIDGO checked the colour on every page")).toBeTruthy();
@@ -40,7 +44,12 @@ it("opens a longer document on every page's colour, with the cheaper B&W price a
   expect(screen.getByLabelText("2 Light colour, up to 25%")).toBeTruthy();
   expect(screen.getByLabelText("1 Full colour, over 25%")).toBeTruthy();
   expect(screen.getByText("Cheapest · from ₱43.50 nearby")).toBeTruthy();
-  expect(screen.getByLabelText("Find a shop. From ₱54 at shops near you")).toBeTruthy();
+  expect(screen.getByLabelText("Pages: All 12. Change pages")).toBeTruthy();
+  expect(screen.getByText("1 copy")).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Looks right" })).toBeTruthy();
+  expect(screen.getByText("12 pages")).toBeTruthy();
+  expect(screen.getByText("From ₱54 nearby")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Choose who prints it" })).toBeTruthy();
 });
 
 it("in Choose, marks the page the client changed and prices the new mix against Auto", async () => {
@@ -60,7 +69,8 @@ it("in Choose, marks the page the client changed and prices the new mix against 
   expect(screen.getByLabelText("1 Full colour")).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Page 8 in colour" }).props.accessibilityState).toMatchObject({ selected: true });
   expect(screen.getByRole("radio", { name: "Page 5 in black and white" }).props.accessibilityState).toMatchObject({ selected: true });
-  expect(screen.getByLabelText("Find a shop. From ₱52 near you · was ₱54")).toBeTruthy();
+  expect(screen.getByText("From ₱52 · was ₱54")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Choose who prints it" })).toBeTruthy();
 });
 
 it("says what is still being measured instead of guessing", async () => {
@@ -79,6 +89,15 @@ it("leaves the cheaper B&W line without a price until a price exists", async () 
   await renderScreen(step);
   expect(screen.getByText("Cheapest")).toBeTruthy();
   expect(screen.queryByText(/…/)).toBeNull();
+});
+
+it("shows Finding prices… in the footer while near-you prices are loading (S2)", async () => {
+  const print = seedPreview({ print: { colourMode: "choose", colourPages: "8" } });
+  const key = fromKey([print], { place: PLACE, fulfilment: "pickup" });
+  useExpress.setState({ fromPrices: { [key]: { status: "loading" } } });
+  await renderScreen(step);
+  expect(screen.getByText("Finding prices…")).toBeTruthy();
+  expect(screen.queryByText("Priced next")).toBeNull();
 });
 
 it("draws a one-page file's settings with its paper warning, and holds Looks right until it is settled", async () => {

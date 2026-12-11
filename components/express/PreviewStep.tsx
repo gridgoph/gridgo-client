@@ -13,9 +13,9 @@ import {
   TriangleAlert,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
-import { ColourPages } from "@/components/express/ColourPages";
+import { A3PaperAsk } from "@/components/express/A3PaperAsk";
 import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
 import { FileViewer } from "@/components/express/FileViewer";
 import { PreviewSettings } from "@/components/express/PreviewSettings";
@@ -35,6 +35,7 @@ import {
   filePaperName,
   LAYOUT_OPTIONS,
   looksRightHolds,
+  needsA3Choice,
   openWarnings,
   PAPER_OPTIONS,
   printedPages,
@@ -50,6 +51,8 @@ import {
   readyPages,
   type PageView,
 } from "@/lib/expressPreview";
+import { a3PaperVariants } from "@/lib/expressA3";
+import { readyPreviewForThumbnails } from "@/lib/expressPageThumbs";
 import { pinPesos } from "@/lib/printerMap";
 import { usesShopPrices } from "@/lib/whoPrints";
 import { liveGeneration } from "@/lib/live";
@@ -274,6 +277,7 @@ function ClassicPreview() {
   const activeFileId = useExpress((state) => state.activeFileId);
   // A3 is offered only where the client can then choose each shop's price.
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
+  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const [open, setOpen] = useState<RowKey | null>(null);
   const index = Math.max(0, files.findIndex((row) => row.fileId === activeFileId));
   const file = files[index];
@@ -281,18 +285,25 @@ function ClassicPreview() {
   if (!file || !print) return null;
   const total = filePageCount(file);
   const summary = printSummary(print, total);
+  const askA3 = needsA3Choice(file, print, offersA3);
   const toggle = (key: RowKey) => setOpen((current) => (current === key ? null : key));
   const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
 
   return (
     <View className="gap-3">
       <FileCard file={file} print={print} index={index} count={files.length} />
-      <Warnings file={file} print={print} />
+      {askA3 ? (
+        <View className="rounded-card bg-surface-variant p-3">
+          <A3PaperAsk file={file} print={print} a3Price={undefined} a4Price={undefined} surface="variant" />
+        </View>
+      ) : (
+        <Warnings file={file} print={print} />
+      )}
       <View className="gg-card-flush">
         <ExpressRow icon={FileStack} title="Pages" value={summary.pages} open={open === "pages"} onToggle={() => toggle("pages")} divided={false}>
           <PagesChoice key={file.fileId} file={file} print={print} />
         </ExpressRow>
-        <ExpressRow icon={RectangleVertical} title="Paper" value={summary.paper} open={open === "paper"} onToggle={() => toggle("paper")}>
+        <ExpressRow icon={RectangleVertical} title="Paper" value={askA3 ? "Choose" : summary.paper} open={open === "paper"} onToggle={() => toggle("paper")}>
           <View className="gap-2">
             <ChoiceChips
               label="Paper"
@@ -375,10 +386,10 @@ function usePageViews(file: StoredFile | undefined, print: ExpressPrint | undefi
 }
 
 /** The variants whose "from" totals the screen shows beside the current one. */
-function priceVariants(prints: ExpressPrint[], fileId: string) {
+function priceVariants(prints: ExpressPrint[], fileId: string, askA3 = false) {
   const swap = (change: Partial<ExpressPrint>) => prints.map((row) => (row.fileId === fileId ? { ...row, ...change } : row));
   const print = prints.find((row) => row.fileId === fileId);
-  if (!print) return { allBw: null, auto: null, plans: null };
+  if (!print) return { allBw: null, auto: null, plans: null, a3: null as { a3: ExpressPrint[]; a4: ExpressPrint[] } | null };
   if (print.product === "plans") {
     return {
       allBw: null,
@@ -386,12 +397,14 @@ function priceVariants(prints: ExpressPrint[], fileId: string) {
       plans: Object.fromEntries(
         PLAN_TYPES.map((type) => [type.value, swap({ planType: type.value, ...(type.value !== "whiteprint" ? { planColour: "bw" as const } : {}) })]),
       ) as Record<ExpressPrint["planType"], ExpressPrint[]>,
+      a3: null,
     };
   }
   return {
     allBw: print.colourMode === "all_bw" ? null : swap({ colourMode: "all_bw" }),
     auto: print.colourMode === "choose" ? swap({ colourMode: "auto", colourPages: "" }) : null,
     plans: null,
+    a3: askA3 ? a3PaperVariants(prints, fileId) : null,
   };
 }
 
@@ -411,19 +424,19 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
   const activeFileId = useExpress((state) => state.activeFileId);
-  const view = useExpress((state) => state.previewView);
   const previews = useExpress((state) => state.previews);
   const previewError = useExpress((state) => state.previewError);
   const place = useExpress((state) => state.place);
   const fulfilment = useExpress((state) => state.fulfilment);
   const fromPrices = useExpress((state) => state.fromPrices);
   const sample = useExpress((state) => state.sample);
+  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const lightMaxBps = usePlatformSettings((state) => state.settings?.expressLightColourMaxBps) ?? LIGHT_MAX_BPS_DEFAULT;
-  const { width } = useWindowDimensions();
   const [viewer, setViewer] = useState<{ index: number } | null>(null);
   const index = Math.max(0, files.findIndex((row) => row.fileId === activeFileId));
   const file = files[index];
   const print = prints.find((row) => row.fileId === file?.fileId);
+  const askA3 = file != null && print != null && needsA3Choice(file, print, offersA3);
   const views = usePageViews(file, print);
 
   // Compare alternatives once the active print is prepared. Otherwise this
@@ -435,58 +448,53 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
     const timer = setTimeout(() => {
       const store = useExpress.getState();
       if (owner !== liveGeneration() || store.prints !== prints || store.activeFileId !== activeFileId) return;
-      const variants = priceVariants(prints, file.fileId);
+      const variants = priceVariants(prints, file.fileId, askA3);
       void store.loadFromPrice(prints);
       if (variants.allBw) void store.loadFromPrice(variants.allBw);
       if (variants.auto) void store.loadFromPrice(variants.auto);
+      if (variants.a3) {
+        void store.loadFromPrice(variants.a3.a4);
+        void store.loadFromPrice(variants.a3.a3);
+      }
       for (const rows of Object.values(variants.plans ?? {})) void store.loadFromPrice(rows);
     }, FROM_SETTLE_MS);
     return () => {
       clearTimeout(timer);
       cancelFromPriceReads();
     };
-  }, [focused, prepared, prints, file, activeFileId, place, fulfilment]);
+  }, [focused, prepared, prints, file, activeFileId, place, fulfilment, askA3]);
 
   if (!file || !print) return null;
-  const variants = priceVariants(prints, file.fileId);
+  const variants = priceVariants(prints, file.fileId, askA3);
   const where = { place, fulfilment };
   const planPrices = Object.fromEntries(
     PLAN_TYPES.map((type) => [type.value, variants.plans ? fromPrices[fromKey(variants.plans[type.value], where)] : undefined]),
   ) as Record<ExpressPrint["planType"], FromPrice | undefined>;
+  const a3Prices = variants.a3
+    ? { a3: fromPrices[fromKey(variants.a3.a3, where)], a4: fromPrices[fromKey(variants.a3.a4, where)] }
+    : null;
+  const allBwPrice = variants.allBw ? fromPrices[fromKey(variants.allBw, where)] : fromPrices[fromKey(prints, where)];
   const result = previewFor({ previews }, print);
-  const contentWidth = Math.min(width, 640) - 32;
-  const pagesView = view === "pages" && print.product === "documents";
+  const thumbPrepared = readyPreviewForThumbnails(previews, print);
   const fallback = result?.status === "failed" && result.fallback ? PREVIEW_FALLBACK : null;
 
   return (
     <View className="gap-3">
-      {pagesView ? (
-        <ColourPages
-          file={file}
-          print={print}
-          views={views}
-          lightMaxBps={lightMaxBps}
-          allBwPrice={variants.allBw ? fromPrices[fromKey(variants.allBw, where)] : fromPrices[fromKey(prints, where)]}
-          width={contentWidth}
-          onOpenPage={(page) => setViewer({ index: Math.max(0, views?.findIndex((row) => row.page === page) ?? 0) })}
-        />
-      ) : (
-        <PreviewSettings
-          file={file}
-          print={print}
-          index={index}
-          count={files.length}
-          views={views}
-          planPrices={planPrices}
-          fallback={fallback}
-          onExpand={() => setViewer({ index: 0 })}
-        />
-      )}
-      {pagesView && fallback ? (
-        <Text className="text-caption font-medium text-text-primary" accessibilityRole="alert">
-          {fallback}
-        </Text>
-      ) : null}
+      <PreviewSettings
+        file={file}
+        print={print}
+        index={index}
+        count={files.length}
+        views={views}
+        prepared={thumbPrepared}
+        planPrices={planPrices}
+        a3Prices={a3Prices}
+        allBwPrice={allBwPrice}
+        lightMaxBps={lightMaxBps}
+        fallback={fallback}
+        onExpand={() => setViewer({ index: 0 })}
+        onOpenPage={(page) => setViewer({ index: Math.max(0, views?.findIndex((row) => row.page === page) ?? page - 1) })}
+      />
       {previewError ? (
         <View className="flex-row items-center gap-2">
           <Text className="min-w-0 flex-1 text-caption text-error" accessibilityRole="alert">
@@ -541,63 +549,46 @@ export function PreviewFooter(props: FooterProps) {
 }
 
 /**
- * The one-screen Preview's bottom bar. On the settings: "Looks right" with
- * what happens next, the pages and where the price comes from, and "Choose
- * who prints it". On every page's colour: "Find a shop" with the cheapest
- * near-you total for exactly these pages.
+ * The unified Preview bottom bar: "Looks right" confirmation, total printed
+ * pages alongside the cheapest near-you total once priced (or where pricing
+ * happens next), and the primary continue button.
  */
 function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
   const colors = useThemeColors();
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
   const tickedKey = useExpress((state) => state.tickedKey);
-  const view = useExpress((state) => state.previewView);
   const activeFileId = useExpress((state) => state.activeFileId);
   const fromPrices = useExpress((state) => state.fromPrices);
   const place = useExpress((state) => state.place);
   const fulfilment = useExpress((state) => state.fulfilment);
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
+  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const ticked = looksRightHolds(tickedKey, { prints });
-  const tickable = canTickLooksRight(files, prints);
+  const a3Pending = offersA3 && prints.some((print) => {
+    const file = files.find((row) => row.fileId === print.fileId);
+    return file != null && needsA3Choice(file, print, true);
+  });
+  const tickable = canTickLooksRight(files, prints, offersA3);
   const active = prints.find((row) => row.fileId === activeFileId) ?? prints[0];
   const plans = prints.some((print) => print.product === "plans");
   const where = { place, fulfilment };
   const [nudged, setNudged] = useState(false);
 
-  if (view === "pages" && active?.product === "documents") {
-    const now = fromPrices[fromKey(prints, where)];
-    const before = active.colourMode === "choose" ? fromPrices[fromKey(prints.map((row) => (row.fileId === active.fileId ? { ...row, colourMode: "auto" as const, colourPages: "" } : row)), where)] : undefined;
-    const nowMinor = now?.status === "ready" ? now.minor : null;
-    const beforeMinor = before?.status === "ready" ? before.minor : null;
-    const line =
-      nowMinor == null
-        ? now?.status === "loading" || !now
-          ? "Finding prices near you…"
-          : "Each shop prices it"
-        : beforeMinor != null && beforeMinor !== nowMinor
-          ? `From ${pinPesos(nowMinor)} near you · was ${pinPesos(beforeMinor)}`
-          : `From ${pinPesos(nowMinor)} at shops near you`;
-    return (
-      <View className="border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-        <Pressable
-          onPress={() => {
-            if (!tickable) {
-              useExpress.getState().setPreviewView("settings");
-              return;
-            }
-            useExpress.getState().setTicked(true);
-            onContinue();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Find a shop. ${line}`}
-          className="gg-btn-primary h-auto min-h-[60px] flex-col gap-0.5 py-2"
-        >
-          <Text className="text-body-lg font-bold text-action-yellow-on">Find a shop</Text>
-          <Text className="text-body text-action-yellow-on">{line}</Text>
-        </Pressable>
-      </View>
-    );
-  }
+  const now = fromPrices[fromKey(prints, where)];
+  const before =
+    active?.product === "documents" && active.colourMode === "choose"
+      ? fromPrices[fromKey(prints.map((row) => (row.fileId === active.fileId ? { ...row, colourMode: "auto" as const, colourPages: "" } : row)), where)]
+      : undefined;
+  const nowMinor = now?.status === "ready" ? now.minor : null;
+  const beforeMinor = before?.status === "ready" ? before.minor : null;
+  const livePrice =
+    !plans && nowMinor != null
+      ? beforeMinor != null && beforeMinor !== nowMinor
+        ? `From ${pinPesos(nowMinor)} · was ${pinPesos(beforeMinor)}`
+        : `From ${pinPesos(nowMinor)} nearby`
+      : null;
+  const findingPrice = !plans && now?.status === "loading";
 
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
@@ -622,22 +613,32 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
           <View className="min-w-0 flex-1">
             <Text className="text-body-lg font-bold text-text-primary">Looks right</Text>
             <Text className="text-caption text-text-secondary" numberOfLines={1}>
-              {tickable ? (choosesPrinter ? "Shops accept or decline in 60 s" : "Your files print as set here") : "Fix or keep the warning first"}
+              {tickable
+                ? choosesPrinter
+                  ? "Shops accept or decline in 60 s"
+                  : "Your files print as set here"
+                : a3Pending
+                  ? "Choose A3 or A4 first"
+                  : "Fix or keep the warning first"}
             </Text>
           </View>
         </Pressable>
         <View className="items-end">
           <Text className="text-caption text-text-secondary">{pagesLine(files, prints)}</Text>
-          <Text className="text-caption text-text-secondary">{plans ? "Each shop prices it" : "Priced next"}</Text>
+          {livePrice ? (
+            <Text className="text-caption font-bold text-text-primary">{livePrice}</Text>
+          ) : (
+            <Text className="text-caption text-text-secondary">{findingPrice ? "Finding prices…" : plans ? "Each shop prices it" : "Priced next"}</Text>
+          )}
         </View>
       </View>
-      <TickFirstHint shown={nudged && !ticked} tickable={tickable} />
+      <TickFirstHint shown={nudged && !ticked} tickable={tickable} a3Pending={a3Pending} />
       <Pressable
         // Still pressable before the tick, so a tap says why it waits (1210N).
         onPress={() => (ticked ? onContinue() : setNudged(true))}
         accessibilityRole="button"
         // Enabled to TalkBack and VoiceOver too: activating it says what is missing.
-        accessibilityHint={ticked ? undefined : tickFirstLine(tickable)}
+        accessibilityHint={ticked ? undefined : tickFirstLine(tickable, a3Pending)}
         className={waitingButton(ticked, false)}
       >
         <Text className={waitingLabel(ticked)}>{choosesPrinter ? "Choose who prints it" : "Continue to pay"}</Text>
@@ -663,19 +664,20 @@ function waitingLabel(ticked: boolean): string {
 
 const TICK_FIRST = "Tick Looks right first.";
 const SETTLE_FIRST = "Fix or keep the warning, then tick Looks right.";
+const A3_FIRST = "Choose A3 or A4, then tick Looks right.";
 
-/** What the continue button waits on: the tick, or the warning that holds the tick. */
-function tickFirstLine(tickable: boolean): string {
-  return tickable ? TICK_FIRST : SETTLE_FIRST;
+/** What the continue button waits on: the tick, the A3 paper choice, or a warning. */
+function tickFirstLine(tickable: boolean, a3Pending = false): string {
+  return tickable ? TICK_FIRST : a3Pending ? A3_FIRST : SETTLE_FIRST;
 }
 
 /** Said when the continue button is tapped before "Looks right" is ticked. */
-function TickFirstHint({ shown, tickable }: { shown: boolean; tickable: boolean }) {
+function TickFirstHint({ shown, tickable, a3Pending = false }: { shown: boolean; tickable: boolean; a3Pending?: boolean }) {
   if (!shown) return null;
   return (
     // Primary ink, not the warning hue: amber on white is under 4.5:1 for a caption.
     <Text className="text-caption font-medium text-text-primary" accessibilityRole="alert">
-      {tickFirstLine(tickable)}
+      {tickFirstLine(tickable, a3Pending)}
     </Text>
   );
 }
@@ -707,10 +709,15 @@ function ClassicFooter({
   const verifiedOnly = useExpress((state) => state.verifiedOnly);
   const links = useExpress((state) => state.links);
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
+  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const shopPrices = usesShopPrices(prints);
   const key = choicesKey(expressChoices({ prints, supplierId, fulfilment, place, fareLimit, shopsOnly, verifiedOnly, links }));
   const ticked = looksRightHolds(tickedKey, { prints });
-  const tickable = canTickLooksRight(files, prints);
+  const a3Pending = offersA3 && prints.some((print) => {
+    const file = files.find((row) => row.fileId === print.fileId);
+    return file != null && needsA3Choice(file, print, true);
+  });
+  const tickable = canTickLooksRight(files, prints, offersA3);
   const price = draft.status === "ready" && draft.key === key && !shopPrices ? draft.draft.quote.clientItemSubtotalMinor : null;
   const pricing = draft.status === "loading" || (draft.status === "ready" && draft.key !== key);
   const [nudged, setNudged] = useState(false);
@@ -723,7 +730,7 @@ function ClassicFooter({
             onChange={(next) => useExpress.getState().setTicked(next)}
             disabled={!tickable}
             label="Looks right"
-            hint={tickable ? undefined : "Fix or keep the warning first"}
+            hint={tickable ? undefined : a3Pending ? "Choose A3 or A4 first" : "Fix or keep the warning first"}
           />
         </View>
         <View className="items-end" accessible accessibilityLabel={price != null ? `Printing ${formatPhp(price)}` : pagesLine(files, prints)}>
@@ -743,14 +750,14 @@ function ClassicFooter({
           {error}
         </Text>
       ) : null}
-      <TickFirstHint shown={nudged && !ticked} tickable={tickable} />
+      <TickFirstHint shown={nudged && !ticked} tickable={tickable} a3Pending={a3Pending} />
       <Pressable
         // Still pressable before the tick, so a tap says why it waits (1210N).
         onPress={() => (ticked ? onContinue() : setNudged(true))}
         disabled={busy}
         accessibilityRole="button"
         accessibilityState={{ disabled: busy }}
-        accessibilityHint={ticked ? undefined : tickFirstLine(tickable)}
+        accessibilityHint={ticked ? undefined : tickFirstLine(tickable, a3Pending)}
         className={waitingButton(ticked, busy)}
       >
         <Text className={waitingLabel(ticked)}>

@@ -46,6 +46,12 @@ export type ExpressPrint = {
   planColour: ExpressColour;
   /** The file was plan-sized, so Preview opened it as Plans (Undo goes back). */
   switchedToPlans: boolean;
+  /**
+   * For an A3 (or mixed-A3) file on Express Documents (gridgo-client#601):
+   * null until the client picks "Print on A3" or "Shrink to fit A4" (or picks
+   * a paper in the paper picker). Neither is preselected until then.
+   */
+  a3Choice?: ExpressPaper | null;
 };
 
 export type ExpressProduct = "documents" | "plans";
@@ -147,6 +153,44 @@ export function paperAspect(paper: ExpressPaper): number {
   if (paper === "short") return 8.5 / 11;
   if (paper === "long") return 8.5 / 13;
   return 210 / 297;
+}
+
+/**
+ * Whether measured millimetres match A3 (297 × 420 mm, either orientation)
+ * within 3 mm — the same tolerance `filePlanSize` uses.
+ */
+function isA3Dimensions(widthMilli: number | null | undefined, heightMilli: number | null | undefined): boolean {
+  if (!widthMilli || !heightMilli || widthMilli <= 0 || heightMilli <= 0) return false;
+  const short = Math.min(widthMilli, heightMilli) / 1000;
+  const long = Math.max(widthMilli, heightMilli) / 1000;
+  return Math.abs(short - PAPER_MM.a3.width) <= 3 && Math.abs(long - PAPER_MM.a3.height) <= 3;
+}
+
+/**
+ * Whether an uploaded document carries A3 pages (gridgo-client#601):
+ * - `"all"` when the file's own size is A3 and its pages are not mixed;
+ * - `"mixed"` when pages differ in size and include A3 (page 1 A3 with other
+ *   pages, or page 1 smaller with later A3 pages in `pageEnvelope`);
+ * - `null` for A4 / Letter / Long / Legal / plan-sized or unknown files.
+ */
+export function fileA3Kind(detected: DetectedArtwork | null | undefined): "all" | "mixed" | null {
+  if (!detected || filePlanSize(detected) != null) return null;
+  const ownA3 = detected.pageSize?.toLowerCase() === "a3" || isA3Dimensions(detected.widthMilli, detected.heightMilli);
+  const env = detected.pageEnvelope;
+  const envA3 = env ? isA3Dimensions(env.shortSideMilli, env.longSideMilli) : false;
+  if (!ownA3 && !envA3) return null;
+  return env?.mixed ? "mixed" : "all";
+}
+
+/**
+ * True when an Express Documents file has A3 pages and the client has not
+ * chosen "Print on A3" or "Shrink to fit A4" (or another paper) yet.
+ * Plans and flows where A3 is not offered (group orders, older APIs) are
+ * never asked.
+ */
+export function needsA3Choice(file: StoredFile, print: ExpressPrint, offersA3 = true): boolean {
+  if (!offersA3 || print.product !== "documents") return false;
+  return fileA3Kind(file.detected) != null && print.a3Choice == null;
 }
 
 /**
@@ -252,6 +296,7 @@ export function defaultPrint(file: StoredFile): ExpressPrint {
     planSize: planSize ?? "24x36",
     planColour: "bw",
     switchedToPlans: false,
+    a3Choice: null,
   };
 }
 
@@ -288,9 +333,12 @@ export function expressWarnings(file: StoredFile, print: ExpressPrint): ExpressW
   const warnings: ExpressWarning[] = [];
   const own = filePaper(file.detected);
   const ownName = filePaperName(file.detected);
+  const hasA3 = fileA3Kind(file.detected) != null;
   if (print.product === "plans") {
     const plan = planMismatch(file, print);
     if (plan) warnings.push(plan);
+  } else if (hasA3 && print.paper === "a3") {
+    // Printing an A3 or mixed-A3 file on A3 matches its A3 pages.
   } else if (ownName && own !== print.paper) {
     warnings.push({
       code: "paper_size_mismatch",
@@ -350,12 +398,40 @@ export function openWarnings(file: StoredFile, print: ExpressPrint): ExpressWarn
 
 /**
  * Applies a settings change. Accepted warnings that no longer apply are
- * dropped, so the order only stores what the client actually saw.
+ * dropped, so the order only stores what the client actually saw. Picking a
+ * paper on an A3 file settles the A3 question without silently accepting
+ * mismatches on other flows (group orders, older APIs, or non-fit layouts).
  */
 export function changePrint(file: StoredFile, print: ExpressPrint, change: Partial<ExpressPrint>): ExpressPrint {
-  const next = { ...print, ...change };
+  const hasA3 = fileA3Kind(file.detected) != null;
+  const next: ExpressPrint = {
+    ...print,
+    ...change,
+    ...(change.paper && hasA3 && change.a3Choice === undefined ? { a3Choice: change.paper } : {}),
+  };
   const live = expressWarnings(file, next).map((warning) => warning.code);
   return { ...next, acceptedWarnings: next.acceptedWarnings.filter((code) => live.includes(code)) };
+}
+
+/**
+ * Applies the client's answer to the A3 prompt: full-size A3 or shrink to fit
+ * A4. Choosing Shrink to fit A4 accepts the paper-size mismatch so the old
+ * "File is A3, printing on A4 · Keep" warning goes away once chosen.
+ */
+export function chooseA3Paper(file: StoredFile, print: ExpressPrint, choice: "a3" | "a4"): ExpressPrint {
+  const next = changePrint(
+    file,
+    print,
+    choice === "a4" ? { paper: "a4", layout: "fit_to_paper", a3Choice: "a4" } : { paper: "a3", a3Choice: "a3" },
+  );
+  if (
+    choice === "a4" &&
+    expressWarnings(file, next).some((warning) => warning.code === "paper_size_mismatch") &&
+    !next.acceptedWarnings.includes("paper_size_mismatch")
+  ) {
+    return { ...next, acceptedWarnings: [...next.acceptedWarnings, "paper_size_mismatch"] };
+  }
+  return next;
 }
 
 export type ExpressChoices = {
@@ -421,12 +497,12 @@ export function looksRightHolds(tickedKey: string | null, choices: Pick<ExpressC
   return tickedKey != null && tickedKey === previewKey(choices.prints);
 }
 
-/** Every file's open warning must be accepted or fixed before the tick can be given. */
-export function canTickLooksRight(files: StoredFile[], prints: ExpressPrint[]): boolean {
+/** Every file's open warning (and any A3 paper choice) must be settled before the tick can be given. */
+export function canTickLooksRight(files: StoredFile[], prints: ExpressPrint[], offersA3 = true): boolean {
   if (!prints.length) return false;
   return prints.every((print) => {
     const file = files.find((row) => row.fileId === print.fileId);
-    return file != null && openWarnings(file, print).length === 0;
+    return file != null && !needsA3Choice(file, print, offersA3) && openWarnings(file, print).length === 0;
   });
 }
 

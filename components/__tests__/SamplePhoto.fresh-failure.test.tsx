@@ -21,7 +21,7 @@ describe("SamplePhoto on a fresh link", () => {
       </SafeAreaProvider>,
     );
 
-    fireEvent(screen.getByTestId("sample-photo-image"), "error");
+    fireEvent(screen.getByTestId("sample-photo-image"), "error", { nativeEvent: { error: "HTTP 403" } });
 
     expect(await screen.findByText("This photo will not load")).toBeTruthy();
     expect(screen.queryByTestId("sample-photo-refreshing")).toBeNull();

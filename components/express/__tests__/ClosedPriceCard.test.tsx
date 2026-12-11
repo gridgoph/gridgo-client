@@ -57,8 +57,9 @@ describe("ClosedPriceCard (gridgo-api#597)", () => {
     expect(screen.queryByRole("button", { name: /Send order|Knock/i })).toBeNull();
 
     // Logo is rendered in greyscale.
-    const logo = screen.getByTestId("shop-mark-logo");
-    expect(StyleSheet.flatten(logo.props.style)).toMatchObject({ filter: [{ grayscale: 1 }] });
+    expect(screen.getByTestId("shop-mark-logo")).toBeTruthy();
+    const frame = screen.getByTestId("shop-mark-logo-frame");
+    expect(StyleSheet.flatten(frame.props.style)).toMatchObject({ filter: [{ grayscale: 1 }] });
 
     await fireEvent.press(screen.getByRole("button", { name: "Order the regular way" }));
     expect(onRegular).toHaveBeenCalledTimes(1);

@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react-native";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter, type Href } from "expo-router";
 
 import { CategoryHuntField } from "@/components/CategoryHuntField";
 import { CategorySampleCard, CategorySampleRow } from "@/components/CategorySample";
@@ -24,7 +24,8 @@ import * as api from "@/lib/api";
 import { isHunting, subcategoryMatchesHunt } from "@/lib/categoryBrowse";
 import { boardListings } from "@/lib/photoLinks";
 import { userFacingError } from "@/lib/copy";
-import { findCategory, type ProductCategory, type ProductSubcategory } from "@/lib/productCategories";
+import { DOCS_CATEGORY_CODE } from "@/lib/docsPage";
+import { canonicalCategoryCode, findCategory, type ProductCategory, type ProductSubcategory } from "@/lib/productCategories";
 import { howSoonHref } from "@/lib/howSoon";
 import { planExpressFor, showsOperationsQuotes } from "@/lib/planExpress";
 import { isQuotedProduct, newQuoteHref } from "@/lib/quoteRequests";
@@ -60,6 +61,9 @@ export const CATEGORY_TOOLS_FROM = 8;
  */
 export default function CategoryScreen() {
   const { category: categoryCode } = useLocalSearchParams<{ category: string }>();
+  if (canonicalCategoryCode(categoryCode) === DOCS_CATEGORY_CODE) {
+    return <Redirect href="/docs" />;
+  }
   return <Category key={categoryCode} categoryCode={categoryCode} />;
 }
 

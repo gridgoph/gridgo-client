@@ -1,6 +1,7 @@
 import { ImageOff, Image as ImageIcon } from "lucide-react-native";
+import { Image } from "expo-image";
 import { useEffect, useRef, useState } from "react";
-import { Image, Pressable, ScrollView, View, type LayoutChangeEvent } from "react-native";
+import { Pressable, ScrollView, View, type LayoutChangeEvent } from "react-native";
 
 import { useThemeColors } from "@/hooks/useTheme";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -11,10 +12,13 @@ import {
   clampPhotoIndex,
   thumbStripOffset,
 } from "@/lib/gallery";
+import { PHOTO_CACHE_POLICY, photoSource } from "@/lib/photoLinks";
 
 export type StripPhoto = {
   /** The photo's signed link; null draws the empty plate. */
   uri: string | null;
+  /** The stored file, which keys the phone's cached copy (`photoSource`). */
+  fileId?: string | null;
   key: string;
 };
 
@@ -120,11 +124,11 @@ export function PhotoThumbStrip({
           >
             {photo.uri && !broken ? (
               <Image
-                source={{ uri: photo.uri }}
-                resizeMode="cover"
-                // Android decodes a remote photo at full size unless told to
-                // resize; every thumb in the strip is mounted at once.
-                resizeMethod="resize"
+                source={photoSource(photo.uri, photo.fileId)}
+                cachePolicy={PHOTO_CACHE_POLICY}
+                // Decoded at thumbnail size, not the upload's; every thumb in
+                // the strip is mounted at once.
+                contentFit="cover"
                 onError={() => {
                   const uri = photo.uri;
                   if (uri) setFailed((list) => (list.includes(uri) ? list : [...list, uri]));

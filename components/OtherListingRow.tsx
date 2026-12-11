@@ -97,6 +97,7 @@ export function OtherListingRow({ listing, onPress, onStalePhoto, showPlace = tr
               <SamplePhoto
                 url={samplePhotoUri(photo)}
                 expiresAt={photo?.downloadUrlExpiresAt}
+                fileId={photo?.fileId}
                 onStale={onStalePhoto}
                 altText={listing.name}
                 gutter="tight"

@@ -3,6 +3,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ListingGallery } from "@/components/ListingGallery";
 import type { CatalogPhoto } from "@/lib/api";
+import { imageSource } from "@/test/imageSource";
 
 const metrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -34,8 +35,10 @@ it("opens the full-screen viewer on the photo that was tapped, with every photo 
 
   expect(await screen.findByTestId("sample-photo-viewer")).toBeTruthy();
   expect(screen.getByText("2 / 3")).toBeTruthy();
-  expect(screen.getByTestId("sample-photo-viewer-image").props.source).toEqual({
+  // The loupe reuses the tile's cached copy: same file, same cache key.
+  expect(imageSource(screen.getByTestId("sample-photo-viewer-image"))).toEqual({
     uri: "https://cdn.example/sample-2.jpg",
+    cacheKey: "file_2",
   });
   await view.unmount();
 });

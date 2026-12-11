@@ -5,11 +5,11 @@ import { artworkErrorMessage, artworkPickRefusal, normalizeFileName } from "@/li
 import {
   changePrint,
   choicesKey,
+  chooseA3Paper,
   defaultPrint,
   defaultPrintV2,
   EXPRESS_MAX_FILES,
   planPrint,
-  filePageCount,
   previewKey,
   expressFileProblem,
   expressLimitProblem,
@@ -39,6 +39,7 @@ import {
   previewFile,
   specKey,
 } from "@/lib/expressPreview";
+import { clearThumbCache } from "@/lib/expressPageThumbs";
 import { SAMPLE_FILE, SAMPLE_PLACE, SAMPLE_SHOP, sampleDraft } from "@/lib/expressGuide";
 import { useExpressGuide } from "@/store/expressGuide";
 import { useExpressShops } from "@/store/expressShops";
@@ -49,7 +50,7 @@ import {
   printerChoiceMissing,
   usesShopPrices,
 } from "@/lib/whoPrints";
-import { isAskPrice, isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
+import { cardTotal, isAskPrice, isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -259,6 +260,8 @@ type ExpressState = {
   dismissUpload: (key: string) => void;
   showFile: (fileId: string) => void;
   changePrint: (fileId: string, change: Partial<ExpressPrint>) => void;
+  /** Answers the A3 file prompt: full-size A3 or shrink to fit A4 (gridgo-client#601). */
+  chooseA3Paper: (fileId: string, choice: "a3" | "a4") => void;
   acceptWarning: (fileId: string, code: ExpressWarningCode) => void;
   setTicked: (ticked: boolean) => void;
   setFulfilment: (fulfilment: ExpressFulfilment) => void;
@@ -821,6 +824,7 @@ export function savedPrint(
     planSize: plans ? planSize : base.planSize,
     planColour: plans && setting.colour === "colour" ? "colour" : "bw",
     switchedToPlans: false,
+    a3Choice: paper,
   };
 }
 
@@ -969,12 +973,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
       set({ step });
       return;
     }
-    // A longer document opens on every page's colour; one page, or Plans, on its settings.
-    const state = get();
-    const print = state.prints.find((row) => row.fileId === state.activeFileId) ?? state.prints[0];
-    const file = state.files.find((row) => row.fileId === print?.fileId);
-    const pages = file ? filePageCount(file) : null;
-    set({ step, previewView: print?.product === "documents" && (pages ?? 1) > 1 ? "pages" : "settings" });
+    // Single Preview layout for every file: settings and per-page colour live together.
+    set({ step, previewView: "settings" });
   },
 
   leave: () => set({ leaving: true }),
@@ -1095,6 +1095,13 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const file = state.files.find((row) => row.fileId === fileId);
     if (!file) return;
     set({ prints: state.prints.map((print) => (print.fileId === fileId ? changePrint(file, print, change) : print)) });
+  },
+
+  chooseA3Paper: (fileId, choice) => {
+    const state = get();
+    const file = state.files.find((row) => row.fileId === fileId);
+    if (!file) return;
+    set({ prints: state.prints.map((print) => (print.fileId === fileId ? chooseA3Paper(file, print, choice) : print)) });
   },
 
   acceptWarning: (fileId, code) => {
@@ -1436,7 +1443,12 @@ export const useExpress = create<ExpressState>((set, get) => ({
           // A GRIDGO that refused a plan's forced orientation prints Plans Auto.
           ...(product === "plans" && !state.planOrientation ? { orientation: "auto" as const } : {}),
         };
-        return file ? changePrint(file, print, next) : next;
+        if (!file) return next;
+        const updated = changePrint(file, print, next);
+        // Switching Documents -> Plans -> Documents keeps a prior Shrink-to-A4 answer without resurrecting the old warning.
+        return product === "documents" && print.a3Choice === "a4" && updated.paper === "a4"
+          ? chooseA3Paper(file, updated, "a4")
+          : updated;
       }),
       // Plans have no every-page colour view: the settings are the whole step.
       previewView: product === "plans" ? "settings" : state.previewView,
@@ -1479,7 +1491,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   loadFromPrice: async (prints) => {
     const state = get();
-    if (state.step !== "preview" || state.leaving || state.sample || state.group || state.printVersion !== 2 || state.whoPrints === "off" || !prints.length) return;
+    if ((state.step !== "files" && state.step !== "preview") || state.leaving || state.sample || state.group || state.printVersion !== 2 || state.whoPrints === "off" || !prints.length) return;
     const where = placeBody(state);
     if (!where) return;
     if (prints.length !== state.prints.length || prints.some((print, index) => print.fileId !== state.prints[index].fileId)) return;
@@ -1520,8 +1532,9 @@ export const useExpress = create<ExpressState>((set, get) => ({
         acceptFirst: true,
       }, controller.signal);
       const totals = read.shops
-        .filter((shop) => shop.selectable !== false && typeof shop.quote?.totalMinor === "number")
-        .map((shop) => shop.quote!.totalMinor as number);
+        .filter((shop) => shop.selectable !== false && !isAskPrice(shop))
+        .map(cardTotal)
+        .filter((value): value is number => value != null);
       mark({ status: "ready", minor: totals.length ? Math.min(...totals) : null });
     } catch {
       mark({ status: "error" });
@@ -1549,6 +1562,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     for (const handle of handles.values()) handle.cancel();
     handles.clear();
     pickedFiles.clear();
+    clearThumbCache();
     draftSeq++;
     cancelPrinterRead();
     cancelFromPriceReads();

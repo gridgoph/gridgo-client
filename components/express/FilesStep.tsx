@@ -3,24 +3,38 @@ import { CircleAlert, CircleCheck, FileText, FolderOpen, Image as ImageIcon, Lin
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { A3PaperAsk } from "@/components/express/A3PaperAsk";
 import { ExpressLinkField, ExpressLinkRow } from "@/components/express/ExpressLinks";
 import { GroupOrderCard } from "@/components/express/GroupOrderCard";
 import { GuideTarget } from "@/components/GuideTarget";
 import { UploadRow } from "@/components/upload/UploadRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
-import { EXPRESS_DOCUMENT_TYPES, EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } from "@/lib/express";
+import {
+  EXPRESS_DOCUMENT_TYPES,
+  EXPRESS_MAX_FILES,
+  expressFileProblem,
+  fileA3Kind,
+  filePageCount,
+  filePaperName,
+} from "@/lib/express";
+import { a3PaperVariants } from "@/lib/expressA3";
 import { EXPRESS_LINK_HINT, EXPRESS_LINK_NEEDS_FILE, EXPRESS_MAX_LINKS, expressLinksOffered } from "@/lib/expressDesignLinks";
 import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
 import { liveGeneration } from "@/lib/live";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { measureFileSize } from "@/lib/upload/fileSize";
-import { useExpress } from "@/store/express";
+import { cancelFromPriceReads, fromKey, previewsSettled, useExpress } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
-function FileRow({ file, divided }: { file: StoredFile; divided: boolean }) {
+function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boolean; offersA3: boolean }) {
   const colors = useThemeColors();
+  const prints = useExpress((state) => state.prints);
+  const place = useExpress((state) => state.place);
+  const fulfilment = useExpress((state) => state.fulfilment);
+  const fromPrices = useExpress((state) => state.fromPrices);
+  const print = prints.find((row) => row.fileId === file.fileId);
   const problem = expressFileProblem(file);
   const pages = filePageCount(file);
   const paper = filePaperName(file.detected);
@@ -28,32 +42,50 @@ function FileRow({ file, divided }: { file: StoredFile; divided: boolean }) {
   const facts = [pages ? `${pages} ${pages === 1 ? "page" : "pages"}` : null, paper, formatStorage(file.size)]
     .filter(Boolean)
     .join(" · ");
+  const ask =
+    !problem && offersA3 && print?.product === "documents" && fileA3Kind(file.detected) != null
+      ? a3PaperVariants(prints, file.fileId)
+      : null;
+  const where = { place, fulfilment };
   return (
-    <View className={divided ? "flex-row items-center gap-3 border-t border-outline-subtle py-2 pl-4" : "flex-row items-center gap-3 py-2 pl-4"}>
-      <View className="h-10 w-10 items-center justify-center rounded-md bg-surface-variant">
-        <Icon size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
+    <View className={divided ? "border-t border-outline-subtle" : undefined}>
+      <View className="flex-row items-center gap-3 py-2 pl-4">
+        <View className="h-10 w-10 items-center justify-center rounded-md bg-surface-variant">
+          <Icon size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
+        </View>
+        <View className="min-w-0 flex-1">
+          <Text className="text-body font-medium text-text-primary" numberOfLines={1}>
+            {file.originalFilename}
+          </Text>
+          <Text className={problem ? "text-caption text-error" : "text-caption text-text-muted"} numberOfLines={2}>
+            {problem ?? facts}
+          </Text>
+        </View>
+        {problem ? (
+          <CircleAlert size={20} color={colors.error} strokeWidth={2} accessibilityLabel="Cannot print" />
+        ) : (
+          <CircleCheck size={20} color={colors.success} strokeWidth={2} accessibilityLabel="Ready" />
+        )}
+        <Pressable
+          onPress={() => useExpress.getState().removeFile(file.fileId)}
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${file.originalFilename}`}
+          className="gg-touch items-center justify-center"
+        >
+          <X size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
+        </Pressable>
       </View>
-      <View className="min-w-0 flex-1">
-        <Text className="text-body font-medium text-text-primary" numberOfLines={1}>
-          {file.originalFilename}
-        </Text>
-        <Text className={problem ? "text-caption text-error" : "text-caption text-text-muted"} numberOfLines={2}>
-          {problem ?? facts}
-        </Text>
-      </View>
-      {problem ? (
-        <CircleAlert size={20} color={colors.error} strokeWidth={2} accessibilityLabel="Cannot print" />
-      ) : (
-        <CircleCheck size={20} color={colors.success} strokeWidth={2} accessibilityLabel="Ready" />
-      )}
-      <Pressable
-        onPress={() => useExpress.getState().removeFile(file.fileId)}
-        accessibilityRole="button"
-        accessibilityLabel={`Remove ${file.originalFilename}`}
-        className="gg-touch items-center justify-center"
-      >
-        <X size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
-      </Pressable>
+      {ask && print ? (
+        <View className="px-4 pb-3 pt-1">
+          <A3PaperAsk
+            file={file}
+            print={print}
+            a3Price={fromPrices[fromKey(ask.a3, where)]}
+            a4Price={fromPrices[fromKey(ask.a4, where)]}
+            surface="card"
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -88,13 +120,21 @@ function AddButton({
 }
 
 /** Step one: the documents. Each shows what GRIDGO read from it before anything is priced. */
-export function FilesStep() {
+export function FilesStep({ focused = true }: { focused?: boolean }) {
   const router = useRouter();
   const colors = useThemeColors();
   const files = useExpress((state) => state.files);
   const uploads = useExpress((state) => state.uploads);
+  const prints = useExpress((state) => state.prints);
+  const place = useExpress((state) => state.place);
+  const fulfilment = useExpress((state) => state.fulfilment);
+  const printVersion = useExpress((state) => state.printVersion);
+  const previews = useExpress((state) => state.previews);
+  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const [pickError, setPickError] = useState<string | null>(null);
   const full = files.length + uploads.length >= EXPRESS_MAX_FILES;
+  const filesReady = files.length > 0 && uploads.length === 0 && files.every((file) => !expressFileProblem(file));
+  const prepared = previewsSettled({ previews, printVersion }, prints);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -102,6 +142,23 @@ export function FilesStep() {
       mounted.current = false;
     };
   }, []);
+
+  // Read near-you A3 and A4 totals for any A3 document once the opening preview settles.
+  useEffect(() => {
+    if (!focused || !offersA3 || !filesReady || !prepared || !place) return;
+    const a3Files = files.filter((file) => {
+      const print = prints.find((row) => row.fileId === file.fileId);
+      return print?.product === "documents" && fileA3Kind(file.detected) != null;
+    });
+    if (!a3Files.length) return;
+    const store = useExpress.getState();
+    for (const file of a3Files) {
+      const variants = a3PaperVariants(prints, file.fileId);
+      void store.loadFromPrice(variants.a4);
+      void store.loadFromPrice(variants.a3);
+    }
+    return () => cancelFromPriceReads();
+  }, [focused, offersA3, filesReady, prepared, files, prints, place, fulfilment]);
 
   const pickFromPhone = async () => {
     setPickError(null);
@@ -164,7 +221,7 @@ export function FilesStep() {
       ) : (
         <View className="gg-card-flush">
           {files.map((file, index) => (
-            <FileRow key={file.fileId} file={file} divided={index > 0} />
+            <FileRow key={file.fileId} file={file} divided={index > 0} offersA3={offersA3} />
           ))}
           {shownLinks.map((link, index) => (
             <ExpressLinkRow key={link.url} link={link} divided={files.length + index > 0} />

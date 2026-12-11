@@ -1861,6 +1861,7 @@ function LineRow({
               <SamplePhoto
                 url={samplePhotoUri(line.listing?.photos?.[0])}
                 expiresAt={line.listing?.photos?.[0]?.downloadUrlExpiresAt}
+                fileId={line.listing?.photos?.[0]?.fileId}
                 onStale={onStalePhoto}
                 altText={name}
                 gutter="tight"
