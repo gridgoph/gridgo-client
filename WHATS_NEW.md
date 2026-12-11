@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.964 (Fix)
+
+- Cancel from an Express price check, show the updated price on the map pin, and keep Express ready times in step.
+
 ## 1.0.958 (New feature)
 
 - Express orders can now carry your Canva, Google Drive, Dropbox or WeTransfer link along with your files.
