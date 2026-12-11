@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import * as api from "@/lib/api";
-import type { CartLineRecord } from "@/lib/api";
+import type { AcceptedFormat, CartLineRecord } from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import { attachmentKey, lineAttachments } from "@/lib/artworkAttachments";
 import { useArtworkAttachments } from "@/store/artworkAttachments";
@@ -48,6 +48,18 @@ type DesignLinkState = {
    * GRIDGO, and the response to the save is the basket.
    */
   commit: (text: string, lineId: string, options?: { recheck?: boolean }) => Promise<void>;
+  /**
+   * The same check for a field with no cart line behind it (an Express
+   * order's links, `lib/expressDesignLinks.ts`). `keep` takes the proven
+   * link and answers null, or why it could not be kept.
+   */
+  commitTo: (
+    field: string,
+    text: string,
+    formats: AcceptedFormat[],
+    keep: (link: api.ArtworkLink) => Promise<string | null> | string | null,
+    options?: { recheck?: boolean },
+  ) => Promise<void>;
   /**
    * Check a link already on a line, once per session — checkout's way of
    * holding a link saved on an earlier visit to the bar a new paste meets.
@@ -141,44 +153,78 @@ export const useDesignLink = create<DesignLinkState>((set, get) => {
     }
   }
 
+  /**
+   * Check what was pasted into one field and hand the link GRIDGO should keep
+   * to `keep`, once it is proven public. A failed check stays in the field
+   * with its reason; nothing is kept.
+   */
+  async function commitField(
+    field: string,
+    text: string,
+    formats: AcceptedFormat[],
+    keep: (link: api.ArtworkLink, generation: number) => Promise<void>,
+    options: { recheck?: boolean },
+  ) {
+    const trimmed = text.trim();
+    // A paste commits, and the blur that follows it commits the same text:
+    // the first one is already checking and saving it.
+    if (!options.recheck && get().committed[field] === trimmed) return;
+    const generation = (generations.get(field) ?? 0) + 1;
+    generations.set(field, generation);
+    patch("committed", field, trimmed);
+
+    if (!trimmed) {
+      patch("saveError", field, null);
+      return;
+    }
+
+    const parsed = parseDesignLink(trimmed, formats);
+    if (!parsed.ok) return;
+
+    const key = checkKey(parsed.link);
+    let state = get().checks[key];
+    const stale = !state || state.phase === "failed" || options.recheck;
+    if (stale) {
+      patch("checks", key, { phase: "checking" });
+      state = await sharedCheck(parsed.link);
+      patch("checks", key, state);
+    }
+    if (generations.get(field) !== generation || !state || state.phase === "checking") return;
+
+    const blocked = linkVerdict(state)?.blocks ?? false;
+    if (blocked) return;
+    // Keep what the checker resolved a short link to, not the short link,
+    // and let its row read the same answer.
+    const kept = checkedLink(parsed.link, state.phase === "checked" ? state.check : null, formats);
+    if (checkKey(kept) !== key) patch("checks", checkKey(kept), state);
+    await keep(kept, generation);
+  }
+
   return {
     ...initial,
     setDraft: (lineId, text) => patch("drafts", lineId, text),
     commit: async (text, lineId, options = {}) => {
       const line = useCart.getState().cart?.lines.find((entry) => entry.id === lineId);
       if (!line) return;
-      const formats = line.listing?.acceptedFormats ?? [];
-      const trimmed = text.trim();
-      // A paste commits, and the blur that follows it commits the same text:
-      // the first one is already checking and saving it.
-      if (!options.recheck && get().committed[line.id] === trimmed) return;
-      const generation = (generations.get(line.id) ?? 0) + 1;
-      generations.set(line.id, generation);
-      patch("committed", line.id, trimmed);
-
-      if (!trimmed) {
-        patch("saveError", line.id, null);
-        return;
-      }
-
-      const parsed = parseDesignLink(trimmed, formats);
-      if (!parsed.ok) return;
-
-      const key = checkKey(parsed.link);
-      let state = get().checks[key];
-      const stale = !state || state.phase === "failed" || options.recheck;
-      if (stale) {
-        patch("checks", key, { phase: "checking" });
-        state = await sharedCheck(parsed.link);
-        patch("checks", key, state);
-      }
-      if (generations.get(line.id) !== generation || !state || state.phase === "checking") return;
-
-      const blocked = linkVerdict(state)?.blocks ?? false;
-      // Keep what the checker resolved a short link to, not the short link.
-      if (blocked) return;
-      const keep = checkedLink(parsed.link, state.phase === "checked" ? state.check : null, formats);
-      await add(line, keep, generation);
+      await commitField(lineId, text, line.listing?.acceptedFormats ?? [], (keep, generation) => add(line, keep, generation), options);
+    },
+    commitTo: async (field, text, formats, keep, options = {}) => {
+      await commitField(field, text, formats, async (link, generation) => {
+        patch("saving", field, true);
+        patch("saveError", field, null);
+        try {
+          const message = await keep(link);
+          if (generations.get(field) !== generation) return;
+          if (message) {
+            patch("saveError", field, message);
+            return;
+          }
+          patch("drafts", field, "");
+          patch("committed", field, "");
+        } finally {
+          if (generations.get(field) === generation) patch("saving", field, false);
+        }
+      }, options);
     },
     verify: async (link, options = {}) => {
       const key = checkKey(link);

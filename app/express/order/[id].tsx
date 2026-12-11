@@ -5,6 +5,7 @@ import { AppState, Pressable, ScrollView, Text, View } from "react-native";
 
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DesignLinkRow } from "@/components/DesignLinkRow";
 import { ErrorState } from "@/components/ErrorState";
 import { ReplacementCard } from "@/components/express/ReplacementCard";
 import { ExpressShopRecovery, expressShopRecoveryHeld } from "@/components/express/ExpressShopRecovery";
@@ -36,6 +37,7 @@ import { CLOSE_AS_FINE_BODY, CLOSE_AS_FINE_FAILED } from "@/lib/issueWindow";
 import { GUIDE_SAMPLE_ORDER_ID, SAMPLE_PICKUP_CODE, SAMPLE_SHOP } from "@/lib/expressGuide";
 import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptFirst";
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
+import { expressOrderLinks } from "@/lib/expressDesignLinks";
 import { serverClockKnown } from "@/lib/serverClock";
 import { pinStage, trackerOf } from "@/lib/orderTracker";
 import { homePickupPlace, isHomePrinter, mappablePickup, printerPhrase } from "@/lib/homePrinter";
@@ -449,6 +451,9 @@ function ExpressOrderScreen() {
   };
 
   // FormScreen, not a ScrollView: an A3 order asks for the payment reference here.
+  // The links that went with the files (gridgo-client#594): what the shop opens beside them.
+  const designLinks = expressOrderLinks(order);
+
   return (
     <FormScreen contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
       {/* The accept-first panels title the header per stage; this view takes its own name back. */}
@@ -590,6 +595,16 @@ function ExpressOrderScreen() {
         </Text>
       ) : null}
       {done ? <FriendPassCard /> : null}
+
+      {designLinks.length ? (
+        <View className="gg-card gap-1" accessibilityLabel="Design links sent with your files">
+          <Text className="text-body-lg font-medium text-text-primary">Design links</Text>
+          <Text className="text-caption text-text-muted">Sent to the shop with your files.</Text>
+          {designLinks.map((link) => (
+            <DesignLinkRow key={`${link.formatCode}:${link.url}`} link={link} />
+          ))}
+        </View>
+      ) : null}
 
       <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
         <Text className="text-body text-text-secondary underline">Order details</Text>

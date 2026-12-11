@@ -28,6 +28,7 @@ import { planSizeLabel, planTypeLabel } from "@/lib/expressPreview";
 import type { DeliveryPause } from "@/lib/gridgoHours";
 import { isHomePrinter } from "@/lib/homePrinter";
 import { DAVAO_DOWNTOWN } from "@/lib/geocode";
+import { clockLabel } from "@/lib/hubPickup";
 import { reviewMoment } from "@/lib/operatingHours";
 import { haversineMetres, isGeoPoint, type GeoPoint } from "@/lib/tracking";
 import { formatServiceFeeRate } from "@/lib/serviceFee";
@@ -157,7 +158,20 @@ export function isOpenPrinter(card: ExpressShop): boolean {
   return (card.selectable !== false || isAskPrice(card)) && card.isOpenNow !== false && card.openStatus !== "closed";
 }
 
-const isVerified = (card: ExpressShop) => card.verificationLevel === "verified";
+export const isVerifiedPrinter = (card: Pick<ExpressShop, "verificationLevel" | "verified">): boolean =>
+  card.verificationLevel === "verified" || (card.verificationLevel == null && card.verified === true);
+
+const isVerified = isVerifiedPrinter;
+
+/**
+ * A shop closed only by its weekly hours or a closed day, priced like an open
+ * shop behind the `closedShopPrice` switch (gridgo-api#597, PR #618). Shows
+ * its greyed total with a moon on the pin and card; never selectable for
+ * instant Express checkout.
+ */
+export function isClosedPrice(card: Pick<ExpressShop, "closedPrice" | "unavailableReason">): boolean {
+  return card.closedPrice === true && card.unavailableReason === "closed_hours";
+}
 
 /**
  * A shop GRIDGO lists only so the map is never empty: approved and live, but
@@ -220,7 +234,11 @@ function deliveryOff(
   card: Pick<ExpressShop, "unavailableReason"> & Partial<Pick<ExpressShop, "isOpenNow" | "openStatus">>,
   pause: DeliveryPause | null,
 ): pause is DeliveryPause {
-  return pause != null && card.unavailableReason === "closed_now" && !saysClosed(card);
+  return (
+    pause != null &&
+    (card.unavailableReason === "closed_now" || card.unavailableReason === "on_hold") &&
+    !saysClosed(card)
+  );
 }
 
 /**
@@ -246,13 +264,47 @@ function pausedPinLabel(pause: DeliveryPause): string {
   return pause.known ? NO_DELIVERY_PIN_LABEL : UNAVAILABLE_PIN_LABEL;
 }
 
-type GreyedCard = Pick<ExpressShop, "unavailableReason"> & Partial<Pick<ExpressShop, "isOpenNow" | "openStatus">>;
+const DAVAO_OFFSET_MS = 480 * 60_000;
+const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+function davaoDayNumber(ms: number): number {
+  const local = new Date(ms + DAVAO_OFFSET_MS);
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) / 86_400_000;
+}
+
+/**
+ * "Closed today · Opens Mon 8:00 AM" for a shop closed by its weekly hours or
+ * a closed day (gridgo-api#597, Knock decision Q4). Uses Davao time (+08:00).
+ * Falls back to "Closed now" when no future opening timestamp is sent.
+ */
+export function closedHoursLine(
+  card: Pick<ExpressShop, "nextOpeningAt" | "hours">,
+  now: Date = new Date(),
+): string {
+  const raw = card.nextOpeningAt ?? card.hours?.nextOpeningAt ?? null;
+  if (!raw) return "Closed now";
+  const atMs = Date.parse(raw);
+  const nowMs = now.getTime();
+  if (!Number.isFinite(atMs) || atMs <= nowMs) return "Closed now";
+  const local = new Date(atMs + DAVAO_OFFSET_MS);
+  const clock = clockLabel(local.getUTCHours() * 60 + local.getUTCMinutes());
+  const gap = davaoDayNumber(atMs) - davaoDayNumber(nowMs);
+  if (gap <= 0) return `Closed now · Opens ${clock}`;
+  const day = DAY_SHORT[local.getUTCDay()];
+  if (gap < 7) return `Closed today · Opens ${day} ${clock}`;
+  return `Closed today · Opens ${day}, ${MONTH_SHORT[local.getUTCMonth()]} ${local.getUTCDate()}, ${clock}`;
+}
+
+type GreyedCard = Pick<ExpressShop, "unavailableReason"> &
+  Partial<Pick<ExpressShop, "isOpenNow" | "openStatus" | "closedPrice" | "price" | "quote" | "pricePending" | "nextOpeningAt" | "hours">>;
 
 /**
  * The one plain line a greyed shop's card says. `pause` is GRIDGO's delivery
  * not running, given only on a Deliver read (`deliveryPause`).
  */
-export function unavailableWords(card: GreyedCard, pause: DeliveryPause | null = null): string {
+export function unavailableWords(card: GreyedCard, pause: DeliveryPause | null = null, now: Date = new Date()): string {
+  if (card.unavailableReason === "closed_hours") return closedHoursLine(card, now);
   if (deliveryOff(card, pause)) return `${deliveryPauseLine(pause)} ${SWITCH_TO_PICKUP_LINE}`;
   switch (card.unavailableReason) {
     case "express_off":
@@ -260,6 +312,7 @@ export function unavailableWords(card: GreyedCard, pause: DeliveryPause | null =
     case "product_not_offered":
       return "Doesn't print this through Express";
     case "closed_now":
+    case "on_hold":
       return "Closed now";
     case "too_far_for_delivery":
       return "Too far to deliver to you";
@@ -270,9 +323,16 @@ export function unavailableWords(card: GreyedCard, pause: DeliveryPause | null =
 
 /** What a greyed shop's pin says instead of a total. */
 export function unavailablePinLabel(card: GreyedCard, pause: DeliveryPause | null = null): string {
+  if (isClosedPrice(card)) {
+    const total = cardTotal(card as ExpressShop);
+    if (total != null) return pinPesos(total);
+    return isPricePending(card) ? FINDING_PRICE : "Closed";
+  }
   if (deliveryOff(card, pause)) return pausedPinLabel(pause);
   switch (card.unavailableReason) {
     case "closed_now":
+    case "closed_hours":
+    case "on_hold":
       return "Closed";
     case "too_far_for_delivery":
       return "Too far";
@@ -301,11 +361,23 @@ export function unavailableFootLine(count: number, pause: DeliveryPause | null =
     : `${count} shops near you are on the map, but can't take this Express order. Tap one to see why.`;
 }
 
+/** True when an unavailable shop is closed (hours, on hold, legacy closed_now, or explicit closed status). */
+export function isClosedUnavailable(
+  card: Pick<ExpressShop, "unavailableReason" | "isOpenNow" | "openStatus">,
+): boolean {
+  return (
+    card.unavailableReason === "closed_now" ||
+    card.unavailableReason === "closed_hours" ||
+    card.unavailableReason === "on_hold" ||
+    saysClosed(card)
+  );
+}
+
 /** True when every shop on the map is closed right now (for example at night). */
 export function allShopsClosed(
   cards: Pick<ExpressShop, "unavailableReason" | "isOpenNow" | "openStatus">[],
 ): boolean {
-  return cards.length > 0 && cards.every((card) => card.unavailableReason === "closed_now" || saysClosed(card));
+  return cards.length > 0 && cards.every(isClosedUnavailable);
 }
 
 /**
@@ -423,6 +495,8 @@ export function forPaper(cards: ExpressShop[], shopPrices: boolean): ExpressShop
 /**
  * Cards in a sort's order, for a list GRIDGO did not sort itself (the
  * order-scoped map after a price discussion). Unknown figures go last.
+ * Open shops always sort first and alone decide the sort order; closed and
+ * closed-price shops stay behind them in their existing order (gridgo-api#597).
  */
 export function sortShops(cards: ExpressShop[], sort: MapSort): ExpressShop[] {
   const last = Number.POSITIVE_INFINITY;
@@ -442,10 +516,17 @@ export function sortShops(cards: ExpressShop[], sort: MapSort): ExpressShop[] {
         return Number.isFinite(card.distanceMeters) ? card.distanceMeters : last;
     }
   };
-  return cards
+  const open: ExpressShop[] = [];
+  const closed: ExpressShop[] = [];
+  for (const card of cards) {
+    if (isOpenPrinter(card) && !isClosedPrice(card)) open.push(card);
+    else closed.push(card);
+  }
+  const sortedOpen = open
     .map((card, index) => ({ card, index, value: key(card) }))
     .sort((a, b) => (a.value === b.value ? a.index - b.index : a.value < b.value ? -1 : 1))
     .map((row) => row.card);
+  return [...sortedOpen, ...closed];
 }
 
 /** The printers the filters keep, in the server's order. */
@@ -591,6 +672,8 @@ export type PrinterPin = {
   name?: string;
   /** A greyed shop that cannot take this Express job (gridgo-client#498). */
   unavailable?: boolean;
+  /** Closed for its hours, showing its greyed Express total with a moon (gridgo-api#597). */
+  closedPrice?: boolean;
   /** Location-only pins cannot open a file-specific offer. */
   locationOnly?: boolean;
   /** A shop with no price yet (gridgo-api#530): a quieter pin, drawn under the priced ones. */
@@ -657,6 +740,28 @@ export function printerPins(
         area,
         name: home ? `Home printer in ${area}` : card.name,
         title: `${home ? `Home printer in ${area}` : card.name}, ${open ? "no price yet. Ask this shop for its price" : "closed"}`,
+      });
+      continue;
+    }
+    if (isClosedPrice(card)) {
+      const total = cardTotal(card);
+      const label = total != null ? pinPesos(total) : isPricePending(card) ? FINDING_PRICE : "Closed";
+      const name = home ? `Home printer in ${area}` : card.name;
+      const hoursLine = closedHoursLine(card);
+      pins.push({
+        id: card.supplierId,
+        kind: home ? "home" : "shop",
+        lat: point.lat,
+        lng: point.lng,
+        label,
+        priceMinor: null,
+        open: false,
+        closedPrice: true,
+        verified: isVerified(card),
+        selected: card.supplierId === input.selectedId,
+        area,
+        name,
+        title: [name, label, hoursLine].filter(Boolean).join(", "),
       });
       continue;
     }
@@ -742,7 +847,7 @@ export function groupListRows(pins: PrinterPin[], ids: string[]): GroupListRow[]
   for (const id of ids) {
     const pin = pins.find((row) => row.id === id);
     if (!pin || pin.locationOnly) continue;
-    const state = pin.open ? "Open" : pin.label === "Closed" ? "Closed" : "Not available";
+    const state = pin.open ? "Open" : pin.label === "Closed" || pin.closedPrice ? "Closed" : "Not available";
     const line = pin.label && pin.label !== state ? `${pin.label} · ${state}` : state;
     rows.push({ id, name: pin.name || pin.title.split(",")[0], line });
   }
@@ -922,16 +1027,17 @@ export function homeDistanceWords(meters: number | null | undefined): string | n
   return `about ${Number.isInteger(km) ? km : km.toFixed(1)} km`;
 }
 
-/** The shop card's facts line: "250 m · 3 min walk · 1 in line · ready in ~10 min" (walk time under 1 km on pick-up only). */
+/** The shop card's facts line: "250 m · 3 min walk · 1 in line · ready in ~10 min" (walk time under 1 km on pick-up only; queue and ready time hidden while closed). */
 export function cardFacts(card: ExpressShop, fulfilment: ExpressFulfilment, now: Date = new Date()): string {
   const home = isHomePrinter(card);
+  const closed = isClosedPrice(card) || saysClosed(card);
   const parts = home
-    ? [homeArea(card), homeDistanceWords(card.distanceMeters), readyWords(card.readyAt, now)]
+    ? [homeArea(card), homeDistanceWords(card.distanceMeters), closed ? null : readyWords(card.readyAt, now)]
     : [
         shopDistance(card.distanceMeters),
         pickupWalkWords({ fulfilment, distanceMeters: card.distanceMeters, walkingTimeMinutes: card.walkingTimeMinutes }),
-        lineWords(card.jobsAhead),
-        readyWords(card.readyAt, now),
+        closed ? null : lineWords(card.jobsAhead),
+        closed ? null : readyWords(card.readyAt, now),
       ];
   return parts.filter(Boolean).join(" · ");
 }

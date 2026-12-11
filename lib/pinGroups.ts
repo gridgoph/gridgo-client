@@ -37,6 +37,8 @@ export type GroupablePin = {
   name?: string;
   /** The smaller, quieter "Ask price" chip. */
   ask?: boolean;
+  /** Closed-for-hours priced pin (gridgo-api#597): carries a small moon and never counts toward group lowest price. */
+  closedPrice?: boolean;
   kind?: string;
   /** Information only (a printer before a place is set): cannot be opened, so a group of only these is no button. */
   locationOnly?: boolean;
@@ -129,9 +131,10 @@ function textWidth(text: string, size: number, scale: number): number {
 }
 
 /** A chip's box, px: the pill in `lib/mapHtml.ts` (`.pchip`), drawn centred on its point. */
-export function chipSize(pin: Pick<GroupablePin, "label" | "ask">, scale = 1): { width: number; height: number } {
+export function chipSize(pin: Pick<GroupablePin, "label" | "ask" | "closedPrice">, scale = 1): { width: number; height: number } {
   if (pin.ask) return { width: 2 + 22 + (pin.label ? 4 + textWidth(pin.label, 12, scale) : 0) + 9, height: ASK_HEIGHT };
-  return { width: 3 + 30 + (pin.label ? 6 + textWidth(pin.label, 15, scale) : 0) + 12, height: CHIP_HEIGHT };
+  const moon = pin.closedPrice ? 18 * scale : 0;
+  return { width: 3 + 30 + (pin.label ? 6 + textWidth(pin.label, 15, scale) : 0) + moon + 12, height: CHIP_HEIGHT };
 }
 
 /** A chip's tap target: the pill grown by its hit area, never under 44px tall. */
@@ -191,8 +194,12 @@ export function groupFace(
   } else if (!closed) {
     label = shared(open) ?? "shops";
     said = shared(open);
+  } else if (rows.every((pin) => pin.label === CLOSED || pin.closedPrice)) {
+    label = CLOSED;
+    said = "all closed";
   } else {
-    label = shared(rows) ?? NOT_AVAILABLE;
+    const plain = rows.filter((pin) => !pin.closedPrice);
+    label = plain.length === rows.length ? (shared(rows) ?? NOT_AVAILABLE) : NOT_AVAILABLE;
     said = label === CLOSED ? "all closed" : label.toLowerCase();
   }
   const tappable = rows.some((pin) => !pin.locationOnly);
@@ -409,7 +416,7 @@ export function pinGroupsFor(pins: GroupablePin[], options: PinGroupOptions = {}
   const key = JSON.stringify([
     options.maxZoom ?? null,
     options.textScale ?? null,
-    pins.map((pin) => [pin.id, pin.lat, pin.lng, pin.label, pin.open, pin.priceMinor ?? null, !!pin.selected, pin.name ?? null, !!pin.ask, pin.kind ?? null, !!pin.locationOnly]),
+    pins.map((pin) => [pin.id, pin.lat, pin.lng, pin.label, pin.open, pin.priceMinor ?? null, !!pin.selected, pin.name ?? null, !!pin.ask, !!pin.closedPrice, pin.kind ?? null, !!pin.locationOnly]),
   ]);
   if (cached?.key !== key) cached = { key, groups: pinGroupsByZoom(pins, options) };
   return cached.groups;
