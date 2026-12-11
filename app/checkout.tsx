@@ -131,6 +131,7 @@ import {
 import {
   isAddProductsListing,
   quantityLine,
+  samplePhotoCacheKey,
   samplePhotoUri,
   unitDisplayNoun,
   unitLine,
@@ -1859,9 +1860,11 @@ function LineRow({
           <View className="flex-row gap-3 p-3">
             <View className="w-16">
               <SamplePhoto
-                url={samplePhotoUri(line.listing?.photos?.[0])}
+                url={samplePhotoUri(line.listing?.photos?.[0], "thumb")}
                 expiresAt={line.listing?.photos?.[0]?.downloadUrlExpiresAt}
-                fileId={line.listing?.photos?.[0]?.fileId}
+                fileId={samplePhotoCacheKey(line.listing?.photos?.[0], "thumb")}
+                viewerUrl={samplePhotoUri(line.listing?.photos?.[0])}
+                viewerFileId={line.listing?.photos?.[0]?.fileId}
                 onStale={onStalePhoto}
                 altText={name}
                 gutter="tight"

@@ -14,7 +14,7 @@ import type { ExpressShop } from "@/lib/api";
 import { distanceLabel, pickupWalkWords, type ExpressFulfilment } from "@/lib/express";
 import type { DeliveryPause } from "@/lib/gridgoHours";
 import { isHomePrinter } from "@/lib/homePrinter";
-import { PHOTO_CACHE_POLICY, photoSource } from "@/lib/photoLinks";
+import { PHOTO_CACHE_POLICY, photoSource, photoVariant } from "@/lib/photoLinks";
 import {
   ASK_THIS_SHOP,
   cardFacts,
@@ -57,7 +57,7 @@ function Tick({ size = 18 }: { size?: number }) {
 
 /** The shop's logo, else its initials on yellow. Never a photo backdrop. */
 function ShopMark({ card, muted = false }: { card: ExpressShop; muted?: boolean }) {
-  const url = card.logo?.downloadUrl ?? null;
+  const { url, cacheKey } = photoVariant(card.logo, "thumb");
   const [failed, setFailed] = useState(false);
   // React Native 0.86 native takes filter arrays; react-native-web takes CSS filter strings.
   const greyscale = muted
@@ -69,12 +69,12 @@ function ShopMark({ card, muted = false }: { card: ExpressShop; muted?: boolean 
     <View className="h-14 w-14">
       {url && !failed ? (
         // The filter sits on a plain view: expo-image is not React Native's
-        // Image, and the logo is cached under its file so a re-read of the
+        // Image, and the logo is cached under its copy key so a re-read of the
         // shops (every map refresh signs the link afresh) is not a download.
         <View testID="shop-mark-logo-frame" className="h-14 w-14 overflow-hidden rounded-pill bg-surface-variant" style={greyscale ?? undefined}>
           <Image
             testID="shop-mark-logo"
-            source={photoSource(url, card.logo?.fileId)}
+            source={photoSource(url, cacheKey)}
             cachePolicy={PHOTO_CACHE_POLICY}
             contentFit="cover"
             onError={() => setFailed(true)}
@@ -813,7 +813,7 @@ export function UnavailableCard({
             <House size={26} color={colors.textMuted} strokeWidth={2.25} aria-hidden />
           </View>
         ) : (
-          <View style={card.logo?.downloadUrl ? { opacity: 0.45 } : undefined}>
+          <View style={photoVariant(card.logo, "thumb").url ? { opacity: 0.45 } : undefined}>
             <ShopMark card={{ ...card, verificationLevel: "starter", verified: false }} muted />
           </View>
         )}

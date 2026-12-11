@@ -10,7 +10,7 @@ import { SamplePhoto } from "@/components/SamplePhoto";
 import { ShopHoursLine } from "@/components/ShopHoursLine";
 import { fileViewer, spacing, typography } from "@/constants/theme";
 import { useThemeColors } from "@/hooks/useTheme";
-import { samplePhotoUri, unitLine } from "@/lib/listing";
+import { samplePhotoCacheKey, samplePhotoUri, unitLine } from "@/lib/listing";
 import { PLAN_READY_LINE, type PlanExpress } from "@/lib/planExpress";
 import { shopHoursSpoken, type ShopHoursView } from "@/lib/shopHours";
 import { useServiceFeeRateBps } from "@/store/platformSettings";
@@ -46,8 +46,9 @@ const TILE_INSET = 10;
 export function PlanExpressRow({ name, plan, listing, hours, onPress, onStalePhoto }: Props) {
   const colors = useThemeColors();
   const [viewing, setViewing] = useState(false);
-  const { photo, unit, label } = usePlanCardFacts({ name, plan, listing, hours });
+  const { photo, thumbUrl, thumbCacheKey, fileId, unit, label } = usePlanCardFacts({ name, plan, listing, hours });
   const pad = spacing.md;
+  const fullPhoto = photo ?? thumbUrl;
 
   return (
     <View testID={`plan-express-${plan.planType}`}>
@@ -66,9 +67,9 @@ export function PlanExpressRow({ name, plan, listing, hours, onPress, onStalePho
       >
         <View style={{ width: PHOTO_SIZE }} className="shrink-0">
           <SamplePhoto
-            url={photo}
+            url={thumbUrl}
             expiresAt={listing?.photos[0]?.downloadUrlExpiresAt}
-            fileId={listing?.photos[0]?.fileId}
+            fileId={thumbCacheKey}
             onStale={onStalePhoto}
             altText={listing?.photos[0]?.altText ?? name}
             emptyLabel="No sample"
@@ -108,13 +109,14 @@ export function PlanExpressRow({ name, plan, listing, hours, onPress, onStalePho
           )}
         </View>
       </Pressable>
-      {photo ? <ExpandButton name={name} onPress={() => setViewing(true)} corner={pad + PHOTO_SIZE} /> : null}
-      {photo ? (
+      {fullPhoto ? <ExpandButton name={name} onPress={() => setViewing(true)} corner={pad + PHOTO_SIZE} /> : null}
+      {fullPhoto ? (
         <PlanSampleViewer
           open={viewing}
           title={name}
           line={plan.line}
-          uri={photo}
+          uri={fullPhoto}
+          fileId={fileId}
           alt={listing?.photos[0]?.altText ?? name}
           onClose={() => setViewing(false)}
           onPrint={() => {
@@ -138,7 +140,8 @@ export function PlanExpressTile({ name, plan, listing, hours, onPress, onStalePh
   const slots = sampleCardSlots(fontScale, true);
   const [viewing, setViewing] = useState(false);
   const [width, setWidth] = useState<number | null>(null);
-  const { photo, unit, label } = usePlanCardFacts({ name, plan, listing, hours });
+  const { photo, thumbUrl, thumbCacheKey, fileId, unit, label } = usePlanCardFacts({ name, plan, listing, hours });
+  const fullPhoto = photo ?? thumbUrl;
   // The photo is square inside a 2 pt border and 8 pt of padding.
   const photoEdge = width != null ? width - 2 * TILE_INSET : null;
 
@@ -154,9 +157,9 @@ export function PlanExpressTile({ name, plan, listing, hours, onPress, onStalePh
       >
         <View className="p-2">
           <SamplePhoto
-            url={photo}
+            url={thumbUrl}
             expiresAt={listing?.photos[0]?.downloadUrlExpiresAt}
-            fileId={listing?.photos[0]?.fileId}
+            fileId={thumbCacheKey}
             onStale={onStalePhoto}
             altText={listing?.photos[0]?.altText ?? name}
             emptyLabel="No sample"
@@ -206,15 +209,16 @@ export function PlanExpressTile({ name, plan, listing, hours, onPress, onStalePh
           </View>
         </View>
       </Pressable>
-      {photo && photoEdge != null ? (
+      {fullPhoto && photoEdge != null ? (
         <ExpandButton name={name} onPress={() => setViewing(true)} corner={TILE_INSET + photoEdge} />
       ) : null}
-      {photo ? (
+      {fullPhoto ? (
         <PlanSampleViewer
           open={viewing}
           title={name}
           line={plan.line}
-          uri={photo}
+          uri={fullPhoto}
+          fileId={fileId}
           alt={listing?.photos[0]?.altText ?? name}
           onClose={() => setViewing(false)}
           onPrint={() => {
@@ -279,10 +283,14 @@ function ExpandButton({ name, onPress, corner }: { name: string; onPress: () => 
   );
 }
 
-/** What both drawings of the card read: the photo, the unit, and the spoken label. */
+/** What both drawings of the card read: the photo, its thumbnail, the unit, and the spoken label. */
 function usePlanCardFacts({ name, plan, listing, hours }: Pick<Props, "name" | "plan" | "listing" | "hours">) {
   const rate = useServiceFeeRateBps();
-  const photo = listing ? samplePhotoUri(listing.photos[0]) : null;
+  const first = listing?.photos[0];
+  const photo = first ? samplePhotoUri(first) : null;
+  const thumbUrl = first ? samplePhotoUri(first, "thumb") : null;
+  const thumbCacheKey = first ? samplePhotoCacheKey(first, "thumb") : null;
+  const fileId = first?.fileId ?? null;
   const unit = listing ? unitLine(listing) : null;
   const price = listing
     ? `from ${gridgoPriceLabel(listing.fromPriceMinor, rate, listing.clientFromPriceMinor)} ${unit}`
@@ -290,5 +298,5 @@ function usePlanCardFacts({ name, plan, listing, hours }: Pick<Props, "name" | "
   const label = [name, "Express", plan.line, hours ? shopHoursSpoken(hours) : PLAN_READY_LINE, price]
     .filter(Boolean)
     .join(", ");
-  return { photo, unit, label };
+  return { photo, thumbUrl, thumbCacheKey, fileId, unit, label };
 }

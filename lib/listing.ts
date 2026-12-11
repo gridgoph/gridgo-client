@@ -24,6 +24,7 @@ import {
 import { DOCX_CONTENT_TYPE, DOCX_MAX_MIB } from "@/lib/artworkUpload";
 import { clientFromPriceMinorOf, clientAmountMinor } from "@/lib/gridgoPrice";
 import { lineTotalMinor, squareUnitWord, unitWord } from "@/lib/measurement";
+import { photoVariant, type PhotoSize } from "@/lib/photoLinks";
 import { ARTWORK_LIMIT_LABEL } from "@/lib/upload/limits";
 
 /** Chosen option id per group id. One per group — every group is single-select. */
@@ -32,14 +33,23 @@ export type ListingSelection = Record<string, string>;
 /**
  * URI `<Image>` should load for a listing sample.
  *
- * Prefer the signed `downloadUrl` from the payload. The relative `url`
- * (`/catalog/media/:fileId`) is metadata, not image bytes — feeding it to
- * SamplePhoto yields an empty crop-mark plate.
+ * Prefer the signed `thumbUrl` / `mediumUrl` when requested, falling back to
+ * `downloadUrl`. The relative `url` (`/catalog/media/:fileId`) is metadata,
+ * not image bytes — feeding it to SamplePhoto yields an empty crop-mark plate.
  */
 export function samplePhotoUri(
   photo: Partial<CatalogPhoto> | null | undefined,
+  size: PhotoSize = "original",
 ): string | null {
-  return photo?.downloadUrl ?? null;
+  return photoVariant(photo, size).url;
+}
+
+/** Cache key matching `samplePhotoUri(photo, size)`. */
+export function samplePhotoCacheKey(
+  photo: Partial<CatalogPhoto> | null | undefined,
+  size: PhotoSize = "original",
+): string | null {
+  return photoVariant(photo, size).cacheKey;
 }
 
 // ---------------------------------------------------------------------------

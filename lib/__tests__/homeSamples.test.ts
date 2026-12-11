@@ -89,6 +89,39 @@ describe("featuredPrintsFrom", () => {
     expect(read[0].photos[0].downloadUrl).toBeUndefined();
   });
 
+  it("preserves small copy links, cache keys and hasSmallCopy on photos", () => {
+    const read = featuredPrintsFrom({
+      items: [
+        card("sci_flyer", {
+          photos: [
+            {
+              fileId: "file_sample",
+              sortOrder: 0,
+              url: "/catalog/media/file_sample",
+              downloadUrl: "https://storage.example/original.jpg",
+              downloadUrlExpiresAt: "2026-10-15T00:05:00.000Z",
+              thumbUrl: "https://storage.example/thumb.webp",
+              thumbCacheKey: "file_sample:thumb-v1",
+              mediumUrl: "https://storage.example/medium.webp",
+              mediumCacheKey: "file_sample:medium-v1",
+              hasSmallCopy: true,
+            },
+          ],
+        }),
+      ],
+    });
+
+    expect(read[0].photos[0]).toMatchObject({
+      fileId: "file_sample",
+      downloadUrl: "https://storage.example/original.jpg",
+      thumbUrl: "https://storage.example/thumb.webp",
+      thumbCacheKey: "file_sample:thumb-v1",
+      mediumUrl: "https://storage.example/medium.webp",
+      mediumCacheKey: "file_sample:medium-v1",
+      hasSmallCopy: true,
+    });
+  });
+
   /** An allowlist card in, an allowlist card out: nothing extra rides along. */
   it("carries no shop field even when one is sent", () => {
     const [read] = featuredPrintsFrom({
@@ -185,6 +218,31 @@ describe("keeping the held featured list", () => {
     const held = read("https://s/one");
     const next = read("https://s/two");
     expect(keepHeldFeatured(held, next, Date.parse("2026-10-15T00:04:45.000Z"))).toBe(next);
+  });
+
+  it("takes the new read when a photo gains a small copy cache key", () => {
+    const held = read("https://s/one");
+    const withCopy = featuredPrintsFrom({
+      items: [
+        card("sci_a"),
+        card("sci_b", {
+          photos: [
+            {
+              fileId: "file_b",
+              sortOrder: 0,
+              url: "/m/file_b",
+              downloadUrl: "https://s/two",
+              downloadUrlExpiresAt: "2026-10-15T00:05:00.000Z",
+              thumbUrl: "https://s/two-thumb",
+              thumbCacheKey: "file_b:thumb-v1",
+              hasSmallCopy: true,
+            },
+          ],
+        }),
+      ],
+    });
+    expect(sameFeaturedPrints(held, withCopy)).toBe(false);
+    expect(keepHeldFeatured(held, withCopy, BEFORE_EXPIRY)).toBe(withCopy);
   });
 
   it("takes the first read whole", () => {

@@ -6,7 +6,7 @@ import { SamplePhoto } from "@/components/SamplePhoto";
 import { ShopHoursLine } from "@/components/ShopHoursLine";
 import { spacing, typography } from "@/constants/theme";
 import type { CatalogItem, CatalogPhoto } from "@/lib/api";
-import { listingSummaryLine, minimumTag, printTimeLine, samplePhotoUri, unitLine } from "@/lib/listing";
+import { listingSummaryLine, minimumTag, printTimeLine, samplePhotoCacheKey, samplePhotoUri, unitLine } from "@/lib/listing";
 import type { ProductSubcategory } from "@/lib/productCategories";
 import { shopHoursSpoken, type ShopHoursView } from "@/lib/shopHours";
 import { useServiceFeeRateBps } from "@/store/platformSettings";
@@ -93,6 +93,14 @@ function sampleLabel(
 }
 
 function sampleUrl(listing: SampleListing | null): string | null {
+  return listing ? samplePhotoUri(listing.photos[0], "thumb") : null;
+}
+
+function sampleCacheKey(listing: SampleListing | null): string | null {
+  return listing ? samplePhotoCacheKey(listing.photos[0], "thumb") : null;
+}
+
+function sampleOriginalUrl(listing: SampleListing | null): string | null {
   return listing ? samplePhotoUri(listing.photos[0]) : null;
 }
 
@@ -114,7 +122,9 @@ export function CategorySampleRow({ subcategory, listing, onPress, onStalePhoto,
         <SamplePhoto
           url={sampleUrl(listing)}
           expiresAt={listing?.photos[0]?.downloadUrlExpiresAt}
-          fileId={listing?.photos[0]?.fileId}
+          fileId={sampleCacheKey(listing)}
+          viewerUrl={sampleOriginalUrl(listing)}
+          viewerFileId={listing?.photos[0]?.fileId}
           onStale={onStalePhoto}
           altText={listing?.photos[0]?.altText ?? subcategory.name}
           emptyLabel="No sample"
@@ -246,7 +256,9 @@ export function CategorySampleCard({
       <SamplePhoto
         url={sampleUrl(listing)}
         expiresAt={listing?.photos[0]?.downloadUrlExpiresAt}
-        fileId={listing?.photos[0]?.fileId}
+        fileId={sampleCacheKey(listing)}
+        viewerUrl={sampleOriginalUrl(listing)}
+        viewerFileId={listing?.photos[0]?.fileId}
         onStale={onStalePhoto}
         altText={listing?.photos[0]?.altText ?? subcategory.name}
         emptyLabel="No sample"

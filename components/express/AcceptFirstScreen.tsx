@@ -95,6 +95,7 @@ import {
   type ReceiptRejection,
 } from "@/lib/expressResend";
 import { isHomePrinter, mappablePickup } from "@/lib/homePrinter";
+import { photoVariant } from "@/lib/photoLinks";
 import { checkPaymentReference } from "@/lib/payment";
 import { savePaymentQrToPhotos, saveQrMessage, SAVE_QR_A11Y, SAVE_QR_LABEL } from "@/lib/savePaymentQr";
 import { DISCUSSION_SECONDS, latestLowered, loweredTotalLine, noDealInTimeLine, priceChangesOf, priceDiscussionOf, productOf } from "@/lib/priceDiscussion";
@@ -160,6 +161,8 @@ export type ShopFacts = {
   card: api.ExpressShop | null;
   /** The shop's signed logo: the order's own, else the map card's. Never a home printer's. */
   logoUrl: string | null;
+  /** Cache key matching `logoUrl` (`thumbCacheKey ?? fileId`). */
+  logoCacheKey: string | null;
 };
 
 /**
@@ -181,8 +184,12 @@ export function shopOf(
   const own = order && supplierId && order.supplierId === supplierId ? order : null;
   const ownName = own?.shopName?.trim() || null;
   const name = home ? "Home printer" : (ownName ?? card?.name ?? remembered?.name ?? UNNAMED_SHOP);
-  const logoUrl = home ? null : (own?.logo?.downloadUrl ?? card?.logo?.downloadUrl ?? null);
-  return { name, home, card, logoUrl };
+  const ownLogo = photoVariant(own?.logo, "thumb");
+  const cardLogo = photoVariant(card?.logo, "thumb");
+  const logo = home ? null : (ownLogo.url ? ownLogo : cardLogo);
+  const logoUrl = logo?.url ?? null;
+  const logoCacheKey = logoUrl ? (logo?.cacheKey ?? null) : null;
+  return { name, home, card, logoUrl, logoCacheKey };
 }
 
 /**
