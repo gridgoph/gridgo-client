@@ -21,6 +21,11 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.958 (New feature)
+
+- Express orders can now carry your Canva, Google Drive, Dropbox or WeTransfer link along with your files.
+- Closed shops on the Express map can now show their price and next opening time, plus a Verified shop explainer.
+
 ## 1.0.947 (New feature)
 
 - Founding Tester is now called Founding User across the app.
