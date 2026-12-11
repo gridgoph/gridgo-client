@@ -132,6 +132,12 @@ export function trackerOf(order: { tracker?: unknown } | null | undefined): Trac
   };
 }
 
+/** The server's ready time for this order: live tracker estimate when present, else the order's client promise. */
+export function orderReadyAt(order: { promiseBy?: string | null; tracker?: unknown } | null | undefined): string | null {
+  if (!order) return null;
+  return trackerOf(order)?.readyBy ?? order.promiseBy ?? null;
+}
+
 /** "2:41 PM" in Davao time. */
 export function clockOf(at: string | null | undefined): string | null {
   if (!at) return null;

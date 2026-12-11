@@ -15,6 +15,7 @@ import {
   counterPay,
   keepUntil,
   onMyWayErrorLine,
+  orderReadyAt,
   pinGroups,
   printLine,
   quickMessagesFor,
@@ -87,7 +88,7 @@ export function useShopFacts(order: api.Order): ShopFacts {
 
 /** "Ready in ~10 min", or "Ready by" a time once it is further off. */
 function readyIn(order: api.Order, now: number): { label: string; value: string | null } {
-  const at = trackerOf(order)?.readyBy ?? order.promiseBy ?? null;
+  const at = orderReadyAt(order);
   const minutes = at ? Math.ceil((Date.parse(at) - now) / 60_000) : Number.NaN;
   if (!at || !Number.isFinite(minutes)) return { label: "Ready in", value: null };
   if (minutes <= 1) return { label: "Ready in", value: "Any minute" };

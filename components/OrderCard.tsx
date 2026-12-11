@@ -11,6 +11,7 @@ import { groupTag } from "@/lib/basketGroups";
 import { paymentStatusLabel } from "@/lib/copy";
 import { paysInFull } from "@/lib/payment";
 import { orderReferenceSpoken } from "@/lib/orderReference";
+import { orderReadyAt } from "@/lib/orderTracker";
 import { expressSpecLine, readyLine } from "@/lib/express";
 import { readyByDate, readyEarlyLabel, READY_TIME_EXPLANATION } from "@/lib/readyTime";
 import { orderSampleLink } from "@/lib/sampleFirst";
@@ -58,7 +59,7 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
   const recoveryLine = recoveryHeld && order.shopRecovery ? shopRecoveryHeadline(order.shopRecovery) : null;
   const expressReady =
     express && !recoveryLine && !cancelledByReplacement && order.state !== "cancelled" && order.state !== "supplier_assigned"
-      ? readyLine(order.promiseBy)
+      ? readyLine(orderReadyAt(order))
       : null;
   const readyBy = express || order.state === "cancelled" ? null : readyByDate(order.promiseBy);
   // Before a supplier accepts there is no exact price, so the card carries the

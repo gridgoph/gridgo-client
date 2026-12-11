@@ -78,9 +78,15 @@ export function askNoDealReason(
  * chosen shop, no longer a call to ask. Its pin carries the agreed total once
  * the client agreed, and only the shop's mark before that.
  */
-export function askedPinCard(card: ExpressShop, order: Pick<Order, "expressOrder">): ExpressShop {
+export function askedPinCard(
+  card: ExpressShop,
+  order: Pick<Order, "expressOrder">,
+): ExpressShop {
   const discussion = order.expressOrder?.priceDiscussion;
   const agreed = discussion?.status === "agreed" ? (discussion.offer?.totalMinor ?? null) : null;
+  const changes = order.expressOrder?.priceChanges ?? discussion?.priceChanges ?? [];
+  const latestChanged = changes.length ? changes[changes.length - 1]?.newTotalMinor ?? null : null;
+  const live = agreed != null ? (latestChanged ?? agreed) : null;
   return {
     ...card,
     askPrice: false,
@@ -88,7 +94,7 @@ export function askedPinCard(card: ExpressShop, order: Pick<Order, "expressOrder
     selectable: true,
     pricePending: false,
     quote: null,
-    price: agreed != null ? { totalMinor: agreed, printedPages: 0, perPageMinor: 0, perPageMixed: false } : null,
+    price: live != null ? { totalMinor: live, printedPages: 0, perPageMinor: 0, perPageMixed: false } : null,
   };
 }
 

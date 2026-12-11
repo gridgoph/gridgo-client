@@ -9,7 +9,7 @@
  * words on it. The server decides every state; nothing here guesses one.
  */
 
-import { awaitingPrices } from "@/lib/askPrice";
+import { askedPinCard, awaitingPrices } from "@/lib/askPrice";
 import { serverClockKnown } from "@/lib/serverClock";
 import type {
   ExpressMoney,
@@ -17,6 +17,7 @@ import type {
   ExpressPayOption,
   ExpressPrinterSort,
   ExpressRerouteCandidate,
+  ExpressShop,
   ExpressShopExtras,
   Order,
 } from "@/lib/api";
@@ -401,6 +402,48 @@ export function offeredShopPin(
   const shop = known[candidate.supplierId];
   if (!shop || shop.printerType === "home" || !shop.location) return "none";
   return { lat: shop.location.lat, lng: shop.location.lng };
+}
+
+/** The live total the order charges now, after any price lowering, raise or extra. */
+export function liveOrderTotalMinor(
+  order: Pick<Order, "totalMinor" | "effectiveTotalMinor" | "supplementalTotalMinor" | "expressOrder">,
+): number | null {
+  const expressTotal = order.expressOrder?.money?.totalMinor ?? order.expressOrder?.payment?.options?.amountMinor ?? null;
+  if (typeof expressTotal === "number" && Number.isFinite(expressTotal)) return expressTotal;
+  const base = order.effectiveTotalMinor ?? order.totalMinor ?? null;
+  if (typeof base === "number" && Number.isFinite(base)) return base + (order.supplementalTotalMinor ?? 0);
+  return null;
+}
+
+/**
+ * The map cards behind the Accept-first and Pickup PIN screens: the lit shop's
+ * pin always carries the live order total (or the offered candidate's total on
+ * a price check), never the stale figure captured before Send.
+ */
+export function backdropPinCards(
+  cards: ExpressShop[],
+  order: Pick<Order, "supplierId" | "totalMinor" | "effectiveTotalMinor" | "supplementalTotalMinor" | "expressOrder">,
+): ExpressShop[] {
+  const candidate = order.expressOrder?.reroute?.status === "price_check"
+    ? (order.expressOrder.reroute.candidate ?? null)
+    : null;
+  const current = candidate?.supplierId ?? order.supplierId ?? order.expressOrder?.currentSupplierId ?? null;
+  if (!current) return cards;
+  const liveTotal = candidate ? candidate.totalMinor : liveOrderTotalMinor(order);
+  return cards.map((card) => {
+    if (card.supplierId !== current) return card;
+    if (!candidate && card.askPrice === true) return askedPinCard(card, order);
+    if (typeof liveTotal !== "number" || !Number.isFinite(liveTotal)) return card;
+    const pages = order.expressOrder?.money?.printedPages ?? card.price?.printedPages ?? 0;
+    return {
+      ...card,
+      ...(candidate ? { askPrice: false, pricePending: false, expressAvailable: true, selectable: true } : {}),
+      price: card.price
+        ? { ...card.price, totalMinor: liveTotal }
+        : { totalMinor: liveTotal, printedPages: pages, perPageMinor: 0, perPageMixed: false },
+      quote: card.quote ? { ...card.quote, totalMinor: liveTotal } : card.quote,
+    };
+  });
 }
 
 /**
