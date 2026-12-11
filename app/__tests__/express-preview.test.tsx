@@ -4,8 +4,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as api from "@/lib/api";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
 import { renderScreen } from "@/test/renderScreen";
-import { PLAN_FILE, QUOTE_FILE, seedPreview } from "@/test/expressPreviewFixtures";
-import { useExpress } from "@/store/express";
+import { fromKey, useExpress } from "@/store/express";
+import { PLACE, PLAN_FILE, QUOTE_FILE, seedPreview } from "@/test/expressPreviewFixtures";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
 jest.mock("@/lib/api", () => ({
@@ -89,6 +89,15 @@ it("leaves the cheaper B&W line without a price until a price exists", async () 
   await renderScreen(step);
   expect(screen.getByText("Cheapest")).toBeTruthy();
   expect(screen.queryByText(/…/)).toBeNull();
+});
+
+it("shows Finding prices… in the footer while near-you prices are loading (S2)", async () => {
+  const print = seedPreview({ print: { colourMode: "choose", colourPages: "8" } });
+  const key = fromKey([print], { place: PLACE, fulfilment: "pickup" });
+  useExpress.setState({ fromPrices: { [key]: { status: "loading" } } });
+  await renderScreen(step);
+  expect(screen.getByText("Finding prices…")).toBeTruthy();
+  expect(screen.queryByText("Priced next")).toBeNull();
 });
 
 it("draws a one-page file's settings with its paper warning, and holds Looks right until it is settled", async () => {

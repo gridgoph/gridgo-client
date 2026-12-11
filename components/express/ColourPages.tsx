@@ -61,8 +61,9 @@ function RealPageThumb({
     >
       {thumb.kind === "image" ? (
         <Image
-          source={{ uri: thumb.uri }}
-          contentFit="cover"
+          source={{ uri: thumb.uri, cacheKey: thumb.cacheKey }}
+          cachePolicy="memory-disk"
+          contentFit="contain"
           style={{ width: "100%", height: "100%", ...(bw ? { filter: [{ grayscale: 1 }] } : {}) }}
           onError={onError}
           testID={`preview-page-thumb-${page}`}

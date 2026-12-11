@@ -107,11 +107,104 @@ it("loads real rendered page thumbnails for every page in the initial window", a
     expect(screen.getByTestId("preview-page-thumb-1")).toBeTruthy();
     expect(screen.getByTestId("preview-page-thumb-10")).toBeTruthy();
   });
-  expect(screen.getByTestId("preview-page-thumb-3").props.source).toEqual([
-    { uri: "https://preview.test/file_out_ten/page-3.png" },
+  const thumb3 = screen.getByTestId("preview-page-thumb-3");
+  expect(thumb3.props.source).toEqual([
+    {
+      uri: "https://preview.test/file_out_ten/page-3.png",
+      cacheKey: "express-thumb:/files/file_out_ten/preview-url?page=3",
+    },
   ]);
+  expect(thumb3.props.cachePolicy).toBe("memory-disk");
+  expect(thumb3.props.contentFit).toBe("contain");
   expect(api.getPagePreviewUrl).toHaveBeenCalledWith("/files/file_out_ten/preview-url?page=1");
   expect(api.getPagePreviewUrl).toHaveBeenCalledWith("/files/file_out_ten/preview-url?page=10");
+});
+
+it("keeps Auto thumbnails stable without re-fetching when Choose finishes preparing a new output", async () => {
+  const autoPrint = seedTenPageDoc(true);
+  useExpress.getState().goTo("preview");
+  jest.mocked(api.getPagePreviewUrl).mockImplementation(async (path: string) => {
+    const match = /\?page=(\d+)/.exec(path);
+    const page = match ? Number(match[1]) : 1;
+    return {
+      fileId: "file_out_ten",
+      url: `https://preview.test/file_out_ten/page-${page}.png`,
+      contentType: "image/png",
+      page,
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      expiresInSeconds: 900,
+    };
+  });
+
+  await renderScreen(<PreviewStep />);
+  await waitFor(() => expect(screen.getByTestId("preview-page-thumb-10")).toBeTruthy());
+  expect(api.getPagePreviewUrl).toHaveBeenCalledTimes(10);
+
+  // Switch to Choose and land a newly prepared Choose preview with a new outputFileId.
+  const choosePrint = { ...autoPrint, colourMode: "choose" as const, colourPages: "3" };
+  await act(async () => {
+    useExpress.setState((state) => ({
+      prints: [choosePrint],
+      previews: {
+        ...state.previews,
+        [specKey(choosePrint)]: {
+          fileId: TEN_PAGE_FILE.fileId,
+          analysisKey: "d".repeat(64),
+          status: "ready",
+          outputFileId: "file_out_choose",
+          pages: tenPages(true).map((row) => ({
+            ...row,
+            preview: {
+              status: "ready" as const,
+              page: row.page,
+              downloadUrlPath: `/files/file_out_choose/preview-url?page=${row.page}`,
+              retryPath: `/files/file_out_choose/preview?page=${row.page}`,
+            },
+          })),
+        },
+      },
+    }));
+  });
+
+  // Zero extra thumbnail fetches and zero skeleton flashes: page 3 still shows the cached Auto image.
+  expect(api.getPagePreviewUrl).toHaveBeenCalledTimes(10);
+  expect(screen.getByTestId("preview-page-thumb-3").props.source).toEqual([
+    {
+      uri: "https://preview.test/file_out_ten/page-3.png",
+      cacheKey: "express-thumb:/files/file_out_ten/preview-url?page=3",
+    },
+  ]);
+});
+
+it("degrades gracefully on an older server that omits per-page preview URLs (T1)", async () => {
+  seedTenPageDoc(false);
+  useExpress.getState().goTo("preview");
+  // Older server still sets outputFileId on the prepared file for page 1 only.
+  const print = useExpress.getState().prints[0];
+  useExpress.setState((state) => ({
+    previews: {
+      [specKey(print)]: {
+        ...state.previews[specKey(print)],
+        outputFileId: "file_out_legacy",
+      },
+    },
+  }));
+  jest.mocked(api.getPagePreviewUrl).mockResolvedValue({
+    fileId: "file_out_legacy",
+    url: "https://preview.test/file_out_legacy/page-1.png",
+    contentType: "image/png",
+    page: 1,
+    expiresAt: "2099-01-01T00:00:00.000Z",
+    expiresInSeconds: 900,
+  });
+
+  await renderScreen(<PreviewStep />);
+
+  await waitFor(() => expect(screen.getByTestId("preview-page-thumb-1")).toBeTruthy());
+  expect(api.getPagePreviewUrl).toHaveBeenCalledTimes(1);
+  expect(api.getPagePreviewUrl).toHaveBeenCalledWith("/files/file_out_legacy/preview-url");
+  expect(screen.getByTestId("preview-page-fallback-2")).toBeTruthy();
+  expect(screen.getByTestId("preview-page-fallback-10")).toBeTruthy();
 });
 
 it("retries 503 preview_busy responses and renders the page image once ready", async () => {
@@ -141,7 +234,10 @@ it("retries 503 preview_busy responses and renders the page image once ready", a
       await jest.advanceTimersByTimeAsync(5500);
     });
     expect(screen.getByTestId("preview-page-thumb-1").props.source).toEqual([
-      { uri: "https://preview.test/retry/page-1.png" },
+      {
+        uri: "https://preview.test/retry/page-1.png",
+        cacheKey: "express-thumb:/files/file_out_ten/preview-url?page=1",
+      },
     ]);
     await view.unmount();
   } finally {

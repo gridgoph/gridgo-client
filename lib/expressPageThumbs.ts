@@ -24,6 +24,16 @@ export const THUMB_CACHE_MAX = 120;
 
 export type CachedThumb = { uri: string; expiresAt: string | null };
 
+/**
+ * Stable `expo-image` disk/memory cache key for a prepared page preview.
+ * Signed URLs rotate every 15 minutes, while `downloadUrlPath` is keyed by the
+ * content-addressed `outputFileId` and page number, so `expo-image` reuses the
+ * cached bitmap across URL refreshes and screen revisits.
+ */
+export function thumbCacheKey(downloadUrlPath: string): string {
+  return `express-thumb:${downloadUrlPath}`;
+}
+
 const thumbCache = new Map<string, CachedThumb>();
 
 /** Read a fresh signed URL from the in-memory cache; evicts stale entries. */
@@ -78,10 +88,12 @@ export function requestedThumbSources(
 /**
  * Picks the best ready prepared preview for rendering page thumbnails.
  *
- * Uses the exact `specKey(print)` when ready; while a colour-mode switch
- * (`Auto` <-> `Choose` <-> `All B&W`) is still preparing, falls back to the
- * ready preview for the same page geometry (preferring `Auto` so colour pages
- * keep their colour while B&W pages render grayscale via `RealPageThumb`).
+ * For Documents, prefers the same-geometry `Auto` preview even after a
+ * `Choose` or `All B&W` output becomes ready: `RealPageThumb` already applies
+ * per-page grayscale locally, so keeping the `Auto` output avoids flashing all
+ * thumbnails back to skeletons and avoids re-rendering up to 12 pages on the
+ * server on every colour tap. Paper, orientation, layout, sides and page-range
+ * changes still switch to the new geometry's preview.
  */
 export function readyPreviewForThumbnails(
   previews: Record<string, ExpressPreviewFile>,
@@ -89,11 +101,12 @@ export function readyPreviewForThumbnails(
 ): ExpressPreviewFile | null {
   const exactKey = specKey(print);
   const exact = previews[exactKey];
-  if (exact?.status === "ready") return exact;
   if (print.product === "documents") {
     const auto = previews[specKey({ ...print, colourMode: "auto", colourPages: "" })];
     if (auto?.status === "ready") return auto;
+    if (exact?.status === "ready") return exact;
     const target = JSON.parse(exactKey) as unknown[];
+    let bwFallback: ExpressPreviewFile | null = null;
     for (const [key, value] of Object.entries(previews)) {
       if (value?.status !== "ready") continue;
       try {
@@ -107,12 +120,15 @@ export function readyPreviewForThumbnails(
           parsed[7] === target[7] &&
           parsed[8] === target[8]
         ) {
-          return value;
+          // Prefer a colour-preserving output over all_bw when available.
+          if (parsed[2] !== "all_bw") return value;
+          bwFallback = value;
         }
       } catch {
         continue;
       }
     }
+    if (bwFallback) return bwFallback;
   }
   return exact ?? null;
 }

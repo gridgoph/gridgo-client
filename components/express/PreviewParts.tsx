@@ -115,6 +115,7 @@ export function ExpandableThumb({
   file,
   print,
   previewUri = null,
+  previewCacheKey = null,
   onExpand,
   height = 54,
 }: {
@@ -122,6 +123,8 @@ export function ExpandableThumb({
   print: ExpressPrint;
   /** Prepared page 1 image from `POST /express/preview`, preferred over the original upload preview. */
   previewUri?: string | null;
+  /** Stable `expo-image` cache key matching page 1 in the thumbnail strip. */
+  previewCacheKey?: string | null;
   onExpand: () => void;
   height?: number;
 }) {
@@ -144,6 +147,7 @@ export function ExpandableThumb({
         colour={plans ? (planInk(print) === "colour" ? "colour" : "bw") : print.colourMode === "all_bw" ? "bw" : "colour"}
         sides={plans ? "one" : print.sides}
         uri={previewUri ?? image.uri}
+        cacheKey={previewUri ? previewCacheKey : null}
         fileSize={fileSizeOf(file)}
         height={height}
         landscape={printsLandscape(print.orientation, fileSizeOf(file))}
@@ -167,6 +171,7 @@ export function PreviewFileCard({
   index,
   count,
   pageOneUri = null,
+  pageOneCacheKey = null,
   onExpand,
 }: {
   file: StoredFile;
@@ -175,6 +180,8 @@ export function PreviewFileCard({
   count: number;
   /** Real rendered page 1 from `POST /express/preview`, when available. */
   pageOneUri?: string | null;
+  /** Stable `expo-image` cache key matching page 1 in the thumbnail strip. */
+  pageOneCacheKey?: string | null;
   onExpand: () => void;
 }) {
   const colors = useThemeColors();
@@ -191,7 +198,7 @@ export function PreviewFileCard({
   return (
     <View className="rounded-card bg-surface-variant px-3 pt-2.5">
       <View className="flex-row items-center gap-3 pb-1.5">
-        <ExpandableThumb file={file} print={print} previewUri={pageOneUri} onExpand={onExpand} />
+        <ExpandableThumb file={file} print={print} previewUri={pageOneUri} previewCacheKey={pageOneCacheKey} onExpand={onExpand} />
         <View className="min-w-0 flex-1 gap-0.5">
           <Text className="text-body-lg font-bold text-text-primary" numberOfLines={1}>
             {file.originalFilename}

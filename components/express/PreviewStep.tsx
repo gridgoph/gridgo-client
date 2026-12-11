@@ -560,6 +560,7 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
         ? `From ${pinPesos(nowMinor)} · was ${pinPesos(beforeMinor)}`
         : `From ${pinPesos(nowMinor)} nearby`
       : null;
+  const findingPrice = !plans && now?.status === "loading";
 
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
@@ -593,7 +594,7 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
           {livePrice ? (
             <Text className="text-caption font-bold text-text-primary">{livePrice}</Text>
           ) : (
-            <Text className="text-caption text-text-secondary">{plans ? "Each shop prices it" : "Priced next"}</Text>
+            <Text className="text-caption text-text-secondary">{findingPrice ? "Finding prices…" : plans ? "Each shop prices it" : "Priced next"}</Text>
           )}
         </View>
       </View>

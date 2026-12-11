@@ -487,9 +487,19 @@ export function PreviewSettings({
     change(next);
   };
 
+  const pageOne = thumbs.thumbFor(0);
+
   return (
     <View className={plans ? "gap-1.5" : "gap-2"}>
-      <PreviewFileCard file={file} print={print} index={index} count={count} pageOneUri={thumbs.thumbFor(0).uri} onExpand={onExpand} />
+      <PreviewFileCard
+        file={file}
+        print={print}
+        index={index}
+        count={count}
+        pageOneUri={pageOne.uri}
+        pageOneCacheKey={pageOne.cacheKey}
+        onExpand={onExpand}
+      />
       <Segmented label="Product" options={PRODUCTS} value={print.product} onChange={(product) => useExpress.getState().setProduct(product)} />
       {plans ? (
         <>

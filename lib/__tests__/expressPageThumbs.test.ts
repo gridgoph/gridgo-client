@@ -7,6 +7,7 @@ import {
   requestedThumbSources,
   THUMB_CACHE_MAX,
   THUMB_SCROLL_AHEAD,
+  thumbCacheKey,
   writeCachedThumb,
 } from "@/lib/expressPageThumbs";
 import type { ExpressPreviewFile, StoredFile } from "@/lib/api";
@@ -117,12 +118,25 @@ describe("readyPreviewForThumbnails", () => {
     detected: { pageCount: 10, pageSize: "A4", widthMilli: 210000, heightMilli: 297000 },
   } as StoredFile;
 
-  it("keeps the ready Auto preview while Choose is still preparing for the same geometry", () => {
+  it("keeps the ready Auto preview while Choose is still preparing and even after Choose finishes ready", () => {
     const autoPrint = defaultPrintV2(docFile);
     const choosePrint = { ...autoPrint, colourMode: "choose" as const, colourPages: "3, 5" };
+    const bwPrint = { ...autoPrint, colourMode: "all_bw" as const };
     const autoReady = preparedFile(10);
-    const previews = { [specKey(autoPrint)]: autoReady };
-    expect(readyPreviewForThumbnails(previews, choosePrint)).toBe(autoReady);
+    const chooseReady: ExpressPreviewFile = { ...preparedFile(10), outputFileId: "file_out_choose" };
+    const bwReady: ExpressPreviewFile = { ...preparedFile(10), outputFileId: "file_out_bw" };
+
+    // While Choose is still preparing:
+    expect(readyPreviewForThumbnails({ [specKey(autoPrint)]: autoReady }, choosePrint)).toBe(autoReady);
+
+    // Even after Choose and All B&W are ready with new outputFileIds, keep Auto so thumbnails never flash:
+    const allReady = {
+      [specKey(autoPrint)]: autoReady,
+      [specKey(choosePrint)]: chooseReady,
+      [specKey(bwPrint)]: bwReady,
+    };
+    expect(readyPreviewForThumbnails(allReady, choosePrint)).toBe(autoReady);
+    expect(readyPreviewForThumbnails(allReady, bwPrint)).toBe(autoReady);
   });
 
   it("does not reuse thumbnails across different paper sizes", () => {
@@ -130,5 +144,9 @@ describe("readyPreviewForThumbnails", () => {
     const chooseLong = { ...autoA4, paper: "long" as const, colourMode: "choose" as const };
     const previews = { [specKey(autoA4)]: preparedFile(10) };
     expect(readyPreviewForThumbnails(previews, chooseLong)).toBeNull();
+  });
+
+  it("derives a stable expo-image cache key per rendered page path", () => {
+    expect(thumbCacheKey("/files/file_out/preview-url?page=3")).toBe("express-thumb:/files/file_out/preview-url?page=3");
   });
 });
