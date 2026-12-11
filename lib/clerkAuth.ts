@@ -1,14 +1,6 @@
 import { safeErrorText } from "@/lib/connectionError";
 
-const GRIDGO_ROLES = [
-  "client",
-  "supplier",
-  "rider",
-  "ops_admin",
-  "super_admin",
-] as const;
-
-export type GridgoRole = (typeof GRIDGO_ROLES)[number];
+export type GridgoRole = "client" | "supplier" | "rider" | "ops_admin" | "super_admin";
 
 type ClerkErrorShape = {
   errors?: {
