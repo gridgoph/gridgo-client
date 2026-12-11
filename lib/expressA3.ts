@@ -34,12 +34,14 @@ export function a3PaperVariants(prints: ExpressPrint[], fileId: string): { a3: E
 /**
  * The price line shown directly on the "Print on A3" or "Shrink to fit A4"
  * button. When no nearby shop lists an A3 price (shops price A3 themselves),
- * the A3 button says "Shop prices it" instead of inventing a figure.
+ * the A3 button says "Shop prices it" instead of inventing a figure. When live
+ * pricing is unavailable (for example an older API without per-page preview),
+ * neither button stays on "Checking price…".
  */
 export function a3ButtonPrice(
   paper: "a3" | "a4",
   price: FromPrice | undefined,
-  context: { hasPlace: boolean; locating: boolean; previewError: boolean; sample: boolean },
+  context: { hasPlace: boolean; locating: boolean; previewError: boolean; sample: boolean; canPrice?: boolean },
 ): string {
   if (price?.status === "ready") {
     if (price.minor != null) return `From ${pinPesos(price.minor)}`;
@@ -47,6 +49,7 @@ export function a3ButtonPrice(
   }
   if (price?.status === "loading") return "Checking price…";
   if (price?.status === "error" || context.previewError) return "Could not check";
+  if (context.canPrice === false) return paper === "a3" ? A3_SHOP_PRICES_LINE : "Priced next";
   if (!context.sample && (context.locating || context.hasPlace)) return "Checking price…";
-  return paper === "a3" ? A3_SHOP_PRICES_LINE : "Priced next";
+  return "Priced next";
 }

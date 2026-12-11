@@ -179,3 +179,43 @@ it("if an unchosen A3 document reaches Preview, shows the A3 ask instead of the 
   expect(screen.getByText("Choose A3 or A4 first")).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: "Looks right" }).props.accessibilityState).toMatchObject({ disabled: true });
 });
+
+it("renders the A3 question exactly once above the page grid in the colour-pages view", async () => {
+  useExpress.getState().reset();
+  const print = defaultPrintV2(A3_FILE);
+  const where = { place: PLACE, fulfilment: "pickup" as const };
+  const variants = a3PaperVariants([print], A3_FILE.fileId);
+  const pages = Array.from({ length: 10 }, (_, i) => ({ page: i + 1, strongColourBps: 0, measuredTier: "bw" as const }));
+  useExpress.setState({
+    step: "preview",
+    previewView: "pages",
+    whoPrints: "on",
+    files: [A3_FILE],
+    prints: [print],
+    activeFileId: A3_FILE.fileId,
+    place: PLACE,
+    fulfilment: "pickup",
+    previews: { [specKey(print)]: { fileId: A3_FILE.fileId, analysisKey: "a".repeat(64), status: "ready", pages } },
+    measures: { [geometryKey(print)]: pages },
+    fromPrices: {
+      [fromKey(variants.a3, where)]: { status: "ready", minor: 12000 },
+      [fromKey(variants.a4, where)]: { status: "ready", minor: 4500 },
+    },
+  });
+  await renderScreen(<PreviewStep />);
+
+  expect(screen.getAllByText("This file is A3. How should it print?")).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Print on A3, From ₱120" })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Shrink to fit A4, From ₱45" })).toHaveLength(1);
+  expect(screen.getByText("10 pages · one side · 1 copy")).toBeTruthy();
+});
+
+it("shows honest no-price wording instead of 'Checking price…' against an older server without per-page preview", async () => {
+  seedFilesStep(A3_FILE);
+  useExpress.setState({ printVersion: 1 });
+  await renderScreen(<ExpressScreen />);
+
+  expect(screen.getByRole("button", { name: "Print on A3, Shop prices it" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Shrink to fit A4, Priced next" })).toBeTruthy();
+  expect(screen.queryByText("Checking price…")).toBeNull();
+});

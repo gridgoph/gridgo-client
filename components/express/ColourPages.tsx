@@ -223,13 +223,7 @@ export function ColourPages({
                   <Pressable onPress={() => onOpenPage(view.page)} accessibilityRole="button" accessibilityLabel={`Page ${view.page}, ${tierTag(view.tier)}. Open full screen`}>
                     <PageThumb tier={choose && !view.chosen ? "bw" : view.measured} width={thumb} ring={ring} />
                   </Pressable>
-                  {askA3 ? (
-        <View className="rounded-card bg-surface-variant p-3">
-          <A3PaperAsk file={file} print={print} a3Price={a3Prices?.a3} a4Price={a3Prices?.a4} surface="variant" />
-        </View>
-      ) : null}
-
-      {choose ? (
+                  {choose ? (
                     <>
                       {/* The tag may use the gap beside its page, so "12 · you set" stays whole on a 360 phone. */}
                       <Text
@@ -266,12 +260,6 @@ export function ColourPages({
           </Text>
         </View>
       )}
-
-      {askA3 ? (
-        <View className="rounded-card bg-surface-variant p-3">
-          <A3PaperAsk file={file} print={print} a3Price={a3Prices?.a3} a4Price={a3Prices?.a4} surface="variant" />
-        </View>
-      ) : null}
 
       {choose ? (
         <>

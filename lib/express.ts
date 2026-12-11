@@ -399,8 +399,8 @@ export function openWarnings(file: StoredFile, print: ExpressPrint): ExpressWarn
 /**
  * Applies a settings change. Accepted warnings that no longer apply are
  * dropped, so the order only stores what the client actually saw. Picking a
- * paper on an A3 file settles the A3 question, and picking A4 accepts the
- * paper-size mismatch so the old "File is A3, printing on A4" warning goes away.
+ * paper on an A3 file settles the A3 question without silently accepting
+ * mismatches on other flows (group orders, older APIs, or non-fit layouts).
  */
 export function changePrint(file: StoredFile, print: ExpressPrint, change: Partial<ExpressPrint>): ExpressPrint {
   const hasA3 = fileA3Kind(file.detected) != null;
@@ -410,23 +410,28 @@ export function changePrint(file: StoredFile, print: ExpressPrint, change: Parti
     ...(change.paper && hasA3 && change.a3Choice === undefined ? { a3Choice: change.paper } : {}),
   };
   const live = expressWarnings(file, next).map((warning) => warning.code);
-  const accepted = next.acceptedWarnings.filter((code) => live.includes(code));
-  const acceptA3Shrink =
-    hasA3 &&
-    next.product === "documents" &&
-    change.paper === "a4" &&
-    live.includes("paper_size_mismatch") &&
-    !accepted.includes("paper_size_mismatch");
-  return { ...next, acceptedWarnings: acceptA3Shrink ? [...accepted, "paper_size_mismatch"] : accepted };
+  return { ...next, acceptedWarnings: next.acceptedWarnings.filter((code) => live.includes(code)) };
 }
 
-/** Applies the client's answer to the A3 prompt: full-size A3 or shrink to fit A4. */
+/**
+ * Applies the client's answer to the A3 prompt: full-size A3 or shrink to fit
+ * A4. Choosing Shrink to fit A4 accepts the paper-size mismatch so the old
+ * "File is A3, printing on A4 · Keep" warning goes away once chosen.
+ */
 export function chooseA3Paper(file: StoredFile, print: ExpressPrint, choice: "a3" | "a4"): ExpressPrint {
-  return changePrint(
+  const next = changePrint(
     file,
     print,
     choice === "a4" ? { paper: "a4", layout: "fit_to_paper", a3Choice: "a4" } : { paper: "a3", a3Choice: "a3" },
   );
+  if (
+    choice === "a4" &&
+    expressWarnings(file, next).some((warning) => warning.code === "paper_size_mismatch") &&
+    !next.acceptedWarnings.includes("paper_size_mismatch")
+  ) {
+    return { ...next, acceptedWarnings: [...next.acceptedWarnings, "paper_size_mismatch"] };
+  }
+  return next;
 }
 
 export type ExpressChoices = {

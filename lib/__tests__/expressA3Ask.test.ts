@@ -155,11 +155,14 @@ describe("A3 choice state, warnings and Looks right", () => {
     expect(canTickLooksRight([mixed], [asA4])).toBe(true);
   });
 
-  it("still warns if the client later picks Short or Long on an A3 file", () => {
+  it("still warns if the client later picks Short or Long on an A3 file, and does not auto-accept A4 on plain changePrint", () => {
     const a3 = doc();
     const onA3 = chooseA3Paper(a3, defaultPrint(a3), "a3");
     const onShort = changePrint(a3, onA3, { paper: "short" });
     expect(openWarnings(a3, onShort).map((w) => w.message)).toEqual(["File is A3, printing on Short"]);
+    // Plain changePrint (e.g. group order or non-fit layout) keeps the A3->A4 mismatch open.
+    const backToA4 = changePrint(a3, onShort, { paper: "a4", layout: "actual_size_centered" });
+    expect(openWarnings(a3, backToA4).map((w) => w.message)).toEqual(["File is A3, printing on A4"]);
   });
 });
 
@@ -179,14 +182,16 @@ describe("A3 prompt copy, variants and button prices", () => {
     expect(base[0].paper).toBe("a4");
   });
 
-  it("shows From pesos when shops list a price and 'Shop prices it' when no A3 price is listed nearby", () => {
+  it("shows From pesos when shops list a price, 'Shop prices it' when no A3 price is listed, and never gets stuck on older servers", () => {
     expect(a3ButtonPrice("a3", { status: "ready", minor: 12000 }, ready)).toBe("From ₱120");
     expect(a3ButtonPrice("a4", { status: "ready", minor: 4350 }, ready)).toBe("From ₱43.50");
     expect(a3ButtonPrice("a3", { status: "ready", minor: null }, ready)).toBe("Shop prices it");
     expect(a3ButtonPrice("a4", { status: "ready", minor: null }, ready)).toBe("No shop nearby");
     expect(a3ButtonPrice("a3", { status: "loading" }, ready)).toBe("Checking price…");
     expect(a3ButtonPrice("a3", { status: "error" }, ready)).toBe("Could not check");
-    expect(a3ButtonPrice("a3", undefined, { ...ready, hasPlace: false })).toBe("Shop prices it");
+    expect(a3ButtonPrice("a3", undefined, { ...ready, canPrice: false })).toBe("Shop prices it");
+    expect(a3ButtonPrice("a4", undefined, { ...ready, canPrice: false })).toBe("Priced next");
+    expect(a3ButtonPrice("a3", undefined, { ...ready, hasPlace: false })).toBe("Priced next");
     expect(a3ButtonPrice("a4", undefined, { ...ready, hasPlace: false })).toBe("Priced next");
   });
 });

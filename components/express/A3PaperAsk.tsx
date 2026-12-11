@@ -28,10 +28,11 @@ export function A3PaperAsk({
   const locating = useExpress((state) => state.locating);
   const previewError = useExpress((state) => state.previewError != null);
   const sample = useExpress((state) => state.sample);
+  const canPrice = useExpress((state) => state.printVersion === 2 && state.whoPrints !== "off");
   const kind = fileA3Kind(file.detected);
   if (!kind) return null;
 
-  const context = { hasPlace, locating, previewError, sample };
+  const context = { hasPlace, locating, previewError, sample, canPrice };
   const options: { choice: "a3" | "a4"; label: string; price: string }[] = [
     { choice: "a3", label: A3_PRINT_LABEL, price: a3ButtonPrice("a3", a3Price, context) },
     { choice: "a4", label: A4_SHRINK_LABEL, price: a3ButtonPrice("a4", a4Price, context) },
