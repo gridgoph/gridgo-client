@@ -48,7 +48,6 @@ export function PlanExpressRow({ name, plan, listing, hours, onPress, onStalePho
   const [viewing, setViewing] = useState(false);
   const { photo, thumbUrl, thumbCacheKey, fileId, unit, label } = usePlanCardFacts({ name, plan, listing, hours });
   const pad = spacing.md;
-  const fullPhoto = photo ?? thumbUrl;
 
   return (
     <View testID={`plan-express-${plan.planType}`}>
@@ -109,13 +108,13 @@ export function PlanExpressRow({ name, plan, listing, hours, onPress, onStalePho
           )}
         </View>
       </Pressable>
-      {fullPhoto ? <ExpandButton name={name} onPress={() => setViewing(true)} corner={pad + PHOTO_SIZE} /> : null}
-      {fullPhoto ? (
+      {photo ? <ExpandButton name={name} onPress={() => setViewing(true)} corner={pad + PHOTO_SIZE} /> : null}
+      {photo ? (
         <PlanSampleViewer
           open={viewing}
           title={name}
           line={plan.line}
-          uri={fullPhoto}
+          uri={photo}
           fileId={fileId}
           alt={listing?.photos[0]?.altText ?? name}
           onClose={() => setViewing(false)}
@@ -141,7 +140,6 @@ export function PlanExpressTile({ name, plan, listing, hours, onPress, onStalePh
   const [viewing, setViewing] = useState(false);
   const [width, setWidth] = useState<number | null>(null);
   const { photo, thumbUrl, thumbCacheKey, fileId, unit, label } = usePlanCardFacts({ name, plan, listing, hours });
-  const fullPhoto = photo ?? thumbUrl;
   // The photo is square inside a 2 pt border and 8 pt of padding.
   const photoEdge = width != null ? width - 2 * TILE_INSET : null;
 
@@ -209,15 +207,15 @@ export function PlanExpressTile({ name, plan, listing, hours, onPress, onStalePh
           </View>
         </View>
       </Pressable>
-      {fullPhoto && photoEdge != null ? (
+      {photo && photoEdge != null ? (
         <ExpandButton name={name} onPress={() => setViewing(true)} corner={TILE_INSET + photoEdge} />
       ) : null}
-      {fullPhoto ? (
+      {photo ? (
         <PlanSampleViewer
           open={viewing}
           title={name}
           line={plan.line}
-          uri={fullPhoto}
+          uri={photo}
           fileId={fileId}
           alt={listing?.photos[0]?.altText ?? name}
           onClose={() => setViewing(false)}

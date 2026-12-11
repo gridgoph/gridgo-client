@@ -146,4 +146,15 @@ describe("photoVariant", () => {
     ).toEqual({ url: "https://storage.example/orig.jpg", cacheKey: "file_3" });
     expect(photoVariant(null, "thumb")).toEqual({ url: null, cacheKey: null });
   });
+
+  it("never caches a copy under the bare file id when the copy has no key of its own", () => {
+    const unkeyed = {
+      fileId: "file_4",
+      downloadUrl: "https://storage.example/orig.jpg",
+      thumbUrl: "https://storage.example/thumb.webp",
+      mediumUrl: "https://storage.example/orig.jpg",
+    };
+    expect(photoVariant(unkeyed, "thumb")).toEqual({ url: unkeyed.thumbUrl, cacheKey: null });
+    expect(photoVariant(unkeyed, "medium")).toEqual({ url: unkeyed.downloadUrl, cacheKey: "file_4" });
+  });
 });

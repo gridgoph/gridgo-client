@@ -104,22 +104,20 @@ export function photoVariant(
   size: PhotoSize = "original",
 ): { url: string | null; cacheKey: string | null } {
   if (!photo) return { url: null, cacheKey: null };
-  if (size === "thumb") {
-    return {
-      url: photo.thumbUrl ?? photo.downloadUrl ?? null,
-      cacheKey: photo.thumbUrl ? (photo.thumbCacheKey ?? photo.fileId ?? null) : (photo.fileId ?? null),
-    };
-  }
-  if (size === "medium") {
-    return {
-      url: photo.mediumUrl ?? photo.downloadUrl ?? null,
-      cacheKey: photo.mediumUrl ? (photo.mediumCacheKey ?? photo.fileId ?? null) : (photo.fileId ?? null),
-    };
-  }
-  return {
-    url: photo.downloadUrl ?? null,
-    cacheKey: photo.fileId ?? null,
-  };
+  const original = { url: photo.downloadUrl ?? null, cacheKey: photo.fileId ?? null };
+  const copy =
+    size === "thumb"
+      ? { url: photo.thumbUrl, cacheKey: photo.thumbCacheKey }
+      : size === "medium"
+        ? { url: photo.mediumUrl, cacheKey: photo.mediumCacheKey }
+        : null;
+  if (!copy?.url) return original;
+  if (copy.cacheKey) return { url: copy.url, cacheKey: copy.cacheKey };
+  // A copy link without its own key: the file id is safe only when the link
+  // is the original's (a stock photo, or a server that has no copies yet).
+  // Otherwise the link is the key, so a small copy never lands under the key
+  // the full-screen loupe reads the original from.
+  return { url: copy.url, cacheKey: copy.url === original.url ? original.cacheKey : null };
 }
 
 /** Memory first, then the phone's disk — `expo-image` keeps both across launches. */

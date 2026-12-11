@@ -119,9 +119,9 @@ function makeMatchListing(photos: CatalogPhoto[]): MatchListing {
     ...makeListing(photos),
     placeInLine: 1,
     readyBy: "2099-01-05T08:00:00.000Z",
-    distanceZone: "nearby",
+    distanceZone: { key: "nearby", label: "Nearby" },
     distanceKm: 1.5,
-    rating: null,
+    rating: undefined,
   };
 }
 
@@ -134,8 +134,8 @@ function makeMatch(listing: MatchListing): MatchResult {
     otherListings: [],
     queue: { jobsAhead: 0 },
     promiseBy: listing.readyBy ?? null,
-    distanceZone: "nearby",
-    rating: null,
+    distanceZone: { key: "nearby", label: "Nearby" },
+    rating: undefined,
     matchReason: { code: "balanced", label: "Balanced pick" },
   } as unknown as MatchResult;
 }
