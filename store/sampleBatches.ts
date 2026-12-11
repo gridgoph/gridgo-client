@@ -3,6 +3,7 @@ import { create } from "zustand";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import { liveGeneration } from "@/lib/live";
+import { useCart } from "@/store/cart";
 
 /**
  * The client's sampled batches (gridgo-api#222), as GRIDGO last answered.
@@ -108,7 +109,13 @@ export const useSampleBatches = create<SampleBatchesState>((set, get) => {
     reject: (id, reason, next) =>
       act(id, "reject", () => api.rejectSampleBatch(id, { reason, next }), "GRIDGO could not send your answer. Try again."),
 
-    cancel: (id) => act(id, "cancel", () => api.cancelSampleBatch(id), "GRIDGO could not cancel the batch. Try again."),
+    cancel: async (id) => {
+      const cancelled = await act(id, "cancel", () => api.cancelSampleBatch(id), "GRIDGO could not cancel the batch. Try again.");
+      // A batch already ordered into the basket leaves it with the cancel, so
+      // the badge and checkout stop offering what the client just cancelled.
+      if (cancelled) await dropBatchLines(id);
+      return cancelled;
+    },
 
     orderBatch: async (id, pricing, quantity) => {
       if (get().busy) return null;
@@ -147,4 +154,16 @@ function keepPreviews(
     }
   }
   return kept;
+}
+
+/** Take a cancelled batch's lines out of the basket; a failure re-reads it instead. */
+async function dropBatchLines(batchId: string): Promise<void> {
+  const cart = useCart.getState();
+  const lines = (cart.cart?.lines ?? []).filter((line) => line.sampleBatch?.draftId === batchId).map((line) => line.id);
+  if (!lines.length) return;
+  try {
+    await cart.removeLines(lines);
+  } catch {
+    await useCart.getState().load();
+  }
 }

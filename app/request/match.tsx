@@ -37,11 +37,13 @@ import {
 import { clearMatchPrefetch, takeMatch } from "@/lib/matchPrefetch";
 import { holdMatchSelection, matchAgedOut, matchIsSpent } from "@/lib/matchSelection";
 import { REMATCH_MINIMUM_MS, withMinimumWait } from "@/lib/minimumWait";
+import { cancelJobCopy, forgetJobLines, jobLinesNow } from "@/lib/jobLines";
 import { rememberOrderFlow } from "@/lib/orderFlow";
 import { withFreshPhotos } from "@/lib/photoLinks";
 import { findCategory } from "@/lib/productCategories";
 import { fulfilmentSummary, pickupMatchView } from "@/lib/requestFulfilment";
 import { HOME_TAB } from "@/lib/receipt";
+import { lineName } from "@/lib/basket";
 import { basketMatchContext } from "@/lib/basketGroups";
 import { loadCategoryBoards } from "@/lib/shopBoards";
 import { everyShopPaused } from "@/lib/shopHours";
@@ -354,12 +356,43 @@ export default function MatchScreen() {
     });
   }, [router, subcategory, category]);
 
-  // Nothing is in the basket yet, so cancelling loses nothing: the client goes
-  // back Home, not one screen up the flow. `dismissTo` replaces this screen
-  // when Home is not under it (a deep link).
+  // Cancel goes back Home, not one screen up the flow. `dismissTo` replaces
+  // this screen when Home is not under it (a deep link). One Back from Artwork
+  // lands here with this job's line already in the basket, so cancelling takes
+  // that line out first — anything else in the basket stays (`lib/jobLines.ts`).
+  const [cancelling, setCancelling] = useState<string[] | null>(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const cancel = useCallback(() => {
-    router.dismissTo(HOME_TAB);
+    const lines = useCart.getState().cart?.lines ?? [];
+    const added = jobLinesNow().filter((id) => lines.some((line) => line.id === id));
+    if (!added.length) {
+      router.dismissTo(HOME_TAB);
+      return;
+    }
+    setCancelError(null);
+    setCancelling(added);
   }, [router]);
+  const confirmCancel = useCallback(async () => {
+    if (!cancelling || cancelBusy) return;
+    setCancelBusy(true);
+    try {
+      await useCart.getState().removeLines(cancelling);
+      forgetJobLines();
+      setCancelling(null);
+      router.dismissTo(HOME_TAB);
+    } catch (e) {
+      setCancelError(userFacingError(e, "GRIDGO could not take it out of your order. Try again."));
+    } finally {
+      setCancelBusy(false);
+    }
+  }, [cancelling, cancelBusy, router]);
+  const cancelCopy = cancelJobCopy(
+    (cancelling ?? []).map((id) => {
+      const line = cart?.lines.find((entry) => entry.id === id);
+      return line ? lineName(line) : "This item";
+    }),
+  );
 
   if (error === "dropoff_required") {
     return (
@@ -584,6 +617,17 @@ export default function MatchScreen() {
         </TourTarget>
       </View>
 
+      <ConfirmDialog
+        visible={cancelling != null}
+        question={cancelCopy.question}
+        body={cancelError ?? cancelCopy.body}
+        confirmLabel="Cancel and remove"
+        cancelLabel="Keep it"
+        tone="destructive"
+        busy={cancelBusy}
+        onConfirm={() => void confirmCancel()}
+        onCancel={() => setCancelling(null)}
+      />
       <ConfirmDialog
         visible={farListing != null}
         leading={<TriangleAlert size={24} color={colors.warning} strokeWidth={2} />}
