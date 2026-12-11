@@ -2,13 +2,15 @@ import { ChevronDown, MessageSquareText, Minus, Plus, RectangleHorizontal, Recta
 import { useState } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
+import { ColourPages } from "@/components/express/ColourPages";
 import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { LockedChoice, Overline, PanelButton, PreviewFileCard, Segmented, type SegmentOption } from "@/components/express/PreviewParts";
 import { TextField } from "@/components/form/TextField";
 import { Sheet } from "@/components/Sheet";
 import { fileViewer } from "@/constants/theme";
+import { useExpressPageThumbs } from "@/hooks/useExpressPageThumbs";
 import { useThemeColors } from "@/hooks/useTheme";
-import type { StoredFile } from "@/lib/api";
+import type { ExpressPreviewFile, StoredFile } from "@/lib/api";
 import { pageRangeError } from "@/lib/documentPages";
 import {
   EXPRESS_MAX_COPIES,
@@ -20,10 +22,12 @@ import {
   type ExpressPrint,
   type ExpressProduct,
 } from "@/lib/express";
+import { THUMB_INITIAL_WINDOW } from "@/lib/expressPageThumbs";
 import {
   colourHelp,
   COLOUR_MODE_OPTIONS,
   DOCUMENT_PAPERS,
+  LIGHT_MAX_BPS_DEFAULT,
   measuredColourPages,
   ORIENTATION_OPTIONS,
   planHelp,
@@ -400,9 +404,13 @@ export function PreviewSettings({
   index,
   count,
   views,
+  prepared = null,
   planPrices,
+  allBwPrice,
+  lightMaxBps = LIGHT_MAX_BPS_DEFAULT,
   fallback = null,
   onExpand,
+  onOpenPage,
 }: {
   file: StoredFile;
   print: ExpressPrint;
@@ -410,19 +418,39 @@ export function PreviewSettings({
   count: number;
   /** Every printed page's colour, once GRIDGO has measured them. */
   views: PageView[] | null;
+  /** Prepared preview result from `POST /express/preview` for loading real page thumbnails. */
+  prepared?: ExpressPreviewFile | null;
   planPrices: Record<ExpressPlanType, FromPrice | undefined>;
+  /** Cheapest all-B&W near-you price for multi-page documents. */
+  allBwPrice?: FromPrice;
+  /** Light-colour threshold in basis points from platform settings. */
+  lightMaxBps?: number;
   /** Said in the help line's place when GRIDGO could not prepare the file page by page. */
   fallback?: string | null;
   onExpand: () => void;
+  /** Opens the full-screen viewer directly at the tapped 1-based page. */
+  onOpenPage?: (page: number) => void;
 }) {
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
   const planOrientation = useExpress((state) => state.planOrientation);
+  const sample = useExpress((state) => state.sample);
   const { height } = useWindowDimensions();
   const plansShort = height < PLANS_SHORT_SCREEN;
   const short = height < SHORT_SCREEN;
   const [panel, setPanel] = useState<"orientation" | "layout" | "size" | null>(null);
+  const [windowState, setWindowState] = useState({ fileId: file.fileId, end: THUMB_INITIAL_WINDOW });
+  const thumbWindow = windowState.fileId === file.fileId ? windowState.end : THUMB_INITIAL_WINDOW;
+  const extendThumbWindow = (nextEnd: number) => {
+    setWindowState((prev) => {
+      const current = prev.fileId === file.fileId ? prev.end : THUMB_INITIAL_WINDOW;
+      return nextEnd > current ? { fileId: file.fileId, end: nextEnd } : prev;
+    });
+  };
   const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
   const plans = print.product === "plans";
+  const pages = filePageCount(file) ?? 1;
+  const multiPageDoc = !plans && pages > 1;
+  const thumbs = useExpressPageThumbs(prepared, multiPageDoc ? pages : 1, multiPageDoc ? thumbWindow : 1, !sample);
   // A GRIDGO that cannot turn a plan yet keeps Auto, which still follows each page.
   const orientationLocked = plans && !planOrientation;
   const orientationChoices = (
@@ -450,7 +478,6 @@ export function PreviewSettings({
       ))}
     </View>
   );
-  const pages = filePageCount(file) ?? 1;
   const setColourMode = (colourMode: ExpressColourMode) => {
     const next: Partial<ExpressPrint> = { colourMode };
     // Choose starts where Auto is: the pages GRIDGO found colour on.
@@ -458,13 +485,21 @@ export function PreviewSettings({
       next.colourPages = measuredColourPages(views);
     }
     change(next);
-    // A longer file's colour is chosen page by page on the colour view.
-    if (colourMode !== "all_bw" && pages > 1) useExpress.getState().setPreviewView("pages");
   };
+
+  const pageOne = thumbs.thumbFor(0);
 
   return (
     <View className={plans ? "gap-1.5" : "gap-2"}>
-      <PreviewFileCard file={file} print={print} index={index} count={count} onExpand={onExpand} />
+      <PreviewFileCard
+        file={file}
+        print={print}
+        index={index}
+        count={count}
+        pageOneUri={pageOne.uri}
+        pageOneCacheKey={pageOne.cacheKey}
+        onExpand={onExpand}
+      />
       <Segmented label="Product" options={PRODUCTS} value={print.product} onChange={(product) => useExpress.getState().setProduct(product)} />
       {plans ? (
         <>
@@ -554,7 +589,21 @@ export function PreviewSettings({
               />
             </View>
           </View>
-          <HelpLine fallback={fallback}>{colourHelp(print, views)}</HelpLine>
+          {fallback || !multiPageDoc ? <HelpLine fallback={fallback}>{colourHelp(print, views)}</HelpLine> : null}
+          {multiPageDoc ? (
+            <ColourPages
+              file={file}
+              print={print}
+              views={views}
+              lightMaxBps={lightMaxBps}
+              allBwPrice={allBwPrice}
+              thumbFor={thumbs.thumbFor}
+              onThumbError={thumbs.markUnrenderable}
+              windowEnd={thumbWindow}
+              onExtendWindow={extendThumbWindow}
+              onOpenPage={(page) => (onOpenPage ? onOpenPage(page) : onExpand())}
+            />
+          ) : null}
           {short ? null : (
             <View className="gap-1">
               <Overline>Orientation</Overline>
