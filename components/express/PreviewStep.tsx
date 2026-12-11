@@ -705,9 +705,10 @@ function ClassicFooter({
   const fareLimit = useExpress((state) => state.fareLimit);
   const shopsOnly = useExpress((state) => state.shopsOnly);
   const verifiedOnly = useExpress((state) => state.verifiedOnly);
+  const links = useExpress((state) => state.links);
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
   const shopPrices = usesShopPrices(prints);
-  const key = choicesKey(expressChoices({ prints, supplierId, fulfilment, place, fareLimit, shopsOnly, verifiedOnly }));
+  const key = choicesKey(expressChoices({ prints, supplierId, fulfilment, place, fareLimit, shopsOnly, verifiedOnly, links }));
   const ticked = looksRightHolds(tickedKey, { prints });
   const tickable = canTickLooksRight(files, prints);
   const price = draft.status === "ready" && draft.key === key && !shopPrices ? draft.draft.quote.clientItemSubtotalMinor : null;

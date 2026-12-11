@@ -17,6 +17,7 @@ import { GuideTarget } from "@/components/GuideTarget";
 import { expressFileProblem, looksRightHolds } from "@/lib/express";
 import { groupFiles } from "@/lib/expressGroup";
 import { planTypeParam } from "@/lib/planExpress";
+import { useExpressLinkBusy } from "@/components/express/ExpressLinks";
 import { useExpressGroup } from "@/store/expressGroup";
 import { currentPrinters, preparationKey, printerPickReady, useExpress, type ExpressStep } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
@@ -90,6 +91,9 @@ export default function ExpressScreen() {
   const needsLocations = !group && !sample && !rerouteFor && whoPrints !== "off" && !hasFilePrinters;
   const locations = usePrinterLocations(prints, !!planPreset, fulfilment, needsLocations);
 
+  const links = useExpress((state) => state.links);
+  // Continue waits for a pasted link's check, so the link is on the order or plainly refused.
+  const linkBusy = useExpressLinkBusy();
   const filesReady = files.length > 0 && uploads.length === 0 && files.every((file) => !expressFileProblem(file));
   const ticked = looksRightHolds(tickedKey, { prints });
   const withPrinter = whoPrints !== "off";
@@ -161,7 +165,7 @@ export default function ExpressScreen() {
     if (step === "files" || !filesReady || group) return;
     const timer = setTimeout(() => void useExpress.getState().refreshDraft(), DRAFT_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [step, filesReady, group, prints, previews, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly]);
+  }, [step, filesReady, group, prints, previews, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly, links]);
 
   useExpressPrinterRead(filesReady && !group && !sample, focused);
 
@@ -206,10 +210,10 @@ export default function ExpressScreen() {
       <View className="border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
         <Pressable
           onPress={() => useExpress.getState().goTo("preview")}
-          disabled={!filesReady}
+          disabled={!filesReady || linkBusy}
           accessibilityRole="button"
-          accessibilityState={{ disabled: !filesReady }}
-          className={filesReady ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
+          accessibilityState={{ disabled: !filesReady || linkBusy }}
+          className={filesReady && !linkBusy ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
         >
           <Text className="text-button text-action-yellow-on">Continue</Text>
         </Pressable>

@@ -23,6 +23,8 @@ import {
   type ExpressWarningCode,
 } from "@/lib/express";
 import { liveGeneration } from "@/lib/live";
+import { EXPRESS_LINK_FIELD, EXPRESS_MAX_LINKS, withExpressLinks } from "@/lib/expressDesignLinks";
+import { useDesignLink } from "@/store/designLink";
 import { userFacingError } from "@/lib/copy";
 import type { PreparedAsset } from "@/lib/upload/compress";
 import { EXPRESS_LIMIT_BYTES } from "@/lib/upload/limits";
@@ -85,6 +87,13 @@ type DraftState =
 type ExpressState = {
   step: ExpressStep;
   files: api.StoredFile[];
+  /**
+   * Design links sent beside the files (`lib/expressDesignLinks.ts`), each
+   * proven public by the regular link check before it lands here.
+   */
+  links: api.ArtworkLink[];
+  /** The Files step's "Paste a link" field is open. */
+  linkOpen: boolean;
   uploads: ExpressUpload[];
   prints: ExpressPrint[];
   /** The file the Preview step is showing. */
@@ -295,6 +304,9 @@ type ExpressState = {
   /** Documents or Plans, for every file in the order. */
   setProduct: (product: ExpressPrint["product"]) => void;
   chooseVoucher: (voucherId: string | null) => void;
+  addLink: (link: api.ArtworkLink) => string | null;
+  removeLink: (link: api.ArtworkLink) => void;
+  setLinkOpen: (open: boolean) => void;
   reset: () => void;
 };
 
@@ -390,6 +402,8 @@ let pendingReadKey: string | null = null;
 const INITIAL = {
   step: "files" as ExpressStep,
   files: [],
+  links: [] as api.ArtworkLink[],
+  linkOpen: false,
   uploads: [],
   prints: [],
   activeFileId: null,
@@ -581,10 +595,12 @@ export function expressChoices(
     fareLimit?: api.ExpressFareLimit | null;
     shopsOnly?: boolean;
     verifiedOnly?: boolean;
+    links?: api.ArtworkLink[];
   },
 ): ExpressChoices {
   return {
     prints: state.prints,
+    ...(state.links?.length ? { links: state.links } : {}),
     supplierId: state.supplierId,
     fareLimit: state.fareLimit ?? null,
     fulfilment: state.fulfilment,
@@ -657,7 +673,7 @@ export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
       ...(state.verifiedOnly ? { verifiedOnly: true } : {}),
       ...where,
       ...product,
-      files: draftFiles(state.prints, null, state),
+      files: withExpressLinks(draftFiles(state.prints, null, state), state.links),
       ...acceptFirstBody(state),
     };
   }
@@ -669,7 +685,7 @@ export function draftBody(state: ExpressState): api.ExpressDraftBody | null {
     supplierId: shop.supplierId,
     ...where,
     ...product,
-    files: draftFiles(state.prints, onlyListing(shop.catalogItemIds), state),
+    files: withExpressLinks(draftFiles(state.prints, onlyListing(shop.catalogItemIds), state), state.links),
     ...acceptFirstBody(state),
   };
 }
@@ -688,6 +704,7 @@ export function askPriceBody(state: ExpressState, card: ExpressShop): Omit<Param
     supplierId: card.supplierId,
     ...where,
     ...(state.printVersion === 2 ? { productType: orderProduct(state.prints) } : {}),
+    // A price request keeps no design link (gridgo-api: "ask-price requests do not take links").
     files: draftFiles(state.prints, null, state),
     acceptFirst: true,
     looksRight: true,
@@ -1515,6 +1532,19 @@ export const useExpress = create<ExpressState>((set, get) => ({
     }
   },
 
+  addLink: (link) => {
+    const { links } = get();
+    if (links.some((held) => held.url === link.url)) return "This link is already on your order.";
+    if (links.length >= EXPRESS_MAX_LINKS) return `Up to ${EXPRESS_MAX_LINKS} links per order.`;
+    set({ links: [...links, link] });
+    return null;
+  },
+
+  removeLink: (link) =>
+    set((state) => ({ links: state.links.filter((held) => !(held.url === link.url && held.formatCode === link.formatCode)) })),
+
+  setLinkOpen: (linkOpen) => set({ linkOpen }),
+
   reset: () => {
     for (const handle of handles.values()) handle.cancel();
     handles.clear();
@@ -1526,6 +1556,12 @@ export const useExpress = create<ExpressState>((set, get) => ({
     flowSeq++;
     pendingReadKey = null;
     set({ ...INITIAL, draftId: flowSeq });
+    // The next Express order starts with an empty link field.
+    useDesignLink.setState((state) => ({
+      drafts: { ...state.drafts, [EXPRESS_LINK_FIELD]: "" },
+      committed: { ...state.committed, [EXPRESS_LINK_FIELD]: "" },
+      saveError: { ...state.saveError, [EXPRESS_LINK_FIELD]: null },
+    }));
   },
 }));
 

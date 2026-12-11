@@ -823,6 +823,8 @@ export type ShopRating = { average: number; count: number };
 export type PlatformSettings = {
   approvalProofRequired?: boolean;
   expressFileReplacementEnabled?: boolean;
+  /** An Express order may carry design links beside its files (`lib/expressDesignLinks.ts`). Absent on an older GRIDGO. */
+  expressDesignLinks?: boolean;
   /** A shop may lower an Express price before the client pays (gridgo-api#570). Absent on an older GRIDGO. */
   expressPriceLoweringEnabled?: boolean;
   expressFileReplacementAcknowledgementRequired?: boolean;
@@ -7265,6 +7267,11 @@ export type ExpressDraftFile = {
   planType?: "whiteprint" | "blue_ink" | "blue_paper";
   /** The prepared result's `analysisKey`, pinning it across later edits. */
   previewKey?: string;
+  /**
+   * Design links sent with this file (`lib/expressDesignLinks.ts`), in a cart
+   * line's own shape. Only where `GET /settings` says `expressDesignLinks`.
+   */
+  artworkLinks?: ArtworkLink[];
 };
 
 /** One page of a prepared Express print (`POST /express/preview`). */

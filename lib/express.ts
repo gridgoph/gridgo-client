@@ -5,7 +5,7 @@
  * how the shop sheet orders shops. Screens and the store compose these.
  */
 
-import type { DetectedArtwork, ExpressFareLimit, ExpressOrder, ExpressShop, StoredFile } from "@/lib/api";
+import type { ArtworkLink, DetectedArtwork, ExpressFareLimit, ExpressOrder, ExpressShop, StoredFile } from "@/lib/api";
 import { EXPRESS_LIMIT_BYTES, EXPRESS_MAX_PAGES, isOverLimit, tooLargeLine } from "@/lib/upload/limits";
 
 /** A3 is priced by each shop and paid after the shop accepts (B26328C8). */
@@ -367,6 +367,8 @@ export type ExpressChoices = {
   dropoff: { lat: number; lng: number; label?: string | null } | null;
   /** "Shops only" / "Verified only": they bind GRIDGO's own pick, so they are part of its draft. */
   filters?: { shopsOnly: boolean; verifiedOnly: boolean } | null;
+  /** Design links sent beside the files (`lib/expressDesignLinks.ts`): a new set is a new draft. */
+  links?: ArtworkLink[];
 };
 
 /**
@@ -400,6 +402,8 @@ export function choicesKey(choices: ExpressChoices): string {
     dropoff: choices.fulfilment === "delivery" && choices.dropoff
       ? [choices.dropoff.lat, choices.dropoff.lng, choices.dropoff.label ?? ""]
       : null,
+    // Only when there are any, so every key from before links reads the same.
+    ...(choices.links?.length ? { links: choices.links.map((link) => [link.formatCode, link.url]) } : {}),
   });
 }
 

@@ -1,20 +1,23 @@
 import { useRouter } from "expo-router";
-import { CircleAlert, CircleCheck, FileText, FolderOpen, Image as ImageIcon, Smartphone, X } from "lucide-react-native";
+import { CircleAlert, CircleCheck, FileText, FolderOpen, Image as ImageIcon, Link2, Smartphone, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { ExpressLinkField, ExpressLinkRow } from "@/components/express/ExpressLinks";
 import { GroupOrderCard } from "@/components/express/GroupOrderCard";
 import { GuideTarget } from "@/components/GuideTarget";
 import { UploadRow } from "@/components/upload/UploadRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
 import { EXPRESS_DOCUMENT_TYPES, EXPRESS_MAX_FILES, expressFileProblem, filePageCount, filePaperName } from "@/lib/express";
+import { EXPRESS_LINK_HINT, EXPRESS_LINK_NEEDS_FILE, EXPRESS_MAX_LINKS, expressLinksOffered } from "@/lib/expressDesignLinks";
 import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
 import { liveGeneration } from "@/lib/live";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { measureFileSize } from "@/lib/upload/fileSize";
 import { useExpress } from "@/store/express";
+import { usePlatformSettings } from "@/store/platformSettings";
 
 function FileRow({ file, divided }: { file: StoredFile; divided: boolean }) {
   const colors = useThemeColors();
@@ -129,8 +132,24 @@ export function FilesStep() {
     }
   };
 
-  const empty = files.length === 0 && uploads.length === 0;
+  const links = useExpress((state) => state.links);
+  const linkOpen = useExpress((state) => state.linkOpen);
+  // A group's files and the guide's sample carry no links; an older GRIDGO would drop them unsaid.
+  const ownOrder = useExpress((state) => !state.group && !state.sample);
+  const settings = usePlatformSettings((state) => state.settings);
+  // A priced A3 or plans draft keeps its links too; only an Ask price request
+  // goes without them, and its card says so where the client asks.
+  const linksOffered = ownOrder && expressLinksOffered(settings);
+  const shownLinks = linksOffered ? links : [];
+  const empty = files.length === 0 && uploads.length === 0 && shownLinks.length === 0;
   const plan = useExpress((state) => state.planPreset);
+  const hint = full
+    ? `Up to ${EXPRESS_MAX_FILES} files per order.`
+    : !linksOffered
+      ? "From Drive or Canva? Download it first, then add it here."
+      : shownLinks.length && !files.length && !uploads.length
+        ? EXPRESS_LINK_NEEDS_FILE
+        : EXPRESS_LINK_HINT;
 
   return (
     <View className="gap-3">
@@ -147,6 +166,9 @@ export function FilesStep() {
           {files.map((file, index) => (
             <FileRow key={file.fileId} file={file} divided={index > 0} />
           ))}
+          {shownLinks.map((link, index) => (
+            <ExpressLinkRow key={link.url} link={link} divided={files.length + index > 0} />
+          ))}
           {uploads.map((upload, index) => (
             <UploadRow
               key={upload.key}
@@ -154,7 +176,7 @@ export function FilesStep() {
               progress={upload.progress}
               error={upload.error}
               image={/\.(jpe?g|png)$/i.test(upload.name)}
-              divided={files.length + index > 0}
+              divided={files.length + shownLinks.length + index > 0}
               onRetry={upload.refused ? undefined : () => useExpress.getState().retryUpload(upload.key)}
               onReplace={
                 upload.refused
@@ -181,14 +203,25 @@ export function FilesStep() {
           disabled={full}
         />
       </View>
+      {linksOffered ? (
+        linkOpen ? (
+          <ExpressLinkField />
+        ) : (
+          <AddButton
+            icon={Link2}
+            label="Paste a link"
+            onPress={() => useExpress.getState().setLinkOpen(true)}
+            disabled={links.length >= EXPRESS_MAX_LINKS}
+            fill={false}
+          />
+        )
+      ) : null}
       {pickError ? (
         <Text className="text-caption text-error" accessibilityRole="alert">
           {pickError}
         </Text>
       ) : (
-        <Text className="text-caption text-text-muted">
-          {full ? `Up to ${EXPRESS_MAX_FILES} files per order.` : "From Drive or Canva? Download it first, then add it here."}
-        </Text>
+        <Text className="text-caption text-text-muted">{hint}</Text>
       )}
       {/* A group order prints documents; a plan card's order is the client's own. */}
       {plan ? null : <GroupOrderCard />}

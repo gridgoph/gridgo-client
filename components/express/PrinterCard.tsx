@@ -35,8 +35,10 @@ import {
   unavailableWords,
 } from "@/lib/printerMap";
 import { expressSplit, quoteDiscounts, type ExpressSplit } from "@/lib/expressMoneySplit";
+import { EXPRESS_LINK_NOT_ASKED } from "@/lib/expressDesignLinks";
 import { EXPRESS_SERVICE_FEE_INCLUDED_LABEL, EXPRESS_SERVICE_FEE_LABEL, expressShowsServiceFee } from "@/lib/serviceFee";
 import { useArtworkRights } from "@/store/artworkRights";
+import { useExpress } from "@/store/express";
 
 /** The small blue tick a verified printer carries, on its logo or house. */
 function Tick({ size = 18 }: { size?: number }) {
@@ -866,6 +868,8 @@ export function AskPriceCard({
   const name = home ? "Home printer" : card.name;
   const open = isOpenPrinter({ ...card, selectable: true });
   const rights = useArtworkRights((state) => (rightsScope ? state.agreed[rightsScope] === true : true));
+  // A price request keeps no design link: said here, where the client asks.
+  const hasLinks = useExpress((state) => state.links.length > 0);
   const facts = [
     open ? "Open now" : closedWords(card, fulfilment),
     home ? homeDistanceWords(card.distanceMeters) : distanceLabel(card.distanceMeters),
@@ -896,6 +900,7 @@ export function AskPriceCard({
           <Text className="text-body text-text-secondary">{priceLine}</Text>
         </View>
       </View>
+      {hasLinks ? <Text className="text-body text-text-secondary">{EXPRESS_LINK_NOT_ASKED}</Text> : null}
       {rightsScope ? <ArtworkRightsBox scope={rightsScope} onOpen={onOpenPolicy} disabled={sending} /> : null}
       {error ? (
         <Text className="text-body text-error" accessibilityRole="alert">
