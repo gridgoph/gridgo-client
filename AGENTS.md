@@ -294,7 +294,7 @@ assets/
 
 **app/** is for routes and screens only. Screens compose components and call hooks or stores. They should not contain large reusable UI blocks or business logic.
 
-**components/** is for reusable UI. Create a component when it is reused in multiple places, when it makes a screen easier to read, or when it represents a clear UI concept. Examples for this app: `PrimaryButton`, `SecondaryButton`, `StatusChip`, `RequestStepper`, `ProductCard`, `SpecRow`, `ArtworkUploadCard`, `ProofViewer`, `TrackingMapCard`, `RiderContactCard`, `CountdownTimer`, `EmptyState`. Do not create components too early.
+**components/** is for reusable UI. Create a component when it is reused in multiple places, when it makes a screen easier to read, or when it represents a clear UI concept. Examples for this app: `PrimaryButton`, `SecondaryButton`, `StatusChip`, `RequestStepper`, `SpecRow`, `ArtworkUploadCard`, `ProofViewer`, `TrackingMapCard`, `RiderContactCard`, `CountdownTimer`, `EmptyState`. Do not create components too early.
 
 **data/** holds hardcoded content. Keep it typed.
 
