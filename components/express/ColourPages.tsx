@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 
+import { A3PaperAsk } from "@/components/express/A3PaperAsk";
 import { Overline, Segmented } from "@/components/express/PreviewParts";
 import { claimSlip, fileViewer } from "@/constants/theme";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
-import { filePageCount, paperLabel, type ExpressPrint } from "@/lib/express";
+import { filePageCount, needsA3Choice, paperLabel, type ExpressPrint } from "@/lib/express";
 import {
   COLOUR_MODE_OPTIONS,
   lightLimitPercent,
@@ -130,6 +131,7 @@ export function ColourPages({
   views,
   lightMaxBps,
   allBwPrice,
+  a3Prices = null,
   width,
   onOpenPage,
 }: {
@@ -138,21 +140,31 @@ export function ColourPages({
   views: PageView[] | null;
   lightMaxBps: number;
   allBwPrice: FromPrice | undefined;
+  a3Prices?: { a3: FromPrice | undefined; a4: FromPrice | undefined } | null;
   /** The content width, so six pages fill a row. */
   width: number;
   onOpenPage: (page: number) => void;
 }) {
   const colors = useThemeColors();
+  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const [typed, setTyped] = useState<string | null>(null);
   const total = filePageCount(file) ?? 1;
   const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
   const choose = print.colourMode === "choose";
+  const askA3 = needsA3Choice(file, print, offersA3);
   const thumb = Math.floor((width - GAP * (COLUMNS - 1)) / COLUMNS);
   const counts = views ? tierCounts(views) : null;
   const measured = views ? tierCounts(views.map((view) => ({ tier: view.measured }))) : null;
   const typedError = typed != null && parsePageList(typed, total) == null ? `Use page numbers from 1 to ${total}, e.g. 8, 12.` : null;
   const bwPrice = priceWords(allBwPrice);
-  const fileLine = `${total} ${total === 1 ? "page" : "pages"} · ${paperLabel(print.paper)} · ${print.sides === "one" ? "one side" : "two sides"} · ${print.copies} ${print.copies === 1 ? "copy" : "copies"}`;
+  const fileLine = [
+    `${total} ${total === 1 ? "page" : "pages"}`,
+    askA3 ? null : paperLabel(print.paper),
+    print.sides === "one" ? "one side" : "two sides",
+    `${print.copies} ${print.copies === 1 ? "copy" : "copies"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <View className="gap-2.5">
@@ -174,6 +186,12 @@ export function ColourPages({
           <Text className="text-body-lg font-medium text-text-primary">Settings</Text>
         </Pressable>
       </View>
+
+      {askA3 ? (
+        <View className="rounded-card bg-surface-variant p-3">
+          <A3PaperAsk file={file} print={print} a3Price={a3Prices?.a3} a4Price={a3Prices?.a4} surface="variant" />
+        </View>
+      ) : null}
 
       {choose ? (
         <View className="gap-1.5">
@@ -205,7 +223,13 @@ export function ColourPages({
                   <Pressable onPress={() => onOpenPage(view.page)} accessibilityRole="button" accessibilityLabel={`Page ${view.page}, ${tierTag(view.tier)}. Open full screen`}>
                     <PageThumb tier={choose && !view.chosen ? "bw" : view.measured} width={thumb} ring={ring} />
                   </Pressable>
-                  {choose ? (
+                  {askA3 ? (
+        <View className="rounded-card bg-surface-variant p-3">
+          <A3PaperAsk file={file} print={print} a3Price={a3Prices?.a3} a4Price={a3Prices?.a4} surface="variant" />
+        </View>
+      ) : null}
+
+      {choose ? (
                     <>
                       {/* The tag may use the gap beside its page, so "12 · you set" stays whole on a 360 phone. */}
                       <Text
@@ -242,6 +266,12 @@ export function ColourPages({
           </Text>
         </View>
       )}
+
+      {askA3 ? (
+        <View className="rounded-card bg-surface-variant p-3">
+          <A3PaperAsk file={file} print={print} a3Price={a3Prices?.a3} a4Price={a3Prices?.a4} surface="variant" />
+        </View>
+      ) : null}
 
       {choose ? (
         <>

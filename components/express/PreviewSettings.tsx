@@ -14,6 +14,7 @@ import {
   EXPRESS_MAX_COPIES,
   EXPRESS_NOTE_MAX,
   filePageCount,
+  needsA3Choice,
   type ExpressColourMode,
   type ExpressOrientation,
   type ExpressPlanType,
@@ -114,7 +115,7 @@ function PaperChips({
   onChange,
 }: {
   options: { value: ExpressPrint["paper"]; label: string; detail: string }[];
-  value: ExpressPrint["paper"];
+  value: ExpressPrint["paper"] | null;
   onChange: (paper: ExpressPrint["paper"]) => void;
 }) {
   return (
@@ -401,6 +402,7 @@ export function PreviewSettings({
   count,
   views,
   planPrices,
+  a3Prices = null,
   fallback = null,
   onExpand,
 }: {
@@ -411,11 +413,13 @@ export function PreviewSettings({
   /** Every printed page's colour, once GRIDGO has measured them. */
   views: PageView[] | null;
   planPrices: Record<ExpressPlanType, FromPrice | undefined>;
+  a3Prices?: { a3: FromPrice | undefined; a4: FromPrice | undefined } | null;
   /** Said in the help line's place when GRIDGO could not prepare the file page by page. */
   fallback?: string | null;
   onExpand: () => void;
 }) {
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
+  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const planOrientation = useExpress((state) => state.planOrientation);
   const { height } = useWindowDimensions();
   const plansShort = height < PLANS_SHORT_SCREEN;
@@ -423,6 +427,7 @@ export function PreviewSettings({
   const [panel, setPanel] = useState<"orientation" | "layout" | "size" | null>(null);
   const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
   const plans = print.product === "plans";
+  const askA3 = needsA3Choice(file, print, offersA3);
   // A GRIDGO that cannot turn a plan yet keeps Auto, which still follows each page.
   const orientationLocked = plans && !planOrientation;
   const orientationChoices = (
@@ -464,7 +469,7 @@ export function PreviewSettings({
 
   return (
     <View className={plans ? "gap-1.5" : "gap-2"}>
-      <PreviewFileCard file={file} print={print} index={index} count={count} onExpand={onExpand} />
+      <PreviewFileCard file={file} print={print} index={index} count={count} a3Prices={a3Prices} onExpand={onExpand} />
       <Segmented label="Product" options={PRODUCTS} value={print.product} onChange={(product) => useExpress.getState().setProduct(product)} />
       {plans ? (
         <>
@@ -532,7 +537,7 @@ export function PreviewSettings({
             <Overline>Paper</Overline>
             <PaperChips
               options={choosesPrinter ? DOCUMENT_PAPERS : DOCUMENT_PAPERS.filter((option) => option.value !== "a3")}
-              value={print.paper}
+              value={askA3 ? null : print.paper}
               onChange={(paper) => change({ paper })}
             />
           </View>
