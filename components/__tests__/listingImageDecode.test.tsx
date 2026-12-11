@@ -3,6 +3,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ListingGallery } from "@/components/ListingGallery";
 import { SamplePhoto } from "@/components/SamplePhoto";
+import { ZoomablePhoto } from "@/components/SamplePhotoViewer";
 import type { CatalogPhoto } from "@/lib/api";
 
 /**
@@ -10,9 +11,10 @@ import type { CatalogPhoto } from "@/lib/api";
  * the box it is drawn in, and the listing's thumb strip mounts every sample at
  * once. A plausible (unconfirmed) cause of the reported crash at the specs step
  * on a low-memory phone. The samples are drawn by expo-image, which decodes at
- * the drawn size unless `allowDownscaling` is turned off; only the full-screen
- * loupe turns it off, so a pinch reads the print. No sample on the order path
- * may fall back to React Native's Image, which decodes whole.
+ * the drawn size unless `allowDownscaling` is turned off. Nothing turns it off,
+ * the full-screen loupe included: on Android that decodes the whole original
+ * with no safety limit. No sample on the order path may fall back to React
+ * Native's Image, which decodes whole.
  */
 
 const metrics = {
@@ -59,6 +61,24 @@ it("resizes a sample drawn on its own", async () => {
     <SafeAreaProvider initialMetrics={metrics}>
       <SamplePhoto url="https://cdn.example/sample-1.jpg" altText="Sample 1" interactive={false} />
     </SafeAreaProvider>,
+  );
+  const drawn = images(view.toJSON() as Node | Node[] | null);
+  expect(drawn).toHaveLength(1);
+  expect(drawn[0].type).toContain("ExpoImage");
+  expect(drawn[0].props.allowDownscaling).not.toBe(false);
+});
+
+it("decodes the zoom viewer's photo at the size drawn, not the whole original", async () => {
+  const view = await render(
+    <ZoomablePhoto
+      uri="https://cdn.example/sample-1.jpg"
+      fileId="file_1"
+      alt="Sample 1"
+      width={390}
+      height={844}
+      zoomed={false}
+      onZoomChange={() => undefined}
+    />,
   );
   const drawn = images(view.toJSON() as Node | Node[] | null);
   expect(drawn).toHaveLength(1);

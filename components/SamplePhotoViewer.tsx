@@ -438,9 +438,10 @@ export function ZoomablePhoto({
             cachePolicy={PHOTO_CACHE_POLICY}
             accessibilityLabel={alt}
             contentFit="contain"
-            // Kept at full resolution: a pinch up to 4x reads the print, and a
-            // copy decoded at screen size would blur under the finger.
-            allowDownscaling={false}
+            // Decoded at the size drawn, as React Native's Image was before:
+            // turning downscaling off makes Android decode the whole original
+            // (a 50 MP phone photo is about 200 MB) with no safety limit, and
+            // the pager keeps three pages mounted.
             style={{ width, height }}
           />
         </Animated.View>

@@ -68,6 +68,10 @@ export function photoLinkIsStale(photo: ExpiringLink, now: number = Date.now()):
  * stored object that never changes, so it is a safe key: the second screen,
  * and the next launch, paint from the phone. With no file id the link is the
  * key, as before.
+ *
+ * The key names the original's bytes. A smaller copy of the same file (the
+ * server's `thumbUrl` / `mediumUrl`) must carry its size in the key, such as
+ * `${fileId}:thumb`, or a tile's thumbnail would be served to the loupe.
  */
 export type PhotoSource = { uri: string; cacheKey?: string };
 
