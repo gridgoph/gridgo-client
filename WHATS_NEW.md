@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.991 (Improvement)
+
+- Product photos load much faster, using smaller copies until you zoom in.
+
 ## 1.0.986 (Improvement)
 
 - Express Documents now asks whether to print A3 files on A3 or shrink to A4, with prices on both buttons.
