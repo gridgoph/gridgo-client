@@ -10,6 +10,8 @@ type Props = {
   sides: ExpressSides;
   /** GRIDGO's picture of the first page; lines stand in while there is none. */
   uri: string | null;
+  /** Stable `expo-image` cache key so signed URL rotations reuse the cached bitmap. */
+  cacheKey?: string | null;
   /** The file's own page, in thousandths of a millimetre, when GRIDGO read it. */
   fileSize: { widthMilli: number; heightMilli: number } | null;
   height: number;
@@ -27,7 +29,7 @@ type Props = {
  * B&W, and a second sheet behind it when both sides print. It answers "what
  * will I get" before the words under it do.
  */
-export function PaperSheet({ paper, layout, colour, sides, uri, fileSize, height, landscape = false, aspect, backdrop }: Props) {
+export function PaperSheet({ paper, layout, colour, sides, uri, cacheKey = null, fileSize, height, landscape = false, aspect, backdrop }: Props) {
   const portrait = aspect ?? paperAspect(paper);
   const width = Math.round(height * (landscape ? 1 / portrait : portrait));
   const box = aspect != null ? { left: 0.05, top: 0.05, width: 0.9, height: 0.9 } : artworkBox(paper, layout, fileSize, landscape);
@@ -59,7 +61,8 @@ export function PaperSheet({ paper, layout, colour, sides, uri, fileSize, height
         <View style={{ position: "absolute", ...art, overflow: "hidden" }}>
           {uri ? (
             <Image
-              source={{ uri }}
+              source={cacheKey ? { uri, cacheKey } : { uri }}
+              cachePolicy={cacheKey ? "memory-disk" : undefined}
               contentFit="fill"
               style={{ width: "100%", height: "100%", ...(colour === "bw" ? { filter: [{ grayscale: 1 }] } : {}) }}
               accessibilityIgnoresInvertColors

@@ -10,6 +10,7 @@ jest.mock("@/lib/api", () => ({
   prepareExpressPreview: jest.fn(async () => []),
   readExpressPrinters: jest.fn(async () => ({ shops: [], sort: "nearby", expanded: false, expandedZones: [], expansionReason: null, fareBands: [] })),
   getFile: jest.fn(() => new Promise(() => undefined)),
+  getPagePreviewUrl: jest.fn(() => new Promise(() => undefined)),
 }));
 
 // Production run 1210N: "Choose who prints it" did nothing before "Looks right" was ticked, with no hint why.

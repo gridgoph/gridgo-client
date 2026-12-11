@@ -27,6 +27,7 @@ jest.mock("@/lib/api", () => ({
   prepareExpressPreview: jest.fn(async () => []),
   readExpressPrinters: jest.fn(async () => ({ shops: [], sort: "nearby", expanded: false, expandedZones: [], expansionReason: null, fareBands: [] })),
   getFile: jest.fn(() => new Promise(() => undefined)),
+  getPagePreviewUrl: jest.fn(() => new Promise(() => undefined)),
   getSettings: jest.fn(async () => ({ deliveryFeeBands: [] })),
 }));
 
@@ -78,6 +79,7 @@ it("choosing 'Print on A3' sets A3 paper, enables Continue, and shows A3 in the 
   expect(screen.getByRole("button", { name: "Print on A3, From ₱120" }).props.accessibilityState).toMatchObject({ selected: true });
 
   await act(async () => useExpress.getState().goTo("preview"));
-  expect(await screen.findByText("10 pages · A3 · one side · 1 copy")).toBeTruthy();
+  expect(await screen.findByRole("radio", { name: "A3, 297×420 mm" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "A3, 297×420 mm" }).props.accessibilityState).toMatchObject({ selected: true });
   expect(screen.queryByText(/File is A3/)).toBeNull();
 });

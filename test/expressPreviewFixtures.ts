@@ -64,7 +64,7 @@ export function seedPreview({
     activeFileId: file.fileId,
     place: PLACE,
     fulfilment: "pickup",
-    previewView: view ?? ((file.detected?.pageCount ?? 1) > 1 && print.product === "documents" ? "pages" : "settings"),
+    previewView: view ?? "settings",
     previews: pages
       ? { [specKey(print)]: { fileId: file.fileId, analysisKey: "a".repeat(64), status: "ready", outputFileId: "file_output", pages } }
       : {},

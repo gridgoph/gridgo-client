@@ -26,6 +26,7 @@ jest.mock("@/lib/api", () => ({
   prepareExpressPreview: jest.fn(),
   readExpressPrinters: jest.fn(),
   getFile: jest.fn(() => new Promise(() => undefined)),
+  getPagePreviewUrl: jest.fn(() => new Promise(() => undefined)),
   getSettings: jest.fn(async () => ({ deliveryFeeBands: [] })),
 }));
 
@@ -112,6 +113,7 @@ it("loads A4 and A3 prices from POST /express/shops, shows 'Shop prices it' when
   await act(async () => {
     useExpress.getState().goTo("preview");
   });
-  expect(await screen.findByText("10 pages · A3 · one side · 1 copy")).toBeTruthy();
+  expect(await screen.findByRole("radio", { name: "A3, 297×420 mm" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "A3, 297×420 mm" }).props.accessibilityState).toMatchObject({ selected: true });
   expect(screen.queryByText(/File is /)).toBeNull();
 });

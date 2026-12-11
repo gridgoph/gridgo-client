@@ -1,4 +1,4 @@
-import { docsRowMeta, docsRows, expressDocsSummary, expressReadyLine, readyInLabel } from "@/lib/docsPage";
+import { categoryHref, docsRowMeta, docsRows, expressDocsSummary, expressReadyLine, readyInLabel } from "@/lib/docsPage";
 import { DOCS_CATEGORY, docsBoards, docsItem, docsBoard, expressShop } from "@/test/docsPageFixtures";
 
 const NOW = Date.parse("2026-12-01T02:00:00.000Z");
@@ -61,5 +61,17 @@ describe("Express Documents summary", () => {
   it("writes a row's meta short enough for one line (UX review C-10)", () => {
     expect(docsRowMeta({ timeLine: "12 working days", shopCount: 1 })).toBe("12 working days · 1 shop");
     expect(docsRowMeta({ timeLine: null, shopCount: 3 })).toBe("3 shops");
+  });
+});
+
+describe("categoryHref", () => {
+  it("routes Documents & publications to the Docs page", () => {
+    expect(categoryHref("document_publication")).toBe("/docs");
+  });
+
+  it("routes every other category to its category screen", () => {
+    expect(categoryHref("marketing_promotional")).toBe("/request/marketing_promotional");
+    expect(categoryHref("corporate_event_merch")).toBe("/request/corporate_event_merch");
+    expect(categoryHref("event_merchandise")).toBe("/request/event_merchandise");
   });
 });

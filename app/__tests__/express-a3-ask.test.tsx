@@ -29,6 +29,7 @@ jest.mock("@/lib/api", () => ({
   prepareExpressPreview: jest.fn(async () => []),
   readExpressPrinters: jest.fn(async () => ({ shops: [], sort: "nearby", expanded: false, expandedZones: [], expansionReason: null, fareBands: [] })),
   getFile: jest.fn(() => new Promise(() => undefined)),
+  getPagePreviewUrl: jest.fn(() => new Promise(() => undefined)),
   getSettings: jest.fn(async () => ({ deliveryFeeBands: [] })),
 }));
 
@@ -180,7 +181,7 @@ it("if an unchosen A3 document reaches Preview, shows the A3 ask instead of the 
   expect(screen.getByRole("checkbox", { name: "Looks right" }).props.accessibilityState).toMatchObject({ disabled: true });
 });
 
-it("renders the A3 question exactly once above the page grid in the colour-pages view", async () => {
+it("renders the A3 question exactly once above the inline page strip on a multi-page file", async () => {
   useExpress.getState().reset();
   const print = defaultPrintV2(A3_FILE);
   const where = { place: PLACE, fulfilment: "pickup" as const };
@@ -207,7 +208,7 @@ it("renders the A3 question exactly once above the page grid in the colour-pages
   expect(screen.getAllByText("This file is A3. How should it print?")).toHaveLength(1);
   expect(screen.getAllByRole("button", { name: "Print on A3, From ₱120" })).toHaveLength(1);
   expect(screen.getAllByRole("button", { name: "Shrink to fit A4, From ₱45" })).toHaveLength(1);
-  expect(screen.getByText("10 pages · one side · 1 copy")).toBeTruthy();
+  expect(screen.getByText("GRIDGO checked the colour on every page")).toBeTruthy();
 });
 
 it("shows honest no-price wording instead of 'Checking price…' against an older server without per-page preview", async () => {

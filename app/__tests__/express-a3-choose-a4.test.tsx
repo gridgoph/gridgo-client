@@ -27,6 +27,7 @@ jest.mock("@/lib/api", () => ({
   prepareExpressPreview: jest.fn(async () => []),
   readExpressPrinters: jest.fn(async () => ({ shops: [], sort: "nearby", expanded: false, expandedZones: [], expansionReason: null, fareBands: [] })),
   getFile: jest.fn(() => new Promise(() => undefined)),
+  getPagePreviewUrl: jest.fn(() => new Promise(() => undefined)),
   getSettings: jest.fn(async () => ({ deliveryFeeBands: [] })),
 }));
 
@@ -75,10 +76,8 @@ it("choosing 'Shrink to fit A4' sets A4 fit-to-page, clears the old warning, and
   expect(screen.getByRole("button", { name: "Shrink to fit A4, From ₱45" }).props.accessibilityState).toMatchObject({ selected: true });
 
   await act(async () => useExpress.getState().goTo("preview"));
-  expect(await screen.findByText("10 pages · A4 · one side · 1 copy")).toBeTruthy();
-
-  await act(async () => useExpress.getState().setPreviewView("settings"));
-  expect(await screen.findByRole("checkbox", { name: "Looks right" })).toBeTruthy();
+  expect(await screen.findByRole("radio", { name: "A4, 210×297 mm" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "A4, 210×297 mm" }).props.accessibilityState).toMatchObject({ selected: true });
   expect(screen.queryByText("File is A3, printing on A4")).toBeNull();
   expect(screen.getByRole("checkbox", { name: "Looks right" }).props.accessibilityState).toMatchObject({ disabled: false });
 });

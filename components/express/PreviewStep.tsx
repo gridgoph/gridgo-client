@@ -13,10 +13,9 @@ import {
   TriangleAlert,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { A3PaperAsk } from "@/components/express/A3PaperAsk";
-import { ColourPages } from "@/components/express/ColourPages";
 import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
 import { FileViewer } from "@/components/express/FileViewer";
 import { PreviewSettings } from "@/components/express/PreviewSettings";
@@ -53,6 +52,7 @@ import {
   type PageView,
 } from "@/lib/expressPreview";
 import { a3PaperVariants } from "@/lib/expressA3";
+import { readyPreviewForThumbnails } from "@/lib/expressPageThumbs";
 import { pinPesos } from "@/lib/printerMap";
 import { usesShopPrices } from "@/lib/whoPrints";
 import { liveGeneration } from "@/lib/live";
@@ -424,7 +424,6 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
   const activeFileId = useExpress((state) => state.activeFileId);
-  const view = useExpress((state) => state.previewView);
   const previews = useExpress((state) => state.previews);
   const previewError = useExpress((state) => state.previewError);
   const place = useExpress((state) => state.place);
@@ -433,7 +432,6 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
   const sample = useExpress((state) => state.sample);
   const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const lightMaxBps = usePlatformSettings((state) => state.settings?.expressLightColourMaxBps) ?? LIGHT_MAX_BPS_DEFAULT;
-  const { width } = useWindowDimensions();
   const [viewer, setViewer] = useState<{ index: number } | null>(null);
   const index = Math.max(0, files.findIndex((row) => row.fileId === activeFileId));
   const file = files[index];
@@ -475,42 +473,28 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
   const a3Prices = variants.a3
     ? { a3: fromPrices[fromKey(variants.a3.a3, where)], a4: fromPrices[fromKey(variants.a3.a4, where)] }
     : null;
+  const allBwPrice = variants.allBw ? fromPrices[fromKey(variants.allBw, where)] : fromPrices[fromKey(prints, where)];
   const result = previewFor({ previews }, print);
-  const contentWidth = Math.min(width, 640) - 32;
-  const pagesView = view === "pages" && print.product === "documents";
+  const thumbPrepared = readyPreviewForThumbnails(previews, print);
   const fallback = result?.status === "failed" && result.fallback ? PREVIEW_FALLBACK : null;
 
   return (
     <View className="gap-3">
-      {pagesView ? (
-        <ColourPages
-          file={file}
-          print={print}
-          views={views}
-          lightMaxBps={lightMaxBps}
-          allBwPrice={variants.allBw ? fromPrices[fromKey(variants.allBw, where)] : fromPrices[fromKey(prints, where)]}
-          a3Prices={a3Prices}
-          width={contentWidth}
-          onOpenPage={(page) => setViewer({ index: Math.max(0, views?.findIndex((row) => row.page === page) ?? 0) })}
-        />
-      ) : (
-        <PreviewSettings
-          file={file}
-          print={print}
-          index={index}
-          count={files.length}
-          views={views}
-          planPrices={planPrices}
-          a3Prices={a3Prices}
-          fallback={fallback}
-          onExpand={() => setViewer({ index: 0 })}
-        />
-      )}
-      {pagesView && fallback ? (
-        <Text className="text-caption font-medium text-text-primary" accessibilityRole="alert">
-          {fallback}
-        </Text>
-      ) : null}
+      <PreviewSettings
+        file={file}
+        print={print}
+        index={index}
+        count={files.length}
+        views={views}
+        prepared={thumbPrepared}
+        planPrices={planPrices}
+        a3Prices={a3Prices}
+        allBwPrice={allBwPrice}
+        lightMaxBps={lightMaxBps}
+        fallback={fallback}
+        onExpand={() => setViewer({ index: 0 })}
+        onOpenPage={(page) => setViewer({ index: Math.max(0, views?.findIndex((row) => row.page === page) ?? page - 1) })}
+      />
       {previewError ? (
         <View className="flex-row items-center gap-2">
           <Text className="min-w-0 flex-1 text-caption text-error" accessibilityRole="alert">
@@ -565,17 +549,15 @@ export function PreviewFooter(props: FooterProps) {
 }
 
 /**
- * The one-screen Preview's bottom bar. On the settings: "Looks right" with
- * what happens next, the pages and where the price comes from, and "Choose
- * who prints it". On every page's colour: "Find a shop" with the cheapest
- * near-you total for exactly these pages.
+ * The unified Preview bottom bar: "Looks right" confirmation, total printed
+ * pages alongside the cheapest near-you total once priced (or where pricing
+ * happens next), and the primary continue button.
  */
 function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
   const colors = useThemeColors();
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
   const tickedKey = useExpress((state) => state.tickedKey);
-  const view = useExpress((state) => state.previewView);
   const activeFileId = useExpress((state) => state.activeFileId);
   const fromPrices = useExpress((state) => state.fromPrices);
   const place = useExpress((state) => state.place);
@@ -593,40 +575,20 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
   const where = { place, fulfilment };
   const [nudged, setNudged] = useState(false);
 
-  if (view === "pages" && active?.product === "documents") {
-    const now = fromPrices[fromKey(prints, where)];
-    const before = active.colourMode === "choose" ? fromPrices[fromKey(prints.map((row) => (row.fileId === active.fileId ? { ...row, colourMode: "auto" as const, colourPages: "" } : row)), where)] : undefined;
-    const nowMinor = now?.status === "ready" ? now.minor : null;
-    const beforeMinor = before?.status === "ready" ? before.minor : null;
-    const line =
-      nowMinor == null
-        ? now?.status === "loading" || !now
-          ? "Finding prices near you…"
-          : "Each shop prices it"
-        : beforeMinor != null && beforeMinor !== nowMinor
-          ? `From ${pinPesos(nowMinor)} near you · was ${pinPesos(beforeMinor)}`
-          : `From ${pinPesos(nowMinor)} at shops near you`;
-    return (
-      <View className="border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-        <Pressable
-          onPress={() => {
-            if (!tickable) {
-              useExpress.getState().setPreviewView("settings");
-              return;
-            }
-            useExpress.getState().setTicked(true);
-            onContinue();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Find a shop. ${line}`}
-          className="gg-btn-primary h-auto min-h-[60px] flex-col gap-0.5 py-2"
-        >
-          <Text className="text-body-lg font-bold text-action-yellow-on">Find a shop</Text>
-          <Text className="text-body text-action-yellow-on">{line}</Text>
-        </Pressable>
-      </View>
-    );
-  }
+  const now = fromPrices[fromKey(prints, where)];
+  const before =
+    active?.product === "documents" && active.colourMode === "choose"
+      ? fromPrices[fromKey(prints.map((row) => (row.fileId === active.fileId ? { ...row, colourMode: "auto" as const, colourPages: "" } : row)), where)]
+      : undefined;
+  const nowMinor = now?.status === "ready" ? now.minor : null;
+  const beforeMinor = before?.status === "ready" ? before.minor : null;
+  const livePrice =
+    !plans && nowMinor != null
+      ? beforeMinor != null && beforeMinor !== nowMinor
+        ? `From ${pinPesos(nowMinor)} · was ${pinPesos(beforeMinor)}`
+        : `From ${pinPesos(nowMinor)} nearby`
+      : null;
+  const findingPrice = !plans && now?.status === "loading";
 
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
@@ -663,7 +625,11 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
         </Pressable>
         <View className="items-end">
           <Text className="text-caption text-text-secondary">{pagesLine(files, prints)}</Text>
-          <Text className="text-caption text-text-secondary">{plans ? "Each shop prices it" : "Priced next"}</Text>
+          {livePrice ? (
+            <Text className="text-caption font-bold text-text-primary">{livePrice}</Text>
+          ) : (
+            <Text className="text-caption text-text-secondary">{findingPrice ? "Finding prices…" : plans ? "Each shop prices it" : "Priced next"}</Text>
+          )}
         </View>
       </View>
       <TickFirstHint shown={nudged && !ticked} tickable={tickable} a3Pending={a3Pending} />

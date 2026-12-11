@@ -112,10 +112,26 @@ export function LockedChoice({ label }: { label: string }) {
  * The file's first page as it prints, with the yellow expand mark that opens
  * the full-screen viewer.
  */
-export function ExpandableThumb({ file, print, onExpand, height = 54 }: { file: StoredFile; print: ExpressPrint; onExpand: () => void; height?: number }) {
+export function ExpandableThumb({
+  file,
+  print,
+  previewUri = null,
+  previewCacheKey = null,
+  onExpand,
+  height = 54,
+}: {
+  file: StoredFile;
+  print: ExpressPrint;
+  /** Prepared page 1 image from `POST /express/preview`, preferred over the original upload preview. */
+  previewUri?: string | null;
+  /** Stable `expo-image` cache key matching page 1 in the thumbnail strip. */
+  previewCacheKey?: string | null;
+  onExpand: () => void;
+  height?: number;
+}) {
   const colors = useThemeColors();
   const sample = useExpress((state) => state.sample);
-  const image = useArtworkImage(sample ? null : file.fileId, file);
+  const image = useArtworkImage(sample || previewUri ? null : file.fileId, file);
   const plans = print.product === "plans";
   const size = PLAN_MM[print.planSize];
   const blue = planPaperColour(print) === "blue";
@@ -131,7 +147,8 @@ export function ExpandableThumb({ file, print, onExpand, height = 54 }: { file: 
         layout={print.layout}
         colour={plans ? (planInk(print) === "colour" ? "colour" : "bw") : print.colourMode === "all_bw" ? "bw" : "colour"}
         sides={plans ? "one" : print.sides}
-        uri={image.uri}
+        uri={previewUri ?? image.uri}
+        cacheKey={previewUri ? previewCacheKey : null}
         fileSize={fileSizeOf(file)}
         height={height}
         landscape={printsLandscape(print.orientation, fileSizeOf(file))}
@@ -155,6 +172,8 @@ export function PreviewFileCard({
   index,
   count,
   a3Prices,
+  pageOneUri = null,
+  pageOneCacheKey = null,
   onExpand,
 }: {
   file: StoredFile;
@@ -162,6 +181,10 @@ export function PreviewFileCard({
   index: number;
   count: number;
   a3Prices?: { a3: FromPrice | undefined; a4: FromPrice | undefined } | null;
+  /** Real rendered page 1 from `POST /express/preview`, when available. */
+  pageOneUri?: string | null;
+  /** Stable `expo-image` cache key matching page 1 in the thumbnail strip. */
+  pageOneCacheKey?: string | null;
   onExpand: () => void;
 }) {
   const colors = useThemeColors();
@@ -180,7 +203,7 @@ export function PreviewFileCard({
   return (
     <View className="rounded-card bg-surface-variant px-3 pt-2.5">
       <View className="flex-row items-center gap-3 pb-1.5">
-        <ExpandableThumb file={file} print={print} onExpand={onExpand} />
+        <ExpandableThumb file={file} print={print} previewUri={pageOneUri} previewCacheKey={pageOneCacheKey} onExpand={onExpand} />
         <View className="min-w-0 flex-1 gap-0.5">
           <Text className="text-body-lg font-bold text-text-primary" numberOfLines={1}>
             {file.originalFilename}

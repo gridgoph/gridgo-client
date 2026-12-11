@@ -11,6 +11,7 @@ import { useStartPrintJob } from "@/hooks/useStartPrintJob";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
+import { categoryHref } from "@/lib/docsPage";
 import {
   searchSubcategories,
   SEARCH_MIN_CHARS,
@@ -156,7 +157,7 @@ export default function ChooseCategoryScreen() {
                 <CategoryCard
                   key={category.code}
                   category={category}
-                  onPress={() => router.push(`/request/${category.code}`)}
+                  onPress={() => router.push(categoryHref(category.code))}
                 />
               );
               return index === 0 ? (

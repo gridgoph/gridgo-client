@@ -9,9 +9,7 @@ import {
   defaultPrint,
   defaultPrintV2,
   EXPRESS_MAX_FILES,
-  needsA3Choice,
   planPrint,
-  filePageCount,
   previewKey,
   expressFileProblem,
   expressLimitProblem,
@@ -41,6 +39,7 @@ import {
   previewFile,
   specKey,
 } from "@/lib/expressPreview";
+import { clearThumbCache } from "@/lib/expressPageThumbs";
 import { SAMPLE_FILE, SAMPLE_PLACE, SAMPLE_SHOP, sampleDraft } from "@/lib/expressGuide";
 import { useExpressGuide } from "@/store/expressGuide";
 import { useExpressShops } from "@/store/expressShops";
@@ -974,19 +973,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
       set({ step });
       return;
     }
-    // A longer document opens on every page's colour; one page, Plans, or an
-    // unanswered A3 choice opens on settings so the client never sees an
-    // unchosen paper name in the colour header.
-    const state = get();
-    const print = state.prints.find((row) => row.fileId === state.activeFileId) ?? state.prints[0];
-    const file = state.files.find((row) => row.fileId === print?.fileId);
-    const pages = file ? filePageCount(file) : null;
-    const offersA3 = !state.group && !state.sample && state.whoPrints !== "off";
-    const awaitingA3 = offersA3 && state.prints.some((row) => {
-      const source = state.files.find((item) => item.fileId === row.fileId);
-      return source != null && needsA3Choice(source, row, true);
-    });
-    set({ step, previewView: !awaitingA3 && print?.product === "documents" && (pages ?? 1) > 1 ? "pages" : "settings" });
+    // Single Preview layout for every file: settings and per-page colour live together.
+    set({ step, previewView: "settings" });
   },
 
   leave: () => set({ leaving: true }),
@@ -1574,6 +1562,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     for (const handle of handles.values()) handle.cancel();
     handles.clear();
     pickedFiles.clear();
+    clearThumbCache();
     draftSeq++;
     cancelPrinterRead();
     cancelFromPriceReads();
