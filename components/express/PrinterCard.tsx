@@ -1,7 +1,8 @@
 import { Check, CircleSlash, House, Info, Lock, MessageCircleQuestion, Moon, ShieldCheck, Star, X } from "lucide-react-native";
+import { Image } from "expo-image";
 import { useState } from "react";
 import type { Href } from "expo-router";
-import { Image, Platform, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 
@@ -13,6 +14,7 @@ import type { ExpressShop } from "@/lib/api";
 import { distanceLabel, pickupWalkWords, type ExpressFulfilment } from "@/lib/express";
 import type { DeliveryPause } from "@/lib/gridgoHours";
 import { isHomePrinter } from "@/lib/homePrinter";
+import { PHOTO_CACHE_POLICY, photoSource } from "@/lib/photoLinks";
 import {
   ASK_THIS_SHOP,
   cardFacts,
@@ -66,14 +68,20 @@ function ShopMark({ card, muted = false }: { card: ExpressShop; muted?: boolean 
   return (
     <View className="h-14 w-14">
       {url && !failed ? (
-        <Image
-          testID="shop-mark-logo"
-          source={{ uri: url }}
-          onError={() => setFailed(true)}
-          accessibilityIgnoresInvertColors
-          className="h-14 w-14 rounded-pill bg-surface-variant"
-          style={[{ width: 56, height: 56, borderRadius: 999 }, greyscale]}
-        />
+        // The filter sits on a plain view: expo-image is not React Native's
+        // Image, and the logo is cached under its file so a re-read of the
+        // shops (every map refresh signs the link afresh) is not a download.
+        <View testID="shop-mark-logo-frame" className="h-14 w-14 overflow-hidden rounded-pill bg-surface-variant" style={greyscale ?? undefined}>
+          <Image
+            testID="shop-mark-logo"
+            source={photoSource(url, card.logo?.fileId)}
+            cachePolicy={PHOTO_CACHE_POLICY}
+            contentFit="cover"
+            onError={() => setFailed(true)}
+            accessibilityIgnoresInvertColors
+            style={{ width: 56, height: 56, borderRadius: 999 }}
+          />
+        </View>
       ) : (
         // A shop that cannot take the job is never drawn in the yellow a pick wears.
         <View className={muted ? "h-14 w-14 items-center justify-center rounded-pill bg-surface-variant" : "h-14 w-14 items-center justify-center rounded-pill bg-action-yellow"}>

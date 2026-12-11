@@ -116,6 +116,7 @@ export function TopPickCard({ match, listing, onPress, onStalePhoto }: Props) {
             <SamplePhoto
               url={samplePhotoUri(photo)}
               expiresAt={photo?.downloadUrlExpiresAt}
+              fileId={photo?.fileId}
               onStale={onStalePhoto}
               altText={photo?.altText ?? `Sample ${listing.name} printed through GRIDGO`}
               ratio="banner"

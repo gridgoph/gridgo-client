@@ -56,6 +56,36 @@ export function photoLinkIsStale(photo: ExpiringLink, now: number = Date.now()):
   return at !== null && at - now <= PHOTO_LINK_MARGIN_MS;
 }
 
+/**
+ * What `expo-image` loads for a signed photo: the link, cached under the file
+ * it shows rather than under the link itself.
+ *
+ * Every read signs the same photo afresh (a new `X-Amz-Signature` each time),
+ * and storage answers with `cache-control: no-store`. A cache keyed by link
+ * therefore missed on every screen that re-read its board, and the phone
+ * downloaded the whole original again — the same photo, sometimes megabytes,
+ * on the wall, the match and the listing sheet in turn. A file id names one
+ * stored object that never changes, so it is a safe key: the second screen,
+ * and the next launch, paint from the phone. With no file id the link is the
+ * key, as before.
+ *
+ * The key names the original's bytes. A smaller copy of the same file (the
+ * server's `thumbUrl` / `mediumUrl`) must carry its size in the key, such as
+ * `${fileId}:thumb`, or a tile's thumbnail would be served to the loupe.
+ */
+export type PhotoSource = { uri: string; cacheKey?: string };
+
+export function photoSource(
+  url: string | null | undefined,
+  fileId?: string | null,
+): PhotoSource | null {
+  if (!url) return null;
+  return fileId ? { uri: url, cacheKey: fileId } : { uri: url };
+}
+
+/** Memory first, then the phone's disk — `expo-image` keeps both across launches. */
+export const PHOTO_CACHE_POLICY = "memory-disk" as const;
+
 /** The soonest any photo on these listings expires, or null when none says. */
 export function earliestPhotoExpiry(
   items: readonly (PhotoHolder | null | undefined)[],

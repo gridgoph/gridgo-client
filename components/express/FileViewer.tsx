@@ -10,6 +10,7 @@ import { useArtworkImage } from "@/hooks/useArtworkImage";
 import { useExpressPageImage } from "@/hooks/useExpressPageImage";
 import type { ExpressPreviewFile, StoredFile } from "@/lib/api";
 import { artworkBox, paperAspect, paperLabel, PLAN_MM, type ExpressPrint } from "@/lib/express";
+import { PHOTO_CACHE_POLICY, photoSource } from "@/lib/photoLinks";
 import {
   pageImageSource,
   planInk,
@@ -236,7 +237,11 @@ export function FileViewer({
           >
             {pagePicture && source ? (
               <Image
-                source={{ uri: pagePicture }}
+                // Cached under the page's own path, which names one rendered
+                // output and never changes: reopening the viewer re-signs the
+                // link, and a link-keyed cache downloaded every page again.
+                source={photoSource(pagePicture, `page:${source.downloadUrlPath}`)}
+                cachePolicy={PHOTO_CACHE_POLICY}
                 contentFit="contain"
                 style={{ width: "100%", height: "100%" }}
                 onLoad={(event) => {

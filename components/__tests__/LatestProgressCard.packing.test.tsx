@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react-native";
 import { LatestProgressCard } from "@/components/LatestProgressCard";
 import type { Order } from "@/lib/api";
 import { useOrderSections, ORDER_SECTIONS_FOLDED } from "@/store/orderSections";
+import { imageSource } from "@/test/imageSource";
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   getFileDownloadUrl: jest.fn(),
@@ -41,7 +42,7 @@ it("renders the packing photo as a distinct update with an accessible photo labe
     screen.getAllByText("Your order is packed and waiting for the rider.")
       .length,
   ).toBeGreaterThan(0);
-  expect(screen.getByTestId("sample-photo-image").props.source.uri).toBe(
+  expect(imageSource(screen.getByTestId("sample-photo-image"))?.uri).toBe(
     "https://storage.test/packed.jpg",
   );
   expect(screen.getByLabelText(/^Open Packing photo/)).toBeTruthy();

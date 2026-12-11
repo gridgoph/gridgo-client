@@ -59,6 +59,7 @@ export function ListingGallery({ photos, name, onStale }: Props) {
         <SamplePhoto
           url={samplePhotoUri(photos[0])}
           expiresAt={photos[0]?.downloadUrlExpiresAt}
+          fileId={photos[0]?.fileId}
           onStale={onStale}
           altText={altOf(photos[0])}
           // No photo at all is the same "No sample photo" plate in a banner
@@ -75,9 +76,9 @@ export function ListingGallery({ photos, name, onStale }: Props) {
   // is missing is the "No sample photo" plate and opens nothing.
   const viewable = photos.flatMap((photo, page) => {
     const uri = samplePhotoUri(photo);
-    return uri ? [{ uri, alt: altOf(photo), page }] : [];
+    return uri ? [{ uri, alt: altOf(photo), fileId: photo.fileId, page }] : [];
   });
-  const viewerPhotos: ViewerPhoto[] = viewable.map(({ uri, alt }) => ({ uri, alt }));
+  const viewerPhotos: ViewerPhoto[] = viewable.map(({ uri, alt, fileId }) => ({ uri, alt, fileId }));
 
   const goTo = (page: number, animated: boolean) => {
     const target = clampPhotoIndex(page, count);
@@ -110,6 +111,7 @@ export function ListingGallery({ photos, name, onStale }: Props) {
       <SamplePhoto
         url={samplePhotoUri(photo)}
         expiresAt={photo.downloadUrlExpiresAt}
+        fileId={photo.fileId}
         onStale={onStale}
         altText={altOf(photo)}
         ratio="wide"
@@ -166,7 +168,7 @@ export function ListingGallery({ photos, name, onStale }: Props) {
         className="py-2"
       >
         <PhotoThumbStrip
-          photos={photos.map((photo) => ({ uri: samplePhotoUri(photo), key: photo.fileId }))}
+          photos={photos.map((photo) => ({ uri: samplePhotoUri(photo), fileId: photo.fileId, key: photo.fileId }))}
           selected={shown}
           onSelect={(page) => goTo(page, true)}
           testIDPrefix="listing-gallery"

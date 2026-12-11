@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LatestProgressCard } from "@/components/LatestProgressCard";
 import type { Order, ProductionPhoto } from "@/lib/api";
 import { useOrderSections, ORDER_SECTIONS_FOLDED } from "@/store/orderSections";
+import { imageSource } from "@/test/imageSource";
 
 jest.mock("@/lib/api", () => {
   const actual = jest.requireActual("@/lib/api");
@@ -69,7 +70,7 @@ describe("LatestProgressCard photo links", () => {
 
     expect(api.getFileDownloadUrl).toHaveBeenCalledWith("file_unsigned");
     await waitFor(() =>
-      expect(screen.getByTestId("sample-photo-image").props.source.uri).toBe(
+      expect(imageSource(screen.getByTestId("sample-photo-image"))?.uri).toBe(
         "https://storage.test/fresh.jpg",
       ),
     );

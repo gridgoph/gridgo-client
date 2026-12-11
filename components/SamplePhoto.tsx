@@ -1,12 +1,13 @@
 import { ImageOff, Image as ImageIcon } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
-import { Image, Pressable, Text, View } from "react-native";
+import { Image } from "expo-image";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, Text, View } from "react-native";
 
 import { CropMarkFrame } from "@/components/CropMarkFrame";
 import { SamplePhotoViewer } from "@/components/SamplePhotoViewer";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { useThemeColors } from "@/hooks/useTheme";
-import { photoLinkIsStale } from "@/lib/photoLinks";
+import { PHOTO_CACHE_POLICY, photoLinkIsStale, photoSource } from "@/lib/photoLinks";
 
 type Props = {
   /**
@@ -16,6 +17,12 @@ type Props = {
   url?: string | null;
   /** The link's `downloadUrlExpiresAt`, when the payload carried one. */
   expiresAt?: string | null;
+  /**
+   * The stored file the link points at (`fileId`). The photo is cached under
+   * it, so a re-signed link to the same file paints from the phone instead of
+   * downloading the original again (`photoSource` in `lib/photoLinks.ts`).
+   */
+  fileId?: string | null;
   /**
    * Asks the screen holding the listing for a fresh read, because this link has
    * expired (`hooks/usePhotoLinkRefresh.ts`). Called at most once per link.
@@ -78,6 +85,7 @@ type Props = {
 export function SamplePhoto({
   url,
   expiresAt,
+  fileId,
   onStale,
   altText,
   ratio = "square",
@@ -96,6 +104,7 @@ export function SamplePhoto({
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const askedFor = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
+  const source = useMemo(() => photoSource(url, fileId), [url, fileId]);
 
   const askForFreshLink = (stale: string) => {
     if (!onStale || askedFor.current === stale) return;
@@ -158,12 +167,13 @@ export function SamplePhoto({
             >
               <Image
                 testID="sample-photo-image"
-                source={{ uri: url }}
+                source={source}
+                cachePolicy={PHOTO_CACHE_POLICY}
+                recyclingKey={fileId ?? url}
                 accessibilityLabel={alt}
-                resizeMode="cover"
-                // Decoded at the size drawn, not the upload's: Android otherwise decodes
-                // a remote photo whole, and a board of them is a lot of memory.
-                resizeMethod="resize"
+                // expo-image decodes at the size drawn, not the upload's, so a
+                // board of large originals does not fill the phone's memory.
+                contentFit="cover"
                 style={{ width: "100%", height: "100%" }}
                 onLoad={() => setLoadedUrl(url)}
                 onError={onImageError}
@@ -172,10 +182,11 @@ export function SamplePhoto({
           ) : (
             <Image
               testID="sample-photo-thumbnail"
-              source={{ uri: url }}
+              source={source}
+              cachePolicy={PHOTO_CACHE_POLICY}
+              recyclingKey={fileId ?? url}
               accessibilityLabel={alt}
-              resizeMode="cover"
-              resizeMethod="resize"
+              contentFit="cover"
               style={{ width: "100%", height: "100%" }}
               onLoad={() => setLoadedUrl(url)}
               onError={onImageError}
@@ -183,7 +194,7 @@ export function SamplePhoto({
           )}
           {canOpen && !onOpen ? (
             <SamplePhotoViewer
-              photos={[{ uri: url, alt }]}
+              photos={[{ uri: url, alt, fileId }]}
               open={open}
               onClose={() => setOpen(false)}
             />

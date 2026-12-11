@@ -5,6 +5,7 @@ import * as api from "@/lib/api";
 import { defaultPrintV2 } from "@/lib/express";
 import { renderScreen } from "@/test/renderScreen";
 import { REPORT_FILE } from "@/test/expressPreviewFixtures";
+import { imageSource } from "@/test/imageSource";
 import { preparedWithPages, signedPage } from "@/test/viewerPages";
 
 jest.mock("@/lib/api", () => ({
@@ -38,6 +39,9 @@ it("draws page 1 from its own resolver", async () => {
   expect(await screen.findByTestId("viewer-page-image")).toBeTruthy();
   expect(api.getPagePreviewUrl).toHaveBeenCalledWith("/files/file_output/preview-url?page=1");
   expect(imageUri()).toBe("https://files.example.test/output-page-1.png");
+  // Cached under the page's path, not its signed link: reopening the viewer
+  // re-signs every page, and that is not a reason to download it again.
+  expect(imageSource(screen.getByTestId("viewer-page-image"))?.cacheKey).toBe("page:/files/file_output/preview-url?page=1");
   expect(screen.getByText("Page 1 of 12")).toBeTruthy();
 });
 

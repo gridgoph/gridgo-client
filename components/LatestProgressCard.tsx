@@ -174,6 +174,7 @@ export function LatestProgressCard({ order, note }: Props) {
               <SamplePhoto
                 url={newest.url}
                 expiresAt={newest.expiresAt}
+                fileId={newest.fileId}
                 onStale={onStale}
                 altText={`Latest ${photoAlt(newest, packingIds.has(newest.fileId) ? "Packing photo" : "Progress photo").toLowerCase()}`}
                 gutter="tight"
