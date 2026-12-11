@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { SamplePhoto } from "@/components/SamplePhoto";
+import { imageSource } from "@/test/imageSource";
 
 const metrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -37,7 +38,7 @@ describe("SamplePhoto on an expired link", () => {
       ),
     );
 
-    fireEvent(screen.getByTestId("sample-photo-image"), "error");
+    fireEvent(screen.getByTestId("sample-photo-image"), "error", { nativeEvent: { error: "HTTP 403" } });
 
     expect(await screen.findByTestId("sample-photo-refreshing")).toBeTruthy();
     expect(screen.queryByText("This photo will not load")).toBeNull();
@@ -56,7 +57,7 @@ describe("SamplePhoto on an expired link", () => {
     );
     settle();
     await waitFor(() => {
-      expect(screen.getByTestId("sample-photo-image").props.source).toEqual({
+      expect(imageSource(screen.getByTestId("sample-photo-image"))).toEqual({
         uri: "https://storage.example/new.jpg",
       });
     });

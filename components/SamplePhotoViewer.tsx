@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { ChevronLeft, ChevronRight, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -36,12 +37,14 @@ import {
   photoPositionLabel,
   viewerTopInset,
 } from "@/lib/gallery";
+import { PHOTO_CACHE_POLICY, photoSource } from "@/lib/photoLinks";
 
 const noop = () => {};
 const MIN_SCALE = 1;
 const MAX_SCALE = 4;
 
-export type ViewerPhoto = { uri: string; alt: string };
+/** `fileId` keys the photo in the phone's cache, so the tile's copy is reused. */
+export type ViewerPhoto = { uri: string; alt: string; fileId?: string | null };
 
 type Props = {
   photos: ViewerPhoto[];
@@ -245,7 +248,7 @@ function ViewerStage({
         accessibilityElementsHidden
       >
         <PhotoThumbStrip
-          photos={photos.map((photo, i) => ({ uri: photo.uri, key: `${i}:${photo.uri}` }))}
+          photos={photos.map((photo, i) => ({ uri: photo.uri, fileId: photo.fileId, key: `${i}:${photo.uri}` }))}
           selected={shown}
           onSelect={goTo}
           tone="dark"
@@ -269,11 +272,12 @@ function ViewerStage({
     return (
       <View style={{ flex: 1 }} testID="sample-photo-viewer" accessibilityViewIsModal>
         <View className="flex-1 items-center justify-center bg-black">
-          <Animated.Image
+          <Image
             testID="sample-photo-viewer-image"
-            source={{ uri: photo.uri }}
+            source={photoSource(photo.uri, photo.fileId)}
+            cachePolicy={PHOTO_CACHE_POLICY}
             accessibilityLabel={photo.alt}
-            resizeMode="contain"
+            contentFit="contain"
             style={{ width, height }}
           />
         </View>
@@ -307,6 +311,7 @@ function ViewerStage({
         renderItem={({ item, index: page }) => (
           <ZoomablePhoto
             uri={item.uri}
+            fileId={item.fileId}
             alt={item.alt}
             width={width}
             height={height}
@@ -329,6 +334,7 @@ function ViewerStage({
  */
 export function ZoomablePhoto({
   uri,
+  fileId,
   alt,
   width,
   height,
@@ -337,6 +343,8 @@ export function ZoomablePhoto({
   onTap,
 }: {
   uri: string;
+  /** Caches the photo under its file, so a re-signed link is not a new download. */
+  fileId?: string | null;
   alt: string;
   width: number;
   height: number;
@@ -424,12 +432,18 @@ export function ZoomablePhoto({
         className="items-center justify-center overflow-hidden"
         style={{ width, height }}
       >
-        <Animated.Image
-          source={{ uri }}
-          accessibilityLabel={alt}
-          resizeMode="contain"
-          style={[{ width, height }, photoStyle]}
-        />
+        <Animated.View style={[{ width, height }, photoStyle]}>
+          <Image
+            source={photoSource(uri, fileId)}
+            cachePolicy={PHOTO_CACHE_POLICY}
+            accessibilityLabel={alt}
+            contentFit="contain"
+            // Kept at full resolution: a pinch up to 4x reads the print, and a
+            // copy decoded at screen size would blur under the finger.
+            allowDownscaling={false}
+            style={{ width, height }}
+          />
+        </Animated.View>
       </Animated.View>
     </GestureDetector>
   );

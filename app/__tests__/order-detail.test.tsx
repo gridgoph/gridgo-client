@@ -16,6 +16,7 @@ import { useOrderPayment } from "@/store/checkoutPayment";
 import { useOrderSections } from "@/store/orderSections";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { expectNoServiceFee, feeSettings, setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
+import { imageSource } from "@/test/imageSource";
 
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
@@ -794,12 +795,12 @@ describe("OrderDetailScreen", () => {
     await renderInSafeArea(<OrderDetailScreen />);
 
     // The newest rides on the docket as a still; the history holds them all.
-    expect((await screen.findByTestId("sample-photo-thumbnail")).props.source.uri).toBe(
+    expect(imageSource(await screen.findByTestId("sample-photo-thumbnail"))?.uri).toBe(
       "https://storage.test/done.jpg",
     );
     expect(screen.getByText(/2 updates · 2 photos/)).toBeTruthy();
     const images = screen.getAllByTestId("sample-photo-image");
-    expect(images.map((image) => image.props.source.uri)).toEqual([
+    expect(images.map((image) => imageSource(image)?.uri)).toEqual([
       "https://storage.test/done.jpg",
       "https://storage.test/start.jpg",
     ]);

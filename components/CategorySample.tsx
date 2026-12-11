@@ -114,6 +114,7 @@ export function CategorySampleRow({ subcategory, listing, onPress, onStalePhoto,
         <SamplePhoto
           url={sampleUrl(listing)}
           expiresAt={listing?.photos[0]?.downloadUrlExpiresAt}
+          fileId={listing?.photos[0]?.fileId}
           onStale={onStalePhoto}
           altText={listing?.photos[0]?.altText ?? subcategory.name}
           emptyLabel="No sample"
@@ -245,6 +246,7 @@ export function CategorySampleCard({
       <SamplePhoto
         url={sampleUrl(listing)}
         expiresAt={listing?.photos[0]?.downloadUrlExpiresAt}
+        fileId={listing?.photos[0]?.fileId}
         onStale={onStalePhoto}
         altText={listing?.photos[0]?.altText ?? subcategory.name}
         emptyLabel="No sample"

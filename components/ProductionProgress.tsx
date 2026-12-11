@@ -39,6 +39,7 @@ export function ProgressPhotoSheet({
                 <SamplePhoto
                   url={link.url}
                   expiresAt={link.expiresAt}
+                  fileId={link.fileId}
                   onStale={onStale}
                   altText={photoAlt(link, label)}
                   gutter="tight"
