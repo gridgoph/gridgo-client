@@ -3,6 +3,7 @@ import {
   comingLine,
   counterPay,
   keepUntil,
+  orderReadyAt,
   pinGroups,
   pinStage,
   printLine,
@@ -103,6 +104,12 @@ describe("step words", () => {
     const now = Date.parse("2026-11-27T06:55:00.000Z");
     expect(readyByLabel("2026-11-27T07:30:00.000Z", now)).toBe("3:30 PM");
     expect(readyByLabel("2026-11-28T07:30:00.000Z", now)).toBe("Sat, Nov 28, 3:30 PM");
+  });
+
+  it("reads the live tracker ready time ahead of promiseBy, falling back to promiseBy", () => {
+    expect(orderReadyAt({ promiseBy: "2026-11-27T08:00:00.000Z", tracker })).toBe("2026-11-27T07:30:00.000Z");
+    expect(orderReadyAt({ promiseBy: "2026-11-27T08:00:00.000Z" })).toBe("2026-11-27T08:00:00.000Z");
+    expect(orderReadyAt({ promiseBy: null })).toBeNull();
   });
 });
 
