@@ -21,6 +21,12 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.986 (Improvement)
+
+- Express Documents now asks whether to print A3 files on A3 or shrink to A4, with prices on both buttons.
+- Documents open the same page from every entry, and Express Preview shows real page thumbnails in one layout.
+- Sample photos load faster and stay on your phone, so screens you have seen before no longer download them again.
+
 ## 1.0.974 (Fix)
 
 - Cancelling a print after adding it now takes it out of your order, so it no longer stays in your basket.
