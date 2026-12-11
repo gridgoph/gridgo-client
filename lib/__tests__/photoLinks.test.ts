@@ -7,6 +7,7 @@ import {
   hasStalePhotoLink,
   heldReadIsStale,
   photoLinkIsStale,
+  photoVariant,
   withFreshPhotos,
 } from "@/lib/photoLinks";
 
@@ -93,5 +94,67 @@ describe("boardListings", () => {
     const a = listing("a") as CatalogItem;
     const b = listing("b") as CatalogItem;
     expect(boardListings([{ services: [{ items: [a] }, { items: [b] }] }])).toEqual([a, b]);
+  });
+});
+
+describe("photoVariant", () => {
+  const WITH_COPIES = {
+    fileId: "file_1",
+    downloadUrl: "https://storage.example/original.jpg?sig=1",
+    thumbUrl: "https://storage.example/thumb.webp?sig=1",
+    thumbCacheKey: "file_1:thumb-v1",
+    mediumUrl: "https://storage.example/medium.webp?sig=1",
+    mediumCacheKey: "file_1:medium-v1",
+  };
+
+  it("picks thumb, medium and original links with their matching cache keys", () => {
+    expect(photoVariant(WITH_COPIES, "thumb")).toEqual({
+      url: WITH_COPIES.thumbUrl,
+      cacheKey: "file_1:thumb-v1",
+    });
+    expect(photoVariant(WITH_COPIES, "medium")).toEqual({
+      url: WITH_COPIES.mediumUrl,
+      cacheKey: "file_1:medium-v1",
+    });
+    expect(photoVariant(WITH_COPIES, "original")).toEqual({
+      url: WITH_COPIES.downloadUrl,
+      cacheKey: "file_1",
+    });
+  });
+
+  it("falls back to downloadUrl and fileId when copy fields are absent", () => {
+    const legacy = { fileId: "file_2", downloadUrl: "https://storage.example/legacy.jpg" };
+    expect(photoVariant(legacy, "thumb")).toEqual({ url: legacy.downloadUrl, cacheKey: "file_2" });
+    expect(photoVariant(legacy, "medium")).toEqual({ url: legacy.downloadUrl, cacheKey: "file_2" });
+  });
+
+  it("handles stock photos with null cache keys and missing copy links safely", () => {
+    const stock = {
+      fileId: null,
+      downloadUrl: "https://storage.example/stock.jpg",
+      thumbUrl: "https://storage.example/stock.jpg",
+      thumbCacheKey: null,
+      mediumUrl: "https://storage.example/stock.jpg",
+      mediumCacheKey: null,
+    };
+    expect(photoVariant(stock, "thumb")).toEqual({ url: stock.downloadUrl, cacheKey: null });
+    expect(photoVariant(stock, "medium")).toEqual({ url: stock.downloadUrl, cacheKey: null });
+
+    // Never pairs original bytes with a copy cache key when the copy link is missing.
+    expect(
+      photoVariant({ fileId: "file_3", downloadUrl: "https://storage.example/orig.jpg", thumbCacheKey: "file_3:thumb-v1" }, "thumb"),
+    ).toEqual({ url: "https://storage.example/orig.jpg", cacheKey: "file_3" });
+    expect(photoVariant(null, "thumb")).toEqual({ url: null, cacheKey: null });
+  });
+
+  it("never caches a copy under the bare file id when the copy has no key of its own", () => {
+    const unkeyed = {
+      fileId: "file_4",
+      downloadUrl: "https://storage.example/orig.jpg",
+      thumbUrl: "https://storage.example/thumb.webp",
+      mediumUrl: "https://storage.example/orig.jpg",
+    };
+    expect(photoVariant(unkeyed, "thumb")).toEqual({ url: unkeyed.thumbUrl, cacheKey: null });
+    expect(photoVariant(unkeyed, "medium")).toEqual({ url: unkeyed.downloadUrl, cacheKey: "file_4" });
   });
 });

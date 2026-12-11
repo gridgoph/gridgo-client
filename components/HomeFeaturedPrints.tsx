@@ -14,8 +14,8 @@ import {
   featuredSnapInterval,
   type HomeSample,
 } from "@/lib/homeSamples";
-import { samplePhotoUri, unitLine } from "@/lib/listing";
-import { photoLinkIsStale } from "@/lib/photoLinks";
+import { samplePhotoCacheKey, samplePhotoUri, unitLine } from "@/lib/listing";
+import { PHOTO_CACHE_POLICY, photoLinkIsStale, photoSource } from "@/lib/photoLinks";
 import { useServiceFeeRateBps } from "@/store/platformSettings";
 
 type Props = {
@@ -169,8 +169,8 @@ function FeaturedCard({
             style={{ width, height: imageHeight }}
           >
             <FeaturedPhoto
-              url={samplePhotoUri(photo)}
-              fileId={photo?.fileId ?? null}
+              url={samplePhotoUri(photo, "thumb")}
+              fileId={samplePhotoCacheKey(photo, "thumb")}
               sampleId={sample.id}
               expiresAt={photo?.downloadUrlExpiresAt}
               onStale={onStalePhoto}
@@ -252,7 +252,7 @@ function FeaturedPhoto({
     if (url && photoLinkIsStale({ downloadUrlExpiresAt: expiresAt })) ask();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the link
   }, [url, expiresAt]);
-  const source = useMemo(() => (url ? { uri: url, cacheKey: fileId ?? undefined } : null), [url, fileId]);
+  const source = useMemo(() => photoSource(url, fileId), [url, fileId]);
 
   if (!source || failed === url) {
     return (
@@ -272,7 +272,7 @@ function FeaturedPhoto({
         testID="sample-photo-image"
         source={source}
         recyclingKey={sampleId}
-        cachePolicy="memory-disk"
+        cachePolicy={PHOTO_CACHE_POLICY}
         contentFit="cover"
         accessibilityIgnoresInvertColors
         style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}

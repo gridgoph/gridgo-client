@@ -18,11 +18,17 @@ type Props = {
   /** The link's `downloadUrlExpiresAt`, when the payload carried one. */
   expiresAt?: string | null;
   /**
-   * The stored file the link points at (`fileId`). The photo is cached under
-   * it, so a re-signed link to the same file paints from the phone instead of
-   * downloading the original again (`photoSource` in `lib/photoLinks.ts`).
+   * The cache key for `url` (`thumbCacheKey` / `mediumCacheKey` / `fileId`).
+   * The photo is cached under it, so a re-signed link to the same bytes paints
+   * from the phone instead of downloading again (`photoSource` in `lib/photoLinks.ts`).
    */
   fileId?: string | null;
+  /**
+   * Original link and file id for the built-in full-screen loupe when `url` is
+   * a small copy (`thumbUrl` / `mediumUrl`). Falls back to `url` and `fileId`.
+   */
+  viewerUrl?: string | null;
+  viewerFileId?: string | null;
   /**
    * Asks the screen holding the listing for a fresh read, because this link has
    * expired (`hooks/usePhotoLinkRefresh.ts`). Called at most once per link.
@@ -86,6 +92,8 @@ export function SamplePhoto({
   url,
   expiresAt,
   fileId,
+  viewerUrl,
+  viewerFileId,
   onStale,
   altText,
   ratio = "square",
@@ -194,7 +202,13 @@ export function SamplePhoto({
           )}
           {canOpen && !onOpen ? (
             <SamplePhotoViewer
-              photos={[{ uri: url, alt, fileId }]}
+              photos={[
+                {
+                  uri: viewerUrl ?? url,
+                  alt,
+                  fileId: viewerUrl ? (viewerFileId ?? fileId) : fileId,
+                },
+              ]}
               open={open}
               onClose={() => setOpen(false)}
             />

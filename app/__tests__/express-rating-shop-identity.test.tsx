@@ -54,7 +54,8 @@ it("names the shop and shows its logo from the order", async () => {
   expect((await screen.findAllByText(`How was ${SHOP_NAME}?`)).length).toBe(2);
   const logos = screen.getAllByLabelText(`${SHOP_NAME} logo`);
   expect(logos.length).toBe(2);
-  expect(logos[0].props.source).toEqual({ uri: LOGO.downloadUrl });
+  // expo-image hands its host view an array; the logo is cached under its file (no copies here).
+  expect(logos[0].props.source).toEqual([{ uri: LOGO.downloadUrl, cacheKey: LOGO.fileId }]);
   expect(screen.queryByText("SC")).toBeNull();
 });
 

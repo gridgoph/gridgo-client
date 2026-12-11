@@ -517,7 +517,17 @@ export type CashRepaymentBody = {
 };
 
 /** A shop's logo, signed like a catalogue photo (`downloadUrl`); the stub alone during a signing outage. */
-export type ShopLogo = { fileId: string; url?: string; downloadUrl?: string | null; downloadUrlExpiresAt?: string | null };
+export type ShopLogo = {
+  fileId: string;
+  url?: string;
+  downloadUrl?: string | null;
+  downloadUrlExpiresAt?: string | null;
+  thumbUrl?: string | null;
+  thumbCacheKey?: string | null;
+  mediumUrl?: string | null;
+  mediumCacheKey?: string | null;
+  hasSmallCopy?: boolean;
+};
 
 export type Order = {
   groupOrder?: { id: string } | null;
@@ -2092,6 +2102,11 @@ export type CatalogPhoto = {
   url: string;
   downloadUrl?: string;
   downloadUrlExpiresAt?: string;
+  thumbUrl?: string | null;
+  thumbCacheKey?: string | null;
+  mediumUrl?: string | null;
+  mediumCacheKey?: string | null;
+  hasSmallCopy?: boolean;
 };
 
 /**
@@ -2630,7 +2645,19 @@ export type FeaturedPrint = {
   minimumOrderQuantity: number | null;
   unitName?: string | null;
   minimumOrderPieces?: number | null;
-  photos: Pick<CatalogPhoto, "fileId" | "sortOrder" | "url" | "downloadUrl" | "downloadUrlExpiresAt">[];
+  photos: Pick<
+    CatalogPhoto,
+    | "fileId"
+    | "sortOrder"
+    | "url"
+    | "downloadUrl"
+    | "downloadUrlExpiresAt"
+    | "thumbUrl"
+    | "thumbCacheKey"
+    | "mediumUrl"
+    | "mediumCacheKey"
+    | "hasSmallCopy"
+  >[];
 };
 
 /**
