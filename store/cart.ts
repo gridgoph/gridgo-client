@@ -79,6 +79,15 @@ export type CartState = {
    * a draft nobody can reach — best effort, since no screen can reach it now.
    */
   startOver: (work: (cartId: string) => Promise<api.Cart>) => Promise<api.Cart>;
+  /**
+   * Take these lines out of the basket this phone holds, and nothing else.
+   *
+   * For a cancel: what the client cancelled leaves the badge, Home and
+   * checkout at once, from GRIDGO's own answer. Lines no longer in the basket
+   * are skipped, and one GRIDGO no longer has counts as removed. Never moves to
+   * a new basket the way `run` does — there is nothing to remove from one.
+   */
+  removeLines: (lineIds: readonly string[]) => Promise<void>;
   /** After checkout: this basket is spent. */
   clear: () => void;
   /** Sign-out: forget the basket without touching the server's. */
@@ -261,6 +270,35 @@ export const useCart = create<CartState>()(
         } finally {
           set({ busy: false });
         }
+      },
+
+      removeLines: async (lineIds) => {
+        const cartId = get().cartId;
+        const inBasket = (id: string) => get().cart?.lines.some((line) => line.id === id) ?? false;
+        const doomed = lineIds.filter(inBasket);
+        if (!cartId || !doomed.length) return;
+        set({ busy: true, error: null });
+        let reread = false;
+        try {
+          for (const lineId of doomed) {
+            if (get().cartId !== cartId || !inBasket(lineId)) continue;
+            try {
+              get().adopt(await api.removeCartLine(cartId, lineId));
+            } catch (error) {
+              if (isLostCart(error)) {
+                // The basket itself is gone or spent, so nothing of it is left to show.
+                if (get().cartId === cartId) forget();
+                return;
+              }
+              if (!(error instanceof api.ApiError && error.message === "cart_line_not_found")) throw error;
+              // Already gone on GRIDGO: the basket is read again, prices and all.
+              reread = true;
+            }
+          }
+        } finally {
+          set({ busy: false });
+        }
+        if (reread && get().cartId === cartId) await get().load();
       },
 
       clear: () => forget(),
