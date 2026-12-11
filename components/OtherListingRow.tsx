@@ -8,7 +8,7 @@ import { ZoneRatingLine } from "@/components/ZoneRatingLine";
 import { useThemeColors } from "@/hooks/useTheme";
 import { ratingLabel, zoneLine } from "@/lib/distanceZone";
 import { startsFromBase } from "@/lib/gridgoPrice";
-import { minimumTag, samplePhotoUri, unitLine } from "@/lib/listing";
+import { minimumTag, samplePhotoCacheKey, samplePhotoUri, unitLine } from "@/lib/listing";
 import {
   placeLabel,
   placeOrdinal,
@@ -95,9 +95,11 @@ export function OtherListingRow({ listing, onPress, onStalePhoto, showPlace = tr
           <View className="gg-card-flush min-w-0 flex-1 flex-row items-center gap-3 p-3">
             <View className="w-20">
               <SamplePhoto
-                url={samplePhotoUri(photo)}
+                url={samplePhotoUri(photo, "thumb")}
                 expiresAt={photo?.downloadUrlExpiresAt}
-                fileId={photo?.fileId}
+                fileId={samplePhotoCacheKey(photo, "thumb")}
+                viewerUrl={samplePhotoUri(photo)}
+                viewerFileId={photo?.fileId}
                 onStale={onStalePhoto}
                 altText={listing.name}
                 gutter="tight"

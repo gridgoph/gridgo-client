@@ -1,6 +1,7 @@
+import { Image } from "expo-image";
 import { CircleAlert, House, Star, Store } from "lucide-react-native";
 import { useState } from "react";
-import { Image, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { TextField } from "@/components/form/TextField";
 import { Pressable } from "@/components/Pressable";
@@ -8,6 +9,7 @@ import { Sheet } from "@/components/Sheet";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
+import { PHOTO_CACHE_POLICY, photoSource } from "@/lib/photoLinks";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { initials } from "@/lib/printerMap";
 import {
@@ -24,6 +26,7 @@ export type RatedShop = {
   name: string;
   home: boolean;
   logoUrl?: string | null;
+  logoCacheKey?: string | null;
   /** False when the phone never saw the shop's name ("the shop"): no initials to draw. */
   named?: boolean;
 };
@@ -40,17 +43,19 @@ export function ShopInitials({ shop, size = 56 }: { shop: RatedShop; size?: numb
       </View>
     );
   }
-  if (shop.logoUrl && !failed) {
+  const source = photoSource(shop.logoUrl, shop.logoCacheKey);
+  if (source && !failed) {
     return (
       <Image
-        source={{ uri: shop.logoUrl }}
+        source={source}
+        cachePolicy={PHOTO_CACHE_POLICY}
+        contentFit="cover"
         onError={() => setFailed(true)}
         accessible
         accessibilityRole="image"
         accessibilityLabel={`${shop.name} logo`}
         accessibilityIgnoresInvertColors
-        className="bg-surface-variant"
-        style={box}
+        style={[box, { backgroundColor: colors.surfaceVariant }]}
       />
     );
   }

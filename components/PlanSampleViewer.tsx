@@ -17,6 +17,8 @@ type Props = {
   /** The plan's line, after "Pinch to zoom". */
   line: string;
   uri: string;
+  /** Caches the full-size sample under its stored file id in `ZoomablePhoto`. */
+  fileId?: string | null;
   alt: string;
   onClose: () => void;
   /** Express "Your files" with this plan chosen. */
@@ -47,7 +49,7 @@ export function PlanSampleViewer({ open, ...stage }: Props) {
   );
 }
 
-function Stage({ title, line, uri, alt, onClose, onPrint }: Omit<Props, "open">) {
+function Stage({ title, line, uri, fileId, alt, onClose, onPrint }: Omit<Props, "open">) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -95,7 +97,7 @@ function Stage({ title, line, uri, alt, onClose, onPrint }: Omit<Props, "open">)
               style={{ width: edge, height: edge }}
             />
           ) : (
-            <ZoomablePhoto uri={uri} alt={alt} width={edge} height={edge} zoomed={zoomed} onZoomChange={setZoomed} />
+            <ZoomablePhoto uri={uri} fileId={fileId} alt={alt} width={edge} height={edge} zoomed={zoomed} onZoomChange={setZoomed} />
           )}
         </View>
       </View>

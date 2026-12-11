@@ -631,7 +631,7 @@ function AfterPickupRating({
   const skipped = useRatingPrompt((state) => state.skipped.includes(order.id));
   const [open, setOpen] = useState(true);
   // The order names its shop and logo (gridgo-api#484); initials only when there is no logo.
-  const shop = { name: facts.name, home: facts.home, logoUrl: facts.logoUrl, named: facts.name !== "the shop" };
+  const shop = { name: facts.name, home: facts.home, logoUrl: facts.logoUrl, logoCacheKey: facts.logoCacheKey, named: facts.name !== "the shop" };
   const skip = () => {
     setOpen(false);
     useRatingPrompt.getState().skip(order.id);

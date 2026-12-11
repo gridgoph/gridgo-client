@@ -43,8 +43,18 @@ const noop = () => {};
 const MIN_SCALE = 1;
 const MAX_SCALE = 4;
 
-/** `fileId` keys the photo in the phone's cache, so the tile's copy is reused. */
-export type ViewerPhoto = { uri: string; alt: string; fileId?: string | null };
+/**
+ * One photo in the full-screen loupe: `uri` and `fileId` are the original for
+ * pinch-to-zoom; `thumbUri` and `thumbCacheKey` let the viewer's own thumbnail
+ * strip reuse the cached 400 px copy.
+ */
+export type ViewerPhoto = {
+  uri: string;
+  alt: string;
+  fileId?: string | null;
+  thumbUri?: string | null;
+  thumbCacheKey?: string | null;
+};
 
 type Props = {
   photos: ViewerPhoto[];
@@ -248,7 +258,11 @@ function ViewerStage({
         accessibilityElementsHidden
       >
         <PhotoThumbStrip
-          photos={photos.map((photo, i) => ({ uri: photo.uri, fileId: photo.fileId, key: `${i}:${photo.uri}` }))}
+          photos={photos.map((photo, i) => ({
+            uri: photo.thumbUri ?? photo.uri,
+            fileId: photo.thumbUri ? (photo.thumbCacheKey ?? photo.fileId) : photo.fileId,
+            key: `${i}:${photo.uri}`,
+          }))}
           selected={shown}
           onSelect={goTo}
           tone="dark"

@@ -51,6 +51,11 @@ function photosOf(value: unknown): FeaturedPrint["photos"] {
     url: text(photo.url) ?? "",
     downloadUrl: text(photo.downloadUrl) ?? undefined,
     downloadUrlExpiresAt: text(photo.downloadUrlExpiresAt) ?? undefined,
+    thumbUrl: text(photo.thumbUrl) ?? undefined,
+    thumbCacheKey: text(photo.thumbCacheKey) ?? undefined,
+    mediumUrl: text(photo.mediumUrl) ?? undefined,
+    mediumCacheKey: text(photo.mediumCacheKey) ?? undefined,
+    ...(typeof photo.hasSmallCopy === "boolean" ? { hasSmallCopy: photo.hasSmallCopy } : {}),
   }));
 }
 
@@ -173,7 +178,11 @@ export function sameFeaturedPrints(held: readonly HomeSample[], next: readonly H
       card.unitName === other.unitName &&
       card.minimumOrderPieces === other.minimumOrderPieces &&
       card.photos.length === other.photos.length &&
-      card.photos.every((photo, at) => photo.fileId === other.photos[at].fileId)
+      card.photos.every(
+        (photo, at) =>
+          photo.fileId === other.photos[at].fileId &&
+          photo.thumbCacheKey === other.photos[at].thumbCacheKey,
+      )
     );
   });
 }

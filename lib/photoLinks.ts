@@ -57,21 +57,18 @@ export function photoLinkIsStale(photo: ExpiringLink, now: number = Date.now()):
 }
 
 /**
- * What `expo-image` loads for a signed photo: the link, cached under the file
- * it shows rather than under the link itself.
+ * What `expo-image` loads for a signed photo: the link, cached under the key
+ * naming its bytes rather than under the signed link itself.
  *
  * Every read signs the same photo afresh (a new `X-Amz-Signature` each time),
  * and storage answers with `cache-control: no-store`. A cache keyed by link
  * therefore missed on every screen that re-read its board, and the phone
  * downloaded the whole original again — the same photo, sometimes megabytes,
- * on the wall, the match and the listing sheet in turn. A file id names one
+ * on the wall, the match and the listing sheet in turn. A file id (or the
+ * server's `thumbCacheKey` / `mediumCacheKey` for small WebP copies) names one
  * stored object that never changes, so it is a safe key: the second screen,
- * and the next launch, paint from the phone. With no file id the link is the
- * key, as before.
- *
- * The key names the original's bytes. A smaller copy of the same file (the
- * server's `thumbUrl` / `mediumUrl`) must carry its size in the key, such as
- * `${fileId}:thumb`, or a tile's thumbnail would be served to the loupe.
+ * and the next launch, paint from the phone. With no key the link is the key,
+ * as before.
  */
 export type PhotoSource = { uri: string; cacheKey?: string };
 
@@ -81,6 +78,46 @@ export function photoSource(
 ): PhotoSource | null {
   if (!url) return null;
   return fileId ? { uri: url, cacheKey: fileId } : { uri: url };
+}
+
+/** A catalogue photo or shop logo that may carry GRIDGO's 400 px / 1200 px WebP copies. */
+export type SizedPhoto = {
+  fileId?: string | null;
+  downloadUrl?: string | null;
+  thumbUrl?: string | null;
+  thumbCacheKey?: string | null;
+  mediumUrl?: string | null;
+  mediumCacheKey?: string | null;
+};
+
+export type PhotoSize = "thumb" | "medium" | "original";
+
+/**
+ * Pick the signed link and matching cache key for a catalogue photo or shop
+ * logo at the requested size (`gridgo-api` `docs/STORAGE_API.md#small-photo-copies`).
+ *
+ * Falls back to `downloadUrl` and `fileId` when the copy fields are absent
+ * (an older server or a photo not yet backfilled).
+ */
+export function photoVariant(
+  photo: SizedPhoto | null | undefined,
+  size: PhotoSize = "original",
+): { url: string | null; cacheKey: string | null } {
+  if (!photo) return { url: null, cacheKey: null };
+  const original = { url: photo.downloadUrl ?? null, cacheKey: photo.fileId ?? null };
+  const copy =
+    size === "thumb"
+      ? { url: photo.thumbUrl, cacheKey: photo.thumbCacheKey }
+      : size === "medium"
+        ? { url: photo.mediumUrl, cacheKey: photo.mediumCacheKey }
+        : null;
+  if (!copy?.url) return original;
+  if (copy.cacheKey) return { url: copy.url, cacheKey: copy.cacheKey };
+  // A copy link without its own key: the file id is safe only when the link
+  // is the original's (a stock photo, or a server that has no copies yet).
+  // Otherwise the link is the key, so a small copy never lands under the key
+  // the full-screen loupe reads the original from.
+  return { url: copy.url, cacheKey: copy.url === original.url ? original.cacheKey : null };
 }
 
 /** Memory first, then the phone's disk — `expo-image` keeps both across launches. */

@@ -11,7 +11,7 @@ import type { MatchListing, MatchResult } from "@/lib/api";
 import { nearReadyLine } from "@/lib/deadlineCalendar";
 import { ratingLabel, zoneLine } from "@/lib/distanceZone";
 import { startsFromBase } from "@/lib/gridgoPrice";
-import { minimumTag, samplePhotoUri, unitLine } from "@/lib/listing";
+import { minimumTag, samplePhotoCacheKey, samplePhotoUri, unitLine } from "@/lib/listing";
 import { matchBadge, placeLabel, placeOrdinal, readyInLine } from "@/lib/match";
 import { printerCapLine } from "@/lib/printerWidth";
 import { readyByDate } from "@/lib/readyTime";
@@ -114,9 +114,11 @@ export function TopPickCard({ match, listing, onPress, onStalePhoto }: Props) {
 
           <View className="px-2">
             <SamplePhoto
-              url={samplePhotoUri(photo)}
+              url={samplePhotoUri(photo, "thumb")}
               expiresAt={photo?.downloadUrlExpiresAt}
-              fileId={photo?.fileId}
+              fileId={samplePhotoCacheKey(photo, "thumb")}
+              viewerUrl={samplePhotoUri(photo)}
+              viewerFileId={photo?.fileId}
               onStale={onStalePhoto}
               altText={photo?.altText ?? `Sample ${listing.name} printed through GRIDGO`}
               ratio="banner"

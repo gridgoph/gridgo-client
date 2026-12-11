@@ -16,7 +16,7 @@ import {
   pageAtOffset,
   photoPositionLabel,
 } from "@/lib/gallery";
-import { samplePhotoUri } from "@/lib/listing";
+import { samplePhotoCacheKey, samplePhotoUri } from "@/lib/listing";
 
 type Props = {
   photos: CatalogPhoto[];
@@ -57,9 +57,11 @@ export function ListingGallery({ photos, name, onStale }: Props) {
     return (
       <View className="bg-surface-variant px-2 pt-2">
         <SamplePhoto
-          url={samplePhotoUri(photos[0])}
+          url={samplePhotoUri(photos[0], "medium")}
           expiresAt={photos[0]?.downloadUrlExpiresAt}
-          fileId={photos[0]?.fileId}
+          fileId={samplePhotoCacheKey(photos[0], "medium")}
+          viewerUrl={samplePhotoUri(photos[0])}
+          viewerFileId={photos[0]?.fileId}
           onStale={onStale}
           altText={altOf(photos[0])}
           // No photo at all is the same "No sample photo" plate in a banner
@@ -76,9 +78,26 @@ export function ListingGallery({ photos, name, onStale }: Props) {
   // is missing is the "No sample photo" plate and opens nothing.
   const viewable = photos.flatMap((photo, page) => {
     const uri = samplePhotoUri(photo);
-    return uri ? [{ uri, alt: altOf(photo), fileId: photo.fileId, page }] : [];
+    return uri
+      ? [
+          {
+            uri,
+            alt: altOf(photo),
+            fileId: photo.fileId,
+            thumbUri: samplePhotoUri(photo, "thumb"),
+            thumbCacheKey: samplePhotoCacheKey(photo, "thumb"),
+            page,
+          },
+        ]
+      : [];
   });
-  const viewerPhotos: ViewerPhoto[] = viewable.map(({ uri, alt, fileId }) => ({ uri, alt, fileId }));
+  const viewerPhotos: ViewerPhoto[] = viewable.map(({ uri, alt, fileId, thumbUri, thumbCacheKey }) => ({
+    uri,
+    alt,
+    fileId,
+    thumbUri,
+    thumbCacheKey,
+  }));
 
   const goTo = (page: number, animated: boolean) => {
     const target = clampPhotoIndex(page, count);
@@ -109,9 +128,9 @@ export function ListingGallery({ photos, name, onStale }: Props) {
     const viewerIndex = viewable.findIndex((entry) => entry.page === pageIndex);
     return (
       <SamplePhoto
-        url={samplePhotoUri(photo)}
+        url={samplePhotoUri(photo, "medium")}
         expiresAt={photo.downloadUrlExpiresAt}
-        fileId={photo.fileId}
+        fileId={samplePhotoCacheKey(photo, "medium")}
         onStale={onStale}
         altText={altOf(photo)}
         ratio="wide"
@@ -168,7 +187,11 @@ export function ListingGallery({ photos, name, onStale }: Props) {
         className="py-2"
       >
         <PhotoThumbStrip
-          photos={photos.map((photo) => ({ uri: samplePhotoUri(photo), fileId: photo.fileId, key: photo.fileId }))}
+          photos={photos.map((photo) => ({
+            uri: samplePhotoUri(photo, "thumb"),
+            fileId: samplePhotoCacheKey(photo, "thumb"),
+            key: photo.fileId,
+          }))}
           selected={shown}
           onSelect={(page) => goTo(page, true)}
           testIDPrefix="listing-gallery"

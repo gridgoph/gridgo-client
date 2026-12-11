@@ -11,6 +11,7 @@ import * as api from "@/lib/api";
 import type { ExpressFulfilment } from "@/lib/express";
 import { userFacingError } from "@/lib/copy";
 import { isHomePrinter } from "@/lib/homePrinter";
+import { photoVariant } from "@/lib/photoLinks";
 import { cardTotal, closedWords, isOpenPrinter, isVerifiedPrinter } from "@/lib/printerMap";
 import {
   acceptWords,
@@ -202,7 +203,10 @@ export function ShopRatingsPanel({
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, gap: 12 }} bounces={false}>
         <View className="flex-row items-center gap-3">
-          <ShopInitials shop={{ name, home, logoUrl: card.logo?.downloadUrl ?? null }} size={56} />
+          {(() => {
+            const logo = photoVariant(card.logo, "thumb");
+            return <ShopInitials shop={{ name, home, logoUrl: logo.url, logoCacheKey: logo.cacheKey }} size={56} />;
+          })()}
           <View className="min-w-0 flex-1">
             <Text className="text-h3 text-text-primary" numberOfLines={1} accessibilityRole="header">
               {name}
