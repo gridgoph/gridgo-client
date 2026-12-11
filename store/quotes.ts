@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import * as api from "@/lib/api";
 import { liveGeneration } from "@/lib/live";
+import { useCart } from "@/store/cart";
 import { expiredQuoteFrom, quoteErrorMessage } from "@/lib/quoteRequests";
 
 /**
@@ -106,8 +107,14 @@ export const useQuotes = create<QuotesState>((set, get) => ({
     if (get().busy) return false;
     set({ busy: "cancel", actionError: null });
     try {
+      const cartId = get().byId[id]?.cartId ?? null;
       const quote = await api.cancelQuoteRequest(id);
       set((state) => put(state, quote));
+      // An accepted quote opened as a basket of its own. Cancelled, that basket
+      // has nothing left to check out, so the phone lets go of it and the badge
+      // and checkout stop showing the quote at once.
+      const held = quote.cartId ?? cartId;
+      if (held && useCart.getState().cartId === held) useCart.getState().clear();
       return true;
     } catch (error) {
       set({ actionError: quoteErrorMessage(error, "GRIDGO could not cancel this quote. Try again.") });

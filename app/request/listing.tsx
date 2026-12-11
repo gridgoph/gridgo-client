@@ -91,6 +91,7 @@ import {
   markMatchSpent,
   matchSelectionFor,
 } from "@/lib/matchSelection";
+import { recordJobLine } from "@/lib/jobLines";
 import { orderFlowNow } from "@/lib/orderFlow";
 import {
   printerCapFeet,
@@ -729,6 +730,8 @@ export default function ListingScreen() {
     if (item) holdSheetListing(item);
     adopt(updated);
     dropDraft();
+    // This job's line: cancelling the job from the match takes it back out.
+    recordJobLine(ticket.generation, added.id);
     // Added: an "add more from Shop A" errand is done.
     useBasketGroupTarget.getState().clear();
     // A repeated job's artwork goes onto the line it just became.

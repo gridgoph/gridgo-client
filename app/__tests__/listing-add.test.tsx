@@ -9,6 +9,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import ListingScreen from "@/app/request/listing";
 import type { CatalogItem } from "@/lib/api";
+import { jobLinesNow } from "@/lib/jobLines";
 import { clearListingCache, rememberListing } from "@/lib/listingCache";
 import { useCart } from "@/store/cart";
 import { useListingDraft } from "@/store/listingDraft";
@@ -198,6 +199,8 @@ describe("adding a listing to the order", () => {
     expect(api.getCart).not.toHaveBeenCalled();
     expect(api.getCatalogItem).not.toHaveBeenCalled();
     expect(useCart.getState().cart?.lines[0]?.id).toBe("cline_new");
+    // Held for this job, so Cancel on the match can take it back out.
+    expect(jobLinesNow()).toEqual(["cline_new"]);
     // Added: the unfinished answers are finished, and the next sheet opens empty.
     expect(useListingDraft.getState().drafts).toEqual({});
   });
