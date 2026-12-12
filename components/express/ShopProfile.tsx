@@ -521,9 +521,10 @@ export function ShopProfilePanel({
             </View>
             <View className="flex-row flex-wrap items-center gap-x-1">
               {meta.map((part, index) => (
+                // The dot rides after its part, so a wrapped line never starts with one.
                 <View key={index} className="flex-row items-center gap-x-1">
-                  {index > 0 ? <Text className="text-body text-text-secondary">·</Text> : null}
                   {part}
+                  {index < meta.length - 1 ? <Text className="text-body text-text-secondary">·</Text> : null}
                 </View>
               ))}
             </View>
