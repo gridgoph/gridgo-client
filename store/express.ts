@@ -716,6 +716,28 @@ export function askPriceBody(state: ExpressState, card: ExpressShop): Omit<Param
 }
 
 /**
+ * The `POST /express/drafts` body for a Knock on a shop closed by its hours
+ * (gridgo-api#583): the same choices a priced draft carries, for that shop,
+ * with `knock: true`. GRIDGO makes such a draft only for a shop it lets this
+ * client knock, and only `POST /express/knocks` can use it. Null while the
+ * files are not prepared or the place is not set.
+ */
+export function knockDraftBody(state: ExpressState, card: ExpressShop): api.ExpressDraftBody | null {
+  if (!state.prints.length || state.rerouteFor || state.group || state.sample) return null;
+  if (!previewsSettled(state, state.prints)) return null;
+  const where = placeBody(state);
+  if (!where) return null;
+  return {
+    supplierId: card.supplierId,
+    ...where,
+    ...(state.printVersion === 2 ? { productType: orderProduct(state.prints) } : {}),
+    files: withExpressLinks(draftFiles(state.prints, onlyListing(card.catalogItemIds), state), state.links),
+    ...acceptFirstBody(state),
+    knock: true,
+  };
+}
+
+/**
  * A shop's listing id goes on the draft only when it has one. A shop set up
  * through the guided sign-up has one listing per paper and colour, so its
  * first listing is usually the wrong one; without an id GRIDGO picks the

@@ -23,6 +23,8 @@ import { Pressable } from "@/components/Pressable";
 import { SkeletonLine } from "@/components/Skeleton";
 import { useAppActive } from "@/hooks/useAppActive";
 import { useAskShop } from "@/hooks/useAskShop";
+import { useKnockAnswers } from "@/hooks/useKnockAnswers";
+import { knockOffer } from "@/lib/knock";
 import { useOrderRegular } from "@/hooks/useOrderRegular";
 import { useRequestPick } from "@/hooks/useRequestPick";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -420,6 +422,10 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       visibleUnpricedGreyed.find((card) => card.supplierId === selectedId) ??
       null)
     : null;
+  // Knock (gridgo-api#583): the open card's own knock, read on its answer notices and on focus.
+  const selectedKnock = selected ? knockOffer(selected) : null;
+  const cardKnockId = selectedKnock?.id && (selectedKnock.status === "waiting" || selectedKnock.status === "accepted") ? selectedKnock.id : null;
+  useKnockAnswers({ focused: live, cardSupplierId: cardKnockId ? (selected?.supplierId ?? null) : null, cardKnockId });
   const filterCount = activeFilterCount(filters);
   const directory = !printers && !rerouting && !filterCount ? locations : undefined;
   const setFilters = useExpress.getState().setPrinterFilters;
@@ -913,11 +919,19 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                 regularWait={regularWait}
                 onRatings={() => setRatingsOpen(true)}
                 onClose={() => setSelectedId(null)}
+                printersRead={printers}
               />
             </View>
           ) : selected && isExpressUnavailable(selected) ? (
             <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
-              <UnavailableCard card={selected} pause={pause} onRegular={orderRegular} regularWait={regularWait} onClose={() => setSelectedId(null)} />
+              <UnavailableCard
+                card={selected}
+                pause={pause}
+                onRegular={orderRegular}
+                regularWait={regularWait}
+                onClose={() => setSelectedId(null)}
+                printersRead={printers}
+              />
             </View>
           ) : selected && ratingsOpen ? (
             <View>
