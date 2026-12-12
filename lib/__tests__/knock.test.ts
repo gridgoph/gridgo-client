@@ -69,10 +69,17 @@ describe("knockView", () => {
     // Past expiresAt it is expired at once, as the server reads it.
     expect(knockView(offer, record, NOW + 15 * 60_000)).toEqual({ kind: "expired" });
     expect(knockView(offer, { ...record, knock: { ...waiting, status: "declined" } }, NOW)).toEqual({ kind: "declined" });
-    expect(knockView(offer, { ...record, knock: { ...waiting, status: "accepted", orderId: "ord_1" } }, NOW)).toEqual({ kind: "accepted", orderId: "ord_1" });
+    expect(knockView(offer, { ...record, knock: { ...waiting, status: "accepted", orderId: "ord_1" } }, NOW)).toEqual({ kind: "accepted", orderId: "ord_1", fromCard: false });
     expect(knockView(offer, { knock: null, nextKnockAt: minutes(5), knocksLeftToday: 2 }, NOW)).toEqual({ kind: "soon" });
     expect(knockView(offer, { knock: null, nextKnockAt: minutes(-1), knocksLeftToday: 2 }, NOW)).toEqual({ kind: "ready" });
     expect(knockView(offer, { knock: null, nextKnockAt: null, knocksLeftToday: 0 }, NOW)).toEqual({ kind: "limit" });
+  });
+
+  it("offers the request for a yes only the card knows about, and lets an old yes step aside", () => {
+    const yes = { canKnock: false, reason: "knock_too_soon", id: "knk_9", status: "accepted" as const, orderId: "ord_9", expiresAt: minutes(5), nextKnockAt: minutes(5), knocksLeftToday: 2 };
+    expect(knockView(yes, null, NOW)).toEqual({ kind: "accepted", orderId: "ord_9", fromCard: true });
+    // Fifteen minutes after the knock's own end, the card is back to its limits.
+    expect(knockView({ ...yes, expiresAt: minutes(-16), nextKnockAt: minutes(-16) }, null, NOW)).toEqual({ kind: "ready" });
   });
 
   it("reads the card's own waiting knock when the phone sent none", () => {

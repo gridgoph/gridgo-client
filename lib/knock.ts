@@ -30,7 +30,12 @@ export function knockOffer(card: Pick<ExpressShop, "knock" | "unavailableReason"
 export type KnockView =
   | { kind: "ready" }
   | { kind: "waiting"; knock: Pick<ExpressKnock, "id" | "job" | "createdAt" | "expiresAt"> }
-  | { kind: "accepted"; orderId: string }
+  /**
+   * `fromCard`: only the map's card says so (a cold start, another phone, an
+   * answer this phone did not see arrive), so the card offers the request
+   * instead of opening it by itself.
+   */
+  | { kind: "accepted"; orderId: string; fromCard: boolean }
   | { kind: "declined" }
   | { kind: "expired" }
   /** Knocked lately: again only after `nextKnockAt`. */
@@ -76,7 +81,7 @@ export function knockView(offer: ExpressCardKnock | null, record: KnockRecord | 
   }
   if (status === "accepted") {
     const orderId = knock ? (knock.orderId ?? null) : (offer?.orderId ?? null);
-    if (orderId) return { kind: "accepted", orderId };
+    if (orderId) return answered({ kind: "accepted", orderId, fromCard: !knock }, end, record, offer, nowMs);
   }
   if (status === "declined") return answered({ kind: "declined" }, end, record, offer, nowMs);
   if (status === "expired") return answered({ kind: "expired" }, end, record, offer, nowMs);
@@ -99,7 +104,8 @@ function limitView(record: KnockRecord | null, offer: ExpressCardKnock | null, n
   // Knock (Night knocks off, a hold, the shop opened). A record this phone
   // read is newer than the map's only on the limits it carries.
   if (offer && offer.canKnock === false && offer.reason !== "knock_too_soon" && offer.reason !== "knock_daily_limit") return null;
-  if (offer && offer.canKnock !== true && !record) return null;
+  // A too-soon card whose wait has passed may knock again before the map is read again.
+  if (offer && offer.canKnock !== true && offer.reason !== "knock_too_soon" && !record) return null;
   return { kind: "ready" };
 }
 

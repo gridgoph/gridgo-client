@@ -1,9 +1,11 @@
+import { useRouter } from "expo-router";
 import { Clock, Hand } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
+import { openKnockOrder } from "@/hooks/useKnockAnswers";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import type { ExpressShop } from "@/lib/api";
 import {
@@ -110,7 +112,9 @@ export function KnockBlock({
   if (view.kind === "declined" || view.kind === "expired" || view.kind === "accepted") {
     const title =
       view.kind === "declined" ? knockDeclinedTitle(card) : view.kind === "expired" ? knockExpiredTitle(card) : `${card.name} can take it`;
-    const body = view.kind === "expired" ? KNOCK_EXPIRED_BODY : view.kind === "accepted" ? "Opening your request…" : null;
+    // A yes this phone saw arrive opens by itself; one only the card carries waits for a tap.
+    const opening = view.kind === "accepted" && !view.fromCard;
+    const body = view.kind === "expired" ? KNOCK_EXPIRED_BODY : opening ? "Opening your request…" : null;
     return (
       <View className="gap-3">
         <View
@@ -120,7 +124,7 @@ export function KnockBlock({
           accessibilityLiveRegion="polite"
           testID={`knock-${view.kind}`}
         >
-          {view.kind === "accepted" ? (
+          {opening ? (
             <ActivityIndicator size="small" color={colors.textSecondary} />
           ) : (
             <Hand size={16} color={colors.textSecondary} strokeWidth={2.25} style={{ marginTop: 2 }} aria-hidden />
@@ -130,7 +134,9 @@ export function KnockBlock({
             {body ? <Text className="text-body text-text-secondary">{body}</Text> : null}
           </View>
         </View>
-        {view.kind === "accepted" ? null : (
+        {view.kind === "accepted" ? (
+          view.fromCard ? <OpenRequest orderId={view.orderId} /> : null
+        ) : (
           <>
             {againRow}
             {tryAnother}
@@ -215,5 +221,15 @@ function WaitDots({ share }: { share: number }) {
         <View key={dot} className={share >= dot / 3 ? "h-2 w-2 rounded-pill bg-action-yellow" : "h-2 w-2 rounded-pill bg-outline"} />
       ))}
     </View>
+  );
+}
+
+/** A yes the map's card carries: the request is one tap away, never opened by itself. */
+function OpenRequest({ orderId }: { orderId: string }) {
+  const router = useRouter();
+  return (
+    <Pressable onPress={() => openKnockOrder(router, orderId)} accessibilityRole="button" className="gg-btn-primary">
+      <Text className="text-button text-action-yellow-on">Open your request</Text>
+    </Pressable>
   );
 }

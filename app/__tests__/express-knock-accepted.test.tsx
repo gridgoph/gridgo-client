@@ -1,10 +1,10 @@
-import { act, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { PrinterStep } from "@/components/express/PrinterStep";
 import * as api from "@/lib/api";
 import { invalidate } from "@/lib/live";
 import { renderScreen } from "@/test/renderScreen";
-import { knockCard, minutesFromNow, openKnockCard, seedKnockMap, waitingKnock } from "@/test/knockFixtures";
+import { KNOCKABLE, knockCard, minutesFromNow, openKnockCard, seedKnockMap, waitingKnock } from "@/test/knockFixtures";
 
 const mockReplace = jest.fn();
 jest.mock("expo-router", () => ({
@@ -38,4 +38,22 @@ it("reads the knock once on the answer notice and opens the accept-first waiting
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "ord_knock" } }));
   expect(api.readExpressKnock).toHaveBeenCalledTimes(1);
   expect(api.readExpressKnock).toHaveBeenCalledWith("knk_1");
+});
+
+// A yes only the map's card carries (a cold start, another phone): the card
+// says so and offers the request, and never leaves the map by itself. Last in
+// this file: it presses.
+it("offers Open your request for a yes the map's card carries", async () => {
+  mockReplace.mockClear();
+  seedKnockMap(
+    knockCard({ ...KNOCKABLE, canKnock: false, reason: "knock_too_soon", id: "knk_9", status: "accepted", orderId: "ord_card", expiresAt: minutesFromNow(5), nextKnockAt: minutesFromNow(5), knocksLeftToday: 2 }),
+  );
+  await renderScreen(<PrinterStep />);
+  await openKnockCard();
+  expect(await screen.findByText("Dara Blueprint can take it")).toBeTruthy();
+  expect(screen.queryByText("Opening your request…")).toBeNull();
+  expect(mockReplace).not.toHaveBeenCalled();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Open your request" }));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "ord_card" } }));
 });
