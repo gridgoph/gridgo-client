@@ -64,6 +64,8 @@ it("says the report's words and GRIDGO's counts", () => {
 
 describe("the hand-over", () => {
   it("reads the Play install referrer's code", () => {
+    // What the invite page sends (gridgo-landing#70): `&referrer=<code>`.
+    expect(inviteCodeFromReferrer(CODE)).toBe(CODE);
     expect(inviteCodeFromReferrer(`code=${CODE.toLowerCase()}&utm_source=gridgo`)).toBe(CODE);
     expect(inviteCodeFromReferrer(`utm_source=x&code%3D=1&code=${CODE}`)).toBe(CODE);
     expect(inviteCodeFromReferrer("utm_source=google-play&utm_medium=organic")).toBeNull();
@@ -73,7 +75,9 @@ describe("the hand-over", () => {
   it("reads only an invite link off the iPhone clipboard", () => {
     expect(inviteCodeFromClipboard(` ${LINK} `)).toBe(CODE);
     expect(inviteCodeFromClipboard(`https://gridgo.example/invite/?code=${CODE}`)).toBe(CODE);
-    expect(inviteCodeFromClipboard(CODE)).toBeNull();
+    // What the invite page copies (gridgo-landing#70): the plain code.
+    expect(inviteCodeFromClipboard(` ${CODE.toLowerCase()}\n`)).toBe(CODE);
+    expect(inviteCodeFromClipboard("ABC123")).toBeNull();
     expect(inviteCodeFromClipboard(`https://elsewhere.test/page?code=${CODE}`)).toBeNull();
     expect(inviteCodeFromClipboard("my shopping list")).toBeNull();
   });

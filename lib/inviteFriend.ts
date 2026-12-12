@@ -8,11 +8,13 @@
  * screen, the sign-up field and the Home notice say, and reads a code out of
  * the two hand-overs the link page makes:
  *
- * - Android: the Play Store button carries `code=<code>` as the install
- *   referrer (`referrer=code%3D<code>` on the store link).
- * - iPhone: the invite page copies the invite link itself
- *   (`https://<GRIDGO address>/invite?code=<code>`) and the app reads it once
- *   on first open.
+ * - Android: the Play Store button carries the code as the install referrer
+ *   (`&referrer=<code>` on the store link; `code=<code>` is read too).
+ * - iPhone: the invite page copies the plain code (or the invite link,
+ *   `https://<GRIDGO address>/invite?code=<code>`) and the app reads it once
+ *   when sign-up opens.
+ *
+ * Agreed with the invite page in gridgoph/gridgo-landing#70.
  *
  * With the release switch off, or on a GRIDGO without the routes, none of it
  * shows: the invite screen is the Founding User one, and sign-up has no field.
@@ -27,6 +29,8 @@ const VOUCHER_DAYS = 30;
 
 /** Codes are 24 hex characters today; anything plainly code-shaped is kept and GRIDGO decides. */
 const CODE_SHAPE = /^[A-Z0-9]{6,64}$/;
+/** A bare personal code, exactly as GRIDGO makes them: what the invite page hands over. */
+const BARE_CODE = /^[0-9A-F]{24}$/i;
 
 /** Trimmed and upper-cased, as GRIDGO compares it; null when it is not code-shaped. */
 export function normalizeInviteCode(value: string | null | undefined): string | null {
@@ -39,9 +43,16 @@ export function inviteFriendOn(settings: Pick<PlatformSettings, "inviteFriend"> 
   return settings?.inviteFriend?.enabled === true;
 }
 
-/** The code in an install referrer: a query string such as `code=3F2A…&utm_source=…`. */
+/** The code in an install referrer: the bare code, or a query string such as `code=3F2A…&utm_source=…`. */
 export function inviteCodeFromReferrer(referrer: string | null | undefined): string | null {
   if (!referrer) return null;
+  let raw = referrer.trim();
+  try {
+    raw = decodeURIComponent(raw);
+  } catch {
+    // Keep it as it came.
+  }
+  if (BARE_CODE.test(raw)) return normalizeInviteCode(raw);
   for (const part of referrer.split("&")) {
     const [key, ...rest] = part.split("=");
     if (key?.trim() !== "code") continue;
@@ -55,12 +66,14 @@ export function inviteCodeFromReferrer(referrer: string | null | undefined): str
 }
 
 /**
- * The code in what the invite page put on the clipboard: an invite link,
- * nothing else. Anything a person copied for themselves is left alone.
+ * The code in what the invite page put on the clipboard: a bare code exactly
+ * as GRIDGO makes them, or an invite link — nothing else. Anything a person
+ * copied for themselves is left alone.
  */
 export function inviteCodeFromClipboard(text: string | null | undefined): string | null {
   const trimmed = text?.trim();
   if (!trimmed || trimmed.length > 2048 || /\s/.test(trimmed)) return null;
+  if (BARE_CODE.test(trimmed)) return normalizeInviteCode(trimmed);
   let url: URL;
   try {
     url = new URL(trimmed);

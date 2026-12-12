@@ -104,7 +104,7 @@ describe("the hand-over on first open", () => {
   });
 
   it("fills the field from the Android install referrer", async () => {
-    await useInviteClaim.getState().checkHandover(readers("android", `code=${CODE}`, null));
+    await useInviteClaim.getState().checkHandover(readers("android", CODE, null));
     expect(useInviteClaim.getState()).toMatchObject({ code: CODE, source: "link", handoverChecked: true });
   });
 
@@ -113,8 +113,8 @@ describe("the hand-over on first open", () => {
     expect(useInviteClaim.getState()).toMatchObject({ code: "", source: null, handoverChecked: true });
   });
 
-  it("fills the field from the link the iPhone invite page copied", async () => {
-    await useInviteClaim.getState().checkHandover(readers("ios", null, LINK));
+  it("fills the field from the code the iPhone invite page copied", async () => {
+    await useInviteClaim.getState().checkHandover(readers("ios", null, CODE));
     expect(useInviteClaim.getState()).toMatchObject({ code: CODE, source: "link" });
   });
 
