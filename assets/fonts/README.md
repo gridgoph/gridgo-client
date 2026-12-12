@@ -3,6 +3,7 @@
 | Family | Cuts here | Used for | Status |
 |---|---|---|---|
 | Satoshi | Regular, Medium, Bold, Black | All UI | Installed |
+| Press Start 2P | Regular | Founding User 8-bit quest headings, buttons and bubbles (OFL-1.1) | Installed |
 | Poppins | ExtraBold | Brand display | Not licensed yet |
 | Instrument Serif | Regular | Rare decorative text | Not licensed yet |
 
