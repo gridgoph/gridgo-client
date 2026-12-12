@@ -170,6 +170,7 @@ export const questColors = {
     pillInk: "#FFFFFF",
     starOff: "#DCDCDC",
     yellowInk: "#8A6D00",
+    tileNextInk: "#8A6D00",
     scrim: "rgba(0, 0, 0, 0.55)",
   },
   dark: {
@@ -192,6 +193,8 @@ export const questColors = {
     pillInk: "#111111",
     starOff: "#3A3A3A",
     yellowInk: "#FFDE59",
+    /** The next tile's dim olive-yellow, as the report draws it. */
+    tileNextInk: "#594E1F",
     scrim: "rgba(0, 0, 0, 0.8)",
   },
   yellow: "#FFDE59",
@@ -202,6 +205,13 @@ export const questColors = {
   redBevel: "#9E2A2E",
   white: "#FFFFFF",
   ink: "#111111",
+  /** The street's own sky behind the art, the HUD counter and the confetti. */
+  sky: "#78C6F2",
+  hudDark: "#1B1B1B",
+  hudDarkBevel: "#000000",
+  tapRed: "#E53935",
+  confettiPurple: "#8B5CF6",
+  confettiGreen: "#4CAF50",
 } as const;
 
 /**

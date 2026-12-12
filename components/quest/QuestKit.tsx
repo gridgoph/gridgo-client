@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Circle, Path } from "react-native-svg";
 
 import { fontFamily } from "@/constants/fonts";
 import { questColors } from "@/constants/theme";
@@ -86,6 +86,34 @@ export function PixelPanel({
 }
 
 /** Press Start 2P, the game's face: headings, buttons, bubbles and labels. */
+/**
+ * The small overline labels (LEVEL n · NOW, UPGRADE, DONE, BONUS…): the app's
+ * medium cut at the overline size, 12/16. Press Start 2P is kept for the
+ * game's headings, buttons and Xeno's bubble, where it reads at a glance.
+ */
+export function QuestLabel({
+  color,
+  bold = false,
+  style,
+  children,
+  testID,
+}: {
+  color: string;
+  bold?: boolean;
+  style?: StyleProp<TextStyle>;
+  children: ReactNode;
+  testID?: string;
+}) {
+  return (
+    <Text
+      testID={testID}
+      style={[{ fontFamily: bold ? fontFamily.bold : fontFamily.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, color }, style]}
+    >
+      {children}
+    </Text>
+  );
+}
+
 export function PixelText({
   size,
   color,
@@ -141,6 +169,19 @@ export function PixelStar({ cell, color, testID }: { cell: number; color: string
 }
 
 /** LV4's rooftop sign: a board on two posts (no Lucide glyph draws it). */
+/** LV3: the report's low step-through scooter, two small wheels and a raised handlebar. */
+export function ScooterIcon({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M10 6.5h3l2 4.5" />
+      <Path d="M5.5 15l1.5-4h10.5l1.5 4" />
+      <Path d="M7 17h10" />
+      <Circle cx={5} cy={17} r={2} />
+      <Circle cx={19} cy={17} r={2} />
+    </Svg>
+  );
+}
+
 export function RooftopSignIcon({ size, color }: { size: number; color: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">

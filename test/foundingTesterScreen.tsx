@@ -44,6 +44,7 @@ export function setUpTester(foundingTester: FoundingTester) {
     hydrated: true,
     questMemory: {},
     invites: null,
+    friendsDownloaded: null,
     openSurveys: [],
   } as never);
   useSession.setState({

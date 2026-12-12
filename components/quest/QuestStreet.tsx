@@ -13,7 +13,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { Pressable } from "@/components/Pressable";
-import { PixelPanel, PixelStar, PixelText } from "@/components/quest/QuestKit";
+import { PixelPanel, PixelStar, PixelText, QuestLabel } from "@/components/quest/QuestKit";
 import { fontFamily } from "@/constants/fonts";
 import { images, type QuestStageKey } from "@/constants/images";
 import { questColors } from "@/constants/theme";
@@ -64,11 +64,13 @@ export type QuestStreetProps = {
   onHelp: () => void;
   /** Quest complete (screen G): the QUEST COMPLETE! banner replaces the HUD, with confetti. */
   questComplete?: boolean;
+  /** Another screen covers this one: every loop stops and the street holds still. */
+  paused?: boolean;
 };
 
 /** The HUD's dark counter: the report's panel grey on its black bevel, in both themes (it sits on the sky). */
-const HUD_DARK = "#1B1B1B";
-const HUD_DARK_BEVEL = "#000000";
+const HUD_DARK = questColors.hudDark;
+const HUD_DARK_BEVEL = questColors.hudDarkBevel;
 
 /**
  * The 8-bit Davao street scene (390 x 420 coordinate space scaled to screen
@@ -90,8 +92,10 @@ export function QuestStreet({
   flashKey,
   onHelp,
   questComplete = false,
+  paused = false,
 }: QuestStreetProps) {
-  const reduceMotion = useReducedMotion();
+  // Still under reduced motion, and while a pushed screen covers the quest.
+  const reduceMotion = useReducedMotion() || paused;
   const { width: sceneWidth, height: sceneHeight, scale } = streetMetrics(width);
 
   // Speech bubble rotation index (3 s cycle).
@@ -235,7 +239,7 @@ export function QuestStreet({
   return (
     <View
       testID="quest-street"
-      style={{ width: sceneWidth, height: sceneHeight, overflow: "hidden", backgroundColor: "#78c6f2" }}
+      style={{ width: sceneWidth, height: sceneHeight, overflow: "hidden", backgroundColor: questColors.sky }}
     >
       {/* Street stage background (stage0..stage5, exact 390x420 scaled) */}
       <Image
@@ -323,7 +327,7 @@ export function QuestStreet({
             plusOneStyle,
           ]}
         >
-          <Text style={{ fontFamily: fontFamily.pixel, fontSize: Math.max(10, Math.round(12 * scale)), color: "#e53935" }}>
+          <Text style={{ fontFamily: fontFamily.pixel, fontSize: Math.max(10, Math.round(12 * scale)), color: questColors.tapRed }}>
             +1
           </Text>
         </Animated.View>
@@ -338,14 +342,14 @@ export function QuestStreet({
             position: "absolute",
             left: Math.round((XENO_BOX.left - 36) * scale),
             top: Math.round((XENO_BOX.top - 22) * scale),
-            backgroundColor: "#ffde58",
-            borderColor: "#1a1a1a",
+            backgroundColor: questColors.yellow,
+            borderColor: questColors.ink,
             borderWidth: 2,
             paddingHorizontal: 6,
             paddingVertical: 3,
           }}
         >
-          <Text style={{ fontFamily: fontFamily.pixel, fontSize: Math.max(7, Math.round(8 * scale)), color: "#1a1a1a" }}>
+          <Text style={{ fontFamily: fontFamily.pixel, fontSize: Math.max(7, Math.round(8 * scale)), color: questColors.ink }}>
             {comboBadge}
           </Text>
         </View>
@@ -459,7 +463,7 @@ export function QuestStreet({
       {/* Street upgrade white flash overlay */}
       <Animated.View
         pointerEvents="none"
-        style={[{ position: "absolute", inset: 0, backgroundColor: "#ffffff" }, flashStyle]}
+        style={[{ position: "absolute", inset: 0, backgroundColor: questColors.white }, flashStyle]}
       />
 
       {questComplete ? (
@@ -493,9 +497,9 @@ export function QuestStreet({
             style={{ position: "absolute", left: 10 * scale, top: 13 * scale, width: 72 * scale, height: 40 * scale }}
           >
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 3 * scale }}>
-              <PixelText size={Math.max(7, Math.round(8 * scale))} color={questColors.yellowOn}>
+              <QuestLabel bold color={questColors.yellowOn}>
                 {STREET_HUD_STAGE}
-              </PixelText>
+              </QuestLabel>
             </View>
           </PixelPanel>
           <View
@@ -506,9 +510,9 @@ export function QuestStreet({
             <PixelPanel fill={HUD_DARK} line={questColors.ink} bevel={HUD_DARK_BEVEL} bevelHeight={4 * scale} radius={6 * scale} style={{ flex: 1 }}>
               <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 * scale, paddingBottom: 3 * scale }}>
                 <PixelStar cell={2 * scale} color={questColors.yellow} />
-                <PixelText size={Math.max(7, Math.round(8 * scale))} color={questColors.yellow}>
+                <QuestLabel bold color={questColors.yellow}>
                   {doneCount}/{totalSteps}
-                </PixelText>
+                </QuestLabel>
               </View>
             </PixelPanel>
           </View>
@@ -724,11 +728,11 @@ function BubbleTail({ scale }: { scale: number }) {
 
 /** Quest complete's confetti: a few squares that fall once; reduce motion leaves them where the report draws them. */
 const CONFETTI: readonly { left: number; top: number; color: string; delay: number }[] = [
-  { left: 213, top: 4, color: "#8B5CF6", delay: 0 },
-  { left: 18, top: 296, color: "#FFDE59", delay: 240 },
-  { left: 96, top: 298, color: "#4CAF50", delay: 120 },
-  { left: 170, top: 298, color: "#FFFFFF", delay: 360 },
-  { left: 282, top: 260, color: "#4CAF50", delay: 480 },
+  { left: 213, top: 4, color: questColors.confettiPurple, delay: 0 },
+  { left: 18, top: 296, color: questColors.yellow, delay: 240 },
+  { left: 96, top: 298, color: questColors.confettiGreen, delay: 120 },
+  { left: 170, top: 298, color: questColors.white, delay: 360 },
+  { left: 282, top: 260, color: questColors.confettiGreen, delay: 480 },
 ];
 
 function Confetti({ scale, reduceMotion }: { scale: number; reduceMotion: boolean }) {

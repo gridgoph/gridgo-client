@@ -12,7 +12,10 @@ import { renderScreen } from "@/test/renderScreen";
  * bonus park items (only once earned), rewards & voucher code.
  */
 
+const mockStackScreen = jest.fn((_props: { options?: { headerRight?: () => unknown } }) => null);
+
 jest.mock("expo-router", () => ({
+  Stack: { Screen: (props: { options?: { headerRight?: () => unknown } }) => mockStackScreen(props) },
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useFocusEffect: (effect: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -164,5 +167,8 @@ it("shows stage5, Xeno wearing the crown and both rewards once earned", async ()
   expect(screen.getByText("Founding User label")).toBeTruthy();
   expect(screen.getByText(/^Valid until /)).toBeTruthy();
   expect(screen.getByText("USE MY VOUCHER")).toBeTruthy();
+  // Screen G's header carries no bell or theme switch, as the report draws it.
+  const options = mockStackScreen.mock.calls.at(-1)?.[0].options;
+  expect(options?.headerRight?.()).toBeNull();
   expect(screen.queryByText(/Founding Tester/i)).toBeNull();
 });

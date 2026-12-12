@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions, type ImageStyle } from "react-native";
 import Animated, {
   Easing,
@@ -11,14 +11,15 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { HeaderHeightContext } from "expo-router/react-navigation";
 
 import { Pressable } from "@/components/Pressable";
-import { PixelPanel, PixelStar, PixelText, useQuestPalette } from "@/components/quest/QuestKit";
+import { PixelPanel, PixelStar, PixelText, QuestLabel, useQuestPalette } from "@/components/quest/QuestKit";
 import { fontFamily } from "@/constants/fonts";
 import { images, type QuestStageKey } from "@/constants/images";
 import { questColors } from "@/constants/theme";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { STREET_HEIGHT, STREET_WIDTH, XENO_BOX, levelSpec, type QuestMoment } from "@/lib/foundingQuest";
+import { STREET_HEIGHT, STREET_WIDTH, XENO_BOX, levelSpec, streetMetrics, type QuestMoment } from "@/lib/foundingQuest";
 import { FOUNDING_TESTER_REWARD_DAYS, type StepRow } from "@/lib/foundingTester";
 
 type PixelImageStyle = ImageStyle & { imageRendering?: "pixelated" };
@@ -45,7 +46,7 @@ export function QuestMomentModal({
 }) {
   if (!moment || moment.kind === "quest_complete") return null;
   return (
-    <QuestDialog testID={`quest-modal-${moment.kind}`} placement={moment.kind === "level_clear" ? "top" : "bottom"} onClose={onContinue}>
+    <QuestDialog testID={`quest-modal-${moment.kind}`} placement={moment.kind === "level_clear" ? "top" : "belowStreet"} onClose={onContinue}>
       {moment.kind === "level_clear" ? (
         <LevelClearBody
           level={moment.level}
@@ -82,11 +83,17 @@ export function QuestMomentModal({
 }
 
 /**
- * Where the report draws each pop-up: Level clear high, 16 px under the header
- * band, and the bonuses low so the street (and the new trophy or friend) stays
- * in view. A phone too short for that gets it centred.
+ * Where the report draws each pop-up: Level clear high, 80 px under the top of
+ * the header, and the bonuses with their top just under the street, so the new
+ * trophy or friend in the park stays in view. A phone too short for that gets
+ * Level clear centred and a bonus pinned to the bottom.
  */
-type Placement = "top" | "bottom" | "center";
+type Placement = "top" | "belowStreet" | "center";
+
+/** The report's gap between the street's bottom edge and a bonus pop-up. */
+const BELOW_STREET_GAP = 36;
+/** Tallest bonus pop-up (Bug squashed, about 382 pt) with a little room. */
+const BONUS_DIALOG_ROOM = 400;
 
 function QuestDialog({
   testID,
@@ -103,8 +110,12 @@ function QuestDialog({
   const reduceMotion = useReducedMotion();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const headerHeight = useContext(HeaderHeightContext) ?? insets.top + 64;
   const roomy = height - insets.top - insets.bottom >= 720;
-  const place = roomy ? placement : "center";
+  const belowStreetTop = headerHeight + streetMetrics(Math.min(width, 480)).height + BELOW_STREET_GAP;
+  const fitsBelowStreet = height - belowStreetTop - insets.bottom - 16 >= BONUS_DIALOG_ROOM;
+  const place =
+    placement === "belowStreet" ? (fitsBelowStreet ? "belowStreet" : "bottom") : roomy ? placement : "center";
   const pop = useSharedValue(reduceMotion ? 1 : 0);
 
   useEffect(() => {
@@ -123,9 +134,9 @@ function QuestDialog({
         style={{
           flex: 1,
           alignItems: "center",
-          justifyContent: place === "top" ? "flex-start" : place === "bottom" ? "flex-end" : "center",
+          justifyContent: place === "top" || place === "belowStreet" ? "flex-start" : place === "bottom" ? "flex-end" : "center",
           backgroundColor: palette.scrim,
-          paddingTop: place === "top" ? insets.top + 80 : 24,
+          paddingTop: place === "top" ? insets.top + 80 : place === "belowStreet" ? belowStreetTop : 24,
           paddingBottom: place === "bottom" ? insets.bottom + 24 : 24,
         }}
       >
@@ -175,9 +186,7 @@ function LevelClearBody({
 
   return (
     <View style={{ alignItems: "center", paddingTop: 15, paddingBottom: 16 }}>
-      <PixelText size={7} color={palette.label}>
-        LEVEL {level}
-      </PixelText>
+      <QuestLabel color={palette.label}>LEVEL {level}</QuestLabel>
       <PixelText
         size={20}
         color={palette.yellowInk}
@@ -193,9 +202,9 @@ function LevelClearBody({
       <Animated.View style={[{ marginTop: 12 }, tagStyle]}>
         <PixelPanel fill={questColors.yellow} line={questColors.ink} radius={4}>
           <View style={{ height: 26, justifyContent: "center", paddingHorizontal: 12 }}>
-            <PixelText size={7} color={questColors.yellowOn}>
+            <QuestLabel bold color={questColors.yellowOn}>
               NEW: {spec.upgrade.toUpperCase()}
-            </PixelText>
+            </QuestLabel>
           </View>
         </PixelPanel>
       </Animated.View>
@@ -224,9 +233,7 @@ function LevelClearBody({
                 </View>
               </PixelPanel>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <PixelText size={6} color={palette.yellowInk}>
-                  NEXT LEVEL
-                </PixelText>
+                <QuestLabel color={palette.yellowInk}>NEXT LEVEL</QuestLabel>
                 <Text numberOfLines={1} style={{ marginTop: 2, fontFamily: fontFamily.bold, fontSize: 18, lineHeight: 24, color: palette.title }}>
                   {nextStep.title}
                 </Text>
@@ -322,9 +329,7 @@ function BonusBody({
   const palette = useQuestPalette();
   return (
     <View style={{ alignItems: "center", paddingTop: 16, paddingBottom: 16, paddingHorizontal: 14 }}>
-      <PixelText size={6} color={palette.label}>
-        BONUS
-      </PixelText>
+      <QuestLabel color={palette.label}>BONUS</QuestLabel>
       <PixelText size={12} color={palette.yellowInk} style={{ marginTop: 14 }}>
         {heading}
       </PixelText>

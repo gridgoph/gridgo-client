@@ -2,8 +2,12 @@
 
 The pixel art for the Founding User screen (gridgo-client#571, issue report
 `8042EA98`), cropped from the report's two asset sheets at exact size. No
-scaling happened during the crop; the app scales every picture with
-nearest-neighbour (`QuestStreet`), so pixels stay sharp.
+scaling happened during the crop.
+
+Android and iOS smooth every picture they enlarge, so each file also ships as
+`@2x` and `@3x` copies enlarged with nearest-neighbour. The phone picks the
+copy for its screen density and draws it at about 1:1, so pixels stay sharp.
+On web, `image-rendering: pixelated` does the same.
 
 | File | Size (px) | Sheet | Crop box (left, top) | Notes |
 |---|---|---|---|---|
@@ -49,6 +53,12 @@ w5 36 30 300 170
 trophy 24 36 370 170
 friend 63 33 440 170
 LIST
+for f in "$out"/*.png; do
+  case "$f" in *@*) continue ;; esac
+  b=${f%.png}
+  convert "$f" -filter point -resize 200% -strip "$b@2x.png"
+  convert "$f" -filter point -resize 300% -strip "$b@3x.png"
+done
 ```
 
 The report's sheets are not kept in this repository.

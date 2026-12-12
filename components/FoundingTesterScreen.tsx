@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter, type Href } from "expo-router";
-import { ArrowRight, Award, Bug, Crown, Motorbike, Printer, Store, Ticket, UserPlus, Zap, type LucideIcon } from "lucide-react-native";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { ArrowRight, Award, Bug, Crown, Printer, Store, Ticket, UserPlus, Zap, type LucideIcon } from "lucide-react-native";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import Animated, {
   Easing,
@@ -16,7 +16,7 @@ import Animated, {
 import { EmptyState } from "@/components/EmptyState";
 import { startHowToOrder } from "@/components/ExpressGuideOverlay";
 import { Pressable } from "@/components/Pressable";
-import { PixelPanel, PixelStar, PixelText, RooftopSignIcon, useQuestPalette } from "@/components/quest/QuestKit";
+import { PixelPanel, PixelStar, PixelText, QuestLabel, RooftopSignIcon, ScooterIcon, useQuestPalette } from "@/components/quest/QuestKit";
 import { QuestHelpModal, QuestMomentModal } from "@/components/quest/QuestModals";
 import { QuestStreet } from "@/components/quest/QuestStreet";
 import { Screen } from "@/components/Screen";
@@ -97,6 +97,10 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
   const [orders, setOrders] = useState<api.Order[] | undefined>(undefined);
   const [selection, setSelection] = useState<{ stage: number; level: number } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  // Every level button pushes a screen over this one; the street holds still
+  // underneath rather than animating behind the client's order.
+  const [focused, setFocused] = useState(true);
+  const lastLoadAt = useRef(0);
 
   const view = foundingTesterView(user);
   const stage = questStage(view);
@@ -107,6 +111,17 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
   useFocusEffect(
     useCallback(() => {
       let live = true;
+      setFocused(true);
+      // Coming back from a pushed screen a moment later re-reads nothing: a
+      // step only moves when GRIDGO confirms it, which takes longer than this.
+      const now = Date.now();
+      if (now - lastLoadAt.current < FOCUS_RELOAD_MS) {
+        return () => {
+          live = false;
+          setFocused(false);
+        };
+      }
+      lastLoadAt.current = now;
       void refreshAccount();
       void useHomeSummary.getState().load(useSession.getState().user?.id ?? null);
       void useFoundingTester.getState().loadProgress();
@@ -122,6 +137,7 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
         });
       return () => {
         live = false;
+        setFocused(false);
       };
     }, [refreshAccount]),
   );
@@ -140,7 +156,9 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
           earned: view.kind === "earned",
           summaryLoaded: summary !== null,
           bugEarned: bugTrophy,
-          invitesLoaded: invites !== null || friendsDownloaded !== null,
+          // The Founding Tester read decides the baseline: a sign-up count that
+          // lands first must not make an old friend look new.
+          invitesLoaded: invites !== null,
           friendEarned: friendBonus,
         })
       : null;
@@ -161,7 +179,7 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
 
   // Quest complete is the screen itself: its stars pop once, then the moment is spent.
   const reduceMotion = useReducedMotion();
-  const celebrating = activeMoment?.kind === "quest_complete";
+  const celebrating = activeMoment?.kind === "quest_complete" && view?.kind === "earned";
   useEffect(() => {
     if (!celebrating || !userId) return;
     const timer = setTimeout(
@@ -215,6 +233,7 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
                 flashKey={flashKey}
                 onHelp={() => setHelpOpen(true)}
                 questComplete={earnedView !== null}
+                paused={!focused}
               />
             </View>
 
@@ -246,6 +265,7 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
 
                   {/* 3. Five upgrade tiles */}
                   <UpgradeTilesRow
+                    paused={!focused}
                     steps={steps}
                     selectedIndex={inspectedIndex}
                     onSelect={(index) => setSelection({ stage, level: index + 1 })}
@@ -291,6 +311,9 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
   );
 }
 
+/** Focus re-reads (account, summary, steps, surveys, guide, orders) at most this often. */
+const FOCUS_RELOAD_MS = 30_000;
+
 /* --------------------------------------------------------------------------
    2. Level card (report: 366 wide, 3 px yellow line, 6 px drop)
    -------------------------------------------------------------------------- */
@@ -326,9 +349,9 @@ function LevelCard({
         accessibilityLabel={stepAccessibilityLabel(step, level - 1, total)}
         style={{ paddingHorizontal: 14, paddingTop: 13 }}
       >
-        <PixelText testID="quest-level-badge" size={8} color={palette.yellowInk}>
+        <QuestLabel testID="quest-level-badge" color={palette.yellowInk}>
           {levelCardBadge(level, step.status)}
-        </PixelText>
+        </QuestLabel>
         <Text style={{ marginTop: 11, fontFamily: fontFamily.bold, fontSize: 21, lineHeight: 26, color: palette.title }}>
           {step.title}
         </Text>
@@ -340,9 +363,7 @@ function LevelCard({
       <View style={{ paddingHorizontal: 14, paddingTop: 13, paddingBottom: 14, gap: 12 }}>
         <PixelPanel fill={palette.panelHigh} line={palette.line} lineWidth={2} radius={6}>
           <View style={{ minHeight: 55, flexDirection: "row", alignItems: "center", paddingVertical: 7, paddingLeft: 10, paddingRight: 12, gap: 12 }}>
-            <PixelText size={5} color={palette.label}>
-              UPGRADE
-            </PixelText>
+            <QuestLabel color={palette.label}>UPGRADE</QuestLabel>
             <Text style={{ flex: 1, fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 20, color: palette.title }}>
               <Text style={{ fontFamily: fontFamily.bold }}>{spec.upgrade}</Text> · {spec.upgradeLine}
             </Text>
@@ -400,24 +421,25 @@ function PixelButton({
    3. Five upgrade tiles (done yellow, next blinks, locked grey)
    -------------------------------------------------------------------------- */
 
-const TILE_ICONS = [Store, Printer, Motorbike, null, Crown] as const;
+const TILE_ICONS = [Store, Printer, null, null, Crown] as const;
 
 function UpgradeTilesRow({
+  paused,
   steps,
   selectedIndex,
   onSelect,
 }: {
+  paused: boolean;
   steps: readonly StepRow[];
   selectedIndex: number;
   onSelect: (index: number) => void;
 }) {
   const palette = useQuestPalette();
-  const reduceMotion = useReducedMotion();
+  // Held still under reduced motion and while another screen covers this one.
+  const reduceMotion = useReducedMotion() || paused;
   return (
     <View testID="quest-upgrade-tiles" style={{ marginTop: 14 }}>
-      <PixelText size={7} color={palette.label}>
-        BUILD YOUR SHOP · TAP TO SEE
-      </PixelText>
+      <QuestLabel color={palette.label}>BUILD YOUR SHOP · TAP TO SEE</QuestLabel>
       <View style={{ marginTop: 10, flexDirection: "row", gap: 6 }}>
         {steps.map((step, index) => (
           <UpgradeTile
@@ -472,7 +494,7 @@ function UpgradeTile({
 
   const blinkStyle = useAnimatedStyle(() => ({ opacity: blink.value }));
 
-  const ink = isDone ? questColors.yellowOn : isNext ? palette.yellowInk : palette.locked;
+  const ink = isDone ? questColors.yellowOn : isNext ? palette.tileNextInk : palette.locked;
   const Icon = TILE_ICONS[index] ?? null;
   const fill = isDone ? questColors.yellow : isNext ? palette.tileNext : palette.tile;
   const line = selected ? palette.tileNextLine : palette.tileLine;
@@ -489,10 +511,14 @@ function UpgradeTile({
     >
       <PixelPanel fill={fill} line={line} bevel={bevel} bevelHeight={4} radius={8} style={{ flex: 1 }}>
         <Animated.View style={[{ flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingBottom: 4 }, isNext ? blinkStyle : undefined]}>
-          {Icon ? <Icon size={24} color={ink} strokeWidth={2} /> : <RooftopSignIcon size={24} color={ink} />}
-          <PixelText size={6} color={ink}>
-            {isDone ? "DONE" : `LV${index + 1}`}
-          </PixelText>
+          {Icon ? (
+            <Icon size={24} color={ink} strokeWidth={2} />
+          ) : index === 2 ? (
+            <ScooterIcon size={24} color={ink} />
+          ) : (
+            <RooftopSignIcon size={24} color={ink} />
+          )}
+          <QuestLabel color={ink}>{isDone ? "DONE" : `LV${index + 1}`}</QuestLabel>
         </Animated.View>
       </PixelPanel>
     </Pressable>
@@ -511,9 +537,7 @@ function PendingRewards({ view }: { view: MissionsView }) {
         <Text style={{ fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 22, color: palette.body }}>{completeLine(view)}</Text>
       ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 9 }}>
-        <PixelText size={7} color={palette.label}>
-          FINISH ALL 5 TO EARN
-        </PixelText>
+        <QuestLabel color={palette.label}>FINISH ALL 5 TO EARN</QuestLabel>
         <View style={{ height: 30, justifyContent: "center", paddingHorizontal: 16, borderRadius: 999, backgroundColor: palette.pillFill }}>
           <Text style={{ fontFamily: fontFamily.medium, fontSize: 16, lineHeight: 22, color: palette.pillInk }}>
             {FOUNDING_TESTER_LABEL} label
@@ -580,9 +604,7 @@ function QuestComplete({
 
       <PixelPanel fill={palette.panel} line={questColors.yellow} drop={questColors.yellowDrop} radius={10} style={{ marginTop: 16 }}>
         <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 14, gap: 12 }}>
-          <PixelText size={6} color={palette.yellowInk}>
-            REWARDS UNLOCKED
-          </PixelText>
+          <QuestLabel color={palette.yellowInk}>REWARDS UNLOCKED</QuestLabel>
           <RewardRow icon={Award} iconFill={questColors.white} title={`${view.label} label`} detail="Shows on your profile" />
           <RewardRow icon={Ticket} iconFill={questColors.yellow} title="Voucher" detail={voucherLine} />
         </View>

@@ -390,8 +390,9 @@ export function evaluateQuestMoments(
   // First time this phone has seen the account's steps: record as history.
   if (baseline.seenSteps === undefined) {
     baseline.seenSteps = doneCount;
-    if (snapshot.earned || doneCount >= 5) baseline.questCompleteSeen = true;
-    else baseline.questCompleteSeen = false;
+    // Keyed on the award, never on five ticks: a paused reward has all five
+    // steps and no award yet, and Quest complete must wait for it.
+    baseline.questCompleteSeen = snapshot.earned;
   }
 
   // First time summary / invites load: record initial bonus state without popping history.
@@ -402,11 +403,12 @@ export function evaluateQuestMoments(
     baseline.friendBonusSeen = snapshot.friendEarned;
   }
 
-  // 1. Newly confirmed step -> Level clear (advances one confirmed stage, or jumps to latest).
+  // 1. Newly confirmed step -> Level clear, one level at a time: two steps
+  // confirmed between visits play two Level clears, one per CONTINUE.
   if (doneCount > baseline.seenSteps) {
-    const fromStage = Math.min(5, Math.max(0, baseline.seenSteps)) as QuestStageKey;
-    const toStage = doneCount as QuestStageKey;
-    const spec = levelSpec(doneCount);
+    const fromStage = Math.min(4, Math.max(0, baseline.seenSteps)) as QuestStageKey;
+    const toStage = (fromStage + 1) as QuestStageKey;
+    const spec = levelSpec(toStage);
     return {
       baseline,
       moment: {
@@ -419,8 +421,8 @@ export function evaluateQuestMoments(
     };
   }
 
-  // 2. Step 5 / award confirmed and Quest complete hasn't played yet.
-  if ((snapshot.earned || doneCount >= 5) && baseline.questCompleteSeen === false) {
+  // 2. The award has landed and Quest complete hasn't played yet.
+  if (snapshot.earned && baseline.questCompleteSeen === false) {
     return { baseline, moment: { kind: "quest_complete" } };
   }
 

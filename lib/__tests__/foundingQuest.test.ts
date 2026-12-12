@@ -234,17 +234,20 @@ describe("once-only quest moments", () => {
       }).moment,
     ).toBeNull();
 
-    // Jump to step 5 + earned: Level clear for step 5 plays, then Quest complete plays once.
-    const step5 = evaluateQuestMoments(mem, {
-      doneCount: 5,
-      earned: true,
-      summaryLoaded: true,
-      bugEarned: false,
-      invitesLoaded: true,
-      friendEarned: false,
-    });
-    expect(step5.moment?.kind).toBe("level_clear");
-    mem = acknowledgeQuestMoment(step5.baseline, step5.moment!);
+    // Steps 2-5 and the award all land before the next visit: one Level clear
+    // per step, in order, then Quest complete.
+    for (const level of [2, 3, 4, 5]) {
+      const next = evaluateQuestMoments(mem, {
+        doneCount: 5,
+        earned: true,
+        summaryLoaded: true,
+        bugEarned: false,
+        invitesLoaded: true,
+        friendEarned: false,
+      });
+      expect(next.moment).toMatchObject({ kind: "level_clear", fromStage: level - 1, toStage: level, level });
+      mem = acknowledgeQuestMoment(next.baseline, next.moment!);
+    }
 
     const complete = evaluateQuestMoments(mem, {
       doneCount: 5,
@@ -267,6 +270,46 @@ describe("once-only quest moments", () => {
         friendEarned: false,
       }).moment,
     ).toBeNull();
+  });
+
+  const snap = (doneCount: number, earned: boolean) => ({
+    doneCount,
+    earned,
+    summaryLoaded: true,
+    bugEarned: false,
+    invitesLoaded: true,
+    friendEarned: false,
+  });
+
+  it("plays two Level clears, one per CONTINUE, when two steps are confirmed between visits", () => {
+    let mem: QuestAccountMemory = { seenSteps: 1, questCompleteSeen: false, bugBonusSeen: false, friendBonusSeen: false };
+
+    const first = evaluateQuestMoments(mem, snap(3, false));
+    expect(first.moment).toEqual({ kind: "level_clear", fromStage: 1, toStage: 2, level: 2, upgrade: QUEST_LEVELS[1].upgrade });
+    mem = acknowledgeQuestMoment(first.baseline, first.moment!);
+
+    const second = evaluateQuestMoments(mem, snap(3, false));
+    expect(second.moment).toEqual({ kind: "level_clear", fromStage: 2, toStage: 3, level: 3, upgrade: QUEST_LEVELS[2].upgrade });
+    mem = acknowledgeQuestMoment(second.baseline, second.moment!);
+
+    expect(evaluateQuestMoments(mem, snap(3, false)).moment).toBeNull();
+  });
+
+  it("keeps Quest complete for the award: five steps with the reward paused play nothing, the award plays it", () => {
+    // First sight of a client whose reward is paused: all five ticks, no award.
+    const first = evaluateQuestMoments(undefined, snap(5, false));
+    expect(first.moment).toBeNull();
+    expect(first.baseline.questCompleteSeen).toBe(false);
+
+    // Five ticks and still no award: nothing is spent.
+    let mem: QuestAccountMemory = { seenSteps: 5, questCompleteSeen: false, bugBonusSeen: false, friendBonusSeen: false };
+    expect(evaluateQuestMoments(mem, snap(5, false)).moment).toBeNull();
+
+    // Super Admin resumes the reward and the award lands: Quest complete plays once.
+    const awarded = evaluateQuestMoments(mem, snap(5, true));
+    expect(awarded.moment).toEqual({ kind: "quest_complete" });
+    mem = acknowledgeQuestMoment(awarded.baseline, awarded.moment!);
+    expect(evaluateQuestMoments(mem, snap(5, true)).moment).toBeNull();
   });
 
   it("plays Bug squashed and Friend joined once each when they transition from false to true", () => {
