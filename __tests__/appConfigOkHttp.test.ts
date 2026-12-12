@@ -73,7 +73,7 @@ describe("Android OkHttp ping (withOkHttpKeepAlive)", () => {
     expect(out).toContain("OkHttpClientProvider.setOkHttpClientFactory {");
     // React Native's own builder: its cookie jar and cache stay.
     expect(out).toContain("OkHttpClientProvider.createClientBuilder(applicationContext)");
-    expect(out).toContain(".pingInterval(15, TimeUnit.SECONDS)");
+    expect(out).toContain(".pingInterval(30, TimeUnit.SECONDS)");
     expect(out).toContain(".connectTimeout(15, TimeUnit.SECONDS)");
     // The live notification stream is a long read.
     expect(out).not.toMatch(/readTimeout/);

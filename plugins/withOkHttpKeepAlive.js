@@ -21,7 +21,10 @@
  * own builder, so the cookie jar (expo/fetch casts it to `CookieJarContainer`)
  * and the HTTP cache stay exactly as before.
  *
- * - `pingInterval(15 s)` is the cure.
+ * - `pingInterval(30 s)` is the cure: a dead connection fails within about a
+ *   minute (one unanswered ping, then the next). Not 15 s: on a weak uplink a
+ *   ping waits behind upload bytes on the same socket, and a pong late by 15 s
+ *   would fail an upload that was still moving.
  * - `connectTimeout(15 s)` stops a black-holed connect from hanging.
  * - No read timeout: the live notification stream is a long read that its own
  *   45 s heartbeat watchdog covers, and a large upload may wait on the server.
@@ -42,7 +45,7 @@ const IMPORTS = [
 const FACTORY = `    // ${MARKER} (plugins/withOkHttpKeepAlive.js). Before any network call.
     OkHttpClientProvider.setOkHttpClientFactory {
       OkHttpClientProvider.createClientBuilder(applicationContext)
-        .pingInterval(15, TimeUnit.SECONDS)
+        .pingInterval(30, TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
         .build()
     }`;
