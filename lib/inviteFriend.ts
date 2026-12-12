@@ -8,11 +8,12 @@
  * screen, the sign-up field and the Home notice say, and reads a code out of
  * the two hand-overs the link page makes:
  *
- * - Android: the Play Store button carries the code as the install referrer
- *   (`&referrer=<code>` on the store link; `code=<code>` is read too).
- * - iPhone: the invite page copies the plain code (or the invite link,
- *   `https://<GRIDGO address>/invite?code=<code>`) and the app reads it once
- *   when sign-up opens.
+ * - Android: the Play Store link carries `referrer=code%3D<code>`, so the
+ *   install referrer is `code=<code>`, perhaps beside Google's `utm_*`
+ *   parameters (a bare code is read too).
+ * - iPhone: the invite page copies the plain code when the App Store button
+ *   is tapped (an invite link is read too), and the app reads it once when
+ *   sign-up opens for a new account.
  *
  * Agreed with the invite page in gridgoph/gridgo-landing#70.
  *

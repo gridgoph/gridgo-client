@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import * as api from "@/lib/api";
-import { claimNoticeCopy, claimOutcome, inviteCodeFromClipboard, inviteCodeFromInput, normalizeInviteCode } from "@/lib/inviteFriend";
+import { claimNoticeCopy, claimOutcome, inviteCodeFromClipboard, inviteCodeFromInput } from "@/lib/inviteFriend";
 import { defaultHandoverReaders, readHandoverCode, type HandoverReaders } from "@/lib/inviteHandover";
 import { installationId } from "@/lib/installationId";
 import { createPersistStorage } from "@/lib/persistStorage";
@@ -33,7 +33,7 @@ type InviteClaimState = {
    * A client account arrived. Only a new one (`provisioned`) sends the code,
    * once; any other account drops it. The retry is the same account's own.
    */
-  accountArrived: (user: { id: string } | null, provisioned: boolean, ownCode?: string | null) => Promise<void>;
+  accountArrived: (user: { id: string } | null, provisioned: boolean) => Promise<void>;
   dismissNotice: () => void;
 };
 
@@ -76,7 +76,7 @@ export const useInviteClaim = create<InviteClaimState>()(
         const code = await readHandoverCode(readers);
         if (code && !get().code.trim()) set({ code, source: "link" });
       },
-      accountArrived: async (user, provisioned, ownCode) => {
+      accountArrived: async (user, provisioned) => {
         if (!user) return;
         await whenHydrated();
         while (claiming) await claiming;
@@ -87,7 +87,8 @@ export const useInviteClaim = create<InviteClaimState>()(
         // Sent once: the field empties whatever happens next. A phone with an
         // account on it is past its first open, so the hand-over is never read.
         set({ code: "", source: null, retry: null, handoverChecked: true });
-        if (!code || (ownCode && normalizeInviteCode(ownCode) === code)) return;
+        // A new account has no code of its own yet; GRIDGO refuses one anyway (`referral_own_code`).
+        if (!code) return;
         claiming = (async () => {
           const installation = await installationId();
           let outcome;

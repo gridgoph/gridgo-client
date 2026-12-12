@@ -1,8 +1,10 @@
 /**
- * Where a friend's invite code comes from on first open (gridgo-api#596,
- * decided 11 December 2026): the Play install referrer on Android, the invite
- * page's copied link on iPhone. Both are read once per installation, only
- * while nobody is signed in, and only while GRIDGO runs Invite a friend.
+ * Where a friend's invite code comes from (gridgo-api#596, decided 11
+ * December 2026; formats agreed in gridgoph/gridgo-landing#70): the Play
+ * install referrer on Android (`code=<code>`, from the store link's
+ * `referrer=code%3D<code>`), the plain code the invite page copies on iPhone.
+ * Read once per installation, when sign-up opens for a new account and while
+ * GRIDGO runs Invite a friend — never at launch, so no paste prompt otherwise.
  *
  * Never throws: a phone that cannot read either still has the Invite code
  * field at sign-up.

@@ -56,12 +56,6 @@ describe("sign-up with a code", () => {
     expect(useInviteClaim.getState().code).toBe("");
   });
 
-  it("never sends the client's own code", async () => {
-    useInviteClaim.getState().setCode(CODE);
-    await useInviteClaim.getState().accountArrived(friend, true, CODE);
-    expect(claim).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["invalid_invite_code", 400, "GRIDGO could not find that invite code, so it was not counted."],
     ["referral_own_code", 409, "That is your own invite code, so it was not counted."],
