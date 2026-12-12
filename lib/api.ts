@@ -7210,6 +7210,11 @@ export type ExpressCardKnock = {
   orderId?: string | null;
   /** Not sent by the map; set on a knock this phone read itself. */
   createdAt?: string | null;
+  /**
+   * gridgo-api#641: the shop turned Night knocks off and it is night. Sent
+   * beside a cooldown or daily limit that `reason` still reports first.
+   */
+  nightKnocksOff?: boolean;
 };
 
 /** One open window of a shop's week (S7): `weekday` 0 = Sunday, minutes after Manila midnight. */

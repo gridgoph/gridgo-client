@@ -73,3 +73,14 @@ it("hides Knock when the shop turned Night knocks off", async () => {
   expect(screen.queryByRole("button", { name: /^Knock:/ })).toBeNull();
   expect(screen.getByRole("button", { name: "Order the regular way" })).toBeTruthy();
 });
+
+// gridgo-api#641: `nightKnocksOff` beside a cooldown the reason still reports first.
+it("hides Knock and the again-in line when nightKnocksOff rides on a cooldown", async () => {
+  seedKnockMap(knockCard({ ...KNOCKABLE, canKnock: false, reason: "knock_too_soon", nightKnocksOff: true, nextKnockAt: minutesFromNow(6), knocksLeftToday: 2 }));
+  await renderScreen(<PrinterStep />);
+  await openKnockCard();
+  expect(await screen.findByText(`Closed today · ${opensWords()}`)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Knock:/ })).toBeNull();
+  expect(screen.queryByText(/You can knock/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Order the regular way" })).toBeTruthy();
+});

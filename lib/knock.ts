@@ -95,6 +95,8 @@ function answered(view: KnockView, end: number | null, record: KnockRecord | nul
 
 /** No knock in play: Knock, when the client may knock again, the day's limit, or nothing. */
 function limitView(record: KnockRecord | null, offer: ExpressCardKnock | null, nowMs: number): KnockView | null {
+  // Night knocks off (gridgo-api#641) hides Knock even while a limit is the reason reported.
+  if (offer?.nightKnocksOff === true) return null;
   const left = record ? record.knocksLeftToday : (offer?.knocksLeftToday ?? null);
   const nextKnockAt = record ? record.nextKnockAt : (offer?.nextKnockAt ?? null);
   if (left === 0) return { kind: "limit" };

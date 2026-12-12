@@ -62,6 +62,9 @@ describe("knockView", () => {
     expect(knockView(offer, null, NOW)).toEqual({ kind: "ready" });
     // The map's own word: Night knocks off, a hold or an open shop hides Knock.
     expect(knockView({ ...offer, canKnock: false, reason: "night_knocks_off" }, null, NOW)).toBeNull();
+    // The flag wins over a cooldown or daily limit that the reason still reports.
+    expect(knockView({ ...offer, canKnock: false, reason: "knock_too_soon", nightKnocksOff: true, nextKnockAt: minutes(4) }, null, NOW)).toBeNull();
+    expect(knockView({ ...offer, canKnock: false, reason: "knock_daily_limit", nightKnocksOff: true, knocksLeftToday: 0 }, null, NOW)).toBeNull();
     expect(knockView({ ...offer, canKnock: false, reason: "knock_too_soon", nextKnockAt: minutes(4) }, null, NOW)).toEqual({ kind: "soon" });
     expect(knockView({ ...offer, canKnock: false, reason: "knock_daily_limit", knocksLeftToday: 0 }, null, NOW)).toEqual({ kind: "limit" });
     const record = { knock: waiting, nextKnockAt: minutes(13.5), knocksLeftToday: 2 };
