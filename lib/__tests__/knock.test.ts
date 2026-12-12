@@ -15,6 +15,7 @@ import {
   knockOffer,
   knockOpensWords,
   knockOrderEnded,
+  knockOrderEndedFrom,
   knockView,
   knockWaitingLine,
 } from "@/lib/knock";
@@ -171,6 +172,38 @@ describe("knockView", () => {
       expect(knockView(tooSoon, null, NOW, {}, { ord_9: true })).toEqual({ kind: "soon" });
       const used = { ...yes, canKnock: false, reason: "knock_daily_limit", knocksLeftToday: 0 };
       expect(knockView(used, null, NOW, {}, { ord_9: true })).toEqual({ kind: "limit" });
+    });
+
+    describe("from what the phone holds", () => {
+      const row = (change: Partial<Order> & { payBy?: string }) => ({ id: "ord_9", ...knockOrder(change) }) as unknown as Order;
+      const unpaidPastPayBy = row({ payBy: minutes(-1) });
+      const fresh = (orders: Order[]) => ({ owner: 1, orders, stale: false });
+
+      it("reads a fresh orders list as before", () => {
+        expect(knockOrderEndedFrom("ord_9", fresh([unpaidPastPayBy]), 1, [], NOW)).toBe(true);
+        expect(knockOrderEndedFrom("ord_9", fresh([row({})]), 1, [], NOW)).toBe(false);
+        expect(knockOrderEndedFrom(null, fresh([row({ state: "cancelled" })]), 1, [], NOW)).toBe(false);
+      });
+
+      it("never runs the pay-window check on a stale row: it may have been paid since", () => {
+        expect(knockOrderEndedFrom("ord_9", { owner: 1, orders: [unpaidPastPayBy], stale: true }, 1, [], NOW)).toBe(false);
+      });
+
+      it("still reads a stale cancelled row as over", () => {
+        expect(knockOrderEndedFrom("ord_9", { owner: 1, orders: [row({ state: "cancelled" })], stale: true }, 1, [], NOW)).toBe(true);
+      });
+
+      it("ignores another account's snapshot", () => {
+        expect(knockOrderEndedFrom("ord_9", { owner: 0, orders: [row({ state: "cancelled" })], stale: false }, 1, [], NOW)).toBe(false);
+        expect(knockOrderEndedFrom("ord_9", { owner: 0, orders: [unpaidPastPayBy], stale: false }, 1, [], NOW)).toBe(false);
+      });
+
+      it("reads an inbox row whose live order state is cancelled", () => {
+        const empty = { owner: 1, orders: null, stale: false };
+        expect(knockOrderEndedFrom("ord_9", empty, 1, [{ orderId: "ord_9", orderState: "cancelled" }], NOW)).toBe(true);
+        expect(knockOrderEndedFrom("ord_9", empty, 1, [{ orderId: "ord_1", orderState: "cancelled" }], NOW)).toBe(false);
+        expect(knockOrderEndedFrom("ord_9", empty, 1, [{ orderId: "ord_9", orderState: "awaiting_initial_payment" }], NOW)).toBe(false);
+      });
     });
 
     it("leaves a no as it was", () => {

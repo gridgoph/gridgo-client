@@ -9,7 +9,7 @@ import type { ExpressShop } from "@/lib/api";
 import {
   KNOCK_EXPIRED_BODY,
   knockName,
-  knockOrderEnded,
+  knockOrderEndedFrom,
   knockAgainLine,
   knockButtonLine,
   knockButtonSubline,
@@ -44,15 +44,11 @@ export function useKnockView(card: ExpressShop, printersRead: unknown): KnockVie
   // A yes whose order is over (F2): read from the orders list and the inbox
   // this phone already holds, never a new request.
   const orderId = record?.knock ? (record.knock.orderId ?? null) : (offer?.orderId ?? null);
-  const order = useRecentOrderSnapshot((state) =>
-    orderId && state.owner === liveGeneration() ? (state.orders?.find((row) => row.id === orderId) ?? null) : null,
-  );
-  const inboxCancelled = useNotifications((state) =>
-    orderId ? state.items.some((item) => item.orderId === orderId && item.orderState === "cancelled") : false,
-  );
+  const snapshot = useRecentOrderSnapshot((state) => state);
+  const inbox = useNotifications((state) => state.items);
   if (hidden && record?.knock?.status !== "waiting") return null;
   if (!offer && !record) return null;
-  const ended = orderId && knockOrderEnded(order, inboxCancelled, now) ? { [orderId]: true as const } : undefined;
+  const ended = orderId && knockOrderEndedFrom(orderId, snapshot, liveGeneration(), inbox, now) ? { [orderId]: true as const } : undefined;
   return knockView(offer, record, now, opened, ended);
 }
 

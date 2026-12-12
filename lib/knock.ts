@@ -1,4 +1,4 @@
-import { ApiError, type ExpressCardKnock, type ExpressKnock, type ExpressShop, type Order } from "@/lib/api";
+import { ApiError, type ExpressCardKnock, type ExpressKnock, type ExpressShop, type Notification, type Order } from "@/lib/api";
 import { isHomePrinter } from "@/lib/homePrinter";
 import { expressView } from "@/lib/expressOrder";
 import { planSizeLabel } from "@/lib/expressPreview";
@@ -130,6 +130,27 @@ export function knockOrderEnded(
   if (order.state === "cancelled") return true;
   if (!order.expressOrder || typeof order.expressOrder !== "object") return false;
   return expressView(order, null, nowMs).phase === "pay_expired";
+}
+
+/**
+ * `knockOrderEnded` over what the phone holds for one order: the orders list
+ * snapshot (`lib/recentOrders.ts`) and the inbox rows. A snapshot from another
+ * account counts for nothing. A stale one (an orders invalidation kept its
+ * rows) counts only for a cancelled order, which never comes back: its
+ * "unpaid" may already be paid, so the pay-window check never runs on it.
+ */
+export function knockOrderEndedFrom(
+  orderId: string | null,
+  snapshot: { owner: number; orders: Order[] | null; stale: boolean },
+  generation: number,
+  inbox: readonly Pick<Notification, "orderId" | "orderState">[],
+  nowMs: number,
+): boolean {
+  if (!orderId) return false;
+  const inboxCancelled = inbox.some((item) => item.orderId === orderId && item.orderState === "cancelled");
+  const row = snapshot.owner === generation ? (snapshot.orders?.find((order) => order.id === orderId) ?? null) : null;
+  if (row && snapshot.stale) return inboxCancelled || row.state === "cancelled";
+  return knockOrderEnded(row, inboxCancelled, nowMs);
 }
 
 function answered(
