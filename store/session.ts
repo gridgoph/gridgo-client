@@ -25,6 +25,7 @@ import { useReorderJob } from "@/store/reorderJob";
 import { useOrderRanking } from "@/store/orderRanking";
 import { setLiveOwner } from "@/lib/live";
 import { clearRecentOrders } from "@/lib/recentOrders";
+import { useInviteClaim } from "@/store/inviteClaim";
 import { usePickerResume } from "@/store/pickerResume";
 import { usePriorities } from "@/store/priorities";
 import { clearRequestStepPrefetch } from "@/lib/requestStepPrefetch";
@@ -479,6 +480,9 @@ useSession.subscribe((state, previous) => {
   if (state.signingOut && !previous.signingOut) useQrShown.getState().forAccount(null);
   const id = state.user?.id ?? null;
   usePickerResume.getState().setOwner(state.signingOut ? null : id);
+  // Invite a friend: a new account sends the code it signed up with, once (gridgo-api#596).
+  if (id && id !== (previous.user?.id ?? null) && !state.signingOut)
+    void useInviteClaim.getState().accountArrived(state.user, state.justProvisioned);
   if (id === (previous.user?.id ?? null)) {
     // The Founding Tester label just arrived (a survey, a resume, a handover):
     // its voucher is in the wallet now, so the wallet is read again with it.

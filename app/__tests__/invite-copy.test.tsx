@@ -13,7 +13,12 @@ jest.mock("expo-router", () => ({
     useEffect(effect, [effect]);
   },
 }));
-jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), createTesterInvite: jest.fn() }));
+// Invite a friend switched off: the Founding User invite, as before.
+jest.mock("@/lib/api", () => ({
+  ...jest.requireActual("@/lib/api"),
+  createTesterInvite: jest.fn(),
+  getInviteFriend: jest.fn(async () => ({ serverTime: "2026-12-12T00:00:00.000Z", enabled: false })),
+}));
 jest.mock("@/lib/copyText", () => ({ copyText: jest.fn(async () => true) }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports

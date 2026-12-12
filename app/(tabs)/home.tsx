@@ -14,6 +14,7 @@ import { HomeExpressTile } from "@/components/HomeExpressTile";
 import { HomeRotatingTile } from "@/components/HomeRotatingTile";
 import { PromoSheet } from "@/components/PromoSheet";
 import { RetiredDraftNotice } from "@/components/RetiredDraftNotice";
+import { InviteClaimNotice } from "@/components/InviteClaimNotice";
 import { HomeSearch } from "@/components/HomeSearch";
 import { HomeActionRow } from "@/components/HomeRow";
 import { HomeSmartTile } from "@/components/HomeSmartTile";
@@ -53,6 +54,7 @@ import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useCart } from "@/store/cart";
 import { useHowSoon } from "@/store/howSoon";
 import { pendingNoticeRoom, useHomeLayout } from "@/store/homeLayout";
+import { useInviteClaim } from "@/store/inviteClaim";
 import { useHomeSummary, useOwnHomeSummary } from "@/store/homeSummary";
 import { useMemberships, useOwnMatches } from "@/store/memberships";
 import { useNotifications } from "@/store/notifications";
@@ -102,6 +104,7 @@ export default function HomeScreen() {
   const summaryFailed = useHomeSummary((s) => s.failed);
   const retiredDraft = useRequestDraft((s) => s.retiredNotice);
   const dismissRetiredDraft = useRequestDraft((s) => s.dismissRetiredNotice);
+  const inviteNotice = useInviteClaim((s) => s.notice);
 
   const { orders: snapshot, updating } = useVisibleOrders();
   const [ordersFailed, setOrdersFailed] = useState(false);
@@ -252,7 +255,9 @@ export default function HomeScreen() {
   // read is out, a job waiting on the client may still take the slot, so the
   // slot holds the room it took last time rather than drawing the wrong card
   // and swapping it, and nothing under it moves when the read lands.
-  const fallbackNotice = memberConfirmed ? (
+  const fallbackNotice = inviteNotice && inviteNotice.userId === user?.id ? (
+    <InviteClaimNotice notice={inviteNotice} onDismiss={() => useInviteClaim.getState().dismissNotice()} />
+  ) : memberConfirmed ? (
     <MemberConfirmedCard
       membership={memberConfirmed}
       onOpen={() => {
