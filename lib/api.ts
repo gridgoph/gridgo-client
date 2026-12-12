@@ -3848,6 +3848,11 @@ export async function fileIssueReport(input: {
 // the installation ID is this app's own UUID v4 (`lib/installationId.ts`).
 // ---------------------------------------------------------------------------
 
+/** The five steps and the invite counts. A pure read: it never issues a reward. */
+export async function getFoundingTester(): Promise<FoundingTesterRead> {
+  return request<FoundingTesterRead>("/me/founding-tester");
+}
+
 /** Records this installation against the signed-in account. Idempotent. */
 export async function recordTesterInstallation(installationId: string): Promise<FoundingTesterRead> {
   return request<FoundingTesterRead>("/me/founding-tester/installation", {

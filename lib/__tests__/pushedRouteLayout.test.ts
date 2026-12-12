@@ -7,6 +7,7 @@ import * as api from "@/lib/api";
 import { useLegalGate } from "@/hooks/useLegalGate";
 import { LEGAL_FIRST_READ_MS, useLegalConsent } from "@/store/legalConsent";
 import RootLayout from "@/app/_layout";
+import { foundingUserHeaderRight } from "@/components/FoundingUserHeaderActions";
 import { HeaderThemeButton } from "@/components/HeaderThemeButton";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { PushedStackHeader } from "@/components/PushedStackHeader";
@@ -138,13 +139,16 @@ describe("pushed route layout contract", () => {
         expect(options.statusBarTranslucent).toBe(true);
         expect(options.header).toBe(PushedStackHeader);
         // Every pushed screen carries the bell (#230), except the inbox it opens.
-        // Express puts its pill in front of the same actions.
+        // Express puts its pill in front of the same actions; Founding User
+        // drops them on Quest complete (client#571) behind one stable component.
         expect(options.headerRight).toBe(
           route.props.name === "inbox"
             ? HeaderThemeButton
             : route.props.name.startsWith("express/")
               ? ExpressHeaderActions
-              : PushedHeaderActions,
+              : route.props.name === "founding-tester" || route.props.name === "mission"
+                ? foundingUserHeaderRight
+                : PushedHeaderActions,
         );
       }
       if (signedIn) {
