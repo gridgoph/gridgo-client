@@ -1,5 +1,11 @@
 import { listAddresses, setToken, setTokenProvider } from "@/lib/api";
-import { CLERK_TOKEN_STALL_MS, clerkTokenProvider, type ClerkGetToken } from "@/lib/clerkSignIn";
+import { CONNECTION_ERROR_MESSAGE } from "@/lib/connectionError";
+import {
+  CLERK_REMINT_MAX_UNANSWERED,
+  CLERK_TOKEN_STALL_MS,
+  clerkTokenProvider,
+  type ClerkGetToken,
+} from "@/lib/clerkSignIn";
 
 /**
  * Clerk's session token cache as @clerk/clerk-js 6.29 (`clerk.native.js`)
@@ -126,4 +132,34 @@ it.each([
   expect(getToken.mints()).toBe(2);
   // Once the re-mint has answered, every read is instant.
   for (const read of results.filter((read) => read.startedAt >= settledAt)) expect(read.at).toBe(read.startedAt);
+});
+
+it("many stalled reads leave at most one re-mint and one replacement unanswered, then recover once they settle", async () => {
+  // Every token request hangs (a dead connection to Clerk's host). Clerk's
+  // request has no abort, so each one the provider starts holds a slot in
+  // Android's per-host queue (five) until that connection fails.
+  const hung: ((reason: Error) => void)[] = [];
+  let dead = true;
+  const getToken = setUp(() =>
+    dead ? new Promise<string>((_, reject) => hung.push(reject)) : Promise.resolve("jwt"),
+  );
+
+  // Twenty reads and Try agains over ten minutes, every one stalled.
+  for (let tap = 0; tap < 20; tap++) {
+    const read = outcome(listAddresses());
+    await jest.advanceTimersByTimeAsync(20_000);
+    expect(await read).toEqual({ error: expect.objectContaining({ message: CONNECTION_ERROR_MESSAGE }) });
+    await jest.advanceTimersByTimeAsync(10_000);
+  }
+  // The cached read's own mint, plus the provider's capped re-mints.
+  expect(CLERK_REMINT_MAX_UNANSWERED).toBe(2);
+  expect(getToken.mints()).toBe(1 + CLERK_REMINT_MAX_UNANSWERED);
+
+  // The connection fails (Android's ping), every hung request ends, and the
+  // next stalled read mints again and reaches GRIDGO.
+  dead = false;
+  for (const reject of hung) reject(new Error("connection failed"));
+  const after = outcome(listAddresses());
+  await jest.advanceTimersByTimeAsync(CLERK_TOKEN_STALL_MS);
+  expect(await after).toEqual({ value: [] });
 });

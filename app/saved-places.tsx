@@ -10,7 +10,7 @@ import { SkeletonBlock } from "@/components/Skeleton";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import type { ClientAddress } from "@/lib/api";
-import { userFacingError } from "@/lib/copy";
+import { SAVED_PLACES_READ_ERROR, userFacingError } from "@/lib/copy";
 import { withoutRemoved } from "@/lib/addressDeletion";
 import { groupSavedPlaces } from "@/lib/savedPlaces";
 import { useAddressDeletion } from "@/store/addressDeletion";
@@ -33,7 +33,7 @@ export default function SavedPlacesScreen() {
     } catch (caught) {
       setAddresses([]);
       setError(
-        userFacingError(caught, "GRIDGO could not read your saved places. Try again in a moment."),
+        userFacingError(caught, SAVED_PLACES_READ_ERROR),
       );
     }
   }, []);

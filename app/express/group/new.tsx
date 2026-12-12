@@ -3,12 +3,14 @@ import { Check, LocateFixed, MapPin, Plus } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { ErrorState } from "@/components/ErrorState";
 import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
 import { FormScreen } from "@/components/FormScreen";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
+import { SAVED_PLACES_READ_ERROR, userFacingError } from "@/lib/copy";
 import { placeListLocationNote, requestCurrentLocation } from "@/lib/deviceLocation";
 import { defaultPlaceDeps, MY_LOCATION_LABEL, resolveDefaultPlace, savedPlaceFrom } from "@/lib/expressPlace";
 import { DEFAULT_GROUP_TIME_LIMIT, GROUP_TIME_LIMITS, type GroupTimeLimit } from "@/lib/expressGroup";
@@ -35,6 +37,8 @@ export default function NewGroupScreen() {
   const [mode, setMode] = useState<Mode | null>(null);
   const [chosenPlace, setChosenPlace] = useState<Place | null>(null);
   const [addresses, setAddresses] = useState<api.ClientAddress[] | null>(null);
+  // A failed read says so: an empty list would read as "no saved places".
+  const [addressError, setAddressError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateNote, setLocateNote] = useState<string | null>(null);
   const [limit, setLimit] = useState<GroupTimeLimit>(DEFAULT_GROUP_TIME_LIMIT);
@@ -88,6 +92,17 @@ export default function NewGroupScreen() {
     });
   }, []);
 
+  const readAddresses = useCallback((alive: () => boolean) => {
+    api
+      .listAddresses()
+      .then((rows) => {
+        if (!alive()) return;
+        setAddresses(rows);
+        setAddressError(null);
+      })
+      .catch((caught: unknown) => alive() && setAddressError(userFacingError(caught, SAVED_PLACES_READ_ERROR)));
+  }, []);
+
   // Saved places are read on focus, so one added from here is offered on return.
   // Coming back (from Add a place) also resumes a pick-up default not yet asked for.
   useFocusEffect(
@@ -96,19 +111,13 @@ export default function NewGroupScreen() {
       live.current.focused = true;
       askPickupDefault();
       let alive = true;
-      api
-        .listAddresses()
-        .then((rows) => {
-          if (!alive) return;
-          setAddresses(rows);
-        })
-        .catch(() => alive && setAddresses([]));
+      readAddresses(() => alive);
       const now = live.current;
       return () => {
         alive = false;
         now.focused = false;
       };
-    }, [askPickupDefault]),
+    }, [askPickupDefault, readAddresses]),
   );
 
   /** A place picked by hand: any "Use my location" still out is dropped. */
@@ -226,6 +235,16 @@ export default function NewGroupScreen() {
             </Pressable>
           ) : null}
           {locateNote ? <Text className="text-caption text-error">{locateNote}</Text> : null}
+          {addressError ? (
+            <ErrorState
+              label="Saved places"
+              body={addressError}
+              onRetry={() => {
+                setAddressError(null);
+                readAddresses(() => live.current.mounted && live.current.focused);
+              }}
+            />
+          ) : null}
           {(addresses ?? []).map((address) => {
             const chosen = place?.addressId === address.id;
             return (
