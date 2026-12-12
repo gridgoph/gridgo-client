@@ -1,4 +1,6 @@
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { usePlatformSettings } from "@/store/platformSettings";
+import { INVITE_FRIEND_ROW_DETAIL, inviteFriendOn } from "@/lib/inviteFriend";
 import { useUser } from "@clerk/expo";
 import { router, useFocusEffect } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
@@ -67,6 +69,7 @@ import { startHowToOrder } from "@/components/ExpressGuideOverlay";
  * else. The build knows its own API; a client does not need to.
  */
 export default function AccountScreen() {
+  const inviteFriendLive = usePlatformSettings((state) => inviteFriendOn(state.settings));
   const { user: clerkUser } = useUser();
   const user = useSession((s) => s.user);
   const logout = useSession((s) => s.logout);
@@ -300,7 +303,11 @@ export default function AccountScreen() {
               {canInvite(user) && installationSettled && foundingTester?.kind !== "missions" ? (
                 <DestinationRow
                   title={INVITE_TITLE}
-                  detail="Share your link. When a friend finishes all five steps, you can each get a voucher"
+                  detail={
+                    inviteFriendLive
+                      ? INVITE_FRIEND_ROW_DETAIL
+                      : "Share your link. When a friend finishes all five steps, you can each get a voucher"
+                  }
                   onPress={() => router.push(INVITE_ROUTE)}
                 />
               ) : null}
