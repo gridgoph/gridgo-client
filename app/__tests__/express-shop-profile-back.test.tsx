@@ -3,6 +3,7 @@ import { BackHandler } from "react-native";
 
 import { PrinterStep } from "@/components/express/PrinterStep";
 import * as api from "@/lib/api";
+import { takeExpressBack } from "@/lib/expressBack";
 import { renderScreen } from "@/test/renderScreen";
 import { closedProfileOf, closedShopCard, openShopCard, setShopProfileSwitch } from "@/test/shopProfileFixtures";
 import { printersRead, seedWhoPrints } from "@/test/whoPrintsFixtures";
@@ -37,6 +38,17 @@ it("Android Back closes the shop profile and stays on the map", async () => {
   fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "shop_closed" }) } });
   expect(await screen.findByTestId("shop-profile")).toBeTruthy();
   expect(handlers).toHaveLength(1);
+  // The route's own Back (the iOS swipe, N6) is held for the profile too.
+  let held = false;
+  await act(async () => {
+    held = takeExpressBack();
+  });
+  expect(held).toBe(true);
+  await waitFor(() => expect(screen.queryByTestId("shop-profile")).toBeNull());
+  expect(takeExpressBack()).toBe(false);
+  fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "shop_closed" }) } });
+  expect(await screen.findByTestId("shop-profile")).toBeTruthy();
+  expect(handlers).toHaveLength(1);
   // F1: the map's filter chips step aside while the profile covers the map.
   expect(screen.queryByRole("checkbox", { name: "Verified" })).toBeNull();
   // The newest listener answers first, as React Native's BackHandler does.
@@ -49,4 +61,5 @@ it("Android Back closes the shop profile and stays on the map", async () => {
   expect(screen.getByTestId("printer-map")).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: "Verified" })).toBeTruthy();
   expect(handlers).toHaveLength(0);
+  expect(takeExpressBack()).toBe(false);
 });

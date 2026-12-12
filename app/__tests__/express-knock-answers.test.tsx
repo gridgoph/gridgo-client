@@ -32,7 +32,7 @@ it("says the shop can't take it today, with Try another shop and Order the regul
 
 // CEO answer Q11: the wait ran out on the phone clock, with no read needed.
 it("says the shop didn't answer in time once the wait has passed", async () => {
-  seedKnockMap(knockCard(), { knock: waitingKnock({ createdAt: minutesFromNow(-16), expiresAt: minutesFromNow(-1) }), nextKnockAt: minutesFromNow(-1), knocksLeftToday: 2 });
+  seedKnockMap(knockCard(), { knock: waitingKnock({ createdAt: minutesFromNow(-16), expiresAt: minutesFromNow(-1) }), nextKnockAt: minutesFromNow(4), knocksLeftToday: 2 });
   await renderScreen(<PrinterStep />);
   await openKnockCard();
   expect(await screen.findByText("Dara Blueprint didn't answer in time")).toBeTruthy();
@@ -40,6 +40,17 @@ it("says the shop didn't answer in time once the wait has passed", async () => {
   expect(screen.getByRole("button", { name: "Try another shop" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Order the regular way" })).toBeTruthy();
   expect(api.readExpressKnock).not.toHaveBeenCalled();
+});
+
+// QA N1: the answer does not hold Knock back once GRIDGO would take another.
+it("offers Knock under the answer as soon as the shop can be knocked again", async () => {
+  seedKnockMap(knockCard(), { knock: waitingKnock({ status: "declined" }), nextKnockAt: minutesFromNow(-0.5), knocksLeftToday: 2 });
+  await renderScreen(<PrinterStep />);
+  await openKnockCard();
+  expect(await screen.findByText("Dara Blueprint can't take it today")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Knock: ask Dara Blueprint to take it. Dara Blueprint gets one alert about your job" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Order the regular way" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Try another shop" })).toBeNull();
 });
 
 it("closes the card on Try another shop, back to the map", async () => {

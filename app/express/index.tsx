@@ -15,6 +15,7 @@ import { usePrinterLocations } from "@/hooks/usePrinterLocations";
 import { FormScreen } from "@/components/FormScreen";
 import { GuideTarget } from "@/components/GuideTarget";
 import { expressFileProblem, fileA3Kind, looksRightHolds, needsA3Choice } from "@/lib/express";
+import { takeExpressBack } from "@/lib/expressBack";
 import { groupFiles } from "@/lib/expressGroup";
 import { planTypeParam } from "@/lib/planExpress";
 import { useExpressLinkBusy } from "@/components/express/ExpressLinks";
@@ -125,6 +126,8 @@ export default function ExpressScreen() {
         : filesReady && !a3Pending && ticked && (!withPrinter || printerChosen));
 
   usePreventRemove(step !== "files" && !leaving && !sample && !rerouteFor, () => {
+    // Something drawn over the step (the shop profile) closes first (N6).
+    if (takeExpressBack()) return;
     if (useExpress.getState().group) {
       useExpress.getState().goTo("files");
       return;

@@ -17,8 +17,10 @@
  *
  * Agreed with the invite page in gridgoph/gridgo-landing#70.
  *
- * With the release switch off, or on a GRIDGO without the routes, none of it
- * shows: the invite screen is the Founding User one, and sign-up has no field.
+ * With the release switch off, or on a GRIDGO without the routes, the invite
+ * screen is the Founding User one. Sign-up still offers the optional field,
+ * because a person without an account cannot read the switch (`GET /settings`
+ * answers 401); the claim it sends is then refused silently (`claimOutcome`).
  */
 
 import { ApiError, type InviteFriendRead, type PlatformSettings } from "@/lib/api";

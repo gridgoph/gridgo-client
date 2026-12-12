@@ -5,6 +5,7 @@ import * as api from "@/lib/api";
 import { invalidate } from "@/lib/live";
 import { renderScreen } from "@/test/renderScreen";
 import { KNOCKABLE, knockCard, minutesFromNow, openKnockCard, seedKnockMap, waitingKnock } from "@/test/knockFixtures";
+import { useExpressKnock } from "@/store/expressKnock";
 
 const mockReplace = jest.fn();
 jest.mock("expo-router", () => ({
@@ -38,6 +39,20 @@ it("reads the knock once on the answer notice and opens the accept-first waiting
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "ord_knock" } }));
   expect(api.readExpressKnock).toHaveBeenCalledTimes(1);
   expect(api.readExpressKnock).toHaveBeenCalledWith("knk_1");
+});
+
+// QA N2: a yes this phone already opened belongs to the job it took. A new
+// draft for that shop is offered Knock, never that job's request.
+it("does not offer an opened yes's request on a new draft for the same shop", async () => {
+  mockReplace.mockClear();
+  seedKnockMap(knockCard({ ...KNOCKABLE, canKnock: true, id: "knk_9", status: "accepted", orderId: "ord_done", expiresAt: minutesFromNow(5), knocksLeftToday: 2 }));
+  useExpressKnock.setState({ opened: { ord_done: true } });
+  await renderScreen(<PrinterStep />);
+  await openKnockCard();
+  expect(await screen.findByRole("button", { name: "Knock: ask Dara Blueprint to take it. Dara Blueprint gets one alert about your job" })).toBeTruthy();
+  expect(screen.queryByText("Dara Blueprint can take it")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open your request" })).toBeNull();
+  expect(mockReplace).not.toHaveBeenCalled();
 });
 
 // A yes only the map's card carries (a cold start, another phone): the card
