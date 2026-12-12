@@ -32,6 +32,7 @@ import { useRequestPick } from "@/hooks/useRequestPick";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressPrinterLocation } from "@/lib/api";
 import { placeListLocationNote, requestCurrentLocation } from "@/lib/deviceLocation";
+import { holdExpressBack } from "@/lib/expressBack";
 import { MY_LOCATION_LABEL } from "@/lib/expressPlace";
 import { OUTSIDE_DAVAO, READING_PLACE } from "@/lib/geocode";
 import {
@@ -508,15 +509,21 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     return () => back.remove();
   }, [locateNote, focused]);
   // The shop profile covers the map like a screen of its own: Back closes it
-  // back to the map, like its ✕, rather than leaving the Express step.
+  // back to the map, like its ✕, rather than leaving the Express step. Android
+  // Back arrives here; browser Back and the iOS swipe through the route (N6).
   const profileOpen = selected != null && profileTab != null;
   useEffect(() => {
     if (!profileOpen || !focused) return;
+    const close = () => setSelectedId(null);
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      setSelectedId(null);
+      close();
       return true;
     });
-    return () => back.remove();
+    const release = holdExpressBack(close);
+    return () => {
+      back.remove();
+      release();
+    };
   }, [profileOpen, focused]);
 
   // A pressed spot belongs to this map; leaving the step lets it go.

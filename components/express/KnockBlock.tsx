@@ -32,20 +32,22 @@ import { useExpressKnock, knockRecords } from "@/store/expressKnock";
 export function useKnockView(card: ExpressShop, printersRead: unknown): KnockView | null {
   const record = useExpressKnock((state) => knockRecords(state)[card.supplierId] ?? null);
   const hidden = useExpressKnock((state) => state.hiddenOn[card.supplierId] === printersRead && printersRead !== undefined);
+  const opened = useExpressKnock((state) => state.opened);
   const offer = knockOffer(card);
   // Minutes on the card: a second's tick only while a counter is running.
   const ticking = record?.knock?.status === "waiting" || offer?.status === "waiting" || record?.nextKnockAt != null || offer?.nextKnockAt != null;
   const now = useServerNow(ticking ? 1000 : 60_000);
   if (hidden && record?.knock?.status !== "waiting") return null;
   if (!offer && !record) return null;
-  return knockView(offer, record, now);
+  return knockView(offer, record, now, opened);
 }
 
 /**
  * The knock part of a closed shop's card (CEO screens 1 and 2): the yellow
  * Knock above Order the regular way; once knocked, the waiting box, when it
  * may knock again and Try another shop; after an answer, the answer with Try
- * another shop and Order the regular way. `regular` is the card's own Order
+ * another shop and Order the regular way, or with Knock once GRIDGO would take
+ * another (QA N1). `regular` is the card's own Order
  * the regular way (or its wait line), drawn where the screen puts it.
  */
 export function KnockBlock({
@@ -64,11 +66,8 @@ export function KnockBlock({
 }) {
   const colors = useThemeColors();
   const record = useExpressKnock((state) => knockRecords(state)[card.supplierId] ?? null);
-  const sending = useExpressKnock((state) => state.sending === card.supplierId);
-  const anySending = useExpressKnock((state) => state.sending != null);
-  const error = useExpressKnock((state) => state.errors[card.supplierId] ?? null);
   const offer = knockOffer(card);
-  const now = useServerNow(view.kind === "waiting" || view.kind === "soon" ? 1000 : 60_000);
+  const now = useServerNow(view.kind === "waiting" || view.kind === "soon" || view.kind === "declined" || view.kind === "expired" ? 1000 : 60_000);
   const limits = {
     nextKnockAt: record?.nextKnockAt ?? offer?.nextKnockAt ?? null,
     knocksLeftToday: record?.knocksLeftToday ?? offer?.knocksLeftToday ?? null,
@@ -79,6 +78,7 @@ export function KnockBlock({
       <Text className="text-button text-text-primary">Try another shop</Text>
     </Pressable>
   );
+  const knockButton = <KnockButton card={card} printersRead={printersRead} />;
   const againRow = again ? <InfoRow icon={<Clock size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />} line={again} /> : null;
 
   if (view.kind === "waiting") {
@@ -136,11 +136,19 @@ export function KnockBlock({
         {view.kind === "accepted" ? (
           view.fromCard ? <OpenRequest orderId={view.orderId} /> : null
         ) : (
-          <>
-            {againRow}
-            {tryAnother}
-            {regular}
-          </>
+          view.knockAgain ? (
+            // GRIDGO would take another knock now (QA N1): the answer stays, with Knock under it.
+            <>
+              {knockButton}
+              {regular}
+            </>
+          ) : (
+            <>
+              {againRow}
+              {tryAnother}
+              {regular}
+            </>
+          )
         )}
       </View>
     );
@@ -156,9 +164,22 @@ export function KnockBlock({
   }
 
   // Ready: the yellow Knock, then the regular way.
-  const disabled = anySending;
   return (
     <View className="gap-3">
+      {knockButton}
+      {regular}
+    </View>
+  );
+}
+
+/** The yellow Knock, with the line a failed knock left above it. */
+function KnockButton({ card, printersRead }: { card: ExpressShop; printersRead: unknown }) {
+  const colors = useThemeColors();
+  const sending = useExpressKnock((state) => state.sending === card.supplierId);
+  const disabled = useExpressKnock((state) => state.sending != null);
+  const error = useExpressKnock((state) => state.errors[card.supplierId] ?? null);
+  return (
+    <>
       {error ? (
         <Text className="text-body text-error" accessibilityRole="alert" testID="knock-error">
           {error.line}
@@ -182,8 +203,7 @@ export function KnockBlock({
           <Text className="text-center text-caption text-action-yellow-on-muted">{knockButtonSubline(card)}</Text>
         </View>
       </Pressable>
-      {regular}
-    </View>
+    </>
   );
 }
 

@@ -36,8 +36,12 @@ export type KnockView =
    * instead of opening it by itself.
    */
   | { kind: "accepted"; orderId: string; fromCard: boolean }
-  | { kind: "declined" }
-  | { kind: "expired" }
+  /**
+   * The answer stays on the card. `knockAgain`: GRIDGO would take another
+   * knock now (no wait left, knocks left today), so Knock is offered under it.
+   */
+  | { kind: "declined"; knockAgain: boolean }
+  | { kind: "expired"; knockAgain: boolean }
   /** Knocked lately: again only after `nextKnockAt`. */
   | { kind: "soon" }
   /** Today's knocks are used up. */
@@ -59,7 +63,8 @@ const at = (iso: string | null | undefined): number | null => {
 /**
  * How long an answer stays on the card after the wait it ended. The card's
  * own knock is the latest of the day (S7), so a "didn't answer in time" from
- * the morning would otherwise stand in front of Knock all day.
+ * the morning would otherwise stand on the card all day. It never holds Knock
+ * back: once GRIDGO would take another knock, the answer offers it (QA N1).
  */
 const ANSWER_SHOWN_MS = 15 * 60_000;
 
@@ -67,36 +72,58 @@ const ANSWER_SHOWN_MS = 15 * 60_000;
  * The card's state. A knock read on this phone wins over the card's own
  * snapshot, which was read with the map. A waiting knock past `expiresAt`
  * reads as expired at once: the server says the same from that moment.
+ *
+ * `opened`: orders this phone already opened from a yes. A yes only the card
+ * carries for one of them belongs to a job already taken, so a new draft for
+ * that shop is not offered "Open your request" (QA N2).
  */
-export function knockView(offer: ExpressCardKnock | null, record: KnockRecord | null, nowMs: number): KnockView | null {
+export function knockView(
+  offer: ExpressCardKnock | null,
+  record: KnockRecord | null,
+  nowMs: number,
+  opened: Readonly<Record<string, true>> = {},
+): KnockView | null {
   if (!offer && !record?.knock) return null;
   const knock = record?.knock ?? null;
   const status = knock ? knock.status : (offer?.status ?? null);
   const expiresAt = knock ? knock.expiresAt : (offer?.expiresAt ?? null);
   const end = at(expiresAt);
   if (status === "waiting") {
-    if (end != null && nowMs >= end) return answered({ kind: "expired" }, end, record, offer, nowMs);
+    if (end != null && nowMs >= end) return answered("expired", end, record, offer, nowMs);
     if (knock) return { kind: "waiting", knock };
     if (offer?.id && expiresAt) return { kind: "waiting", knock: { id: offer.id, job: null, createdAt: offer.createdAt ?? null, expiresAt } };
   }
   if (status === "accepted") {
     const orderId = knock ? (knock.orderId ?? null) : (offer?.orderId ?? null);
-    if (orderId) return answered({ kind: "accepted", orderId, fromCard: !knock }, end, record, offer, nowMs);
+    if (orderId && !knock && opened[orderId]) return limitView(record, offer, nowMs);
+    if (orderId) {
+      if (end != null && nowMs - end > ANSWER_SHOWN_MS) return limitView(record, offer, nowMs);
+      return { kind: "accepted", orderId, fromCard: !knock };
+    }
   }
-  if (status === "declined") return answered({ kind: "declined" }, end, record, offer, nowMs);
-  if (status === "expired") return answered({ kind: "expired" }, end, record, offer, nowMs);
+  if (status === "declined") return answered("declined", end, record, offer, nowMs);
+  if (status === "expired") return answered("expired", end, record, offer, nowMs);
   return limitView(record, offer, nowMs);
 }
 
-function answered(view: KnockView, end: number | null, record: KnockRecord | null, offer: ExpressCardKnock | null, nowMs: number): KnockView | null {
-  if (end != null && nowMs - end > ANSWER_SHOWN_MS) return limitView(record, offer, nowMs);
-  return view;
+function answered(
+  kind: "declined" | "expired",
+  end: number | null,
+  record: KnockRecord | null,
+  offer: ExpressCardKnock | null,
+  nowMs: number,
+): KnockView | null {
+  const next = limitView(record, offer, nowMs);
+  if (end != null && nowMs - end > ANSWER_SHOWN_MS) return next;
+  return { kind, knockAgain: next?.kind === "ready" };
 }
 
 /** No knock in play: Knock, when the client may knock again, the day's limit, or nothing. */
 function limitView(record: KnockRecord | null, offer: ExpressCardKnock | null, nowMs: number): KnockView | null {
   // Night knocks off (gridgo-api#641) hides Knock even while a limit is the reason reported.
   if (offer?.nightKnocksOff === true) return null;
+  // The shop's app is too old to answer a knock (gridgo-api#646): no Knock, whatever the limits say.
+  if (offer?.reason === "shop_app_outdated") return null;
   const left = record ? record.knocksLeftToday : (offer?.knocksLeftToday ?? null);
   const nextKnockAt = record ? record.nextKnockAt : (offer?.nextKnockAt ?? null);
   if (left === 0) return { kind: "limit" };
@@ -280,6 +307,10 @@ export function knockFailure(error: unknown): KnockFailure {
     case "knock_daily_limit":
       // Read the map again: a knock this phone lost the answer to shows there as waiting.
       return { line: null, hide: false, reloadMap: true, limits, retry: false };
+    case "shop_app_outdated":
+      // The shop's app cannot answer a knock (gridgo-api#646): Knock goes quietly,
+      // and the map is read again so the card says what it says for such a shop.
+      return { line: null, hide: true, reloadMap: true, limits: null, retry: false };
     case "shop_open":
       return { line: KNOCK_SHOP_OPEN, hide: true, reloadMap: true, limits: null, retry: false };
     case "express_delivery_minimum_not_met":

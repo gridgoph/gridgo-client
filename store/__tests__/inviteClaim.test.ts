@@ -105,6 +105,22 @@ describe("the hand-over on first open", () => {
     clipboard: jest.fn(async () => clipboard),
   });
 
+  it("reads nothing on an iPhone when the field only appears, and the clipboard on focus", async () => {
+    const ios = readers("ios", null, CODE);
+    await useInviteClaim.getState().checkHandover(ios, "open");
+    expect(ios.clipboard).not.toHaveBeenCalled();
+    expect(useInviteClaim.getState()).toMatchObject({ code: "", handoverChecked: false });
+    await useInviteClaim.getState().checkHandover(ios);
+    expect(ios.clipboard).toHaveBeenCalledTimes(1);
+    expect(useInviteClaim.getState()).toMatchObject({ code: CODE, source: "link", handoverChecked: true });
+  });
+
+  it("reads the Android referrer as soon as the field appears", async () => {
+    const android = readers("android", `code=${CODE}`, null);
+    await useInviteClaim.getState().checkHandover(android, "open");
+    expect(useInviteClaim.getState()).toMatchObject({ code: CODE, source: "link" });
+  });
+
   it("fills the field from the Android install referrer", async () => {
     await useInviteClaim.getState().checkHandover(readers("android", CODE, null));
     expect(useInviteClaim.getState()).toMatchObject({ code: CODE, source: "link", handoverChecked: true });

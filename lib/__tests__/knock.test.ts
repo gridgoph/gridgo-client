@@ -72,8 +72,9 @@ describe("knockView", () => {
     const record = { knock: waiting, nextKnockAt: minutes(13.5), knocksLeftToday: 2 };
     expect(knockView(offer, record, NOW)).toEqual({ kind: "waiting", knock: waiting });
     // Past expiresAt it is expired at once, as the server reads it.
-    expect(knockView(offer, record, NOW + 15 * 60_000)).toEqual({ kind: "expired" });
-    expect(knockView(offer, { ...record, knock: { ...waiting, status: "declined" } }, NOW)).toEqual({ kind: "declined" });
+    // Its wait to knock again is over by then too, so Knock comes back under the answer.
+    expect(knockView(offer, record, NOW + 15 * 60_000)).toEqual({ kind: "expired", knockAgain: true });
+    expect(knockView(offer, { ...record, knock: { ...waiting, status: "declined" } }, NOW)).toEqual({ kind: "declined", knockAgain: false });
     expect(knockView(offer, { ...record, knock: { ...waiting, status: "accepted", orderId: "ord_1" } }, NOW)).toEqual({ kind: "accepted", orderId: "ord_1", fromCard: false });
     expect(knockView(offer, { knock: null, nextKnockAt: minutes(5), knocksLeftToday: 2 }, NOW)).toEqual({ kind: "soon" });
     expect(knockView(offer, { knock: null, nextKnockAt: minutes(-1), knocksLeftToday: 2 }, NOW)).toEqual({ kind: "ready" });
@@ -96,7 +97,41 @@ describe("knockView", () => {
   it("lets a day-old answer step aside for Knock", () => {
     const expiredLongAgo = { canKnock: true, reason: null, id: "knk_2", status: "expired", expiresAt: minutes(-40), knocksLeftToday: 2 };
     expect(knockView(expiredLongAgo, null, NOW)).toEqual({ kind: "ready" });
-    expect(knockView({ ...expiredLongAgo, expiresAt: minutes(-5) }, null, NOW)).toEqual({ kind: "expired" });
+    expect(knockView({ ...expiredLongAgo, expiresAt: minutes(-5) }, null, NOW)).toEqual({ kind: "expired", knockAgain: true });
+  });
+
+  it("offers Knock under an answer as soon as GRIDGO would take another, not a fixed 15 minutes later (QA N1)", () => {
+    const declined = { ...waiting, status: "declined", answeredAt: minutes(-0.5) };
+    // A one-minute wait setting: still waiting to knock again, then free.
+    const record = { knock: declined, nextKnockAt: minutes(0.5), knocksLeftToday: 2 };
+    expect(knockView(offer, record, NOW)).toEqual({ kind: "declined", knockAgain: false });
+    expect(knockView(offer, record, NOW + 60_000)).toEqual({ kind: "declined", knockAgain: true });
+    // No knocks left today: the answer stays without Knock.
+    expect(knockView(offer, { ...record, nextKnockAt: null, knocksLeftToday: 0 }, NOW)).toEqual({ kind: "declined", knockAgain: false });
+    // The card's own expiry, its wait already over.
+    const expired = { canKnock: false, reason: "knock_too_soon", id: "knk_3", status: "expired", expiresAt: minutes(-2), nextKnockAt: minutes(-1), knocksLeftToday: 2 };
+    expect(knockView(expired, null, NOW)).toEqual({ kind: "expired", knockAgain: true });
+    expect(knockView({ ...expired, nextKnockAt: minutes(3) }, null, NOW)).toEqual({ kind: "expired", knockAgain: false });
+  });
+
+  it("does not offer a yes this phone already opened to a new draft for that shop (QA N2)", () => {
+    const yes = { canKnock: true, reason: null, id: "knk_9", status: "accepted" as const, orderId: "ord_9", expiresAt: minutes(5), nextKnockAt: null, knocksLeftToday: 2 };
+    expect(knockView(yes, null, NOW, { ord_9: true })).toEqual({ kind: "ready" });
+    expect(knockView({ ...yes, canKnock: false, reason: "knock_daily_limit", knocksLeftToday: 0 }, null, NOW, { ord_9: true })).toEqual({ kind: "limit" });
+    // Another order opened says nothing about this one.
+    expect(knockView(yes, null, NOW, { ord_1: true })).toEqual({ kind: "accepted", orderId: "ord_9", fromCard: true });
+    // The yes this phone is opening right now still says so.
+    expect(knockView(yes, { knock: { ...waiting, status: "accepted", orderId: "ord_9" }, nextKnockAt: null, knocksLeftToday: 2 }, NOW, { ord_9: true })).toEqual({
+      kind: "accepted",
+      orderId: "ord_9",
+      fromCard: false,
+    });
+  });
+
+  it("offers no Knock on a shop whose app cannot answer one, before any limit (gridgo-api#646)", () => {
+    expect(knockView({ ...offer, canKnock: false, reason: "shop_app_outdated" }, null, NOW)).toBeNull();
+    expect(knockView({ ...offer, canKnock: false, reason: "shop_app_outdated", knocksLeftToday: 0 }, null, NOW)).toBeNull();
+    expect(knockView({ ...offer, canKnock: false, reason: "shop_app_outdated", nextKnockAt: minutes(4) }, { knock: null, nextKnockAt: minutes(4), knocksLeftToday: 2 }, NOW)).toBeNull();
   });
 
   it("is none without an offer or a knock", () => {
@@ -151,6 +186,9 @@ describe("knockFailure", () => {
   it("a shop that cannot be knocked hides Knock and reads the map again", () => {
     expect(knockFailure(new ApiError(409, { error: "night_knocks_off" }))).toMatchObject({ line: KNOCK_NOT_POSSIBLE, hide: true, reloadMap: true });
     expect(knockFailure(new ApiError(409, { error: "shop_open" }))).toMatchObject({ hide: true, reloadMap: true });
+  });
+  it("a shop whose app cannot answer a knock hides Knock quietly (gridgo-api#646)", () => {
+    expect(knockFailure(new ApiError(409, { error: "shop_app_outdated" }))).toEqual({ line: null, hide: true, reloadMap: true, limits: null, retry: false });
   });
   it("a server error is a retry line", () => {
     expect(knockFailure(new ApiError(503, { error: "unavailable" }))).toMatchObject({ retry: true, hide: false });

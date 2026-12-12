@@ -2,37 +2,32 @@ import { useEffect } from "react";
 
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
-import { inviteFriendOn } from "@/lib/inviteFriend";
 import { useInviteClaim } from "@/store/inviteClaim";
-import { usePlatformSettings } from "@/store/platformSettings";
 
 /**
  * Sign-up's optional Invite code (gridgo-api#596). Filled in when the code
- * came with the link (Android install referrer, iPhone copied link), and
- * editable. Sent once the account exists (`store/inviteClaim.ts`); nothing
- * about it can stop the account being made.
+ * came with the link (Android install referrer, iPhone copied code or link),
+ * and editable. Sent once the account exists (`store/inviteClaim.ts`);
+ * nothing about it can stop the account being made.
  *
- * Drawn only while GRIDGO runs Invite a friend: switched off, or on a GRIDGO
- * that does not know the switch, sign-up is exactly as before.
+ * Always drawn, and the hand-over read without waiting on settings (on an
+ * iPhone, at the field's first focus): before the account exists
+ * `GET /settings` answers 401, so the app cannot know whether GRIDGO runs
+ * Invite a friend (QA 12 Dec 2026, B1). The claim lets GRIDGO decide — a
+ * switched-off programme (`409 invite_friend_off`) or an older GRIDGO (404)
+ * ends in silence, never an error.
  */
 export function InviteCodeField({ disabled }: { disabled?: boolean }) {
-  const on = usePlatformSettings((state) => inviteFriendOn(state.settings));
   const code = useInviteClaim((state) => state.code);
   const source = useInviteClaim((state) => state.source);
   const setCode = useInviteClaim((state) => state.setCode);
 
+  // Android's install referrer is read as the field appears (silent); an
+  // iPhone's clipboard only once the field is tapped (QA review F1).
   useEffect(() => {
-    // A held "off" may be days old; ask again. A failed read keeps the field hidden.
-    usePlatformSettings
-      .getState()
-      .load({ refresh: true })
-      .then((settings) => {
-        if (inviteFriendOn(settings)) void useInviteClaim.getState().checkHandover();
-      })
-      .catch(() => {});
+    void useInviteClaim.getState().checkHandover(undefined, "open");
   }, []);
 
-  if (!on) return null;
   return (
     <FormField
       label="Invite code"
@@ -42,6 +37,7 @@ export function InviteCodeField({ disabled }: { disabled?: boolean }) {
       <TextField
         value={code}
         onChangeText={setCode}
+        onFocus={() => void useInviteClaim.getState().checkHandover()}
         placeholder="Invite code"
         accessibilityLabel="Invite code"
         autoCapitalize="characters"

@@ -3,8 +3,11 @@
  * December 2026; formats agreed in gridgoph/gridgo-landing#70): the Play
  * install referrer on Android (`code=<code>`, from the store link's
  * `referrer=code%3D<code>`), the plain code the invite page copies on iPhone.
- * Read once per installation, when sign-up opens for a new account and while
- * GRIDGO runs Invite a friend — never at launch, so no paste prompt otherwise.
+ * Read once per installation, for a new account on sign-up (or Google's
+ * complete-profile): Android's silent referrer when the field appears, an
+ * iPhone's clipboard only when the Invite code field is first tapped, so
+ * nobody who was not invited sees iOS's paste prompt. Never at launch.
+ * Not gated on the release switch: a person without an account cannot read it.
  *
  * Never throws: a phone that cannot read either still has the Invite code
  * field at sign-up.
