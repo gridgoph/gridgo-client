@@ -1,26 +1,13 @@
 import { useFocusEffect, useRouter, type Href } from "expo-router";
-import {
-  ArrowRight,
-  Award,
-  Bug,
-  Check,
-  Copy,
-  Lock,
-  Sparkles,
-  Star,
-  Ticket,
-  Trophy,
-  UserPlus,
-  Zap,
-  type LucideIcon,
-} from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { ArrowRight, Award, Bug, Crown, Motorbike, Printer, Store, Ticket, UserPlus, Zap, type LucideIcon } from "lucide-react-native";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withRepeat,
   withSequence,
   withTiming,
@@ -29,14 +16,15 @@ import Animated, {
 import { EmptyState } from "@/components/EmptyState";
 import { startHowToOrder } from "@/components/ExpressGuideOverlay";
 import { Pressable } from "@/components/Pressable";
+import { PixelPanel, PixelStar, PixelText, RooftopSignIcon, useQuestPalette } from "@/components/quest/QuestKit";
 import { QuestHelpModal, QuestMomentModal } from "@/components/quest/QuestModals";
 import { QuestStreet } from "@/components/quest/QuestStreet";
 import { Screen } from "@/components/Screen";
 import { fontFamily } from "@/constants/fonts";
+import { questColors } from "@/constants/theme";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { copyText } from "@/lib/copyText";
 import { HOW_TO_ORDER_HREF, showsHowToOrderBar } from "@/lib/expressGuide";
 import {
   QUEST_LEVELS,
@@ -46,7 +34,6 @@ import {
   hasBugReportBonus,
   hasFriendJoinedBonus,
   levelCardBadge,
-  levelSpec,
   levelSpecForKey,
   questLevelAction,
   questStage,
@@ -65,7 +52,6 @@ import {
   stepStatusLine,
   stepWaiting,
   type EarnedView,
-  type FoundingTesterView,
   type MissionsView,
   type StepAction,
   type StepRow,
@@ -73,7 +59,7 @@ import {
 import { VOUCHERS_ROUTE, bugRewardTag } from "@/lib/homeSummary";
 import { REPORT_ROUTE } from "@/lib/quickActions";
 import { startPrintHref } from "@/lib/startPrint";
-import { exactTime, groupedCode, stubAmount } from "@/lib/vouchers";
+import { exactTime, stubAmount } from "@/lib/vouchers";
 import { cartIsOpen, useCart } from "@/store/cart";
 import { useExpressGuide } from "@/store/expressGuide";
 import { useFoundingTester } from "@/store/foundingTester";
@@ -100,6 +86,8 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
   const refreshAccount = useSession((s) => s.refresh);
   const summary = useOwnHomeSummary();
   const invites = useFoundingTester((s) => s.invites);
+  const friendsDownloaded = useFoundingTester((s) => s.friendsDownloaded);
+  const palette = useQuestPalette();
   const questMemoryMap = useFoundingTester((s) => s.questMemory);
   const hydrated = useFoundingTester((s) => s.hydrated);
   const cartOpen = useCart(cartIsOpen);
@@ -139,7 +127,8 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
   );
 
   const bugTrophy = hasBugReportBonus(user, summary);
-  const friendBonus = hasFriendJoinedBonus(invites);
+  const friendBonus = hasFriendJoinedBonus(invites, friendsDownloaded);
+  const bugAmountTag = summary?.bugReport ? stubAmount(summary.bugReport.amountMinor) : null;
   const bugTag = bugRewardTag(summary);
   const doneCount = view?.kind === "earned" ? steps.length : view?.kind === "missions" ? view.doneCount : 0;
   const totalSteps = steps.length || QUEST_LEVELS.length;
@@ -151,7 +140,7 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
           earned: view.kind === "earned",
           summaryLoaded: summary !== null,
           bugEarned: bugTrophy,
-          invitesLoaded: invites !== null,
+          invitesLoaded: invites !== null || friendsDownloaded !== null,
           friendEarned: friendBonus,
         })
       : null;
@@ -169,6 +158,18 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
       useFoundingTester.getState().markQuestMoment(userId, activeMoment);
     }
   };
+
+  // Quest complete is the screen itself: its stars pop once, then the moment is spent.
+  const reduceMotion = useReducedMotion();
+  const celebrating = activeMoment?.kind === "quest_complete";
+  useEffect(() => {
+    if (!celebrating || !userId) return;
+    const timer = setTimeout(
+      () => useFoundingTester.getState().markQuestMoment(userId, { kind: "quest_complete" }),
+      reduceMotion ? 0 : STAR_POP_MS * 5 + 400,
+    );
+    return () => clearTimeout(timer);
+  }, [celebrating, reduceMotion, userId]);
 
   const go = (href: string) => {
     if (href === HOW_TO_ORDER_HREF) startHowToOrder(router);
@@ -191,81 +192,81 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
   // Street fills the full viewport width cleanly (exact 390:420 aspect ratio).
   const streetWidth = Math.min(windowWidth, 480);
 
+  const earnedView = view?.kind === "earned" ? view : null;
+  const showInvite = canInvite(user);
+  const celebrateComplete = celebrating;
+
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen" contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView style={{ flex: 1, backgroundColor: palette.page }} contentContainerStyle={{ paddingBottom: 32 }}>
         {view ? (
           <>
-            {/* 1. 8-bit Davao street + HUD (reserved exact aspect height, zero layout shift) */}
-            <View className="w-full items-center border-b-2 border-text-primary bg-canvas">
+            {/* 1. 8-bit Davao street + HUD (exact 390:420, no layout shift) */}
+            <View style={{ width: "100%", alignItems: "center" }}>
               <QuestStreet
                 width={streetWidth}
                 stage={stage}
                 doneCount={doneCount}
                 totalSteps={totalSteps}
-                crowned={view.kind === "earned" || stage >= 5}
+                crowned={earnedView !== null || stage >= 5}
                 bubbleLines={bubbleLinesFor(view)}
                 hasBugTrophy={bugTrophy}
                 hasFriendBonus={friendBonus}
                 flashKey={flashKey}
                 onHelp={() => setHelpOpen(true)}
+                questComplete={earnedView !== null}
               />
             </View>
 
-            <View className="gg-page gap-4 pt-4">
-              {/* 2. Level card */}
-              {inspectedStep ? (
-                <LevelCard
-                  step={inspectedStep}
-                  level={inspectedIndex + 1}
-                  total={totalSteps}
-                  action={inspectedAction}
-                  onAction={go}
+            <View style={{ paddingHorizontal: 12 }}>
+              {earnedView ? (
+                <QuestComplete
+                  view={earnedView}
+                  voucher={missionVoucher(summary?.testerVoucher)}
+                  celebrate={celebrateComplete}
+                  showInvite={showInvite}
+                  onUse={() => go(startPrintHref())}
+                  onWallet={() => go(VOUCHERS_ROUTE)}
+                  onInvite={() => go(INVITE_ROUTE)}
                 />
-              ) : null}
+              ) : (
+                <>
+                  {/* 2. Level card */}
+                  {inspectedStep ? (
+                    <View style={{ marginTop: 14 }}>
+                      <LevelCard
+                        step={inspectedStep}
+                        level={inspectedIndex + 1}
+                        total={totalSteps}
+                        action={inspectedAction}
+                        onAction={go}
+                      />
+                    </View>
+                  ) : null}
 
-              {/* 3. Five upgrade tiles */}
-              <UpgradeTilesRow
-                steps={steps}
-                selectedIndex={inspectedIndex}
-                onSelect={(index) => setSelection({ stage, level: index + 1 })}
-              />
+                  {/* 3. Five upgrade tiles */}
+                  <UpgradeTilesRow
+                    steps={steps}
+                    selectedIndex={inspectedIndex}
+                    onSelect={(index) => setSelection({ stage, level: index + 1 })}
+                  />
 
-              {/* 4. Rewards */}
-              <RewardsSection
-                view={view}
-                voucher={missionVoucher(summary?.testerVoucher)}
-                onUse={() => go(startPrintHref())}
-                onWallet={() => go(VOUCHERS_ROUTE)}
-              />
+                  {/* 4. Rewards */}
+                  {view.kind === "missions" ? <PendingRewards view={view} /> : null}
 
-              {/* 5. Report a bug and Invite a friend */}
-              <FooterRow
-                bugTag={bugTag}
-                bugTrophy={bugTrophy}
-                friendBonus={friendBonus}
-                friendJoinedCount={invites?.joined ?? 0}
-                showInvite={canInvite(user)}
-                onBug={() => go(REPORT_ROUTE)}
-                onInvite={() => go(INVITE_ROUTE)}
-              />
+                  {/* 5. Report a bug and Invite a friend */}
+                  <FooterRow bugTag={bugTag} showInvite={showInvite} onBug={() => go(REPORT_ROUTE)} onInvite={() => go(INVITE_ROUTE)} />
+                </>
+              )}
             </View>
           </>
         ) : (
-          <View className="gg-page gap-4 pt-4">
+          <View style={{ paddingHorizontal: 12, paddingTop: 16 }}>
             <EmptyState
               title="Not open for this account"
               body="The Founding User steps are for GRIDGO's first clients. You can still invite a friend."
             />
-            <FooterRow
-              bugTag={bugTag}
-              bugTrophy={bugTrophy}
-              friendBonus={friendBonus}
-              friendJoinedCount={invites?.joined ?? 0}
-              showInvite={canInvite(user)}
-              onBug={() => go(REPORT_ROUTE)}
-              onInvite={() => go(INVITE_ROUTE)}
-            />
+            <FooterRow bugTag={bugTag} showInvite={showInvite} onBug={() => go(REPORT_ROUTE)} onInvite={() => go(INVITE_ROUTE)} />
           </View>
         )}
       </ScrollView>
@@ -279,14 +280,10 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
       ) : null}
 
       <QuestMomentModal
-        moment={activeMoment}
-        view={view}
-        voucher={missionVoucher(summary?.testerVoucher)}
+        moment={celebrateComplete ? null : activeMoment}
+        steps={steps}
+        bugAmount={bugAmountTag}
         onContinue={dismissMoment}
-        onOpenWallet={() => {
-          dismissMoment();
-          go(VOUCHERS_ROUTE);
-        }}
       />
 
       <QuestHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
@@ -295,7 +292,7 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
 }
 
 /* --------------------------------------------------------------------------
-   2. Level card
+   2. Level card (report: 366 wide, 3 px yellow line, 6 px drop)
    -------------------------------------------------------------------------- */
 
 function LevelCard({
@@ -311,93 +308,99 @@ function LevelCard({
   action: StepAction | null;
   onAction: (href: string) => void;
 }) {
-  const colors = useThemeColors();
+  const palette = useQuestPalette();
   const spec = levelSpecForKey(step.key);
   const current = step.status === "next";
-  const done = step.status === "done";
   const waiting = current && !action ? stepWaiting(step.key) : null;
 
   return (
-    <View
+    <PixelPanel
       testID="quest-level-card"
-      accessibilityLabel={stepAccessibilityLabel(step, level - 1, total)}
-      className="gap-3 rounded-card border-2 border-text-primary bg-surface p-4"
-      style={{ minHeight: 168 }}
+      fill={palette.panel}
+      line={questColors.yellow}
+      drop={questColors.yellowDrop}
+      radius={10}
     >
-      <View className="flex-row items-center justify-between gap-2">
-        <View
-          className={
-            done
-              ? "rounded-sm bg-action-yellow px-2.5 py-1"
-              : current
-                ? "rounded-sm bg-accent px-2.5 py-1"
-                : "rounded-sm bg-surface-variant px-2.5 py-1"
-          }
-        >
-          <Text
-            testID="quest-level-badge"
-            style={{
-              fontFamily: fontFamily.pixel,
-              fontSize: 9,
-              lineHeight: 14,
-              color: done ? colors.actionYellowOn : current ? colors.accentOn : colors.textMuted,
-            }}
-          >
-            {levelCardBadge(level, step.status)}
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-1">
-          {done ? (
-            <>
-              <Check size={14} color={colors.success} strokeWidth={2.5} />
-              <Text className="text-caption font-bold text-success">Done</Text>
-            </>
-          ) : step.status === "later" ? (
-            <>
-              <Lock size={14} color={colors.textMuted} strokeWidth={2} />
-              <Text className="text-caption text-text-muted">{stepStatusLine(step, level - 1)}</Text>
-            </>
-          ) : null}
-        </View>
-      </View>
-
-      <View className="gap-1">
-        <Text className="text-h3 text-text-primary">{step.title}</Text>
-        <Text className="text-body text-text-secondary">{step.detail}</Text>
-      </View>
-
-      <View className="flex-row items-center gap-2 rounded-field border border-outline bg-surface-variant px-3 py-2">
-        <Sparkles size={15} color={colors.brand} strokeWidth={2.25} />
-        <Text className="min-w-0 flex-1 text-caption font-medium text-text-primary">
-          {done ? `Unlocked: ${spec.upgrade}` : `Unlocks: ${spec.upgrade}`}
+      <View
+        accessible
+        accessibilityLabel={stepAccessibilityLabel(step, level - 1, total)}
+        style={{ paddingHorizontal: 14, paddingTop: 13 }}
+      >
+        <PixelText testID="quest-level-badge" size={8} color={palette.yellowInk}>
+          {levelCardBadge(level, step.status)}
+        </PixelText>
+        <Text style={{ marginTop: 11, fontFamily: fontFamily.bold, fontSize: 21, lineHeight: 26, color: palette.title }}>
+          {step.title}
+        </Text>
+        <Text style={{ marginTop: 9, fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 20, color: palette.body }}>
+          {spec.detail}
         </Text>
       </View>
 
-      {action ? (
-        <Pressable
-          testID="quest-level-action"
-          onPress={() => onAction(action.href)}
-          accessibilityRole="button"
-          className="gg-btn-primary w-full border-2 border-action-yellow-on"
-          style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-        >
-          <Text style={{ fontFamily: fontFamily.pixel, fontSize: 10, lineHeight: 15, color: colors.actionYellowOn }}>
-            {action.label}
+      <View style={{ paddingHorizontal: 14, paddingTop: 13, paddingBottom: 14, gap: 12 }}>
+        <PixelPanel fill={palette.panelHigh} line={palette.line} lineWidth={2} radius={6}>
+          <View style={{ minHeight: 55, flexDirection: "row", alignItems: "center", paddingVertical: 7, paddingLeft: 10, paddingRight: 12, gap: 12 }}>
+            <PixelText size={5} color={palette.label}>
+              UPGRADE
+            </PixelText>
+            <Text style={{ flex: 1, fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 20, color: palette.title }}>
+              <Text style={{ fontFamily: fontFamily.bold }}>{spec.upgrade}</Text> · {spec.upgradeLine}
+            </Text>
+          </View>
+        </PixelPanel>
+
+        {action ? (
+          <PixelButton testID="quest-level-action" label={action.label} onPress={() => onAction(action.href)} />
+        ) : waiting ? (
+          <Text testID="quest-level-waiting" style={{ fontFamily: fontFamily.regular, fontSize: 14, lineHeight: 20, color: palette.body }}>
+            {waiting}
           </Text>
-          <ArrowRight size={16} color={colors.actionYellowOn} strokeWidth={2.5} />
-        </Pressable>
-      ) : waiting ? (
-        <Text testID="quest-level-waiting" className="text-caption text-text-secondary">
-          {waiting}
-        </Text>
-      ) : null}
-    </View>
+        ) : step.status !== "next" ? (
+          <Text style={{ fontFamily: fontFamily.medium, fontSize: 14, lineHeight: 20, color: palette.body }}>
+            {step.status === "done" ? "Done. Built on your street." : stepStatusLine(step, level - 1)}
+          </Text>
+        ) : null}
+      </View>
+    </PixelPanel>
+  );
+}
+
+/** The game's yellow button: 3 px ink line, 5 px bevel, pixel label. */
+function PixelButton({
+  label,
+  onPress,
+  testID,
+  height = 58,
+}: {
+  label: string;
+  onPress: () => void;
+  testID?: string;
+  height?: number;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ height, opacity: pressed ? 0.85 : 1 })}
+    >
+      <PixelPanel fill={questColors.yellow} line={questColors.ink} bevel={questColors.yellowBevel} bevelHeight={5} radius={6} style={{ flex: 1 }}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 4 }}>
+          <PixelText size={9} color={questColors.yellowOn}>
+            {label}
+          </PixelText>
+        </View>
+      </PixelPanel>
+    </Pressable>
   );
 }
 
 /* --------------------------------------------------------------------------
    3. Five upgrade tiles (done yellow, next blinks, locked grey)
    -------------------------------------------------------------------------- */
+
+const TILE_ICONS = [Store, Printer, Motorbike, null, Crown] as const;
 
 function UpgradeTilesRow({
   steps,
@@ -408,11 +411,14 @@ function UpgradeTilesRow({
   selectedIndex: number;
   onSelect: (index: number) => void;
 }) {
+  const palette = useQuestPalette();
   const reduceMotion = useReducedMotion();
   return (
-    <View className="gap-2" testID="quest-upgrade-tiles">
-      <Text className="text-overline text-text-muted">SHOP UPGRADES</Text>
-      <View className="flex-row gap-2">
+    <View testID="quest-upgrade-tiles" style={{ marginTop: 14 }}>
+      <PixelText size={7} color={palette.label}>
+        BUILD YOUR SHOP · TAP TO SEE
+      </PixelText>
+      <View style={{ marginTop: 10, flexDirection: "row", gap: 6 }}>
         {steps.map((step, index) => (
           <UpgradeTile
             key={step.key}
@@ -444,8 +450,7 @@ function UpgradeTile({
   reduceMotion: boolean;
   onPress: () => void;
 }) {
-  const colors = useThemeColors();
-  const spec = levelSpec(index + 1);
+  const palette = useQuestPalette();
   const isDone = step.status === "done";
   const isNext = step.status === "next";
   const blink = useSharedValue(1);
@@ -456,20 +461,22 @@ function UpgradeTile({
       blink.value = 1;
       return;
     }
+    // A hard 8-bit blink: on, then dim, never a fade.
     blink.value = withRepeat(
-      withSequence(
-        withTiming(0.55, { duration: 550, easing: Easing.inOut(Easing.quad) }),
-        withTiming(1, { duration: 550, easing: Easing.inOut(Easing.quad) }),
-      ),
+      withSequence(withTiming(1, { duration: 500 }), withTiming(0.35, { duration: 0 }), withTiming(0.35, { duration: 500 }), withTiming(1, { duration: 0 })),
       -1,
       false,
     );
     return () => cancelAnimation(blink);
   }, [blink, isNext, reduceMotion]);
 
-  const blinkStyle = useAnimatedStyle(() => ({
-    opacity: blink.value,
-  }));
+  const blinkStyle = useAnimatedStyle(() => ({ opacity: blink.value }));
+
+  const ink = isDone ? questColors.yellowOn : isNext ? palette.yellowInk : palette.locked;
+  const Icon = TILE_ICONS[index] ?? null;
+  const fill = isDone ? questColors.yellow : isNext ? palette.tileNext : palette.tile;
+  const line = selected ? palette.tileNextLine : palette.tileLine;
+  const bevel = isDone ? questColors.yellowBevel : palette.tileBevel;
 
   return (
     <Pressable
@@ -478,113 +485,42 @@ function UpgradeTile({
       accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={stepAccessibilityLabel(step, index, total)}
-      className="flex-1"
-      style={({ pressed }) => ({ opacity: pressed ? 0.78 : 1 })}
+      style={({ pressed }) => ({ flex: 1, height: 72, opacity: pressed ? 0.8 : 1 })}
     >
-      <Animated.View
-        style={[
-          {
-            minHeight: 62,
-            borderRadius: 12,
-            borderWidth: selected ? 2.5 : isNext ? 2 : 1,
-            borderColor: selected
-              ? colors.textPrimary
-              : isDone
-                ? colors.actionYellowOn
-                : isNext
-                  ? colors.brand
-                  : colors.outline,
-            backgroundColor: isDone
-              ? colors.actionYellow
-              : isNext
-                ? colors.surface
-                : colors.surfaceVariant,
-            alignItems: "center",
-            justifyContent: "center",
-            paddingVertical: 8,
-            paddingHorizontal: 4,
-            gap: 4,
-          },
-          isNext ? blinkStyle : undefined,
-        ]}
-      >
-        {isDone ? (
-          <Star size={16} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2.25} />
-        ) : isNext ? (
-          <Text style={{ fontFamily: fontFamily.pixel, fontSize: 10, lineHeight: 14, color: colors.textPrimary }}>
-            {index + 1}
-          </Text>
-        ) : (
-          <Lock size={14} color={colors.textMuted} strokeWidth={2} />
-        )}
-        <Text
-          numberOfLines={1}
-          className={
-            isDone
-              ? "text-caption font-bold text-action-yellow-on"
-              : isNext
-                ? "text-caption font-bold text-text-primary"
-                : "text-caption text-text-muted"
-          }
-          style={{ fontSize: 11, lineHeight: 14 }}
-        >
-          {spec.tileLabel}
-        </Text>
-      </Animated.View>
+      <PixelPanel fill={fill} line={line} bevel={bevel} bevelHeight={4} radius={8} style={{ flex: 1 }}>
+        <Animated.View style={[{ flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingBottom: 4 }, isNext ? blinkStyle : undefined]}>
+          {Icon ? <Icon size={24} color={ink} strokeWidth={2} /> : <RooftopSignIcon size={24} color={ink} />}
+          <PixelText size={6} color={ink}>
+            {isDone ? "DONE" : `LV${index + 1}`}
+          </PixelText>
+        </Animated.View>
+      </PixelPanel>
     </Pressable>
   );
 }
 
 /* --------------------------------------------------------------------------
-   4. Rewards
+   4. Rewards: "FINISH ALL 5 TO EARN" with the two rewards as pills
    -------------------------------------------------------------------------- */
 
-function RewardsSection({
-  view,
-  voucher,
-  onUse,
-  onWallet,
-}: {
-  view: FoundingTesterView;
-  voucher: api.HomeTesterVoucher | null;
-  onUse: () => void;
-  onWallet: () => void;
-}) {
-  if (view.kind === "earned") {
-    return <EarnedRewardsCard view={view} voucher={voucher} onUse={onUse} onWallet={onWallet} />;
-  }
-  return <PendingRewardsCard view={view} />;
-}
-
-function PendingRewardsCard({ view }: { view: MissionsView }) {
-  const colors = useThemeColors();
+function PendingRewards({ view }: { view: MissionsView }) {
+  const palette = useQuestPalette();
   return (
-    <View testID="quest-rewards-card" className="gg-card gap-3">
-      <View className="flex-row items-center justify-between gap-2">
-        <Text style={{ fontFamily: fontFamily.pixel, fontSize: 10, lineHeight: 16, color: colors.textPrimary }}>
-          REWARDS
-        </Text>
-        <Text className="text-caption font-medium text-text-secondary">
-          {view.doneCount} of {view.steps.length} done
-        </Text>
-      </View>
-
+    <View testID="quest-rewards-card" style={{ marginTop: 18, gap: 9 }}>
       {view.complete ? (
-        <Text className="text-body text-text-secondary">{completeLine(view)}</Text>
-      ) : (
-        <Text className="text-caption text-text-secondary">
-          Finish all five steps to unlock your permanent label and voucher.
-        </Text>
-      )}
-
-      <View className="flex-row flex-wrap gap-2">
-        <View className="flex-row items-center gap-1.5 rounded-pill bg-accent px-3 py-1.5">
-          <Award size={14} color={colors.accentOn} strokeWidth={2} />
-          <Text className="text-caption font-bold text-accent-on">{FOUNDING_TESTER_LABEL} label</Text>
+        <Text style={{ fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 22, color: palette.body }}>{completeLine(view)}</Text>
+      ) : null}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 9 }}>
+        <PixelText size={7} color={palette.label}>
+          FINISH ALL 5 TO EARN
+        </PixelText>
+        <View style={{ height: 30, justifyContent: "center", paddingHorizontal: 16, borderRadius: 999, backgroundColor: palette.pillFill }}>
+          <Text style={{ fontFamily: fontFamily.medium, fontSize: 16, lineHeight: 22, color: palette.pillInk }}>
+            {FOUNDING_TESTER_LABEL} label
+          </Text>
         </View>
-        <View className="flex-row items-center gap-1.5 rounded-pill border border-outline bg-surface-variant px-3 py-1.5">
-          <Ticket size={14} color={colors.textPrimary} strokeWidth={2} />
-          <Text className="text-caption font-bold text-text-primary">
+        <View style={{ height: 30, justifyContent: "center", paddingHorizontal: 16, borderRadius: 999, borderWidth: 1.5, borderColor: palette.title }}>
+          <Text style={{ fontFamily: fontFamily.bold, fontSize: 16, lineHeight: 22, color: palette.title }}>
             Voucher · {FOUNDING_TESTER_REWARD_DAYS} days
           </Text>
         </View>
@@ -593,139 +529,161 @@ function PendingRewardsCard({ view }: { view: MissionsView }) {
   );
 }
 
-function EarnedRewardsCard({
+/* --------------------------------------------------------------------------
+   G. Quest complete: five stars, the title, the rewards and two buttons
+   -------------------------------------------------------------------------- */
+
+function QuestComplete({
   view,
   voucher,
+  celebrate,
+  showInvite,
   onUse,
   onWallet,
+  onInvite,
 }: {
   view: EarnedView;
   voucher: api.HomeTesterVoucher | null;
+  celebrate: boolean;
+  showInvite: boolean;
   onUse: () => void;
   onWallet: () => void;
+  onInvite: () => void;
 }) {
-  const colors = useThemeColors();
-  const [copied, setCopied] = useState(false);
-  const amount = voucher ? stubAmount(voucher.valueMinor) : view.reward ? stubAmount(view.reward.valueMinor) : null;
+  const palette = useQuestPalette();
+  const reduceMotion = useReducedMotion();
   const expires = voucher?.expiresAt ?? view.reward?.expiresAt ?? null;
+  const voucherLine =
+    view.rewardStatus === "existing_survey_reward"
+      ? "Your earlier survey voucher counts"
+      : view.rewardStatus === "voided"
+        ? "Not issued for this account"
+        : expires
+          ? `Valid until ${exactTime(expires)}`
+          : `Valid ${FOUNDING_TESTER_REWARD_DAYS} days`;
 
   return (
-    <View testID="earned-hero" className="gap-3 rounded-card border-2 border-action-yellow-on bg-action-yellow p-4">
-      <View className="flex-row items-center gap-3">
-        <View className="h-12 w-12 items-center justify-center rounded-pill bg-accent">
-          <Award size={24} color={colors.accentOn} strokeWidth={2} />
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text style={{ fontFamily: fontFamily.pixel, fontSize: 9, lineHeight: 14, color: colors.actionYellowOn }}>
-            QUEST COMPLETE
-          </Text>
-          <Text className="text-h2 text-action-yellow-on">You&apos;re a {view.label}!</Text>
-          <Text className="text-caption text-action-yellow-on">Your label is now on your account.</Text>
-        </View>
+    <View testID="earned-hero" style={{ paddingTop: 16 }}>
+      <View testID="quest-complete-stars" style={{ flexDirection: "row", justifyContent: "center", gap: 15 }}>
+        {Array.from({ length: 5 }, (_, index) => (
+          <PoppingStar key={index} delayMs={index * STAR_POP_MS} play={celebrate && !reduceMotion}>
+            <PixelStar cell={5} color={questColors.yellow} />
+          </PoppingStar>
+        ))}
       </View>
+      <Text style={{ marginTop: 14, textAlign: "center", fontFamily: fontFamily.bold, fontSize: 24, lineHeight: 30, color: palette.title }}>
+        You&apos;re a {view.label}
+      </Text>
+      <Text style={{ marginTop: 6, textAlign: "center", fontFamily: fontFamily.regular, fontSize: 16, lineHeight: 23, color: palette.body, paddingHorizontal: 12 }}>
+        Your shop is fully built and the road to Stage 2 is open.
+      </Text>
 
-      {amount ? (
-        <View className="gap-1 rounded-card border-2 border-dashed border-action-yellow-on p-3">
-          <Text className="text-overline text-action-yellow-on">
-            YOUR VOUCHER{expires ? ` · EXPIRES ${exactTime(expires).toUpperCase()}` : ""}
-          </Text>
-          <View className="flex-row items-center justify-between gap-3">
-            <View className="min-w-0 flex-1">
-              <Text className="text-h1 text-action-yellow-on">{amount} off</Text>
-              {voucher ? (
-                <Text selectable className="text-body font-medium text-action-yellow-on" style={{ letterSpacing: 1 }}>
-                  {groupedCode(voucher.code)}
-                </Text>
-              ) : null}
-            </View>
-            {voucher ? (
-              <Pressable
-                onPress={() => {
-                  void copyText(voucher.code).then(setCopied);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={copied ? "Code copied" : "Copy voucher code"}
-                className="h-11 w-11 items-center justify-center rounded-field bg-accent"
-              >
-                {copied ? (
-                  <Check size={18} color={colors.accentOn} strokeWidth={2.5} />
-                ) : (
-                  <Copy size={18} color={colors.accentOn} strokeWidth={2} />
-                )}
-              </Pressable>
-            ) : null}
-          </View>
+      <PixelPanel fill={palette.panel} line={questColors.yellow} drop={questColors.yellowDrop} radius={10} style={{ marginTop: 16 }}>
+        <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 14, gap: 12 }}>
+          <PixelText size={6} color={palette.yellowInk}>
+            REWARDS UNLOCKED
+          </PixelText>
+          <RewardRow icon={Award} iconFill={questColors.white} title={`${view.label} label`} detail="Shows on your profile" />
+          <RewardRow icon={Ticket} iconFill={questColors.yellow} title="Voucher" detail={voucherLine} />
         </View>
-      ) : (
-        <Text className="text-body text-action-yellow-on">
-          Your voucher shows in your wallet once GRIDGO has added it.
-        </Text>
-      )}
+      </PixelPanel>
 
-      <Pressable
-        onPress={voucher ? onUse : onWallet}
-        accessibilityRole="button"
-        className="gg-btn bg-accent"
-        style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-      >
-        <Text className="text-button text-accent-on">
-          {voucher ? "Use it on your next print" : "See my vouchers"}
-        </Text>
-        <ArrowRight size={16} color={colors.accentOn} strokeWidth={2.25} />
-      </Pressable>
+      <View style={{ marginTop: 14 }}>
+        <PixelButton label={voucher ? "USE MY VOUCHER" : "SEE MY VOUCHERS"} height={60} onPress={voucher ? onUse : onWallet} />
+      </View>
+      {showInvite ? (
+        <Pressable
+          onPress={onInvite}
+          accessibilityRole="button"
+          style={({ pressed }) => ({
+            marginTop: 10,
+            height: 52,
+            borderRadius: 8,
+            borderWidth: 2,
+            borderColor: palette.footerLine,
+            alignItems: "center",
+            justifyContent: "center",
+            opacity: pressed ? 0.75 : 1,
+          })}
+        >
+          <Text style={{ fontFamily: fontFamily.bold, fontSize: 18, lineHeight: 24, color: palette.title }}>Invite a friend</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const STAR_POP_MS = 180;
+
+function PoppingStar({ delayMs, play, children }: { delayMs: number; play: boolean; children: ReactNode }) {
+  const pop = useSharedValue(play ? 0 : 1);
+  useEffect(() => {
+    if (!play) {
+      pop.value = 1;
+      return;
+    }
+    pop.value = 0;
+    pop.value = withDelay(
+      delayMs,
+      withSequence(withTiming(1.3, { duration: 140, easing: Easing.out(Easing.cubic) }), withTiming(1, { duration: 120 })),
+    );
+  }, [delayMs, play, pop]);
+  const style = useAnimatedStyle(() => ({ opacity: pop.value > 0 ? 1 : 0, transform: [{ scale: pop.value }] }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
+function RewardRow({
+  icon: Icon,
+  iconFill,
+  title,
+  detail,
+}: {
+  icon: LucideIcon;
+  iconFill: string;
+  title: string;
+  detail: string;
+}) {
+  const palette = useQuestPalette();
+  return (
+    <View accessible accessibilityLabel={`${title}. ${detail}`} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <PixelPanel fill={iconFill} line={questColors.ink} radius={6} style={{ width: 50, height: 46 }}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <Icon size={22} color={questColors.ink} strokeWidth={2.25} />
+        </View>
+      </PixelPanel>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ fontFamily: fontFamily.bold, fontSize: 18, lineHeight: 24, color: palette.title }}>{title}</Text>
+        <Text style={{ fontFamily: fontFamily.regular, fontSize: 14, lineHeight: 19, color: palette.body }}>{detail}</Text>
+      </View>
     </View>
   );
 }
 
 /* --------------------------------------------------------------------------
-   5. Report a bug & Invite a friend
+   5. Report a bug & Invite a friend (178 x 102 each, 10 apart)
    -------------------------------------------------------------------------- */
 
 function FooterRow({
   bugTag,
-  bugTrophy,
-  friendBonus,
-  friendJoinedCount,
   showInvite,
   onBug,
   onInvite,
 }: {
   bugTag: string | null;
-  bugTrophy: boolean;
-  friendBonus: boolean;
-  friendJoinedCount: number;
   showInvite: boolean;
   onBug: () => void;
   onInvite: () => void;
 }) {
-  const bugDetail = bugTag
-    ? `Earn ${bugTag} · once`
-    : bugTrophy
-      ? "Trophy in park"
-      : "Tell GRIDGO what broke";
-
-  const inviteDetail = friendBonus
-    ? `${Math.max(1, friendJoinedCount)} joined · in park`
-    : "Share your invite link";
-
   return (
-    <View className="flex-row gap-3">
+    <View style={{ marginTop: 19, flexDirection: "row", gap: 10 }}>
       <FooterTile
-        icon={bugTrophy ? Trophy : Bug}
+        icon={Bug}
         title="Report a bug"
-        detail={bugDetail}
-        highlight={Boolean(bugTag) || bugTrophy}
+        detail={bugTag ? `Earn ${bugTag} · once` : "Tell GRIDGO what broke"}
+        highlight={Boolean(bugTag)}
         onPress={onBug}
       />
-      {showInvite ? (
-        <FooterTile
-          icon={UserPlus}
-          title="Invite a friend"
-          detail={inviteDetail}
-          highlight={friendBonus}
-          onPress={onInvite}
-        />
-      ) : null}
+      {showInvite ? <FooterTile icon={UserPlus} title="Invite a friend" detail="Share your link" onPress={onInvite} /> : null}
     </View>
   );
 }
@@ -743,32 +701,27 @@ function FooterTile({
   highlight?: boolean;
   onPress: () => void;
 }) {
-  const colors = useThemeColors();
+  const palette = useQuestPalette();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${detail}`}
-      className="min-h-16 flex-1 flex-row items-center gap-3 rounded-card border border-outline bg-surface p-3"
-      style={({ pressed }) => (pressed ? { opacity: 0.75 } : undefined)}
+      style={({ pressed }) => ({ flex: 1, minHeight: 102, opacity: pressed ? 0.8 : 1 })}
     >
-      <View
-        className={
-          highlight
-            ? "h-9 w-9 items-center justify-center rounded-pill bg-action-yellow"
-            : "h-9 w-9 items-center justify-center rounded-pill bg-surface-variant"
-        }
-      >
-        <Icon size={18} color={highlight ? colors.actionYellowOn : colors.textPrimary} strokeWidth={2} />
-      </View>
-      <View className="min-w-0 flex-1">
-        <Text className="text-body font-bold text-text-primary" numberOfLines={1}>
-          {title}
-        </Text>
-        <Text className="text-caption text-text-secondary" numberOfLines={2}>
-          {detail}
-        </Text>
-      </View>
+      <PixelPanel fill={palette.panel} line={palette.footerLine} bevel={palette.line} bevelHeight={4} radius={10} style={{ flex: 1 }}>
+        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 14, paddingRight: 6, paddingVertical: 10 }}>
+          <PixelPanel fill={highlight ? questColors.yellow : palette.panelHigh} line={palette.line} lineWidth={2} radius={6} style={{ width: 40, height: 40 }}>
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              <Icon size={20} color={highlight ? questColors.ink : palette.title} strokeWidth={2} />
+            </View>
+          </PixelPanel>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ fontFamily: fontFamily.bold, fontSize: 16, lineHeight: 20, color: palette.title }}>{title}</Text>
+            <Text style={{ fontFamily: fontFamily.regular, fontSize: 14, lineHeight: 19, color: palette.body }}>{detail}</Text>
+          </View>
+        </View>
+      </PixelPanel>
     </Pressable>
   );
 }

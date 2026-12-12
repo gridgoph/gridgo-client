@@ -3847,6 +3847,21 @@ export async function getFoundingTester(): Promise<FoundingTesterRead> {
   return request<FoundingTesterRead>("/me/founding-tester");
 }
 
+/**
+ * Invite a friend (gridgo-api#596, `docs/INVITE_FRIEND_API.md`). Only the parts
+ * the Founding User street reads: whether the switch is on and how many friends
+ * signed up with the client's code. Older APIs answer 404.
+ */
+export type InviteFriendRead = {
+  serverTime?: string;
+  enabled: boolean;
+  counts?: { downloaded?: number; firstOrder?: number; vouchersEarned?: number } | null;
+};
+
+export async function getInviteFriend(): Promise<InviteFriendRead> {
+  return request<InviteFriendRead>("/me/invite-friend");
+}
+
 /** Records this installation against the signed-in account. Idempotent. */
 export async function recordTesterInstallation(installationId: string): Promise<FoundingTesterRead> {
   return request<FoundingTesterRead>("/me/founding-tester/installation", {

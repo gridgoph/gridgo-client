@@ -1,6 +1,5 @@
-import { Award, Star, Ticket, X } from "lucide-react-native";
-import { useEffect } from "react";
-import { Image, Modal, Platform, ScrollView, Text, View, type ImageStyle } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions, type ImageStyle } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -8,434 +7,397 @@ import Animated, {
   withDelay,
   withSequence,
   withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import { Pressable } from "@/components/Pressable";
+import { PixelPanel, PixelStar, PixelText, useQuestPalette } from "@/components/quest/QuestKit";
 import { fontFamily } from "@/constants/fonts";
-import { images } from "@/constants/images";
+import { images, type QuestStageKey } from "@/constants/images";
+import { questColors } from "@/constants/theme";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { useThemeColors } from "@/hooks/useTheme";
-import type * as api from "@/lib/api";
-import type { QuestMoment } from "@/lib/foundingQuest";
-import {
-  FOUNDING_TESTER_LABEL,
-  FOUNDING_TESTER_REWARD_DAYS,
-  completeLine,
-  type FoundingTesterView,
-} from "@/lib/foundingTester";
-import { exactTime, stubAmount } from "@/lib/vouchers";
+import { STREET_HEIGHT, STREET_WIDTH, XENO_BOX, levelSpec, type QuestMoment } from "@/lib/foundingQuest";
+import { FOUNDING_TESTER_REWARD_DAYS, type StepRow } from "@/lib/foundingTester";
 
 type PixelImageStyle = ImageStyle & { imageRendering?: "pixelated" };
 const PIXEL_IMAGE_STYLE: PixelImageStyle = Platform.OS === "web" ? { imageRendering: "pixelated" } : {};
 
+/** The report's pop-up: 350 wide, 4 px yellow line, 8 px drop; narrower phones keep 20 px each side. */
+const MODAL_WIDTH = 350;
+
 /**
- * Once-only quest celebration pop-ups (Level clear, Quest complete, Bug
- * squashed, Friend joined) using transform and opacity animation only.
+ * The once-only pop-ups (Level clear, Bug squashed, Friend joined), each a
+ * report screen (F, H, I). Quest complete is the screen itself (G), not a
+ * pop-up. Transform and opacity animation only.
  */
 export function QuestMomentModal({
   moment,
-  view,
-  voucher,
+  steps,
+  bugAmount,
   onContinue,
-  onOpenWallet,
 }: {
   moment: QuestMoment | null;
-  view: FoundingTesterView | null;
-  voucher: api.HomeTesterVoucher | null;
+  steps: readonly StepRow[];
+  bugAmount: string | null;
   onContinue: () => void;
-  onOpenWallet: () => void;
 }) {
-  const colors = useThemeColors();
+  if (!moment || moment.kind === "quest_complete") return null;
+  return (
+    <QuestDialog testID={`quest-modal-${moment.kind}`} placement={moment.kind === "level_clear" ? "top" : "bottom"} onClose={onContinue}>
+      {moment.kind === "level_clear" ? (
+        <LevelClearBody
+          level={moment.level}
+          fromStage={moment.fromStage}
+          toStage={moment.toStage}
+          nextStep={steps[moment.level] ?? null}
+          onContinue={onContinue}
+        />
+      ) : moment.kind === "bug_squashed" ? (
+        <BonusBody
+          heading="BUG SQUASHED!"
+          sprite={images.quest.trophy}
+          spriteWidth={60}
+          spriteHeight={90}
+          title="Gold bug trophy"
+          body={`Xeno turned your bug report into a trophy for your street.${bugAmount ? `\n${bugAmount} is yours once GRIDGO checks the report.` : ""}`}
+          button="NICE"
+          onContinue={onContinue}
+        />
+      ) : (
+        <BonusBody
+          heading="FRIEND JOINED!"
+          sprite={images.quest.friend}
+          spriteWidth={126}
+          spriteHeight={66}
+          title="A new neighbor"
+          body="Your friend downloaded GRIDGO with your link and set up a drafting table on your street. You both get a voucher after their first paid order."
+          button="YAY"
+          onContinue={onContinue}
+        />
+      )}
+    </QuestDialog>
+  );
+}
+
+/**
+ * Where the report draws each pop-up: Level clear high, 16 px under the header
+ * band, and the bonuses low so the street (and the new trophy or friend) stays
+ * in view. A phone too short for that gets it centred.
+ */
+type Placement = "top" | "bottom" | "center";
+
+function QuestDialog({
+  testID,
+  placement = "center",
+  onClose,
+  children,
+}: {
+  testID: string;
+  placement?: Placement;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const palette = useQuestPalette();
   const reduceMotion = useReducedMotion();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const roomy = height - insets.top - insets.bottom >= 720;
+  const place = roomy ? placement : "center";
   const pop = useSharedValue(reduceMotion ? 1 : 0);
 
   useEffect(() => {
-    if (!moment) return;
     if (reduceMotion) {
       pop.value = 1;
       return;
     }
-    pop.value = 0;
-    pop.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
-  }, [moment, pop, reduceMotion]);
+    pop.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
+  }, [pop, reduceMotion]);
 
-  const cardStyle = useAnimatedStyle(() => ({
-    opacity: pop.value,
-    transform: [{ scale: 0.9 + pop.value * 0.1 }],
-  }));
-
-  if (!moment) return null;
+  const style = useAnimatedStyle(() => ({ opacity: pop.value, transform: [{ scale: 0.92 + pop.value * 0.08 }] }));
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onContinue}>
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
       <View
-        className="flex-1 items-center justify-center bg-scrim px-5"
-        style={{ paddingVertical: 24 }}
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: place === "top" ? "flex-start" : place === "bottom" ? "flex-end" : "center",
+          backgroundColor: palette.scrim,
+          paddingTop: place === "top" ? insets.top + 80 : 24,
+          paddingBottom: place === "bottom" ? insets.bottom + 24 : 24,
+        }}
       >
-        <Animated.View
-          testID={`quest-modal-${moment.kind}`}
-          style={[
-            {
-              width: "100%",
-              maxWidth: 360,
-              borderWidth: 2,
-              borderColor: colors.textPrimary,
-              borderRadius: 16,
-              backgroundColor: colors.surface,
-              padding: 20,
-            },
-            cardStyle,
-          ]}
-        >
-          {moment.kind === "level_clear" ? (
-            <LevelClearBody
-              level={moment.level}
-              upgrade={moment.upgrade}
-              reduceMotion={reduceMotion}
-              onContinue={onContinue}
-            />
-          ) : moment.kind === "quest_complete" ? (
-            <QuestCompleteBody
-              view={view}
-              voucher={voucher}
-              reduceMotion={reduceMotion}
-              onContinue={onContinue}
-              onOpenWallet={onOpenWallet}
-            />
-          ) : moment.kind === "bug_squashed" ? (
-            <BonusBody
-              heading="BUG SQUASHED!"
-              subtitle="Your bug report was accepted by GRIDGO."
-              detail="A gold trophy now sits in Xeno's park to mark your catch."
-              sprite={images.quest.trophy}
-              spriteWidth={48}
-              spriteHeight={72}
-              onContinue={onContinue}
-            />
-          ) : (
-            <BonusBody
-              heading="FRIEND JOINED!"
-              subtitle="A friend signed up with your invite link."
-              detail="Your friend at a drafting table now sits in Xeno's park."
-              sprite={images.quest.friend}
-              spriteWidth={126}
-              spriteHeight={66}
-              onContinue={onContinue}
-            />
-          )}
+        <Animated.View testID={testID} style={[{ width: Math.min(MODAL_WIDTH, width - 40) }, style]}>
+          <PixelPanel fill={palette.panel} line={questColors.yellow} lineWidth={4} drop={questColors.yellowDrop} dropHeight={8} radius={12}>
+            {children}
+          </PixelPanel>
         </Animated.View>
       </View>
     </Modal>
   );
 }
 
+/** F · Level clear: CLEAR!, the old street flashes into the new one, the NEW: tag, then the new star. */
 function LevelClearBody({
   level,
-  upgrade,
-  reduceMotion,
+  fromStage,
+  toStage,
+  nextStep,
   onContinue,
 }: {
   level: number;
-  upgrade: string;
-  reduceMotion: boolean;
+  fromStage: QuestStageKey;
+  toStage: QuestStageKey;
+  nextStep: StepRow | null;
   onContinue: () => void;
 }) {
+  const palette = useQuestPalette();
+  const reduceMotion = useReducedMotion();
+  const spec = levelSpec(level);
+  const [shown, setShown] = useState<QuestStageKey>(reduceMotion ? toStage : fromStage);
+  const flash = useSharedValue(0);
+  const tag = useSharedValue(reduceMotion ? 1 : 0);
+  const star = useSharedValue(reduceMotion ? 1 : 0);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    flash.value = withDelay(450, withSequence(withTiming(1, { duration: 90 }), withDelay(120, withTiming(0, { duration: 240 }))));
+    const swap = setTimeout(() => setShown(toStage), 560);
+    tag.value = withDelay(900, withTiming(1, { duration: 160 }));
+    star.value = withDelay(1150, withSequence(withTiming(1.35, { duration: 140, easing: Easing.out(Easing.cubic) }), withTiming(1, { duration: 120 })));
+    return () => clearTimeout(swap);
+  }, [flash, reduceMotion, star, tag, toStage]);
+
+  const tagStyle = useAnimatedStyle(() => ({ opacity: tag.value, transform: [{ scale: 0.8 + tag.value * 0.2 }] }));
+  const newStarStyle = useAnimatedStyle(() => ({ opacity: star.value > 0 ? 1 : 0, transform: [{ scale: star.value }] }));
+
   return (
-    <View className="items-center gap-4">
-      <Text
-        style={{
-          fontFamily: fontFamily.pixel,
-          fontSize: 20,
-          lineHeight: 28,
-          color: "#d4a017",
-          textAlign: "center",
-        }}
+    <View style={{ alignItems: "center", paddingTop: 15, paddingBottom: 16 }}>
+      <PixelText size={7} color={palette.label}>
+        LEVEL {level}
+      </PixelText>
+      <PixelText
+        size={20}
+        color={palette.yellowInk}
+        style={{ marginTop: 14, textShadowColor: questColors.yellowDrop, textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 0 }}
       >
         CLEAR!
-      </Text>
-      <View className="flex-row items-center gap-2">
-        {Array.from({ length: 5 }, (_, index) => (
-          <PoppingStar
-            key={index}
-            earned={index < level}
-            delayMs={index === level - 1 ? 180 : 0}
-            pulse={index === level - 1}
-            reduceMotion={reduceMotion}
-          />
-        ))}
+      </PixelText>
+
+      <View style={{ marginTop: 12, alignSelf: "stretch", paddingHorizontal: 5 }}>
+        <StreetSnapshot stage={shown} crowned={toStage >= 5} flash={flash} />
       </View>
-      <View className="rounded-field border-2 border-text-primary bg-action-yellow px-3 py-2">
-        <Text
-          style={{
-            fontFamily: fontFamily.pixel,
-            fontSize: 10,
-            lineHeight: 16,
-            color: "#1a1a1a",
-            textAlign: "center",
-          }}
-        >
-          NEW: {upgrade.toUpperCase()}
-        </Text>
+
+      <Animated.View style={[{ marginTop: 12 }, tagStyle]}>
+        <PixelPanel fill={questColors.yellow} line={questColors.ink} radius={4}>
+          <View style={{ height: 26, justifyContent: "center", paddingHorizontal: 12 }}>
+            <PixelText size={7} color={questColors.yellowOn}>
+              NEW: {spec.upgrade.toUpperCase()}
+            </PixelText>
+          </View>
+        </PixelPanel>
+      </Animated.View>
+
+      <View style={{ marginTop: 12, flexDirection: "row", gap: 14 }} accessible accessibilityLabel={`${level} of 5 stars`}>
+        {Array.from({ length: 5 }, (_, index) =>
+          index === level - 1 ? (
+            <Animated.View key={index} style={newStarStyle}>
+              <PixelStar cell={4.4} color={questColors.yellow} />
+            </Animated.View>
+          ) : (
+            <PixelStar key={index} cell={4.4} color={index < level ? questColors.yellow : palette.starOff} />
+          ),
+        )}
       </View>
-      <Text className="text-center text-body text-text-secondary">
-        Level {level} confirmed by GRIDGO. Xeno&apos;s printshop just got an upgrade on your Davao street.
-      </Text>
-      <PixelContinueButton label="CONTINUE" onPress={onContinue} />
+
+      <View style={{ marginTop: 14, alignSelf: "stretch", paddingHorizontal: 14, gap: 12 }}>
+        {nextStep ? (
+          <PixelPanel fill={palette.panelHigh} line={palette.line} radius={6}>
+            <View style={{ height: 60, flexDirection: "row", alignItems: "center", gap: 16, paddingHorizontal: 12 }}>
+              <PixelPanel fill={questColors.white} line={questColors.ink} radius={2} style={{ width: 42, height: 36 }}>
+                <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                  <PixelText size={8} color={questColors.ink}>
+                    {level + 1}
+                  </PixelText>
+                </View>
+              </PixelPanel>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <PixelText size={6} color={palette.yellowInk}>
+                  NEXT LEVEL
+                </PixelText>
+                <Text numberOfLines={1} style={{ marginTop: 2, fontFamily: fontFamily.bold, fontSize: 18, lineHeight: 24, color: palette.title }}>
+                  {nextStep.title}
+                </Text>
+              </View>
+            </View>
+          </PixelPanel>
+        ) : null}
+        <QuestButton testID="quest-modal-continue" label="CONTINUE" onPress={onContinue} />
+      </View>
     </View>
   );
 }
 
-function QuestCompleteBody({
-  view,
-  voucher,
-  reduceMotion,
-  onContinue,
-  onOpenWallet,
+/**
+ * The street as it now stands, framed the way F frames it: the full width of
+ * the stage art cut to the rows between the clouds and the kerb (69 to 308).
+ */
+const SNAPSHOT_TOP = 69;
+const SNAPSHOT_ROWS = 239;
+
+function StreetSnapshot({
+  stage,
+  crowned,
+  flash,
 }: {
-  view: FoundingTesterView | null;
-  voucher: api.HomeTesterVoucher | null;
-  reduceMotion: boolean;
-  onContinue: () => void;
-  onOpenWallet: () => void;
+  stage: QuestStageKey;
+  crowned: boolean;
+  flash: SharedValue<number>;
 }) {
-  const colors = useThemeColors();
-  const earned = view?.kind === "earned" ? view : null;
-  const label = earned?.label ?? FOUNDING_TESTER_LABEL;
-  const amount = voucher
-    ? stubAmount(voucher.valueMinor)
-    : earned?.reward
-      ? stubAmount(earned.reward.valueMinor)
-      : null;
-  const expires = voucher?.expiresAt ?? earned?.reward?.expiresAt ?? null;
-  const pendingNote = view?.kind === "missions" && view.complete ? completeLine(view) : null;
-
+  const [width, setWidth] = useState(0);
+  const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
+  const scale = width / STREET_WIDTH;
   return (
-    <View className="items-center gap-4">
-      <Text
-        style={{
-          fontFamily: fontFamily.pixel,
-          fontSize: 16,
-          lineHeight: 24,
-          color: "#d4a017",
-          textAlign: "center",
-        }}
+    <PixelPanel fill={questColors.white} line={questColors.ink} radius={2}>
+      <View
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        style={{ height: Math.round(SNAPSHOT_ROWS * (scale || 326 / STREET_WIDTH)), overflow: "hidden" }}
       >
-        QUEST COMPLETE!
-      </Text>
-
-      {/* Five stars popping one by one */}
-      <View className="flex-row items-center gap-2" testID="quest-complete-stars">
-        {Array.from({ length: 5 }, (_, index) => (
-          <PoppingStar key={index} earned delayMs={index * 150} pulse reduceMotion={reduceMotion} />
-        ))}
+        {width > 0 ? (
+          <>
+            <Image
+              testID={`quest-modal-stage-${stage}`}
+              source={images.quest.stages[stage]}
+              resizeMode="stretch"
+              fadeDuration={0}
+              style={[{ position: "absolute", left: 0, top: -SNAPSHOT_TOP * scale, width, height: STREET_HEIGHT * scale }, PIXEL_IMAGE_STYLE]}
+            />
+            <View
+              style={{
+                position: "absolute",
+                left: XENO_BOX.left * scale,
+                top: (XENO_BOX.top - SNAPSHOT_TOP) * scale,
+                width: XENO_BOX.width * scale,
+                height: XENO_BOX.height * scale,
+                overflow: "hidden",
+              }}
+            >
+              <Image
+                source={crowned ? images.quest.xenoCrown : images.quest.xeno}
+                resizeMode="stretch"
+                fadeDuration={0}
+                style={[{ width: XENO_BOX.stripWidth * scale, height: XENO_BOX.height * scale }, PIXEL_IMAGE_STYLE]}
+              />
+            </View>
+          </>
+        ) : null}
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: questColors.white }, flashStyle]} />
       </View>
-
-      {/* Xeno wearing crown (frame 0 of crown strip) */}
-      <View style={{ width: 72, height: 90, overflow: "hidden" }}>
-        <Image
-          testID="quest-complete-xeno-crown"
-          source={images.quest.xenoCrown}
-          resizeMode="stretch"
-          fadeDuration={0}
-          style={[{ width: 144, height: 90 }, PIXEL_IMAGE_STYLE]}
-        />
-      </View>
-
-      <Text className="text-center text-h3 text-text-primary">You&apos;re a {label}!</Text>
-
-      {/* Both rewards */}
-      <View className="w-full gap-2 rounded-card border border-outline bg-surface-variant p-3">
-        <View className="flex-row items-center gap-2">
-          <Award size={18} color={colors.brand} strokeWidth={2.25} />
-          <Text className="flex-1 text-body font-bold text-text-primary">{label} label</Text>
-        </View>
-        <View className="flex-row items-start gap-2">
-          <Ticket size={18} color={colors.brand} strokeWidth={2.25} style={{ marginTop: 2 }} />
-          <Text className="flex-1 text-body text-text-secondary">
-            {pendingNote
-              ? pendingNote
-              : earned?.rewardStatus === "existing_survey_reward"
-                ? "Your earlier survey voucher counts as your reward."
-                : earned?.rewardStatus === "voided"
-                  ? "The label is yours to keep."
-                  : amount
-                    ? `${amount} voucher in your wallet${expires ? `, valid until ${exactTime(expires)}` : ""}.`
-                    : `Voucher · valid ${FOUNDING_TESTER_REWARD_DAYS} days once GRIDGO adds it to your wallet.`}
-          </Text>
-        </View>
-      </View>
-
-      <View className="w-full gap-2">
-        <PixelContinueButton label="CONTINUE" onPress={onContinue} />
-        <Pressable
-          onPress={onOpenWallet}
-          accessibilityRole="button"
-          className="gg-btn-secondary w-full"
-          style={({ pressed }) => (pressed ? { opacity: 0.75 } : undefined)}
-        >
-          <Text className="text-button text-text-primary">See my vouchers</Text>
-        </Pressable>
-      </View>
-    </View>
+    </PixelPanel>
   );
 }
 
+/** H · Bug squashed and I · Friend joined. */
 function BonusBody({
   heading,
-  subtitle,
-  detail,
   sprite,
   spriteWidth,
   spriteHeight,
+  title,
+  body,
+  button,
   onContinue,
 }: {
   heading: string;
-  subtitle: string;
-  detail: string;
   sprite: number;
   spriteWidth: number;
   spriteHeight: number;
+  title: string;
+  body: string;
+  button: string;
   onContinue: () => void;
 }) {
+  const palette = useQuestPalette();
   return (
-    <View className="items-center gap-4">
-      <Text
-        style={{
-          fontFamily: fontFamily.pixel,
-          fontSize: 15,
-          lineHeight: 22,
-          color: "#d4a017",
-          textAlign: "center",
-        }}
-      >
+    <View style={{ alignItems: "center", paddingTop: 16, paddingBottom: 16, paddingHorizontal: 14 }}>
+      <PixelText size={6} color={palette.label}>
+        BONUS
+      </PixelText>
+      <PixelText size={12} color={palette.yellowInk} style={{ marginTop: 14 }}>
         {heading}
-      </Text>
+      </PixelText>
       <Image
         source={sprite}
         resizeMode="stretch"
         fadeDuration={0}
-        style={[{ width: spriteWidth, height: spriteHeight }, PIXEL_IMAGE_STYLE]}
+        style={[{ marginTop: 16, width: spriteWidth, height: spriteHeight }, PIXEL_IMAGE_STYLE]}
       />
-      <View className="gap-1">
-        <Text className="text-center text-body-lg font-bold text-text-primary">{subtitle}</Text>
-        <Text className="text-center text-body text-text-secondary">{detail}</Text>
+      <Text style={{ marginTop: 12, fontFamily: fontFamily.bold, fontSize: 20, lineHeight: 26, color: palette.title, textAlign: "center" }}>
+        {title}
+      </Text>
+      <Text style={{ marginTop: 8, fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 22, color: palette.body, textAlign: "center" }}>
+        {body}
+      </Text>
+      <View style={{ marginTop: 16, alignSelf: "stretch" }}>
+        <QuestButton testID="quest-modal-continue" label={button} onPress={onContinue} />
       </View>
-      <PixelContinueButton label="CONTINUE" onPress={onContinue} />
     </View>
   );
 }
 
-function PoppingStar({
-  earned,
-  delayMs,
-  pulse,
-  reduceMotion,
-}: {
-  earned: boolean;
-  delayMs: number;
-  pulse: boolean;
-  reduceMotion: boolean;
-}) {
-  const scale = useSharedValue(reduceMotion || !pulse ? 1 : 0.4);
-  const opacity = useSharedValue(reduceMotion || !pulse ? 1 : 0);
-
-  useEffect(() => {
-    if (reduceMotion || !pulse) {
-      scale.value = 1;
-      opacity.value = 1;
-      return;
-    }
-    opacity.value = withDelay(delayMs, withTiming(1, { duration: 160 }));
-    scale.value = withDelay(
-      delayMs,
-      withSequence(
-        withTiming(1.25, { duration: 160, easing: Easing.out(Easing.cubic) }),
-        withTiming(1, { duration: 140, easing: Easing.inOut(Easing.quad) }),
-      ),
-    );
-  }, [delayMs, opacity, pulse, reduceMotion, scale]);
-
-  const animStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ scale: scale.value }],
-  }));
-
-  return (
-    <Animated.View style={animStyle}>
-      <Star
-        size={26}
-        color={earned ? "#d4a017" : "#9e9e9e"}
-        fill={earned ? "#ffde58" : "transparent"}
-        strokeWidth={2}
-      />
-    </Animated.View>
-  );
-}
-
-function PixelContinueButton({ label, onPress }: { label: string; onPress: () => void }) {
+function QuestButton({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
   return (
     <Pressable
-      testID="quest-modal-continue"
+      testID={testID}
       onPress={onPress}
       accessibilityRole="button"
-      className="gg-btn-primary w-full border-2 border-action-yellow-on"
-      style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ height: 58, opacity: pressed ? 0.85 : 1 })}
     >
-      <Text style={{ fontFamily: fontFamily.pixel, fontSize: 11, lineHeight: 16, color: "#1a1a1a" }}>{label}</Text>
+      <PixelPanel fill={questColors.yellow} line={questColors.ink} bevel={questColors.yellowBevel} bevelHeight={5} radius={6} style={{ flex: 1 }}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 4 }}>
+          <PixelText size={9} color={questColors.yellowOn}>
+            {label}
+          </PixelText>
+        </View>
+      </PixelPanel>
     </Pressable>
   );
 }
 
-/** The ? help modal explaining Xeno's Printshop Builder. */
+/** The ? help: how the game works, in the pop-ups' own panel. */
 export function QuestHelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const colors = useThemeColors();
+  const palette = useQuestPalette();
   if (!open) return null;
+  const line = { fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 22, color: palette.body } as const;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View className="flex-1 items-center justify-center bg-scrim px-5" style={{ paddingVertical: 24 }}>
-        <View
-          testID="quest-help-modal"
-          className="w-full rounded-card border-2 border-text-primary bg-surface p-5"
-          style={{ maxWidth: 360, maxHeight: "85%" }}
-        >
-          <View className="mb-3 flex-row items-center justify-between gap-2">
-            <Text style={{ fontFamily: fontFamily.pixel, fontSize: 12, lineHeight: 18, color: colors.textPrimary, flex: 1 }}>
-              HOW IT WORKS
+    <QuestDialog testID="quest-help-modal" onClose={onClose}>
+      <View style={{ paddingTop: 16, paddingBottom: 16, paddingHorizontal: 14, maxHeight: 560 }}>
+        <PixelText size={10} color={palette.yellowInk} style={{ textAlign: "center" }}>
+          HOW IT WORKS
+        </PixelText>
+        <ScrollView style={{ marginTop: 14 }} showsVerticalScrollIndicator={false}>
+          <View style={{ gap: 10 }}>
+            <Text style={[line, { color: palette.title }]}>
+              Each Founding User step you finish on a real GRIDGO order builds Xeno&apos;s shop one level, from the empty lot to the road to Stage 2.
             </Text>
-            <Pressable
-              testID="quest-help-close"
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close help"
-              className="gg-touch items-center justify-center"
-              style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
-            >
-              <X size={20} color={colors.textPrimary} strokeWidth={2.25} />
-            </Pressable>
+            <Text style={line}>A step counts once GRIDGO confirms it. Tap a tile to see what it builds.</Text>
+            <Text style={line}>
+              Finish all five for your Founding User label and a voucher valid {FOUNDING_TESTER_REWARD_DAYS} days.
+            </Text>
+            <Text style={line}>
+              The park gets a gold trophy when GRIDGO accepts a bug report of yours, and a friend at a drafting table when a friend signs up with your link.
+            </Text>
+            <Text style={[line, { fontSize: 14, color: palette.label }]}>Tap Xeno, the durian cart or Mt. Apo for fun. Nothing is saved.</Text>
           </View>
-          <ScrollView className="mb-4" showsVerticalScrollIndicator={false}>
-            <View className="gap-3">
-              <Text className="text-body text-text-primary">
-                Finish all five Founding User steps on real GRIDGO orders to upgrade Xeno&apos;s Davao printshop from an empty lot to Stage 5.
-              </Text>
-              <Text className="text-body text-text-secondary">
-                GRIDGO confirms every step automatically: starting an order, paying, opening tracking, receiving your prints, and answering the short survey.
-              </Text>
-              <Text className="text-body text-text-secondary">
-                Completing all five earns your permanent Founding User label and a {FOUNDING_TESTER_REWARD_DAYS}-day voucher.
-              </Text>
-              <Text className="text-body text-text-secondary">
-                Bonus items appear in the park once earned: a gold trophy when GRIDGO accepts a bug report, and a friend at a drafting table when someone signs up with your invite link.
-              </Text>
-              <Text className="text-caption text-text-muted">
-                Tip: tap Xeno, the durian cart, or Mt. Apo on the street just for fun!
-              </Text>
-            </View>
-          </ScrollView>
-          <PixelContinueButton label="GOT IT" onPress={onClose} />
+        </ScrollView>
+        <View style={{ marginTop: 16 }}>
+          <QuestButton testID="quest-help-close" label="GOT IT" onPress={onClose} />
         </View>
       </View>
-    </Modal>
+    </QuestDialog>
   );
 }

@@ -144,6 +144,67 @@ export const colors = {
 export type ColorToken = keyof typeof colors.light;
 
 /**
+ * Xeno's Printshop Builder (gridgo-client#571): the 8-bit panels of the
+ * Founding User screen. Dark is the report's own palette, value for value;
+ * Light keeps the same chunky outlines and bevels on the light surfaces. The
+ * yellow and red are the game's and do not switch.
+ */
+export const questColors = {
+  light: {
+    page: "#F8F8F8",
+    panel: "#FFFFFF",
+    panelHigh: "#F0F0F0",
+    line: "#1A1A1A",
+    bevel: "#DCDCDC",
+    footerLine: "#1A1A1A",
+    tile: "#F0F0F0",
+    tileLine: "#1A1A1A",
+    tileBevel: "#DCDCDC",
+    tileNext: "#FFFFFF",
+    tileNextLine: "#7A7A7A",
+    title: "#1A1A1A",
+    body: "#4A4A4A",
+    label: "#7A7A7A",
+    locked: "#9E9E9E",
+    pillFill: "#1A1A1A",
+    pillInk: "#FFFFFF",
+    starOff: "#DCDCDC",
+    yellowInk: "#8A6D00",
+    scrim: "rgba(0, 0, 0, 0.55)",
+  },
+  dark: {
+    page: "#000000",
+    panel: "#1B1B1B",
+    panelHigh: "#2A2A2A",
+    line: "#111111",
+    bevel: "#000000",
+    footerLine: "#2E2E2E",
+    tile: "#161616",
+    tileLine: "#111111",
+    tileBevel: "#0F0F0F",
+    tileNext: "#0E0E0E",
+    tileNextLine: "#595959",
+    title: "#FFFFFF",
+    body: "#B8B8B8",
+    label: "#9A9A9A",
+    locked: "#6E6E6E",
+    pillFill: "#F2F2F2",
+    pillInk: "#111111",
+    starOff: "#3A3A3A",
+    yellowInk: "#FFDE59",
+    scrim: "rgba(0, 0, 0, 0.8)",
+  },
+  yellow: "#FFDE59",
+  yellowBevel: "#C9A400",
+  yellowDrop: "#5A4300",
+  yellowOn: "#111111",
+  red: "#E5484D",
+  redBevel: "#9E2A2E",
+  white: "#FFFFFF",
+  ink: "#111111",
+} as const;
+
+/**
  * Paper and ink that do not switch with the theme: the handover claim slip,
  * and the signature pad and its previews. A QR scans as dark modules on light
  * paper, a code shown to a rider in daylight wants the most contrast there

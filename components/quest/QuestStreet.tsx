@@ -1,4 +1,3 @@
-import { HelpCircle, Star } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Image, Platform, Text, View, type ImageStyle } from "react-native";
 import Animated, {
@@ -7,14 +6,17 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
+  withDelay,
   withSequence,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 
 import { Pressable } from "@/components/Pressable";
+import { PixelPanel, PixelStar, PixelText } from "@/components/quest/QuestKit";
 import { fontFamily } from "@/constants/fonts";
 import { images, type QuestStageKey } from "@/constants/images";
+import { questColors } from "@/constants/theme";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   BUBBLE_BOX,
@@ -60,7 +62,13 @@ export type QuestStreetProps = {
   flashKey: number;
   /** Opens the ? help modal. */
   onHelp: () => void;
+  /** Quest complete (screen G): the QUEST COMPLETE! banner replaces the HUD, with confetti. */
+  questComplete?: boolean;
 };
+
+/** The HUD's dark counter: the report's panel grey on its black bevel, in both themes (it sits on the sky). */
+const HUD_DARK = "#1B1B1B";
+const HUD_DARK_BEVEL = "#000000";
 
 /**
  * The 8-bit Davao street scene (390 x 420 coordinate space scaled to screen
@@ -81,6 +89,7 @@ export function QuestStreet({
   hasFriendBonus,
   flashKey,
   onHelp,
+  questComplete = false,
 }: QuestStreetProps) {
   const reduceMotion = useReducedMotion();
   const { width: sceneWidth, height: sceneHeight, scale } = streetMetrics(width);
@@ -342,7 +351,7 @@ export function QuestStreet({
         </View>
       ) : null}
 
-      {/* Speech bubble at (176, 154), 206 x 44, white fill, black border, tail to Xeno */}
+      {/* Speech bubble at (176, 154): 206 x 44 inside a 3 px outline, tail stepping down to Xeno */}
       <View
         testID="quest-speech-bubble"
         pointerEvents="none"
@@ -350,45 +359,32 @@ export function QuestStreet({
           position: "absolute",
           left: Math.round(BUBBLE_BOX.left * scale),
           top: Math.round(BUBBLE_BOX.top * scale),
-          width: Math.round(BUBBLE_BOX.width * scale),
-          minHeight: Math.round(BUBBLE_BOX.height * scale),
-          backgroundColor: "#ffffff",
-          borderColor: "#1a1a1a",
-          borderWidth: 2,
-          paddingHorizontal: Math.max(6, Math.round(8 * scale)),
-          paddingVertical: Math.max(4, Math.round(5 * scale)),
+          width: Math.round((BUBBLE_BOX.width + BUBBLE_BOX.line * 2) * scale),
+          height: Math.round((BUBBLE_BOX.height + BUBBLE_BOX.line * 2) * scale),
+          backgroundColor: questColors.white,
+          borderColor: questColors.ink,
+          borderWidth: BUBBLE_BOX.line * scale,
+          borderRadius: 4 * scale,
+          paddingHorizontal: 3 * scale,
           justifyContent: "center",
           alignItems: "center",
         }}
       >
         <Text
           testID="quest-speech-text"
+          numberOfLines={2}
           style={{
             fontFamily: fontFamily.pixel,
-            fontSize: Math.max(7, Math.round(8 * scale)),
-            lineHeight: Math.max(11, Math.round(12 * scale)),
-            color: "#1a1a1a",
+            fontSize: Math.max(5, 6 * scale),
+            lineHeight: Math.max(9, Math.round(10 * scale)),
+            color: questColors.ink,
             textAlign: "center",
           }}
         >
           {activeBubbleText}
         </Text>
-        {/* Pixel speech tail pointing toward Xeno */}
-        <View
-          style={{
-            position: "absolute",
-            bottom: -7,
-            left: Math.round(84 * scale),
-            width: 10,
-            height: 7,
-            backgroundColor: "#ffffff",
-            borderLeftWidth: 2,
-            borderBottomWidth: 2,
-            borderRightWidth: 2,
-            borderColor: "#1a1a1a",
-          }}
-        />
       </View>
+      <BubbleTail scale={scale} />
 
       {/* Road vehicles: Jeepney (top 300, L->R, 9 s) and Tricycle (top 312, R->L, 7 s) */}
       <StreetVehicle
@@ -466,93 +462,83 @@ export function QuestStreet({
         style={[{ position: "absolute", inset: 0, backgroundColor: "#ffffff" }, flashStyle]}
       />
 
-      {/* HUD bar: STAGE 1 | stars done out of 5 | ? help button */}
-      <View
-        testID="quest-hud"
-        style={{
-          position: "absolute",
-          top: 8,
-          left: 10,
-          right: 10,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-        }}
-      >
-        <View
-          style={{
-            backgroundColor: "rgba(26, 26, 26, 0.88)",
-            borderColor: "#ffde58",
-            borderWidth: 2,
-            paddingHorizontal: 10,
-            paddingVertical: 6,
-          }}
+      {questComplete ? (
+        /* Quest complete: the banner takes the HUD's place (67, 14, 256 x 48 with a 5 px drop). */
+        <PixelPanel
+          testID="quest-complete-banner"
+          fill={questColors.yellow}
+          line={questColors.ink}
+          lineWidth={4 * scale}
+          drop={questColors.yellowDrop}
+          dropHeight={5 * scale}
+          radius={4 * scale}
+          style={{ position: "absolute", left: 67 * scale, top: 14 * scale, width: 256 * scale, height: 48 * scale }}
         >
-          <Text style={{ fontFamily: fontFamily.pixel, fontSize: 10, lineHeight: 14, color: "#ffde58" }}>
-            {STREET_HUD_STAGE}
-          </Text>
-        </View>
-
-        <View
-          accessible
-          accessibilityLabel={`${doneCount} of ${totalSteps} stars done`}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 4,
-            backgroundColor: "rgba(26, 26, 26, 0.88)",
-            borderColor: "#ffffff",
-            borderWidth: 2,
-            paddingHorizontal: 8,
-            paddingVertical: 5,
-          }}
-        >
-          {Array.from({ length: totalSteps }, (_, index) => {
-            const earned = index < doneCount;
-            return (
-              <Star
-                key={index}
-                size={13}
-                color={earned ? "#ffde58" : "#808080"}
-                fill={earned ? "#ffde58" : "transparent"}
-                strokeWidth={2.25}
-              />
-            );
-          })}
-          <Text style={{ fontFamily: fontFamily.pixel, fontSize: 9, lineHeight: 12, color: "#ffffff", marginLeft: 4 }}>
-            {doneCount}/{totalSteps}
-          </Text>
-        </View>
-
-        <Pressable
-          testID="quest-help-button"
-          onPress={onHelp}
-          accessibilityRole="button"
-          accessibilityLabel="How Xeno's Printshop Builder works"
-          style={({ pressed }) => ({
-            minWidth: 44,
-            minHeight: 44,
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: pressed ? 0.75 : 1,
-          })}
-        >
-          <View
-            style={{
-              width: 32,
-              height: 32,
-              backgroundColor: "rgba(26, 26, 26, 0.88)",
-              borderColor: "#ffffff",
-              borderWidth: 2,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <HelpCircle size={16} color="#ffde58" strokeWidth={2.25} />
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+            <PixelText size={Math.round(13 * scale)} color={questColors.yellowOn}>
+              QUEST COMPLETE!
+            </PixelText>
           </View>
-        </Pressable>
-      </View>
+        </PixelPanel>
+      ) : (
+        <>
+          {/* HUD: STAGE 1 (10, 13), stars (90, 13), ? help (334, 10) */}
+          <PixelPanel
+            testID="quest-hud"
+            fill={questColors.yellow}
+            line={questColors.ink}
+            bevel={questColors.yellowBevel}
+            bevelHeight={4 * scale}
+            radius={6 * scale}
+            style={{ position: "absolute", left: 10 * scale, top: 13 * scale, width: 72 * scale, height: 40 * scale }}
+          >
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 3 * scale }}>
+              <PixelText size={Math.max(7, Math.round(8 * scale))} color={questColors.yellowOn}>
+                {STREET_HUD_STAGE}
+              </PixelText>
+            </View>
+          </PixelPanel>
+          <View
+            accessible
+            accessibilityLabel={`${doneCount} of ${totalSteps} stars done`}
+            style={{ position: "absolute", left: 90 * scale, top: 13 * scale, width: 64 * scale, height: 40 * scale }}
+          >
+            <PixelPanel fill={HUD_DARK} line={questColors.ink} bevel={HUD_DARK_BEVEL} bevelHeight={4 * scale} radius={6 * scale} style={{ flex: 1 }}>
+              <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 * scale, paddingBottom: 3 * scale }}>
+                <PixelStar cell={2 * scale} color={questColors.yellow} />
+                <PixelText size={Math.max(7, Math.round(8 * scale))} color={questColors.yellow}>
+                  {doneCount}/{totalSteps}
+                </PixelText>
+              </View>
+            </PixelPanel>
+          </View>
+          <Pressable
+            testID="quest-help-button"
+            onPress={onHelp}
+            accessibilityRole="button"
+            accessibilityLabel="How Xeno's Printshop Builder works"
+            hitSlop={4}
+            style={({ pressed }) => ({
+              position: "absolute",
+              left: 334 * scale,
+              top: 10 * scale,
+              width: 46 * scale,
+              height: 46 * scale,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <PixelPanel fill={questColors.red} line={questColors.ink} bevel={questColors.redBevel} bevelHeight={5 * scale} radius={6 * scale} style={{ flex: 1 }}>
+              <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 4 * scale }}>
+                <PixelText size={Math.round(10 * scale)} color={questColors.white}>
+                  ?
+                </PixelText>
+              </View>
+            </PixelPanel>
+          </Pressable>
+        </>
+      )}
+
+      {questComplete ? <Confetti scale={scale} reduceMotion={reduceMotion} /> : null}
     </View>
   );
 }
@@ -695,5 +681,95 @@ function StreetWalker({
         />
       </Animated.View>
     </Animated.View>
+  );
+}
+
+/**
+ * The bubble's tail in 3 px steps, under the bubble at x 264, pointing down at
+ * Xeno's head:
+ *   B W W W B
+ *   B W W B
+ *     B W B
+ *       B
+ */
+const TAIL_CELLS: readonly (readonly [number, number, "B" | "W"])[] = [
+  [0, 0, "B"], [1, 0, "W"], [2, 0, "W"], [3, 0, "W"], [4, 0, "B"],
+  [0, 1, "B"], [1, 1, "W"], [2, 1, "W"], [3, 1, "B"],
+  [1, 2, "B"], [2, 2, "W"], [3, 2, "B"],
+  [2, 3, "B"],
+];
+
+function BubbleTail({ scale }: { scale: number }) {
+  const cell = 3 * scale;
+  const left = 264 * scale;
+  const top = (BUBBLE_BOX.top + BUBBLE_BOX.height + BUBBLE_BOX.line * 2 - BUBBLE_BOX.line) * scale;
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left, top, width: cell * 5, height: cell * 4 }}>
+      {TAIL_CELLS.map(([x, y, ink]) => (
+        <View
+          key={`${x}-${y}`}
+          style={{
+            position: "absolute",
+            left: x * cell,
+            top: y * cell,
+            width: cell,
+            height: cell,
+            backgroundColor: ink === "B" ? questColors.ink : questColors.white,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+/** Quest complete's confetti: a few squares that fall once; reduce motion leaves them where the report draws them. */
+const CONFETTI: readonly { left: number; top: number; color: string; delay: number }[] = [
+  { left: 213, top: 4, color: "#8B5CF6", delay: 0 },
+  { left: 18, top: 296, color: "#FFDE59", delay: 240 },
+  { left: 96, top: 298, color: "#4CAF50", delay: 120 },
+  { left: 170, top: 298, color: "#FFFFFF", delay: 360 },
+  { left: 282, top: 260, color: "#4CAF50", delay: 480 },
+];
+
+function Confetti({ scale, reduceMotion }: { scale: number; reduceMotion: boolean }) {
+  return (
+    <>
+      {CONFETTI.map((bit, index) => (
+        <ConfettiBit key={index} bit={bit} scale={scale} reduceMotion={reduceMotion} />
+      ))}
+    </>
+  );
+}
+
+function ConfettiBit({
+  bit,
+  scale,
+  reduceMotion,
+}: {
+  bit: (typeof CONFETTI)[number];
+  scale: number;
+  reduceMotion: boolean;
+}) {
+  const fall = useSharedValue(reduceMotion ? 0 : -1);
+  useEffect(() => {
+    if (reduceMotion) {
+      fall.value = 0;
+      return;
+    }
+    fall.value = -1;
+    fall.value = withDelay(bit.delay, withTiming(0, { duration: 900, easing: Easing.out(Easing.quad) }));
+  }, [bit.delay, fall, reduceMotion]);
+  const style = useAnimatedStyle(() => ({
+    opacity: fall.value <= -1 ? 0 : 1,
+    transform: [{ translateY: fall.value * 120 * scale }],
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        { position: "absolute", left: bit.left * scale, top: bit.top * scale, width: 6 * scale, height: 6 * scale, backgroundColor: bit.color },
+        style,
+      ]}
+    />
   );
 }

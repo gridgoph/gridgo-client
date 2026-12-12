@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import FoundingTesterScreen from "@/app/founding-tester";
 import { useFoundingTester } from "@/store/foundingTester";
@@ -30,6 +30,7 @@ jest.mock("@/lib/api", () => {
     getAccount: jest.fn(() => new Promise(() => {})),
     listOpenSurveys: jest.fn(async () => ({ surveys: [] })),
     getExpressGuide: jest.fn(async () => null),
+    getInviteFriend: jest.fn(async () => ({ enabled: false })),
   };
 });
 
@@ -91,14 +92,17 @@ it("plays Level clear once when GRIDGO confirms a new step, then closes on CONTI
 
   expect(await screen.findByTestId("quest-modal-level_clear")).toBeTruthy();
   expect(screen.getByText("CLEAR!")).toBeTruthy();
-  expect(screen.getByText(/NEW: PRINTING PRESS & COUNTER/)).toBeTruthy();
+  expect(screen.getByText("LEVEL 2")).toBeTruthy();
+  expect(screen.getByText(/NEW: WIDE-FORMAT PLOTTER/)).toBeTruthy();
+  expect(screen.getByText("NEXT LEVEL")).toBeTruthy();
+  expect(screen.getAllByText("Track your order")).toHaveLength(2); // the level card behind and the NEXT LEVEL box
 
   await fireEvent.press(screen.getByTestId("quest-modal-continue"));
   expect(screen.queryByTestId("quest-modal-level_clear")).toBeNull();
   expect(useFoundingTester.getState().questMemory.u1?.seenSteps).toBe(2);
 });
 
-it("plays Quest complete once after step 5 is confirmed", async () => {
+it("shows Quest complete after step 5 and spends the moment once its stars have popped", async () => {
   setUpTester(EARNED);
   api.getFoundingTester.mockResolvedValue({
     serverTime: "2026-12-10T08:00:00.000Z",
@@ -110,13 +114,14 @@ it("plays Quest complete once after step 5 is confirmed", async () => {
   });
   await renderScreen(<FoundingTesterScreen />);
 
-  expect(await screen.findByTestId("quest-modal-quest_complete")).toBeTruthy();
+  expect(await screen.findByTestId("quest-complete-banner")).toBeTruthy();
   expect(screen.getByText("QUEST COMPLETE!")).toBeTruthy();
-  expect(screen.getByTestId("quest-complete-xeno-crown")).toBeTruthy();
-
-  await fireEvent.press(screen.getByTestId("quest-modal-continue"));
+  expect(screen.getByTestId("quest-xeno-crown")).toBeTruthy();
+  expect(screen.getByTestId("quest-complete-stars")).toBeTruthy();
+  expect(screen.queryByTestId("quest-hud")).toBeNull();
   expect(screen.queryByTestId("quest-modal-quest_complete")).toBeNull();
-  expect(useFoundingTester.getState().questMemory.u1?.questCompleteSeen).toBe(true);
+
+  await waitFor(() => expect(useFoundingTester.getState().questMemory.u1?.questCompleteSeen).toBe(true), { timeout: 4000 });
 });
 
 it("opens and closes the ? help modal", async () => {

@@ -23,11 +23,7 @@ export const images = {
     approve: require("../assets/images/onboarding/second-onboarding.png"),
     track: require("../assets/images/onboarding/third-onboarding.png"),
   } satisfies Record<OnboardingArt, number>,
-  /**
-   * Xeno's Printshop Builder (client#571). Currently exact-size placeholders
-   * awaiting the report 8042EA98 pixel-art crops / separate files — see
-   * `assets/images/quest/README.md`.
-   */
+  /** Xeno's Printshop Builder (client#571); crops in `assets/images/quest/README.md`. */
   quest: {
     stages: {
       0: require("../assets/images/quest/stage0.png"),

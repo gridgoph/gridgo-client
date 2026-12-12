@@ -61,6 +61,23 @@ describe("Xeno's Printshop Builder — stage and layout math", () => {
 });
 
 describe("level card badges, buttons and speech bubble lines", () => {
+  it("names each level's upgrade as the report does", () => {
+    expect(QUEST_LEVELS.map((l) => l.upgrade)).toEqual([
+      "Shop opens",
+      "Wide-format plotter",
+      "Delivery scooter",
+      "Rooftop sign",
+      "Road to Stage 2",
+    ]);
+    expect(QUEST_LEVELS.map((l) => l.detail)).toEqual([
+      "Pick a service and upload your file.",
+      "Counts once GRIDGO confirms your payment.",
+      "Follow your print job as the shop works on it.",
+      "Pick it up or get it delivered.",
+      "Tell us how it went. Final level.",
+    ]);
+  });
+
   it("uses the exact level button label for each of the 5 steps while keeping stepAction routes", () => {
     const expectedLabels = [
       "START AN ORDER",
@@ -155,6 +172,10 @@ describe("bonus items (gold trophy & friend at drafting table)", () => {
     expect(hasFriendJoinedBonus(null)).toBe(false);
     expect(hasFriendJoinedBonus(zero)).toBe(false);
     expect(hasFriendJoinedBonus({ ...zero, joined: 1 })).toBe(true);
+    // Invite a friend's sign-up count (gridgo-api#621) earns it on its own.
+    expect(hasFriendJoinedBonus(null, 1)).toBe(true);
+    expect(hasFriendJoinedBonus(zero, 0)).toBe(false);
+    expect(hasFriendJoinedBonus(null, null)).toBe(false);
   });
 });
 

@@ -31,6 +31,7 @@ jest.mock("@/lib/api", () => {
     getAccount: jest.fn(() => new Promise(() => {})),
     listOpenSurveys: jest.fn(async () => ({ surveys: [] })),
     getExpressGuide: jest.fn(async () => null),
+    getInviteFriend: jest.fn(async () => ({ enabled: false })),
   };
 });
 
@@ -132,7 +133,7 @@ it("places the gold trophy and friend in the park once GRIDGO confirms both bonu
   expect(screen.queryByText(/Earn ₱15/)).toBeNull();
 });
 
-it("shows stage5, Xeno wearing the crown, Founding User label and voucher code once earned", async () => {
+it("shows stage5, Xeno wearing the crown and both rewards once earned", async () => {
   setUpTester(EARNED);
   useFoundingTester.setState({
     questMemory: { u1: { seenSteps: 5, questCompleteSeen: true, bugBonusSeen: false, friendBonusSeen: false } },
@@ -158,9 +159,10 @@ it("shows stage5, Xeno wearing the crown, Founding User label and voucher code o
 
   expect(await screen.findByTestId("quest-stage-5")).toBeTruthy();
   expect(screen.getByTestId("quest-xeno-crown")).toBeTruthy();
-  expect(await screen.findByText("You're a Founding User!")).toBeTruthy();
-  expect(await screen.findByText("A1B2 C3D4 E5F6 0718")).toBeTruthy();
-  expect(screen.getByLabelText("Copy voucher code")).toBeTruthy();
-  expect(screen.getByText(/YOUR VOUCHER · EXPIRES /)).toBeTruthy();
+  expect(await screen.findByText("You're a Founding User")).toBeTruthy();
+  expect(screen.getByText("REWARDS UNLOCKED")).toBeTruthy();
+  expect(screen.getByText("Founding User label")).toBeTruthy();
+  expect(screen.getByText(/^Valid until /)).toBeTruthy();
+  expect(screen.getByText("USE MY VOUCHER")).toBeTruthy();
   expect(screen.queryByText(/Founding Tester/i)).toBeNull();
 });

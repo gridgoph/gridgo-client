@@ -37,11 +37,13 @@ export const XENO_BOX = {
   frameMs: 1000,
 } as const;
 
+/** The bubble's 206 x 44 inside, drawn with a 3 px outline around it (212 x 50 outside). */
 export const BUBBLE_BOX = {
   left: 176,
   top: 154,
   width: 206,
   height: 44,
+  line: 3,
   cycleMs: 3000,
   tapDurationMs: 2000,
 } as const;
@@ -119,21 +121,29 @@ export type QuestLevelSpec = {
   level: 1 | 2 | 3 | 4 | 5;
   key: MissionKey;
   title: string;
+  /** What counts, in the report's words for the level card. */
   detail: string;
+  /** The upgrade's name (`Shop opens`), also the Level clear `NEW:` tag. */
   upgrade: string;
-  tileLabel: string;
+  /** What the upgrade does to the street. */
+  upgradeLine: string;
   buttonLabel: string;
   speechLine: string;
 };
 
+/**
+ * The five levels as the report writes them. Titles are the steps' own; the
+ * detail and upgrade lines are this screen's copy and never change what counts
+ * (`lib/foundingTester.ts` and GRIDGO decide that).
+ */
 export const QUEST_LEVELS: readonly QuestLevelSpec[] = [
   {
     level: 1,
     key: "added",
     title: FOUNDING_TESTER_STEPS[0].title,
-    detail: FOUNDING_TESTER_STEPS[0].detail,
-    upgrade: "Shop sign & storefront",
-    tileLabel: "Sign",
+    detail: "Pick a service and upload your file.",
+    upgrade: "Shop opens",
+    upgradeLine: "Xeno opens the GRIDGO print shop doors.",
     buttonLabel: "START AN ORDER",
     speechLine: "LET'S OPEN OUR SHOP!",
   },
@@ -141,9 +151,9 @@ export const QUEST_LEVELS: readonly QuestLevelSpec[] = [
     level: 2,
     key: "placed",
     title: FOUNDING_TESTER_STEPS[1].title,
-    detail: FOUNDING_TESTER_STEPS[1].detail,
-    upgrade: "Printing press & counter",
-    tileLabel: "Press",
+    detail: "Counts once GRIDGO confirms your payment.",
+    upgrade: "Wide-format plotter",
+    upgradeLine: "A drone drops it into the shop window.",
     buttonLabel: "OPEN YOUR ORDERS",
     speechLine: "PLACE YOUR ORDER. I'LL PRINT IT!",
   },
@@ -151,9 +161,9 @@ export const QUEST_LEVELS: readonly QuestLevelSpec[] = [
     level: 3,
     key: "tracked",
     title: FOUNDING_TESTER_STEPS[2].title,
-    detail: FOUNDING_TESTER_STEPS[2].detail,
-    upgrade: "Delivery board & dispatch",
-    tileLabel: "Track",
+    detail: "Follow your print job as the shop works on it.",
+    upgrade: "Delivery scooter",
+    upgradeLine: "A GRIDGO scooter parks outside and customers line up.",
     buttonLabel: "TRACK MY ORDER",
     speechLine: "TRACK YOUR ORDER WITH ME!",
   },
@@ -161,9 +171,9 @@ export const QUEST_LEVELS: readonly QuestLevelSpec[] = [
     level: 4,
     key: "received",
     title: FOUNDING_TESTER_STEPS[3].title,
-    detail: FOUNDING_TESTER_STEPS[3].detail,
-    upgrade: "Awning & pickup window",
-    tileLabel: "Pickup",
+    detail: "Pick it up or get it delivered.",
+    upgrade: "Rooftop sign",
+    upgradeLine: "A second floor and a big GRIDGO sign pop up.",
     buttonLabel: "OPEN YOUR ORDERS",
     speechLine: "YOUR PRINTS ARE ALMOST HERE!",
   },
@@ -171,9 +181,9 @@ export const QUEST_LEVELS: readonly QuestLevelSpec[] = [
     level: 5,
     key: "rated",
     title: FOUNDING_TESTER_STEPS[4].title,
-    detail: FOUNDING_TESTER_STEPS[4].detail,
-    upgrade: "Grand GRIDGO printshop",
-    tileLabel: "Grand",
+    detail: "Tell us how it went. Final level.",
+    upgrade: "Road to Stage 2",
+    upgradeLine: "A golden Stage 2 gate opens and Xeno gets a crown.",
     buttonLabel: "TAKE THE SURVEY",
     speechLine: "ONE SURVEY TO GO!",
   },
@@ -317,9 +327,15 @@ export function hasBugReportBonus(
 
 /**
  * Friend at drafting table in the park: earned once at least one friend has
- * signed up with the person's link (`invites.joined > 0`, or `completed > 0`).
+ * signed up with the person's link. Invite a friend's `counts.downloaded`
+ * (gridgo-api#621, while its switch is on) counts a sign-up with the code; the
+ * Founding Tester invite's `joined` counts a form response matched to an account.
  */
-export function hasFriendJoinedBonus(invites: TesterInvites | null | undefined): boolean {
+export function hasFriendJoinedBonus(
+  invites: TesterInvites | null | undefined,
+  friendsDownloaded: number | null = null,
+): boolean {
+  if (typeof friendsDownloaded === "number" && friendsDownloaded > 0) return true;
   if (!invites) return false;
   return (typeof invites.joined === "number" && invites.joined > 0) || (typeof invites.completed === "number" && invites.completed > 0);
 }
