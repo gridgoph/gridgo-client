@@ -507,6 +507,17 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     });
     return () => back.remove();
   }, [locateNote, focused]);
+  // The shop profile covers the map like a screen of its own: Back closes it
+  // back to the map, like its ✕, rather than leaving the Express step.
+  const profileOpen = selected != null && profileTab != null;
+  useEffect(() => {
+    if (!profileOpen || !focused) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setSelectedId(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [profileOpen, focused]);
 
   // A pressed spot belongs to this map; leaving the step lets it go.
   useEffect(() => () => useExpressSpot.getState().clear(), []);
@@ -888,6 +899,11 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           ) : selected && profileTab ? (
             <View>
               {cardTrouble ? <PriceTrouble line={cardTrouble} onRetry={retryCard} inset /> : null}
+              {rerouting && pick.error ? (
+                <Text className="mx-4 mb-2 rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
+                  {pick.error}
+                </Text>
+              ) : null}
               <ShopProfilePanel
                 key={selected.supplierId}
                 card={selected}
@@ -902,6 +918,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                   isExpressUnavailable(selected) ? (
                     <ClosedShopAction
                       card={selected}
+                      pause={pause}
                       printersRead={printers}
                       onRegular={orderRegular}
                       onTryAnother={() => setSelectedId(null)}

@@ -59,16 +59,21 @@ export function ProfileAvatar({
   home,
   logo,
   muted,
+  onStale,
 }: {
   name: string;
   initials: string;
   home: boolean;
   logo: { fileId?: string | null; thumbUrl?: string | null; thumbCacheKey?: string | null; downloadUrl?: string | null } | null;
   muted: boolean;
+  /** A link that failed may have expired: ask for the profile again. */
+  onStale?: () => void;
 }) {
   const colors = useThemeColors();
-  const [failed, setFailed] = useState(false);
   const { url, cacheKey } = photoVariant(logo, "thumb");
+  // Failed for this link only: a fresh link after a re-read tries again.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const failed = url != null && failedUrl === url;
   if (home) {
     return (
       <View className={muted ? "h-14 w-14 items-center justify-center rounded-card bg-surface-variant" : "h-14 w-14 items-center justify-center rounded-card bg-printer-home"}>
@@ -83,7 +88,10 @@ export function ProfileAvatar({
         source={photoSource(url, cacheKey)}
         cachePolicy={PROFILE_PHOTO_CACHE}
         contentFit="cover"
-        onError={() => setFailed(true)}
+        onError={() => {
+          setFailedUrl(url);
+          onStale?.();
+        }}
         accessibilityLabel={`${name} logo`}
         accessibilityIgnoresInvertColors
         style={{ width: 56, height: 56, borderRadius: 999, backgroundColor: colors.surfaceVariant }}
@@ -142,7 +150,16 @@ export function ReviewStars({ value, size = 14 }: { value: number; size?: number
  * Photos three to a row, each a square cell (Image 1 and Image 2). A short last
  * row keeps its cells the same size.
  */
-export function PhotoRows({ photos, onPress }: { photos: ProfilePhoto[]; onPress?: (photo: ProfilePhoto) => void }) {
+export function PhotoRows({
+  photos,
+  onPress,
+  onStale,
+}: {
+  photos: ProfilePhoto[];
+  onPress?: (photo: ProfilePhoto) => void;
+  /** A photo that failed may have an expired link: ask for the profile again. */
+  onStale?: () => void;
+}) {
   const rows: ProfilePhoto[][] = [];
   for (let i = 0; i < photos.length; i += 3) rows.push(photos.slice(i, i + 3));
   return (
@@ -151,7 +168,7 @@ export function PhotoRows({ photos, onPress }: { photos: ProfilePhoto[]; onPress
         <View key={row[0].fileId} className="flex-row gap-2">
           {row.map((photo) => (
             <View key={photo.fileId} className="flex-1">
-              <PhotoTile photo={photo} onPress={onPress ? () => onPress(photo) : undefined} />
+              <PhotoTile photo={photo} onPress={onPress ? () => onPress(photo) : undefined} onStale={onStale} />
             </View>
           ))}
           {row.length < 3 ? [...Array(3 - row.length)].map((_, i) => <View key={`gap${i}`} className="flex-1" />) : null}
@@ -169,14 +186,19 @@ export function PhotoTile({
   photo,
   caption = photoCaption(photo),
   onPress,
+  onStale,
 }: {
   photo: ProfilePhoto;
   caption?: string;
   onPress?: () => void;
+  /** Its signed link lives five minutes: a failure asks for the profile again (gridgo-client#111). */
+  onStale?: () => void;
 }) {
   const colors = useThemeColors();
-  const [failed, setFailed] = useState(false);
   const { url, cacheKey } = photoVariant(photo, "thumb");
+  // Failed for this link only: a fresh link after a re-read tries again.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const failed = url != null && failedUrl === url;
   const body = (
     <View className="w-full overflow-hidden rounded-card bg-surface-variant" style={{ aspectRatio: 1 }}>
       {url && !failed ? (
@@ -186,7 +208,10 @@ export function PhotoTile({
           cachePolicy={PROFILE_PHOTO_CACHE}
           contentFit="cover"
           recyclingKey={photo.fileId}
-          onError={() => setFailed(true)}
+          onError={() => {
+            setFailedUrl(url);
+            onStale?.();
+          }}
           accessibilityIgnoresInvertColors
           style={{ width: "100%", height: "100%" }}
         />

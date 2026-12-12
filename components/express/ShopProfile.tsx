@@ -3,7 +3,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { DeliveryMinimumNotice, RegularWait, type DeliveryMinimumWays, type RegularWaitProps } from "@/components/express/PrinterCard";
+import {
+  DeliveryMinimumNotice,
+  RegularWait,
+  SEND_WAITS_FOR_PRICE,
+  SEND_WAITS_FOR_SEARCH,
+  type DeliveryMinimumWays,
+  type RegularWaitProps,
+} from "@/components/express/PrinterCard";
 import { KnockBlock, KnockRefusal, useKnockView } from "@/components/express/KnockBlock";
 import {
   PhotoRows,
@@ -19,10 +26,13 @@ import { SkeletonLine } from "@/components/Skeleton";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import type { ExpressShop } from "@/lib/api";
 import { distanceLabel, type ExpressFulfilment } from "@/lib/express";
+import type { DeliveryPause } from "@/lib/gridgoHours";
 import { isHomePrinter } from "@/lib/homePrinter";
 import { photoVariant } from "@/lib/photoLinks";
 import {
   cardTotal,
+  deliveryOff,
+  deliveryPauseLine,
   homeDistanceWords,
   isAskPrice,
   isClosedUnavailable,
@@ -31,6 +41,7 @@ import {
   isPricePending,
   isUnderDeliveryMinimum,
   MINIMUM_WAYS_LINE,
+  SWITCH_TO_PICKUP_LINE,
 } from "@/lib/printerMap";
 import {
   acceptedWords,
@@ -59,7 +70,16 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { useShopProfiles, type ShopProfileEntry } from "@/store/shopProfiles";
 
 /** Their work draws this many tiles, then this many more each time the list nears its end. */
-export const WORK_PAGE = 24;
+export /**
+ * A photo that would not load may carry an expired link (they live five
+ * minutes): read the profile again. The store only re-reads when the links
+ * really are stale, so a photo that is simply broken does not loop.
+ */
+function refreshProfile(profile: ShopProfile) {
+  void useShopProfiles.getState().load(profile.supplierId);
+}
+
+const WORK_PAGE = 24;
 export const WORK_NOTE = "Photos the shop already uploaded to its products. Tap a photo to see it full size.";
 export const NO_PHOTOS = "No photos yet";
 export const NO_REVIEWS = "No reviews yet";
@@ -154,7 +174,7 @@ export function ShopSheetPreview({ entry, onOpen }: { entry: ShopProfileEntry | 
   const review = profile.reviews.featured;
   return (
     <View className="gap-2" testID="shop-sheet-preview">
-      {profile.work.samplePhotos.length ? <PhotoRows photos={profile.work.samplePhotos} onPress={() => onOpen("work")} /> : null}
+      {profile.work.samplePhotos.length ? <PhotoRows photos={profile.work.samplePhotos} onPress={() => onOpen("work")} onStale={() => refreshProfile(profile)} /> : null}
       <View className="min-h-11 flex-row items-center gap-3 rounded-card border border-outline py-1 pl-4 pr-1">
         <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
           {review ? (
@@ -205,6 +225,7 @@ export function OpenShopAction({
       disabled={!ready}
       accessibilityRole="button"
       accessibilityLabel="Ask this shop. Send your request"
+      accessibilityHint={held && !sending ? SEND_WAITS_FOR_SEARCH : isPricePending(card) && !sending ? SEND_WAITS_FOR_PRICE : undefined}
       accessibilityState={{ disabled: !ready, busy: !!sending }}
       className={`min-h-14 items-center justify-center rounded-field bg-action-yellow px-4 py-2${ready ? "" : " gg-disabled"}`}
     >
@@ -215,29 +236,32 @@ export function OpenShopAction({
 }
 
 /**
- * A closed shop's way on, until Knock is in the profile: the regular way, or
- * why it waits. Never words that it cannot take Express (CEO decision 4).
- */
-/**
  * A closed shop's bottom bar: the map card's own Knock (gridgo-api#583), the
  * same state and component, so knocking from the profile is knocking from the
  * card. A shop that cannot be knocked shows what its card shows: a refusal
- * line if GRIDGO just refused, then Order the regular way (or its wait).
+ * line if GRIDGO just refused, then Order the regular way (or its wait). With
+ * GRIDGO's delivery paused on Deliver, the card's pause line comes first.
+ * Never words that it cannot take Express (CEO decision 4): the hours row
+ * says why it is closed.
  */
 export function ClosedShopAction({
   card,
+  pause = null,
   printersRead,
   onRegular,
   onTryAnother,
   regularWait,
 }: {
   card: ExpressShop;
+  /** GRIDGO's delivery not running, on Deliver (C12): the card's own reason line. */
+  pause?: DeliveryPause | null;
   /** The printer read this card came from: a refusal hides Knock on it only. */
   printersRead: unknown;
   onRegular: () => void;
   onTryAnother: () => void;
   regularWait?: RegularWaitProps | null;
 }) {
+  const colors = useThemeColors();
   const knock = useKnockView(card, printersRead);
   const regular = regularWait?.blocked ? (
     <RegularWait {...regularWait} />
@@ -246,11 +270,23 @@ export function ClosedShopAction({
       <Text className="text-button text-text-primary">Order the regular way</Text>
     </Pressable>
   );
-  if (knock) return <KnockBlock card={card} view={knock} regular={regular} onTryAnother={onTryAnother} printersRead={printersRead} />;
+  const paused = deliveryOff(card, pause) ? `${deliveryPauseLine(pause)} ${SWITCH_TO_PICKUP_LINE}` : null;
   return (
     <View className="gap-3">
-      <KnockRefusal supplierId={card.supplierId} printersRead={printersRead} />
-      {regular}
+      {paused ? (
+        <View className="flex-row items-center gap-2 rounded-field bg-surface-variant px-3 py-2.5" accessible accessibilityLabel={paused} testID="shop-profile-pause">
+          <Truck size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />
+          <Text className="min-w-0 flex-1 text-body text-text-primary">{paused}</Text>
+        </View>
+      ) : null}
+      {knock ? (
+        <KnockBlock card={card} view={knock} regular={regular} onTryAnother={onTryAnother} printersRead={printersRead} />
+      ) : (
+        <>
+          <KnockRefusal supplierId={card.supplierId} printersRead={printersRead} />
+          {regular}
+        </>
+      )}
     </View>
   );
 }
@@ -400,6 +436,7 @@ function WorkTab({
           const at = viewable.findIndex((row) => row.fileId === photo.fileId);
           if (at >= 0) setViewing(at);
         }}
+        onStale={() => refreshProfile(profile)}
       />
       {closed && featured ? <ReviewStrip review={featured} /> : <Text className="text-body text-text-muted">{WORK_NOTE}</Text>}
       <SamplePhotoViewer photos={viewable.map((row) => row.view)} index={viewing ?? 0} open={viewing != null} onClose={() => setViewing(null)} />
@@ -538,9 +575,9 @@ export function ShopProfilePanel({
       <View className="items-center pb-1 pt-2">
         <View className="h-1 w-10 rounded-pill bg-outline" />
       </View>
-      <View className="gap-3 px-4 pt-1">
+      <View className="px-4 pt-1">
         <View className="flex-row items-center gap-3">
-          <ProfileAvatar name={name} initials={profile?.initials ?? name.slice(0, 2).toUpperCase()} home={home} logo={profile?.logo ?? card.logo ?? null} muted={closed} />
+          <ProfileAvatar name={name} initials={profile?.initials ?? name.slice(0, 2).toUpperCase()} home={home} logo={profile?.logo ?? card.logo ?? null} muted={closed} onStale={profile ? () => refreshProfile(profile) : undefined} />
           <View className="min-w-0 flex-1">
             <View className="flex-row items-center gap-1.5">
               <Text className="min-w-0 shrink text-h3 text-text-primary" numberOfLines={1} accessibilityRole="header">
@@ -560,55 +597,64 @@ export function ShopProfilePanel({
           </View>
           <RoundClose onPress={onClose} />
         </View>
-        {closed ? (
-          <View className="flex-row items-center gap-3 rounded-card border border-outline px-4 py-3" accessible testID="shop-profile-hours">
-            <Clock size={20} color={colors.ratingInk} strokeWidth={2.25} aria-hidden />
-            <View className="min-w-0 flex-1">
-              <Text className="text-body-lg font-bold text-text-primary">{closedRowTitle(profile?.hours ?? null)}</Text>
-              {weekly ? <Text className="text-body text-text-secondary">{weekly}</Text> : null}
-            </View>
-          </View>
-        ) : null}
-        <Tabs tab={tab} onTab={onTab} />
       </View>
+      {/* Only the name row and the bar are fixed: the hours row scrolls away and the tabs stick,
+          so a small phone with Knock in the bar still has room for the shop's work. */}
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ padding: 16, paddingTop: 12 }}
+        contentContainerStyle={{ paddingBottom: 16 }}
+        stickyHeaderIndices={[closed ? 1 : 0]}
         onScroll={nearEnd}
         scrollEventThrottle={100}
         bounces={false}
       >
-        {!profile && entry?.status === "error" ? (
-          <View className="gap-3 py-2">
-            <Text className="text-body text-text-secondary" accessibilityRole="alert">
-              {entry.error}
-            </Text>
-            <Pressable onPress={onRetry} accessibilityRole="button" className="gg-btn-secondary">
-              <Text className="text-button text-text-primary">Try again</Text>
-            </Pressable>
+        {closed ? (
+          <View className="px-4 pt-3">
+            <View className="flex-row items-center gap-3 rounded-card border border-outline px-4 py-3" accessible testID="shop-profile-hours">
+              <Clock size={20} color={colors.ratingInk} strokeWidth={2.25} aria-hidden />
+              <View className="min-w-0 flex-1">
+                <Text className="text-body-lg font-bold text-text-primary">{closedRowTitle(profile?.hours ?? null)}</Text>
+                {weekly ? <Text className="text-body text-text-secondary">{weekly}</Text> : null}
+              </View>
+            </View>
           </View>
-        ) : !profile ? (
-          <View className="gap-3 py-2" accessibilityRole="progressbar" accessibilityLabel="Loading the shop">
-            <SkeletonLine width="w-2/3" height="h-8" />
-            <SkeletonLine width="w-full" height="h-16" />
-            <SkeletonLine width="w-full" height="h-16" />
-          </View>
-        ) : tab === "services" ? (
-          <ServicesTab profile={profile} />
-        ) : tab === "work" ? (
-          <WorkTab
-            profile={profile}
-            closed={closed}
-            chip={chip}
-            onChip={(next) => {
-              setChip(next);
-              setLimit(WORK_PAGE);
-            }}
-            limit={limit}
-          />
-        ) : (
-          <ReviewsTab profile={profile} now={now} />
-        )}
+        ) : null}
+        <View className="bg-surface px-4 pb-3 pt-3">
+          <Tabs tab={tab} onTab={onTab} />
+        </View>
+        <View className="px-4">
+          {!profile && entry?.status === "error" ? (
+            <View className="gap-3 py-2">
+              <Text className="text-body text-text-secondary" accessibilityRole="alert">
+                {entry.error}
+              </Text>
+              <Pressable onPress={onRetry} accessibilityRole="button" className="gg-btn-secondary">
+                <Text className="text-button text-text-primary">Try again</Text>
+              </Pressable>
+            </View>
+          ) : !profile ? (
+            <View className="gap-3 py-2" accessibilityRole="progressbar" accessibilityLabel="Loading the shop">
+              <SkeletonLine width="w-2/3" height="h-8" />
+              <SkeletonLine width="w-full" height="h-16" />
+              <SkeletonLine width="w-full" height="h-16" />
+            </View>
+          ) : tab === "services" ? (
+            <ServicesTab profile={profile} />
+          ) : tab === "work" ? (
+            <WorkTab
+              profile={profile}
+              closed={closed}
+              chip={chip}
+              onChip={(next) => {
+                setChip(next);
+                setLimit(WORK_PAGE);
+              }}
+              limit={limit}
+            />
+          ) : (
+            <ReviewsTab profile={profile} now={now} />
+          )}
+        </View>
       </ScrollView>
       <View className="gap-3 border-t border-outline px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
         <View className="flex-row items-baseline justify-between gap-3" accessible accessibilityLabel={`Your job: ${job.job}${job.estimate ? `, ${job.estimate}` : ""}`}>
