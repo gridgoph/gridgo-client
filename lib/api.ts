@@ -8014,6 +8014,30 @@ export async function createExpressKnock(body: { cartId: string; supplierId: str
   return request<ExpressKnockAnswer>("/express/knocks", { method: "POST", body: JSON.stringify(body) });
 }
 
+/**
+ * The one job a "Who prints it?" visit tells GRIDGO about (Clients waiting,
+ * gridgo-api#583 S5): facts only, never a file, a name or an address.
+ * Documents: `paper` and `colour`, `quantity` pages. Plans: the plan size,
+ * `planType`, `colour` (`blue` for blue ink or blue paper), `quantity` sheets.
+ */
+export type ExpressDemandJob =
+  | { productType: "documents"; paper: string; colour: "bw" | "colour"; quantity: number }
+  | { productType: "plans"; paper: string; planType: string; colour: "bw" | "colour" | "blue"; quantity: number };
+
+export type ExpressDemandBody = {
+  location: { lat: number; lng: number };
+  fulfillmentMode: "pickup" | "delivery";
+  job: ExpressDemandJob;
+};
+
+/**
+ * `POST /express/demand`: "a client near you wants to print now". Always
+ * `{ok:true}`; the caller never waits on it and never reads its answer.
+ */
+export async function sendExpressDemand(body: ExpressDemandBody): Promise<void> {
+  await request("/express/demand", { method: "POST", body: JSON.stringify(body) });
+}
+
 /** `GET /express/knocks/:id` — the client's own knock, read once per answer notice (never polled). */
 export async function readExpressKnock(id: string): Promise<ExpressKnockAnswer> {
   return request<ExpressKnockAnswer>(`/express/knocks/${encodeURIComponent(id)}`);
