@@ -852,7 +852,8 @@ export function UnavailableCard({
           <Text className="text-h3 text-text-secondary" numberOfLines={1}>
             {name}
           </Text>
-          <Text className="text-body text-text-muted" numberOfLines={1}>
+          {/* The opening time wraps rather than cut to "Opens Mon 8:…" on a 390 pt phone. */}
+          <Text className="text-body text-text-muted" numberOfLines={opens ? 2 : 1}>
             {where.filter(Boolean).join(" · ")}
           </Text>
         </View>
