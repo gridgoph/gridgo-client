@@ -1,5 +1,6 @@
 import { ApiError, type ExpressCardKnock, type ExpressKnock, type ExpressShop, type Order } from "@/lib/api";
 import { isHomePrinter } from "@/lib/homePrinter";
+import { expressView } from "@/lib/expressOrder";
 import { planSizeLabel } from "@/lib/expressPreview";
 import { closedHoursLine } from "@/lib/printerMap";
 import type { ExpressPlanSize } from "@/lib/express";
@@ -76,12 +77,17 @@ const ANSWER_SHOWN_MS = 15 * 60_000;
  * `opened`: orders this phone already opened from a yes. A yes only the card
  * carries for one of them belongs to a job already taken, so a new draft for
  * that shop is not offered "Open your request" (QA N2).
+ *
+ * `ended`: orders a yes opened that the phone already knows are over
+ * (`knockOrderEnded`). Such a yes is no request to open, so the card falls
+ * back to what GRIDGO says about a new knock (switch-on test, finding F2).
  */
 export function knockView(
   offer: ExpressCardKnock | null,
   record: KnockRecord | null,
   nowMs: number,
   opened: Readonly<Record<string, true>> = {},
+  ended: Readonly<Record<string, true>> = {},
 ): KnockView | null {
   if (!offer && !record?.knock) return null;
   const knock = record?.knock ?? null;
@@ -96,6 +102,7 @@ export function knockView(
   if (status === "accepted") {
     const orderId = knock ? (knock.orderId ?? null) : (offer?.orderId ?? null);
     if (orderId && !knock && opened[orderId]) return limitView(record, offer, nowMs);
+    if (orderId && ended[orderId]) return limitView(record, offer, nowMs);
     if (orderId) {
       if (end != null && nowMs - end > ANSWER_SHOWN_MS) return limitView(record, offer, nowMs);
       return { kind: "accepted", orderId, fromCard: !knock };
@@ -104,6 +111,25 @@ export function knockView(
   if (status === "declined") return answered("declined", end, record, offer, nowMs);
   if (status === "expired") return answered("expired", end, record, offer, nowMs);
   return limitView(record, offer, nowMs);
+}
+
+/**
+ * Whether the order a knock's yes opened is over, from what the phone already
+ * holds: the order as the orders list read it, and whether an inbox row for
+ * it carries a live `orderState` of cancelled. Over is cancelled, or the time to pay
+ * ran out with nothing sent (GRIDGO cancels it moments later). Nothing here
+ * reads the network; an order the phone has not seen is not over.
+ */
+export function knockOrderEnded(
+  order: (Pick<Order, "fulfillmentMode" | "expressOrder"> & Partial<Pick<Order, "state" | "payments">>) | null | undefined,
+  inboxCancelled: boolean,
+  nowMs: number,
+): boolean {
+  if (inboxCancelled) return true;
+  if (!order) return false;
+  if (order.state === "cancelled") return true;
+  if (!order.expressOrder || typeof order.expressOrder !== "object") return false;
+  return expressView(order, null, nowMs).phase === "pay_expired";
 }
 
 function answered(
