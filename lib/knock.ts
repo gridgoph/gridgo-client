@@ -122,6 +122,8 @@ function answered(
 function limitView(record: KnockRecord | null, offer: ExpressCardKnock | null, nowMs: number): KnockView | null {
   // Night knocks off (gridgo-api#641) hides Knock even while a limit is the reason reported.
   if (offer?.nightKnocksOff === true) return null;
+  // The shop's app is too old to answer a knock (gridgo-api#646): no Knock, whatever the limits say.
+  if (offer?.reason === "shop_app_outdated") return null;
   const left = record ? record.knocksLeftToday : (offer?.knocksLeftToday ?? null);
   const nextKnockAt = record ? record.nextKnockAt : (offer?.nextKnockAt ?? null);
   if (left === 0) return { kind: "limit" };
@@ -305,6 +307,10 @@ export function knockFailure(error: unknown): KnockFailure {
     case "knock_daily_limit":
       // Read the map again: a knock this phone lost the answer to shows there as waiting.
       return { line: null, hide: false, reloadMap: true, limits, retry: false };
+    case "shop_app_outdated":
+      // The shop's app cannot answer a knock (gridgo-api#646): Knock goes quietly,
+      // and the map is read again so the card says what it says for such a shop.
+      return { line: null, hide: true, reloadMap: true, limits: null, retry: false };
     case "shop_open":
       return { line: KNOCK_SHOP_OPEN, hide: true, reloadMap: true, limits: null, retry: false };
     case "express_delivery_minimum_not_met":

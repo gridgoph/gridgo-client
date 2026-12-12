@@ -128,6 +128,12 @@ describe("knockView", () => {
     });
   });
 
+  it("offers no Knock on a shop whose app cannot answer one, before any limit (gridgo-api#646)", () => {
+    expect(knockView({ ...offer, canKnock: false, reason: "shop_app_outdated" }, null, NOW)).toBeNull();
+    expect(knockView({ ...offer, canKnock: false, reason: "shop_app_outdated", knocksLeftToday: 0 }, null, NOW)).toBeNull();
+    expect(knockView({ ...offer, canKnock: false, reason: "shop_app_outdated", nextKnockAt: minutes(4) }, { knock: null, nextKnockAt: minutes(4), knocksLeftToday: 2 }, NOW)).toBeNull();
+  });
+
   it("is none without an offer or a knock", () => {
     expect(knockView(null, null, NOW)).toBeNull();
   });
@@ -180,6 +186,9 @@ describe("knockFailure", () => {
   it("a shop that cannot be knocked hides Knock and reads the map again", () => {
     expect(knockFailure(new ApiError(409, { error: "night_knocks_off" }))).toMatchObject({ line: KNOCK_NOT_POSSIBLE, hide: true, reloadMap: true });
     expect(knockFailure(new ApiError(409, { error: "shop_open" }))).toMatchObject({ hide: true, reloadMap: true });
+  });
+  it("a shop whose app cannot answer a knock hides Knock quietly (gridgo-api#646)", () => {
+    expect(knockFailure(new ApiError(409, { error: "shop_app_outdated" }))).toEqual({ line: null, hide: true, reloadMap: true, limits: null, retry: false });
   });
   it("a server error is a retry line", () => {
     expect(knockFailure(new ApiError(503, { error: "unavailable" }))).toMatchObject({ retry: true, hide: false });
