@@ -21,6 +21,14 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1020 (New feature)
+
+- Founding User is now an 8-bit game: Xeno's GRIDGO shop on a Davao street grows with each step.
+- A closed shop on the Express map can be knocked: ask it to take your job, and see its answer on the card.
+- Invite a friend now shares your GRIDGO link, and sign-up has an optional Invite code field.
+- On the Express map, tap a shop to see its photos and a review, then open its services, work and reviews.
+- New accounts can enter a friend's invite code at sign-up, and the code from an invite link is filled in.
+
 ## 1.0.991 (Improvement)
 
 - Product photos load much faster, using smaller copies until you zoom in.
