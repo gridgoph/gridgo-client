@@ -18,6 +18,7 @@ import {
 } from "@/components/express/PrinterCard";
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { ShopRatingsPanel } from "@/components/express/ShopRatingsPanel";
+import { ClosedShopAction, OpenShopAction, ShopProfilePanel, ShopSheetPreview, shopProfileKind, useShopProfileOnMap } from "@/components/express/ShopProfile";
 import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
 import { Pressable } from "@/components/Pressable";
 import { SkeletonLine } from "@/components/Skeleton";
@@ -420,6 +421,11 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       visibleUnpricedGreyed.find((card) => card.supplierId === selectedId) ??
       null)
     : null;
+  // The shop profile (gridgo-client#560): nothing at all while its switch is off.
+  const { entry: profileEntry, tab: profileTab, open: openProfile, retry: retryProfile } = useShopProfileOnMap(
+    selected?.supplierId ?? null,
+    shopProfileKind(selected),
+  );
   const filterCount = activeFilterCount(filters);
   const directory = !printers && !rerouting && !filterCount ? locations : undefined;
   const setFilters = useExpress.getState().setPrinterFilters;
@@ -870,6 +876,35 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         <View className="absolute bottom-0 left-0 right-0">
           {spot && !rerouting ? (
             <FootPanel onLayout={setFootHeight}>{foot}</FootPanel>
+          ) : selected && profileTab ? (
+            <View>
+              {cardTrouble ? <PriceTrouble line={cardTrouble} onRetry={retryCard} inset /> : null}
+              <ShopProfilePanel
+                key={selected.supplierId}
+                card={selected}
+                entry={profileEntry}
+                tab={profileTab}
+                onTab={openProfile}
+                onRetry={retryProfile}
+                onClose={() => setSelectedId(null)}
+                onLayout={setFootHeight}
+                height={mapHeight || undefined}
+                action={
+                  isExpressUnavailable(selected) ? (
+                    <ClosedShopAction onRegular={orderRegular} regularWait={regularWait} />
+                  ) : (
+                    <OpenShopAction
+                      card={selected}
+                      fulfilment={fulfilment}
+                      sending={pick.busy || asker.busy}
+                      held={!settled}
+                      onSend={send}
+                      minimum={rerouting ? null : minimumWays}
+                    />
+                  )
+                }
+              />
+            </View>
           ) : selected && isAskPrice(selected) ? (
             <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
               <AskPriceCard
@@ -959,6 +994,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                 onRatings={() => setRatingsOpen(true)}
                 // A placed delivery keeps its mode: the minimum only applies to a fresh request.
                 minimum={rerouting ? null : minimumWays}
+                preview={profileEntry ? <ShopSheetPreview entry={profileEntry} onOpen={openProfile} /> : null}
+                onSeeShop={profileEntry ? () => openProfile("services") : undefined}
               />
             </View>
           ) : (
