@@ -34,6 +34,7 @@ it("shows no Knock when the card offers none", async () => {
   const profile = await screen.findByTestId("shop-profile");
   expect(within(profile).queryByRole("button", { name: KNOCK })).toBeNull();
   expect(within(profile).getByRole("button", { name: "Order the regular way" })).toBeTruthy();
+  expect(within(profile).getByText("Your job")).toBeTruthy();
 });
 
 // A knock already waiting (sent from the card, or another phone): the profile shows the same waiting box.
@@ -46,6 +47,8 @@ it("shows the card's waiting knock in the profile", async () => {
   const profile = await screen.findByTestId("shop-profile");
   expect(within(profile).getByTestId("knock-waiting")).toBeTruthy();
   expect(within(profile).getByText("Knocked Dara Blueprint")).toBeTruthy();
+  // The waiting box names the job, so the bar's Your job line steps aside for the shop's work.
+  expect(within(profile).queryByText("Your job")).toBeNull();
   expect(within(profile).getByRole("button", { name: "Try another shop" })).toBeTruthy();
 });
 

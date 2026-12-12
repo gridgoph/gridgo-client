@@ -199,6 +199,26 @@ export function ShopSheetPreview({ entry, onOpen }: { entry: ShopProfileEntry | 
   );
 }
 
+/** "Your job  Documents A4 · 3 pages · ₱14 est.": the top of the profile's bottom bar. */
+function ProfileJobLine({ card }: { card: ExpressShop }) {
+  const prints = useExpress((state) => state.prints);
+  const job = profileJobWords(prints, card.price?.printedPages ?? null, cardTotal(card));
+  return (
+    <View className="flex-row items-baseline justify-between gap-3" accessible accessibilityLabel={`Your job: ${job.job}${job.estimate ? `, ${job.estimate}` : ""}`}>
+      <Text className="text-body text-text-muted">Your job</Text>
+      <Text className="min-w-0 shrink text-right text-body text-text-primary" numberOfLines={1}>
+        {job.job}
+        {job.estimate ? (
+          <>
+            {" · "}
+            <Text className="font-bold">{job.estimate}</Text>
+          </>
+        ) : null}
+      </Text>
+    </View>
+  );
+}
+
 /** The profile's yellow button for a shop that can take the job: Ask this shop. */
 export function OpenShopAction({
   card,
@@ -216,22 +236,30 @@ export function OpenShopAction({
   minimum?: DeliveryMinimumWays | null;
 }) {
   if (minimum && fulfilment === "delivery" && isUnderDeliveryMinimum(card)) {
-    return <DeliveryMinimumNotice {...minimum} line={MINIMUM_WAYS_LINE} />;
+    return (
+      <View className="gap-3">
+        <ProfileJobLine card={card} />
+        <DeliveryMinimumNotice {...minimum} line={MINIMUM_WAYS_LINE} />
+      </View>
+    );
   }
   const ready = isOpenPrinter(card) && !isPricePending(card) && cardTotal(card) != null && !sending && !held;
   return (
-    <Pressable
-      onPress={onSend}
-      disabled={!ready}
-      accessibilityRole="button"
-      accessibilityLabel="Ask this shop. Send your request"
-      accessibilityHint={held && !sending ? SEND_WAITS_FOR_SEARCH : isPricePending(card) && !sending ? SEND_WAITS_FOR_PRICE : undefined}
-      accessibilityState={{ disabled: !ready, busy: !!sending }}
-      className={`min-h-14 items-center justify-center rounded-field bg-action-yellow px-4 py-2${ready ? "" : " gg-disabled"}`}
-    >
-      <Text className="text-button text-action-yellow-on">{sending ? "Sending…" : "Ask this shop"}</Text>
-      <Text className="text-caption text-action-yellow-on">Send your request</Text>
-    </Pressable>
+    <View className="gap-3">
+      <ProfileJobLine card={card} />
+      <Pressable
+        onPress={onSend}
+        disabled={!ready}
+        accessibilityRole="button"
+        accessibilityLabel="Ask this shop. Send your request"
+        accessibilityHint={held && !sending ? SEND_WAITS_FOR_SEARCH : isPricePending(card) && !sending ? SEND_WAITS_FOR_PRICE : undefined}
+        accessibilityState={{ disabled: !ready, busy: !!sending }}
+        className={`min-h-14 items-center justify-center rounded-field bg-action-yellow px-4 py-2${ready ? "" : " gg-disabled"}`}
+      >
+        <Text className="text-button text-action-yellow-on">{sending ? "Sending…" : "Ask this shop"}</Text>
+        <Text className="text-caption text-action-yellow-on">Send your request</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -273,6 +301,8 @@ export function ClosedShopAction({
   const paused = deliveryOff(card, pause) ? `${deliveryPauseLine(pause)} ${SWITCH_TO_PICKUP_LINE}` : null;
   return (
     <View className="gap-3">
+      {/* A waiting knock's box already names the job; on a small phone the line is room the shop's work needs. */}
+      {knock?.kind === "waiting" ? null : <ProfileJobLine card={card} />}
       {paused ? (
         <View className="flex-row items-center gap-2 rounded-field bg-surface-variant px-3 py-2.5" accessible accessibilityLabel={paused} testID="shop-profile-pause">
           <Truck size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />
@@ -551,8 +581,6 @@ export function ShopProfilePanel({
   }
   if (distance) meta.push(<Text className="text-body text-text-secondary">{distance}</Text>);
   if (openTill) meta.push(<Text className="text-body text-success">{openTill}</Text>);
-  const prints = useExpress((state) => state.prints);
-  const job = profileJobWords(prints, card.price?.printedPages ?? null, cardTotal(card));
   // Their work's chip and how many tiles are drawn; the photos page in as the list nears its end.
   const [chip, setChip] = useState("all");
   const [limit, setLimit] = useState(WORK_PAGE);
@@ -657,18 +685,6 @@ export function ShopProfilePanel({
         </View>
       </ScrollView>
       <View className="gap-3 border-t border-outline px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-        <View className="flex-row items-baseline justify-between gap-3" accessible accessibilityLabel={`Your job: ${job.job}${job.estimate ? `, ${job.estimate}` : ""}`}>
-          <Text className="text-body text-text-muted">Your job</Text>
-          <Text className="min-w-0 shrink text-right text-body text-text-primary" numberOfLines={1}>
-            {job.job}
-            {job.estimate ? (
-              <>
-                {" · "}
-                <Text className="font-bold">{job.estimate}</Text>
-              </>
-            ) : null}
-          </Text>
-        </View>
         {action}
       </View>
     </View>

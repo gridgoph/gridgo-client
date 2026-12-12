@@ -826,35 +826,39 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           {liveText}
         </Text>
       ) : null}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}
-        className="flex-grow-0"
-      >
-        <Chip on={false} onPress={() => setPanel("filters")} accessibilityLabel={filterCount ? `Filters, ${filterCount} on` : "Filters"}>
-          <View>
-            <SlidersHorizontal size={20} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
-            {filterCount ? (
-              <View className="absolute h-4 min-w-4 items-center justify-center rounded-pill bg-action-yellow px-1" style={{ top: -12, right: -12 }}>
-                <Text className="text-caption font-bold text-action-yellow-on" style={{ fontSize: 10, lineHeight: 14 }}>
-                  {filterCount}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </Chip>
-        <Chip
-          on
-          label={delivering ? "Deliver" : "Pick up"}
-          caret={!rerouting}
-          accessibilityLabel={rerouting ? (delivering ? "Deliver" : "Pick up") : `${delivering ? "Deliver" : "Pick up"}. Change how you get it`}
-          onPress={() => (rerouting ? undefined : setPanel("fulfilment"))}
-        />
-        <Chip on={false} caret label={sortChipLabel(sort)} accessibilityLabel={`Sort: ${sortChipLabel(sort)}`} onPress={() => setPanel("sort")} />
-        <Chip role="checkbox" on={filters.verified} label="Verified" onPress={() => setFilters({ ...filters, verified: !filters.verified })} />
-        <Chip role="checkbox" on={filters.openNow} label="Open now" onPress={() => setFilters({ ...filters, openNow: !filters.openNow })} />
-      </ScrollView>
+      {/* The shop profile covers the map these chips filter: they step aside for it, which on a
+          small phone is the room the shop's work needs, and come back when it closes. */}
+      {profileOpen ? null : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}
+          className="flex-grow-0"
+        >
+          <Chip on={false} onPress={() => setPanel("filters")} accessibilityLabel={filterCount ? `Filters, ${filterCount} on` : "Filters"}>
+            <View>
+              <SlidersHorizontal size={20} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+              {filterCount ? (
+                <View className="absolute h-4 min-w-4 items-center justify-center rounded-pill bg-action-yellow px-1" style={{ top: -12, right: -12 }}>
+                  <Text className="text-caption font-bold text-action-yellow-on" style={{ fontSize: 10, lineHeight: 14 }}>
+                    {filterCount}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </Chip>
+          <Chip
+            on
+            label={delivering ? "Deliver" : "Pick up"}
+            caret={!rerouting}
+            accessibilityLabel={rerouting ? (delivering ? "Deliver" : "Pick up") : `${delivering ? "Deliver" : "Pick up"}. Change how you get it`}
+            onPress={() => (rerouting ? undefined : setPanel("fulfilment"))}
+          />
+          <Chip on={false} caret label={sortChipLabel(sort)} accessibilityLabel={`Sort: ${sortChipLabel(sort)}`} onPress={() => setPanel("sort")} />
+          <Chip role="checkbox" on={filters.verified} label="Verified" onPress={() => setFilters({ ...filters, verified: !filters.verified })} />
+          <Chip role="checkbox" on={filters.openNow} label="Open now" onPress={() => setFilters({ ...filters, openNow: !filters.openNow })} />
+        </ScrollView>
+      )}
 
       <View className="flex-1" onLayout={(event) => setMapHeight(event.nativeEvent.layout.height)}>
         <PrinterMap

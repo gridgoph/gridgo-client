@@ -37,6 +37,8 @@ it("Android Back closes the shop profile and stays on the map", async () => {
   fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "shop_closed" }) } });
   expect(await screen.findByTestId("shop-profile")).toBeTruthy();
   expect(handlers).toHaveLength(1);
+  // F1: the map's filter chips step aside while the profile covers the map.
+  expect(screen.queryByRole("checkbox", { name: "Verified" })).toBeNull();
   // The newest listener answers first, as React Native's BackHandler does.
   let consumed: boolean | null | undefined = false;
   await act(async () => {
@@ -45,5 +47,6 @@ it("Android Back closes the shop profile and stays on the map", async () => {
   expect(consumed).toBe(true);
   await waitFor(() => expect(screen.queryByTestId("shop-profile")).toBeNull());
   expect(screen.getByTestId("printer-map")).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Verified" })).toBeTruthy();
   expect(handlers).toHaveLength(0);
 });
