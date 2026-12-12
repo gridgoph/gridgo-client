@@ -24,6 +24,7 @@ import type { ArtworkColorsEntry, ColorTarget, ColorTargetInput } from "@/lib/co
 import { readCall, readCalls, type CallIceConfig, type CallSignal, type OrderCall } from "@/lib/orderCalls";
 import { parseSeasonWindows, type SeasonWindows } from "@/lib/seasonWindows";
 import { parseShopRatings, type ShopRatingSummary } from "@/lib/shopRatings";
+import { parseShopProfile, type ShopProfile } from "@/lib/shopProfileRead";
 
 /**
  * GRIDGO demo API client.
@@ -907,6 +908,17 @@ export type PlatformSettings = {
    * the map pin and card (gridgo-api#597, PR #618). Absent or false means off.
    */
   closedShopPrice?: { enabled: boolean };
+  /**
+   * Whether the Express map shows a shop's photos, reviews and profile
+   * (gridgo-client#560, `docs/SHOP_PROFILE_API.md`). Absent or false means off.
+   */
+  shopProfile?: { enabled: boolean };
+  /**
+   * Invite a friend release switch (gridgo-api#596, `docs/INVITE_FRIEND_API.md`).
+   * Absent on an older GRIDGO, which reads as off: today's invite screen and no
+   * Invite code field at sign-up.
+   */
+  inviteFriend?: { enabled: boolean };
   /**
    * Whether checkout refuses a hardbound line without its cover and spine
    * (gridgo-api `docs/HARDBOUND_COVER_API.md`). Absent reads as off. A line
@@ -3842,6 +3854,11 @@ export async function fileIssueReport(input: {
 // the installation ID is this app's own UUID v4 (`lib/installationId.ts`).
 // ---------------------------------------------------------------------------
 
+/** The five steps and the invite counts. A pure read: it never issues a reward. */
+export async function getFoundingTester(): Promise<FoundingTesterRead> {
+  return request<FoundingTesterRead>("/me/founding-tester");
+}
+
 /** Records this installation against the signed-in account. Idempotent. */
 export async function recordTesterInstallation(installationId: string): Promise<FoundingTesterRead> {
   return request<FoundingTesterRead>("/me/founding-tester/installation", {
@@ -3869,6 +3886,47 @@ export async function acknowledgeTesterTracking(
   return request<FoundingTesterRead>(`/orders/${encodeURIComponent(orderId)}/tester-tracking`, {
     method: "POST",
     body: JSON.stringify(installationId ? { installationId } : {}),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Invite a friend (gridgo-api#596). Contract: gridgo-api
+// `docs/INVITE_FRIEND_API.md`. Behind the `inviteFriend` release switch: off,
+// `GET` answers `{enabled:false}` and both `POST`s answer
+// `409 invite_friend_off`; an older GRIDGO answers 404.
+// ---------------------------------------------------------------------------
+
+/** The invite, as GRIDGO answers every Invite a friend route. Counts only. */
+export type InviteFriendRead = {
+  serverTime: string;
+  enabled: boolean;
+  /** The client's permanent personal code; null until `POST /me/invite-friend/code`. */
+  code?: string | null;
+  /** The GRIDGO invite link carrying the code; null while Super Admin has not set its address. */
+  link?: string | null;
+  voucherValidityDays?: number;
+  counts?: { downloaded: number; firstOrder: number; vouchersEarned: number };
+  /** The caller's own referral, when they joined with someone else's code. The inviter is never named. */
+  invitedBy?: { status: string; countedAt?: string | null; firstOrderAt?: string | null } | null;
+};
+
+export async function getInviteFriend(): Promise<InviteFriendRead> {
+  return request<InviteFriendRead>("/me/invite-friend");
+}
+
+/** Makes the client's personal code if missing (idempotent). */
+export async function createInviteFriendCode(installationId: string | null): Promise<InviteFriendRead> {
+  return request<InviteFriendRead>("/me/invite-friend/code", {
+    method: "POST",
+    body: JSON.stringify(installationId ? { installationId } : {}),
+  });
+}
+
+/** Sign-up with a friend's code, sent once right after the account is made. */
+export async function claimInviteFriend(code: string, installationId: string): Promise<InviteFriendRead> {
+  return request<InviteFriendRead>("/me/invite-friend/claim", {
+    method: "POST",
+    body: JSON.stringify({ code, installationId }),
   });
 }
 
@@ -4561,6 +4619,20 @@ export async function rateOrder(
  */
 export async function getShopRatings(supplierId: string): Promise<ShopRatingSummary | null> {
   return parseShopRatings(await request<unknown>(`/shops/${encodeURIComponent(supplierId)}/ratings`));
+}
+
+/**
+ * `GET /shops/:supplierId/profile` — the shop profile on the Express map
+ * (gridgo-client#560). Null when GRIDGO has none to show: the switch is off,
+ * an older API, or a shop the client may not see (404 or 403).
+ */
+export async function getShopProfile(supplierId: string): Promise<ShopProfile | null> {
+  try {
+    return parseShopProfile(await request<unknown>(`/shops/${encodeURIComponent(supplierId)}/profile`));
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null;
+    throw error;
+  }
 }
 
 export async function removeCartLine(cartId: string, lineId: string): Promise<Cart> {
@@ -7180,7 +7252,69 @@ export type ExpressPrinterFacts = {
   nextOpeningAt?: string | null;
   /** Shop opening-hours summary, if GRIDGO sends it on Express cards. */
   hours?: ShopHours | null;
+  /**
+   * Knock (gridgo-api#583, piece S7): on a closed card GRIDGO lets this client
+   * knock, this client's knock state and limits. Absent on an older server, with
+   * `knock.enabled` off, or on a shop that cannot be knocked: no Knock is shown.
+   */
+  knock?: ExpressCardKnock | null;
+  /** The shop's week on a knockable closed card (S7); null for a home printer. */
+  weeklyHours?: ExpressWeeklyHours[] | null;
 };
+
+export type ExpressKnockStatus = "waiting" | "accepted" | "declined" | "expired" | "withdrawn" | (string & {});
+
+/**
+ * The knock facts a closed card carries (piece S7, gridgo-api#640): always the
+ * reading client's own knocks on this shop. Read through `lib/knock.ts`.
+ */
+export type ExpressCardKnock = {
+  /** Whether `POST /express/knocks` would take a knock right now. */
+  canKnock?: boolean;
+  /** When `canKnock` is false, the code that route would answer (`knock_too_soon`, `night_knocks_off`, …). */
+  reason?: string | null;
+  /** The latest knock on this shop this Manila day, within the wait, or still waiting. */
+  id?: string | null;
+  status?: ExpressKnockStatus | null;
+  expiresAt?: string | null;
+  nextKnockAt?: string | null;
+  knocksLeftToday?: number | null;
+  orderId?: string | null;
+  /** Not sent by the map; set on a knock this phone read itself. */
+  createdAt?: string | null;
+  /**
+   * gridgo-api#641: the shop turned Night knocks off and it is night. Sent
+   * beside a cooldown or daily limit that `reason` still reports first.
+   */
+  nightKnocksOff?: boolean;
+};
+
+/** One open window of a shop's week (S7): `weekday` 0 = Sunday, minutes after Manila midnight. */
+/** One opening window and the weekdays (0 = Sunday) it covers, grouped as gridgo-api#640 sends them. */
+export type ExpressWeeklyHours = { days: number[]; opensMinute: number; closesMinute: number };
+
+/** The job a knock carries: facts only, never a file, name or place (gridgo-api `docs/EXPRESS_API.md#knock-a-closed-shop`). */
+export type ExpressKnockJob = {
+  productType: "documents" | "plans" | (string & {});
+  fulfillmentMode: "pickup" | "delivery" | (string & {});
+  items: { paper?: string; colour?: string; planType?: string; quantity?: number }[];
+};
+
+export type ExpressKnock = {
+  id: string;
+  supplierId: string;
+  shopName: string;
+  status: ExpressKnockStatus;
+  job: ExpressKnockJob | null;
+  distanceMeters: number | null;
+  createdAt: string | null;
+  expiresAt: string | null;
+  answeredAt: string | null;
+  /** Set once the shop said yes: the accept-first order it opened for this client. */
+  orderId?: string | null;
+};
+
+export type ExpressKnockAnswer = { knock: ExpressKnock; nextKnockAt: string | null; knocksLeftToday: number | null };
 
 export type ExpressUnavailableReason =
   | "express_off"
@@ -7323,6 +7457,11 @@ export type ExpressDraftBody = {
   acceptFirst?: boolean;
   /** With `acceptFirst`: the list order a refused request moves along. */
   sort?: ExpressPrinterSort;
+  /**
+   * Knock (gridgo-api#583): a draft for a shop closed by its hours, usable only
+   * by `POST /express/knocks`. Refused unless that shop can be knocked.
+   */
+  knock?: true;
 };
 
 /** Express quotes carry no fee rate or percentage: amounts only. */
@@ -7466,6 +7605,11 @@ export type ExpressOrder = {
   priceDiscussion?: ExpressPriceDiscussion | null;
   /** Ask price attempts (#530): no listed price to keep. */
   askPrice?: boolean;
+  /**
+   * The order a knocked shop's yes made (gridgo-api#583, S4). It is for that
+   * shop only: a miss or a no closes it, never sends it to another shop.
+   */
+  fromKnock?: boolean;
   /** Every applied printing-price change, oldest first (gridgo-api#570); absent from an older GRIDGO. Read through `priceChangesOf`. */
   priceChanges?: ExpressPriceChange[];
 };
@@ -7942,6 +8086,44 @@ export async function prepareExpressPreview(body: {
  */
 export async function discardExpressDraft(cartId: string): Promise<void> {
   await request(`/express/drafts/${encodeURIComponent(cartId)}`, { method: "DELETE" });
+}
+
+/**
+ * `POST /express/knocks` (gridgo-api#583): ask one shop closed by its hours to
+ * take the job in `cartId` (a knock draft). `409 knock_too_soon` and
+ * `knock_daily_limit` carry `nextKnockAt` and `knocksLeftToday`.
+ */
+export async function createExpressKnock(body: { cartId: string; supplierId: string }): Promise<ExpressKnockAnswer> {
+  return request<ExpressKnockAnswer>("/express/knocks", { method: "POST", body: JSON.stringify(body) });
+}
+
+/**
+ * The one job a "Who prints it?" visit tells GRIDGO about (Clients waiting,
+ * gridgo-api#583 S5): facts only, never a file, a name or an address.
+ * Documents: `paper` and `colour`, `quantity` pages. Plans: the plan size,
+ * `planType`, `colour` (`blue` for blue ink or blue paper), `quantity` sheets.
+ */
+export type ExpressDemandJob =
+  | { productType: "documents"; paper: string; colour: "bw" | "colour"; quantity: number }
+  | { productType: "plans"; paper: string; planType: string; colour: "bw" | "colour" | "blue"; quantity: number };
+
+export type ExpressDemandBody = {
+  location: { lat: number; lng: number };
+  fulfillmentMode: "pickup" | "delivery";
+  job: ExpressDemandJob;
+};
+
+/**
+ * `POST /express/demand`: "a client near you wants to print now". Always
+ * `{ok:true}`; the caller never waits on it and never reads its answer.
+ */
+export async function sendExpressDemand(body: ExpressDemandBody): Promise<void> {
+  await request("/express/demand", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** `GET /express/knocks/:id` — the client's own knock, read once per answer notice (never polled). */
+export async function readExpressKnock(id: string): Promise<ExpressKnockAnswer> {
+  return request<ExpressKnockAnswer>(`/express/knocks/${encodeURIComponent(id)}`);
 }
 
 /** `POST /express/drafts` — a fresh internal draft for one exact set of choices. */

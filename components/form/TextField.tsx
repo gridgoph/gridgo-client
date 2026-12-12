@@ -23,6 +23,7 @@ type Props = {
   onSubmitEditing?: TextInputProps["onSubmitEditing"];
   /** So a form can hold its reason back until the field is left. */
   onBlur?: TextInputProps["onBlur"];
+  onFocus?: TextInputProps["onFocus"];
   /** Red outline while the value is missing or invalid. */
   invalid?: boolean;
 };
@@ -49,6 +50,7 @@ export function TextField({
   autoCorrect,
   onSubmitEditing,
   onBlur,
+  onFocus,
   invalid = false,
 }: Props) {
   const colors = useThemeColors();
@@ -78,6 +80,7 @@ export function TextField({
       secureTextEntry={secureTextEntry}
       autoCorrect={autoCorrect}
       onSubmitEditing={onSubmitEditing}
+      onFocus={onFocus}
       onBlur={onBlur}
       accessibilityLabel={accessibilityLabel}
     />

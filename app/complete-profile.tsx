@@ -9,6 +9,7 @@ import { FormScreen } from "@/components/FormScreen";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
 import { SignupConsentFields } from "@/components/legal/SignupConsentFields";
+import { InviteCodeField } from "@/components/InviteCodeField";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import * as api from "@/lib/api";
@@ -104,7 +105,8 @@ export default function CompleteProfileScreen() {
           : { profile: clerkActivateInput(fields) }),
       });
       if (result.kind === "adopt") {
-        useSession.getState().adoptClerkUser(result.user, { provisioned: true });
+        // Only an account GRIDGO just made sends an invite code (review F2).
+        useSession.getState().adoptClerkUser(result.user, { provisioned: result.provisioned });
         return;
       }
       if (result.kind === "needs_profile") {
@@ -151,6 +153,7 @@ export default function CompleteProfileScreen() {
                   : "You are signed in. Agree to GRIDGO's terms to create your client account."}
               </Text>
             </View>
+            <InviteCodeField disabled={busy} />
             <SignupConsentFields
               consent={consent}
               onChange={setConsent}

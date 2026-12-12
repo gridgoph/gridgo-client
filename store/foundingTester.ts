@@ -4,6 +4,11 @@ import { persist } from "zustand/middleware";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import {
+  acknowledgeQuestMoment,
+  type QuestAccountMemory,
+  type QuestMoment,
+} from "@/lib/foundingQuest";
+import {
   awardIsHistory,
   foundingTesterView,
   openSurveyOrderIds,
@@ -41,6 +46,13 @@ type FoundingTesterStore = {
    * does not replay an old one.
    */
   seenOpen: Record<string, boolean>;
+  /**
+   * Per-account memory for once-only quest pop-ups (Level clear, Quest
+   * complete, Bug squashed, Friend joined) on the Founding User screen.
+   */
+  questMemory: Record<string, QuestAccountMemory>;
+  recordQuestBaseline: (userId: string, baseline: QuestAccountMemory) => void;
+  markQuestMoment: (userId: string, moment: QuestMoment) => void;
   /** Records what this installation has seen of the account; an award it never saw arrive is marked celebrated. */
   observe: (userId: string, view: ReturnType<typeof foundingTesterView>) => void;
   /** The celebration on screen, latched as it opened. In memory only. */
@@ -61,6 +73,14 @@ type FoundingTesterStore = {
   notice: InviteNotice;
   /** Makes or reads back the client's invite code. */
   loadInvite: () => Promise<void>;
+  /**
+   * Friends who signed up with the client's code (`GET /me/invite-friend`
+   * `counts.downloaded`). Null until read, while the switch is off, or on an API
+   * without the route. In memory only.
+   */
+  friendsDownloaded: number | null;
+  /** Pure read of the five steps and invite counts (`GET /me/founding-tester`, `GET /me/invite-friend`). */
+  loadProgress: () => Promise<void>;
   setNotice: (notice: InviteNotice) => void;
 
   /** For the account signed in; null before any attempt. */
@@ -125,13 +145,50 @@ export const useFoundingTester = create<FoundingTesterStore>()(
       hydrated: false,
       celebrated: {},
       seenOpen: {},
+      questMemory: {},
+      recordQuestBaseline: (userId, baseline) =>
+        set((state) => {
+          const prev = state.questMemory[userId];
+          if (
+            prev &&
+            prev.seenSteps === baseline.seenSteps &&
+            prev.questCompleteSeen === baseline.questCompleteSeen &&
+            prev.bugBonusSeen === baseline.bugBonusSeen &&
+            prev.friendBonusSeen === baseline.friendBonusSeen
+          ) {
+            return {};
+          }
+          return { questMemory: { ...state.questMemory, [userId]: baseline } };
+        }),
+      markQuestMoment: (userId, moment) =>
+        set((state) => ({
+          questMemory: {
+            ...state.questMemory,
+            [userId]: acknowledgeQuestMoment(state.questMemory[userId], moment),
+          },
+        })),
       observe: (userId, view) => {
         const state = get();
+        const patch: Partial<FoundingTesterStore> = {};
         if (view && view.kind !== "earned" && !state.seenOpen[userId]) {
-          set({ seenOpen: { ...state.seenOpen, [userId]: true } });
+          patch.seenOpen = { ...state.seenOpen, [userId]: true };
         } else if (view?.kind === "earned" && awardIsHistory(userId, view, state.celebrated, state.seenOpen)) {
-          set({ celebrated: { ...state.celebrated, [userId]: view.awardedAt } });
+          patch.celebrated = { ...state.celebrated, [userId]: view.awardedAt };
         }
+        // Seed quest step baseline on first sight so steps completed later from
+        // Home/Orders play Level clear once when the Founding User screen opens.
+        if (view && state.questMemory[userId]?.seenSteps === undefined) {
+          const doneCount = view.kind === "earned" ? 5 : view.doneCount;
+          patch.questMemory = {
+            ...state.questMemory,
+            [userId]: {
+              ...(state.questMemory[userId] ?? {}),
+              seenSteps: doneCount,
+              questCompleteSeen: view.kind === "earned" || doneCount >= 5,
+            },
+          };
+        }
+        if (Object.keys(patch).length > 0) set(patch);
       },
       showing: null,
       celebrate: (userId, view) =>
@@ -163,6 +220,28 @@ export const useFoundingTester = create<FoundingTesterStore>()(
             inviteStatus: "error",
             inviteError: userFacingError(error, "Could not load your invite link. Try again."),
           });
+        }
+      },
+      friendsDownloaded: null,
+      loadProgress: async () => {
+        const ownerId = useSession.getState().user?.id;
+        if (!ownerId) return;
+        void api
+          .getInviteFriend()
+          .then((read) => {
+            if (useSession.getState().user?.id !== ownerId) return;
+            const downloaded = read?.enabled ? read.counts?.downloaded : undefined;
+            useFoundingTester.setState({ friendsDownloaded: typeof downloaded === "number" ? downloaded : null });
+          })
+          .catch(() => {
+            // Switch off, older API or offline: the Founding Tester invite counts stand alone.
+          });
+        try {
+          const read = await api.getFoundingTester();
+          if (useSession.getState().user?.id !== ownerId) return;
+          applyRead(ownerId, read);
+        } catch {
+          // Keeps the last known projection; invite bonus stays withheld until read.
         }
       },
       setNotice: (notice) => set({ notice }),
@@ -235,6 +314,7 @@ export const useFoundingTester = create<FoundingTesterStore>()(
         set({
           showing: null,
           invites: null,
+          friendsDownloaded: null,
           inviteStatus: "idle",
           inviteError: null,
           notice: null,
@@ -246,7 +326,11 @@ export const useFoundingTester = create<FoundingTesterStore>()(
     {
       name: STORAGE_KEY,
       storage: createPersistStorage(),
-      partialize: (state) => ({ celebrated: state.celebrated, seenOpen: state.seenOpen }),
+      partialize: (state) => ({
+        celebrated: state.celebrated,
+        seenOpen: state.seenOpen,
+        questMemory: state.questMemory,
+      }),
       onRehydrateStorage: () => () => {
         useFoundingTester.setState({ hydrated: true });
       },

@@ -230,7 +230,7 @@ function saysClosed(card: Partial<Pick<ExpressShop, "isOpenNow" | "openStatus">>
  * only what is true of both: no delivery now. A shop that says itself it is
  * closed stays Closed, and that is checked first.
  */
-function deliveryOff(
+export function deliveryOff(
   card: Pick<ExpressShop, "unavailableReason"> & Partial<Pick<ExpressShop, "isOpenNow" | "openStatus">>,
   pause: DeliveryPause | null,
 ): pause is DeliveryPause {
@@ -312,6 +312,9 @@ export function unavailableWords(card: GreyedCard, pause: DeliveryPause | null =
     case "product_not_offered":
       return "Doesn't print this through Express";
     case "closed_now":
+      // A closed card that says when it opens (Knock's closed-card facts,
+      // gridgo-api#583 S7) reads like a closed-for-hours one (CEO answer Q4).
+      return card.nextOpeningAt || card.hours?.nextOpeningAt ? closedHoursLine(card, now) : "Closed now";
     case "on_hold":
       return "Closed now";
     case "too_far_for_delivery":

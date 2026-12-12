@@ -38,16 +38,17 @@ function expoFontPluginConfig(plugins: unknown[] | undefined): { fonts?: unknown
   return config as { fonts?: unknown };
 }
 
-describe("Satoshi font declaration", () => {
+describe("Bundled font declaration", () => {
   const pluginFonts = expoFontPluginConfig(appJson.expo.plugins).fonts;
 
-  it("embeds every Satoshi cut through the expo-font plugin", () => {
+  it("embeds every bundled font cut through the expo-font plugin", () => {
     expect(Array.isArray(pluginFonts)).toBe(true);
-    const paths = [...(pluginFonts as string[])].sort();
-    const expected = Object.keys(fontAssets)
-      .map((family) => `./assets/fonts/${family}.otf`)
+    const paths = [...(pluginFonts as string[])];
+    const familiesFromPlugin = paths
+      .map((path) => basename(path).replace(/\.(otf|ttf)$/, ""))
       .sort();
-    expect(paths).toEqual(expected);
+    const expectedFamilies = Object.keys(fontAssets).sort();
+    expect(familiesFromPlugin).toEqual(expectedFamilies);
   });
 
   it("registers family names that match the plugin filenames", () => {
@@ -56,9 +57,9 @@ describe("Satoshi font declaration", () => {
 
     for (const path of pluginFonts as string[]) {
       expect(path.startsWith("./assets/fonts/")).toBe(true);
-      expect(path.endsWith(".otf")).toBe(true);
+      expect(/\.(otf|ttf)$/.test(path)).toBe(true);
       expect(existsSync(join(root, path))).toBe(true);
-      const family = basename(path, ".otf");
+      const family = basename(path).replace(/\.(otf|ttf)$/, "");
       expect(families).toContain(family);
       expect(fontAssets[family]).toEqual(expect.any(Number));
     }
