@@ -10,6 +10,7 @@ import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRed
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
 import { FormField } from "@/components/form/FormField";
+import { InviteCodeField } from "@/components/InviteCodeField";
 import { PasswordField } from "@/components/form/PasswordField";
 import { TextField } from "@/components/form/TextField";
 import { SignupConsentFields } from "@/components/legal/SignupConsentFields";
@@ -360,6 +361,7 @@ export default function SignupScreen() {
                   onSubmitEditing={() => void createAccount()}
                 />
               </FormField>
+              <InviteCodeField disabled={busy} />
             </View>
 
             <SignupConsentFields
