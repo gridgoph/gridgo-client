@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { Href } from "expo-router";
 import { Platform, Text, View } from "react-native";
 
+import { KnockBlock, KnockRefusal, useKnockView } from "@/components/express/KnockBlock";
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 
 import { Pressable } from "@/components/Pressable";
@@ -14,6 +15,7 @@ import type { ExpressShop } from "@/lib/api";
 import { distanceLabel, pickupWalkWords, type ExpressFulfilment } from "@/lib/express";
 import type { DeliveryPause } from "@/lib/gridgoHours";
 import { isHomePrinter } from "@/lib/homePrinter";
+import { knockOpensWords } from "@/lib/knock";
 import { PHOTO_CACHE_POLICY, photoSource, photoVariant } from "@/lib/photoLinks";
 import {
   ASK_THIS_SHOP,
@@ -681,6 +683,7 @@ export function ClosedPriceCard({
   regularWait = null,
   onRatings,
   onClose,
+  printersRead,
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
@@ -690,6 +693,8 @@ export function ClosedPriceCard({
   regularWait?: RegularWaitProps | null;
   onRatings?: () => void;
   onClose: () => void;
+  /** The printer read this card came from (Knock, gridgo-api#583). */
+  printersRead?: unknown;
 }) {
   const colors = useThemeColors();
   const home = isHomePrinter(card);
@@ -704,6 +709,15 @@ export function ClosedPriceCard({
   const split = splitWorthDrawing(cardSplit(card, fulfilment));
   const regularBlocked = regularWait?.blocked ?? null;
   const [verifiedOpen, setVerifiedOpen] = useState(false);
+  const knock = useKnockView(card, printersRead);
+  const regular =
+    regularWait && regularBlocked ? (
+      <RegularWait {...regularWait} />
+    ) : (
+      <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
+        <Text className="text-button text-text-primary">Order the regular way</Text>
+      </Pressable>
+    );
 
   return (
     <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${name}, closed for its hours`}>
@@ -761,7 +775,7 @@ export function ClosedPriceCard({
             {showFee ? " · shop price" : null}
           </Text>
         ) : null}
-        <Text className="text-caption text-text-muted">You can order when it opens</Text>
+        {knock ? null : <Text className="text-caption text-text-muted">You can order when it opens</Text>}
       </View>
 
       {split ? (
@@ -781,12 +795,13 @@ export function ClosedPriceCard({
         </View>
       ) : null}
 
-      {regularWait && regularBlocked ? (
-        <RegularWait {...regularWait} />
+      {knock ? (
+        <KnockBlock card={card} view={knock} regular={regular} onTryAnother={onClose} printersRead={printersRead} />
       ) : (
-        <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Order the regular way</Text>
-        </Pressable>
+        <>
+          <KnockRefusal supplierId={card.supplierId} printersRead={printersRead} />
+          {regular}
+        </>
       )}
 
       {!home && verified ? <VerifiedShopSheet open={verifiedOpen} shopName={card.name} onClose={() => setVerifiedOpen(false)} /> : null}
@@ -805,6 +820,7 @@ export function UnavailableCard({
   regularWait = null,
   onClose,
   pause = null,
+  printersRead,
 }: {
   card: ExpressShop;
   /** GRIDGO's delivery not running, on Deliver (C12). */
@@ -813,15 +829,30 @@ export function UnavailableCard({
   /** Why the regular way waits (an Express attempt still unsettled), with its Check again. */
   regularWait?: RegularWaitProps | null;
   onClose: () => void;
+  /** The printer read this card came from (Knock, gridgo-api#583). */
+  printersRead?: unknown;
 }) {
   const regularBlocked = regularWait?.blocked ?? null;
   const colors = useThemeColors();
   const home = isHomePrinter(card);
   const name = home ? "Home printer" : card.name;
+  const knock = useKnockView(card, printersRead);
+  // CEO screen 1: a knockable shop says when it opens beside its distance.
+  const opens = knock ? knockOpensWords(card) : null;
   const where = home
-    ? [homeArea(card), homeDistanceWords(card.distanceMeters)]
-    : ["Shop", distanceLabel(card.distanceMeters)];
+    ? [homeArea(card), homeDistanceWords(card.distanceMeters), opens]
+    : ["Shop", distanceLabel(card.distanceMeters), opens];
   const why = unavailableWords(card, pause);
+  // Once knocked or answered, the knock's own box says where it stands.
+  const showWhy = !knock || knock.kind === "ready" || knock.kind === "soon" || knock.kind === "limit";
+  const regular =
+    regularWait && regularBlocked ? (
+      <RegularWait {...regularWait} />
+    ) : (
+      <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
+        <Text className="text-button text-text-primary">Order the regular way</Text>
+      </Pressable>
+    );
   return (
     <View className="gap-3 rounded-card border border-outline bg-surface p-4" accessibilityLabel={`${name}, can't take this Express order`}>
       <View className="flex-row items-center gap-3">
@@ -839,22 +870,30 @@ export function UnavailableCard({
           <Text className="text-h3 text-text-secondary" numberOfLines={1}>
             {name}
           </Text>
-          <Text className="text-body text-text-muted" numberOfLines={1}>
+          {/* The opening time wraps rather than cut to "Opens Mon 8:…" on a 390 pt phone. */}
+          <Text className="text-body text-text-muted" numberOfLines={opens ? 2 : 1}>
             {where.filter(Boolean).join(" · ")}
           </Text>
         </View>
         <CloseButton onPress={onClose} />
       </View>
-      <View className="flex-row items-center gap-2 rounded-field bg-surface-variant px-3 py-2.5" accessible accessibilityLabel={`Unavailable for Express. ${why}`}>
-        <CircleSlash size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />
-        <Text className="min-w-0 flex-1 text-body text-text-primary">{why}</Text>
-      </View>
-      {regularWait && regularBlocked ? (
-        <RegularWait {...regularWait} />
+      {showWhy ? (
+        <View className="flex-row items-center gap-2 rounded-field bg-surface-variant px-3 py-2.5" accessible accessibilityLabel={knock ? why : `Unavailable for Express. ${why}`}>
+          {knock ? (
+            <Moon size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />
+          ) : (
+            <CircleSlash size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />
+          )}
+          <Text className="min-w-0 flex-1 text-body text-text-primary">{why}</Text>
+        </View>
+      ) : null}
+      {knock ? (
+        <KnockBlock card={card} view={knock} regular={regular} onTryAnother={onClose} printersRead={printersRead} />
       ) : (
-        <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Order the regular way</Text>
-        </Pressable>
+        <>
+          <KnockRefusal supplierId={card.supplierId} printersRead={printersRead} />
+          {regular}
+        </>
       )}
     </View>
   );

@@ -4,6 +4,7 @@ import { ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEve
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DeliveryMinimumNotice, RegularWait, type DeliveryMinimumWays, type RegularWaitProps } from "@/components/express/PrinterCard";
+import { KnockBlock, KnockRefusal, useKnockView } from "@/components/express/KnockBlock";
 import {
   PhotoRows,
   ProfileAvatar,
@@ -217,12 +218,40 @@ export function OpenShopAction({
  * A closed shop's way on, until Knock is in the profile: the regular way, or
  * why it waits. Never words that it cannot take Express (CEO decision 4).
  */
-export function ClosedShopAction({ onRegular, regularWait }: { onRegular: () => void; regularWait?: RegularWaitProps | null }) {
-  if (regularWait?.blocked) return <RegularWait {...regularWait} />;
-  return (
+/**
+ * A closed shop's bottom bar: the map card's own Knock (gridgo-api#583), the
+ * same state and component, so knocking from the profile is knocking from the
+ * card. A shop that cannot be knocked shows what its card shows: a refusal
+ * line if GRIDGO just refused, then Order the regular way (or its wait).
+ */
+export function ClosedShopAction({
+  card,
+  printersRead,
+  onRegular,
+  onTryAnother,
+  regularWait,
+}: {
+  card: ExpressShop;
+  /** The printer read this card came from: a refusal hides Knock on it only. */
+  printersRead: unknown;
+  onRegular: () => void;
+  onTryAnother: () => void;
+  regularWait?: RegularWaitProps | null;
+}) {
+  const knock = useKnockView(card, printersRead);
+  const regular = regularWait?.blocked ? (
+    <RegularWait {...regularWait} />
+  ) : (
     <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
       <Text className="text-button text-text-primary">Order the regular way</Text>
     </Pressable>
+  );
+  if (knock) return <KnockBlock card={card} view={knock} regular={regular} onTryAnother={onTryAnother} printersRead={printersRead} />;
+  return (
+    <View className="gap-3">
+      <KnockRefusal supplierId={card.supplierId} printersRead={printersRead} />
+      {regular}
+    </View>
   );
 }
 
