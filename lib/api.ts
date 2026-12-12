@@ -908,6 +908,12 @@ export type PlatformSettings = {
    */
   closedShopPrice?: { enabled: boolean };
   /**
+   * Invite a friend release switch (gridgo-api#596, `docs/INVITE_FRIEND_API.md`).
+   * Absent on an older GRIDGO, which reads as off: today's invite screen and no
+   * Invite code field at sign-up.
+   */
+  inviteFriend?: { enabled: boolean };
+  /**
    * Whether checkout refuses a hardbound line without its cover and spine
    * (gridgo-api `docs/HARDBOUND_COVER_API.md`). Absent reads as off. A line
    * says the same per item in `coverSpineRequired`.
@@ -3869,6 +3875,47 @@ export async function acknowledgeTesterTracking(
   return request<FoundingTesterRead>(`/orders/${encodeURIComponent(orderId)}/tester-tracking`, {
     method: "POST",
     body: JSON.stringify(installationId ? { installationId } : {}),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Invite a friend (gridgo-api#596). Contract: gridgo-api
+// `docs/INVITE_FRIEND_API.md`. Behind the `inviteFriend` release switch: off,
+// `GET` answers `{enabled:false}` and both `POST`s answer
+// `409 invite_friend_off`; an older GRIDGO answers 404.
+// ---------------------------------------------------------------------------
+
+/** The invite, as GRIDGO answers every Invite a friend route. Counts only. */
+export type InviteFriendRead = {
+  serverTime: string;
+  enabled: boolean;
+  /** The client's permanent personal code; null until `POST /me/invite-friend/code`. */
+  code?: string | null;
+  /** The GRIDGO invite link carrying the code; null while Super Admin has not set its address. */
+  link?: string | null;
+  voucherValidityDays?: number;
+  counts?: { downloaded: number; firstOrder: number; vouchersEarned: number };
+  /** The caller's own referral, when they joined with someone else's code. The inviter is never named. */
+  invitedBy?: { status: string; countedAt?: string | null; firstOrderAt?: string | null } | null;
+};
+
+export async function getInviteFriend(): Promise<InviteFriendRead> {
+  return request<InviteFriendRead>("/me/invite-friend");
+}
+
+/** Makes the client's personal code if missing (idempotent). */
+export async function createInviteFriendCode(installationId: string | null): Promise<InviteFriendRead> {
+  return request<InviteFriendRead>("/me/invite-friend/code", {
+    method: "POST",
+    body: JSON.stringify(installationId ? { installationId } : {}),
+  });
+}
+
+/** Sign-up with a friend's code, sent once right after the account is made. */
+export async function claimInviteFriend(code: string, installationId: string): Promise<InviteFriendRead> {
+  return request<InviteFriendRead>("/me/invite-friend/claim", {
+    method: "POST",
+    body: JSON.stringify({ code, installationId }),
   });
 }
 
