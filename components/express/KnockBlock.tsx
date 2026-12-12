@@ -1,11 +1,9 @@
-import { useRouter } from "expo-router";
 import { Clock, Hand } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
-import { openKnockOrder } from "@/hooks/useKnockAnswers";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import type { ExpressShop } from "@/lib/api";
 import {
@@ -224,11 +222,13 @@ function WaitDots({ share }: { share: number }) {
   );
 }
 
-/** A yes the map's card carries: the request is one tap away, never opened by itself. */
+/**
+ * A yes the map's card carries: the request is one tap away, never opened by
+ * itself. The map opens it (`useKnockAnswers`), so this card needs no router.
+ */
 function OpenRequest({ orderId }: { orderId: string }) {
-  const router = useRouter();
   return (
-    <Pressable onPress={() => openKnockOrder(router, orderId)} accessibilityRole="button" className="gg-btn-primary">
+    <Pressable onPress={() => useExpressKnock.getState().requestOpen(orderId)} accessibilityRole="button" className="gg-btn-primary">
       <Text className="text-button text-action-yellow-on">Open your request</Text>
     </Pressable>
   );

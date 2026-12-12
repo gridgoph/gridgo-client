@@ -81,6 +81,8 @@ export function useKnockAnswers({
 
   // "Can take it": into the accept-first waiting screen, once.
   const accepted = useExpressKnock((state) => {
+    // "Open your request" on a yes only the card carries.
+    if (state.requested && !state.opened[state.requested]) return state.requested;
     for (const record of Object.values(knockRecords(state))) {
       const orderId = record.knock?.status === "accepted" ? (record.knock.orderId ?? null) : null;
       if (orderId && !state.opened[orderId]) return orderId;
@@ -89,22 +91,13 @@ export function useKnockAnswers({
   });
   useEffect(() => {
     if (!accepted || !focused) return;
-    openKnockOrder(router, accepted);
+    const express = useExpress.getState();
+    if (express.leaving || express.step !== "printer") return;
+    const flow = expressFlow();
+    useExpressKnock.getState().markOpened(accepted);
+    express.leave();
+    requestAnimationFrame(() => {
+      if (expressFlow() === flow) router.replace({ pathname: "/express/order/[id]", params: { id: accepted } });
+    });
   }, [accepted, focused, router]);
-}
-
-/**
- * Leaves the map for the order a shop's yes made, on the accept-first waiting
- * screen, as a sent request does. Once per order; nothing while the map is
- * already leaving or is not on the printer step.
- */
-export function openKnockOrder(router: ReturnType<typeof useRouter>, orderId: string): void {
-  const express = useExpress.getState();
-  if (express.leaving || express.step !== "printer") return;
-  const flow = expressFlow();
-  useExpressKnock.getState().markOpened(orderId);
-  express.leave();
-  requestAnimationFrame(() => {
-    if (expressFlow() === flow) router.replace({ pathname: "/express/order/[id]", params: { id: orderId } });
-  });
 }

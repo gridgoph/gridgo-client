@@ -31,10 +31,13 @@ type KnockState = {
   refusals: Record<string, string>;
   /** Orders a "can take it" answer already opened, so the screen moves once. */
   opened: Record<string, true>;
+  /** "Open your request" tapped on a yes the card carries; the map opens it (`useKnockAnswers`). */
+  requested: string | null;
   knock: (card: api.ExpressShop, printersRead: unknown) => Promise<void>;
   /** Reads this shop's knock once; `knockId` is the card's own (S7) when the phone sent none. */
   read: (supplierId: string, knockId?: string | null) => Promise<void>;
   markOpened: (orderId: string) => void;
+  requestOpen: (orderId: string) => void;
   clearError: (supplierId: string) => void;
 };
 
@@ -57,7 +60,7 @@ const reading = new Set<string>();
 
 function current(set: (partial: Partial<KnockState>) => void, get: () => KnockState): void {
   const flow = expressFlow();
-  if (get().flow !== flow) set({ flow, records: {}, errors: {}, hiddenOn: {}, refusals: {}, sending: null });
+  if (get().flow !== flow) set({ flow, records: {}, errors: {}, hiddenOn: {}, refusals: {}, sending: null, requested: null });
 }
 
 export const useExpressKnock = create<KnockState>((set, get) => ({
@@ -68,6 +71,7 @@ export const useExpressKnock = create<KnockState>((set, get) => ({
   hiddenOn: {},
   refusals: {},
   opened: {},
+  requested: null,
 
   knock: async (card, printersRead) => {
     current(set, get);
@@ -132,7 +136,8 @@ export const useExpressKnock = create<KnockState>((set, get) => ({
     }
   },
 
-  markOpened: (orderId) => set({ opened: { ...get().opened, [orderId]: true } }),
+  markOpened: (orderId) => set({ opened: { ...get().opened, [orderId]: true }, requested: null }),
+  requestOpen: (orderId) => set({ requested: orderId }),
 
   clearError: (supplierId) => {
     if (get().errors[supplierId]) set({ errors: without(get().errors, supplierId) });

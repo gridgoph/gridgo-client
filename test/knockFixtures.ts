@@ -71,6 +71,7 @@ export function seedKnockMap(card: ExpressShop = knockCard(), record: KnockRecor
     refusals: {},
     sending: null,
     opened: {},
+    requested: null,
   });
 }
 
