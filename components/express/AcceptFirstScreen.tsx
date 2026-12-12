@@ -42,6 +42,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import * as api from "@/lib/api";
 import { ASK_STEPS, ASK_WAIT_LINE, askNoDealLine, askNoDealTitle, isAskPriceOrder } from "@/lib/askPrice";
+import { isKnockOrder, knockOrderMoveLine } from "@/lib/knock";
 import {
   acceptFirstStage,
   backdropPinCards,
@@ -535,9 +536,12 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
     : paidSome
       ? { label: "Downpayment paid, balance later", state: "done" }
       : { label: "You pay once they accept", state: "next" };
-  const moveLine = windowSeconds
-    ? `No answer in ${acceptWindowWords(windowSeconds)}, or they say no? We send it to the next nearest open shop automatically.`
-    : "If they don't answer in time, or say no, we send it to the next nearest open shop automatically.";
+  // A knocked order is for this shop only: GRIDGO never moves it (gridgo-api S4).
+  const moveLine = isKnockOrder(order)
+    ? knockOrderMoveLine(windowSeconds ? acceptWindowWords(windowSeconds) : null)
+    : windowSeconds
+      ? `No answer in ${acceptWindowWords(windowSeconds)}, or they say no? We send it to the next nearest open shop automatically.`
+      : "If they don't answer in time, or say no, we send it to the next nearest open shop automatically.";
   return (
     <>
       <View className="flex-row items-center gap-4">

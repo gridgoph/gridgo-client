@@ -7232,7 +7232,69 @@ export type ExpressPrinterFacts = {
   nextOpeningAt?: string | null;
   /** Shop opening-hours summary, if GRIDGO sends it on Express cards. */
   hours?: ShopHours | null;
+  /**
+   * Knock (gridgo-api#583, piece S7): on a closed card GRIDGO lets this client
+   * knock, this client's knock state and limits. Absent on an older server, with
+   * `knock.enabled` off, or on a shop that cannot be knocked: no Knock is shown.
+   */
+  knock?: ExpressCardKnock | null;
+  /** The shop's week on a knockable closed card (S7); null for a home printer. */
+  weeklyHours?: ExpressWeeklyHours[] | null;
 };
+
+export type ExpressKnockStatus = "waiting" | "accepted" | "declined" | "expired" | "withdrawn" | (string & {});
+
+/**
+ * The knock facts a closed card carries (piece S7, gridgo-api#640): always the
+ * reading client's own knocks on this shop. Read through `lib/knock.ts`.
+ */
+export type ExpressCardKnock = {
+  /** Whether `POST /express/knocks` would take a knock right now. */
+  canKnock?: boolean;
+  /** When `canKnock` is false, the code that route would answer (`knock_too_soon`, `night_knocks_off`, …). */
+  reason?: string | null;
+  /** The latest knock on this shop this Manila day, within the wait, or still waiting. */
+  id?: string | null;
+  status?: ExpressKnockStatus | null;
+  expiresAt?: string | null;
+  nextKnockAt?: string | null;
+  knocksLeftToday?: number | null;
+  orderId?: string | null;
+  /** Not sent by the map; set on a knock this phone read itself. */
+  createdAt?: string | null;
+  /**
+   * gridgo-api#641: the shop turned Night knocks off and it is night. Sent
+   * beside a cooldown or daily limit that `reason` still reports first.
+   */
+  nightKnocksOff?: boolean;
+};
+
+/** One open window of a shop's week (S7): `weekday` 0 = Sunday, minutes after Manila midnight. */
+/** One opening window and the weekdays (0 = Sunday) it covers, grouped as gridgo-api#640 sends them. */
+export type ExpressWeeklyHours = { days: number[]; opensMinute: number; closesMinute: number };
+
+/** The job a knock carries: facts only, never a file, name or place (gridgo-api `docs/EXPRESS_API.md#knock-a-closed-shop`). */
+export type ExpressKnockJob = {
+  productType: "documents" | "plans" | (string & {});
+  fulfillmentMode: "pickup" | "delivery" | (string & {});
+  items: { paper?: string; colour?: string; planType?: string; quantity?: number }[];
+};
+
+export type ExpressKnock = {
+  id: string;
+  supplierId: string;
+  shopName: string;
+  status: ExpressKnockStatus;
+  job: ExpressKnockJob | null;
+  distanceMeters: number | null;
+  createdAt: string | null;
+  expiresAt: string | null;
+  answeredAt: string | null;
+  /** Set once the shop said yes: the accept-first order it opened for this client. */
+  orderId?: string | null;
+};
+
+export type ExpressKnockAnswer = { knock: ExpressKnock; nextKnockAt: string | null; knocksLeftToday: number | null };
 
 export type ExpressUnavailableReason =
   | "express_off"
@@ -7375,6 +7437,11 @@ export type ExpressDraftBody = {
   acceptFirst?: boolean;
   /** With `acceptFirst`: the list order a refused request moves along. */
   sort?: ExpressPrinterSort;
+  /**
+   * Knock (gridgo-api#583): a draft for a shop closed by its hours, usable only
+   * by `POST /express/knocks`. Refused unless that shop can be knocked.
+   */
+  knock?: true;
 };
 
 /** Express quotes carry no fee rate or percentage: amounts only. */
@@ -7518,6 +7585,11 @@ export type ExpressOrder = {
   priceDiscussion?: ExpressPriceDiscussion | null;
   /** Ask price attempts (#530): no listed price to keep. */
   askPrice?: boolean;
+  /**
+   * The order a knocked shop's yes made (gridgo-api#583, S4). It is for that
+   * shop only: a miss or a no closes it, never sends it to another shop.
+   */
+  fromKnock?: boolean;
   /** Every applied printing-price change, oldest first (gridgo-api#570); absent from an older GRIDGO. Read through `priceChangesOf`. */
   priceChanges?: ExpressPriceChange[];
 };
@@ -7994,6 +8066,44 @@ export async function prepareExpressPreview(body: {
  */
 export async function discardExpressDraft(cartId: string): Promise<void> {
   await request(`/express/drafts/${encodeURIComponent(cartId)}`, { method: "DELETE" });
+}
+
+/**
+ * `POST /express/knocks` (gridgo-api#583): ask one shop closed by its hours to
+ * take the job in `cartId` (a knock draft). `409 knock_too_soon` and
+ * `knock_daily_limit` carry `nextKnockAt` and `knocksLeftToday`.
+ */
+export async function createExpressKnock(body: { cartId: string; supplierId: string }): Promise<ExpressKnockAnswer> {
+  return request<ExpressKnockAnswer>("/express/knocks", { method: "POST", body: JSON.stringify(body) });
+}
+
+/**
+ * The one job a "Who prints it?" visit tells GRIDGO about (Clients waiting,
+ * gridgo-api#583 S5): facts only, never a file, a name or an address.
+ * Documents: `paper` and `colour`, `quantity` pages. Plans: the plan size,
+ * `planType`, `colour` (`blue` for blue ink or blue paper), `quantity` sheets.
+ */
+export type ExpressDemandJob =
+  | { productType: "documents"; paper: string; colour: "bw" | "colour"; quantity: number }
+  | { productType: "plans"; paper: string; planType: string; colour: "bw" | "colour" | "blue"; quantity: number };
+
+export type ExpressDemandBody = {
+  location: { lat: number; lng: number };
+  fulfillmentMode: "pickup" | "delivery";
+  job: ExpressDemandJob;
+};
+
+/**
+ * `POST /express/demand`: "a client near you wants to print now". Always
+ * `{ok:true}`; the caller never waits on it and never reads its answer.
+ */
+export async function sendExpressDemand(body: ExpressDemandBody): Promise<void> {
+  await request("/express/demand", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** `GET /express/knocks/:id` — the client's own knock, read once per answer notice (never polled). */
+export async function readExpressKnock(id: string): Promise<ExpressKnockAnswer> {
+  return request<ExpressKnockAnswer>(`/express/knocks/${encodeURIComponent(id)}`);
 }
 
 /** `POST /express/drafts` — a fresh internal draft for one exact set of choices. */
