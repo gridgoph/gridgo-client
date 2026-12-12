@@ -1,4 +1,4 @@
-import { ApiError, type ExpressKnock } from "@/lib/api";
+import { ApiError, type ExpressKnock, type Order } from "@/lib/api";
 import {
   KNOCK_LIMIT_LINE,
   KNOCK_NOT_POSSIBLE,
@@ -14,6 +14,8 @@ import {
   knockJobLine,
   knockOffer,
   knockOpensWords,
+  knockOrderEnded,
+  knockOrderEndedFrom,
   knockView,
   knockWaitingLine,
 } from "@/lib/knock";
@@ -125,6 +127,89 @@ describe("knockView", () => {
       kind: "accepted",
       orderId: "ord_9",
       fromCard: false,
+    });
+  });
+
+  describe("a yes whose order is over (switch-on test, finding F2)", () => {
+    // The map's card after the yes: the wait to knock again is over, so GRIDGO would take a knock.
+    const yes = { canKnock: true, reason: null, id: "knk_9", status: "accepted" as const, orderId: "ord_9", expiresAt: minutes(-5), nextKnockAt: null, knocksLeftToday: 2 };
+    const accepted = { knock: { ...waiting, id: "knk_9", status: "accepted", orderId: "ord_9" }, nextKnockAt: null, knocksLeftToday: 2 };
+    const knockOrder = (change: Partial<Order> & { payBy?: string }): Parameters<typeof knockOrderEnded>[0] => ({
+      state: change.state ?? "awaiting_initial_payment",
+      fulfillmentMode: "pickup",
+      payments: change.payments,
+      expressOrder: { status: "accepted", paymentTiming: "after_acceptance", payBy: change.payBy ?? minutes(3), fromKnock: true, events: [] } as unknown as Order["expressOrder"],
+    });
+
+    it("keeps offering the request while the order is alive", () => {
+      expect(knockOrderEnded(knockOrder({}), false, NOW)).toBe(false);
+      expect(knockOrderEnded(null, false, NOW)).toBe(false);
+      expect(knockView(yes, null, NOW, {}, {})).toEqual({ kind: "accepted", orderId: "ord_9", fromCard: true });
+      expect(knockView(yes, accepted, NOW, {}, {})).toEqual({ kind: "accepted", orderId: "ord_9", fromCard: false });
+    });
+
+    it("offers Knock again once the order was cancelled", () => {
+      expect(knockOrderEnded(knockOrder({ state: "cancelled" }), false, NOW)).toBe(true);
+      // Only the inbox has seen it: a row's live order state.
+      expect(knockOrderEnded(null, true, NOW)).toBe(true);
+      expect(knockView(yes, null, NOW, {}, { ord_9: true })).toEqual({ kind: "ready" });
+      expect(knockView(yes, accepted, NOW, {}, { ord_9: true })).toEqual({ kind: "ready" });
+      // Another order over says nothing about this one.
+      expect(knockView(yes, null, NOW, {}, { ord_1: true })).toEqual({ kind: "accepted", orderId: "ord_9", fromCard: true });
+    });
+
+    it("offers Knock again once the time to pay ran out with nothing sent", () => {
+      expect(knockOrderEnded(knockOrder({ payBy: minutes(-1) }), false, NOW)).toBe(true);
+      // A payment sent before the window closed keeps the order.
+      expect(
+        knockOrderEnded(knockOrder({ payBy: minutes(-1), payments: { initial: { status: "submitted" } } as unknown as Order["payments"] }), false, NOW),
+      ).toBe(false);
+      expect(knockView(yes, null, NOW, {}, { ord_9: true })).toEqual({ kind: "ready" });
+    });
+
+    it("falls back to the card's own limits, not a bare Knock", () => {
+      const tooSoon = { ...yes, canKnock: false, reason: "knock_too_soon", nextKnockAt: minutes(4) };
+      expect(knockView(tooSoon, null, NOW, {}, { ord_9: true })).toEqual({ kind: "soon" });
+      const used = { ...yes, canKnock: false, reason: "knock_daily_limit", knocksLeftToday: 0 };
+      expect(knockView(used, null, NOW, {}, { ord_9: true })).toEqual({ kind: "limit" });
+    });
+
+    describe("from what the phone holds", () => {
+      const row = (change: Partial<Order> & { payBy?: string }) => ({ id: "ord_9", ...knockOrder(change) }) as unknown as Order;
+      const unpaidPastPayBy = row({ payBy: minutes(-1) });
+      const fresh = (orders: Order[]) => ({ owner: 1, orders, stale: false });
+
+      it("reads a fresh orders list as before", () => {
+        expect(knockOrderEndedFrom("ord_9", fresh([unpaidPastPayBy]), 1, [], NOW)).toBe(true);
+        expect(knockOrderEndedFrom("ord_9", fresh([row({})]), 1, [], NOW)).toBe(false);
+        expect(knockOrderEndedFrom(null, fresh([row({ state: "cancelled" })]), 1, [], NOW)).toBe(false);
+      });
+
+      it("never runs the pay-window check on a stale row: it may have been paid since", () => {
+        expect(knockOrderEndedFrom("ord_9", { owner: 1, orders: [unpaidPastPayBy], stale: true }, 1, [], NOW)).toBe(false);
+      });
+
+      it("still reads a stale cancelled row as over", () => {
+        expect(knockOrderEndedFrom("ord_9", { owner: 1, orders: [row({ state: "cancelled" })], stale: true }, 1, [], NOW)).toBe(true);
+      });
+
+      it("ignores another account's snapshot", () => {
+        expect(knockOrderEndedFrom("ord_9", { owner: 0, orders: [row({ state: "cancelled" })], stale: false }, 1, [], NOW)).toBe(false);
+        expect(knockOrderEndedFrom("ord_9", { owner: 0, orders: [unpaidPastPayBy], stale: false }, 1, [], NOW)).toBe(false);
+      });
+
+      it("reads an inbox row whose live order state is cancelled", () => {
+        const empty = { owner: 1, orders: null, stale: false };
+        expect(knockOrderEndedFrom("ord_9", empty, 1, [{ orderId: "ord_9", orderState: "cancelled" }], NOW)).toBe(true);
+        expect(knockOrderEndedFrom("ord_9", empty, 1, [{ orderId: "ord_1", orderState: "cancelled" }], NOW)).toBe(false);
+        expect(knockOrderEndedFrom("ord_9", empty, 1, [{ orderId: "ord_9", orderState: "awaiting_initial_payment" }], NOW)).toBe(false);
+      });
+    });
+
+    it("leaves a no as it was", () => {
+      const declined = { knock: { ...waiting, status: "declined" }, nextKnockAt: minutes(5), knocksLeftToday: 2 };
+      expect(knockView(offer, declined, NOW, {}, { ord_9: true })).toEqual({ kind: "declined", knockAgain: false });
+      expect(knockView(offer, declined, NOW)).toEqual({ kind: "declined", knockAgain: false });
     });
   });
 

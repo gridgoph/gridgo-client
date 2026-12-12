@@ -9,6 +9,7 @@ import type { ExpressShop } from "@/lib/api";
 import {
   KNOCK_EXPIRED_BODY,
   knockName,
+  knockOrderEndedFrom,
   knockAgainLine,
   knockButtonLine,
   knockButtonSubline,
@@ -22,7 +23,10 @@ import {
   knockWaitShare,
   type KnockView,
 } from "@/lib/knock";
+import { liveGeneration } from "@/lib/live";
+import { useRecentOrderSnapshot } from "@/lib/recentOrders";
 import { useExpressKnock, knockRecords } from "@/store/expressKnock";
+import { useNotifications } from "@/store/notifications";
 
 /**
  * Where this card's Knock stands, or null when the card offers none: an older
@@ -37,9 +41,15 @@ export function useKnockView(card: ExpressShop, printersRead: unknown): KnockVie
   // Minutes on the card: a second's tick only while a counter is running.
   const ticking = record?.knock?.status === "waiting" || offer?.status === "waiting" || record?.nextKnockAt != null || offer?.nextKnockAt != null;
   const now = useServerNow(ticking ? 1000 : 60_000);
+  // A yes whose order is over (F2): read from the orders list and the inbox
+  // this phone already holds, never a new request.
+  const orderId = record?.knock ? (record.knock.orderId ?? null) : (offer?.orderId ?? null);
+  const snapshot = useRecentOrderSnapshot((state) => state);
+  const inbox = useNotifications((state) => state.items);
   if (hidden && record?.knock?.status !== "waiting") return null;
   if (!offer && !record) return null;
-  return knockView(offer, record, now, opened);
+  const ended = orderId && knockOrderEndedFrom(orderId, snapshot, liveGeneration(), inbox, now) ? { [orderId]: true as const } : undefined;
+  return knockView(offer, record, now, opened, ended);
 }
 
 /**
