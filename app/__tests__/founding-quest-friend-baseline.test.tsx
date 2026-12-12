@@ -12,7 +12,6 @@ import { renderScreen } from "@/test/renderScreen";
  */
 
 jest.mock("expo-router", () => ({
-  Stack: { Screen: () => null },
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useFocusEffect: (effect: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports

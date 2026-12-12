@@ -362,8 +362,10 @@ function LevelCard({
 
       <View style={{ paddingHorizontal: 14, paddingTop: 13, paddingBottom: 14, gap: 12 }}>
         <PixelPanel fill={palette.panelHigh} line={palette.line} lineWidth={2} radius={6}>
-          <View style={{ minHeight: 55, flexDirection: "row", alignItems: "center", paddingVertical: 7, paddingLeft: 10, paddingRight: 12, gap: 12 }}>
-            <QuestLabel color={palette.label}>UPGRADE</QuestLabel>
+          <View style={{ minHeight: 55, flexDirection: "row", alignItems: "center", paddingVertical: 7, paddingLeft: 10, paddingRight: 10, gap: 10 }}>
+            <QuestLabel color={palette.label} style={{ fontSize: 8, lineHeight: 12, letterSpacing: 0 }}>
+              UPGRADE
+            </QuestLabel>
             <Text style={{ flex: 1, fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 20, color: palette.title }}>
               <Text style={{ fontFamily: fontFamily.bold }}>{spec.upgrade}</Text> · {spec.upgradeLine}
             </Text>

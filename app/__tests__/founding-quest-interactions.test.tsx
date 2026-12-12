@@ -11,10 +11,7 @@ import { renderScreen } from "@/test/renderScreen";
  * help modal, and once-only Level clear / Quest complete / bonus pop-ups.
  */
 
-const mockStackScreen = jest.fn((_props: { options?: { headerRight?: () => unknown } }) => null);
-
 jest.mock("expo-router", () => ({
-  Stack: { Screen: (props: { options?: { headerRight?: () => unknown } }) => mockStackScreen(props) },
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useFocusEffect: (effect: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports

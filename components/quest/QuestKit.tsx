@@ -88,7 +88,7 @@ export function PixelPanel({
 /** Press Start 2P, the game's face: headings, buttons, bubbles and labels. */
 /**
  * The small overline labels (LEVEL n · NOW, UPGRADE, DONE, BONUS…): the app's
- * medium cut at the overline size, 12/16. Press Start 2P is kept for the
+ * medium cut at 10/14, the report's label size. Press Start 2P is kept for the
  * game's headings, buttons and Xeno's bubble, where it reads at a glance.
  */
 export function QuestLabel({
@@ -107,7 +107,7 @@ export function QuestLabel({
   return (
     <Text
       testID={testID}
-      style={[{ fontFamily: bold ? fontFamily.bold : fontFamily.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, color }, style]}
+      style={[{ fontFamily: bold ? fontFamily.bold : fontFamily.medium, fontSize: 10, lineHeight: 14, letterSpacing: 0.4, color }, style]}
     >
       {children}
     </Text>
