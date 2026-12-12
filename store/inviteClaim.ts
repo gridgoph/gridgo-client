@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import * as api from "@/lib/api";
-import { claimNoticeCopy, claimOutcome, normalizeInviteCode } from "@/lib/inviteFriend";
+import { claimNoticeCopy, claimOutcome, inviteCodeFromClipboard, inviteCodeFromInput, normalizeInviteCode } from "@/lib/inviteFriend";
 import { defaultHandoverReaders, readHandoverCode, type HandoverReaders } from "@/lib/inviteHandover";
 import { installationId } from "@/lib/installationId";
 import { createPersistStorage } from "@/lib/persistStorage";
@@ -67,7 +67,8 @@ export const useInviteClaim = create<InviteClaimState>()(
       handoverChecked: false,
       retry: null,
       notice: null,
-      setCode: (code) => set({ code, source: "typed" }),
+      // A pasted invite link becomes its code, so the field shows what is sent.
+      setCode: (code) => set({ code: inviteCodeFromClipboard(code) ?? code, source: "typed" }),
       checkHandover: async (readers = defaultHandoverReaders) => {
         await whenHydrated();
         if (get().handoverChecked) return;
@@ -81,7 +82,7 @@ export const useInviteClaim = create<InviteClaimState>()(
         while (claiming) await claiming;
         const state = get();
         const retry = state.retry && state.retry.userId === user.id && state.retry.until > Date.now() ? state.retry : null;
-        const typed = provisioned ? normalizeInviteCode(state.code) : null;
+        const typed = provisioned ? inviteCodeFromInput(state.code) : null;
         const code = typed ?? retry?.code ?? null;
         // Sent once: the field empties whatever happens next. A phone with an
         // account on it is past its first open, so the hand-over is never read.

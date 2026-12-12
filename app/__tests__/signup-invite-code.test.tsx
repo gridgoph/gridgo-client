@@ -53,7 +53,7 @@ it("offers an empty field to type into when no code came with the link", async (
   await renderScreen(<SignupScreen />);
 
   expect((await screen.findByLabelText("Invite code")).props.value).toBe("");
-  expect(screen.getByText("From the friend who shared GRIDGO with you.")).toBeTruthy();
+  expect(screen.getByText("From the friend who shared GRIDGO with you. You can paste their link.")).toBeTruthy();
 });
 
 it.each([

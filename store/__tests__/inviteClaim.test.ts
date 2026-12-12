@@ -35,6 +35,14 @@ describe("sign-up with a code", () => {
     expect(claim).toHaveBeenCalledTimes(1);
   });
 
+  it("takes the code out of a pasted invite link", async () => {
+    claim.mockResolvedValue({ serverTime: "x", enabled: true });
+    useInviteClaim.getState().setCode(` ${LINK} `);
+    expect(useInviteClaim.getState().code).toBe(CODE);
+    await useInviteClaim.getState().accountArrived(friend, true);
+    expect(claim).toHaveBeenCalledWith(CODE, expect.any(String));
+  });
+
   it("sends nothing without a code", async () => {
     await useInviteClaim.getState().accountArrived(friend, true);
     expect(claim).not.toHaveBeenCalled();

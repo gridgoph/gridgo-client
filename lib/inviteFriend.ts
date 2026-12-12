@@ -53,13 +53,19 @@ export function inviteCodeFromReferrer(referrer: string | null | undefined): str
     // Keep it as it came.
   }
   if (BARE_CODE.test(raw)) return normalizeInviteCode(raw);
-  for (const part of referrer.split("&")) {
-    const [key, ...rest] = part.split("=");
-    if (key?.trim() !== "code") continue;
-    try {
-      return normalizeInviteCode(decodeURIComponent(rest.join("=")));
-    } catch {
-      return null;
+  // As Play passes it, then once more decoded in case the whole value arrived encoded.
+  for (const query of [referrer, raw]) {
+    for (const part of query.split("&")) {
+      const [key, ...rest] = part.split("=");
+      if (key?.trim() !== "code") continue;
+      let value = rest.join("=");
+      try {
+        value = decodeURIComponent(value);
+      } catch {
+        // Keep it as it came.
+      }
+      const code = normalizeInviteCode(value);
+      if (code) return code;
     }
   }
   return null;
@@ -82,6 +88,14 @@ export function inviteCodeFromClipboard(text: string | null | undefined): string
   }
   if (url.protocol !== "https:" || !/^\/invite\/?$/.test(url.pathname)) return null;
   return normalizeInviteCode(url.searchParams.get("code"));
+}
+
+/**
+ * The code in what someone typed or pasted into the Invite code field: an
+ * invite link gives up its code; anything else is trimmed and upper-cased.
+ */
+export function inviteCodeFromInput(text: string | null | undefined): string | null {
+  return inviteCodeFromClipboard(text) ?? normalizeInviteCode(text);
 }
 
 export type InviteFriendView = {

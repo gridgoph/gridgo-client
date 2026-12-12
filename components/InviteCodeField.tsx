@@ -37,7 +37,7 @@ export function InviteCodeField({ disabled }: { disabled?: boolean }) {
     <FormField
       label="Invite code"
       optional
-      helper={source === "link" && code ? "Filled in from your invite link." : "From the friend who shared GRIDGO with you."}
+      helper={source === "link" && code ? "Filled in from your invite link." : "From the friend who shared GRIDGO with you. You can paste their link."}
     >
       <TextField
         value={code}

@@ -2,6 +2,7 @@ import { ApiError, type InviteFriendRead } from "@/lib/api";
 import {
   claimOutcome,
   inviteCodeFromClipboard,
+  inviteCodeFromInput,
   inviteCodeFromReferrer,
   inviteFriendCounts,
   inviteFriendExplainer,
@@ -66,6 +67,10 @@ describe("the hand-over", () => {
   it("reads the Play install referrer's code", () => {
     // What the invite page sends (gridgo-landing#70): `&referrer=<code>`.
     expect(inviteCodeFromReferrer(CODE)).toBe(CODE);
+    // What the invite page sends (gridgo-landing#70): `referrer=code%3D<code>`, with Google's utm_* beside it.
+    expect(inviteCodeFromReferrer(`code=${CODE}`)).toBe(CODE);
+    expect(inviteCodeFromReferrer(`utm_source=google-play&utm_medium=organic&code=${CODE}&utm_campaign=x`)).toBe(CODE);
+    expect(inviteCodeFromReferrer(`code%3D${CODE}%26utm_source%3Dgoogle-play`)).toBe(CODE);
     expect(inviteCodeFromReferrer(`code=${CODE.toLowerCase()}&utm_source=gridgo`)).toBe(CODE);
     expect(inviteCodeFromReferrer(`utm_source=x&code%3D=1&code=${CODE}`)).toBe(CODE);
     expect(inviteCodeFromReferrer("utm_source=google-play&utm_medium=organic")).toBeNull();
@@ -93,6 +98,12 @@ describe("the hand-over", () => {
       await readHandoverCode({ platform: "android", installReferrer: () => Promise.reject(new Error("service")), clipboard }),
     ).toBeNull();
   });
+});
+
+it("takes a typed code or a pasted invite link in the field", () => {
+  expect(inviteCodeFromInput(` ${CODE.toLowerCase()} `)).toBe(CODE);
+  expect(inviteCodeFromInput(LINK)).toBe(CODE);
+  expect(inviteCodeFromInput("")).toBeNull();
 });
 
 it("normalizes codes as GRIDGO compares them", () => {
