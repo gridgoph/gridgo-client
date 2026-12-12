@@ -1893,27 +1893,6 @@ export async function registerDeviceUnclaimed(
   }
 }
 
-/** The caller's own registrations, always — there is no route to anyone else's. */
-export async function listDevices(): Promise<Device[]> {
-  const result = await request<{ devices: Device[] }>("/devices");
-  return result.devices;
-}
-
-/**
- * Drop one registration.
- *
- * Prefer passing the token to {@link logout}. This exists for the case where
- * the session is still valid and only push is being turned off. A token
- * registered to a different account returns `404`, exactly as an unregistered
- * one does, so that asking cannot answer "is this token someone else's?".
- */
-export async function unregisterDevice(token: string): Promise<void> {
-  await request("/devices/unregister", {
-    method: "POST",
-    body: JSON.stringify({ token }),
-  });
-}
-
 export async function me(options?: RequestOptions): Promise<User> {
   const result = await request<{ user: User; approvalCases?: ApprovalCaseSummary[] }>(
     "/auth/me",
@@ -3863,11 +3842,6 @@ export async function fileIssueReport(input: {
 // the installation ID is this app's own UUID v4 (`lib/installationId.ts`).
 // ---------------------------------------------------------------------------
 
-/** The five steps and the invite counts. A pure read: it never issues a reward. */
-export async function getFoundingTester(): Promise<FoundingTesterRead> {
-  return request<FoundingTesterRead>("/me/founding-tester");
-}
-
 /** Records this installation against the signed-in account. Idempotent. */
 export async function recordTesterInstallation(installationId: string): Promise<FoundingTesterRead> {
   return request<FoundingTesterRead>("/me/founding-tester/installation", {
@@ -4610,19 +4584,6 @@ export async function acceptArtworkWarnings(
   const result = await request<{ cart: Cart }>(
     `/me/carts/${encodeURIComponent(cartId)}/lines/${encodeURIComponent(lineId)}/artwork-warnings`,
     { method: "PUT", body: JSON.stringify({ accept }) },
-  );
-  return result.cart;
-}
-
-/** Bind a stored `mockup` file to a basket line. */
-export async function setCartLineMockup(
-  cartId: string,
-  lineId: string,
-  fileId: string,
-): Promise<Cart> {
-  const result = await request<{ cart: Cart }>(
-    `/me/carts/${encodeURIComponent(cartId)}/lines/${encodeURIComponent(lineId)}/mockup`,
-    { method: "PUT", body: JSON.stringify({ fileId }) },
   );
   return result.cart;
 }

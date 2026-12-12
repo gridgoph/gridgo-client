@@ -1,5 +1,3 @@
-import type { ImageSourcePropType } from "react-native";
-
 import gcashQr from "@/assets/payment/gcash-qr.jpg";
 import type { OnboardingArt } from "@/data/onboarding";
 
@@ -23,7 +21,3 @@ export const images = {
     track: require("../assets/images/onboarding/third-onboarding.png"),
   } satisfies Record<OnboardingArt, number>,
 };
-
-export function onboardingImage(name: OnboardingArt): ImageSourcePropType {
-  return images.onboarding[name];
-}
