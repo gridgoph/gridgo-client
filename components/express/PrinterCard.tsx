@@ -1,6 +1,6 @@
 import { Check, CircleSlash, House, Info, Lock, MessageCircleQuestion, Moon, ShieldCheck, Star, X } from "lucide-react-native";
 import { Image } from "expo-image";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Href } from "expo-router";
 import { Platform, Text, View } from "react-native";
 
@@ -330,6 +330,8 @@ export function ShopCard({
   onClose,
   onRatings,
   minimum,
+  preview,
+  onSeeShop,
 }: {
   card: ExpressShop;
   fulfilment: ExpressFulfilment;
@@ -341,6 +343,10 @@ export function ShopCard({
   onClose: () => void;
   onRatings?: () => void;
   minimum?: DeliveryMinimumWays | null;
+  /** The shop's photos, one review and See shop (shop profile, gridgo-client#560). */
+  preview?: ReactNode;
+  /** The name opens the shop's profile, as See shop does. */
+  onSeeShop?: () => void;
 }) {
   const price = cardPriceWords(card, shopPrices);
   const fee = card.quote?.gridgoFeeMinor ?? null;
@@ -359,9 +365,17 @@ export function ShopCard({
       <View className="flex-row items-center gap-3">
         <ShopMark card={card} />
         <View className="min-w-0 flex-1">
-          <Text className="text-h3 text-text-primary" numberOfLines={1}>
-            {card.name}
-          </Text>
+          {onSeeShop ? (
+            <Pressable onPress={onSeeShop} accessibilityRole="button" accessibilityHint="Opens the shop's profile" hitSlop={6}>
+              <Text className="text-h3 text-text-primary" numberOfLines={1}>
+                {card.name}
+              </Text>
+            </Pressable>
+          ) : (
+            <Text className="text-h3 text-text-primary" numberOfLines={1}>
+              {card.name}
+            </Text>
+          )}
           <View className="flex-row flex-wrap items-center gap-x-1.5">
             {topShop ? (
               <TopShopBadge card={card} />
@@ -377,6 +391,7 @@ export function ShopCard({
         <CloseButton onPress={onClose} />
       </View>
       <Text className="text-body text-text-secondary">{cardFacts(card, fulfilment)}</Text>
+      {preview}
       <View className="flex-row items-center gap-3">
         <View className="min-w-0 flex-1 gap-0.5">
           {price.total ? (
@@ -646,6 +661,9 @@ export function PrinterCard(props: {
   onRatings?: () => void;
   /** GRIDGO's Deliver minimum: a card under it says so in place of Send (gridgo-client#574). */
   minimum?: DeliveryMinimumWays | null;
+  /** A shop card's profile preview and See shop (gridgo-client#560); home printers have none. */
+  preview?: ReactNode;
+  onSeeShop?: () => void;
 }) {
   return isHomePrinter(props.card) ? <HomeCard {...props} /> : <ShopCard {...props} />;
 }

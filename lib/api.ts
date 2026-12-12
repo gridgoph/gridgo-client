@@ -24,6 +24,7 @@ import type { ArtworkColorsEntry, ColorTarget, ColorTargetInput } from "@/lib/co
 import { readCall, readCalls, type CallIceConfig, type CallSignal, type OrderCall } from "@/lib/orderCalls";
 import { parseSeasonWindows, type SeasonWindows } from "@/lib/seasonWindows";
 import { parseShopRatings, type ShopRatingSummary } from "@/lib/shopRatings";
+import { parseShopProfile, type ShopProfile } from "@/lib/shopProfileRead";
 
 /**
  * GRIDGO demo API client.
@@ -907,6 +908,11 @@ export type PlatformSettings = {
    * the map pin and card (gridgo-api#597, PR #618). Absent or false means off.
    */
   closedShopPrice?: { enabled: boolean };
+  /**
+   * Whether the Express map shows a shop's photos, reviews and profile
+   * (gridgo-client#560, `docs/SHOP_PROFILE_API.md`). Absent or false means off.
+   */
+  shopProfile?: { enabled: boolean };
   /**
    * Invite a friend release switch (gridgo-api#596, `docs/INVITE_FRIEND_API.md`).
    * Absent on an older GRIDGO, which reads as off: today's invite screen and no
@@ -4613,6 +4619,20 @@ export async function rateOrder(
  */
 export async function getShopRatings(supplierId: string): Promise<ShopRatingSummary | null> {
   return parseShopRatings(await request<unknown>(`/shops/${encodeURIComponent(supplierId)}/ratings`));
+}
+
+/**
+ * `GET /shops/:supplierId/profile` — the shop profile on the Express map
+ * (gridgo-client#560). Null when GRIDGO has none to show: the switch is off,
+ * an older API, or a shop the client may not see (404 or 403).
+ */
+export async function getShopProfile(supplierId: string): Promise<ShopProfile | null> {
+  try {
+    return parseShopProfile(await request<unknown>(`/shops/${encodeURIComponent(supplierId)}/profile`));
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null;
+    throw error;
+  }
 }
 
 export async function removeCartLine(cartId: string, lineId: string): Promise<Cart> {

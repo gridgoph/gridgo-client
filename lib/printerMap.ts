@@ -230,7 +230,7 @@ function saysClosed(card: Partial<Pick<ExpressShop, "isOpenNow" | "openStatus">>
  * only what is true of both: no delivery now. A shop that says itself it is
  * closed stays Closed, and that is checked first.
  */
-function deliveryOff(
+export function deliveryOff(
   card: Pick<ExpressShop, "unavailableReason"> & Partial<Pick<ExpressShop, "isOpenNow" | "openStatus">>,
   pause: DeliveryPause | null,
 ): pause is DeliveryPause {

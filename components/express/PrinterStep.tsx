@@ -18,6 +18,7 @@ import {
 } from "@/components/express/PrinterCard";
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { ShopRatingsPanel } from "@/components/express/ShopRatingsPanel";
+import { ClosedShopAction, OpenShopAction, ShopProfilePanel, ShopSheetPreview, shopProfileKind, useShopProfileOnMap } from "@/components/express/ShopProfile";
 import { FiltersPanel, FulfilmentPanel, SortPanel } from "@/components/express/PrinterPanels";
 import { Pressable } from "@/components/Pressable";
 import { SkeletonLine } from "@/components/Skeleton";
@@ -423,6 +424,11 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       visibleUnpricedGreyed.find((card) => card.supplierId === selectedId) ??
       null)
     : null;
+  // The shop profile (gridgo-client#560): nothing at all while its switch is off.
+  const { entry: profileEntry, tab: profileTab, open: openProfile, retry: retryProfile } = useShopProfileOnMap(
+    selected?.supplierId ?? null,
+    shopProfileKind(selected),
+  );
   // Knock (gridgo-api#583): the open card's own knock, read on its answer notices and on focus.
   const selectedKnock = selected ? knockOffer(selected) : null;
   const cardKnockId = selectedKnock?.id && selectedKnock.status === "waiting" ? selectedKnock.id : null;
@@ -501,6 +507,17 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     });
     return () => back.remove();
   }, [locateNote, focused]);
+  // The shop profile covers the map like a screen of its own: Back closes it
+  // back to the map, like its ✕, rather than leaving the Express step.
+  const profileOpen = selected != null && profileTab != null;
+  useEffect(() => {
+    if (!profileOpen || !focused) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setSelectedId(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [profileOpen, focused]);
 
   // A pressed spot belongs to this map; leaving the step lets it go.
   useEffect(() => () => useExpressSpot.getState().clear(), []);
@@ -809,35 +826,39 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           {liveText}
         </Text>
       ) : null}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}
-        className="flex-grow-0"
-      >
-        <Chip on={false} onPress={() => setPanel("filters")} accessibilityLabel={filterCount ? `Filters, ${filterCount} on` : "Filters"}>
-          <View>
-            <SlidersHorizontal size={20} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
-            {filterCount ? (
-              <View className="absolute h-4 min-w-4 items-center justify-center rounded-pill bg-action-yellow px-1" style={{ top: -12, right: -12 }}>
-                <Text className="text-caption font-bold text-action-yellow-on" style={{ fontSize: 10, lineHeight: 14 }}>
-                  {filterCount}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </Chip>
-        <Chip
-          on
-          label={delivering ? "Deliver" : "Pick up"}
-          caret={!rerouting}
-          accessibilityLabel={rerouting ? (delivering ? "Deliver" : "Pick up") : `${delivering ? "Deliver" : "Pick up"}. Change how you get it`}
-          onPress={() => (rerouting ? undefined : setPanel("fulfilment"))}
-        />
-        <Chip on={false} caret label={sortChipLabel(sort)} accessibilityLabel={`Sort: ${sortChipLabel(sort)}`} onPress={() => setPanel("sort")} />
-        <Chip role="checkbox" on={filters.verified} label="Verified" onPress={() => setFilters({ ...filters, verified: !filters.verified })} />
-        <Chip role="checkbox" on={filters.openNow} label="Open now" onPress={() => setFilters({ ...filters, openNow: !filters.openNow })} />
-      </ScrollView>
+      {/* The shop profile covers the map these chips filter: they step aside for it, which on a
+          small phone is the room the shop's work needs, and come back when it closes. */}
+      {profileOpen ? null : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}
+          className="flex-grow-0"
+        >
+          <Chip on={false} onPress={() => setPanel("filters")} accessibilityLabel={filterCount ? `Filters, ${filterCount} on` : "Filters"}>
+            <View>
+              <SlidersHorizontal size={20} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+              {filterCount ? (
+                <View className="absolute h-4 min-w-4 items-center justify-center rounded-pill bg-action-yellow px-1" style={{ top: -12, right: -12 }}>
+                  <Text className="text-caption font-bold text-action-yellow-on" style={{ fontSize: 10, lineHeight: 14 }}>
+                    {filterCount}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </Chip>
+          <Chip
+            on
+            label={delivering ? "Deliver" : "Pick up"}
+            caret={!rerouting}
+            accessibilityLabel={rerouting ? (delivering ? "Deliver" : "Pick up") : `${delivering ? "Deliver" : "Pick up"}. Change how you get it`}
+            onPress={() => (rerouting ? undefined : setPanel("fulfilment"))}
+          />
+          <Chip on={false} caret label={sortChipLabel(sort)} accessibilityLabel={`Sort: ${sortChipLabel(sort)}`} onPress={() => setPanel("sort")} />
+          <Chip role="checkbox" on={filters.verified} label="Verified" onPress={() => setFilters({ ...filters, verified: !filters.verified })} />
+          <Chip role="checkbox" on={filters.openNow} label="Open now" onPress={() => setFilters({ ...filters, openNow: !filters.openNow })} />
+        </ScrollView>
+      )}
 
       <View className="flex-1" onLayout={(event) => setMapHeight(event.nativeEvent.layout.height)}>
         <PrinterMap
@@ -879,6 +900,47 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         <View className="absolute bottom-0 left-0 right-0">
           {spot && !rerouting ? (
             <FootPanel onLayout={setFootHeight}>{foot}</FootPanel>
+          ) : selected && profileTab ? (
+            <View>
+              {cardTrouble ? <PriceTrouble line={cardTrouble} onRetry={retryCard} inset /> : null}
+              {rerouting && pick.error ? (
+                <Text className="mx-4 mb-2 rounded-field bg-surface px-3 py-2 text-body text-error" accessibilityRole="alert">
+                  {pick.error}
+                </Text>
+              ) : null}
+              <ShopProfilePanel
+                key={selected.supplierId}
+                card={selected}
+                entry={profileEntry}
+                tab={profileTab}
+                onTab={openProfile}
+                onRetry={retryProfile}
+                onClose={() => setSelectedId(null)}
+                onLayout={setFootHeight}
+                height={mapHeight || undefined}
+                action={
+                  isExpressUnavailable(selected) ? (
+                    <ClosedShopAction
+                      card={selected}
+                      pause={pause}
+                      printersRead={printers}
+                      onRegular={orderRegular}
+                      onTryAnother={() => setSelectedId(null)}
+                      regularWait={regularWait}
+                    />
+                  ) : (
+                    <OpenShopAction
+                      card={selected}
+                      fulfilment={fulfilment}
+                      sending={pick.busy || asker.busy}
+                      held={!settled}
+                      onSend={send}
+                      minimum={rerouting ? null : minimumWays}
+                    />
+                  )
+                }
+              />
+            </View>
           ) : selected && isAskPrice(selected) ? (
             <View className="px-4" style={{ paddingBottom: 16 }} onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}>
               <AskPriceCard
@@ -976,6 +1038,8 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
                 onRatings={() => setRatingsOpen(true)}
                 // A placed delivery keeps its mode: the minimum only applies to a fresh request.
                 minimum={rerouting ? null : minimumWays}
+                preview={profileEntry ? <ShopSheetPreview entry={profileEntry} onOpen={openProfile} /> : null}
+                onSeeShop={profileEntry ? () => openProfile("services") : undefined}
               />
             </View>
           ) : (
