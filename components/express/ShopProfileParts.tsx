@@ -139,17 +139,38 @@ export function ReviewStars({ value, size = 14 }: { value: number; size?: number
 }
 
 /**
+ * Photos three to a row, each a square cell (Image 1 and Image 2). A short last
+ * row keeps its cells the same size.
+ */
+export function PhotoRows({ photos, onPress }: { photos: ProfilePhoto[]; onPress?: (photo: ProfilePhoto) => void }) {
+  const rows: ProfilePhoto[][] = [];
+  for (let i = 0; i < photos.length; i += 3) rows.push(photos.slice(i, i + 3));
+  return (
+    <View className="gap-2">
+      {rows.map((row) => (
+        <View key={row[0].fileId} className="flex-row gap-2">
+          {row.map((photo) => (
+            <View key={photo.fileId} className="flex-1">
+              <PhotoTile photo={photo} onPress={onPress ? () => onPress(photo) : undefined} />
+            </View>
+          ))}
+          {row.length < 3 ? [...Array(3 - row.length)].map((_, i) => <View key={`gap${i}`} className="flex-1" />) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
  * A square photo with its caption at the bottom left. Only the 400 px copy
  * loads here; the full photo waits for a tap.
  */
 export function PhotoTile({
   photo,
-  size,
   caption = photoCaption(photo),
   onPress,
 }: {
   photo: ProfilePhoto;
-  size: number;
   caption?: string;
   onPress?: () => void;
 }) {
@@ -157,7 +178,7 @@ export function PhotoTile({
   const [failed, setFailed] = useState(false);
   const { url, cacheKey } = photoVariant(photo, "thumb");
   const body = (
-    <View className="overflow-hidden rounded-card bg-surface-variant" style={{ width: size, height: size }}>
+    <View className="w-full overflow-hidden rounded-card bg-surface-variant" style={{ aspectRatio: 1 }}>
       {url && !failed ? (
         <Image
           testID={`shop-photo-${photo.fileId}`}
@@ -167,7 +188,7 @@ export function PhotoTile({
           recyclingKey={photo.fileId}
           onError={() => setFailed(true)}
           accessibilityIgnoresInvertColors
-          style={{ width: size, height: size }}
+          style={{ width: "100%", height: "100%" }}
         />
       ) : null}
       {/* A dark band keeps the caption legible on any photo, in both themes. */}

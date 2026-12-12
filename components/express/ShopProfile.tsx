@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DeliveryMinimumNotice, RegularWait, type DeliveryMinimumWays, type RegularWaitProps } from "@/components/express/PrinterCard";
 import {
-  PhotoTile,
+  PhotoRows,
   ProfileAvatar,
   ReviewStars,
   RoundClose,
@@ -134,7 +134,6 @@ function ReviewStrip({ review }: { review: ProfileReview }) {
  * the card works as it always has.
  */
 export function ShopSheetPreview({ entry, onOpen }: { entry: ShopProfileEntry | null; onOpen: (tab: ProfileTab) => void }) {
-  const [width, setWidth] = useState(0);
   if (!entry || entry.status === "error" || entry.status === "missing") return null;
   const profile = entry.profile;
   if (!profile) {
@@ -151,19 +150,10 @@ export function ShopSheetPreview({ entry, onOpen }: { entry: ShopProfileEntry | 
       </View>
     );
   }
-  const tile = width > 0 ? (width - 16) / 3 : 0;
   const review = profile.reviews.featured;
   return (
     <View className="gap-2" testID="shop-sheet-preview">
-      {profile.work.samplePhotos.length ? (
-        <View className="flex-row gap-2" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-          {tile > 0
-            ? profile.work.samplePhotos.map((photo) => (
-                <PhotoTile key={photo.fileId} photo={photo} size={tile} onPress={() => onOpen("work")} />
-              ))
-            : null}
-        </View>
-      ) : null}
+      {profile.work.samplePhotos.length ? <PhotoRows photos={profile.work.samplePhotos} onPress={() => onOpen("work")} /> : null}
       <View className="min-h-11 flex-row items-center gap-3 rounded-card border border-outline py-1 pl-4 pr-1">
         <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
           {review ? (
@@ -336,11 +326,9 @@ function WorkTab({
   limit: number;
 }) {
   const colors = useThemeColors();
-  const [width, setWidth] = useState(0);
   const [viewing, setViewing] = useState<number | null>(null);
   const photos = photosFor(profile.work.photos, chip);
   const shown = photos.slice(0, limit);
-  const tile = width > 0 ? (width - 16) / 3 : 0;
   const featured = profile.reviews.featured;
   if (!profile.work.photos.length) {
     return (
@@ -377,21 +365,13 @@ function WorkTab({
           );
         })}
       </ScrollView>
-      <View className="flex-row flex-wrap gap-2" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-        {tile > 0
-          ? shown.map((photo) => (
-              <PhotoTile
-                key={photo.fileId}
-                photo={photo}
-                size={tile}
-                onPress={() => {
-                  const at = viewable.findIndex((row) => row.fileId === photo.fileId);
-                  if (at >= 0) setViewing(at);
-                }}
-              />
-            ))
-          : null}
-      </View>
+      <PhotoRows
+        photos={shown}
+        onPress={(photo) => {
+          const at = viewable.findIndex((row) => row.fileId === photo.fileId);
+          if (at >= 0) setViewing(at);
+        }}
+      />
       {closed && featured ? <ReviewStrip review={featured} /> : <Text className="text-body text-text-muted">{WORK_NOTE}</Text>}
       <SamplePhotoViewer photos={viewable.map((row) => row.view)} index={viewing ?? 0} open={viewing != null} onClose={() => setViewing(null)} />
     </View>
