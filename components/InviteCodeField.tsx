@@ -10,7 +10,8 @@ import { useInviteClaim } from "@/store/inviteClaim";
  * and editable. Sent once the account exists (`store/inviteClaim.ts`);
  * nothing about it can stop the account being made.
  *
- * Always drawn, and the hand-over always read: before the account exists
+ * Always drawn, and the hand-over read without waiting on settings (on an
+ * iPhone, at the field's first focus): before the account exists
  * `GET /settings` answers 401, so the app cannot know whether GRIDGO runs
  * Invite a friend (QA 12 Dec 2026, B1). The claim lets GRIDGO decide — a
  * switched-off programme (`409 invite_friend_off`) or an older GRIDGO (404)
@@ -21,8 +22,10 @@ export function InviteCodeField({ disabled }: { disabled?: boolean }) {
   const source = useInviteClaim((state) => state.source);
   const setCode = useInviteClaim((state) => state.setCode);
 
+  // Android's install referrer is read as the field appears (silent); an
+  // iPhone's clipboard only once the field is tapped (QA review F1).
   useEffect(() => {
-    void useInviteClaim.getState().checkHandover();
+    void useInviteClaim.getState().checkHandover(undefined, "open");
   }, []);
 
   return (
@@ -34,6 +37,7 @@ export function InviteCodeField({ disabled }: { disabled?: boolean }) {
       <TextField
         value={code}
         onChangeText={setCode}
+        onFocus={() => void useInviteClaim.getState().checkHandover()}
         placeholder="Invite code"
         accessibilityLabel="Invite code"
         autoCapitalize="characters"

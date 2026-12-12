@@ -27,8 +27,13 @@ type InviteClaimState = {
   /** The outcome, said once on Home to the account it belongs to. */
   notice: InviteNotice | null;
   setCode: (code: string) => void;
-  /** Reads the link's code once per installation (Android referrer, iPhone copied link). */
-  checkHandover: (readers?: HandoverReaders) => Promise<void>;
+  /**
+   * Reads the link's code once per installation (Android referrer, iPhone
+   * copied link). `"open"` is the field appearing: on an iPhone that reads
+   * nothing, because reading the clipboard shows iOS's paste prompt to every
+   * new person, invited or not. The iPhone reads on the field's first focus.
+   */
+  checkHandover: (readers?: HandoverReaders, when?: "open" | "focus") => Promise<void>;
   /**
    * A client account arrived. Only a new one (`provisioned`) sends the code,
    * once; any other account drops it. The retry is the same account's own.
@@ -69,7 +74,8 @@ export const useInviteClaim = create<InviteClaimState>()(
       notice: null,
       // A pasted invite link becomes its code, so the field shows what is sent.
       setCode: (code) => set({ code: inviteCodeFromClipboard(code) ?? code, source: "typed" }),
-      checkHandover: async (readers = defaultHandoverReaders) => {
+      checkHandover: async (readers = defaultHandoverReaders, when = "focus") => {
+        if (when === "open" && readers.platform === "ios") return;
         await whenHydrated();
         if (get().handoverChecked) return;
         set({ handoverChecked: true });

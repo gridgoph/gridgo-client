@@ -105,7 +105,8 @@ export default function CompleteProfileScreen() {
           : { profile: clerkActivateInput(fields) }),
       });
       if (result.kind === "adopt") {
-        useSession.getState().adoptClerkUser(result.user, { provisioned: true });
+        // Only an account GRIDGO just made sends an invite code (review F2).
+        useSession.getState().adoptClerkUser(result.user, { provisioned: result.provisioned });
         return;
       }
       if (result.kind === "needs_profile") {

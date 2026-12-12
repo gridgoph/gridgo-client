@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import SignupScreen from "@/app/(auth)/signup";
 import { useInviteClaim } from "@/store/inviteClaim";
@@ -63,19 +63,41 @@ it("offers the optional, empty field to a signed-out person, without reading set
   expect(api.getSettings).not.toHaveBeenCalled();
 });
 
-it.each([
-  ["the Android install referrer", "android", `code=${CODE}&utm_source=google-play&utm_medium=organic`, null],
-  ["an iPhone's copied code", "ios", null, CODE.toLowerCase()],
-  ["an iPhone's copied invite link", "ios", null, `https://gridgo.talasora.com/invite?code=${CODE}`],
-])("fills the field in from %s", async (_label, platform, referrer, clipboard) => {
-  mockReaders.platform = platform;
-  mockReaders.installReferrer.mockResolvedValue(referrer);
-  mockReaders.clipboard.mockResolvedValue(clipboard);
+it("fills the field in from the Android install referrer as soon as it appears", async () => {
+  mockReaders.platform = "android";
+  mockReaders.installReferrer.mockResolvedValue(`code=${CODE}&utm_source=google-play&utm_medium=organic`);
   await renderScreen(<SignupScreen />);
 
   await waitFor(() => expect(screen.getByLabelText("Invite code").props.value).toBe(CODE));
   expect(screen.getByText("Filled in from your invite link.")).toBeTruthy();
   expect(useInviteClaim.getState().source).toBe("link");
+});
+
+// Review F1: reading an iPhone's clipboard shows iOS's paste prompt, so it
+// waits for the person to tap the field — never to everyone who signs up.
+it("never reads an iPhone's clipboard just because sign-up opened", async () => {
+  mockReaders.platform = "ios";
+  mockReaders.clipboard.mockResolvedValue(CODE);
+  await renderScreen(<SignupScreen />);
+
+  expect((await screen.findByLabelText("Invite code")).props.value).toBe("");
+  await Promise.resolve();
+  expect(mockReaders.clipboard).not.toHaveBeenCalled();
+  expect(useInviteClaim.getState().handoverChecked).toBe(false);
+});
+
+it.each([
+  ["an iPhone's copied code", CODE.toLowerCase()],
+  ["an iPhone's copied invite link", `https://gridgo.talasora.com/invite?code=${CODE}`],
+])("fills the field in from %s when the field is tapped", async (_label, clipboard) => {
+  mockReaders.platform = "ios";
+  mockReaders.clipboard.mockResolvedValue(clipboard);
+  await renderScreen(<SignupScreen />);
+
+  fireEvent(await screen.findByLabelText("Invite code"), "focus");
+  await waitFor(() => expect(screen.getByLabelText("Invite code").props.value).toBe(CODE));
+  expect(screen.getByText("Filled in from your invite link.")).toBeTruthy();
+  expect(mockReaders.clipboard).toHaveBeenCalledTimes(1);
 });
 
 it("reads the hand-over once per installation", async () => {
@@ -86,4 +108,19 @@ it("reads the hand-over once per installation", async () => {
 
   expect((await screen.findByLabelText("Invite code")).props.value).toBe("");
   expect(mockReaders.installReferrer).not.toHaveBeenCalled();
+});
+
+// Two events: last in this file.
+it("reads an iPhone's clipboard once, however often the field is tapped", async () => {
+  mockReaders.platform = "ios";
+  mockReaders.clipboard.mockResolvedValue("lunch at noon");
+  await renderScreen(<SignupScreen />);
+
+  const field = await screen.findByLabelText("Invite code");
+  fireEvent(field, "focus");
+  await waitFor(() => expect(useInviteClaim.getState().handoverChecked).toBe(true));
+  fireEvent(field, "focus");
+  await Promise.resolve();
+  expect(mockReaders.clipboard).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText("Invite code").props.value).toBe("");
 });
