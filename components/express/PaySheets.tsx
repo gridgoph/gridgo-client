@@ -7,6 +7,7 @@ import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
 import { PaymentProofRow } from "@/components/PaymentProofRow";
+import { ErrorState } from "@/components/ErrorState";
 import { Sheet } from "@/components/Sheet";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
@@ -14,6 +15,7 @@ import { placeListLocationNote, requestCurrentLocation } from "@/lib/deviceLocat
 import { MY_LOCATION_LABEL } from "@/lib/expressPlace";
 import { distanceLabel, readyLine, SORT_OPTIONS, sortExpressShops } from "@/lib/express";
 import { homeDistanceLine, isHomePrinter, printerName } from "@/lib/homePrinter";
+import { SAVED_PLACES_READ_ERROR, userFacingError } from "@/lib/copy";
 import { checkPaymentReference } from "@/lib/payment";
 import type { usePaymentProof } from "@/hooks/usePaymentProof";
 import { expressFlow, useExpress } from "@/store/express";
@@ -116,6 +118,9 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const fulfilment = useExpress((state) => state.fulfilment);
   const place = useExpress((state) => state.place);
   const [addresses, setAddresses] = useState<api.ClientAddress[] | null>(null);
+  // A failed read says so: an empty list would read as "no saved places".
+  const [addressError, setAddressError] = useState<string | null>(null);
+  const [addressRead, setAddressRead] = useState(0);
   const [locating, setLocating] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   // Each "Use my location" tap; a newer choice, closing the sheet or leaving drops a late answer.
@@ -135,12 +140,16 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
     let alive = true;
     api
       .listAddresses()
-      .then((rows) => alive && setAddresses(rows))
-      .catch(() => alive && setAddresses([]));
+      .then((rows) => {
+        if (!alive) return;
+        setAddresses(rows);
+        setAddressError(null);
+      })
+      .catch((caught: unknown) => alive && setAddressError(userFacingError(caught, SAVED_PLACES_READ_ERROR)));
     return () => {
       alive = false;
     };
-  }, [open]);
+  }, [open, addressRead]);
 
   const locateMe = async () => {
     const mine = ++tap.current;
@@ -178,6 +187,16 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
           </Pressable>
         ) : null}
         {note ? <Text className="text-caption text-error">{note}</Text> : null}
+        {addressError ? (
+          <ErrorState
+            label="Saved places"
+            body={addressError}
+            onRetry={() => {
+              setAddressError(null);
+              setAddressRead((count) => count + 1);
+            }}
+          />
+        ) : null}
         {(addresses ?? []).map((address) => {
           const chosen = place?.addressId === address.id;
           return (

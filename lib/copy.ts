@@ -98,6 +98,9 @@ export function actorLabel(by: unknown): string {
   return "Team member";
 }
 
+/** A saved places read that failed; `userFacingError` names a connection problem first. */
+export const SAVED_PLACES_READ_ERROR = "GRIDGO could not read your saved places. Try again in a moment.";
+
 /**
  * Map network / API failures to recovery-oriented plain language.
  * Never leak error codes like `transition_not_allowed` to the UI.

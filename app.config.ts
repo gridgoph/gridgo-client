@@ -272,7 +272,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   );
   // First on purpose: a mod registered earlier runs later, so the iOS store
   // settings see what expo-audio and the rest have already written.
-  const plugins = ["./plugins/withIosStoreBuild", ...(config.plugins ?? [])];
+  const plugins = [
+    "./plugins/withIosStoreBuild",
+    "./plugins/withOkHttpKeepAlive",
+    ...(config.plugins ?? []),
+  ];
   for (const plugin of ["@clerk/expo", "expo-secure-store"] as const) {
     if (!plugins.some((entry) => (Array.isArray(entry) ? entry[0] : entry) === plugin)) {
       plugins.push(plugin);
