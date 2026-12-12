@@ -44,3 +44,14 @@ it("waits on the shop with its minute, the steps, Message and Call, and Pay shut
   // No manual file check any more (item 9).
   expect(screen.queryByText(/GRIDGO checks your files/)).toBeNull();
 });
+
+// Review F5: a knocked shop's order is for that shop only (gridgo-api S4), so
+// the wait never promises a move to the next shop; it uses the Q8/Q11 words.
+it("never promises the next shop on an order a knocked shop's yes made", async () => {
+  seedRequest();
+  jest.mocked(api.getOrder).mockResolvedValue(acceptFirstOrder({}, { fromKnock: true }));
+  await renderScreen(<ExpressOrderRoute />);
+  expect(await screen.findByText(`Asking ${SHOP_A.name}`)).toBeTruthy();
+  expect(screen.getByText(/or they say no\? Try another shop or order the regular way\. Nothing is charged\.$/)).toBeTruthy();
+  expect(screen.queryByText(/next nearest open shop/)).toBeNull();
+});

@@ -50,6 +50,14 @@ export function useKnockAnswers({
     await Promise.all(reads);
   }, []);
 
+  // A waiting knock first seen on the card (a cold start, an answer lost to a
+  // timeout) is read once, so the box says "Waiting N of 15 min" (review F4).
+  useEffect(() => {
+    if (!cardSupplierId || !cardKnockId) return;
+    if (useExpressKnock.getState().records[cardSupplierId]?.knock?.id === cardKnockId) return;
+    void useExpressKnock.getState().read(cardSupplierId, cardKnockId);
+  }, [cardSupplierId, cardKnockId]);
+
   const hasWaiting = useExpressKnock((state) => Object.values(knockRecords(state)).some((record) => record.knock?.status === "waiting"));
   const listening = hasWaiting || cardKnock != null;
   // The stream's hint, and coming back into focus. The map's own `focused`

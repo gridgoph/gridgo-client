@@ -8,7 +8,9 @@ import {
   knockButtonSubline,
   knockDeclinedTitle,
   knockExpiredTitle,
+  isKnockOrder,
   knockFailure,
+  knockOrderMoveLine,
   knockJobLine,
   knockOffer,
   knockOpensWords,
@@ -152,5 +154,15 @@ describe("knockFailure", () => {
   });
   it("a server error is a retry line", () => {
     expect(knockFailure(new ApiError(503, { error: "unavailable" }))).toMatchObject({ retry: true, hide: false });
+  });
+});
+
+describe("knocked orders", () => {
+  it("reads fromKnock and words the wait without a reroute", () => {
+    expect(isKnockOrder({ expressOrder: { fromKnock: true } } as never)).toBe(true);
+    expect(isKnockOrder({ expressOrder: {} } as never)).toBe(false);
+    expect(isKnockOrder(null)).toBe(false);
+    expect(knockOrderMoveLine("1 minute")).toBe("No answer in 1 minute, or they say no? Try another shop or order the regular way.");
+    expect(knockOrderMoveLine(null)).not.toMatch(/next nearest/);
   });
 });

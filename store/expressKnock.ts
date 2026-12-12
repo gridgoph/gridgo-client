@@ -96,10 +96,15 @@ export const useExpressKnock = create<KnockState>((set, get) => ({
       if (!mine()) return;
       set({ records: { ...get().records, [supplierId]: answer } });
     } catch (error) {
-      // A refused knock spends nothing: its draft goes too.
-      if (cartId) void api.discardExpressDraft(cartId).catch(() => undefined);
+      // Only a definite refusal (a 4xx) means no knock was made, so only then
+      // does its draft go. After a timeout, a dropped connection or a 5xx the
+      // knock may exist and point at this draft: keep it, and read the map
+      // again, whose card then carries the waiting knock (review F1).
+      const refused = error instanceof api.ApiError && error.status >= 400 && error.status < 500;
+      if (cartId && refused) void api.discardExpressDraft(cartId).catch(() => undefined);
       if (!mine()) return;
       const failure = knockFailure(error);
+      if (cartId && !refused) failure.reloadMap = true;
       const next: Partial<KnockState> = {};
       if (failure.limits) {
         const before = get().records[supplierId];
@@ -128,6 +133,8 @@ export const useExpressKnock = create<KnockState>((set, get) => ({
     try {
       const answer = await api.readExpressKnock(id);
       if (get().flow !== flow || expressFlow() !== flow) return;
+      // Only a real knock replaces what the card knows.
+      if (!answer?.knock || typeof answer.knock !== "object") return;
       set({ records: { ...get().records, [supplierId]: answer } });
     } catch {
       // The card keeps what it last knew; the next notice or focus reads again.

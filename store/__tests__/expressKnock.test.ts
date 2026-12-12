@@ -1,4 +1,5 @@
 import * as api from "@/lib/api";
+import { useExpress } from "@/store/express";
 import { useExpressKnock } from "@/store/expressKnock";
 import { knockCard, minutesFromNow, seedKnockMap, waitingKnock } from "@/test/knockFixtures";
 
@@ -35,4 +36,47 @@ it("keeps the limits a too-soon refusal sends, and spends no draft", async () =>
   expect(useExpressKnock.getState().records.dara).toMatchObject({ knocksLeftToday: 1 });
   expect(api.discardExpressDraft).toHaveBeenCalledWith("cart_2");
   expect(useExpressKnock.getState().errors.dara).toBeUndefined();
+});
+
+// Review F1: a knock whose answer was lost may exist, pointing at its draft.
+const timeout = () => Object.assign(new Error("GRIDGO could not be reached"), { name: "TimeoutError" });
+
+it("keeps the draft after a timed-out knock and reads the map again", async () => {
+  jest.mocked(api.discardExpressDraft).mockClear();
+  jest.mocked(api.createExpressDraft).mockResolvedValue({ cartId: "cart_lost" } as api.ExpressDraft);
+  jest.mocked(api.createExpressKnock).mockRejectedValue(timeout());
+  const card = knockCard();
+  seedKnockMap(card);
+  const loadPrinters = jest.fn(async () => undefined);
+  useExpress.setState({ loadPrinters });
+  await useExpressKnock.getState().knock(card, null);
+  expect(api.discardExpressDraft).not.toHaveBeenCalled();
+  expect(loadPrinters).toHaveBeenCalledTimes(1);
+});
+
+it("lets the client knock again cleanly when the timed-out knock was never made", async () => {
+  jest.mocked(api.discardExpressDraft).mockClear();
+  jest.mocked(api.createExpressDraft).mockResolvedValueOnce({ cartId: "cart_lost" } as api.ExpressDraft).mockResolvedValueOnce({ cartId: "cart_again" } as api.ExpressDraft);
+  jest.mocked(api.createExpressKnock).mockRejectedValueOnce(timeout()).mockResolvedValueOnce({ knock: waitingKnock(), nextKnockAt: minutesFromNow(15), knocksLeftToday: 2 });
+  const card = knockCard();
+  seedKnockMap(card);
+  useExpress.setState({ loadPrinters: jest.fn(async () => undefined) });
+  await useExpressKnock.getState().knock(card, null);
+  expect(useExpressKnock.getState().errors.dara?.retry).toBe(true);
+  await useExpressKnock.getState().knock(card, null);
+  expect(api.createExpressKnock).toHaveBeenLastCalledWith({ cartId: "cart_again", supplierId: "dara" });
+  expect(useExpressKnock.getState().records.dara?.knock?.status).toBe("waiting");
+  expect(useExpressKnock.getState().errors.dara).toBeUndefined();
+  expect(api.discardExpressDraft).not.toHaveBeenCalled();
+});
+
+it("keeps the draft after a 5xx too, since the knock may have been made", async () => {
+  jest.mocked(api.discardExpressDraft).mockClear();
+  jest.mocked(api.createExpressDraft).mockResolvedValue({ cartId: "cart_5xx" } as api.ExpressDraft);
+  jest.mocked(api.createExpressKnock).mockRejectedValue(new api.ApiError(502, { error: "bad_gateway" }));
+  const card = knockCard();
+  seedKnockMap(card);
+  useExpress.setState({ loadPrinters: jest.fn(async () => undefined) });
+  await useExpressKnock.getState().knock(card, null);
+  expect(api.discardExpressDraft).not.toHaveBeenCalled();
 });

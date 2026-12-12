@@ -8,6 +8,7 @@ import { useServerNow } from "@/hooks/useVoucherClock";
 import type { ExpressShop } from "@/lib/api";
 import {
   KNOCK_EXPIRED_BODY,
+  knockName,
   knockAgainLine,
   knockButtonLine,
   knockButtonSubline,
@@ -88,7 +89,7 @@ export function KnockBlock({
     return (
       <View className="gap-3">
         <View
-          className="gap-1 rounded-card border-2 border-action-yellow bg-surface px-3 py-3"
+          className="gap-1 rounded-card border-2 border-action-yellow bg-action-yellow-wash px-3 py-3"
           accessible
           accessibilityLabel={[title, job, waiting].filter(Boolean).join(". ")}
           testID="knock-waiting"
@@ -109,7 +110,7 @@ export function KnockBlock({
 
   if (view.kind === "declined" || view.kind === "expired" || view.kind === "accepted") {
     const title =
-      view.kind === "declined" ? knockDeclinedTitle(card) : view.kind === "expired" ? knockExpiredTitle(card) : `${card.name} can take it`;
+      view.kind === "declined" ? knockDeclinedTitle(card) : view.kind === "expired" ? knockExpiredTitle(card) : `${knockName(card).start} can take it`;
     // A yes this phone saw arrive opens by itself; one only the card carries waits for a tap.
     const opening = view.kind === "accepted" && !view.fromCard;
     const body = view.kind === "expired" ? KNOCK_EXPIRED_BODY : opening ? "Opening your request…" : null;

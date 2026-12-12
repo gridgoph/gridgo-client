@@ -7218,7 +7218,8 @@ export type ExpressCardKnock = {
 };
 
 /** One open window of a shop's week (S7): `weekday` 0 = Sunday, minutes after Manila midnight. */
-export type ExpressWeeklyHours = { weekday: number; opensMinute: number; closesMinute: number };
+/** One opening window and the weekdays (0 = Sunday) it covers, grouped as gridgo-api#640 sends them. */
+export type ExpressWeeklyHours = { days: number[]; opensMinute: number; closesMinute: number };
 
 /** The job a knock carries: facts only, never a file, name or place (gridgo-api `docs/EXPRESS_API.md#knock-a-closed-shop`). */
 export type ExpressKnockJob = {
@@ -7532,6 +7533,11 @@ export type ExpressOrder = {
   priceDiscussion?: ExpressPriceDiscussion | null;
   /** Ask price attempts (#530): no listed price to keep. */
   askPrice?: boolean;
+  /**
+   * The order a knocked shop's yes made (gridgo-api#583, S4). It is for that
+   * shop only: a miss or a no closes it, never sends it to another shop.
+   */
+  fromKnock?: boolean;
   /** Every applied printing-price change, oldest first (gridgo-api#570); absent from an older GRIDGO. Read through `priceChangesOf`. */
   priceChanges?: ExpressPriceChange[];
 };

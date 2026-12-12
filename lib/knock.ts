@@ -1,4 +1,4 @@
-import { ApiError, type ExpressCardKnock, type ExpressKnock, type ExpressShop } from "@/lib/api";
+import { ApiError, type ExpressCardKnock, type ExpressKnock, type ExpressShop, type Order } from "@/lib/api";
 import { isHomePrinter } from "@/lib/homePrinter";
 import { planSizeLabel } from "@/lib/expressPreview";
 import { closedHoursLine } from "@/lib/printerMap";
@@ -278,7 +278,8 @@ export function knockFailure(error: unknown): KnockFailure {
   switch (code) {
     case "knock_too_soon":
     case "knock_daily_limit":
-      return { line: null, hide: false, reloadMap: false, limits, retry: false };
+      // Read the map again: a knock this phone lost the answer to shows there as waiting.
+      return { line: null, hide: false, reloadMap: true, limits, retry: false };
     case "shop_open":
       return { line: KNOCK_SHOP_OPEN, hide: true, reloadMap: true, limits: null, retry: false };
     case "express_delivery_minimum_not_met":
@@ -301,4 +302,20 @@ export function knockFailure(error: unknown): KnockFailure {
       if (error.status >= 500 || error.status === 0) return { line: KNOCK_FAILED, hide: false, reloadMap: false, limits: null, retry: true };
       return { line: KNOCK_NOT_POSSIBLE, hide: true, reloadMap: false, limits: null, retry: false };
   }
+}
+
+/** An order a knocked shop's yes made: for that shop only, never rerouted (gridgo-api S4). */
+export function isKnockOrder(order: Pick<Order, "expressOrder"> | null | undefined): boolean {
+  return order?.expressOrder?.fromKnock === true;
+}
+
+/**
+ * The accept-first wait on a knocked order, in the words of CEO answers Q8 and
+ * Q11: a miss or a no ends it, and the client tries another shop or the
+ * regular way. Never "we send it to the next nearest open shop".
+ */
+export function knockOrderMoveLine(windowWords: string | null): string {
+  return windowWords
+    ? `No answer in ${windowWords}, or they say no? Try another shop or order the regular way.`
+    : "If they don't answer in time, or say no, try another shop or order the regular way.";
 }
