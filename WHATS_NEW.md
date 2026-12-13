@@ -21,6 +21,11 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1030 (Fix)
+
+- If a shop says yes to your knock but the order is cancelled or your time to pay runs out, the card drops that request.
+- The app no longer stays stuck on "Cannot reach GRIDGO" after a network drop until you restart it.
+
 ## 1.0.1020 (New feature)
 
 - Founding User is now an 8-bit game: Xeno's GRIDGO shop on a Davao street grows with each step.
