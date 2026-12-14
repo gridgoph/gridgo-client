@@ -1968,6 +1968,8 @@ export type ClerkActivateInput = {
   accountType?: AccountType;
   orgName?: string;
   name?: string;
+  /** Optional sign-up attribution. The installation goes only to the later claim. */
+  inviteCode?: string;
   /**
    * The sign-up agreement, sent as `legalConsentVersion: 1` + `legalConsent`
    * (gridgo-api `docs/LEGAL_API.md`). Omitted only against an API that has no
@@ -1987,6 +1989,7 @@ export async function activateClerkClient(input: ClerkActivateInput = {}): Promi
   if (input.accountType) body.accountType = input.accountType;
   if (input.orgName) body.orgName = input.orgName;
   if (input.name) body.name = input.name;
+  if (input.inviteCode) body.inviteCode = input.inviteCode;
   if (input.legalConsent) {
     body.legalConsentVersion = LEGAL_CONSENT_VERSION;
     body.legalConsent = input.legalConsent;

@@ -1,8 +1,8 @@
 import * as api from "@/lib/api";
 import { resetInstallationIdCacheForTests } from "@/lib/installationId";
-import { useInviteClaim } from "@/store/inviteClaim";
+import { activateSignupClient, useInviteClaim } from "@/store/inviteClaim";
 
-jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), claimInviteFriend: jest.fn() }));
+jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), activateClerkClient: jest.fn(), claimInviteFriend: jest.fn() }));
 
 const claim = api.claimInviteFriend as jest.Mock;
 const CODE = "3F2A9C0B1D2E3F4A5B6C7D8E";
@@ -11,6 +11,7 @@ const friend = { id: "usr_friend" };
 
 beforeEach(() => {
   claim.mockReset();
+  (api.activateClerkClient as jest.Mock).mockReset().mockResolvedValue({ ...friend, role: "client" });
   resetInstallationIdCacheForTests();
   useInviteClaim.setState({ hydrated: true, code: "", source: null, handoverChecked: false, retry: null, notice: null });
 });
@@ -19,7 +20,8 @@ describe("sign-up with a code", () => {
   it("sends the code once with the new account and the installation, then says it counted", async () => {
     claim.mockResolvedValue({ serverTime: "x", enabled: true });
     useInviteClaim.getState().setCode(` ${CODE.toLowerCase()} `);
-    await useInviteClaim.getState().accountArrived(friend, true);
+    await activateSignupClient();
+    await useInviteClaim.getState().accountArrived(friend);
 
     expect(claim).toHaveBeenCalledTimes(1);
     expect(claim).toHaveBeenCalledWith(CODE, expect.stringMatching(/^[0-9a-f-]{36}$/));
@@ -31,7 +33,7 @@ describe("sign-up with a code", () => {
     });
 
     // The same account arriving again (a relaunch) sends nothing more.
-    await useInviteClaim.getState().accountArrived(friend, false);
+    await useInviteClaim.getState().accountArrived(friend);
     expect(claim).toHaveBeenCalledTimes(1);
   });
 
@@ -39,19 +41,41 @@ describe("sign-up with a code", () => {
     claim.mockResolvedValue({ serverTime: "x", enabled: true });
     useInviteClaim.getState().setCode(` ${LINK} `);
     expect(useInviteClaim.getState().code).toBe(CODE);
-    await useInviteClaim.getState().accountArrived(friend, true);
+    await activateSignupClient();
+    expect(api.activateClerkClient).toHaveBeenCalledWith({ inviteCode: CODE });
+    await useInviteClaim.getState().accountArrived(friend);
     expect(claim).toHaveBeenCalledWith(CODE, expect.any(String));
   });
 
+  it("keeps the field editable after failed activation without scheduling a claim", async () => {
+    useInviteClaim.getState().setCode(CODE);
+    (api.activateClerkClient as jest.Mock).mockRejectedValueOnce(new Error("offline"));
+    await expect(activateSignupClient()).rejects.toThrow("offline");
+    expect(useInviteClaim.getState()).toMatchObject({ code: CODE, retry: null });
+    expect(claim).not.toHaveBeenCalled();
+  });
+
+  it("never claims an expired activation or one belonging to another account", async () => {
+    useInviteClaim.getState().setCode(CODE);
+    await activateSignupClient();
+    await useInviteClaim.getState().accountArrived({ id: "another" });
+    expect(useInviteClaim.getState().retry).toBeNull();
+    useInviteClaim.setState({ retry: { userId: friend.id, code: CODE, until: Date.now() - 1 } });
+    await useInviteClaim.getState().accountArrived(friend);
+    expect(claim).not.toHaveBeenCalled();
+    expect(useInviteClaim.getState().retry).toBeNull();
+  });
+
   it("sends nothing without a code", async () => {
-    await useInviteClaim.getState().accountArrived(friend, true);
+    await activateSignupClient();
+    await useInviteClaim.getState().accountArrived(friend);
     expect(claim).not.toHaveBeenCalled();
     expect(useInviteClaim.getState().notice).toBeNull();
   });
 
   it("never sends a code for an account that already existed, and drops it", async () => {
     useInviteClaim.getState().setCode(CODE);
-    await useInviteClaim.getState().accountArrived(friend, false);
+    await useInviteClaim.getState().accountArrived(friend);
     expect(claim).not.toHaveBeenCalled();
     expect(useInviteClaim.getState().code).toBe("");
   });
@@ -65,7 +89,8 @@ describe("sign-up with a code", () => {
   ])("says %s on Home and keeps the account", async (error, status, body) => {
     claim.mockRejectedValue(new api.ApiError(status, { error }));
     useInviteClaim.getState().setCode(CODE);
-    await useInviteClaim.getState().accountArrived(friend, true);
+    await activateSignupClient();
+    await useInviteClaim.getState().accountArrived(friend);
     expect(useInviteClaim.getState().notice).toEqual({ userId: friend.id, title: "Invite code not counted", body });
     expect(useInviteClaim.getState().retry).toBeNull();
   });
@@ -76,7 +101,8 @@ describe("sign-up with a code", () => {
   ])("says nothing when the %s", async (_label, error) => {
     claim.mockRejectedValue(error);
     useInviteClaim.getState().setCode(CODE);
-    await useInviteClaim.getState().accountArrived(friend, true);
+    await activateSignupClient();
+    await useInviteClaim.getState().accountArrived(friend);
     expect(useInviteClaim.getState().notice).toBeNull();
     expect(useInviteClaim.getState().retry).toBeNull();
   });
@@ -84,15 +110,16 @@ describe("sign-up with a code", () => {
   it("tries again for the same account after network trouble, and for nobody else", async () => {
     claim.mockRejectedValueOnce(new TypeError("Network request failed"));
     useInviteClaim.getState().setCode(CODE);
-    await useInviteClaim.getState().accountArrived(friend, true);
+    await activateSignupClient();
+    await useInviteClaim.getState().accountArrived(friend);
     expect(useInviteClaim.getState().retry).toMatchObject({ userId: friend.id, code: CODE });
 
-    await useInviteClaim.getState().accountArrived({ id: "usr_other" }, false);
+    await useInviteClaim.getState().accountArrived({ id: "usr_other" });
     expect(claim).toHaveBeenCalledTimes(1);
 
     useInviteClaim.setState({ retry: { userId: friend.id, code: CODE, until: Date.now() + 1000 } });
     claim.mockResolvedValueOnce({ serverTime: "x", enabled: true });
-    await useInviteClaim.getState().accountArrived(friend, false);
+    await useInviteClaim.getState().accountArrived(friend);
     expect(claim).toHaveBeenCalledTimes(2);
     expect(useInviteClaim.getState().notice?.title).toBe("You joined with a friend's link");
   });
@@ -138,6 +165,27 @@ describe("the hand-over on first open", () => {
 
   it("leaves the field empty when the iPhone clipboard holds no invite link", async () => {
     await useInviteClaim.getState().checkHandover(readers("ios", null, "lunch at noon"));
+    expect(useInviteClaim.getState().code).toBe("");
+  });
+
+  it("uses the typed fallback when iPhone paste is denied", async () => {
+    const ios = readers("ios", null, null);
+    ios.clipboard.mockRejectedValueOnce(new Error("Paste denied"));
+    await useInviteClaim.getState().checkHandover(ios);
+    useInviteClaim.getState().setCode(" typed123 ");
+    await activateSignupClient();
+    await useInviteClaim.getState().accountArrived(friend);
+    expect(api.activateClerkClient).toHaveBeenCalledWith({ inviteCode: "TYPED123" });
+    expect(claim).toHaveBeenCalledWith("TYPED123", expect.any(String));
+  });
+
+  it("does not refill a cleared field when a late Play referrer arrives", async () => {
+    const android = readers("android", CODE, null);
+    android.installReferrer.mockImplementationOnce(async () => {
+      useInviteClaim.getState().setCode("");
+      return CODE;
+    });
+    await useInviteClaim.getState().checkHandover(android, "open");
     expect(useInviteClaim.getState().code).toBe("");
   });
 

@@ -22,7 +22,7 @@ type InviteClaimState = {
   source: "link" | "typed" | null;
   /** The first-open hand-over has been read on this installation. */
   handoverChecked: boolean;
-  /** A claim that met network trouble, kept for the same account to try again. */
+  /** The activated account's pending claim, also kept across network failures. */
   retry: { userId: string; code: string; until: number } | null;
   /** The outcome, said once on Home to the account it belongs to. */
   notice: InviteNotice | null;
@@ -34,11 +34,8 @@ type InviteClaimState = {
    * new person, invited or not. The iPhone reads on the field's first focus.
    */
   checkHandover: (readers?: HandoverReaders, when?: "open" | "focus") => Promise<void>;
-  /**
-   * A client account arrived. Only a new one (`provisioned`) sends the code,
-   * once; any other account drops it. The retry is the same account's own.
-   */
-  accountArrived: (user: { id: string } | null, provisioned: boolean) => Promise<void>;
+  /** Send only the claim saved for the account that arrived. */
+  accountArrived: (user: { id: string } | null) => Promise<void>;
   dismissNotice: () => void;
 };
 
@@ -58,7 +55,7 @@ async function whenHydrated() {
  * The friend's half of Invite a friend (gridgo-api#596): the code that came
  * with the link, or was typed at sign-up, sent once with the new account.
  *
- * Nothing here ever blocks signing up: the claim runs after the account
+ * The optional code goes on activation. The claim runs after the account
  * exists, and every answer — counted, refused, switched off — ends in a line
  * on Home or nothing at all. Persisted, because the referrer is read on first
  * open and sign-up may come launches later.
@@ -79,22 +76,19 @@ export const useInviteClaim = create<InviteClaimState>()(
         await whenHydrated();
         if (get().handoverChecked) return;
         set({ handoverChecked: true });
+        const before = get();
         const code = await readHandoverCode(readers);
-        if (code && !get().code.trim()) set({ code, source: "link" });
+        // A field edit (including clearing it) or a completed sign-up wins.
+        if (code && get() === before && !before.source && !before.code.trim()) set({ code, source: "link" });
       },
-      accountArrived: async (user, provisioned) => {
+      accountArrived: async (user) => {
         if (!user) return;
         await whenHydrated();
         while (claiming) await claiming;
-        const state = get();
-        const retry = state.retry && state.retry.userId === user.id && state.retry.until > Date.now() ? state.retry : null;
-        const typed = provisioned ? inviteCodeFromInput(state.code) : null;
-        const code = typed ?? retry?.code ?? null;
-        // Sent once: the field empties whatever happens next. A phone with an
-        // account on it is past its first open, so the hand-over is never read.
-        set({ code: "", source: null, retry: null, handoverChecked: true });
-        // A new account has no code of its own yet; GRIDGO refuses one anyway (`referral_own_code`).
-        if (!code) return;
+        const { retry } = get();
+        const pending = retry?.userId === user.id && retry.until > Date.now() ? retry : null;
+        set({ code: "", source: null, retry: pending, handoverChecked: true });
+        if (!pending) return;
         claiming = (async () => {
           const installation = await installationId();
           let outcome;
@@ -102,17 +96,14 @@ export const useInviteClaim = create<InviteClaimState>()(
             outcome = claimOutcome({ ok: false, error: new api.ApiError(400, { error: "invalid_tester_installation_id" }) });
           } else {
             try {
-              await api.claimInviteFriend(code, installation);
+              await api.claimInviteFriend(pending.code, installation);
               outcome = claimOutcome({ ok: true });
             } catch (error) {
               outcome = claimOutcome({ ok: false, error });
             }
           }
-          if (outcome.kind === "retry") {
-            set({ retry: { userId: user.id, code, until: retry?.until ?? Date.now() + RETRY_FOR_MS } });
-          } else if (outcome.kind !== "silent") {
-            set({ notice: { userId: user.id, ...claimNoticeCopy(outcome) } });
-          }
+          if (get().retry !== pending || outcome.kind === "retry") return;
+          set({ retry: null, notice: outcome.kind === "silent" ? null : { userId: user.id, ...claimNoticeCopy(outcome) } });
         })().finally(() => {
           claiming = null;
         });
@@ -136,3 +127,22 @@ export const useInviteClaim = create<InviteClaimState>()(
     },
   ),
 );
+
+/**
+ * Only the enrollment paths call this, after consent. Signed-out clients
+ * cannot read /settings. GRIDGO applies inviteFriend at activation and claim,
+ * and older APIs ignore the extra field. Save exactly what was submitted for
+ * the returned account before the Clerk bridge reloads its profile.
+ */
+export async function activateSignupClient(input: api.ClerkActivateInput = {}): Promise<api.User> {
+  const inviteCode = inviteCodeFromInput(useInviteClaim.getState().code);
+  const user = await api.activateClerkClient(inviteCode ? { ...input, inviteCode } : input);
+  if (inviteCode && user.role === "client") {
+    useInviteClaim.setState({
+      code: "",
+      source: null,
+      retry: { userId: user.id, code: inviteCode, until: Date.now() + RETRY_FOR_MS },
+    });
+  }
+  return user;
+}

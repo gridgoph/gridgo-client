@@ -482,7 +482,7 @@ useSession.subscribe((state, previous) => {
   usePickerResume.getState().setOwner(state.signingOut ? null : id);
   // Invite a friend: a new account sends the code it signed up with, once (gridgo-api#596).
   if (id && id !== (previous.user?.id ?? null) && !state.signingOut)
-    void useInviteClaim.getState().accountArrived(state.user, state.justProvisioned);
+    void useInviteClaim.getState().accountArrived(state.user);
   if (id === (previous.user?.id ?? null)) {
     // The Founding Tester label just arrived (a survey, a resume, a handover):
     // its voucher is in the wallet now, so the wallet is read again with it.

@@ -7,8 +7,8 @@ import { useInviteClaim } from "@/store/inviteClaim";
 /**
  * Sign-up's optional Invite code (gridgo-api#596). Filled in when the code
  * came with the link (Android install referrer, iPhone copied code or link),
- * and editable. Sent once the account exists (`store/inviteClaim.ts`);
- * nothing about it can stop the account being made.
+ * and editable. Sent at activation and claimed with the installation once
+ * the account exists (`store/inviteClaim.ts`).
  *
  * Always drawn, and the hand-over read without waiting on settings (on an
  * iPhone, at the field's first focus): before the account exists

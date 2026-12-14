@@ -33,8 +33,9 @@ it("adopts an existing account as not new, so no invite code is sent", async () 
   bridge.mockResolvedValue({ kind: "adopt", user: { ...existing, accountType: "individual" }, provisioned: false });
   await renderScreen(<CompleteProfileScreen />);
 
-  fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   await waitFor(() => expect(useSession.getState().user?.accountType).toBe("individual"));
+  expect(bridge.mock.calls[0][0].activate).toBe(api.activateClerkClient);
   expect(useSession.getState().justProvisioned).toBe(false);
   expect(api.claimInviteFriend).not.toHaveBeenCalled();
 });
