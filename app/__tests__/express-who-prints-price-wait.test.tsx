@@ -10,6 +10,8 @@ import { renderScreen } from "@/test/renderScreen";
 import { printerCard, printersRead, seedWhoPrints, WHO_PRINTS_FILE } from "@/test/whoPrintsFixtures";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn(), dismissTo: jest.fn() }) }));
+// Advance the pricing clock without stepping through ten seconds of loading animations.
+jest.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => true }));
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   listAddresses: jest.fn(async () => []),
@@ -70,6 +72,20 @@ it("offers retry immediately on a failed poll and restarts the wait for the same
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   await act(async () => jest.advanceTimersByTimeAsync(10_000));
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+});
+
+it("retries both the initial shop list and the pages when neither has answered", async () => {
+  prepare.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValue([pending]);
+  read.mockReset().mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValueOnce({ ...printersRead([card]), pricesPending: true });
+  void useExpress.getState().preparePreview();
+  await renderScreen(<PrinterMapStep />);
+  await act(async () => jest.advanceTimersByTimeAsync(10_000));
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(prepare.mock.calls[0][1]?.aborted).toBe(true);
+  expect(read.mock.calls[0][1]?.aborted).toBe(true);
+  expect(read.mock.calls[1][0]).toEqual(read.mock.calls[0][0]);
+  expect(screen.getByText("1 printer near you · finding prices…")).toBeTruthy();
 });
 
 it("offers retry after ten seconds across preparation and pricing, then replaces the stuck read on the open card", async () => {
