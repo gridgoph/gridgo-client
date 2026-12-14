@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { act, screen } from "@testing-library/react-native";
 
 import ExpressScreen from "@/app/express/index";
 import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
@@ -174,6 +174,7 @@ it("if an unchosen A3 document reaches Preview, shows the A3 ask instead of the 
   );
 
   expect(screen.getByText("This file is A3. How should it print?")).toBeTruthy();
+  expect(screen.queryByText(/^10 pages ·/)).toBeNull();
   expect(screen.queryByText("File is A3, printing on A4")).toBeNull();
   expect(screen.getByRole("radio", { name: "A4, 210×297 mm" }).props.accessibilityState).toMatchObject({ selected: false });
   expect(screen.getByRole("radio", { name: "A3, 297×420 mm" }).props.accessibilityState).toMatchObject({ selected: false });
@@ -219,4 +220,24 @@ it("shows honest no-price wording instead of 'Checking price…' against an olde
   expect(screen.getByRole("button", { name: "Print on A3, Shop prices it" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Shrink to fit A4, Priced next" })).toBeTruthy();
   expect(screen.queryByText("Checking price…")).toBeNull();
+});
+
+it("keeps the classic Preview summary in sync when the paper changes after the A3 choice", async () => {
+  seedFilesStep(A3_FILE);
+  useExpress.getState().chooseA3Paper(A3_FILE.fileId, "a3");
+  useExpress.setState({ step: "preview", printVersion: 1 });
+  await renderScreen(<PreviewStep />);
+  expect(screen.getByText("10 pages · Prints on A3")).toBeTruthy();
+
+  await act(async () => useExpress.getState().changePrint(A3_FILE.fileId, { paper: "a4" }));
+  expect(screen.getByText("10 pages · Prints on A4")).toBeTruthy();
+  expect(screen.queryByText("10 pages · Prints on A3")).toBeNull();
+});
+
+it("keeps the source size on a classic Preview without the A3 choice", async () => {
+  seedFilesStep(A3_FILE);
+  useExpress.setState({ step: "preview", printVersion: 1, whoPrints: "off" });
+  await renderScreen(<PreviewStep />);
+  expect(screen.getByText("10 pages · A3")).toBeTruthy();
+  expect(screen.queryByText(/How should it print/)).toBeNull();
 });

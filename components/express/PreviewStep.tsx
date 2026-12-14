@@ -32,12 +32,12 @@ import {
   EXPRESS_MAX_COPIES,
   EXPRESS_NOTE_MAX,
   filePageCount,
-  filePaperName,
   LAYOUT_OPTIONS,
   looksRightHolds,
   needsA3Choice,
   openWarnings,
   PAPER_OPTIONS,
+  previewFileSummary,
   printedPages,
   printSummary,
   type ExpressLayout,
@@ -66,12 +66,10 @@ function fileSizeOf(file: StoredFile) {
   return widthMilli && heightMilli ? { widthMilli, heightMilli } : null;
 }
 
-function FileCard({ file, print, index, count }: { file: StoredFile; print: ExpressPrint; index: number; count: number }) {
+function FileCard({ file, print, index, count, summary }: { file: StoredFile; print: ExpressPrint; index: number; count: number; summary: string }) {
   const colors = useThemeColors();
   const sample = useExpress((state) => state.sample);
   const image = useArtworkImage(sample ? null : file.fileId, file);
-  const pages = filePageCount(file);
-  const paper = filePaperName(file.detected);
   const files = useExpress((state) => state.files);
   const show = (offset: number) => {
     const next = files[(index + offset + count) % count];
@@ -92,8 +90,8 @@ function FileCard({ file, print, index, count }: { file: StoredFile; print: Expr
         <Text className="text-body font-medium text-text-primary" numberOfLines={2}>
           {file.originalFilename}
         </Text>
-        <Text className="text-caption text-text-muted" numberOfLines={1}>
-          {[pages ? `${pages} ${pages === 1 ? "page" : "pages"}` : null, paper].filter(Boolean).join(" · ")}
+        <Text className="text-caption text-text-muted" numberOfLines={2}>
+          {summary}
         </Text>
         <Pressable
           onPress={() => void image.openFile()}
@@ -291,7 +289,7 @@ function ClassicPreview() {
 
   return (
     <View className="gap-3">
-      <FileCard file={file} print={print} index={index} count={files.length} />
+      <FileCard file={file} print={print} index={index} count={files.length} summary={previewFileSummary(file, print, offersA3)} />
       {askA3 ? (
         <View className="rounded-card bg-surface-variant p-3">
           <A3PaperAsk file={file} print={print} a3Price={undefined} a4Price={undefined} surface="variant" />

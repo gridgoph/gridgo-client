@@ -374,6 +374,21 @@ export function filePlanName(detected: DetectedArtwork | null | undefined): stri
   return plan && !/^\d/.test(plan) ? planLabel(plan) : filePaperName(detected);
 }
 
+/** Both Preview layouts show the chosen paper, even when page one of a mixed file differs. */
+export function previewFileSummary(file: StoredFile, print: ExpressPrint, offersA3: boolean): string {
+  const pages = filePageCount(file);
+  const count = pages ? `${pages} ${pages === 1 ? "page" : "pages"}` : null;
+  let size: string | null;
+  if (print.product === "plans") {
+    size = filePlanName(file.detected);
+  } else if (offersA3 && fileA3Kind(file.detected)) {
+    size = print.a3Choice == null ? null : `Prints on ${paperLabel(print.paper)}`;
+  } else {
+    size = filePaperName(file.detected);
+  }
+  return [count, size].filter(Boolean).join(" · ");
+}
+
 /**
  * Plans' paper warning, the Documents one in the plan's words (gridgo-client#516):
  * "File is A5, printing on 30×40 in". A file that is itself a plan size is
