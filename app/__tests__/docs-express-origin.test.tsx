@@ -29,7 +29,9 @@ it("counts Express shops near the phone when location is allowed, without any di
   Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: true, status: "granted" });
   Location.getCurrentPositionAsync.mockResolvedValue({ coords: { latitude: 7.1, longitude: 125.62 } });
   await renderScreen(<DocsScreen />);
-  await waitFor(() => expect(api.listExpressShops).toHaveBeenCalledWith({ lat: 7.1, lng: 125.62 }, "nearest", "pickup"));
+  await waitFor(() =>
+    expect(api.listExpressShops).toHaveBeenCalledWith({ lat: 7.1, lng: 125.62 }, "nearest", "pickup", { acceptFirst: true }),
+  );
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   expect(Location.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 5, mayShowUserSettingsDialog: false });
 });
@@ -38,7 +40,7 @@ it("counts from the saved place, and asks nothing, while the phone has not decid
   Location.getForegroundPermissionsAsync.mockResolvedValue({ granted: false, status: "undetermined", canAskAgain: true });
   await renderScreen(<DocsScreen />);
   expect(await screen.findByText("Ready in ~10 min · 2 shops near you")).toBeTruthy();
-  expect(api.listExpressShops).toHaveBeenCalledWith({ lat: 7.06, lng: 125.6 }, "nearest", "pickup");
+  expect(api.listExpressShops).toHaveBeenCalledWith({ lat: 7.06, lng: 125.6 }, "nearest", "pickup", { acceptFirst: true });
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled();
 });
