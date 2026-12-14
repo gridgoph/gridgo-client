@@ -245,6 +245,19 @@ function CountFoot({
   );
 }
 
+// One wait across page preparation and the priced read. A slow answer can
+// still land until the client asks again or changes the print or place.
+function useSlowPrice(waitingFor: string | null) {
+  const [slowFor, setSlowFor] = useState<string | null>(null);
+  if (slowFor && slowFor !== waitingFor) setSlowFor(null);
+  useEffect(() => {
+    if (!waitingFor || slowFor) return;
+    const timer = setTimeout(() => setSlowFor(waitingFor), 10_000);
+    return () => clearTimeout(timer);
+  }, [waitingFor, slowFor]);
+  return { slow: slowFor != null && slowFor === waitingFor, restart: () => setSlowFor(null) };
+}
+
 /** Over an open card: why its price has not come, and Try again (gridgo-api#543). */
 function PriceTrouble({ line, onRetry, inset = false }: { line: string; onRetry: () => void; inset?: boolean }) {
   return (
@@ -312,8 +325,14 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const pricing = printers?.pricesPending === true;
   // The pages never settled, or their prices could not be read: said with
   // Try again wherever the client is looking, an open card included.
-  const priceTrouble = preparing && previewError ? previewError : pricing && status === "failed" ? searchError : null;
-  const retryPrices = () => void (preparing ? useExpress.getState().preparePreview() : retryPrinters());
+  const priceError = preparing && previewError ? previewError : pricing && status === "failed" ? searchError : null;
+  const waiting = answered ? pricing && printers.shops.some(isPricePending) : preparing;
+  const priceWait = useSlowPrice(waiting && !priceError ? requestKey : null);
+  const priceTrouble = priceError ?? (priceWait.slow ? "Finding the price is taking longer than usual." : null);
+  const retryPrices = () => {
+    priceWait.restart();
+    void (preparing ? useExpress.getState().preparePreview() : retryPrinters());
+  };
   const sort = mapSort(useExpress((state) => state.printerSort));
   const filters = useExpress((state) => state.printerFilters);
   const settings = usePlatformSettings((state) => state.settings);
