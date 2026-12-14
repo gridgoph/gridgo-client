@@ -164,6 +164,21 @@ it("says the pages are taking longer, with Try again, when the preview is still 
   }
 });
 
+it("retries the same preparation, ignoring a late pending result from the cancelled poll", async () => {
+  seedPreparing();
+  let finish!: (files: api.ExpressPreviewFile[]) => void;
+  prepare.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+    .mockResolvedValueOnce([READY]);
+  const first = useExpress.getState().preparePreview();
+  await useExpress.getState().preparePreview();
+  expect(prepare.mock.calls[0][1]?.aborted).toBe(true);
+  expect(prepare.mock.calls[1][0]).toEqual(prepare.mock.calls[0][0]);
+  finish([PENDING]);
+  await first;
+  expect(useExpress.getState().previews[specKey(PRINT)]).toEqual(READY);
+  expect(useExpress.getState().previewError).toBeNull();
+});
+
 it("holds a shop already chosen while a change sends its card back to finding its price", async () => {
   seedPreparing();
   const priced = printerCard({ price: { totalMinor: 4050, printedPages: 4, perPageMinor: 900, perPageMixed: false }, quote: { totalMinor: 4050 } as never });
