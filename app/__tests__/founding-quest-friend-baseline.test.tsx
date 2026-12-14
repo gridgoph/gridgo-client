@@ -63,3 +63,41 @@ it("records an old friend as history when the sign-up count lands before the inv
   await waitFor(() => expect(useFoundingTester.getState().questMemory.u1?.friendBonusSeen).toBe(true));
   expect(screen.queryByTestId("quest-modal-friend_joined")).toBeNull();
 });
+
+const noInvites = { code: null, link: null, invited: 0, joined: 0, completed: 0 };
+
+it("does not pop for an existing sign-up when the legacy invite counts arrive first", async () => {
+  setUpTester(STEPS_TWO_DONE);
+  api.getFoundingTester.mockResolvedValue({ foundingTester: STEPS_TWO_DONE, invites: noInvites });
+  let finish!: () => void;
+  api.getInviteFriend.mockImplementationOnce(
+    () => new Promise((resolve) => {
+      finish = () => resolve({ enabled: true, counts: { downloaded: 1 } });
+    }),
+  );
+
+  await renderScreen(<FoundingTesterScreen />);
+  await waitFor(() => expect(useFoundingTester.getState().invites).toEqual(noInvites));
+  expect(useFoundingTester.getState().questMemory.u1?.friendBonusSeen).toBeUndefined();
+  finish();
+  await waitFor(() => expect(useFoundingTester.getState().questMemory.u1?.friendBonusSeen).toBe(true));
+  expect(screen.queryByTestId("quest-modal-friend_joined")).toBeNull();
+});
+
+it.each([
+  ["disabled", false],
+  ["missing", false],
+  ["offline", undefined],
+  ["missing its switch", undefined],
+] as const)("handles a sign-up count that is %s on first visit", async (mode, seen) => {
+  setUpTester(STEPS_TWO_DONE);
+  api.getFoundingTester.mockResolvedValue({ foundingTester: STEPS_TWO_DONE, invites: noInvites });
+  if (mode === "disabled") api.getInviteFriend.mockResolvedValueOnce({ enabled: false, counts: { downloaded: 1 } });
+  else if (mode === "missing its switch") api.getInviteFriend.mockResolvedValueOnce({ counts: { downloaded: 1 } });
+  else api.getInviteFriend.mockRejectedValueOnce(mode === "missing" ? new api.ApiError(404, {}) : new Error("Offline"));
+
+  await renderScreen(<FoundingTesterScreen />);
+  await waitFor(() => expect(useFoundingTester.getState().invites).toEqual(noInvites));
+  expect(useFoundingTester.getState().questMemory.u1?.friendBonusSeen).toBe(seen);
+  expect(screen.queryByTestId("quest-bonus-friend")).toBeNull();
+});

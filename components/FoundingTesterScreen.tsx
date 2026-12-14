@@ -154,11 +154,10 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
       ? evaluateQuestMoments(questMemoryMap[userId], {
           doneCount,
           earned: view.kind === "earned",
-          summaryLoaded: summary !== null,
+          summaryLoaded: summary?.bugReport != null,
           bugEarned: bugTrophy,
-          // The Founding Tester read decides the baseline: a sign-up count that
-          // lands first must not make an old friend look new.
-          invitesLoaded: invites !== null,
+          // Either source can confirm a friend. Only both can rule one out.
+          invitesLoaded: friendBonus || (invites !== null && friendsDownloaded !== undefined),
           friendEarned: friendBonus,
         })
       : null;

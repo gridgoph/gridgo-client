@@ -14,7 +14,7 @@
 
 import { ApiError, formatPhp, type PromotionInvite, type Promotions, type Voucher } from "@/lib/api";
 import { SURVEY_REWARD_MINOR } from "@/lib/survey";
-import { stubAmount, VOUCHER_LABEL, VOUCHER_TIME_ZONE } from "@/lib/vouchers";
+import { stubAmount, voucherDisplayName, VOUCHER_LABEL, VOUCHER_TIME_ZONE } from "@/lib/vouchers";
 
 /** What the claim sheet and the Redeem card offer, or nothing. */
 export type ClaimOffer =
@@ -204,7 +204,7 @@ export function emailProblem(email: string): string | null {
 /** The order summary's one discount line: the launch voucher's own name, or "Voucher". */
 export function discountLineLabel(voucher: Pick<Voucher, "name" | "promotionKind"> | null | undefined): string {
   if (!voucher?.promotionKind) return VOUCHER_LABEL;
-  return voucher.name?.trim() || (voucher.promotionKind === "founding" ? "Founding 30" : "Friend Pass");
+  return voucherDisplayName(voucher.name, voucher.promotionKind === "founding" ? "Founding 30" : "Friend Pass");
 }
 
 /* --------------------------------------------------------------------------

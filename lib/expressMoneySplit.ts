@@ -1,3 +1,5 @@
+import { voucherDisplayName } from "@/lib/vouchers";
+
 /**
  * The parts of an Express price that a client sees beside its total
  * (7AF18935). Express names GRIDGO's fee in pesos whatever the client fee
@@ -60,7 +62,7 @@ export function quoteDiscounts(quote: {
   return [
     { label: "Organization discount", minor: quote.organizationDiscountMinor },
     { label: "Member perk", minor: quote.memberPerkMinor },
-    { label: quote.voucher?.name ?? "Voucher", minor: quote.voucherDiscountMinor },
+    { label: voucherDisplayName(quote.voucher?.name), minor: quote.voucherDiscountMinor },
   ];
 }
 

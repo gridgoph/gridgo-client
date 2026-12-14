@@ -220,9 +220,14 @@ export function voucherCoveredLine(name: string, owesLater: boolean): string {
     : `Your ${voucherName} covers the whole order, so there is no transfer, screenshot or reference to send. Place the order and GRIDGO settles it with the voucher.`;
 }
 
+/** Already-issued campaigns keep their original names on the server. */
+export function voucherDisplayName(name: string | null | undefined, fallback = VOUCHER_LABEL): string {
+  return name?.trim().replace(/\bFounding Tester\b/gi, "Founding User") || fallback;
+}
+
 /** What a wallet item is called: its offer's name, or plainly what it is. */
 export function voucherTitle(voucher: Pick<Voucher, "name" | "valueMinor">): string {
-  return voucher.name?.trim() || `${formatPhp(voucher.valueMinor)} voucher`;
+  return voucherDisplayName(voucher.name, `${formatPhp(voucher.valueMinor)} voucher`);
 }
 
 /** "₱15" for a whole amount, "₱12.50" otherwise — the stub's big figure. */

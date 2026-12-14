@@ -30,7 +30,7 @@ import {
 } from "@/lib/memberships";
 import { checkPaymentReference } from "@/lib/payment";
 import { afterSheetClose } from "@/lib/sheet";
-import { voucherSettlesUpFront } from "@/lib/vouchers";
+import { voucherDisplayName, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
@@ -382,7 +382,7 @@ export default function GroupCheckoutScreen() {
             {voucherOff > 0 ? (
               <View className="flex-row items-center justify-between py-0.5">
                 <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
-                  {quote.voucher?.name ?? "Voucher"}
+                  {voucherDisplayName(quote.voucher?.name)}
                 </Text>
                 <Text className="text-body text-success">−{api.formatPhp(voucherOff)}</Text>
                 <Pressable onPress={() => void removeVoucher()} accessibilityRole="button" accessibilityLabel="Remove voucher" className="gg-touch items-center justify-center">
