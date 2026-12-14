@@ -282,12 +282,11 @@ export default function HomeScreen() {
     fallbackNotice
   );
   const pendingNotice = pendingNoticeRoom(heldNotice, user?.id ?? null, fallbackNotice !== null);
-  // The room held while the read was out stays held for this visit, so a
-  // smaller notice (or none) never pulls the rows under it up; the next visit
-  // holds the notice's own height. Only a taller notice can push them down.
+  // Remember the skeleton height for the transition to a smaller notice.
+  // Each pending read starts with its own reservation, including zero.
   const [reservedNotice, setReservedNotice] = useState(0);
   const pendingRoom = orders === null && !retiredDraft ? pendingNotice : null;
-  if (typeof pendingRoom === "number" && pendingRoom > reservedNotice) setReservedNotice(pendingRoom);
+  if (typeof pendingRoom === "number" && pendingRoom !== reservedNotice) setReservedNotice(pendingRoom);
   // An unseen fallback card holds its own height; measured, it is the room kept.
   const pendingRef = useRef<View>(null);
   const holdingFallback = pendingRoom === "fallback";
@@ -309,28 +308,29 @@ export default function HomeScreen() {
   // frame can land before its start time and overshoot the held room.
   const reducedMotion = useReducedMotion();
   const [noticeFloor] = useState(() => new Animated.Value(0));
-  const [floorReleased, setFloorReleased] = useState(false);
+  const floorReleased = useRef(false);
   const [settledHeight, setSettledHeight] = useState<number | null>(null);
   const noticeSettled = orders !== null || Boolean(retiredDraft);
   const noticeSettledEmpty = orders !== null && !retiredDraft && !settledNotice;
   const noticeShown = orders !== null && !retiredDraft && settledNotice !== null;
-  const floorTarget = noticeShown ? settledHeight : 0;
-  // Back on Home after an order changed, the read is out again and the room is
-  // held again: it must be let go again once the notice lands, or it stays as a
-  // blank band over Featured prints (prodqa 1206, Light Home).
-  if (!noticeSettled && floorReleased) setFloorReleased(false);
   useEffect(() => {
     if (!noticeSettled) {
+      // A new read holds only the room its skeleton actually takes.
+      floorReleased.current = false;
       noticeFloor.setValue(reservedNotice);
       return;
     }
-    if (floorReleased || floorTarget === null) return;
-    if (reducedMotion || reservedNotice <= floorTarget) {
+    // Only ease to a visible card. An empty slot leaves the layout immediately,
+    // and a notice that arrives later has no skeleton to transition from.
+    const target = noticeShown ? settledHeight : 0;
+    if (floorReleased.current || target === null) return;
+    if (!noticeShown || reducedMotion || reservedNotice <= target) {
+      floorReleased.current = true;
       noticeFloor.setValue(0);
       return;
     }
     const ease = Animated.timing(noticeFloor, {
-      toValue: floorTarget,
+      toValue: target,
       duration: NOTICE_EASE_MS,
       easing: Easing.out(Easing.quad),
       useNativeDriver: false,
@@ -341,14 +341,14 @@ export default function HomeScreen() {
       ease.start(({ finished }) => {
         if (!finished) return;
         noticeFloor.setValue(0);
-        setFloorReleased(true);
+        floorReleased.current = true;
       }),
     );
     return () => {
       cancelAnimationFrame(frame);
       ease.stop();
     };
-  }, [noticeSettled, reservedNotice, reducedMotion, noticeFloor, floorReleased, floorTarget]);
+  }, [noticeSettled, reservedNotice, reducedMotion, noticeFloor, noticeShown, settledHeight]);
   useEffect(() => {
     if (noticeSettledEmpty && user?.id) useHomeLayout.getState().noteNotice(user.id, 0);
   }, [noticeSettledEmpty, user?.id]);
@@ -510,8 +510,6 @@ export default function HomeScreen() {
                     {settledNotice}
                   </View>
                 </Animated.View>
-              ) : reservedNotice > 0 ? (
-                <Animated.View testID="home-notice-room" style={{ minHeight: noticeFloor }} />
               ) : null}
 
               <HomeTesterSlot onOpenPlayOptin={() => router.push(PLAY_OPTIN_ROUTE)} />
