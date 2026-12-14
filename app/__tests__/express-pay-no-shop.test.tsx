@@ -101,5 +101,10 @@ it("Try again reads the shops again for the chosen way of getting it", async () 
   seedPay();
   await renderScreen(body());
   fireEvent.press(screen.getByLabelText(/Try again$/));
-  expect(apiMock.listExpressShops).toHaveBeenCalledWith({ lat: 7.07, lng: 125.61, label: "My location", addressId: null }, "nearest", "pickup");
+  expect(apiMock.listExpressShops).toHaveBeenCalledWith(
+    { lat: 7.07, lng: 125.61, label: "My location", addressId: null },
+    "nearest",
+    "pickup",
+    { acceptFirst: true },
+  );
 });

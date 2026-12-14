@@ -7,6 +7,7 @@ import * as api from "@/lib/api";
 import { invalidate } from "@/lib/live";
 import { clearRecentOrders } from "@/lib/recentOrders";
 import { useCart } from "@/store/cart";
+import { useHomeLayout } from "@/store/homeLayout";
 import { useHomeSummary } from "@/store/homeSummary";
 import { useRequestDraft } from "@/store/requestDraft";
 import { useSession } from "@/store/session";
@@ -69,6 +70,7 @@ beforeEach(() => {
   Object.defineProperty(AppState, "currentState", { configurable: true, value: "active" });
   jest.mocked(api.listOrders).mockReset().mockResolvedValue([]);
   jest.mocked(api.getFeaturedPrints).mockReset().mockResolvedValue({ items: [] });
+  useHomeLayout.setState({ notice: null, featuredCount: null });
   useHomeSummary.getState().clear();
   useRequestDraft.getState().reset();
   useCart.getState().reset();
@@ -79,6 +81,44 @@ beforeEach(() => {
 });
 
 afterEach(() => jest.useRealTimers());
+
+it.each(["empty", "failed"])("leaves no gap above categories when the featured read is %s", async (result) => {
+  useHomeLayout.setState({ notice: { owner: "user_1", height: 160 }, featuredCount: 4 });
+  const orders = deferred<api.Order[]>();
+  const prints = deferred<unknown>();
+  jest.mocked(api.listOrders).mockReturnValueOnce(orders.promise);
+  jest.mocked(api.getFeaturedPrints).mockReturnValueOnce(prints.promise);
+  await openHome();
+  await advance(80);
+  expect(screen.getByTestId("featured-waiting")).toBeTruthy();
+  expect(screen.getByTestId("home-notice-pending", { includeHiddenElements: true })).toBeTruthy();
+
+  await act(async () => {
+    if (result === "empty") prints.resolve({ items: [] });
+    else prints.reject(new Error("offline"));
+  });
+  expect(screen.queryByTestId("featured-prints")).toBeNull();
+  await act(async () => orders.resolve([]));
+  // Even a zero-height spacer takes an extra row gap after the animation.
+  expect(screen.queryByTestId("home-notice-room")).toBeNull();
+  expect(screen.queryByTestId("home-notice-pending", { includeHiddenElements: true })).toBeNull();
+  expect(screen.getByText("Shop by category")).toBeTruthy();
+  expect(screen.getByLabelText("Express. Print your docs now")).toBeTruthy();
+});
+
+it("keeps visible cards through a failed refresh and removes the row when the feed clears", async () => {
+  jest.mocked(api.getFeaturedPrints).mockResolvedValueOnce(featured).mockRejectedValueOnce(new Error("offline"));
+  await openHome();
+  await advance(80);
+  expect(screen.getByText("Featured flyers")).toBeTruthy();
+  await act(async () => invalidate("catalog"));
+  await advance(100);
+  expect(screen.getByText("Featured flyers")).toBeTruthy();
+  await act(async () => invalidate("catalog"));
+  await advance(100);
+  expect(screen.queryByTestId("featured-prints")).toBeNull();
+  expect(screen.getByText("Shop by category")).toBeTruthy();
+});
 
 it("serializes focus and repeated invalidations into one batch and one dirty follow-up", async () => {
   const orders = deferred<api.Order[]>();

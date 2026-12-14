@@ -81,7 +81,7 @@ export default function DocsScreen() {
   const load = useCallback(async () => {
     const mine = ++sequence.current;
     const shopsRead = nearPoint()
-      .then((point) => (point ? api.listExpressShops(point, "nearest", "pickup") : null))
+      .then((point) => (point ? api.listExpressShops(point, "nearest", "pickup", { acceptFirst: true }) : null))
       .catch(() => null);
     try {
       const [read, tree] = await Promise.all([

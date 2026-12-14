@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -107,17 +107,17 @@ it("lets go of the held room again on a later visit, once the notice has landed"
   mockVisible.orders = null;
   const view = await renderInSafeArea(<HomeScreen />);
   mockVisible.orders = [];
-  view.rerender(<HomeScreen />);
+  await view.rerender(<HomeScreen />);
   expect(await screen.findByText("Legal notice")).toBeTruthy();
   const floor = () => StyleSheet.flatten(screen.getByTestId("home-notice-room").props.style).minHeight as number;
   fireEvent(screen.getByTestId("home-notice"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 72 } } });
   await waitFor(() => expect(floor()).toBe(0), { timeout: 2000 });
-  // The return visit: the read is out again, then lands.
+  // The return visit holds the 72 actually measured, never the old 140.
   mockVisible.orders = null;
-  view.rerender(<HomeScreen />);
-  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  await view.rerender(<HomeScreen />);
+  expect(screen.getByTestId("home-notice-pending", { includeHiddenElements: true })).toHaveStyle({ height: 72 });
   mockVisible.orders = [];
-  view.rerender(<HomeScreen />);
+  await view.rerender(<HomeScreen />);
   expect(await screen.findByText("Legal notice")).toBeTruthy();
-  await waitFor(() => expect(floor()).toBe(0), { timeout: 2000 });
+  expect(floor()).toBe(0);
 });
