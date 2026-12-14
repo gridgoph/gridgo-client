@@ -78,6 +78,8 @@ it("choosing 'Shrink to fit A4' sets A4 fit-to-page, clears the old warning, and
   await act(async () => useExpress.getState().goTo("preview"));
   expect(await screen.findByRole("radio", { name: "A4, 210×297 mm" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "A4, 210×297 mm" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByText("10 pages · Prints on A4")).toBeTruthy();
+  expect(screen.queryByText("10 pages · A3")).toBeNull();
   expect(screen.queryByText("File is A3, printing on A4")).toBeNull();
   expect(screen.getByRole("checkbox", { name: "Looks right" }).props.accessibilityState).toMatchObject({ disabled: false });
 });

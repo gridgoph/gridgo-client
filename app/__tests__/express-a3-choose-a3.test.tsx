@@ -81,5 +81,7 @@ it("choosing 'Print on A3' sets A3 paper, enables Continue, and shows A3 in the 
   await act(async () => useExpress.getState().goTo("preview"));
   expect(await screen.findByRole("radio", { name: "A3, 297×420 mm" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "A3, 297×420 mm" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByText("10 pages · Prints on A3")).toBeTruthy();
+  expect(screen.queryByText("10 pages · A3")).toBeNull();
   expect(screen.queryByText(/File is A3/)).toBeNull();
 });
