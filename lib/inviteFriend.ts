@@ -13,7 +13,7 @@
  *   parameters (a bare code is read too).
  * - iPhone: the invite page copies the plain code when the App Store button
  *   is tapped (an invite link is read too), and the app reads it once when
- *   sign-up opens for a new account.
+ *   the person focuses the Invite code field.
  *
  * Agreed with the invite page in gridgoph/gridgo-landing#70.
  *

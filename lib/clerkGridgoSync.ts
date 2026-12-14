@@ -20,6 +20,7 @@ import {
   type ClerkBridgeResult,
 } from "@/lib/clerkSessionBridge";
 import { useEnrollmentConsent } from "@/store/enrollmentConsent";
+import { activateSignupClient } from "@/store/inviteClaim";
 import { useSession } from "@/store/session";
 
 let currentGeneration = 0;
@@ -74,7 +75,7 @@ async function loadClerkGridgoUser(
     awaitToken: () =>
       awaitClerkSessionToken(getToken, tokenWait ?? { attempts: 3, delayMs: 150 }),
     me: () => api.me({ ignoreUnauthorized: true }),
-    activate: (input) => api.activateClerkClient(input),
+    activate: activateSignupClient,
     // Activate wrote `gridgo_role`; the cached JWT predates that claim, so
     // this is one of the two places a forced mint is the point.
     refreshToken: () => clerkFreshSessionToken(getToken),
