@@ -8013,9 +8013,12 @@ export async function listExpressShops(
   point: { lat: number; lng: number },
   sort: "nearest" | "top_rated" | "fewest_jobs" = "nearest",
   fulfillmentMode: FulfilmentMode | null = null,
+  options: { acceptFirst?: boolean } = {},
 ): Promise<ExpressShop[]> {
-  const mode = fulfillmentMode ? `&fulfillmentMode=${fulfillmentMode}` : "";
-  const query = `lat=${encodeURIComponent(point.lat)}&lng=${encodeURIComponent(point.lng)}&sort=${sort}${mode}`;
+  const query = new URLSearchParams({ lat: String(point.lat), lng: String(point.lng), sort });
+  if (fulfillmentMode) query.set("fulfillmentMode", fulfillmentMode);
+  // Group checkout keeps the ordinary promise. Only individual Express asks for the shop finish.
+  if (options.acceptFirst) query.set("acceptFirst", "true");
   const result = await request<{ shops: ExpressShop[] }>(`/express/shops?${query}`);
   return result.shops;
 }

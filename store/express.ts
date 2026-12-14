@@ -1170,7 +1170,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const fulfilment = get().fulfilment;
     set({ shopsError: null });
     try {
-      const shops = await api.listExpressShops(place, "nearest", fulfilment);
+      const shops = await api.listExpressShops(place, "nearest", fulfilment, { acceptFirst: true });
       if (get().place !== place || get().fulfilment !== fulfilment) return;
       useExpressShops.getState().remember(shops);
       const current = get().supplierId;
