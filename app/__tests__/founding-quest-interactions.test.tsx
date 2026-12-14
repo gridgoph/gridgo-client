@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import FoundingTesterScreen from "@/app/founding-tester";
+import { foundingTesterView } from "@/lib/foundingTester";
 import { useFoundingTester } from "@/store/foundingTester";
 import { EARNED, STEPS_TWO_DONE, setUpTester, summaryWith } from "@/test/foundingTesterScreen";
 import { renderScreen } from "@/test/renderScreen";
@@ -109,9 +110,10 @@ it("shows Quest complete after step 5 and spends the moment once its stars have 
     foundingTester: EARNED,
     invites: { code: null, link: null, invited: 0, joined: 0, completed: 0 },
   });
-  useFoundingTester.setState({
-    questMemory: { u1: { seenSteps: 5, questCompleteSeen: false, bugBonusSeen: false, friendBonusSeen: false } },
-  });
+  // Home first saw all five ticks while the award was still paused.
+  const paused = { ...EARNED, awardedAt: null, label: null, reward: null, rewardStatus: "paused" };
+  useFoundingTester.getState().observe("u1", foundingTesterView({ foundingTester: paused }));
+  expect(useFoundingTester.getState().questMemory.u1?.questCompleteSeen).toBe(false);
   await renderScreen(<FoundingTesterScreen />);
 
   expect(await screen.findByTestId("quest-complete-banner")).toBeTruthy();
@@ -159,4 +161,13 @@ it("plays Bug squashed and Friend joined once each when newly earned", async () 
   await fireEvent.press(screen.getByTestId("quest-modal-continue"));
 
   expect(screen.queryByTestId("quest-modal-friend_joined")).toBeNull();
+});
+
+it("leaves a missing bug report unknown until the first confirmed answer", async () => {
+  setUpTester(STEPS_TWO_DONE);
+  api.getHomeSummary.mockResolvedValue(summaryWith({ bugReport: null }));
+  await renderScreen(<FoundingTesterScreen />);
+  await waitFor(() => expect(useFoundingTester.getState().questMemory.u1?.seenSteps).toBe(2));
+  expect(useFoundingTester.getState().questMemory.u1?.bugBonusSeen).toBeUndefined();
+  expect(screen.queryByTestId("quest-bonus-trophy")).toBeNull();
 });

@@ -18,6 +18,7 @@ import {
   voucherRuleLine,
   voucherState,
   voucherStateLine,
+  voucherTitle,
   walletSummary,
   walletTab,
   walletTabOf,
@@ -43,6 +44,15 @@ function quote(overrides: Partial<CartQuote> = {}): CartQuote {
     ...overrides,
   };
 }
+
+it.each([
+  ["Thank you, Founding Tester", "Thank you, Founding User"],
+  ["Founding Tester invite reward", "Founding User invite reward"],
+  ["Thank you, Founding User", "Thank you, Founding User"],
+  ["Founding 30", "Founding 30"],
+])("uses the current programme name on wallet and checkout tickets for %s", (name, expected) => {
+  expect(voucherTitle(voucher({ name }))).toBe(expected);
+});
 
 describe("the countdown", () => {
   it("turns amber under 48 hours and red under 24, never earlier", () => {

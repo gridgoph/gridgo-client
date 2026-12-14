@@ -75,10 +75,10 @@ type FoundingTesterStore = {
   loadInvite: () => Promise<void>;
   /**
    * Friends who signed up with the client's code (`GET /me/invite-friend`
-   * `counts.downloaded`). Null until read, while the switch is off, or on an API
-   * without the route. In memory only.
+   * `counts.downloaded`). Undefined until known, null when the switch is off
+   * or the API has no route. In memory only.
    */
-  friendsDownloaded: number | null;
+  friendsDownloaded: number | null | undefined;
   /** Pure read of the five steps and invite counts (`GET /me/founding-tester`, `GET /me/invite-friend`). */
   loadProgress: () => Promise<void>;
   setNotice: (notice: InviteNotice) => void;
@@ -184,7 +184,7 @@ export const useFoundingTester = create<FoundingTesterStore>()(
             [userId]: {
               ...(state.questMemory[userId] ?? {}),
               seenSteps: doneCount,
-              questCompleteSeen: view.kind === "earned" || doneCount >= 5,
+              questCompleteSeen: view.kind === "earned",
             },
           };
         }
@@ -222,7 +222,7 @@ export const useFoundingTester = create<FoundingTesterStore>()(
           });
         }
       },
-      friendsDownloaded: null,
+      friendsDownloaded: undefined,
       loadProgress: async () => {
         const ownerId = useSession.getState().user?.id;
         if (!ownerId) return;
@@ -230,11 +230,17 @@ export const useFoundingTester = create<FoundingTesterStore>()(
           .getInviteFriend()
           .then((read) => {
             if (useSession.getState().user?.id !== ownerId) return;
-            const downloaded = read?.enabled ? read.counts?.downloaded : undefined;
-            useFoundingTester.setState({ friendsDownloaded: typeof downloaded === "number" ? downloaded : null });
+            if (read?.enabled === false) set({ friendsDownloaded: null });
+            else if (read?.enabled === true && typeof read.counts?.downloaded === "number") {
+              set({ friendsDownloaded: read.counts.downloaded });
+            }
           })
-          .catch(() => {
-            // Switch off, older API or offline: the Founding Tester invite counts stand alone.
+          .catch((error) => {
+            // Only a missing route rules out a separate count. A failed read
+            // must not turn an existing sign-up into news when it recovers.
+            if (error instanceof api.ApiError && error.status === 404 && useSession.getState().user?.id === ownerId) {
+              set({ friendsDownloaded: null });
+            }
           });
         try {
           const read = await api.getFoundingTester();
@@ -314,7 +320,7 @@ export const useFoundingTester = create<FoundingTesterStore>()(
         set({
           showing: null,
           invites: null,
-          friendsDownloaded: null,
+          friendsDownloaded: undefined,
           inviteStatus: "idle",
           inviteError: null,
           notice: null,
