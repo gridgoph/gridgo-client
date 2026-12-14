@@ -21,6 +21,11 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1042 (Fix)
+
+- Docs and Express now show when your prints should be ready, even for afternoon pickup or delivery.
+- Home no longer leaves a blank space above Shop by category when there are no featured prints or notices.
+
 ## 1.0.1030 (Fix)
 
 - If a shop says yes to your knock but the order is cancelled or your time to pay runs out, the card drops that request.
