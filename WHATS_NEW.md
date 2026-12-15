@@ -21,6 +21,12 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1051 (Fix)
+
+- Older vouchers now say Founding User. Quest celebrations wait for confirmed rewards and new friends.
+- Express Preview now shows the paper you chose for A3 documents, including files with mixed page sizes.
+- If an Express shop’s price takes longer than usual, you can try again directly on the map.
+
 ## 1.0.1042 (Fix)
 
 - Docs and Express now show when your prints should be ready, even for afternoon pickup or delivery.
