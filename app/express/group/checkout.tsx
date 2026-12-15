@@ -3,6 +3,7 @@ import { Check, House, Receipt, Store, Users, Wallet, X } from "lucide-react-nat
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { GroupBigOrderNotice } from "@/components/BigOrderNotice";
 import { ExpressRow } from "@/components/express/ExpressChrome";
 import { MemberRow } from "@/components/express/GroupCards";
 import { MemberPerkNote } from "@/components/MemberParts";
@@ -178,6 +179,7 @@ export default function GroupCheckoutScreen() {
   const payLeft = group ? timeLeft(group.payBy, now) : null;
   const members = prepared?.group.members ?? group?.members ?? [];
   const printing = members.filter((member) => member.fileCount > 0);
+  const pages = printing.reduce((sum, member) => sum + (member.pageCount ?? 0), 0);
 
   const blocker = !group
     ? "Loading the group."
@@ -329,6 +331,7 @@ export default function GroupCheckoutScreen() {
         ) : null}
       </View>
 
+      {settings?.bigOrders?.enabled === true ? <GroupBigOrderNotice pages={pages} /> : null}
       {pickup ? (
         <View className="gap-2">
           <Text className="text-body font-bold text-text-primary">Pick up from</Text>
@@ -356,7 +359,7 @@ export default function GroupCheckoutScreen() {
         <ExpressRow
           icon={Users}
           title="Prints by person"
-          value={`${printing.length} ${printing.length === 1 ? "person" : "people"} · ${pagesLine(printing.reduce((sum, member) => sum + (member.pageCount ?? 0), 0))}`}
+          value={`${printing.length} ${printing.length === 1 ? "person" : "people"} · ${pagesLine(pages)}`}
           open={peopleOpen}
           onToggle={() => setPeopleOpen((open) => !open)}
           divided={false}

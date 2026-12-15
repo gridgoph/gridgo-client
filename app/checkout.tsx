@@ -1,3 +1,4 @@
+import { CartBigOrderNotice } from "@/components/BigOrderNotice";
 import { CashCheckoutChoice, CashCheckoutNote } from "@/components/CashCheckoutChoice";
 import { cashCheckoutChoice, cashDebtOutstanding } from "@/lib/cash";
 import { useSession } from "@/store/session";
@@ -1167,6 +1168,7 @@ export default function CheckoutScreen() {
 
         {/* ---- What is being printed ------------------------------------- */}
         <View className="mt-6 gap-6" collapsable={false} ref={(node) => { fields.current.artwork = node; }}>
+          {!multi && settings?.bigOrders?.enabled === true ? <CartBigOrderNotice lines={lines} /> : null}
           {multi ? (
             <>
               {/*
@@ -1190,6 +1192,7 @@ export default function CheckoutScreen() {
                   dateError={attempted && group.deadline == null}
                   deliveryChoice={deliveryControl(group)}
                 >
+                  {settings?.bigOrders?.enabled === true ? <CartBigOrderNotice lines={group.lines} /> : null}
                   {group.lines.map(lineRow)}
                 </ShopGroupSection>
               ))}

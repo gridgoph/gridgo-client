@@ -13,6 +13,7 @@ import { SkeletonLine, SkeletonList, SkeletonPill } from "@/components/Skeleton"
 import { SpecRow } from "@/components/SpecRow";
 import { StatusChip } from "@/components/StatusChip";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { shopFailureRefundView } from "@/lib/heldPayment";
 import * as api from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { refundErrorMessage } from "@/lib/copy";
@@ -91,10 +92,10 @@ export default function RefundScreen() {
   );
 
   const replacement = refund ? replacementRefundView(order, refund) : null;
-  const systemRaised = !!replacement;
+  const failure = refund ? shopFailureRefundView(order, refund) : null;
+  const systemRaised = !!replacement || !!failure;
   const canWithdraw = !!refund && canWithdrawRefund(refund) && !systemRaised;
-  // Scoped to the replacement refund: ordinary voucher refunds keep today's screen.
-  const noCash = replacement?.noCash === true;
+  const noCash = (replacement ?? failure)?.noCash === true;
   const withdraw = async () => {
     if (!refund || !canWithdraw) return;
     setBusy(true);
@@ -152,7 +153,7 @@ export default function RefundScreen() {
 
   const meta = refundMeta(refund);
   const credit = isDeliveryCredit(refund);
-  const { headline, detail } = replacement?.copy ?? refundHeadline(refund);
+  const { headline, detail } = replacement?.copy ?? failure?.copy ?? refundHeadline(refund);
   const rejection = refundRejectionReason(refund);
   const history = [...refund.history].reverse().map((entry) => {
     const row = refundHistoryRow(entry);
@@ -172,7 +173,7 @@ export default function RefundScreen() {
           <Text className="text-caption text-text-muted">For {order.title}</Text>
         </View>
 
-        {replacement?.showRail === false ? null : <RefundStageRail status={refund.status} />}
+        {(replacement ?? failure)?.showRail === false ? null : <RefundStageRail status={refund.status} />}
 
         {error ? <ErrorState label="Not up to date" body={error} onRetry={() => void load()} /> : null}
         {actionError ? <ErrorState label="Not done" body={actionError} /> : null}
@@ -300,7 +301,7 @@ export default function RefundScreen() {
                 {refund.filingDeadlineAt ? ` · deadline was ${formatDeadline(refund.filingDeadlineAt)}` : ""}
               </Text>
             </View>
-            <Text className="text-body text-text-primary">{systemRaised
+            <Text className="text-body text-text-primary">{failure ? "The shop could not complete this order." : replacement
               ? replacementRefundReason(order?.expressOrder?.fileReplacement?.latest?.shopAnswer, noCash)
               : refund.reason}</Text>
             {refund.evidenceFileIds.length ? (

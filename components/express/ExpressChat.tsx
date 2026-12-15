@@ -219,7 +219,8 @@ export function ExpressChat({
   const shopName = knownName ?? messages.find((message) => message.senderShop)?.senderShop ?? "Print shop";
   // The price discussion (14BC3220): the furthest along of the chat's and the order's reads.
   const orderDiscussion = priceDiscussionOf(order);
-  const discussion = newerDiscussion(chat?.priceDiscussion ?? null, orderDiscussion);
+  const fixed = order.expressOrder?.priceMode === "fixed";
+  const discussion = fixed ? null : newerDiscussion(chat?.priceDiscussion ?? null, orderDiscussion);
   const product = productOf(order, discussion);
   // The applied price changes (gridgo-api#570): the newest across the order's and the chat's reads.
   const changes = newestPriceChanges(priceChangesOf(order), chat?.priceDiscussion?.priceChanges ?? []);
@@ -238,7 +239,10 @@ export function ExpressChat({
   const accepted = shopAccepted(order);
   const open = chat?.status === "open";
   const bar = orderBar(order, now, fileName);
-  const noteAfter = noteAfterId(messages);
+  const visibleMessages = fixed
+    ? messages.filter(({ systemEvent }) => systemEvent !== "price_offer" && systemEvent !== "price_discussion_started")
+    : messages;
+  const noteAfter = noteAfterId(visibleMessages);
   const note = privacyNote(accepted, chat?.callingAvailable ?? false);
   const callable = chat?.callingAvailable === true;
   const typed = draft.trim();
@@ -347,7 +351,7 @@ export function ExpressChat({
                   <SkeletonBlock className="h-14 w-1/2 rounded-card" />
                 </View>
               ) : (
-                messages.map((message) => (
+                visibleMessages.map((message) => (
                   <View key={message.id} className="gap-3">
                     {message.systemEvent === "price_offer" && message.priceOffer ? (
                       <PriceOfferCard

@@ -1,3 +1,4 @@
+import { heldRefund } from "@/lib/heldPayment";
 import { isCashOrder } from "@/lib/cash";
 /**
  * Client refunds under the available-funds policy (`available_funds_v1`).
@@ -116,6 +117,7 @@ export function refundEntry(
 ): RefundEntry {
   const open = (refunds ?? []).find(isRefundActive);
   if (open) return { kind: "open", refund: open };
+  if (heldRefund(order)) return { kind: "none" };
   // Cash remedies follow the issue decision; this form is for online refunds.
   if (isCashOrder(order)) return { kind: "none" };
   const paidMinor = confirmedPaidMinor(order);

@@ -18,6 +18,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Image, Linking, Text, View } from "react-native";
 
 import { useScreenFocused } from "@/hooks/useScreenFocused";
+import { OrderNotices } from "@/components/OrderNotices";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { NoDealSheet, useNoDealMap } from "@/components/express/PriceDiscussion";
 import { DeliveryMap } from "@/components/DeliveryMap";
@@ -231,6 +232,7 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
         <MapBackdrop order={order} context={context} pickupPoint={express.pickupPoint ?? null} />
       </View>
       <BottomPanel>
+        <OrderNotices order={order} compact />
         <StagePanel
           stage={stage}
           order={order}
@@ -535,7 +537,9 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
     ? { label: "Already paid", state: "done" }
     : paidSome
       ? { label: "Downpayment paid, balance later", state: "done" }
-      : { label: "You pay once they accept", state: "next" };
+      : { label: express.priceMode === "fixed" ? "Pay the listed price after acceptance"
+          : express.priceMode === "discussion" ? "You can discuss the price before paying"
+          : "You pay once they accept", state: "next" };
   // A knocked order is for this shop only: GRIDGO never moves it (gridgo-api S4).
   const moveLine = isKnockOrder(order)
     ? knockOrderMoveLine(windowSeconds ? acceptWindowWords(windowSeconds) : null)
@@ -1036,7 +1040,7 @@ function RetryingPanel({ order, now, context, onResult }: PanelProps) {
 /** "Ready in ~10 min · pick up at the counter". */
 function readyLine(order: api.Order, shop: ShopFacts, now: number): string {
   const ready = readyInLine(orderReadyAt(order) ?? shop.card?.readyAt ?? null, now);
-  const how = order.expressOrder?.shopExtras?.applied && order.expressOrder.shopExtras.items.length
+  const how = order.expressOrder?.priceMode !== "fixed" && order.expressOrder?.shopExtras?.applied && order.expressOrder.shopExtras.items.length
     ? "total updated with your extra"
     : order.fulfillmentMode === "delivery" ? "a rider brings it" : shop.home ? "pick up at the pickup point" : "pick up at the counter";
   return ready ? `${ready} · ${how}` : how[0].toUpperCase() + how.slice(1);
@@ -1064,7 +1068,7 @@ function useMoneyRows(order: api.Order, home: boolean) {
     showFee: expressShowsServiceFee(money.gridgoFeeMinor),
     delivery: order.fulfillmentMode === "delivery",
     home,
-    extras: order.expressOrder?.shopExtras ?? null,
+    extras: order.expressOrder?.priceMode === "fixed" ? null : order.expressOrder?.shopExtras ?? null,
   });
 }
 

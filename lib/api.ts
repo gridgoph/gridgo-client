@@ -530,7 +530,22 @@ export type ShopLogo = {
   hasSmallCopy?: boolean;
 };
 
+export type HeldPayment = {
+  status: "held" | "disputed" | "released" | "refund_pending" | "refunded";
+  releaseDueAt: string | null;
+  releasedAt: string | null;
+  releasedBy: "client" | "timer" | null;
+  simulated?: boolean;
+};
+
+export type BigOrderItem = { quantity: number; serviceId?: string; subcategoryCode?: string; express?: string };
+export type BigOrderCheck = {
+  isBigOrder: boolean;
+  triggers: BigOrderTrigger[];
+};
+
 export type Order = {
+  heldPayment?: HeldPayment | null;
   /** Client projection only, absent before big-order flagging or below the limit. */
   bigOrder?: { isBigOrder: true; status: string; flaggedAt: string; triggers: BigOrderTrigger[] };
   groupOrder?: { id: string } | null;
@@ -844,6 +859,8 @@ export type BigOrderTrigger = {
 
 /** Platform-wide operational settings. The issue window is one of them. */
 export type PlatformSettings = {
+  fixedPriceExpress?: { enabled: boolean };
+  heldPayments?: { enabled: boolean };
   /** Services through agreement and payment. No opt-in on older deployments. */
   newOrderFlow?: { enabled: boolean };
   /** Independent per-product checks and queue (gridgo-api/docs/BIG_ORDERS_API.md). */
@@ -2350,6 +2367,7 @@ export type CatalogTable = {
 };
 
 export type CatalogItem = {
+  templateData?: { addProductsServiceId?: string } | null;
   id: string;
   supplierId: string;
   supplierServiceId: string;
@@ -2787,6 +2805,11 @@ export async function listZones(): Promise<Zone[]> {
 export async function getSettings(): Promise<PlatformSettings> {
   const result = await request<{ settings: PlatformSettings }>("/settings");
   return result.settings;
+}
+
+/** Advisory only. Checkout checks the current limits again and queues the order. */
+export function checkBigOrder(items: BigOrderItem[]): Promise<BigOrderCheck> {
+  return request("/me/big-order-limits/check", { method: "POST", body: JSON.stringify({ items }) });
 }
 
 export async function listOrders(): Promise<Order[]> {
@@ -3470,6 +3493,8 @@ export type MatchedJob = {
 };
 
 export type MatchedOrder = {
+  heldPayment?: HeldPayment | null;
+  bigOrder?: Order["bigOrder"];
   cash?: OrderCash;
   id: string;
   state: string;
@@ -7578,6 +7603,8 @@ export type ExpressFileReplacement = {
 };
 
 export type ExpressOrder = {
+  /** Set at checkout. Older requests keep their existing discussion rules. */
+  priceMode?: "fixed" | "discussion";
   fileReplacement?: ExpressFileReplacement;
   status: ExpressStatus;
   originalSupplierId: string;

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, Text, View } from "react-native";
 
 import { useScreenFocused } from "@/hooks/useScreenFocused";
+import { IssueWindowCard } from "@/components/IssueWindowCard";
+import { OrderNotices } from "@/components/OrderNotices";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DesignLinkRow } from "@/components/DesignLinkRow";
 import { ErrorState } from "@/components/ErrorState";
@@ -333,6 +335,7 @@ function ExpressOrderScreen() {
         <Text className="text-h2 font-bold text-text-primary" accessibilityRole="header">
           {owed ? "Order cancelled" : replacement.pending ? "Waiting for the shop" : "Changing your file"}
         </Text>
+        <OrderNotices order={order} />
         {replacementCard}
         <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
           <Text className="text-body text-text-secondary underline">Order details</Text>
@@ -460,6 +463,7 @@ function ExpressOrderScreen() {
       {isAcceptFirst(express) ? <Stack.Screen options={{ title: "Express order" }} /> : null}
       {headerEscape}
       <ExpressHero phase={view.phase} title={view.title} line={view.line} countdown={countdown} payCountdown={payLeft} />
+      <OrderNotices order={order} />
       {view.railIndex != null ? <ExpressRail index={view.railIndex} pickup={pickup} /> : null}
 
       {replacementCard}
@@ -548,7 +552,9 @@ function ExpressOrderScreen() {
         </Pressable>
       ) : null}
 
-      {done && windowOpen ? (
+      {order.heldPayment && order.state === "issue_window_open" ? (
+        <IssueWindowCard order={order} onUpdated={setOrder} onRefresh={() => void load()} />
+      ) : done && windowOpen && !order.heldPayment ? (
         <View className="gap-2">
           <Pressable
             onPress={() => setClosingAsFine(true)}

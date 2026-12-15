@@ -203,6 +203,7 @@ describe("the no-deal sheet (P1-R5)", () => {
   });
 
   it("says each refusal plainly, and GRIDGO's own words for an unpayable total", () => {
+    expect(priceErrorLine("express_fixed_price")).toContain("listed price");
     expect(priceErrorLine("express_price_choice_expired")).toBe("Time ran out, so GRIDGO is moving your order for you.");
     expect(priceErrorLine("express_price_discussion_expired")).toMatch(/^Time ran out on this price/);
     expect(priceErrorLine("express_price_unpayable", "The client total exceeds the limit.")).toBe("The client total exceeds the limit.");

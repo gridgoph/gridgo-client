@@ -1,25 +1,29 @@
+import { useRouter } from "expo-router";
 import { Text, View } from "react-native";
 
 import { RefundStageRail } from "@/components/refund/RefundStageRail";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
+import { shopFailureRefundView } from "@/lib/heldPayment";
 import type { Order, Refund } from "@/lib/api";
 import { replacementRefundView } from "@/lib/expressReplacement";
-import { isDeliveryCredit, refundEntryNote, refundHeadline, refundMeta, type RefundEntry } from "@/lib/refunds";
+import { canReplaceDestination, isDeliveryCredit, refundEntryNote, refundHeadline, refundMeta, type RefundEntry } from "@/lib/refunds";
 
 /**
  * Where this order's refund stands, on the order itself.
  *
- * Monochrome and one button: the refund screen owns the detail, and while a
- * request is open the job has nothing else to ask of the client, so this is
- * the order's whole action zone.
+ * An open refund is the whole action zone. For an automatic refund the
+ * client can provide the missing receiving QR directly from here.
  */
 export function RefundOrderCard({ refund, order, onOpen }: { refund: Refund; order?: Order | null; onOpen: () => void }) {
+  const router = useRouter();
   const meta = refundMeta(refund);
   // A refund GRIDGO raised for a refused file replacement reads as that, never as the client's request.
   const replacement = replacementRefundView(order, refund);
-  const { headline, detail } = replacement?.copy ?? refundHeadline(refund);
+  const failure = shopFailureRefundView(order, refund);
+  const { headline, detail } = replacement?.copy ?? failure?.copy ?? refundHeadline(refund);
   const credit = isDeliveryCredit(refund);
+  const addQr = failure && !failure.noCash && !refund.destination && canReplaceDestination(refund);
   return (
     <View className="gg-card gap-4">
       <View className="gap-2">
@@ -29,7 +33,16 @@ export function RefundOrderCard({ refund, order, onOpen }: { refund: Refund; ord
         <Text className="text-h3 text-text-primary">{headline}</Text>
         <Text className="text-body text-text-secondary">{detail}</Text>
       </View>
-      {replacement?.showRail === false ? null : <RefundStageRail status={refund.status} />}
+      {(replacement ?? failure)?.showRail === false ? null : <RefundStageRail status={refund.status} />}
+      {addQr ? (
+        <SecondaryButton
+          label="Add receiving QR"
+          onPress={() => router.push({
+            pathname: "/order/refund-account",
+            params: { orderId: refund.orderId, refundId: refund.id },
+          })}
+        />
+      ) : null}
       <SecondaryButton
         label={credit ? (refund.destination ? "View credit" : "Add receiving QR") : "View refund"}
         onPress={onOpen}

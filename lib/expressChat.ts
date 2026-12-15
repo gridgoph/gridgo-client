@@ -197,7 +197,7 @@ export function orderBar(order: Order, now: number, clientFileName: string | nul
       line: [file, print].filter(Boolean).join(" · ") || null,
     };
   }
-  const extras = (express?.shopExtras?.items ?? []).map((item) => item.label);
+  const extras = express?.priceMode === "fixed" ? [] : (express?.shopExtras?.items ?? []).map((item) => item.label);
   const line = [orderReference(order.id), print, ...extras].filter(Boolean).join(" · ") || null;
   const state = order.state;
   if (state === "ready_for_dispatch" || state === "awaiting_collection" || express?.status === "ready") {
