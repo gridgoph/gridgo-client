@@ -1,5 +1,5 @@
 import "react-native-gesture-handler/jestSetup";
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Controls } from "@/components/oneOrder/Controls";
 import { OrderSummary } from "@/components/oneOrder/OrderSummary";
 import { Request } from "@/components/oneOrder/Request";
@@ -14,9 +14,11 @@ import { job, shop, waiting } from "@/test/serviceOrder";
 jest.mock("@/hooks/useAppActive", () => ({ useAppActive: () => false }));
 jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => {} }));
 const mockPush = jest.fn();
+const mockRedirect = jest.fn();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
   Stack: { Screen: () => null },
+  Redirect: ({ href }: { href: unknown }) => { mockRedirect(href); return null; },
   useFocusEffect: (effect: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useEffect } = require("react");
@@ -51,7 +53,7 @@ it("uses the office quote for dated pickup and replaces the total and methods on
     quoteId: "home", fulfillmentMode: "delivery", deliveryAddress: "Davao", expiresAt: end,
     payment: { ...payment, totalMinor: 36000, deliveryFeeMinor: 6500, dueMinor: 36000, methods: ["qr","cash"] },
   });
-  await renderScreen(<Pay detail={detail} settings={{} as api.PlatformSettings} preferred="pickup"
+  await renderScreen(<Pay onSubmit={jest.fn()} onPlaced={jest.fn()} detail={detail} settings={{} as api.PlatformSettings} preferred="pickup"
     messageBox={() => null} refresh={jest.fn()} cancel={jest.fn()} busy={false} error="" />);
   expect(await screen.findByText("GRIDGO Office")).toBeTruthy();
   expect(screen.queryByText("Pay cash on counter")).toBeNull();
@@ -93,7 +95,7 @@ const quote = {
 };
 const message = { kind: "message" as const, id: "question", sentAt: end, text: "Is the border OK?", mine: false };
 const settings = {} as api.PlatformSettings;
-const pay = (version: number) => <Pay detail={{ ...express, deal: {
+const pay = (version: number) => <Pay onSubmit={jest.fn()} onPlaced={jest.fn()} detail={{ ...express, deal: {
   ...express.deal, version, events: Array.from({ length: version - 1 }, (_, i) => ({ ...message, id: String(i) })),
 } }} settings={settings} preferred="pickup" timeLeft="4:52" messageBox={() => null}
   refresh={jest.fn()} cancel={jest.fn()} busy={false} error="" />;
@@ -170,4 +172,29 @@ it.each(["waiting", "agreed"] as const)("asks once before cancelling a %s reques
   expect(await screen.findByText("Request cancelled")).toBeTruthy();
   expect(call).toHaveBeenCalledTimes(1);
   expect(JSON.parse(String(call.mock.calls[0][1]?.body))).toEqual({ action: "cancel", expectedVersion: 1 });
+});
+
+it.each([
+  ["qr", "lost"], ["cash", "lost"], ["qr", "received"], ["cash", "received"],
+] as const)("opens the correct Express step for %s when the checkout answer is %s", async (method, outcome) => {
+  mockRedirect.mockClear();
+  holdLegalLibrary();
+  const both = { ...quote, payment: { ...quote.payment, methods: ["cash", "qr"] } };
+  const recovered = { ...express, deal: { ...express.deal, status: "ordered", orderId: "placed", version: 2 } };
+  const call = jest.spyOn(api, "request").mockResolvedValueOnce(both)
+    .mockResolvedValueOnce(express); // checkout verifies the agreement
+  if (outcome === "lost") call.mockRejectedValueOnce(new Error("lost checkout response")).mockResolvedValueOnce(recovered);
+  else call.mockResolvedValueOnce({ orderId: "placed", express: true });
+  await renderScreen(<Request id={waiting.id} initial={express} next={jest.fn()} preferred="pickup" settings={settings} />);
+  await fireEvent.press(await screen.findByText(method === "qr" ? "QR / e-wallet" : "Pay cash on counter"));
+  await fireEvent.press(screen.getByText("Looks right"));
+  await fireEvent.press(screen.getByText("I have the right to print this artwork"));
+  await fireEvent.press(screen.getByText("Place order - Pickup"));
+  await waitFor(() => expect(mockRedirect).toHaveBeenCalledWith({
+    pathname: "/express/order/[id]",
+    params: method === "qr" ? { id: "placed", receipt: "1" } : { id: "placed" },
+  }));
+  const writes = call.mock.calls.filter(([path]) => path.endsWith("/checkout"));
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(String(writes[0][1]?.body)).payment).toEqual({ method });
 });

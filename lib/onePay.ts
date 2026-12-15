@@ -77,17 +77,20 @@ export function checkoutAttempt(deal: Agreement, quote: Quote, method: Method, e
   };
   const write = postOnce<Placed>(requestPath(deal.id) + "/checkout", body);
   let inFlight: Promise<Placed> | undefined;
-  async function run(): Promise<Placed> {
+  async function run(onSubmit?: (method: Method) => void): Promise<Placed> {
     const current = (await readRequest(deal.id)).deal;
     if (current.orderId) return { orderId: current.orderId, express: current.mode === "now" };
     if (current.version !== deal.version || !offeredMethods(quote, current, serverNow().getTime()).includes(method))
       throw new Error("This agreement changed. Review it again.");
+    // A retry may find an existing order on the read above. Only a real
+    // checkout write can change which payment step to open after recovery.
+    onSubmit?.(method);
     const result = await write();
     if (!result.orderId || typeof result.express !== "boolean") throw new Error("Couldn’t confirm the order.");
     return result;
   }
   return {
     version: deal.version, quoteId: quote.quoteId, method,
-    run: () => inFlight ??= run().catch(error => { inFlight = undefined; throw error; }),
+    run: (onSubmit?: (method: Method) => void) => inFlight ??= run(onSubmit).catch(error => { inFlight = undefined; throw error; }),
   };
 }

@@ -1,4 +1,3 @@
-import { rememberOrder } from "@/store/oneOrders";
 import { Stack, useRouter } from "expo-router";
 import { Clock, MapPin } from "lucide-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -17,7 +16,7 @@ import { userFacingError } from "@/lib/copy";
 import { distanceLabel } from "@/lib/express";
 import { needsReplacementAcknowledgement, replacementRule } from "@/lib/expressReplacement";
 import { liveGeneration } from "@/lib/live";
-import { checkoutAttempt, offeredMethods, type Destination, type Method } from "@/lib/onePay";
+import { checkoutAttempt, offeredMethods, type Destination, type Method, type Placed } from "@/lib/onePay";
 import { listRequests, type Detail } from "@/lib/oneRequest";
 import { pinPesos } from "@/lib/printerMap";
 import { dateWords, agreementApproval, jobSummary } from "@/lib/serviceOrder";
@@ -29,6 +28,7 @@ import { Choices, Label } from "./Controls";
 
 type Props = {
   detail: Detail; settings: PlatformSettings; preferred: Destination;
+  onSubmit: (method: Method) => void; onPlaced: (placed: Placed) => void;
   timeLeft?: string; messageBox: (locked: boolean) => ReactNode;
   cancel: () => void; refresh: () => Promise<void>; busy: boolean; error: string;
 };
@@ -118,7 +118,7 @@ export function Pay(props: Props) {
   );
 }
 
-function useConfirmation({ detail, settings, refresh, busy }: Props, { quote, retry, reviewId, checking }: ReturnType<typeof usePayQuote>) {
+function useConfirmation({ detail, settings, refresh, busy, onSubmit, onPlaced }: Props, { quote, retry, reviewId, checking }: ReturnType<typeof usePayQuote>) {
   const { deal, request: { job } } = detail;
   const router = useRouter();
   const [placing, setPlacing] = useState(false);
@@ -188,13 +188,8 @@ function useConfirmation({ detail, settings, refresh, busy }: Props, { quote, re
           consent: accepted === quote.quoteId, replacement: needsAck,
         });
       }
-      const placed = await last.current.run();
-      if (owner !== liveGeneration()) return;
-      rememberOrder(placed.orderId, deal.id);
-      router.replace({
-        pathname: placed.express ? "/express/order/[id]" : "/order/[id]",
-        params: { id: placed.orderId, ...(placed.express && method === "qr" ? { receipt: "1" } : {}) },
-      });
+      const placed = await last.current.run(onSubmit);
+      if (owner === liveGeneration()) onPlaced(placed);
     } catch (failure) {
       await refresh();
       if (failure instanceof ApiError && failure.status === 409) retry();

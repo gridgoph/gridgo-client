@@ -111,7 +111,8 @@ export function Order({ settings, start, requestId, repeat }: { settings: Platfo
   if (job && step === "map" && deal) return <ShopMap flow={flow} job={job} />;
   if (job && step === "map") return (
     <>
-      <Stack.Screen options={{ title: "Who prints it?", headerTitle: ExpressHeaderTitle, headerRight: () => (
+      {/* The stack calls headerTitle inline. Mount the stateful title as a component. */}
+      <Stack.Screen options={{ title: "Who prints it?", headerTitle: props => <ExpressHeaderTitle {...props} />, headerRight: () => (
         <View className="flex-row items-center">
           {!compact && (timing.mode === "now" ? <ExpressPill /> : <ServicePill title={dateWords(timing.date)} />)}
           {serviceHeaderRight()}

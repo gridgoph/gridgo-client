@@ -10,7 +10,7 @@ import { useOneQuote } from "@/hooks/useOneQuote";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { BigOrderTrigger, StoredFile } from "@/lib/api";
 import { filePageCount } from "@/lib/express";
-import { calendarProblem, fileSize, oneBody, previewTiming, selectable, sizeChanges, sizeLabel, type Calendar, type Timing, type Unit } from "@/lib/oneOrder";
+import { adminTrigger, calendarProblem, fileSize, oneBody, previewTiming, selectable, sizeChanges, sizeLabel, type Calendar, type Timing, type Unit } from "@/lib/oneOrder";
 import { pinPesos } from "@/lib/printerMap";
 import { dateWords, jobSummary } from "@/lib/serviceOrder";
 import { Controls, Label, type Editor } from "./Controls";
@@ -55,7 +55,7 @@ export function Preview({ job, change, timing: choice, choose, proceed, error, f
   const timing = previewTiming(choice, quote.data);
   const selected = timing.mode === "dated" && quote.data?.days.find(d => d.day === timing.date);
   const valid = selected && selectable(selected) && selected.day >= quote.data!.today;
-  const hit = quote.admin?.triggers.find(t => t.serviceId === job.service.serviceId);
+  const hit = adminTrigger(job, quote.admin);
   const mismatch = sizeChanges(job).some(d => !d.kept);
   const enabled = !!hit || (quote.fresh && (timing.mode === "now" || valid));
   const reason = problem || (quote.loading ? "Checking availability…" :

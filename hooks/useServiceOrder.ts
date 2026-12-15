@@ -4,7 +4,7 @@ import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useAppActive } from "@/hooks/useAppActive";
 
 import * as api from "@/lib/api";
-import { canChoose, newJob, reviseJob } from "@/lib/oneOrder";
+import { canChoose, isListing, listingDetails, newJob, reviseJob } from "@/lib/oneOrder";
 import * as flow from "@/lib/serviceOrderApi";
 import {
   activeDeal,
@@ -272,6 +272,10 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       if (!current()) return;
       const code = apiErrorCode(failure);
       if (code === "not_found") return setPaused(true);
+      if (unified && step === "big") {
+        if (code === "order_flow_target_changed") return setError("The quantity no longer needs GRIDGO review. Return to Preview to choose a shop.");
+        if (code === "invalid_measurement" || code === "size_confirmation_required") return setError("Return to Preview to check and confirm your print size.");
+      }
       const approval = approvalErrorMessage(code);
       const replacement = code === "express_file_replacement_acknowledgement_required";
       const paymentError = replacement ? "Tick the rule about changing your file, then try again."
@@ -461,7 +465,10 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     )
       return;
     void run(async () => {
-      if (big) {
+      // The simple limit check only knows catalogue IDs. For a Preview
+      // listing the Admin endpoint rechecks the selected box and piece count.
+      const listing = unified && target.target === "admin" && isListing(draft);
+      if (big && !listing) {
         const hit = await flow.checkLimit(draft);
         if (!current()) return;
         if (target.target === "admin" && !hit) return setError("Below the limit. Return to Preview to choose a shop.");
@@ -472,8 +479,9 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
           return;
         }
       }
-      const key = keyFor({ target, draft: flow.jobBody(draft), replaces: deal?.id, version: deal?.version });
-      const result = await flow.submit(draft, target, deal, key);
+      const submission = listing ? { ...target, ...listingDetails(draft) } : target;
+      const key = keyFor({ target: submission, draft: flow.jobBody(draft), replaces: deal?.id, version: deal?.version });
+      const result = await flow.submit(draft, submission, deal, key);
       if (!current()) return;
       if (result.deal.supplierId !== (target.target === "shop" ? target.supplierId : null)) throw new Error();
       if (target.target === "admin") select(null);
