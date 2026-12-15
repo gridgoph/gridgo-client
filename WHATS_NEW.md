@@ -21,6 +21,11 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1071 (Fix)
+
+- On Android, you no longer lose files or receipts if your phone closes GRIDGO while you pick them.
+- New passwords need at least 8 characters, one capital letter and one symbol. Your current password still works.
+
 ## 1.0.1059 (Fix)
 
 - GRIDGO ignores extra taps on Send report while your report is being sent.
