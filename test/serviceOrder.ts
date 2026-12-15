@@ -102,3 +102,15 @@ export const agreed: Deal = {
     ],
   },
 };
+
+export const expressJob = {
+  ...job,
+  service: { ...service, name: "Documents", quantityUnit: "copies", express: "documents" as const },
+};
+
+export const expressDeal: Deal = {
+  ...agreed,
+  supplierId: null,
+  expiresAt: "2099-01-01T17:00:00Z",
+  payment: { ...agreed.payment!, pickup: "shop", expressConfirmation: "current-preview" },
+};

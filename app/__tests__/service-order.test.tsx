@@ -13,9 +13,11 @@ import { profileOf } from "@/test/shopProfileFixtures";
 import type { Flow } from "@/hooks/useServiceOrder";
 import * as api from "@/lib/api";
 import { usePlatformSettings } from "@/store/platformSettings";
+import { holdLegalLibrary } from "@/test/legalGate";
 import { renderScreen } from "@/test/renderScreen";
-import { agreed, job, service, shop, waiting } from "@/test/serviceOrder";
+import { agreed, expressDeal, expressJob, job, service, shop, waiting } from "@/test/serviceOrder";
 
+const mockArtwork = jest.fn();
 const mockRedirect = jest.fn();
 jest.mock("expo-router", () => ({
   useRouter: () => ({}),
@@ -26,10 +28,15 @@ jest.mock("expo-router", () => ({
   },
 }));
 jest.mock("@/hooks/useArtworkImage", () => ({
-  useArtworkImage: () => ({ view: { kind: "image" }, uri: "https://example.test/preview" }),
+  useArtworkImage: (...args: unknown[]) => {
+    mockArtwork(...args);
+    return { view: { kind: "image" }, uri: "https://example.test/preview" };
+  },
 }));
 jest.mock("@/components/express/GroupOrderCard", () => ({ GroupOrderCard: () => null }));
 jest.mock("@/store/expressGroup", () => ({ useExpressGroup: { getState: () => ({ loadMine: jest.fn() }) } }));
+
+beforeEach(holdLegalLibrary);
 
 const flow = {
   services: [service, { ...service, serviceId: "future", name: "Future print", status: "soon" }],
@@ -76,6 +83,8 @@ it("expands the artwork and only asks the controls offered by the chosen product
   expect(screen.getByLabelText("Expand preview")).toBeTruthy();
   expect(screen.getAllByRole("radio")).toHaveLength(2);
   expect(screen.queryByText("Paper")).toBeNull();
+  expect(screen.getByLabelText("Quantity")).toHaveStyle({ width: 44 });
+  expect(screen.getByLabelText("Increase quantity")).toBeEnabled();
   expect(screen.getByRole("button", { name: "Choose who prints it" })).toBeDisabled();
 });
 
@@ -115,7 +124,7 @@ it("suppresses offers and the composer during fixed Express acceptance", async (
       name={shop.name}
     />,
   );
-  expect(screen.getByText(/60 seconds/)).toBeTruthy();
+  expect(screen.getByText(/Waiting for the shop to accept/)).toBeTruthy();
   expect(screen.queryByText("Counter")).toBeNull();
   expect(screen.queryByLabelText("Message")).toBeNull();
 });
@@ -318,4 +327,74 @@ it("includes attached design links in folded details without displaying the priv
   await fireEvent.press(screen.getByText("View details"));
   expect(screen.getByText(/Sample.pdf, .*link/)).toBeTruthy();
   expect(screen.queryByText(/drive.google.com/)).toBeNull();
+});
+
+it.each([
+  [{ deliveryAddress: "Saved destination" }, "Deliver to Saved destination"],
+  [{ pickup: "office" as const }, "Pick up at GRIDGO Office"],
+  [{ pickup: "shop" as const }, "Pick up at shop"],
+])("shows the Admin destination before acceptance %j", async (destination, label) => {
+  const deal = { ...waiting, supplierId: null, events: [{ ...offer, ...destination }] };
+  await renderScreen(<Discussion flow={flow} deal={deal} job={job} name="GRIDGO" />);
+  expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.getByText("Accept")).toBeEnabled();
+});
+
+it("blocks Admin acceptance without a destination", async () => {
+  const deal = { ...waiting, supplierId: null, events: [offer] };
+  await renderScreen(<Discussion flow={flow} deal={deal} job={job} name="GRIDGO" />);
+  expect(screen.getByText("Accept")).toBeDisabled();
+});
+
+it("leaves a clear retry when page preparation stalls", async () => {
+  await renderScreen(<Preview flow={{ ...flow, shops: null, approved: true, retry: jest.fn(), error: "Still preparing" }} job={job} />);
+  expect(screen.getByText("Try again")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Choose who prints it" })).toBeDisabled();
+});
+
+it("keeps Express approval unticked on a resumed quote and offers the file preview again", async () => {
+  await renderScreen(<Payment flow={{ ...flow, job: expressJob, approved: true }} deal={expressDeal} />);
+  expect(screen.getByLabelText("Looks right")).not.toBeChecked();
+  expect(screen.getByText(/Pay by .*Jan/)).toBeTruthy();
+  expect(screen.getByText(/^Pay ₱/)).toBeDisabled();
+  mockArtwork.mockClear();
+  await fireEvent.press(screen.getByText("View preview"));
+  expect(mockArtwork).toHaveBeenCalledWith("art", undefined);
+  expect(screen.getByLabelText("Expand preview")).toBeTruthy();
+});
+
+it("removes payment actions when the agreement expires", async () => {
+  await renderScreen(<Payment flow={flow} deal={{ ...agreed, expiresAt: new Date(0).toISOString() }} />);
+  expect(screen.getByText("This request has expired.")).toBeTruthy();
+  expect(screen.queryByText("Pay by QR")).toBeNull();
+});
+
+it("keeps an explicitly disabled switch on the existing route", async () => {
+  usePlatformSettings.setState({ settings: { newOrderFlow: { enabled: false } } as api.PlatformSettings });
+  const call = jest.spyOn(api, "request");
+  await renderScreen(<ServiceRoute />);
+  expect(mockRedirect).toHaveBeenCalledWith("/docs");
+  expect(call).not.toHaveBeenCalled();
+  call.mockRestore();
+});
+
+it("offers cash at pickup and shows the replacement rule only for cash", async () => {
+  const state = {
+    ...flow, job: expressJob,
+    settings: { ...flow.settings, expressFileReplacementEnabled: true, expressFileReplacementAcknowledgementRequired: true },
+  };
+  await renderScreen(<Payment flow={state} deal={expressDeal} />);
+  expect(screen.queryByText(/printing locks my file/)).toBeNull();
+  await fireEvent.press(screen.getByText("Cash at pickup"));
+  expect(screen.getByText(/printing locks my file/)).toBeTruthy();
+  expect(screen.getByText("Place cash order")).toBeDisabled();
+  expect(screen.queryByText(/delivery/i)).toBeNull();
+});
+
+it("shows signature and artwork rights for custom merchandise without offering counter cash", async () => {
+  const state = { ...flow, category: "corporate_event_merch", settings: { ...flow.settings, approvalProofRequired: true } };
+  await renderScreen(<Payment flow={state} deal={agreed} />);
+  expect(screen.getByText("Sign to approve")).toBeTruthy();
+  expect(screen.getByLabelText("I have the right to print this artwork")).not.toBeChecked();
+  expect(screen.queryByText("Cash at pickup")).toBeNull();
 });

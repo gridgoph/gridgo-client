@@ -73,11 +73,11 @@ export function replacementPriceLines(quote: ExpressReplacementQuote): { heading
   };
 }
 
-export function needsReplacementAcknowledgement(settings: PlatformSettings | null, order: Order) {
+export function needsReplacementAcknowledgement(settings: PlatformSettings | null, order?: Order) {
   return (
     settings?.expressFileReplacementEnabled === true &&
     settings.expressFileReplacementAcknowledgementRequired === true &&
-    !order.expressOrder?.fileReplacement?.acknowledgedAt
+    !order?.expressOrder?.fileReplacement?.acknowledgedAt
   );
 }
 

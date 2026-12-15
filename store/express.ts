@@ -327,6 +327,20 @@ export const PREVIEW_POLL_MS = 1500;
 export const PREVIEW_POLL_LIMIT = 80;
 /** Said when the pages are still pending after every poll: the step offers Try again. */
 export const PREVIEW_STALLED = "Your pages are taking longer than usual to prepare.";
+
+export function waitForPreviewPoll(signal?: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, PREVIEW_POLL_MS);
+    if (signal?.aborted) finish();
+    else signal?.addEventListener("abort", finish);
+  });
+}
+
 let uploadSeq = 0;
 let draftSeq = 0;
 
@@ -578,16 +592,7 @@ async function prepareUntilSettled(
     });
     store.set({ previews, measures });
     if (!files.some((row) => row.status === "pending")) return files;
-    await new Promise<void>((resolve) => {
-      const finish = () => {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", finish);
-        resolve();
-      };
-      const timer = setTimeout(finish, PREVIEW_POLL_MS);
-      if (signal?.aborted) finish();
-      else signal?.addEventListener("abort", finish);
-    });
+    await waitForPreviewPoll(signal);
     if (!alive()) return null;
   }
   return "stalled";

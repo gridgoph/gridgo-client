@@ -14,9 +14,12 @@ import { orderedQuantity, shopAvailable, type Job } from "@/lib/serviceOrder";
 import { BigNotice } from "./BigOrder";
 import { Action, Bar, ErrorLine, fileDetails, Steps } from "./Common";
 
-function ArtworkPreview({ file }: { file: StoredFile }) {
+export function ArtworkPreview({ file }: { file: StoredFile }) {
   const colors = useThemeColors();
-  const art = useArtworkImage(file.fileId, file);
+  // A resumed request includes page counts but omits the PDF preview
+  // record. Let the shared viewer read the full metadata before signing.
+  const needsMetadata = file.detectedContentType === "application/pdf" && !file.preview;
+  const art = useArtworkImage(file.fileId, needsMetadata ? undefined : file);
   const [full, expand] = useState(false);
   const pages = filePageCount(file);
   const picture = art.uri ? (
@@ -102,7 +105,7 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
       overlay={flow.trigger && <BigNotice flow={flow} hit={flow.trigger} />}
       footer={
         <Bar>
-          <ErrorLine text={flow.error} retry={flow.retry} />
+          <ErrorLine text={flow.error} retry={flow.over ? flow.findShops : flow.retry} />
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: flow.approved }}
@@ -130,7 +133,7 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
             </View>
             {!flow.over && (
               <Text className="text-caption text-text-secondary">
-                {flow.shops ? flow.shops.length + " shops fit" : valid ? "Checking…" : ""}
+                {flow.shops ? flow.shops.length + " shops fit" : flow.preparing ? "Preparing pages…" : valid && !flow.error ? "Checking…" : ""}
               </Text>
             )}
           </Pressable>
@@ -138,7 +141,7 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
             title="Choose who prints it"
             sub="Hanapin sa mapa"
             onPress={flow.findShops}
-            disabled={!flow.approved || !valid || flow.busy || (!flow.over && !flow.shops && !flow.error)}
+            disabled={!flow.approved || !valid || flow.busy || (!flow.over && !flow.shops)}
           />
         </Bar>
       }
@@ -189,14 +192,15 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
           >
             <Minus size={20} color={c.textPrimary} />
           </Pressable>
-          <View className="flex-row items-center gap-1">
+          <View className="min-w-0 flex-1 flex-row items-center justify-center gap-1">
             <TextInput
               accessibilityLabel="Quantity"
               ref={input}
               selectTextOnFocus
               keyboardType="number-pad"
               maxLength={9}
-              className="min-h-14 min-w-11 text-right text-body-lg font-bold text-text-primary"
+              className="min-h-14 min-w-11 shrink text-right text-body-lg font-bold text-text-primary"
+              style={{ width: Math.max(44, String(quantity).length * 11) }}
               value={quantity ? String(quantity) : ""}
               onChangeText={(value) => set(Number(value.replace(/\D/g, "")))}
             />

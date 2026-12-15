@@ -1,23 +1,55 @@
 import { Banknote, QrCode, Store } from "lucide-react-native";
-import { useState } from "react";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { CheckoutApproval } from "@/components/approval/CheckoutApproval";
+import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
+import { needsReplacementAcknowledgement, replacementRule } from "@/lib/expressReplacement";
+import { approvalStatus, useApproval } from "@/store/approval";
+import { useArtworkRights } from "@/store/artworkRights";
+import { CheckboxRow } from "@/components/form/CheckboxRow";
+import { ArtworkPreview } from "./Preview";
 import { FormScreen } from "@/components/FormScreen";
 import type { Flow } from "@/hooks/useServiceOrder";
 import { useThemeColors } from "@/hooks/useTheme";
+import { linkLabel } from "@/lib/designLink";
 import { pinPesos } from "@/lib/printerMap";
-import { agreedPayment, dateWords, paymentMethods, pickupLabel, type Deal } from "@/lib/serviceOrder";
+import { agreedPayment, agreementApproval, agreementScope, dateWords, dealExpired, jobSummary, paymentMethods, pickupLabel, type Deal } from "@/lib/serviceOrder";
 import { useSession } from "@/store/session";
 import { Action, artworkNames, Bar, ErrorLine, Mark } from "./Common";
 
 export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
+  const router = useRouter();
+  const scope = agreementScope(deal);
+  const rights = useArtworkRights((state) => state.agreed[scope] === true);
+  const proof = agreementApproval(flow.settings, flow.category);
+  const draft = useApproval((state) => state.drafts[scope]);
+  const status = proof ? approvalStatus(draft, proof, scope) : "given";
+  const [acknowledged, acknowledge] = useState(false);
+  useEffect(() => () => {
+    useApproval.getState().withdraw(scope);
+    useArtworkRights.getState().setAgreed(scope, false);
+  }, [scope]);
   const user = useSession((s) => s.user);
   const colors = useThemeColors();
   const [choice, choose] = useState<"qr" | "cash">("qr");
   const [details, show] = useState(false);
+  const [reviewed, review] = useState<string>();
   const p = agreedPayment(deal);
-  if (!p || !deal.readyAt) return null;
-  const methods = paymentMethods(p, flow.settings, user);
+  if (!p || !deal.readyAt) return (
+    <FormScreen contentContainerStyle={{ padding: 16, gap: 12 }}>
+      <ErrorLine text={dealExpired(deal) ? "This request has expired." : "Review the latest request before paying."} />
+      <Action title="View request" sub="GRIDGO" onPress={flow.back} />
+    </FormScreen>
+  );
+  const job = flow.job;
+  const express = !!job?.service.express;
+  const confirmed = !!p.expressConfirmation?.trim() && reviewed === p.expressConfirmation;
+  const methods = paymentMethods(p, flow.settings, user, express);
   const selected = methods.includes(choice) ? choice : methods[0];
+  const counterCash = express && selected === "cash";
+  const needsAck = counterCash && needsReplacementAcknowledgement(flow.settings);
+  const ready = rights && status === "given" && (!express || confirmed) && (!needsAck || acknowledged);
   return (
     <FormScreen
       contentContainerStyle={{ padding: 16, gap: 12 }}
@@ -27,17 +59,20 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
             <ErrorLine text={flow.error} />
             <Action
               title={selected === "cash" ? "Place cash order" : "Pay " + pinPesos(p.dueMinor)}
-              sub={selected === "cash" ? "Bayad sa delivery" : "Magbayad"}
-              disabled={flow.busy || !selected}
-              onPress={() => flow.checkout(selected)}
+              sub={counterCash ? "Pay at pickup" : selected === "cash" ? "Bayad sa delivery" : "Magbayad"}
+              disabled={flow.busy || !selected || !ready}
+              onPress={() => flow.checkout(selected, reviewed, acknowledged)}
             />
           </Bar>
         )
       }
     >
       <Text className="text-h2 font-bold text-text-primary">
-        {p.held === true ? "Payment held" : selected === "cash" ? "Confirm your order" : "Pay to start printing"}
+        {p.held === true ? "Payment held" : selected === "cash" ? "Confirm your order" : "Review and pay"}
       </Text>
+      {deal.expiresAt && !p.held && (
+        <Text className="text-body text-text-secondary">{selected === "cash" ? "Confirm by " : "Pay by "}{dateWords(deal.expiresAt, true)}</Text>
+      )}
       <View className="gap-3 rounded-card border border-outline bg-surface p-4">
         <View className="flex-row items-center gap-3 border-b border-outline-subtle pb-2">
           <Mark icon={Store} />
@@ -67,17 +102,17 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
           accessibilityRole="radio"
           accessibilityState={{ selected: selected === method }}
           disabled={flow.busy}
-          onPress={() => choose(method)}
+          onPress={() => { choose(method); acknowledge(false); }}
           className="flex-row items-center gap-3 rounded-card border border-outline bg-surface p-4"
           style={selected === method && { borderColor: colors.ratingInk }}
         >
           <Mark icon={method === "qr" ? QrCode : Banknote} />
           <View className="flex-1">
             <Text className="text-body-lg font-bold text-text-primary">
-              {method === "qr" ? "Pay by QR" : "Cash on delivery"}
+              {method === "qr" ? "Pay by QR" : express ? "Cash at pickup" : "Cash on delivery"}
             </Text>
             <Text className="text-caption text-text-muted">
-              {method === "qr" ? "GCash, Maya or a bank e-wallet" : "Pay the rider when it arrives"}
+              {method === "qr" ? "GCash, Maya or a bank e-wallet" : express ? "Pay at the counter" : "Pay the rider when it arrives"}
             </Text>
           </View>
           <View className="h-6 w-6 items-center justify-center rounded-pill border border-outline">
@@ -85,16 +120,61 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
           </View>
         </Pressable>
       ))}
-      {p.held === true && <Text className="text-caption text-text-muted">GRIDGO is holding your payment.</Text>}
+      {express && job && !p.held && (
+        p.expressConfirmation?.trim() ? (
+          <CheckboxRow
+            label="Looks right"
+            hint={[jobSummary(job), job.quantity + " " + job.service.quantityUnit, artworkNames(job)].join(" · ")}
+            checked={confirmed}
+            onChange={(checked) => review(checked ? p.expressConfirmation : undefined)}
+            disabled={flow.busy}
+          />
+        ) : <ErrorLine text="Preview unavailable. Reopen the request before paying." />
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: details }}
         onPress={() => show(!details)}
         className="min-h-11 justify-center"
       >
-        <Text className="text-body font-bold text-brand">{details ? "Hide details" : "View details"}</Text>
+        <Text className="text-body font-bold text-brand">{details ? "Hide details" : express ? "View preview" : "View details"}</Text>
       </Pressable>
-      {details && <Text className="text-body text-text-secondary">{flow.job && artworkNames(flow.job)}</Text>}
+      {details && job && (
+        <>
+          <Text className="text-body text-text-secondary">{artworkNames(job)}</Text>
+          {express && job.files.map(({ file }) => <ArtworkPreview key={file.fileId} file={file} />)}
+        </>
+      )}
+      {needsAck && (
+        <CheckboxRow label={replacementRule} checked={acknowledged} onChange={acknowledge} disabled={flow.busy} />
+      )}
+      {!p.held && !!selected && (
+        <ArtworkRightsBox scope={scope} onOpen={(href) => router.push(href)} disabled={flow.busy} />
+      )}
+      {proof && job && !p.held && !!selected && (
+        <CheckoutApproval
+          method={proof}
+          items={[{
+            key: scope,
+            name: job.service.name,
+            quantity: job.quantity + " " + job.service.quantityUnit,
+            specs: [jobSummary(job)],
+            artwork: job.files.map(({ file }) => file.originalFilename).concat(job.links.map(linkLabel)),
+            instructions: null,
+            acceptedWarnings: [],
+          }]}
+          status={status}
+          signature={draft?.signature ?? null}
+          onTap={(checked) => {
+            if (checked) useApproval.getState().approve(scope, scope);
+            else useApproval.getState().withdraw(scope);
+          }}
+          onSign={() => router.push({ pathname: "/approval/sign", params: { scope, reviewed: scope } })}
+          disabled={flow.busy}
+          error={null}
+        />
+      )}
+      {p.held === true && <Text className="text-caption text-text-muted">GRIDGO is holding your payment.</Text>}
     </FormScreen>
   );
 }

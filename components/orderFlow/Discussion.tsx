@@ -10,8 +10,10 @@ import {
   canDiscussPrice,
   dateInput,
   dateWords,
+  dealExpired,
   editable,
   jobSummary,
+  offerDestination,
   validDate,
   type Deal,
   type Job,
@@ -26,7 +28,8 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
   const colors = useThemeColors();
   const price = canDiscussPrice(deal, job);
   const payment = agreedPayment(deal);
-  const open = editable(deal);
+  const expired = dealExpired(deal);
+  const open = !expired && editable(deal);
   const value = pesosToMinor(amount);
   const events = deal.events.filter((event) => event.kind === "message" || price);
   return (
@@ -60,7 +63,7 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
         {open && !events.length && (
           <Text className="text-body text-text-secondary">
             {job.service.express && deal.supplierId
-              ? "Waiting for the shop to accept within 60 seconds."
+              ? "Waiting for the shop to accept."
               : "Waiting for a reply from " + name + "."}
           </Text>
         )}
@@ -89,6 +92,7 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                 </Text>
               </View>
             );
+          const destination = deal.supplierId === null ? offerDestination(event) : null;
           const active = open && event.status === "open";
           return (
             <View key={event.id} className="mr-6 gap-2 rounded-card border border-brand bg-surface p-3">
@@ -100,12 +104,16 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                 Ready {dateWords(event.readyAt, true)}
                 {event.note && " · " + event.note}
               </Text>
+              {destination && <Text className="text-body font-bold text-text-primary">{destination}</Text>}
+              {active && deal.supplierId === null && !destination && (
+                <ErrorLine text="Ask GRIDGO to confirm pickup or delivery before accepting." />
+              )}
               {event.status === "accepted" && <Text className="text-body font-bold text-success">Accepted ✓</Text>}
               {active && (
                 <View className="flex-row gap-2">
                   <Pressable
                     accessibilityRole="button"
-                    disabled={flow.busy}
+                    disabled={flow.busy || (deal.supplierId === null && !destination)}
                     className="gg-btn-secondary flex-1"
                     onPress={() => flow.reply({ action: "accept", offerId: event.id })}
                   >
@@ -160,9 +168,9 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
             </View>
           );
         })}
-        {deal.status === "declined" || deal.status === "expired" ? (
+        {deal.status === "declined" || expired ? (
           <>
-            <Text className="text-body text-text-secondary">This request has ended.</Text>
+            <Text className="text-body text-text-secondary">{expired ? "This request has expired." : "This request has ended."}</Text>
             <Action
               title={deal.supplierId ? "Find another shop" : "Return to Preview"}
               sub={job.service.name}
