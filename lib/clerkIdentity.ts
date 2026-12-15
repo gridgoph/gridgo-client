@@ -1,5 +1,11 @@
 import type { User } from "@/lib/api";
-import { clerkErrorCode, clerkErrorMessage, clerkPasswordError, splitFullName } from "@/lib/clerkAuth";
+import {
+  clerkErrorCode,
+  clerkErrorMessage,
+  clerkPasswordError,
+  isCurrentPasswordError,
+  splitFullName,
+} from "@/lib/clerkAuth";
 import { checkSignupField, EMPTY_SIGNUP, newPasswordProblem, PASSWORD_RULE } from "@/lib/signup";
 import { canPickOnWeb, pickFileOnWeb } from "@/lib/webFilePick";
 
@@ -686,9 +692,9 @@ export async function changeSignInPassword(
     });
     return { status: "ok" };
   } catch (error) {
+    if (isWrongPassword(error)) return { status: "wrong_current" };
     const refusal = clerkPasswordError(error);
     if (refusal) return { status: "new_password_refused", message: refusal };
-    if (isWrongPassword(error)) return { status: "wrong_current" };
     return { status: "failed", message: clerkErrorMessage(error, PASSWORD_FAILED) };
   }
 }
@@ -701,10 +707,8 @@ export async function changeSignInPassword(
  * thing until they give up.
  */
 function isWrongPassword(error: unknown): boolean {
-  const code = clerkErrorCode(error);
-  if (code === "form_password_incorrect" || code === "form_password_validation_failed") {
-    return true;
-  }
+  const errors = (error as { errors?: unknown } | null)?.errors;
+  if (Array.isArray(errors) && errors.some(isCurrentPasswordError)) return true;
   return /current password|incorrect password|password is incorrect/i.test(
     clerkErrorMessage(error, ""),
   );

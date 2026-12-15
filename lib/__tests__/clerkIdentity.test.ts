@@ -457,6 +457,24 @@ describe("changeSignInPassword", () => {
     expect(await changeSignInPassword(user, draft)).toEqual({ status: "wrong_current" });
   });
 
+  it.each([
+    { code: "form_password_incorrect" },
+    { code: "form_password_validation_failed", meta: { paramName: "password" } },
+    { meta: { paramName: "current_password" } },
+  ])("prioritizes a current password refusal after a breach error (%j)", async (current) => {
+    const user = {
+      updatePassword: jest.fn().mockRejectedValue({
+        errors: [{ code: "form_password_pwned" }, current],
+      }),
+    };
+    expect(await changeSignInPassword(user, draft)).toEqual({ status: "wrong_current" });
+  });
+
+  it("keeps a plain current password error off the new password field", async () => {
+    const user = { updatePassword: jest.fn().mockRejectedValue(new Error("Current password is too short.")) };
+    expect(await changeSignInPassword(user, draft)).toEqual({ status: "wrong_current" });
+  });
+
   it("points Clerk's breach refusal at the new password", async () => {
     const user = {
       updatePassword: jest.fn(async () => {

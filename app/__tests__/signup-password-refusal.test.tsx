@@ -16,10 +16,16 @@ jest.mock("expo-router", () => ({ useRouter: () => ({}), Redirect: () => null })
 jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: jest.fn() }));
 jest.mock("@/components/auth/ProviderButtons", () => ({ ProviderButtons: () => null }));
 
-it("shows Clerk's password refusal in place of the rule and clears it on retry", async () => {
+it("clears a password refusal on retry and prioritizes a duplicate email over a breach", async () => {
   const message = "This password has been found in a breach.";
+  const breach = { code: "form_password_pwned", message };
+  const duplicate = {
+    code: "form_identifier_exists",
+    longMessage: "That email address is already registered. Sign in instead.",
+  };
   mockPassword
-    .mockResolvedValueOnce({ error: { errors: [{ code: "form_password_pwned", message }] } })
+    .mockResolvedValueOnce({ error: { errors: [breach] } })
+    .mockResolvedValueOnce({ error: { errors: [breach, duplicate] } })
     .mockResolvedValueOnce({ error: new Error("Too many requests. Try again later.") });
   holdLegalLibrary();
   useSignupFlow.getState().setConsent({ agreed: true, adult: true, guardian: false, marketing: false });
@@ -32,6 +38,12 @@ it("shows Clerk's password refusal in place of the rule and clears it on retry",
 
   expect(await screen.findByText(message)).toBeTruthy();
   expect(screen.queryByText(PASSWORD_RULE)).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Sign Up" }));
+  expect(await screen.findByText(duplicate.longMessage)).toBeTruthy();
+  expect(screen.getByText("Could not create account")).toBeTruthy();
+  expect(screen.queryByText(message)).toBeNull();
+  expect(screen.getByText(PASSWORD_RULE)).toBeTruthy();
+
   await fireEvent.press(screen.getByRole("button", { name: "Sign Up" }));
   expect(await screen.findByText("Too many requests. Try again later.")).toBeTruthy();
   expect(screen.queryByText(message)).toBeNull();

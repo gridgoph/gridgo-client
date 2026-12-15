@@ -19,6 +19,7 @@ import { useFacebookOffered } from "@/hooks/useFacebookOffered";
 import { shouldPreventAuthLeave, staysOnAuthScreen } from "@/lib/authLanding";
 import { signupVerifyCopy } from "@/lib/verifyCode";
 import {
+  clerkDuplicateEmailError,
   clerkErrorMessage,
   clerkPasswordError,
   isAlreadySignedInError,
@@ -225,6 +226,11 @@ export default function SignupScreen() {
         },
       });
     } catch (caught) {
+      const duplicate = clerkDuplicateEmailError(caught);
+      if (duplicate) {
+        setError(duplicate);
+        return;
+      }
       const refusal = clerkPasswordError(caught);
       if (refusal) {
         setPasswordError(refusal);
