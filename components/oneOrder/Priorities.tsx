@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Menu } from "lucide-react-native";
 import { PanResponder, Pressable, ScrollView, Text, View } from "react-native";
 import { Action, ErrorLine } from "@/components/orderFlow/Common";
@@ -21,21 +21,25 @@ export function Priorities({ ranking, close, saved }: { ranking: PriorityRanking
   const [drag, setDrag] = useState<{ index: number; dy: number } | null>(null);
   const [heights, measure] = useState<Record<number, number>>({});
   const { saving, save, saveError } = usePriorities();
+  // A drag must keep its responder across every movement render.
+  const pans = useMemo(() => ranking.map((_, i) => PanResponder.create({
+    onStartShouldSetPanResponder: () => !saving,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_, g) => setDrag({ index: i, dy: g.dy }),
+    onPanResponderRelease: (_, g) => {
+      setDrag(null);
+      const to = i + Math.round(g.dy / ((heights[i] || 52) + 8));
+      set(current => reorder(current, i, to));
+    },
+    onPanResponderTerminate: () => setDrag(null),
+  })), [ranking, saving, heights]);
   return (
     <Sheet open onClose={close} header="plain" maxHeightRatio={0.9} title="Your priorities"
       subtitle="Drag to order what matters most. GRIDGO picks the shop that fits best.">
       <ScrollView scrollEnabled={!drag} contentContainerStyle={{ padding: 16, gap: 8 }}>
         {order.map((key,i) => {
           const move = (to: number) => { if (!saving) set(reorder(order, i, to)); };
-          const pan = PanResponder.create({
-            onStartShouldSetPanResponder: () => !saving,
-            onPanResponderMove: (_, g) => setDrag({ index: i, dy: g.dy }),
-            onPanResponderRelease: (_, g) => {
-              setDrag(null);
-              move(i + Math.round(g.dy / ((heights[i] || 52) + 8)));
-            },
-            onPanResponderTerminate: () => setDrag(null),
-          });
+          const pan = pans[i];
           return (
             <Pressable key={key} accessibilityRole="adjustable" accessibilityLabel={labels[key].join(". ")}
               accessibilityValue={{ min: 1, max: 4, now: i + 1 }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}

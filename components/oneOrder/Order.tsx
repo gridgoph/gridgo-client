@@ -1,9 +1,10 @@
 import { Stack } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { useServiceOrder } from "@/hooks/useServiceOrder";
 import type { PlatformSettings } from "@/lib/api";
+import { apiErrorCode } from "@/lib/whoPrints";
 import { userFacingError } from "@/lib/copy";
 import { liveGeneration } from "@/lib/live";
 import type { Timing } from "@/lib/oneOrder";
@@ -14,7 +15,7 @@ import { serviceHeaderRight } from "@/components/orderFlow/ServiceHeaderActions"
 import { BigNotice, BigOrder } from "@/components/orderFlow/BigOrder";
 import { ShopMap } from "@/components/orderFlow/ShopMap";
 import { Payment } from "@/components/orderFlow/Payment";
-import { ExpressPill } from "@/components/express/ExpressChrome";
+import { ExpressHeaderTitle, ExpressPill } from "@/components/express/ExpressChrome";
 import { Request } from "./Request";
 import { OrderStart } from "./Start";
 import { ServicePill } from "./Preview";
@@ -24,7 +25,10 @@ import type { Start } from "./Services";
 export function Order({ settings, start, requestId }: { settings: PlatformSettings; start: Start; requestId?: string }) {
   const flow = useServiceOrder(start.category, settings, undefined, true);
   const { job, step, deal } = flow;
-  const [timing, choose] = useState<Timing>({ mode: "now" });
+  const [choice, choose] = useState<Timing>();
+  const timing = choice ?? { mode: "now" as const };
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 360;
   const [focus, focusWhen] = useState(false);
   const [destination, prefer] = useState<Destination>("pickup");
   const [filters, update] = useState<Filters>({ place: null, verifiedOnly: false });
@@ -38,7 +42,7 @@ export function Order({ settings, start, requestId }: { settings: PlatformSettin
     if (!lock.current) flow.back();
   });
 
-  async function send(shop: Printer) {
+  async function send(shop: Printer, changed: () => void) {
     if (!job || lock.current || owner !== liveGeneration()) return;
     lock.current = true;
     wait(true);
@@ -49,6 +53,12 @@ export function Order({ settings, start, requestId }: { settings: PlatformSettin
       const answer = await last.current.run();
       if (owner === liveGeneration()) show(answer);
     } catch (error) {
+      if (owner !== liveGeneration()) return;
+      if (apiErrorCode(error) === "order_flow_changed") {
+        last.current = null;
+        changed();
+        return;
+      }
       flow.setError(userFacingError(error, "Couldn’t confirm your request. Check your connection and try again."));
     } finally {
       lock.current = false;
@@ -66,18 +76,21 @@ export function Order({ settings, start, requestId }: { settings: PlatformSettin
     resume(undefined);
     show(undefined);
   }} />;
-  if (job && step === "big") return <BigOrder flow={flow} job={job} />;
+  if (job && step === "big") return <BigOrder flow={flow} job={job} initialDate={choice?.mode === "dated" ? choice.date : undefined} />;
   if (job && deal && step === "payment") return <Payment flow={flow} deal={deal} />;
   if (job && step === "map" && deal) return <ShopMap flow={flow} job={job} />;
   if (job && step === "map") return (
     <>
-      <Stack.Screen options={{ title: "Who prints it?", headerRight: () => (
+      <Stack.Screen options={{ title: "Who prints it?", headerTitle: ExpressHeaderTitle, headerRight: () => (
         <View className="flex-row items-center">
-          {timing.mode === "now" ? <ExpressPill /> : <ServicePill title={dateWords(timing.date)} />}
+          {!compact && (timing.mode === "now" ? <ExpressPill /> : <ServicePill title={dateWords(timing.date)} />)}
           {serviceHeaderRight()}
         </View>
       ) }} />
-      <PrinterStep job={job} timing={timing} filters={filters} update={update} destination={destination} prefer={prefer}
+      {compact && <View className="items-end bg-canvas px-4 pt-1">
+        {timing.mode === "now" ? <ExpressPill /> : <ServicePill title={dateWords(timing.date)} />}
+      </View>}
+      <PrinterStep clearError={() => flow.setError("")} job={job} timing={timing} filters={filters} update={update} destination={destination} prefer={prefer}
         send={send} busy={busy} error={flow.error}
         admin={hit => {
           if (settings.bigOrders?.enabled && orderFlowOn(settings)) flow.setTrigger(hit);
@@ -91,6 +104,6 @@ export function Order({ settings, start, requestId }: { settings: PlatformSettin
       {flow.trigger && <BigNotice flow={flow} hit={flow.trigger} />}
     </>
   );
-  return <OrderStart flow={flow} start={start} timing={timing} choose={choose} focusWhen={focus}
+  return <OrderStart flow={flow} start={start} timing={choice} choose={choose} focusWhen={focus}
     proceed={() => { focusWhen(false); update({ ...filters, previousRequestId: undefined }); flow.go("map"); }} />;
 }
