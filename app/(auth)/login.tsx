@@ -19,6 +19,7 @@ import * as api from "@/lib/api";
 import { shouldPreventAuthLeave } from "@/lib/authLanding";
 import {
   clerkErrorMessage,
+  clerkPasswordError,
   isAlreadySignedInError,
   isStaleSignInError,
   passwordConfirmationError,
@@ -35,7 +36,7 @@ import {
   type ClerkSecondFactorStrategy,
 } from "@/lib/clerkSignIn";
 import { clientEmailUnavailableMessage } from "@/lib/copy";
-import { PASSWORD_RULE, passwordLengthProblem } from "@/lib/signup";
+import { PASSWORD_RULE, newPasswordProblem } from "@/lib/signup";
 import { loginVerifyCopy } from "@/lib/verifyCode";
 import { useLoginFlow } from "@/store/loginFlow";
 import { useFacebookOffered } from "@/hooks/useFacebookOffered";
@@ -77,6 +78,7 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -106,6 +108,7 @@ export default function LoginScreen() {
   // Disarm once landing is Home / complete-profile so adopt can leave.
   usePreventRemove(shouldPreventAuthLeave(landing, step !== "credentials"), () => {
     resetLoginFlow();
+    setPasswordError(null);
     setError(null);
   });
 
@@ -433,16 +436,16 @@ export default function LoginScreen() {
 
   const saveNewPassword = async () => {
     if (!signIn || !newPassword) return;
-    // Clerk's own minimum, stopped on the field rather than refused by Clerk.
+    setPasswordError(null);
+    setError(null);
     checkNewPassword();
-    if (passwordLengthProblem(newPassword)) return;
+    if (newPasswordProblem(newPassword)) return;
     const mismatch = passwordConfirmationError(newPassword, confirmPassword);
     if (mismatch) {
       setError(mismatch);
       return;
     }
     setBusy(true);
-    setError(null);
     try {
       const result = await signIn.resetPasswordEmailCode.submitPassword({
         password: newPassword,
@@ -453,7 +456,9 @@ export default function LoginScreen() {
       // completed flow does — adopted, not merely finalized.
       await finalizeCompletedSignIn();
     } catch (caught) {
-      setError(clerkErrorMessage(caught, "Could not save the new password."));
+      const refusal = clerkPasswordError(caught);
+      if (refusal) setPasswordError(refusal);
+      else setError(clerkErrorMessage(caught, "Could not save the new password."));
     } finally {
       setBusy(false);
     }
@@ -630,11 +635,15 @@ export default function LoginScreen() {
               <FormField
                 label="New password"
                 helper={PASSWORD_RULE}
-                error={newPasswordChecked ? passwordLengthProblem(newPassword) : null}
+                error={passwordError ?? (newPasswordChecked ? newPasswordProblem(newPassword) : null)}
               >
                 <PasswordField
                   value={newPassword}
-                  onChangeText={setNewPassword}
+                  onChangeText={(value) => {
+                    setNewPassword(value);
+                    setPasswordError(null);
+                    setError(null);
+                  }}
                   accessibilityLabel="New password"
                   textContentType="newPassword"
                 />
@@ -642,7 +651,11 @@ export default function LoginScreen() {
               <FormField label="Confirm password">
                 <PasswordField
                   value={confirmPassword}
-                  onChangeText={setConfirmPassword}
+                  onChangeText={(value) => {
+                    setConfirmPassword(value);
+                    setPasswordError(null);
+                    setError(null);
+                  }}
                   accessibilityLabel="Confirm new password"
                   textContentType="newPassword"
                   returnKeyType="go"

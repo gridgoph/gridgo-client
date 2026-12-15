@@ -63,11 +63,6 @@ function renderInSafeArea(ui: ReactElement) {
   });
 }
 
-/**
- * Clerk's minimum is 15 characters. The app used to pass anything from 8, so
- * Clerk refused the password only after the form was filled in
- * (gridgo-supplier#215). One press per test (see AGENTS.md).
- */
 describe("SignupScreen password rule", () => {
   beforeEach(() => {
     useSignupFlow.getState().reset();
@@ -84,22 +79,22 @@ describe("SignupScreen password rule", () => {
     mockSignUp.password.mockReset().mockResolvedValue({ error: null });
   });
 
-  it("states 15 characters and stops a shorter password on its field, before Clerk", async () => {
+  it("states the rule and stops a shorter password on its field, before Clerk", async () => {
     await renderInSafeArea(<SignupScreen />);
-    expect(screen.getByText("At least 15 characters.")).toBeTruthy();
+    expect(screen.getByText("At least 8 characters, 1 capital, 1 symbol")).toBeTruthy();
 
     fireEvent.changeText(screen.getByLabelText("Full name"), "Ana Santos");
     fireEvent.changeText(screen.getByLabelText("Email"), "ana@company.com");
-    fireEvent.changeText(screen.getByLabelText("Password"), "gridgo-pw-14ch");
-    fireEvent.changeText(screen.getByLabelText("Confirm password"), "gridgo-pw-14ch");
+    fireEvent.changeText(screen.getByLabelText("Password"), "Seven-x");
+    fireEvent.changeText(screen.getByLabelText("Confirm password"), "Seven-x");
     await waitFor(() =>
-      expect(screen.getByLabelText("Confirm password").props.value).toBe("gridgo-pw-14ch"),
+      expect(screen.getByLabelText("Confirm password").props.value).toBe("Seven-x"),
     );
 
     fireEvent.press(screen.getByRole("button", { name: "Sign Up" }));
 
-    expect(await screen.findByText("Use at least 15 characters.")).toBeTruthy();
-    expect(screen.queryByText("At least 15 characters.")).toBeNull();
+    expect(await screen.findByText("Use at least 8 characters.")).toBeTruthy();
+    expect(screen.queryByText("At least 8 characters, 1 capital, 1 symbol")).toBeNull();
     expect(mockSignUp.password).not.toHaveBeenCalled();
   });
 });

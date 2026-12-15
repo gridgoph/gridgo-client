@@ -179,11 +179,11 @@ describe("SignupScreen finalize", () => {
     await renderInSafeArea(<SignupScreen />);
     await fireEvent.changeText(screen.getByLabelText("Full name"), "Ana Santos");
     await fireEvent.changeText(screen.getByLabelText("Email"), "ana@company.com");
-    await fireEvent.changeText(screen.getByLabelText("Password"), "a-long-gridgo-password");
-    await fireEvent.changeText(screen.getByLabelText("Confirm password"), "a-long-gridgo-password");
+    await fireEvent.changeText(screen.getByLabelText("Password"), "Eight-ok");
+    await fireEvent.changeText(screen.getByLabelText("Confirm password"), "Eight-ok");
     await waitFor(() =>
       expect(screen.getByLabelText("Confirm password").props.value).toBe(
-        "a-long-gridgo-password",
+        "Eight-ok",
       ),
     );
 

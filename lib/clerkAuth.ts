@@ -2,13 +2,14 @@ import { safeErrorText } from "@/lib/connectionError";
 
 export type GridgoRole = "client" | "supplier" | "rider" | "ops_admin" | "super_admin";
 
-type ClerkErrorShape = {
-  errors?: {
-    code?: string;
-    longMessage?: string;
-    message?: string;
-  }[];
+type ClerkFieldError = {
+  code?: string;
+  meta?: { paramName?: string };
+  longMessage?: string;
+  message?: string;
 };
+
+type ClerkErrorShape = { errors?: ClerkFieldError[] };
 
 /** Split a display name into the fields Clerk's password sign-up accepts. */
 export function splitFullName(fullName: string): {
@@ -40,6 +41,54 @@ export function clerkErrorMessage(error: unknown, fallback: string): string {
   const text =
     first?.longMessage || first?.message || (error instanceof Error ? error.message : "");
   return text ? safeErrorText(text, fallback) : fallback;
+}
+
+/** A taken address blocks sign-up even when Clerk also rejects the password. */
+export function clerkDuplicateEmailError(error: unknown): string | null {
+  const errors = (error as ClerkErrorShape | null)?.errors;
+  if (!Array.isArray(errors)) return null;
+  const duplicate = errors.find((item) => item?.code === "form_identifier_exists");
+  if (!duplicate) return null;
+  return clerkErrorMessage(
+    { errors: [duplicate] },
+    "That email address is already registered. Sign in instead.",
+  );
+}
+
+export function isCurrentPasswordError(item: ClerkFieldError): boolean {
+  return (
+    item?.code === "form_password_incorrect" ||
+    item?.code === "form_password_validation_failed" ||
+    item?.meta?.paramName === "current_password"
+  );
+}
+
+// Some Clerk responses have only a sentence. A reset or rate-limit error can
+// mention "password" too, so look for a specific policy refusal.
+const PASSWORD_POLICY_TEXT =
+  /not strong enough|found in a breach|data breach|pwned|password complexity|password.*(?:leaked|compromised|characters|uppercase|capital letter|symbol|too short|too long|too weak)/i;
+
+/** Find the new-password refusal even if Clerk reported another field first. */
+export function clerkPasswordError(error: unknown): string | null {
+  const errors = (error as ClerkErrorShape | null)?.errors;
+  if (Array.isArray(errors)) {
+    for (const item of errors) {
+      if (isCurrentPasswordError(item)) continue;
+      const param = item?.meta?.paramName;
+      const message = clerkErrorMessage({ errors: [item] }, "");
+      if (
+        param === "new_password" ||
+        param === "password" ||
+        item?.code?.startsWith("form_password_") ||
+        PASSWORD_POLICY_TEXT.test(message)
+      ) {
+        return message || "Choose a different password.";
+      }
+    }
+    return null;
+  }
+  const message = clerkErrorMessage(error, "");
+  return PASSWORD_POLICY_TEXT.test(message) ? message : null;
 }
 
 /**

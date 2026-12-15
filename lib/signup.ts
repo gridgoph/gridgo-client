@@ -54,25 +54,19 @@ export function needsOrgName(value: AccountType): boolean {
   return accountTypeOption(value).needsOrgName;
 }
 
-/**
- * Clerk's password policy, restated so a client hears it on the field instead
- * of after Clerk refuses it. Production and development both set
- * `auth_password.min_length` to 15; the app saying 8 let an 8–14 character
- * password through every check here and then be refused by Clerk
- * (gridgo-supplier#215). Change it here when the policy changes — the policy
- * itself is the captain's call, not this app's.
- */
-export const MIN_PASSWORD_LENGTH = 15;
+// Shared with the other GRIDGO apps. Clerk checks for leaked passwords on submit.
+export const MIN_PASSWORD_LENGTH = 8;
+export const PASSWORD_RULE = `At least ${MIN_PASSWORD_LENGTH} characters, 1 capital, 1 symbol`;
+const PASSWORD_SYMBOLS = "!\"#$%&'()*+,-./:;<=>?@[]^_`{|}~";
 
-/** The rule, said before the client types — on every screen that sets a password. */
-export const PASSWORD_RULE = `At least ${MIN_PASSWORD_LENGTH} characters.`;
-
-/** The same rule, said when a password falls short of it. */
-export const PASSWORD_TOO_SHORT = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
-
-/** `null` when the password is long enough for Clerk to take it. */
-export function passwordLengthProblem(password: string): string | null {
-  return password.length < MIN_PASSWORD_LENGTH ? PASSWORD_TOO_SHORT : null;
+export function newPasswordProblem(password: string): string | null {
+  const characters = Array.from(password);
+  if (characters.length < MIN_PASSWORD_LENGTH) {
+    return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
+  }
+  if (!/\p{Lu}/u.test(password)) return "Add a capital letter.";
+  if (!characters.some((char) => PASSWORD_SYMBOLS.includes(char))) return "Add a symbol, like ! or #.";
+  return null;
 }
 
 export type SignupFields = {
@@ -136,7 +130,7 @@ export function checkSignupField(
             reason: "Enter a number Operations can reach you on about a job.",
           };
     case "password": {
-      const reason = passwordLengthProblem(fields.password);
+      const reason = newPasswordProblem(fields.password);
       return reason ? { ok: false, reason } : ok;
     }
     default:

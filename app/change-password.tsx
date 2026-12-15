@@ -73,14 +73,14 @@ export default function ChangePasswordScreen() {
   async function submit() {
     if (!clerkUser || busy) return;
 
+    setRefusal(null);
+    setNotice(null);
     if (Object.keys(problems).length) {
       setShowProblems(true);
       return;
     }
 
     setBusy(true);
-    setRefusal(null);
-    setNotice(null);
     const outcome = await changeSignInPassword(clerkUser, draft);
     setBusy(false);
 
@@ -93,6 +93,10 @@ export default function ChangePasswordScreen() {
 
     if (outcome.status === "wrong_current") {
       setRefusal({ field: "current", message: PASSWORD_WRONG_CURRENT });
+      return;
+    }
+    if (outcome.status === "new_password_refused") {
+      setRefusal({ field: "next", message: outcome.message });
       return;
     }
     setNotice(outcome.message);

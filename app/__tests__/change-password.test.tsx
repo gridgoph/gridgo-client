@@ -79,15 +79,15 @@ describe("changing the sign-in password", () => {
     ).toBeTruthy();
 
     await type("Current password", "old-gridgo-password");
-    await type("New password", "new-gridgo-password");
-    await type("Confirm new password", "new-gridgo-password");
+    await type("New password", "Eight-ok");
+    await type("Confirm new password", "Eight-ok");
 
     fireEvent.press(screen.getByText("Change password"));
 
     await waitFor(() =>
       expect(mockUpdatePassword).toHaveBeenCalledWith({
         currentPassword: "old-gridgo-password",
-        newPassword: "new-gridgo-password",
+        newPassword: "Eight-ok",
         signOutOfOtherSessions: true,
       }),
     );

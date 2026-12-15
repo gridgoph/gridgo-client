@@ -9,7 +9,7 @@ import { cashErrorMessage } from "@/lib/cash";
 import { ApiError } from "@/lib/api";
 import { safeErrorText } from "@/lib/connectionError";
 import { coverSpineErrorMessage } from "@/lib/coverSpine";
-import { MIN_PASSWORD_LENGTH } from "@/lib/signup";
+import { PASSWORD_RULE } from "@/lib/signup";
 
 /**
  * Where an order stands on money, in plain language.
@@ -425,7 +425,7 @@ export function userFacingError(error: unknown, fallback: string): string {
       case "invalid_email":
         return "Enter a complete email address, like ana@company.com.";
       case "invalid_password":
-        return `Use a password with at least ${MIN_PASSWORD_LENGTH} characters.`;
+        return PASSWORD_RULE;
       case "name_required":
         return "Enter the name this account belongs to.";
       case "phone_required":
