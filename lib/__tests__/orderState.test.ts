@@ -530,3 +530,21 @@ describe("an Express pick-up the client collects at the shop (prodqa 1206)", () 
     expect(orderStateMeta({ ...expressPickup("ready_for_dispatch"), fulfillmentMode: "delivery" }).label).toBe("Ready for dispatch");
   });
 });
+
+describe("waiting after an agreed price", () => {
+  const agreed = pricedOrder({ state: "supplier_assigned", scheduling: { source: "agreement", status: "secured" } });
+  const paid = withPayments(agreed, "confirmed", "not_required");
+  const message = "Your payment is confirmed. The shop starts your job next.";
+
+  it.each(["supplier_assigned", "payment_authorized"])("keeps the price settled at %s", state => {
+    expect(orderWaitingOn({ ...paid, state }, true)).toBe(message);
+  });
+
+  it("keeps the old flow, ordinary matches and unconfirmed payments distinct", () => {
+    expect(orderWaitingOn(paid)).toContain("set the price");
+    expect(orderWaitingOn({ ...paid, scheduling: null }, true)).toContain("set the price");
+    expect(orderWaitingOn(withPayments(agreed, "pending_confirmation", "not_required"), true)).toContain("checking your payment");
+    expect(orderWaitingOn(withPayments(agreed, "not_submitted", "not_required"), true)).not.toBe(message);
+    expect(orderWaitingOn(withPayments(agreed, "confirmed", "not_submitted"), true)).not.toBe(message);
+  });
+});

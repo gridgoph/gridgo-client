@@ -223,6 +223,17 @@ describe("OrderDetailScreen, paid in full", () => {
     });
   });
 
+  it("keeps the agreed price settled when reopening a confirmed order", async () => {
+    api.getSettings.mockResolvedValue({ oneOrderFlow: { enabled: true } });
+    api.getOrder.mockResolvedValue(paidInFull("supplier_assigned", "confirmed", {
+      scheduling: { source: "agreement", status: "secured" },
+    }));
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect(await screen.findByText("Your payment is confirmed. The shop starts your job next.")).toBeTruthy();
+    expect(screen.queryByText(/set the price/)).toBeNull();
+    expect(screen.queryByText("Show payment QR")).toBeNull();
+  });
+
   it("asks for the whole total once, as a payment in full", async () => {
     api.getOrder.mockResolvedValue(paidInFull("awaiting_initial_payment", "not_submitted"));
     await renderInSafeArea(<OrderDetailScreen />);

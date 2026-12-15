@@ -4594,6 +4594,7 @@ export type DeadlineDayReason =
  * Every instant is a client estimate, never the shop's production deadline.
  */
 export type Scheduling = {
+  source?: string;
   version?: number;
   status: SchedulingStatus;
   reason?: DeadlineDayReason | null;

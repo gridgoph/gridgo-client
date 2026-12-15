@@ -44,6 +44,7 @@ it("uses the office quote for dated pickup and replaces the total and methods on
   const detail: Detail = { request: { job, shop, date: end }, deal: {
     ...waiting, mode: "dated", status: "agreed", fileChecked: true, date: end, actionBy: "client",
     agreedMinor: 29500, expiresAt: end, acceptBy: end, acceptStartsAt: end, rush: false, fulfillmentModes: ["delivery","pickup"],
+    events: [{ id: "mine", kind: "message", mine: true, counterMinor: 29500, sentAt: end, text: "Counter · PHP 295.00" }],
   } };
   const payment = { held: false, methods: ["qr"], totalMinor: 29500, clientItemSubtotalMinor: 29500, deliveryFeeMinor: 0, dueMinor: 29500 };
   jest.spyOn(api, "listAddresses").mockResolvedValue([{ id: "home", label: "Home", addressLine: "Davao" } as api.ClientAddress]);
@@ -56,6 +57,8 @@ it("uses the office quote for dated pickup and replaces the total and methods on
   await renderScreen(<Pay onSubmit={jest.fn()} onPlaced={jest.fn()} detail={detail} settings={{} as api.PlatformSettings} preferred="pickup"
     messageBox={() => null} refresh={jest.fn()} cancel={jest.fn()} busy={false} error="" />);
   expect(await screen.findByText("GRIDGO Office")).toBeTruthy();
+  expect(screen.getByText("Your counter · ₱295")).toBeTruthy();
+  expect(screen.queryByText(/PHP 295/)).toBeNull();
   expect(screen.queryByText("Pay cash on counter")).toBeNull();
   expect(screen.getByText("Place order - Pickup")).toBeDisabled();
   expect(screen.getByText("Confirm you have the right to print this artwork.")).toBeTruthy();

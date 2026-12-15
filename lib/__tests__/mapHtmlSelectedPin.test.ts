@@ -66,10 +66,10 @@ function loadMapPage(initial: MapModel, coordsToPixels: Record<string, [number, 
       return { x: bx - offsetX, y: by - offsetY };
     },
     containerPointToLatLng: () => ({ lat: 7.07, lng: 125.61 }),
-    fitBounds: () => {
+    fitBounds: jest.fn(() => {
       emit("load");
       emit("zoomend");
-    },
+    }),
     setView: () => {
       emit("load");
       emit("zoomend");
@@ -115,6 +115,7 @@ function loadMapPage(initial: MapModel, coordsToPixels: Record<string, [number, 
   const { applyModel, computeSelectedPan } = run();
 
   return {
+    fit: map.fitBounds,
     apply: applyModel,
     computeSelectedPan,
     pans,
@@ -253,4 +254,16 @@ describe("embedded ensureSelectedVisible and user-pan respect", () => {
 
     expect(page.pans).toHaveLength(before);
   });
+});
+
+it("frames a lone printer above the measured card without a phone location", () => {
+  const model = { ...makeModel([pin("only", 7.08, 125.62, true)]), dropoff: null };
+  const page = loadMapPage(model, {});
+  expect(page.fit).not.toHaveBeenCalled();
+  page.apply({ ...model, frameSinglePrinter: true });
+  page.apply({ ...model, frameSinglePrinter: true, padBottom: 350 });
+  expect(page.fit).toHaveBeenCalledTimes(2);
+  expect(page.fit).toHaveBeenLastCalledWith([[7.08, 125.62]], expect.objectContaining({
+    paddingBottomRight: [36, 386], maxZoom: 14,
+  }));
 });

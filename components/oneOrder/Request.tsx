@@ -8,7 +8,7 @@ import { FormScreen } from "@/components/FormScreen";
 import { Action, Bar, ErrorLine, Steps } from "@/components/orderFlow/Common";
 import { useOneRequest } from "@/hooks/useOneRequest";
 import { useThemeColors } from "@/hooks/useTheme";
-import { openPrice, type Detail } from "@/lib/oneRequest";
+import { messageLine, openPrice, type Detail } from "@/lib/oneRequest";
 import { pinPesos } from "@/lib/printerMap";
 import { pesosToMinor } from "@/lib/quoteRequests";
 import { dateWords } from "@/lib/serviceOrder";
@@ -114,17 +114,17 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
         {timer && !timer.queued && <View className="h-1.5 overflow-hidden rounded-pill bg-surface-high">
           <View className="h-full bg-action-yellow" style={{ width: (timer.fraction * 100) + "%" as `${number}%` }} />
         </View>}
-        {timer?.queued && <Text className="text-body font-bold text-rating-ink">The shop opens {dateWords(deal.acceptStartsAt, true)}. Its 15 minutes start then.</Text>}
+        {timer?.queued && !offer && <Text className="text-body font-bold text-rating-ink">The shop opens {dateWords(deal.acceptStartsAt, true)}. Its 15 minutes start then.</Text>}
         <Text className="text-body text-text-secondary">
           {elapsed ? "Checking the shop’s latest answer…" :
+            offer ? "Your turn. Agree to the shop’s price or send a counteroffer. Nothing is charged yet." :
             "Waiting for the shop to accept. Nothing is charged yet. If they don’t answer in time, GRIDGO suggests the next best shop."}
         </Text>
       </View>
       <Label>{deal.priceMode === "fixed" ? "Messages" : "Discuss price"}</Label>
       {deal.events.map(event => event.kind === "message" ?
         <View key={event.id} className={event.mine ? "max-w-[90%] self-end rounded-card bg-action-yellow px-3 py-2" : "max-w-[90%] self-start rounded-card bg-surface-variant px-3 py-2"}>
-          <Text className={event.mine ? "text-body text-action-yellow-on" : "text-body text-text-primary"}>{event.text}
-            {!!event.counterMinor && " · " + pinPesos(event.counterMinor)}</Text>
+          <Text className={event.mine ? "text-body text-action-yellow-on" : "text-body text-text-primary"}>{messageLine(event)}</Text>
         </View> : !!event.note && <Text key={event.id} className="self-start rounded-card bg-surface-variant px-3 py-2 text-body text-text-primary">{event.note}</Text>)}
       {offer && <View className="gap-3 rounded-card border border-action-yellow bg-surface-variant p-3">
         <Text className="text-caption text-text-secondary">Shop’s new price</Text>

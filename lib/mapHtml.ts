@@ -72,6 +72,7 @@ export type MapModel = {
    */
   padTop?: number;
   padBottom?: number;
+  frameSinglePrinter?: boolean;
   /**
    * Where the zoom buttons and the attribution sit above the bottom edge, when
    * that differs from `padBottom` — a panel pulled up over the map leaves only
@@ -1188,13 +1189,18 @@ export function buildMapHtml(model: MapModel): string {
         // Refit only when the place or the framed printers change: a tap that
         // picks a printer must not slide the map out from under the finger
         // unless the selected pin is obscured by the locate button or shop card.
-        var key = JSON.stringify([m.dropoff && [m.dropoff.lat, m.dropoff.lng], m.frame || [], m.recenterKey || 0]);
+        // Without a location the only point is the shop. Refit once the
+        // card has been measured so the pin sits in the uncovered area.
+        var single = m.frameSinglePrinter && !m.dropoff && bounds.length === 1;
+        var key = JSON.stringify([m.dropoff && [m.dropoff.lat, m.dropoff.lng], m.frame || [], m.recenterKey || 0,
+          single ? [bounds[0], m.padBottom] : null]);
         if (key === printerFrameKey || userMoved) {
           ensureSelectedVisible(m);
           return;
         }
         printerFrameKey = key;
         if (bounds.length >= 2) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 16 }));
+        else if (single) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 14, animate: false }));
         else if (bounds.length === 1) map.setView(bounds[0], 14, { animate: !m.reduceMotion });
         else map.setView([${DAVAO_CENTRE.lat}, ${DAVAO_CENTRE.lng}], ${DAVAO_CENTRE.zoom});
         ensureSelectedVisible(m);
@@ -1424,6 +1430,7 @@ export function printerMapModel(input: {
   printers: PrinterPin[];
   routeColor: string;
   padBottom: number;
+  frameSinglePrinter?: boolean;
   recenterKey: number;
   /** The printers the first view frames: the nearest few (see `framedPrinterIds`). Default: all. */
   frame?: string[];
@@ -1454,6 +1461,7 @@ export function printerMapModel(input: {
     riderStale: false,
     routeUnavailable: false,
     printers: input.printers,
+    frameSinglePrinter: input.frameSinglePrinter,
     printerGroups: input.groups ?? null,
     fanInsetTop: input.fanInsetTop ?? 0,
     locateInset: input.locateInset ?? null,

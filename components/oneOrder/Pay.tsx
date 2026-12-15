@@ -17,7 +17,7 @@ import { distanceLabel } from "@/lib/express";
 import { needsReplacementAcknowledgement, replacementRule } from "@/lib/expressReplacement";
 import { liveGeneration } from "@/lib/live";
 import { checkoutAttempt, offeredMethods, type Destination, type Method, type Placed } from "@/lib/onePay";
-import { listRequests, type Detail } from "@/lib/oneRequest";
+import { listRequests, messageLine, type Detail } from "@/lib/oneRequest";
 import { pinPesos } from "@/lib/printerMap";
 import { dateWords, agreementApproval, jobSummary } from "@/lib/serviceOrder";
 import { quantityUnit } from "@/lib/serviceOptions";
@@ -70,7 +70,7 @@ export function Pay(props: Props) {
       {latest && <Text accessibilityLiveRegion="polite" className="self-start rounded-card bg-surface-variant px-3 py-2 text-body text-text-primary">
         {latest.text}
       </Text>}
-      {sent?.mine && <Text className="self-end rounded-card bg-action-yellow px-3 py-2 text-body text-action-yellow-on">{sent.text}</Text>}
+      {sent?.mine && <Text className="self-end rounded-card bg-action-yellow px-3 py-2 text-body text-action-yellow-on">{messageLine(sent)}</Text>}
       {props.messageBox(locked)}
       <Choices segmented options={["delivery","pickup"].filter(m => modes.includes(m as Destination)).map(id =>
         ({ id, label: id === "pickup" ? "Pickup" : "Delivery", selected: id === mode }))}
