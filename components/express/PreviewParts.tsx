@@ -8,7 +8,7 @@ import { useArtworkImage } from "@/hooks/useArtworkImage";
 import { useThemeColors } from "@/hooks/useTheme";
 import { fileViewer } from "@/constants/theme";
 import type { StoredFile } from "@/lib/api";
-import { filePageCount, filePaperName, filePlanName, needsA3Choice, openWarnings, PLAN_MM, type ExpressPrint } from "@/lib/express";
+import { needsA3Choice, openWarnings, PLAN_MM, previewFileSummary, type ExpressPrint } from "@/lib/express";
 import { planInk, planPaperColour, printsLandscape } from "@/lib/expressPreview";
 import { useExpress, type FromPrice } from "@/store/express";
 
@@ -190,10 +190,7 @@ export function PreviewFileCard({
   const colors = useThemeColors();
   const files = useExpress((state) => state.files);
   const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
-  const pages = filePageCount(file);
   const plans = print.product === "plans";
-  // The file's own size, as on Documents; the chosen plan size is on Size below.
-  const size = plans ? filePlanName(file.detected) : filePaperName(file.detected);
   const askA3 = needsA3Choice(file, print, offersA3);
   const warnings = openWarnings(file, print);
   const show = (offset: number) => {
@@ -208,8 +205,8 @@ export function PreviewFileCard({
           <Text className="text-body-lg font-bold text-text-primary" numberOfLines={1}>
             {file.originalFilename}
           </Text>
-          <Text className="text-body text-text-secondary" numberOfLines={1}>
-            {[pages ? `${pages} ${pages === 1 ? "page" : "pages"}` : null, size].filter(Boolean).join(" · ")}
+          <Text className="text-body text-text-secondary" numberOfLines={2}>
+            {previewFileSummary(file, print, offersA3)}
           </Text>
           {count > 1 ? (
             <View className="-ml-2 flex-row items-center">

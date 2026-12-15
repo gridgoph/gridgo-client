@@ -41,7 +41,7 @@ import { expressSplit } from "@/lib/expressMoneySplit";
 import { checkPaymentReference } from "@/lib/payment";
 import { EXPRESS_SERVICE_FEE_LABEL, expressShowsServiceFee } from "@/lib/serviceFee";
 import { afterSheetClose } from "@/lib/sheet";
-import { voucherSettlesUpFront } from "@/lib/vouchers";
+import { voucherDisplayName, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
@@ -306,7 +306,7 @@ function Breakdown({ quote, cartId, delivery }: { quote: api.ExpressQuote; cartI
       {voucherOff > 0 ? (
         <View className="flex-row items-center justify-between py-0.5">
           <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
-            {quote.voucher?.name ?? "Voucher"}
+            {voucherDisplayName(quote.voucher?.name)}
           </Text>
           <Text className="text-body text-success">−{api.formatPhp(voucherOff)}</Text>
           <Pressable

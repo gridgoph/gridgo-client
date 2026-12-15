@@ -172,6 +172,7 @@ describe("at checkout", () => {
     expect(discountLineLabel(foundingVoucher)).toBe("Founding 30");
     expect(discountLineLabel(friendPassVoucher)).toBe("Friend Pass");
     expect(discountLineLabel(voucher())).toBe("Voucher");
+    expect(discountLineLabel({ ...foundingVoucher, name: "Thank you, Founding Tester" })).toBe("Thank you, Founding User");
     expect(discountLineLabel(null)).toBe("Voucher");
   });
 

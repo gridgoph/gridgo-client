@@ -15,6 +15,11 @@ describe("expressSplit", () => {
     });
   });
 
+  it("uses the current Founding User name on older Express discounts", () => {
+    expect(quoteDiscounts({ voucherDiscountMinor: 750, voucher: { name: "Founding Tester invite reward" } }))
+      .toContainEqual({ label: "Founding User invite reward", minor: 750 });
+  });
+
   it("never returns parts that do not add up", () => {
     expect(expressSplit(DELIVERY)).toBeNull();
     expect(expressSplit({ ...DELIVERY, totalMinor: 16000 })).toBeNull();

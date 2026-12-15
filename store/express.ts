@@ -321,7 +321,7 @@ export type FromPrice = { status: "loading" } | { status: "ready"; minor: number
 const handles = new Map<string, api.UploadHandle>();
 /** Each row's picked file and idempotency key, kept so Try again never asks to pick it again. */
 const pickedFiles = new Map<string, { asset: PreparedAsset; idempotencyKey: string | null }>();
-let previewSeq = 0;
+let previewRead: AbortController | null = null;
 /** How often a pending preparation is read again, and for how long (about two minutes). */
 export const PREVIEW_POLL_MS = 1500;
 export const PREVIEW_POLL_LIMIT = 80;
@@ -983,6 +983,8 @@ export function printerPickReady(
 
 /** Try again on "Who prints it?": reads the printers even when this pending read was already sent. */
 export function retryPrinters(): Promise<void> {
+  // A slow priced read can still be in flight. Do not coalesce the tap with it.
+  if (printerRead) cancelPrinterRead();
   pendingReadKey = null;
   return useExpress.getState().loadPrinters();
 }
@@ -1483,15 +1485,18 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (state.files.some((file) => expressFileProblem(file))) return;
     const prints = state.prints;
     if (previewsSettled(state, prints)) return;
-    const seq = ++previewSeq;
+    previewRead?.abort();
+    const controller = new AbortController();
+    previewRead = controller;
+    const current = () => !controller.signal.aborted;
     set({ previewError: null });
     try {
-      const settled = await prepareUntilSettled(prints, { get, set }, () => seq === previewSeq);
+      const settled = await prepareUntilSettled(prints, { get, set }, current, controller.signal);
       // Still pending after every poll: the steps say so and offer Try again,
       // never a map that reads as no printers.
-      if (settled === "stalled" && seq === previewSeq) set({ previewError: PREVIEW_STALLED });
+      if (settled === "stalled" && current()) set({ previewError: PREVIEW_STALLED });
     } catch (error) {
-      if (seq !== previewSeq) return;
+      if (!current()) return;
       if (planOrientationRefused(error, get())) {
         // An API from before plan orientation: Plans go back to Auto and are prepared again.
         set({ planOrientation: false, prints: get().prints.map(autoPlanOrientation) });
@@ -1508,6 +1513,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
         return;
       }
       set({ previewError: userFacingError(error, "GRIDGO could not check your pages. Try again.") });
+    } finally {
+      if (previewRead === controller) previewRead = null;
     }
   },
 
@@ -1588,7 +1595,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     draftSeq++;
     cancelPrinterRead();
     cancelFromPriceReads();
-    previewSeq++;
+    previewRead?.abort();
     flowSeq++;
     pendingReadKey = null;
     set({ ...INITIAL, draftId: flowSeq });
@@ -1622,7 +1629,7 @@ useExpress.subscribe((state, previous) => {
   // added or removed changes them too): its answer must not land, nor touch
   // the pick. The screen asks again for these prints.
   if (state.prints !== previous.prints) {
-    if (preparationKey(state.prints) !== preparationKey(previous.prints)) previewSeq++;
+    if (preparationKey(state.prints) !== preparationKey(previous.prints)) previewRead?.abort();
     cancelPrinterRead();
     // The pending read it dropped is no longer sent: back on the same print, it is asked again.
     pendingReadKey = null;

@@ -245,6 +245,19 @@ function CountFoot({
   );
 }
 
+// One wait across page preparation and the priced read. A slow answer can
+// still land until the client asks again or changes the print or place.
+function useSlowPrice(waitingFor: string | null) {
+  const [slowFor, setSlowFor] = useState<string | null>(null);
+  if (slowFor && slowFor !== waitingFor) setSlowFor(null);
+  useEffect(() => {
+    if (!waitingFor || slowFor) return;
+    const timer = setTimeout(() => setSlowFor(waitingFor), 10_000);
+    return () => clearTimeout(timer);
+  }, [waitingFor, slowFor]);
+  return { slow: slowFor != null && slowFor === waitingFor, restart: () => setSlowFor(null) };
+}
+
 /** Over an open card: why its price has not come, and Try again (gridgo-api#543). */
 function PriceTrouble({ line, onRetry, inset = false }: { line: string; onRetry: () => void; inset?: boolean }) {
   return (
@@ -312,8 +325,16 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const pricing = printers?.pricesPending === true;
   // The pages never settled, or their prices could not be read: said with
   // Try again wherever the client is looking, an open card included.
-  const priceTrouble = preparing && previewError ? previewError : pricing && status === "failed" ? searchError : null;
-  const retryPrices = () => void (preparing ? useExpress.getState().preparePreview() : retryPrinters());
+  const priceError = preparing && previewError ? previewError : pricing && status === "failed" ? searchError : null;
+  const waiting = answered ? pricing && printers.shops.some(isPricePending) : preparing;
+  const priceWait = useSlowPrice(waiting && !priceError ? requestKey : null);
+  const priceTrouble = priceError ?? (priceWait.slow ? "Finding the price is taking longer than usual." : null);
+  const retryPrices = () => {
+    priceWait.restart();
+    if (preparing) void useExpress.getState().preparePreview();
+    // A first list can stall alongside the pages. Keep an answered list until the pages settle.
+    if (!preparing || !answered) void retryPrinters();
+  };
   const sort = mapSort(useExpress((state) => state.printerSort));
   const filters = useExpress((state) => state.printerFilters);
   const settings = usePlatformSettings((state) => state.settings);
@@ -362,9 +383,6 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   // Counts, prices and the Send on a card follow only an answered search:
   // never a list being read again, nor one whose latest read failed.
   const settled = ready && status === "answered";
-  // With a card open, a failed read of the same place is said over it, with Try again.
-  const cardTrouble = priceTrouble ?? (failedNow ? searchError : null);
-  const retryCard = priceTrouble ? retryPrices : () => void retryPrinters();
   const all = useMemo(
     () => (ready ? forPaper(shops ?? [], shopPrices).filter((card) => !excluded?.includes(card.supplierId)) : []),
     [ready, shops, shopPrices, excluded],
@@ -425,6 +443,10 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       visibleUnpricedGreyed.find((card) => card.supplierId === selectedId) ??
       null)
     : null;
+  // A price warning belongs only to a pending card. A failed map refresh affects every card.
+  const cardPriceTrouble = selected && isPricePending(selected) ? priceTrouble : null;
+  const cardTrouble = cardPriceTrouble ?? (failedNow ? searchError : null);
+  const retryCard = cardPriceTrouble ? retryPrices : () => void retryPrinters();
   // The shop profile (gridgo-client#560): nothing at all while its switch is off.
   const { entry: profileEntry, tab: profileTab, open: openProfile, retry: retryProfile } = useShopProfileOnMap(
     selected?.supplierId ?? null,
@@ -799,7 +821,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     );
   }
   if (spot) said = null;
-  else if (selected) said = failedNow && searchError ? `Printers not updated. ${searchError}` : null;
+  else if (selected) said = cardPriceTrouble ?? (failedNow && searchError ? `Printers not updated. ${searchError}` : null);
   // Said once each: arriving on a map already answered says nothing new.
   // What is said changes once per state of the search; arriving on a map
   // already answered says nothing new. On the web, where announcing is a

@@ -319,7 +319,9 @@ export function hasBugReportBonus(
 ): boolean {
   const bug = summary?.bugReport as (HomeSummary["bugReport"] & { earned?: boolean; accepted?: boolean }) | undefined;
   if (!bug) return false;
-  if (bug.earned === true || bug.accepted === true) return true;
+  // An explicit answer, including false, takes precedence over the legacy signal.
+  if (typeof bug.earned === "boolean") return bug.earned;
+  if (typeof bug.accepted === "boolean") return bug.accepted;
   const tester = readFoundingTester(user);
   const eligible = tester?.eligible === true || Boolean(tester?.awardedAt);
   return eligible && bug.rewardAvailable === false;

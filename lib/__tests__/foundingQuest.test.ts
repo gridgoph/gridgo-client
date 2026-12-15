@@ -167,6 +167,14 @@ describe("bonus items (gold trophy & friend at drafting table)", () => {
     ).toBe(false);
   });
 
+  it.each(["earned", "accepted"])("respects an explicit bug report %s flag over availability", (flag) => {
+    const user = { foundingTester: tester(2) };
+    for (const earned of [false, true]) {
+      const bugReport = { rewardAvailable: earned, amountMinor: 1500, [flag]: earned };
+      expect(hasBugReportBonus(user, { ...summaryBase, bugReport })).toBe(earned);
+    }
+  });
+
   it("shows the friend at a drafting table only when at least one friend joined", () => {
     const zero: TesterInvites = { code: "ABC", link: "https://example.com", invited: 2, joined: 0, completed: 0 };
     expect(hasFriendJoinedBonus(null)).toBe(false);

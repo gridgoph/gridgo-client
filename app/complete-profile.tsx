@@ -30,6 +30,7 @@ import {
   needsOrgName,
   type ClientProfileFields,
 } from "@/lib/signup";
+import { activateSignupClient } from "@/store/inviteClaim";
 import { useLegalLibrary } from "@/store/legalLibrary";
 import { useSession } from "@/store/session";
 
@@ -90,7 +91,7 @@ export default function CompleteProfileScreen() {
       const context = enrolling ? await legalContext() : null;
       const result = await bridgeClerkToGridgo({
         me: () => api.me({ ignoreUnauthorized: true }),
-        activate: (input) => api.activateClerkClient(input),
+        activate: enrolling ? activateSignupClient : api.activateClerkClient,
         ...(enrolling
           ? {
               consent: async () =>

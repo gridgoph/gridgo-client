@@ -115,5 +115,7 @@ it("loads A4 and A3 prices from POST /express/shops, shows 'Shop prices it' when
   });
   expect(await screen.findByRole("radio", { name: "A3, 297×420 mm" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "A3, 297×420 mm" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByText("10 pages · Prints on A3")).toBeTruthy();
+  expect(screen.queryByText("10 pages · A4")).toBeNull();
   expect(screen.queryByText(/File is /)).toBeNull();
 });

@@ -1,6 +1,7 @@
 import type { FoundingTester, HomeSummary } from "@/lib/api";
 import { useCart } from "@/store/cart";
 import { useFoundingTester } from "@/store/foundingTester";
+import { useHomeSummary } from "@/store/homeSummary";
 import { useSession } from "@/store/session";
 
 /** Shared set-up for the Founding Tester screen's tests (client#335). */
@@ -40,11 +41,12 @@ export function summaryWith(overrides: Partial<HomeSummary> = {}): HomeSummary {
 
 export function setUpTester(foundingTester: FoundingTester) {
   useCart.getState().reset();
+  useHomeSummary.getState().clear();
   useFoundingTester.setState({
     hydrated: true,
     questMemory: {},
     invites: null,
-    friendsDownloaded: null,
+    friendsDownloaded: undefined,
     openSurveys: [],
   } as never);
   useSession.setState({
