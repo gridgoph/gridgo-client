@@ -63,11 +63,19 @@ export function reviseJob(previous: Job, next: Job): Job {
   return { ...next, measurement: next.measurement ?? detected ?? undefined, sizeOverrideFileIds: [] };
 }
 
+export function calendarProblem(job: Job) {
+  if (job.service.serviceId === "ap_shirts" && (!job.sizeCounts || !job.quantity)) return "Add how many of each size.";
+  if (job.service.measureUnit && (!job.measurement || !positive(job.measurement.width) || !positive(job.measurement.height)))
+    return "Choose a print size.";
+  if (job.sizeCounts && Object.values(job.sizeCounts).reduce((sum, n) => sum + n, 0) !== job.quantity)
+    return "Check how many of each size.";
+  if (!orderedQuantity(job)) return "Check the quantity and the file’s page count.";
+  if (sizeChanges(job).some(change => !change.kept)) return "Choose the file size or confirm your print size.";
+  return "";
+}
+
 export function readyForCalendar(job: Job) {
-  if (!orderedQuantity(job) || (job.service.serviceId === "ap_shirts" && !job.sizeCounts)) return false;
-  if (job.service.measureUnit && (!job.measurement || !positive(job.measurement.width) || !positive(job.measurement.height))) return false;
-  if (job.sizeCounts && Object.values(job.sizeCounts).reduce((sum, n) => sum + n, 0) !== job.quantity) return false;
-  return !sizeChanges(job).some(change => !change.kept);
+  return !calendarProblem(job);
 }
 
 export function oneBody(job: Job) {
@@ -100,4 +108,41 @@ export function fortnight(calendar: Calendar, focus: string) {
     return calendar.days.find(d => d.day === day) ??
       { day, status: day < calendar.today ? "past" : "not_possible", readyBy: null, priceMinor: null };
   });
+}
+
+export function suggestedDate(dates: Dates) {
+  return dates.earliestSecuredDay || dates.earliestDay || "";
+}
+
+export function previewTiming(choice?: Timing, calendar?: Calendar): Timing {
+  if (choice) return choice;
+  return calendar?.expressAvailable === false ? { mode: "dated", date: suggestedDate(calendar) } : { mode: "now" };
+}
+
+export function sameProduct(job: Job | null, service: PrintService, box?: string) {
+  return job?.service.serviceId === service.serviceId && (!box || job.specs.box === box);
+}
+
+// The existing Admin form accepts a 300-character need and the installed
+// catalogue. Never drop a selected option or a size override to make it fit.
+export function adminReview(job: Job, description: string) {
+  const counts = Object.entries(job.sizeCounts ?? {}).filter(([, n]) => n > 0);
+  const details = [
+    counts.map(([size, n]) => size + " × " + n).join(", "),
+    job.measurement && job.service.measureUnit && sizeLabel(job.measurement, job.service.measureUnit),
+    job.sizeOverrideFileIds?.length && "Keep the chosen print size",
+    job.specialInstructions?.trim(),
+  ].filter(Boolean).join("\n");
+  const need = [description.trim(), details].filter(Boolean).join("\n");
+  const unsupported = job.service.controls.filter(c => c.key.startsWith("option_") && job.specs[c.key]);
+  let problem = "";
+  if (job.service.measureUnit || job.service.serviceId.startsWith("listing_") || job.sizeOverrideFileIds?.length)
+    problem = "GRIDGO can’t receive custom measurements or size confirmations for big orders yet. Return to Preview to lower the quantity.";
+  else if (unsupported.length)
+    problem = "GRIDGO can’t receive these big order options yet: " + unsupported.map(c => c.label).join(", ") + ". Change them in Preview.";
+  else if (job.sizeCounts && counts.reduce((sum, [, n]) => sum + n, 0) !== job.quantity)
+    problem = "Return to Preview to change the quantity for each size.";
+  else if ([...need].length > 300)
+    problem = "Shorten the description or notes to fit 300 characters in total.";
+  return { need, details, problem };
 }

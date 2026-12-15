@@ -1,3 +1,4 @@
+import { adminReview } from "@/lib/oneOrder";
 import { RequestDate } from "./RequestDate";
 import { minimumQuantity, quantityUnit } from "@/lib/serviceOptions";
 import { Box, Check, FileText, MessageCircle, Store, X } from "lucide-react-native";
@@ -74,11 +75,14 @@ export function BigNotice({ flow, hit }: { flow: Flow; hit: BigOrderTrigger }) {
   );
 }
 
-export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
+export function BigOrder({ flow, job, initialDate }: { flow: Flow; job: Job; initialDate?: string }) {
   const [need, describe] = useState(flow.bigForm?.need ?? job.service.name + " " + jobSummary(job));
   const [qty, setQty] = useState(flow.bigForm?.qty ?? String(job.quantity));
-  const [date, setDate] = useState(flow.bigForm?.date ?? "");
+  const [date, setDate] = useState(flow.bigForm?.date ?? initialDate ?? "");
   const draft = { ...job, quantity: Number(qty) };
+  const review = flow.unified ? adminReview(draft, need) : null;
+  const reason = review && (review.problem || (!need.trim() ? "Describe what you need." :
+    !orderedQuantity(draft) ? "Check the quantity and files." : !validDate(date) ? "Choose a date." : ""));
   const c = useThemeColors();
   return (
     <FormScreen
@@ -86,10 +90,11 @@ export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
       footer={
         <Bar>
           <ErrorLine text={flow.error} />
+          {!!reason && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">{reason}</Text>}
           <Action
             title="Send to GRIDGO"
-            disabled={flow.busy || !need.trim() || !orderedQuantity(draft) || !validDate(date)}
-            onPress={() => flow.submit({ target: "admin", date, need: need.trim() }, draft)}
+            disabled={flow.busy || !!reason || !need.trim() || !orderedQuantity(draft) || !validDate(date)}
+            onPress={() => !reason && flow.submit({ target: "admin", date, need: review?.need ?? need.trim() }, draft)}
           />
         </Bar>
       }
@@ -103,6 +108,11 @@ export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
       </Text>
       <Text className="text-body font-bold text-text-primary">What do you need?</Text>
       <TextInput className="gg-field px-3" accessibilityLabel="What do you need?" value={need} onChangeText={describe} />
+      {!!review?.details && <View className="gap-1 rounded-card bg-surface-variant p-3">
+        <Text className="text-caption font-bold text-text-primary">Details from Preview</Text>
+        <Text className="text-body text-text-secondary">{review.details}</Text>
+        {!review.problem && <Text className="text-caption text-text-secondary">Included in the description sent to GRIDGO.</Text>}
+      </View>}
       <View className="flex-row gap-3">
         <View className="flex-1 gap-2">
           <Text className="text-body font-bold text-text-primary">Quantity ({quantityUnit(job.service, draft.quantity)})</Text>

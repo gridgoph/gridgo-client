@@ -11,7 +11,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { listAddresses, type BigOrderTrigger } from "@/lib/api";
 import { distanceLabel } from "@/lib/express";
 import { defaultPlaceDeps, resolveDefaultPlace } from "@/lib/expressPlace";
-import type { Timing } from "@/lib/oneOrder";
+import { suggestedDate, type Timing } from "@/lib/oneOrder";
 import { canRequest, earliest, mapBody, pickReason, readyTime, unavailable, type Filters, type MapResult, type Printer } from "@/lib/onePrinter";
 import { MAP_SORTS, pinPesos, sortShops, type MapSort } from "@/lib/printerMap";
 import { isCompleteRanking } from "@/lib/priorities";
@@ -22,8 +22,8 @@ export type Destination = "pickup" | "delivery";
 export type MapProps = {
   job: Job; timing: Timing; filters: Filters; update: (filters: Filters) => void;
   destination: Destination; prefer: (value: Destination) => void;
-  fallback: (date: string) => void; send: (shop: Printer) => void; admin: (hit: BigOrderTrigger) => void;
-  busy?: boolean; error?: string;
+  fallback: (date: string) => void; send: (shop: Printer, changed: () => void) => void; admin: (hit: BigOrderTrigger) => void;
+  busy?: boolean; error?: string; clearError: () => void;
 };
 
 function details(shop: Printer) {
@@ -34,10 +34,11 @@ function details(shop: Printer) {
   ].filter(Boolean).join(" · ");
 }
 
-export function PrinterStep({ job, timing, filters, update, destination, prefer, fallback, send, admin, busy, error }: MapProps) {
+export function PrinterStep({ job, timing, filters, update, destination, prefer, fallback, send, admin, busy, error, clearError }: MapProps) {
   const c = useThemeColors();
   const { height } = useWindowDimensions();
   const [selected, select] = useState("");
+  const [previous, remember] = useState<Printer>();
   const [panel, show] = useState<"priority" | "list" | "method" | null>(null);
   const [sort, order] = useState<MapSort>("nearest");
   const [pad, measure] = useState(260);
@@ -49,7 +50,25 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
   const id = selected || map?.pick?.supplierId;
   const shop = shops.find(s => s.supplierId === id) ?? shops.find(s => s.supplierId === map?.pick?.supplierId);
   const recommended = !!shop && shop.supplierId === map?.pick?.supplierId;
-  const pickDate = () => fallback(map?.earliestDay ?? "");
+  const pickDate = () => fallback(map ? suggestedDate(map) : "");
+  const oldPrice = previous?.price?.totalMinor;
+  const currentPrice = shop?.price?.totalMinor;
+  const notice = quote.fresh && previous && (
+    !shop || previous.supplierId !== shop.supplierId || !canRequest(shop, timing.mode) ?
+      "That shop can’t take this order now. Check the available printers." :
+      oldPrice && currentPrice && oldPrice !== currentPrice ?
+        "The price changed from " + pinPesos(oldPrice) + " to " + pinPesos(currentPrice) + ". Check it before you send." :
+        "The shop’s offer changed. Check the details before you send."
+  );
+  function submit(printer: Printer) {
+    if (!ready) return;
+    remember(undefined);
+    send(printer, () => {
+      remember(printer);
+      select(printer.supplierId);
+      quote.retry();
+    });
+  }
   const close = () => show(null);
   const [locating, locate] = useState(!filters.place);
   // Start with the server's default origin. Never send a request while the
@@ -86,7 +105,7 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
       </ScrollView>
       <View className="flex-1">
         <PrinterMap cards={cards} place={filters.place} selectedId={shop?.supplierId ?? null}
-          minimumMinor={null} padBottom={pad} recenterKey={center} onPrinter={select} searching={quote.loading} />
+          minimumMinor={null} padBottom={pad} recenterKey={center} onPrinter={id => { remember(undefined); select(id); }} searching={quote.loading} />
         <Pressable accessibilityRole="button" accessibilityLabel="Centre on my location" className="absolute right-4 top-4 h-14 w-14 items-center justify-center rounded-pill bg-surface"
           onPress={() => { locate(true); recenter(n => n + 1); }}>
           <Navigation size={19} color={c.textPrimary} />
@@ -95,7 +114,8 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
           onLayout={e => measure(e.nativeEvent.layout.height)} style={{ maxHeight: height * 0.52 }}>
           <View className="h-1 w-11 self-center rounded-pill bg-outline" />
           <ScrollView contentContainerStyle={{ gap: 10 }}>
-            <ErrorLine text={quote.error || error || ""} retry={quote.retry} />
+            <ErrorLine text={quote.error || error || ""} retry={() => { clearError(); quote.retry(); }} />
+            {!!notice && <Text accessibilityRole="alert" className="text-body font-bold text-text-primary">{notice}</Text>}
             {hit ? <Action title="Review big order" onPress={() => admin(hit)} /> :
               shop ? (
                 <View className="gap-3 rounded-card border-2 border-action-yellow p-3">
@@ -121,7 +141,12 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
                   {recommended && <Text className="text-caption text-text-secondary">Why: {pickReason(map?.pick ?? null)}</Text>}
                   {!shop.isOpenNow && shop.acceptStartsAt && <Text className="text-caption text-text-secondary">The 15 minutes start when the shop opens {dateWords(shop.acceptStartsAt, true)}.</Text>}
                   {canRequest(shop, timing.mode) ?
-                    <Action title={"Send order to " + shop.name} disabled={!ready} onPress={() => ready && send(shop)} /> :
+                    <>
+                      {!ready && !quote.error && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">
+                        {busy ? "Sending your request…" : locating ? "Checking your location…" : "Checking the latest price…"}
+                      </Text>}
+                      <Action title={"Send order to " + shop.name} disabled={!ready} onPress={() => submit(shop)} />
+                    </> :
                     <>
                       <Text className="text-body text-text-secondary">{unavailable(shop)}</Text>
                       <Action title={map?.pick ? "Back to GRIDGO’s pick" : "Pick a date instead"} onPress={map?.pick ? () => select("") : pickDate} />
@@ -156,7 +181,7 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
             {MAP_SORTS.map(s => <Chip key={s.value} label={s.chip} on={sort === s.value} onPress={() => order(s.value)} />)}
           </ScrollView>
           {sortShops(cards, sort).map(s => <Pressable key={s.supplierId} accessibilityRole="button"
-            className="min-h-16 justify-center border-b border-outline" onPress={() => { select(s.supplierId); close(); }}>
+            className="min-h-16 justify-center border-b border-outline" onPress={() => { remember(undefined); select(s.supplierId); close(); }}>
             <Text className="text-body font-bold text-text-primary">{s.name} · {s.selectable && s.price ? pinPesos(s.price.totalMinor) : unavailable(s)}</Text>
             <Text className="text-caption text-text-secondary">{details(s)}</Text>
           </Pressable>)}
