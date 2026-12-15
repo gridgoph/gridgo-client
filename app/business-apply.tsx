@@ -1,5 +1,5 @@
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { ApplicationFlow } from "@/components/application/ApplicationFlow";
@@ -8,7 +8,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
 import { businessApplication } from "@/lib/accountProfile";
-import { isApprovedOrganization } from "@/lib/organization";
+import { isApprovedOrganization, ORGANIZATIONS_ROUTE } from "@/lib/organization";
 import { useOwnOrganization } from "@/store/organization";
 import { useSession } from "@/store/session";
 
@@ -53,13 +53,7 @@ export default function BusinessApplyScreen() {
 }
 
 function ApprovedApplication({ organization }: { organization: boolean }) {
-  const destination = organization ? "/(tabs)/organizations" : "/(tabs)/account";
-  useFocusEffect(
-    useCallback(() => {
-      const timer = setTimeout(() => router.replace(destination), 1800);
-      return () => clearTimeout(timer);
-    }, [destination]),
-  );
+  const destination = organization ? ORGANIZATIONS_ROUTE : "/(tabs)/account";
 
   return (
     <FormScreen>
@@ -67,9 +61,14 @@ function ApprovedApplication({ organization }: { organization: boolean }) {
         <Text className="text-h2 text-text-primary" accessibilityRole="header" accessibilityLiveRegion="polite">
           Application approved
         </Text>
+        {organization ? (
+          <Text className="text-body-lg text-text-secondary">
+            Your organization is ready. You can now view its statements.
+          </Text>
+        ) : null}
         <PrimaryButton
           label={organization ? "Open organization" : "Back to account"}
-          onPress={() => router.replace(destination)}
+          onPress={() => router.dismissTo(destination)}
         />
       </View>
     </FormScreen>

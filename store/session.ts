@@ -27,6 +27,7 @@ import { setLiveOwner } from "@/lib/live";
 import { clearRecentOrders } from "@/lib/recentOrders";
 import { useInviteClaim } from "@/store/inviteClaim";
 import { usePickerResume } from "@/store/pickerResume";
+import { markSignupPending } from "@/store/signupFlow";
 import { usePriorities } from "@/store/priorities";
 import { clearRequestStepPrefetch } from "@/lib/requestStepPrefetch";
 import { useLegalConsent } from "@/store/legalConsent";
@@ -494,6 +495,7 @@ useSession.subscribe((state, previous) => {
   // The launch hook resets on sign-out. A direct account swap skips that leg.
   if (id && previous.user) usePriorities.getState().reset();
   if (id) {
+    markSignupPending(false);
     useQrShown.getState().forAccount(id);
     useCart.getState().claim(id);
     claimAppleRevocation(id);

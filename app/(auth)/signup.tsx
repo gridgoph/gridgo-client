@@ -1,7 +1,7 @@
 import { useAuth, useClerk, useSignUp } from "@clerk/expo";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { AuthDivider } from "@/components/auth/AuthDivider";
 import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
@@ -18,7 +18,7 @@ import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { useFacebookOffered } from "@/hooks/useFacebookOffered";
 import { shouldPreventAuthLeave, staysOnAuthScreen } from "@/lib/authLanding";
-import { signupVerifyCopy } from "@/lib/verifyCode";
+import { maskedSignupEmail, signupVerifyCopy } from "@/lib/verifyCode";
 import {
   clerkDuplicateEmailError,
   clerkErrorMessage,
@@ -54,8 +54,7 @@ export default function SignupScreen() {
   const facebook = useFacebookOffered();
   const providerBusy = useSocialFinish((state) => state.providerBusy);
 
-  const [interrupted, setInterrupted] = useState(false);
-  const [allowResume, setAllowResume] = useState(true);
+  const [interrupted, setInterrupted] = useState<boolean | null>(null);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -94,7 +93,7 @@ export default function SignupScreen() {
   }, []);
 
   const startOver = () => {
-    setAllowResume(false);
+    setInterrupted(false);
     markSignupPending(false);
     useEnrollmentConsent.getState().clear();
     resetSignupFlow();
@@ -108,15 +107,19 @@ export default function SignupScreen() {
   usePreventRemove(shouldPreventAuthLeave(landing, verifying), startOver);
 
   if (!staysOnAuthScreen(landing)) return <AuthLandingRedirect landing={landing} />;
+  // Clerk can restore an attempt even after Start over. The phone's flag
+  // decides whether this person still wants to continue it.
+  if (interrupted === null || (interrupted && !isLoaded)) return null;
 
   const busy = fetchStatus === "fetching" || adoptLoading || providerBusy;
   // Versions to name, or an API with no legal library at all.
   const consentReady = Boolean(documents) || libraryStatus === "unsupported";
   const consentProblem = signupConsentProblem(consent);
-  const recovery = allowResume && isLoaded && !isSignedIn && !verifying
+  const recovery = interrupted && !isSignedIn && !verifying
     ? pendingSignupCode(signUp)
     : null;
-  const verifyCopy = signupVerifyCopy(email);
+  const savedEmail = maskedSignupEmail(signUp?.emailAddress);
+  const verifyCopy = signupVerifyCopy(email || savedEmail);
   const signOutRetry = clerkSignOutRetryLabel(sessionError, error);
 
   const settleClerkForSignUp = async (alreadySignedIn: boolean) => {
@@ -224,6 +227,8 @@ export default function SignupScreen() {
   const resumeSignup = async () => {
     if (!signUp || busy || pendingSignupCode(signUp) === "restart" || !(await holdAgreement())) return;
     setError(null);
+    useSession.getState().finishSigningOut();
+    useSession.getState().clearError();
     if (pendingSignupCode(signUp) === "resend") {
       try {
         const sent = await signUp.verifications.sendEmailCode();
@@ -233,8 +238,7 @@ export default function SignupScreen() {
         return;
       }
     }
-    markSignupPending(true);
-    setAllowResume(false);
+    setInterrupted(false);
     enterEmailCode();
   };
 
@@ -250,7 +254,7 @@ export default function SignupScreen() {
       return;
     }
     if (!(await holdAgreement())) return;
-    setAllowResume(false);
+    setInterrupted(false);
     useSession.getState().finishSigningOut();
     useSession.getState().clearError();
     try {
@@ -332,26 +336,29 @@ export default function SignupScreen() {
     >
       <View className="gg-page gap-7 py-8">
         {verifying ? (
-          <OtpCodeStep
-            heading={verifyCopy.heading}
-            body={verifyCopy.body}
-            code={code}
-            onChangeCode={setCode}
-            onSubmit={() => void verifyEmail()}
-            onResend={() => void resendEmailCode()}
-            busy={busy}
-            submitLabel="Verify email"
-            error={
-              (error ?? sessionError) ? (
-                <ErrorState
-                  label="Could not verify email"
-                  body={(error ?? sessionError)!}
-                  retryLabel={signOutRetry}
-                  onRetry={signOutRetry ? () => void abandonClerkSession() : undefined}
-                />
-              ) : null
-            }
-          />
+          <>
+            <OtpCodeStep
+              heading={verifyCopy.heading}
+              body={verifyCopy.body}
+              code={code}
+              onChangeCode={setCode}
+              onSubmit={() => void verifyEmail()}
+              onResend={() => void resendEmailCode()}
+              busy={busy}
+              submitLabel="Verify email"
+              error={
+                (error ?? sessionError) ? (
+                  <ErrorState
+                    label="Could not verify email"
+                    body={(error ?? sessionError)!}
+                    retryLabel={signOutRetry}
+                    onRetry={signOutRetry ? () => void abandonClerkSession() : undefined}
+                  />
+                ) : null
+              }
+            />
+            {!email ? <SecondaryButton label="Start over" disabled={busy} onPress={startOver} /> : null}
+          </>
         ) : recovery === "continue" || recovery === "resend" ? (
           <>
             <View className="gap-2">
@@ -360,9 +367,17 @@ export default function SignupScreen() {
               </Text>
               <Text className="text-body text-text-secondary">
                 {recovery === "resend"
-                  ? "Your code expired. Review the terms to get a new code."
-                  : "Review the terms again, then enter the code we emailed you."}
+                  ? `Your code expired. Review the terms to get a new code at ${savedEmail}.`
+                  : `We sent a code to ${savedEmail}. Review the terms again to continue.`}
               </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={startOver}
+                className="gg-touch self-start justify-center"
+              >
+                <Text className="text-button text-brand">Start over</Text>
+              </Pressable>
             </View>
             {agreement}
             {error ? <ErrorState label="Could not continue" body={error} /> : null}
@@ -371,7 +386,6 @@ export default function SignupScreen() {
               disabled={Boolean(consentProblem) || !consentReady || busy}
               onPress={() => void resumeSignup()}
             />
-            <SecondaryButton label="Start over" disabled={busy} onPress={startOver} />
           </>
         ) : (
           <>
@@ -380,7 +394,7 @@ export default function SignupScreen() {
                 Create Account
               </Text>
               <Text className="text-body-lg text-text-secondary">
-                {interrupted && recovery === "restart"
+                {recovery === "restart"
                   ? "Your sign-up expired. Enter your details again to get a new code."
                   : "Your GRIDGO client account starts here."}
               </Text>

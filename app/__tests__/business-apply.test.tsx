@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -10,8 +10,7 @@ import { useSession } from "@/store/session";
 const mockParams: { mode?: string } = {};
 
 jest.mock("expo-router", () => ({
-  router: { back: jest.fn(), push: jest.fn(), replace: jest.fn() },
-  useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
+  router: { back: jest.fn(), push: jest.fn(), dismissTo: jest.fn() },
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -55,6 +54,7 @@ function renderInSafeArea(ui: ReactElement) {
 */
 describe("the account application", () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     delete mockParams.mode;
     useClientApplication.getState().reset();
     useSession.setState({ user: CLIENT, source: "clerk", loading: false, error: null });
@@ -104,7 +104,10 @@ describe("the account application", () => {
       expect(screen.queryByText("Who is this account for?")).toBeNull();
       expect(screen.queryByText("Open the application")).toBeNull();
       await act(async () => { jest.advanceTimersByTime(2000); });
-      expect(router.replace).toHaveBeenCalledWith("/(tabs)/organizations");
+      expect(router.dismissTo).not.toHaveBeenCalled();
+      expect(screen.getByText(/view its statements/)).toBeTruthy();
+      await fireEvent.press(screen.getByText("Open organization"));
+      expect(router.dismissTo).toHaveBeenCalledWith("/(tabs)/organizations");
     } finally {
       jest.useRealTimers();
     }

@@ -72,6 +72,25 @@ it("leaves entries in memory and says the password did not change on cancel", as
   expect(mockUpdate).toHaveBeenCalledTimes(1);
 });
 
+it("reports connection loss without blaming the code and lets the person retry", async () => {
+  mockSession.attemptFirstFactorVerification.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await type("Verification code", "123456");
+  await press("Verify and continue");
+  expect(screen.getByText(/Check your internet connection/)).toBeTruthy();
+  expect(screen.queryByText("Check the code")).toBeNull();
+  expect(screen.getByLabelText("Verification code").props.value).toBe("123456");
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it("says the password did not change when the check starts offline", async () => {
+  await press("Cancel");
+  mockUpdate.mockRejectedValueOnce(challenge);
+  mockSession.startVerification.mockRejectedValueOnce(new Error("Network request failed"));
+  await press("Change password");
+  expect(screen.getByText(/Your password didn’t change.*internet connection/)).toBeTruthy();
+  expect(screen.getByLabelText("New password").props.value).toBe("New-pass");
+});
+
 it("ignores a late completion after Cancel, even if Verify was tapped twice", async () => {
   let complete!: (step: { status: string }) => void;
   mockSession.attemptFirstFactorVerification.mockReturnValueOnce(

@@ -9,11 +9,16 @@ import { FormScreen } from "@/components/FormScreen";
 import { TextField } from "@/components/form/TextField";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
-import { clerkErrorCode } from "@/lib/clerkAuth";
+import { clerkErrorCode, clerkErrorMessage } from "@/lib/clerkAuth";
+import { CONNECTION_ERROR_MESSAGE, isConnectionFailure } from "@/lib/connectionError";
 import { attemptCheck, prepareCheck, sendCheckCode, type PasswordCheck } from "@/lib/passwordCheck";
 
 const STOPPED = "Your password didn’t change.";
 const FAILED = `${STOPPED} Sign in again and try once more.`;
+
+function lostConnection(error: unknown) {
+  return isConnectionFailure(error) || clerkErrorMessage(error, "") === CONNECTION_ERROR_MESSAGE;
+}
 
 type Props = {
   currentPassword: string;
@@ -68,7 +73,7 @@ export function PasswordCheckForm({ currentPassword, onVerified, onStop }: Props
         else if (next.kind === "unsupported") finish(FAILED);
         else setCheck(next);
       },
-      () => finish(FAILED),
+      (error) => finish(lostConnection(error) ? `${STOPPED} ${CONNECTION_ERROR_MESSAGE}` : FAILED),
     );
   }, [isLoaded, session, finish]);
 
@@ -97,7 +102,8 @@ export function PasswordCheckForm({ currentPassword, onVerified, onStop }: Props
       setCode("");
     } catch (e) {
       if (!mounted.current || finished.current) return;
-      if (check.kind === "password") finish(`${STOPPED} Check your current password and try again.`);
+      if (lostConnection(e)) setError(CONNECTION_ERROR_MESSAGE);
+      else if (check.kind === "password") finish(`${STOPPED} Check your current password and try again.`);
       else if (resend) setError("Couldn’t send a code. Try again.");
       else if (clerkErrorCode(e) === "verification_expired") setError("That code expired. Use a new one.");
       else setError("Couldn’t verify that code. Check it and try again.");
@@ -107,7 +113,9 @@ export function PasswordCheckForm({ currentPassword, onVerified, onStop }: Props
     }
   }
 
-  const problem = error ? <ErrorState label="Check the code" body={error} /> : null;
+  const problem = error ? (
+    <ErrorState label={error === CONNECTION_ERROR_MESSAGE ? "Connection lost" : "Check the code"} body={error} />
+  ) : null;
 
   return (
     <FormScreen>

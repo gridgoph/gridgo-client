@@ -9,6 +9,8 @@ import { markSignupPending, signupInterrupted, useSignupFlow } from "@/store/sig
 import { holdLegalLibrary } from "@/test/legalGate";
 
 const mockSignUp = {
+  emailAddress: "julian@example.com",
+  reset: jest.fn(),
   status: "missing_requirements",
   unverifiedFields: ["email_address"],
   missingFields: [] as string[],
@@ -67,6 +69,7 @@ function renderInSafeArea(ui: ReactElement) {
 
 describe("SignupScreen", () => {
   beforeEach(() => {
+    markSignupPending(false);
     useSignupFlow.getState().reset();
     // Ticked by the person in real life; preset here (one press per test).
     useSignupFlow.getState().setConsent({ agreed: true, adult: true, guardian: false, marketing: false });
@@ -78,6 +81,7 @@ describe("SignupScreen", () => {
       source: null,
       pendingClerkProfile: false,
       justProvisioned: false,
+      signingOut: false,
     });
     mockSignUp.verifications.emailAddress = { strategy: "", status: "" };
     mockSignUp.status = "missing_requirements";
@@ -103,11 +107,16 @@ describe("SignupScreen", () => {
   });
 
   it("resumes an open Clerk code only after a fresh agreement, without another password", async () => {
+    markSignupPending(true);
+    useSession.setState({ signingOut: true, error: "Previous attempt" });
     useSignupFlow.getState().reset();
     useEnrollmentConsent.getState().clear();
     mockSignUp.verifications.emailAddress = { strategy: "email_code", status: "unverified" };
     await renderInSafeArea(<SignupScreen />);
-    expect(screen.getByText("Continue with code")).toBeDisabled();
+    expect(await screen.findByText("Continue with code")).toBeDisabled();
+    expect(screen.getByText(/ju•••@example.com/)).toBeTruthy();
+    expect(screen.queryByText(/julian@example.com/)).toBeNull();
+    expect(screen.getByText("Start over")).toBeTruthy();
     expect(screen.queryByLabelText("Password")).toBeNull();
     expect(useEnrollmentConsent.getState().choice).toBeNull();
     await act(async () => {
@@ -115,10 +124,34 @@ describe("SignupScreen", () => {
     });
     await fireEvent.press(screen.getByText("Continue with code"));
     expect(await screen.findByLabelText("Verification code")).toBeTruthy();
+    expect(screen.getByText(/ju•••@example.com/)).toBeTruthy();
+    expect(screen.queryByText(/julian@example.com/)).toBeNull();
+    expect(screen.getByText("Start over")).toBeTruthy();
+    expect(useSession.getState()).toMatchObject({ signingOut: false, error: null });
     expect(mockSignUp.password).not.toHaveBeenCalled();
     expect(mockSignUp.verifications.sendEmailCode).not.toHaveBeenCalled();
     expect(useEnrollmentConsent.getState().choice?.kind).toBe("versioned");
     expect(await signupInterrupted()).toBe(true);
+  });
+
+  it("does not bring back a discarded attempt even if Clerk restores it", async () => {
+    markSignupPending(true);
+    mockSignUp.verifications.emailAddress = { strategy: "email_code", status: "unverified" };
+    const view = await renderInSafeArea(<SignupScreen />);
+    await fireEvent.press(await screen.findByText("Start over"));
+    expect(await signupInterrupted()).toBe(false);
+    await view.unmount();
+    await renderInSafeArea(<SignupScreen />);
+    expect(await screen.findByText("Create Account")).toBeTruthy();
+    expect(screen.queryByText("Continue with code")).toBeNull();
+  });
+
+  it("clears an interrupted sign-up when a client signs in instead", async () => {
+    markSignupPending(true);
+    useSession.getState().adoptClerkUser({
+      id: "u-client", email: "ana@example.com", name: "Ana", role: "client", accountType: "individual",
+    });
+    expect(await signupInterrupted()).toBe(false);
   });
 
   it("explains why a lost Clerk attempt needs a new code and shows empty fields", async () => {
