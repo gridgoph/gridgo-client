@@ -14,7 +14,7 @@ import { pesosToMinor } from "@/lib/quoteRequests";
 import { dateWords } from "@/lib/serviceOrder";
 import { sizeLabel } from "@/lib/oneOrder";
 import type { PlatformSettings } from "@/lib/api";
-import type { Destination } from "@/lib/onePay";
+import type { Destination, Method, Placed } from "@/lib/onePay";
 import { Pay } from "./Pay";
 import { Label } from "./Controls";
 
@@ -26,7 +26,9 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
   const [counter, edit] = useState("");
   const [amount, enter] = useState("");
   const [cancelVersion, askToCancel] = useState<number>();
-  const orderId = detail?.deal.orderId;
+  const [submitted, setSubmitted] = useState<Method>();
+  const [placed, setPlaced] = useState<Placed>();
+  const orderId = placed?.orderId ?? detail?.deal.orderId;
   useEffect(() => {
     if (orderId) rememberOrder(orderId, id);
   }, [id, orderId]);
@@ -34,7 +36,13 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
   const failure = <ErrorLine text={error} retry={refresh} />;
   if (!detail) return <FormScreen>{title}{failure}{!error && <Text className="gg-page text-body text-text-secondary">Checking request…</Text>}</FormScreen>;
   const { deal, request: { job, shop } } = detail;
-  if (deal.orderId) return <Redirect href={{ pathname: deal.mode === "now" ? "/express/order/[id]" : "/order/[id]", params: { id: deal.orderId } }} />;
+  if (orderId) {
+    const express = placed?.express ?? deal.mode === "now";
+    return <Redirect href={{
+      pathname: express ? "/express/order/[id]" : "/order/[id]",
+      params: { id: orderId, ...(express && submitted === "qr" ? { receipt: "1" } : {}) },
+    }} />;
+  }
   const cancelled = deal.status === "cancelled";
   if (cancelled || deal.status === "declined" || deal.status === "expired") return (
     <FormScreen contentContainerStyle={{ padding: 18, gap: 16 }}>
@@ -78,6 +86,7 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
   if (deal.status === "agreed") return (
     <>
       <Pay detail={detail} preferred={preferred} settings={settings} busy={disabled} error={error}
+        onSubmit={setSubmitted} onPlaced={setPlaced}
         timeLeft={timer?.label} messageBox={messageBox} refresh={refresh} cancel={openCancel} />
       {cancelDialog}
     </>
