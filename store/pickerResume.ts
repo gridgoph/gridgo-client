@@ -3,7 +3,7 @@ import { AppState, Platform } from "react-native";
 import { create } from "zustand";
 
 import * as api from "@/lib/api";
-import { androidPicker, type PickedAsset } from "@/lib/expressPicker";
+import { androidPicker, clearPendingPicks, discardPickerCopy, type PickedAsset } from "@/lib/expressPicker";
 import { liveGeneration } from "@/lib/live";
 import {
   parsePickerResume,
@@ -43,6 +43,11 @@ let attemptSeq = 0;
 type PickerAttempt = { id: string; orderId: string | null; launched: boolean };
 type Receipt = Extract<PickerResumeRecord, { kind: "express_receipt" }>;
 type Recovery = PickerResumeRecord & { assets: PickedAsset[] };
+
+function discardRecovery(result: Recovery | null) {
+  result?.assets.forEach(({ uri }) => discardPickerCopy(uri));
+  if (result?.kind === "express_files") result.pending?.forEach(({ asset }) => discardPickerCopy(asset.uri));
+}
 
 type PickerResumeState = {
   /** The signed-in account (set by the session's identity subscriber). */
@@ -114,6 +119,8 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     if (get().attempt) return null;
     const generation = liveGeneration();
     const attemptId = `pick_${Date.now()}_${++attemptSeq}`;
+    discardRecovery(get().recovered);
+    discardRecovery(get().receipt);
     set({ ...CLEARED, attempt: { id: attemptId, orderId: target.kind === "express_receipt" ? target.orderId : null, launched: false } });
     const owner = get().owner;
     // A browser tab is not closed behind its file dialog, and the dialog must open within the tap.
@@ -153,7 +160,7 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     if (!native() || !owner || get().attempt) return;
     const live = () => liveGeneration() === generation && get().owner === owner && !get().attempt;
     let offer = get().offer;
-    if (offer && !resumeFor(offer, owner, Date.now())) {
+    if (offer && (!resumeFor(offer, owner, Date.now()) || payWindowClosed(offer.payBy))) {
       await get().dismiss();
       return;
     }
@@ -165,7 +172,8 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
         const raw = await AsyncStorage.getItem(KEY);
         if (!raw || !live()) return;
         const record = resumeFor(parsePickerResume(raw), owner, Date.now());
-        if (!record) {
+        if (!record || (record.kind === "express_receipt" && payWindowClosed(record.payBy))) {
+          clearPendingPicks();
           await AsyncStorage.removeItem(KEY);
           return;
         }
@@ -173,10 +181,13 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
         if (!live()) return;
         const assets = answer && "assets" in answer ? answer.assets : null;
         const canceled = answer && "canceled" in answer && answer.canceled;
-        if (assets?.length || canceled || record.kind === "express_files") await AsyncStorage.removeItem(KEY);
-        if (!live() || !resumeFor(record, owner, Date.now())) return;
-        if (canceled) return;
-        if (record.kind === "express_receipt" && payWindowClosed(record.payBy)) return;
+        if (canceled || !resumeFor(record, owner, Date.now()) || (record.kind === "express_receipt" && payWindowClosed(record.payBy))) {
+          clearPendingPicks();
+          await AsyncStorage.removeItem(KEY);
+          return;
+        }
+        if (record.kind === "express_files") await AsyncStorage.removeItem(KEY);
+        if (!live()) return;
         set({
           offer: record.kind === "express_receipt" ? record : null,
           offerOrder: null,
@@ -189,6 +200,14 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     const attemptId = offer.attemptId;
     try {
       const order = await api.getOrder(offer.orderId);
+      if (!live() || get().offer?.attemptId !== attemptId) return;
+      if (!resumeFor(offer, owner, Date.now()) || payWindowClosed(offer.payBy) || !stillDue(order) || order.id !== offer.orderId) {
+        await get().dismiss();
+        return;
+      }
+      // Until GRIDGO confirms the order, a second restart must still have
+      // the original Home fallback even if the native result was consumed.
+      if (get().recovered && !(await removeIfAttempt(attemptId))) return;
       if (live() && get().offer?.attemptId === attemptId) set({ offerOrder: order });
     } catch {
       // Unconfirmed: the card stays hidden until a read answers.
@@ -200,11 +219,12 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     if (!recovered) return null;
     if (recovered.kind === "express_receipt" && !offerOrder) return null;
     set({ recovered: null, offer: null, offerOrder: null });
-    if (!resumeFor(recovered, owner, Date.now())) return null;
-    if (recovered.kind === "express_receipt") {
-      if (!offerOrder || offerOrder.id !== recovered.orderId || !stillDue(offerOrder) || payWindowClosed(recovered.payBy)) return null;
-      set({ receipt: recovered });
+    if (!resumeFor(recovered, owner, Date.now()) || (recovered.kind === "express_receipt" &&
+        (!offerOrder || offerOrder.id !== recovered.orderId || !stillDue(offerOrder) || payWindowClosed(recovered.payBy)))) {
+      discardRecovery(recovered);
+      return null;
     }
+    if (recovered.kind === "express_receipt") set({ receipt: recovered });
     return recovered;
   },
 
@@ -212,7 +232,9 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     const { receipt, owner } = get();
     if (!receipt || receipt.orderId !== orderId) return null;
     set({ receipt: null });
-    return resumeFor(receipt, owner, Date.now()) && !payWindowClosed(receipt.payBy) ? receipt : null;
+    if (resumeFor(receipt, owner, Date.now()) && !payWindowClosed(receipt.payBy)) return receipt;
+    discardRecovery(receipt);
+    return null;
   },
 
   claim: async () => {
@@ -246,16 +268,19 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
   dismiss: async () => {
     const offer = get().offer;
     if (!offer) return;
+    discardRecovery(get().recovered);
     set({ offer: null, offerOrder: null, recovered: null });
     await removeIfAttempt(offer.attemptId).catch(() => false);
   },
 
   setOwner: (owner) => {
     if (owner === get().owner) return;
+    if (get().owner) clearPendingPicks();
     set({ owner, ...CLEARED });
   },
 
   signedOut: () => {
+    clearPendingPicks();
     set({ owner: null, ...CLEARED });
     if (native()) void serial(() => AsyncStorage.removeItem(KEY)).catch(() => undefined);
   },

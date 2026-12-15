@@ -22,6 +22,7 @@ import {
   type ExpressShopSort,
   type ExpressWarningCode,
 } from "@/lib/express";
+import { discardPickerCopy } from "@/lib/expressPicker";
 import { liveGeneration } from "@/lib/live";
 import { EXPRESS_LINK_FIELD, EXPRESS_MAX_LINKS, withExpressLinks } from "@/lib/expressDesignLinks";
 import { useDesignLink } from "@/store/designLink";
@@ -321,6 +322,11 @@ export type FromPrice = { status: "loading" } | { status: "ready"; minor: number
 const handles = new Map<string, api.UploadHandle>();
 /** Each row's picked file and idempotency key, kept so Try again never asks to pick it again. */
 const pickedFiles = new Map<string, { asset: PreparedAsset; idempotencyKey: string | null }>();
+
+function forgetPick(key: string) {
+  discardPickerCopy(pickedFiles.get(key)?.asset.uri);
+  pickedFiles.delete(key);
+}
 
 /** A second pick can interrupt an upload. Keep its cache pointer and retry key, never its bytes. */
 export function activeExpressUploads() {
@@ -884,7 +890,7 @@ function sendExpressUpload(key: string) {
     .then((file) => {
       if (handles.get(key) !== handle) return;
       handles.delete(key);
-      pickedFiles.delete(key);
+      forgetPick(key);
       store.setState({ uploads: store.getState().uploads.filter((row) => row.key !== key) });
       store.getState().addFile(file);
     })
@@ -893,6 +899,7 @@ function sendExpressUpload(key: string) {
       handles.delete(key);
       const code = uploadErrorCode(error);
       const refused = isLocalRefusal(error) || code === "file_too_large" || code === api.UPLOAD_PROXY_TOO_LARGE;
+      if (refused) forgetPick(key);
       store.setState({
         uploads: store.getState().uploads.map((row) =>
           row.key === key ? { ...row, progress: null, error: artworkErrorMessage(error), refused } : row,
@@ -1048,13 +1055,16 @@ export const useExpress = create<ExpressState>((set, get) => ({
   },
 
   upload: (asset, idempotencyKey = null) => {
-    if (get().sample) return;
-    if (get().files.length + get().uploads.length >= EXPRESS_MAX_FILES) return;
+    if (get().sample || get().files.length + get().uploads.length >= EXPRESS_MAX_FILES) {
+      discardPickerCopy(asset.uri);
+      return;
+    }
     const key = `upload_${++uploadSeq}`;
     const name = normalizeFileName(asset.name);
     // Over 64 MB is said on the row at once, with both sizes; nothing is sent.
     const refusal = artworkPickRefusal({ name, mimeType: asset.mimeType, size: asset.size }, undefined, EXPRESS_LIMIT_BYTES);
     if (refusal?.error) {
+      discardPickerCopy(asset.uri);
       set({ uploads: [...get().uploads, { key, name, progress: null, error: refusal.error, refused: true }] });
       return;
     }
@@ -1117,7 +1127,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
   dismissUpload: (key) => {
     handles.get(key)?.cancel();
     handles.delete(key);
-    pickedFiles.delete(key);
+    forgetPick(key);
     set({ uploads: get().uploads.filter((row) => row.key !== key) });
   },
 
@@ -1599,7 +1609,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
   reset: () => {
     for (const handle of handles.values()) handle.cancel();
     handles.clear();
-    pickedFiles.clear();
+    for (const key of pickedFiles.keys()) forgetPick(key);
     clearThumbCache();
     draftSeq++;
     cancelPrinterRead();

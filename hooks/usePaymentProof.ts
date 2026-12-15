@@ -4,7 +4,7 @@ import * as api from "@/lib/api";
 import { artworkErrorMessage, normalizeFileName } from "@/lib/artworkUpload";
 import { PROOF_ACCEPTED, PROOF_MAX_MIB, PROOF_MIME_TYPES } from "@/lib/checkout";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
-import { androidPicker, pickForAttempt, type PickedAsset, type PickResult } from "@/lib/expressPicker";
+import { androidPicker, discardPickerCopy, PICK_READ_ERROR, pickForAttempt, type PickedAsset, type PickResult } from "@/lib/expressPicker";
 import { liveGeneration } from "@/lib/live";
 import { referenceFromOcr } from "@/lib/receiptOcr";
 import { recognizeReceiptFromUri } from "@/lib/receiptOcrRecognize";
@@ -54,7 +54,7 @@ export function usePaymentProof(
   const setOcr = paymentStore((state) => state.setOcr);
   const handleRef = useRef<api.UploadHandle | null>(null);
   /** The picked screenshot and its idempotency key: Try again sends the same file. */
-  const lastRef = useRef<{ asset: PreparedAsset; key: string | null } | null>(null);
+  const lastRef = useRef<{ asset: PreparedAsset; key: string | null; reading: Promise<void> } | null>(null);
 
   useEffect(() => {
     bind(cartId);
@@ -78,6 +78,7 @@ export function usePaymentProof(
     panelMounted.current = true;
     return () => {
       panelMounted.current = false;
+      if (resumeOrderId) discardPickerCopy(lastRef.current?.asset.uri);
       const attempt = usePickerResume.getState().attempt;
       if (resumeOrderId && attempt?.orderId === resumeOrderId) void usePickerResume.getState().settled(attempt.id);
     };
@@ -86,7 +87,7 @@ export function usePaymentProof(
   const readReference = useCallback(
     (uri: string, isCurrent: () => boolean) => {
       setOcr({ status: "reading", reference: null });
-      void (async () => {
+      return (async () => {
         try {
           const raw = await recognizeReceiptFromUri(uri, isCurrent);
           if (!isCurrent()) return;
@@ -133,6 +134,9 @@ export function usePaymentProof(
 
       try {
         const file = await handle.done;
+        // The receipt reader and the upload share this one cache copy.
+        void last.reading.then(() => discardPickerCopy(asset.uri));
+        if (lastRef.current === last) lastRef.current = null;
         if (!isCurrent()) return;
         setProof({
           phase: "stored",
@@ -143,7 +147,10 @@ export function usePaymentProof(
           error: null,
         });
       } catch (error) {
-        if (!isCurrent()) return;
+        if (!isCurrent()) {
+          discardPickerCopy(asset.uri);
+          return;
+        }
         setProof({
           ...EMPTY_PROOF,
           phase: "failed",
@@ -182,11 +189,15 @@ export function usePaymentProof(
       const state = paymentStore.getState();
       return state.cartId === cartId && state.generation === generation && liveGeneration() === owner;
     };
-    if (!cartId || !isCurrent()) return;
+    if (!cartId || !isCurrent()) {
+      discardPickerCopy(recovered?.uri);
+      return;
+    }
     const beginProof = () => {
       generation = paymentStore.getState().beginProof();
       handleRef.current?.cancel();
       handleRef.current = null;
+      discardPickerCopy(lastRef.current?.asset.uri);
       lastRef.current = null;
     };
     const panelLive = () => !resumeOrderId || (panelMounted.current && !payWindowClosed(resumePayBy));
@@ -217,20 +228,26 @@ export function usePaymentProof(
         result = android && attempt
           ? await pickForAttempt(android, attempt, PROOF_MIME_TYPES, 1)
           : await picker!.getDocumentAsync({ type: PROOF_MIME_TYPES, multiple: false, copyToCacheDirectory: true });
-      } catch {
+      } catch (error) {
         if (!isCurrent() || !panelLive()) return;
         beginProof();
         setProof({
           ...EMPTY_PROOF,
           phase: "failed",
-          error: "The picker did not open. Try again, and check GRIDGO has access to your photos.",
+          error: error instanceof Error && error.message === PICK_READ_ERROR
+            ? PICK_READ_ERROR
+            : "The picker did not open. Try again, and check GRIDGO has access to your photos.",
         });
         return;
       } finally {
         if (attempt) void resume.settled(attempt);
       }
     }
-    if (!isCurrent() || result.canceled || !panelLive()) return;
+    if (result.canceled) return;
+    if (!isCurrent() || !panelLive()) {
+      discardPickerCopy(result.assets[0]?.uri);
+      return;
+    }
     beginProof();
 
     const asset = result.assets?.[0];
@@ -245,6 +262,7 @@ export function usePaymentProof(
 
     const fileName = normalizeFileName(asset.name);
     if (typeof asset.size === "number" && asset.size > PROOF_MAX_MIB * 1024 * 1024) {
+      discardPickerCopy(asset.uri);
       setProof({
         ...EMPTY_PROOF,
         phase: "failed",
@@ -254,8 +272,8 @@ export function usePaymentProof(
       return;
     }
 
-    readReference(asset.uri, isCurrent);
     lastRef.current = {
+      reading: readReference(asset.uri, isCurrent),
       asset: {
         uri: asset.uri,
         name: fileName,
@@ -273,9 +291,13 @@ export function usePaymentProof(
   // A cold return goes through the same size check, OCR and upload. Never
   // submit a payment automatically or bind a screenshot to a different order.
   useEffect(() => {
-    if (!resumeOrderId || !cartId || payWindowClosed(resumePayBy)) return;
+    if (!resumeOrderId || !cartId) return;
     const receipt = usePickerResume.getState().takeReceipt(resumeOrderId);
-    if (!receipt || (receipt.payBy !== undefined && receipt.payBy !== resumePayBy)) return;
+    if (!receipt) return;
+    if (payWindowClosed(resumePayBy) || (receipt.payBy !== undefined && receipt.payBy !== resumePayBy)) {
+      discardPickerCopy(receipt.assets[0]?.uri);
+      return;
+    }
     if (receipt.reference) paymentStore.getState().setReference(receipt.reference);
     void pickOrRecover(receipt.assets[0]);
   }, [cartId, paymentStore, pickOrRecover, resumeOrderId, resumePayBy]);
@@ -287,6 +309,7 @@ export function usePaymentProof(
     state.setReference("");
     handleRef.current?.cancel();
     handleRef.current = null;
+    discardPickerCopy(lastRef.current?.asset.uri);
     lastRef.current = null;
   }, [cartId, paymentStore]);
 

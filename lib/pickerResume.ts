@@ -2,6 +2,7 @@
 import type { activeExpressUploads, useExpress } from "@/store/express";
 import type { Order } from "@/lib/api";
 import { acceptFirstStage, isAcceptFirst, payChoices } from "@/lib/acceptFirst";
+import { isPickerCopy } from "@/lib/expressPicker";
 import { expressView } from "@/lib/expressOrder";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { payCountdown } from "@/lib/whoPrints";
@@ -69,7 +70,7 @@ export function parsePickerResume(raw: string | null): PickerResumeRecord | null
       // Only retry this picker’s own private cache copies, never an arbitrary stored URI.
       const pending = Array.isArray(value.pending) ? value.pending.filter(({ asset, idempotencyKey }) =>
         typeof idempotencyKey === "string" && !!idempotencyKey && typeof asset?.name === "string" &&
-        /^file:\/\/\/[^?#]+\/cache\/pick-?\d+\.tmp$/.test(asset.uri) && !asset.uri.includes("..")
+        isPickerCopy(asset.uri)
       ) : [];
       return { kind: "express_files", draft: filesDraft(value.draft), pending, ...base };
     }

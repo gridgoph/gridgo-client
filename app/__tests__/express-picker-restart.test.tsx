@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import { FilesStep } from "@/components/express/FilesStep";
 import * as api from "@/lib/api";
+import { EXPRESS_MAX_FILES } from "@/lib/express";
 import { filesDraft, PICKER_RESUME_MAX_MS } from "@/lib/pickerResume";
 import { resetServerClock } from "@/lib/serverClock";
 import { useExpress } from "@/store/express";
@@ -19,6 +20,8 @@ const mockPush = jest.fn();
 const mockPick = jest.fn();
 const mockTake = jest.fn();
 const mockUpload = jest.fn();
+const mockClear = jest.fn();
+const mockDiscard = jest.fn();
 jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
   useRouter: () => ({ push: mockPush }),
@@ -26,11 +29,14 @@ jest.mock("expo-router", () => ({
 jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => undefined }));
 jest.mock("@/lib/expressPicker", () => ({
   ...jest.requireActual("@/lib/expressPicker"),
+  clearPendingPicks: () => mockClear(),
+  discardPickerCopy: (uri: string) => mockDiscard(uri),
   androidPicker: () => ({ pick: mockPick, takeResult: mockTake }),
 }));
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   getOrder: jest.fn(),
+  payExpress: jest.fn(),
   uploadFile: (...args: unknown[]) => mockUpload(...args),
 }));
 jest.mock("@/lib/receiptOcrRecognize", () => ({ recognizeReceiptFromUri: async () => ({ text: "", confidence: 0 }) }));
@@ -48,7 +54,9 @@ beforeEach(async () => {
   useExpress.getState().reset();
   jest.mocked(api.getOrder).mockResolvedValue(order);
   mockPush.mockClear();
-  mockPick.mockImplementation(() => new Promise(() => undefined));
+  mockClear.mockClear();
+  mockDiscard.mockClear();
+  mockPick.mockReset().mockImplementation(() => new Promise(() => undefined));
   mockTake.mockReset();
   mockUpload.mockReset().mockImplementation((asset) => ({
     cancel: jest.fn(),
@@ -79,6 +87,8 @@ it("opens the same QR form, restores the typed reference, and attaches once with
   expect(await screen.findByText("Receipt added")).toBeTruthy();
   expect(useAcceptFirstPayment.getState().reference).toBe(receipt.reference);
   expect(mockUpload).toHaveBeenCalledTimes(1);
+  expect(api.payExpress).not.toHaveBeenCalled();
+  expect(mockDiscard).toHaveBeenCalledWith(file.uri);
   expect(mockUpload.mock.calls[0].slice(0, 2)).toEqual([expect.objectContaining(file), "payment_proof"]);
   expect(usePickerResume.getState().takeReceipt(order.id)).toBeNull();
   expect(await AsyncStorage.getItem(RESUME_KEY)).toBeNull();
@@ -91,14 +101,14 @@ it.each(["account", "expired", "logout", "cancel"] as const)("does not reopen Fi
     const record = JSON.parse((await AsyncStorage.getItem(RESUME_KEY))!);
     await AsyncStorage.setItem(RESUME_KEY, JSON.stringify({ ...record, at: Date.now() - PICKER_RESUME_MAX_MS - 1 }));
   }
-  if (reason === "logout") {
-    usePickerResume.getState().signedOut();
-    usePickerResume.getState().setOwner("u1");
-  }
+  mockClear.mockClear();
+  if (reason === "logout") usePickerResume.getState().signedOut();
+  if (reason === "logout") usePickerResume.getState().setOwner("u1");
   if (reason === "cancel") mockTake.mockReset().mockResolvedValue({ canceled: true });
   await usePickerResume.getState().load();
   expect(usePickerResume.getState().openRecovered()).toBeNull();
   expect(mockUpload).not.toHaveBeenCalled();
+  expect(mockClear).toHaveBeenCalled();
   expect(await AsyncStorage.getItem(RESUME_KEY)).toBeNull();
 });
 
@@ -119,6 +129,7 @@ it("will not hand a receipt to the form if time ran out after navigating", async
   expect(usePickerResume.getState().openRecovered()).toMatchObject(receipt);
   resetServerClock(300_000, true);
   expect(usePickerResume.getState().takeReceipt(order.id)).toBeNull();
+  expect(mockDiscard).toHaveBeenCalledWith(file.uri);
 });
 
 it("restores Files with the previous print settings and every new selection after the phone kills the picker caller", async () => {
@@ -127,10 +138,11 @@ it("restores Files with the previous print settings and every new selection afte
   const prints = useExpress.getState().prints.map(print => ({ ...print, copies: 3 }));
   useExpress.setState({ prints });
   mockUpload.mockReturnValueOnce({ cancel: jest.fn(), done: new Promise(() => undefined) });
-  useExpress.getState().upload({ ...file, name: "pending.png", uri: "file:///data/user/0/example/cache/pick123.tmp" });
+  useExpress.getState().upload({ ...file, name: "pending.png", uri: "file:///data/user/0/example/cache/gridgo-picker/pick123.tmp" });
   const original = await renderScreen(<FilesStep />);
   await fireEvent.press(screen.getByRole("button", { name: "This phone" }));
   await waitFor(() => expect(mockPick).toHaveBeenCalledTimes(1));
+  expect(mockPick.mock.calls[0][2]).toBe(EXPRESS_MAX_FILES - 2);
   const saved = JSON.parse((await AsyncStorage.getItem(RESUME_KEY))!);
   expect(saved).toMatchObject({ kind: "express_files", draft: { prints }, attemptId: mockPick.mock.calls[0][0] });
   await original.unmount();
@@ -144,7 +156,56 @@ it("restores Files with the previous print settings and every new selection afte
   await usePickerResume.getState().load();
   expect(mockPush).toHaveBeenCalledTimes(1);
   expect(mockUpload).toHaveBeenCalledTimes(4);
+  expect(mockDiscard).toHaveBeenCalledWith(file.uri);
   expect(mockUpload.mock.calls[1][0].name).toBe("pending.png");
   expect(mockUpload.mock.calls[1][3].idempotencyKey).toBe(saved.pending[0].idempotencyKey);
+  expect(await AsyncStorage.getItem(RESUME_KEY)).toBeNull();
+});
+
+it("keeps the receipt target through a failed order read and hands off once a retry succeeds", async () => {
+  await usePickerResume.getState().begin(receipt);
+  restart();
+  jest.mocked(api.getOrder).mockRejectedValueOnce(new Error("offline"));
+  await usePickerResume.getState().load();
+  expect(usePickerResume.getState().openRecovered()).toBeNull();
+  expect(await AsyncStorage.getItem(RESUME_KEY)).not.toBeNull();
+  await usePickerResume.getState().load();
+  expect(usePickerResume.getState().openRecovered()).toMatchObject({ ...receipt, assets: [file] });
+  expect(mockTake).toHaveBeenCalledTimes(1);
+  expect(await AsyncStorage.getItem(RESUME_KEY)).toBeNull();
+});
+
+it("keeps the Home fallback on a second restart after an offline order read", async () => {
+  await usePickerResume.getState().begin(receipt);
+  restart();
+  jest.mocked(api.getOrder).mockRejectedValueOnce(new Error("offline"));
+  await usePickerResume.getState().load();
+  usePickerResume.setState({ ...usePickerResume.getInitialState(), owner: "u1" });
+  mockTake.mockResolvedValue(null);
+  await usePickerResume.getState().load();
+  expect(usePickerResume.getState().openRecovered()).toBeNull();
+  expect(await usePickerResume.getState().claim()).toMatchObject(receipt);
+});
+
+it("removes a closed receipt from disk even without a returned selection", async () => {
+  await usePickerResume.getState().begin({ ...receipt, payBy: new Date(0).toISOString() });
+  restart();
+  mockTake.mockReset().mockResolvedValue(null);
+  jest.mocked(api.getOrder).mockClear();
+  await usePickerResume.getState().load();
+  expect(await AsyncStorage.getItem(RESUME_KEY)).toBeNull();
+  expect(api.getOrder).not.toHaveBeenCalled();
+});
+
+it("clears the native picker on a direct account swap", () => {
+  usePickerResume.getState().setOwner("different");
+  expect(mockClear).toHaveBeenCalledTimes(1);
+});
+
+it("does not start a real pick or persist a draft from the walkthrough", async () => {
+  useExpress.setState({ sample: true });
+  await renderScreen(<FilesStep />);
+  await fireEvent.press(screen.getByRole("button", { name: "This phone" }));
+  expect(mockPick).not.toHaveBeenCalled();
   expect(await AsyncStorage.getItem(RESUME_KEY)).toBeNull();
 });
