@@ -728,7 +728,8 @@ it("checks the inclusive limit in pieces only when enabled", async () => {
   useCart.setState({ cart: basket });
   api.getSettings.mockResolvedValue({ ...SETTINGS, bigOrders: { enabled: true } });
   api.checkBigOrder.mockResolvedValue({ isBigOrder: true, triggers: [
-    { serviceName: "Flyers", orderedQuantity: 1000, limitQuantity: 1000, limitUnit: "pcs" },
+    { serviceId: "ap_flyers", subcategoryCode: "flyers", express: null,
+      serviceName: "Flyers", orderedQuantity: 1000, limitQuantity: 1000, limitUnit: "pcs" },
   ] });
   await renderInSafeArea(<CheckoutScreen />);
   expect(await screen.findByText("Big order · Flyers · 1,000 pcs")).toBeTruthy();

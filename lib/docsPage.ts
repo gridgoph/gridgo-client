@@ -27,6 +27,11 @@ export function categoryHref(categoryCode: string): "/docs" | `/request/${string
   return canonicalCategoryCode(categoryCode) === DOCS_CATEGORY_CODE ? "/docs" : `/request/${categoryCode}`;
 }
 
+/** Only Home’s category circles opt in. Search, featured cards and the picker keep their routes. */
+export function homeCategoryHref(category: string, enabled: boolean) {
+  return enabled ? { pathname: "/services" as const, params: { category } } : categoryHref(category);
+}
+
 export const DOCS_TITLE = "Docs";
 export const DOCS_LINE = "Everything for documents. The bolt means ready in minutes.";
 

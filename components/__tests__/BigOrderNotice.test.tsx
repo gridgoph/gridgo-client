@@ -11,7 +11,8 @@ jest.mock("@/lib/api", () => ({
 }));
 
 const big = { isBigOrder: true, triggers: [
-  { serviceName: "Documents", orderedQuantity: 1000, limitQuantity: 1000, limitUnit: "pages" },
+  { serviceId: "ap_document_printing", subcategoryCode: "document_printing", express: "documents",
+    serviceName: "Documents", orderedQuantity: 1000, limitQuantity: 1000, limitUnit: "pages" },
 ] };
 
 it("ignores a late group check after the host's page count changes", async () => {

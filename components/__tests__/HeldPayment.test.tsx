@@ -53,7 +53,8 @@ it("labels test refunds and keeps the placed order snapshot after a switch rollb
   const order = refundOrder({
     heldPayment: { status: "refunded", simulated: true, releaseDueAt: null, releasedBy: null, releasedAt: null },
     bigOrder: { isBigOrder: true, flaggedAt: "", status: "pending_review", triggers: [
-      { serviceName: "Plans", limitUnit: "sheets", orderedQuantity: 100, limitQuantity: 100 },
+      { serviceId: "ap_plans", subcategoryCode: "blueprint_cad_plotting", express: "plans",
+        serviceName: "Plans", limitUnit: "sheets", orderedQuantity: 100, limitQuantity: 100 },
     ] },
   });
   await renderScreen(<OrderNotices order={order} compact />);

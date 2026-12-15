@@ -90,7 +90,8 @@ it("insets a big-order notice above the full-width printer map", async () => {
   seedWhoPrints({ fulfilment: "pickup", printers: read, shops: read.shops });
   usePlatformSettings.setState({ settings: { bigOrders: { enabled: true } } as PlatformSettings });
   jest.mocked(checkBigOrder).mockResolvedValue({ isBigOrder: true, triggers: [
-    { serviceName: "Documents", orderedQuantity: 12, limitQuantity: 12, limitUnit: "pages" },
+    { serviceId: "ap_document_printing", subcategoryCode: "document_printing", express: "documents",
+      serviceName: "Documents", orderedQuantity: 12, limitQuantity: 12, limitUnit: "pages" },
   ] });
   await renderScreen(<PrinterStep />);
   const notice = await screen.findByText("Big order · Documents · 12 pages");

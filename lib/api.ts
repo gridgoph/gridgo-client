@@ -541,12 +541,13 @@ export type HeldPayment = {
 export type BigOrderItem = { quantity: number; serviceId?: string; subcategoryCode?: string; express?: string };
 export type BigOrderCheck = {
   isBigOrder: boolean;
-  triggers: { serviceName: string; orderedQuantity: number; limitQuantity: number; limitUnit: string }[];
+  triggers: BigOrderTrigger[];
 };
 
 export type Order = {
   heldPayment?: HeldPayment | null;
-  bigOrder?: BigOrderCheck & { status: string; flaggedAt: string };
+  /** Client projection only, absent before big-order flagging or below the limit. */
+  bigOrder?: { isBigOrder: true; status: string; flaggedAt: string; triggers: BigOrderTrigger[] };
   groupOrder?: { id: string } | null;
   cash?: OrderCash;
   id: string;
@@ -846,11 +847,24 @@ export type DeliveryFeeBand = {
 /** A shop's established rating. Absent below five reviews — never zero. */
 export type ShopRating = { average: number; count: number };
 
+export type BigOrderTrigger = {
+  serviceId: string;
+  serviceName: string;
+  subcategoryCode: string;
+  express: string | null;
+  orderedQuantity: number;
+  limitQuantity: number;
+  limitUnit: string;
+};
+
 /** Platform-wide operational settings. The issue window is one of them. */
 export type PlatformSettings = {
-  bigOrders?: { enabled: boolean };
   fixedPriceExpress?: { enabled: boolean };
   heldPayments?: { enabled: boolean };
+  /** Services through agreement and payment. No opt-in on older deployments. */
+  newOrderFlow?: { enabled: boolean };
+  /** Independent per-product checks and queue (gridgo-api/docs/BIG_ORDERS_API.md). */
+  bigOrders?: { enabled: boolean };
   approvalProofRequired?: boolean;
   expressFileReplacementEnabled?: boolean;
   /** An Express order may carry design links beside its files (`lib/expressDesignLinks.ts`). Absent on an older GRIDGO. */
