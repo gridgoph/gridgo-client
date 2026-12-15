@@ -1,3 +1,4 @@
+import { serviceHeaderRight } from "@/components/orderFlow/ServiceHeaderActions";
 import { ExpressHeaderActions } from "@/components/express/ExpressChrome";
 import { createElement, type ReactNode } from "react";
 import { act, render, screen } from "@testing-library/react-native";
@@ -8,7 +9,7 @@ import { useLegalGate } from "@/hooks/useLegalGate";
 import { LEGAL_FIRST_READ_MS, useLegalConsent } from "@/store/legalConsent";
 import RootLayout from "@/app/_layout";
 import { foundingUserHeaderRight } from "@/components/FoundingUserHeaderActions";
-import { HeaderThemeButton } from "@/components/HeaderThemeButton";
+import { themeHeaderRight } from "@/lib/navigationHeaders";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { PushedStackHeader } from "@/components/PushedStackHeader";
 import { clearLegalGate } from "@/test/legalGate";
@@ -143,12 +144,14 @@ describe("pushed route layout contract", () => {
         // drops them on Quest complete (client#571) behind one stable component.
         expect(options.headerRight).toBe(
           route.props.name === "inbox"
-            ? HeaderThemeButton
+            ? themeHeaderRight
             : route.props.name.startsWith("express/")
               ? ExpressHeaderActions
               : route.props.name === "founding-tester" || route.props.name === "mission"
                 ? foundingUserHeaderRight
-                : PushedHeaderActions,
+                : route.props.name === "services"
+                  ? serviceHeaderRight
+                  : PushedHeaderActions,
         );
       }
       if (signedIn) {

@@ -1,3 +1,5 @@
+import { requestAlertPath } from "@/lib/serviceRequests";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { appInstallChannel } from "@/lib/buildDistribution";
 import { openReleaseDestination, releaseNoticeDestination } from "@/lib/releasePush";
 import { accountHold } from "@/lib/accountHold";
@@ -61,6 +63,16 @@ import { useSession } from "@/store/session";
  *   explain itself. The delivery chat says for itself when it has closed.
  */
 async function resolvePushDestination(data: PushData, target: string): Promise<string> {
+  if (data.type === "order_flow_update" && data.notificationId) {
+    try {
+      const state = usePlatformSettings.getState();
+      const settings = state.settings?.newOrderFlow?.enabled ? state.settings : await state.load({ refresh: true });
+      if (!settings?.newOrderFlow?.enabled) return target;
+      return requestAlertPath(await markNotificationRead(data.notificationId)) ?? target;
+    } catch {
+      return target;
+    }
+  }
   if (data.type === SUPPORT_MESSAGE_PUSH_TYPE) {
     if (!data.notificationId) return target;
     try {

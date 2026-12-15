@@ -1347,6 +1347,7 @@ export type Notification = {
   voucherId?: string;
   /** The quote request a `quote_*` notice is about (gridgo-api#226). Never in push data. */
   quoteRequestId?: string;
+  orderFlowRequestId?: string;
   /** The support thread a `support_message` notice is about. Never in push data. */
   threadId?: string;
   /** Organization reminders and notices (gridgo-client#165). */
@@ -3227,6 +3228,8 @@ export type MemberPerkLine = {
  * on the phone.
  */
 export type CartQuote = {
+  /** Express only. Absent when QR is available now or on an older server. */
+  qrOpensAt?: string;
   status: "priced" | "incomplete" | (string & {});
   reasons: CartQuoteReason[];
   clientItemSubtotalMinor: number | null;
@@ -7389,6 +7392,7 @@ export type ExpressService = "stapling" | "binding" | "lamination" | "rush" | (s
 export type ExpressPaymentMethod = "cash" | "qr_ph" | (string & {});
 
 export type ExpressCardPrice = {
+  qrOpensAt?: string;
   totalMinor: number;
   printedPages: number;
   /** The shop's own page rate; a rounded-up average when `perPageMixed`. */

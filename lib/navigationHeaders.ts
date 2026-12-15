@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { getFocusedRouteNameFromRoute, type RouteProp } from "expo-router/react-navigation";
 import { Platform } from "react-native";
 
@@ -6,6 +7,7 @@ import { TABS } from "@/constants/tabs";
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { PushedStackHeader } from "@/components/PushedStackHeader";
+import { serviceHeaderRight } from "@/components/orderFlow/ServiceHeaderActions";
 import { HeaderThemeButton } from "@/components/HeaderThemeButton";
 
 /**
@@ -71,6 +73,10 @@ export const androidEdgeToEdgeHeaderOptions = {
 /** A string literal type that rejects the empty string at compile time. */
 type NonEmptyTitle<T extends string> = T extends "" ? never : T;
 
+// The navigator calls headerRight inline. Mount hook-using controls in their own components.
+export const themeHeaderRight = () => createElement(HeaderThemeButton);
+const bellHeaderRight = () => createElement(HeaderNotificationBell);
+
 export function pushedScreenOptions<T extends string>(
   title: NonEmptyTitle<T>,
   { bell = true }: { bell?: boolean } = {},
@@ -91,11 +97,15 @@ export function pushedScreenOptions<T extends string>(
       Platform.OS === "android"
         ? bell
           ? PushedHeaderActions
-          : HeaderThemeButton
+          : themeHeaderRight
         : bell
-          ? HeaderNotificationBell
+          ? bellHeaderRight
           : undefined,
   };
+}
+
+export function serviceScreenOptions() {
+  return { ...pushedScreenOptions("Services"), headerRight: serviceHeaderRight };
 }
 
 /**

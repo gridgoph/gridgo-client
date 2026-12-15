@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { PausedRequest, RequestEntry } from "@/components/orderFlow/RequestEntry";
 import { Redirect, Stack, useLocalSearchParams } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { categoryHeaderTitle } from "@/lib/categoryLook";
@@ -6,7 +8,6 @@ import { activeDeal, orderFlowOn } from "@/lib/serviceOrder";
 import { type PlatformSettings } from "@/lib/api";
 import { useServiceOrder } from "@/hooks/useServiceOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
-import { ServiceHeaderActions } from "@/components/orderFlow/Common";
 import { Services } from "@/components/orderFlow/Services";
 import { Files } from "@/components/orderFlow/Files";
 import { Preview } from "@/components/orderFlow/Preview";
@@ -15,16 +16,20 @@ import { ShopMap } from "@/components/orderFlow/ShopMap";
 import { Payment } from "@/components/orderFlow/Payment";
 
 export default function ServiceRoute() {
-  const { category } = useLocalSearchParams<{ category: string }>();
+  const { category, requestId } = useLocalSearchParams<{ category?: string; requestId?: string }>();
+  const id = typeof requestId === "string" && /^[\w-]+$/.test(requestId) ? requestId : undefined;
   const settings = usePlatformSettings((s) => s.settings);
+  const [started] = useState(() => orderFlowOn(settings));
+  if (started && !orderFlowOn(settings)) return <PausedRequest />;
+  if (id && !category && orderFlowOn(settings)) return <RequestEntry key={id} id={id} />;
   if (!category || typeof category !== "string" || !/^[a-z0-9_]+$/.test(category))
     return <Redirect href="/request/category" />;
   if (!settings || !orderFlowOn(settings)) return <Redirect href={categoryHref(category)} />;
-  return <ServiceOrder key={category} category={category} settings={settings} />;
+  return <ServiceOrder key={category + ":" + id} requestId={id} category={category} settings={settings} />;
 }
 
-function ServiceOrder({ category, settings }: { category: string; settings: PlatformSettings }) {
-  const flow = useServiceOrder(category, settings);
+function ServiceOrder({ category, settings, requestId }: { category: string; requestId?: string; settings: PlatformSettings }) {
+  const flow = useServiceOrder(category, settings, requestId);
   const { job, step, deal } = flow;
   const titles = {
     services: categoryHeaderTitle(category),
@@ -34,10 +39,11 @@ function ServiceOrder({ category, settings }: { category: string; settings: Plat
     big: "Big order",
     payment: "Payment",
   };
-  usePreventRemove(step !== "services" && !(step === "map" && activeDeal(deal) && !flow.editing) && !flow.placed, flow.back);
+  usePreventRemove(!flow.paused && step !== "services" && !(step === "map" && activeDeal(deal) && !flow.editing) && !flow.placed, flow.back);
+  if (flow.paused) return <PausedRequest />;
   return (
     <>
-      <Stack.Screen options={{ title: titles[step], headerRight: ServiceHeaderActions }} />
+      <Stack.Screen options={{ title: titles[step] }} />
       {step === "services" && <Services flow={flow} />}
       {job && step === "files" && <Files flow={flow} job={job} />}
       {job && step === "preview" && <Preview flow={flow} job={job} />}

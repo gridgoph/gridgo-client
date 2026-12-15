@@ -19,6 +19,7 @@ import {
   orderedQuantity,
   paymentMethods,
   serviceRate,
+  shopAvailable,
   startJob,
   type Deal,
   type Job,
@@ -52,7 +53,7 @@ function sameRequest(prior: Deal, next: Deal) {
 export type Flow = ReturnType<typeof useServiceOrder>;
 
 /** One mounted route owns the draft. Files, map pins and messages never go into navigation or storage. */
-export function useServiceOrder(category: string, settings: api.PlatformSettings) {
+export function useServiceOrder(category: string, settings: api.PlatformSettings, requestId?: string) {
   const router = useRouter();
   const foreground = useAppActive();
   const [step, go] = useState<Step>("services");
@@ -82,6 +83,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     if (!received?.orderId) return null;
     return { orderId: received.orderId, express: !!job?.service.express, receipt: false };
   }, [checkoutResult, received?.orderId, job?.service.express]);
+  const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [approved, approve] = useState(false);
   const [owner] = useState(liveGeneration);
@@ -143,10 +145,10 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
 
   const quoteController = useRef<AbortController | null>(null);
   const readMatch = useCallback(
-    async (draft: Job) => {
+    async (draft: Job, refresh = false) => {
       quoteController.current?.abort();
       setPreparing(false);
-      setMatch(null);
+      if (!refresh) setMatch(null);
       setError("");
       const controller = new AbortController();
       quoteController.current = controller;
@@ -178,7 +180,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       } catch {
         if (active()) setError("Shop prices couldn’t load. Try again.");
       } finally {
-        if (active()) setPreparing(false);
+        if (mounted.current && owner === liveGeneration() && quoteController.current === controller) setPreparing(false);
       }
     },
     [owner],
@@ -193,12 +195,18 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     };
   }, [step, job, quantity, over, retry, readMatch, foreground]);
 
+  const checkingAnswer = received?.status === "waiting" && received.priceMode === "fixed" &&
+    !!job?.service.express && deal?.status === "expired";
+  const wasActive = useRef(foreground);
   useEffect(() => {
+    const resumed = foreground && !wasActive.current;
+    wasActive.current = foreground;
     // Keep checking the last server version. A shop may have accepted just
     // before expiry, starting a different deadline while this phone was away.
     const deal = received;
     if (
       !foreground ||
+      paused ||
       placed ||
       !deal ||
       (!editable(deal) && !(deal.status === "agreed" && (sheet || step === "payment"))) ||
@@ -209,7 +217,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       return;
     let active = true;
     let reading = false;
-    const timer = setInterval(async () => {
+    const poll = async () => {
       if (lock.current || reading || owner !== liveGeneration()) return;
       reading = true;
       try {
@@ -225,17 +233,22 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
           }
           setError((previous) => (previous === "Waiting for an update. Reconnecting…" ? "" : previous));
         }
-      } catch {
-        if (active && owner === liveGeneration()) setError("Waiting for an update. Reconnecting…");
+      } catch (error) {
+        if (active && owner === liveGeneration()) {
+          if (apiErrorCode(error) === "not_found") setPaused(true);
+          else setError("Waiting for an update. Reconnecting…");
+        }
       } finally {
         reading = false;
       }
-    }, 5000);
+    };
+    if (resumed || checkingAnswer) void poll();
+    const timer = setInterval(poll, 5000);
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [received, busy, editing, step, foreground, sheet, owner, placed]);
+  }, [received, busy, editing, step, foreground, sheet, owner, placed, paused, checkingAnswer]);
 
   // Choose the key only after all evidence is ready. Retrying the exact
   // same submission must keep its key, even after a lost checkout response.
@@ -246,7 +259,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }
 
   async function run(send: () => Promise<void>) {
-    if (lock.current || placed || !current()) return;
+    if (lock.current || placed || paused || !current()) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -257,6 +270,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     } catch (failure) {
       if (!current()) return;
       const code = apiErrorCode(failure);
+      if (code === "not_found") return setPaused(true);
       const approval = approvalErrorMessage(code);
       const replacement = code === "express_file_replacement_acknowledgement_required";
       const paymentError = replacement ? "Tick the rule about changing your file, then try again."
@@ -269,7 +283,10 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       }
       if (deal && failure instanceof api.ApiError && failure.status === 409) {
         // The write lock prevents another checkout while we check for an existing order.
-        const result = await flow.readDeal(deal.id).catch(() => null);
+        const result = await flow.readDeal(deal.id).catch((error) => {
+          if (current() && apiErrorCode(error) === "not_found") setPaused(true);
+          return null;
+        });
         if (!current()) return;
         if (result && sameRequest(deal, result.deal)) {
           setDeal(result.deal);
@@ -308,6 +325,24 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     });
   }
 
+  useEffect(() => {
+    if (requestId) resume(requestId);
+    // ServiceRoute keys this draft by category and request. A re-render must
+    // never reopen the sheet the client just dismissed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestId]);
+
+  // A local timeout can race acceptance. Only offer a replacement once
+  // GRIDGO confirms expiry, and refresh availability even for resumed jobs.
+  const expiredExpress = received?.status === "expired" && received.priceMode === "fixed" &&
+    !!received.supplierId && !!job?.service.express;
+  useEffect(() => {
+    if (!expiredExpress || !job || !foreground || paused || step !== "map") return;
+    void readMatch(job, true);
+    return () => quoteController.current?.abort();
+  }, [expiredExpress, job, foreground, paused, step, readMatch]);
+  const nextShop = expiredExpress ? shops?.find((s) => s.supplierId !== received.supplierId && shopAvailable(s)) : null;
+
   function clearLimitHint() {
     if (over) setLimits((rows) => rows.filter((row) => row.serviceId !== job?.service.serviceId));
   }
@@ -339,7 +374,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }
 
   function open(shop: Shop) {
-    if (busy || !shops?.includes(shop)) return;
+    if (busy || checkingAnswer || !shops?.includes(shop)) return;
     if (selection?.shop.supplierId !== shop.supplierId) {
       if (activeDeal(deal)) {
         setError("You already sent this request. Open that shop to see its reply.");
@@ -377,7 +412,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }
 
   function edit(to: "files" | "preview") {
-    if (busy || deal?.status === "agreed") return;
+    if (busy || checkingAnswer || deal?.status === "agreed") return;
     if (deal && !activeDeal(deal)) {
       // A resumed request only has its original shop. Requote before choosing a new one.
       setDeal(null);
@@ -393,7 +428,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }
 
   function findShops() {
-    if (!job || !approved || !quantity || lock.current) return;
+    if (!job || (!job.service.express && !approved) || !quantity || lock.current) return;
     void run(async () => {
       const hit = big ? await flow.checkLimit(job) : null;
       if (!current()) return;
@@ -531,6 +566,9 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
 
   return {
     category,
+    paused,
+    nextShop,
+    checkingAnswer,
     services,
     requests,
     resume,

@@ -15,7 +15,7 @@
  * (`store/barangayAreas.ts`).
  */
 
-import { formatPhp, type ExpressPrinterLocation, type ExpressPaymentMethod, type ExpressService, type ExpressShop } from "@/lib/api";
+import { formatPhp, type ExpressFeeRule, type ExpressPrinterLocation, type ExpressPaymentMethod, type ExpressService, type ExpressShop } from "@/lib/api";
 import {
   distanceLabel as shopDistance,
   pickupWalkWords,
@@ -271,6 +271,39 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 function davaoDayNumber(ms: number): number {
   const local = new Date(ms + DAVAO_OFFSET_MS);
   return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) / 86_400_000;
+}
+
+/** The earliest payment time across priced choices, and the cheapest pickup at a counter. */
+export type ExpressPaymentOpening = { qrOpensAt: string; counterMinor: number | null };
+
+export function paymentOpening(shops: ExpressShop[], fulfilment: ExpressFulfilment): ExpressPaymentOpening | undefined {
+  let qrOpensAt: string | undefined;
+  let counterMinor: number | null = null;
+  for (const shop of shops) {
+    const amount = shop.quote?.downpaymentMinor ?? shop.quote?.totalMinor ?? shop.price?.totalMinor;
+    if (!isOpenPrinter(shop) || isAskPrice(shop) || isExpressUnavailable(shop) || amount == null) continue;
+    // One payable option is enough to keep Preview quiet. Never restore a
+    // stale timestamp from the price when a fresh quote no longer has one.
+    const opens = shop.quote ? shop.quote.qrOpensAt : shop.price?.qrOpensAt;
+    if (!opens || !Number.isFinite(Date.parse(opens)) || amount <= 0) return;
+    if (!qrOpensAt || Date.parse(opens) < Date.parse(qrOpensAt)) qrOpensAt = opens;
+    if (fulfilment === "pickup" && !isHomePrinter(shop)) {
+      counterMinor = Math.min(counterMinor ?? amount, amount);
+    }
+  }
+  return qrOpensAt ? { qrOpensAt, counterMinor } : undefined;
+}
+
+/** Only format the server's next opening. No local calendar or amount rule for QR. */
+export function expressPaymentLine(qrOpensAt: string, now: number): string | null {
+  const at = Date.parse(qrOpensAt);
+  if (!Number.isFinite(at) || at <= now) return null;
+  const local = new Date(at + DAVAO_OFFSET_MS);
+  const time = clockLabel(local.getUTCHours() * 60 + local.getUTCMinutes()).replace(":00 ", " ");
+  const gap = davaoDayNumber(at) - davaoDayNumber(now);
+  const day = gap === 0 ? "" : gap === 1 ? " tomorrow"
+    : ` on ${DAY_SHORT[local.getUTCDay()]}, ${MONTH_SHORT[local.getUTCMonth()]} ${local.getUTCDate()}`;
+  return `Orders this size can be paid from ${time}${day}.`;
 }
 
 /**
@@ -936,6 +969,10 @@ export function feeRuleWords(cards: ExpressShop[]): string | null {
     .filter((card) => (card.quote?.gridgoFeeMinor ?? 0) > 0)
     .map((card) => card.quote?.gridgoFeeRule)
     .find((value) => value != null);
+  return expressFeeRuleWords(rule);
+}
+
+export function expressFeeRuleWords(rule?: Omit<ExpressFeeRule, "applied"> | null): string | null {
   if (!rule || typeof rule.rateBasisPoints !== "number" || typeof rule.minimumMinor !== "number") return null;
   // No rate and no minimum: the fee is the rounding alone (₱25.10 → ₱25.50),
   // so "adds 0% (min ₱0)" would describe a charge of nothing (7AF18935 second review).

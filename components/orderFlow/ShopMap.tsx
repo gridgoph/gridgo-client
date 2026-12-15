@@ -1,8 +1,10 @@
+import { DateCalendar } from "./RequestDate";
+import { quantityUnit } from "@/lib/serviceOptions";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarDays, FileText, ScrollText, Star, Store, X, type LucideIcon } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 
 import { PrinterMap } from "@/components/express/PrinterMap";
@@ -57,7 +59,7 @@ export function ShopMap({ flow, job }: { flow: Flow; job: Job }) {
           />
           <View className="absolute left-3 right-3 top-3 flex-row items-center gap-2 rounded-card border border-outline bg-surface pl-3">
             <Text className="flex-1 text-caption text-text-secondary" numberOfLines={2}>
-              {[job.service.name, jobSummary(job), job.quantity, artworkNames(job, true)].filter(Boolean).join(" · ")}
+              {[job.service.name, jobSummary(job), job.quantity + " " + quantityUnit(job.service, job.quantity), artworkNames(job, true)].filter(Boolean).join(" · ")}
             </Text>
             {deal?.status !== "agreed" && (
               <Pressable
@@ -65,7 +67,7 @@ export function ShopMap({ flow, job }: { flow: Flow; job: Job }) {
                 className="gg-touch justify-center pr-3"
                 onPress={() => flow.edit("preview")}
               >
-                <Text className="text-body font-bold text-brand">Edit</Text>
+                <Text className="text-body font-bold text-text-primary">Edit</Text>
               </Pressable>
             )}
           </View>
@@ -252,7 +254,6 @@ function ProposalForm({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const colors = useThemeColors();
   const { shop, proposal } = selection;
   const { setError } = flow;
   const [date, showDate] = useState(false);
@@ -277,7 +278,8 @@ function ProposalForm({
     flow.select({ shop, proposal: { ...proposal, addressId } });
     showPlace(false);
   }
-  const soonest = dateInput(shop.readyAt) === proposal.date;
+  const earliest = dateInput(shop.readyAt);
+  const soonest = earliest === proposal.date;
   return (
     <>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12 }}>
@@ -287,7 +289,7 @@ function ProposalForm({
           <Change
             icon={ScrollText}
             label="Specs"
-            value={jobSummary(job) + " · " + job.quantity + " " + job.service.quantityUnit}
+            value={jobSummary(job) + " · " + job.quantity + " " + quantityUnit(job.service, job.quantity)}
             onPress={() => flow.edit("preview")}
           />
           <Change
@@ -297,16 +299,16 @@ function ProposalForm({
             onPress={() => showDate(!date)}
           />
           {date && (
-            <TextInput
-              className="gg-field px-3"
-              accessibilityLabel="Proposed date"
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={colors.textMuted}
+            <DateCalendar
+              minDate={earliest}
               value={proposal.date}
-              onChangeText={(value) => flow.select({ shop, proposal: { ...proposal, date: value } })}
+              close={() => showDate(false)}
+              onChange={(value) => flow.select({ shop, proposal: { ...proposal, date: value } })}
             />
           )}
-          {!validDate(proposal.date) && <ErrorLine text="Use YYYY-MM-DD, today or later." />}
+          {(!validDate(proposal.date) || proposal.date < earliest) && (
+            <ErrorLine text={"Choose " + dateWords(shop.readyAt) + " or later."} />
+          )}
           <Change
             icon={Store}
             label="Get it"
@@ -343,7 +345,7 @@ function ProposalForm({
                       router.push("/saved-places");
                     }}
                   >
-                    <Text className="text-body font-bold text-brand">Manage saved places</Text>
+                    <Text className="text-body font-bold text-text-primary">Manage saved places</Text>
                   </Pressable>
                 </>
               )}
@@ -363,7 +365,6 @@ function ProposalForm({
         </View>
         <Action
           title={flow.deal ? "Send new request" : "Send request"}
-          sub="Ipadala"
           disabled={flow.busy || !canSend(shop, proposal) || (!!proposal.addressId && !address)}
           onPress={() => flow.submit({ target: "shop", supplierId: shop.supplierId, ...proposal })}
         />

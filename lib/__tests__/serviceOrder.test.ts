@@ -1,3 +1,4 @@
+import { choiceGroups, quantityUnit, selectOption } from "@/lib/serviceOptions";
 import { homeCategoryHref } from "@/lib/docsPage";
 import * as api from "@/lib/api";
 import {
@@ -82,6 +83,7 @@ it("starts with the client promise in Davao and only offers real collection poin
   expect(pickupLabel("office")).toContain("GRIDGO Office");
   expect(pickupLabel("shop")).toBe("Pick up at shop");
   expect(canSend(shop, { date, addressId: null })).toBe(true);
+  expect(canSend(shop, { date: "2099-01-01", addressId: null })).toBe(false);
   expect(canSend({ ...shop, pickup: null }, { date, addressId: null })).toBe(false);
   expect(canSend({ ...shop, selectable: false }, { date, addressId: "saved" })).toBe(false);
   expect(canSend({ ...shop, deliveryAvailable: false }, { date, addressId: "saved" })).toBe(false);
@@ -183,4 +185,50 @@ it.each(["price", "schedule"] as const)("only permits a reply to a current %s of
   expect(canReply({ ...deal, status: "agreed" }, job, "counter", "id")).toBe(false);
   expect(canReply({ ...deal, status: "declined" }, job, "message")).toBe(false);
   expect(canReply({ ...deal, status: "expired" }, job, "message")).toBe(false);
+});
+
+it("starts at the selected shirt minimum and blocks a smaller typed quantity", () => {
+  const shirts = { ...service, serviceId: "ap_shirts", quantityStep: 1, controls: [
+    { key: "box", label: "Print options", options: [{ id: "plain.front", label: "Plain · Front", minimumOrderPieces: 10 }] },
+  ] };
+  expect(startJob(shirts).quantity).toBe(10);
+  expect(orderedQuantity({ ...startJob(shirts), files: job.files, quantity: 9 })).toBeNull();
+  expect(orderedQuantity({ ...startJob(shirts), files: job.files })).toBe(10);
+});
+
+it("only offers printing an uploaded photo, never an in-shop shoot with delivery or office pickup", () => {
+  const photos = { ...service, serviceId: "ap_id_photos", controls: [{ key: "box", label: "Print options", options: [
+    { id: "2x2.shoot_in_shop", label: "2×2 · Shoot in shop" },
+    { id: "1x1.print_my_photo", label: "1×1 · Print my photo" },
+  ] }] };
+  expect(startJob(photos).specs.box).toBe("1x1.print_my_photo");
+  expect(serviceRate("document_publication", { ...photos, controls: [{ ...photos.controls[0], options: photos.controls[0].options.slice(0, 1) }] })).toBeNull();
+});
+
+it.each([
+  ["ap_document_printing", "B&W / A4", ["Colour", "Size"]],
+  ["ap_plans", "Whiteprint (B&W lines) / A1", ["Print type", "Size"]],
+  ["ap_flyers", "A5 / Two sides", ["Size", "Print sides"]],
+  ["ap_brochures", "Bi-fold / Matte 150gsm", ["Fold", "Paper"]],
+  ["ap_business_cards", "Glossy / One side", ["Finish", "Print sides"]],
+  ["ap_shirts", "Plain shirt / Front only", ["Shirt", "Print sides"]],
+  ["ap_id_photos", "Passport / Print my photo", ["Size", "Photo"]],
+] as const)("keeps the original box ID when splitting %s", (serviceId, label, titles) => {
+  const draft = startJob({ ...service, serviceId, controls: [
+    { key: "box", label: "Print options", options: [{ id: "first.second", label }] },
+  ] });
+  expect(choiceGroups(draft).map((group) => group.label)).toEqual(titles);
+  expect(jobBody(draft).specs).toEqual({ box: "first.second" });
+});
+
+it("raises quantity when the selected box requires a larger pack minimum", () => {
+  const draft = startJob({ ...service, controls: [
+    { key: "box", label: "Print options", options: [
+      { id: "a5.one", label: "A5 / One side" },
+      { id: "a4.one", label: "A4 / One side", minimumOrderPieces: 200 },
+    ] },
+  ] });
+  expect(draft.quantity).toBe(50);
+  expect(selectOption(draft, "box", "a4.one").quantity).toBe(200);
+  expect(quantityUnit({ ...service, rates: [{ unit: "per set", clientBasePriceMinor: 100 }] }, 1)).toBe("set");
 });

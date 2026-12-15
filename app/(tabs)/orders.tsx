@@ -1,3 +1,5 @@
+import { usePendingRequests } from "@/hooks/usePendingRequests";
+import { RequestRow } from "@/components/orderFlow/RequestRow";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
@@ -58,6 +60,7 @@ const EMPTY_ORDERS: api.Order[] = [];
 function OrdersList() {
   const router = useRouter();
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
+  const requests = usePendingRequests();
   const { reorder } = useReorder();
 
   const { orders: snapshot, updating } = useVisibleOrders();
@@ -117,6 +120,7 @@ function OrdersList() {
   const everythingElse = splitByOwner ? visible.filter((o) => !needsClientNow(o, clock)) : visible;
   const showControls = orders.length >= ORDER_CONTROLS_MIN;
   // No filter bar under four jobs, but Home's shortcut can still leave a filter on: say so, and undo it.
+  const requestsOnly = filter === "needs_you" && requests.length > 0 && !visible.length;
   const narrowed = !showControls && (filter !== "all" || query.trim() !== "");
 
   return (
@@ -132,6 +136,17 @@ function OrdersList() {
       >
         <View className="gg-page pt-4" style={{ paddingBottom: tabPad }}>
           <ScreenHeader title="Orders" />
+
+          {requests.length > 0 && (
+            <View className="mt-6 gap-3">
+              <Text className="text-overline text-text-muted">PRINT REQUESTS</Text>
+              {requests.map((request) => (
+                <View key={request.id} className="gg-card-flush">
+                  <RequestRow request={request} />
+                </View>
+              ))}
+            </View>
+          )}
 
           {error ? (
             <View className="mt-8">
@@ -161,10 +176,12 @@ function OrdersList() {
             </View>
           ) : null}
 
-          {!loading && narrowed && visible.length ? (
+          {!loading && narrowed && (visible.length || (requestsOnly && orders.length)) ? (
             <View className="mt-6 flex-row items-center justify-between gap-3">
               <Text className="min-w-0 flex-1 text-caption text-text-secondary">
-                Showing {filterLabel(filter).toLowerCase()} · {visible.length} of {orders.length}
+                {requestsOnly
+                  ? "Showing requests that need you"
+                  : `Showing ${filterLabel(filter).toLowerCase()} · ${visible.length} of ${orders.length}`}
               </Text>
               <Pressable
                 onPress={() => {
@@ -209,7 +226,7 @@ function OrdersList() {
 
           {/* Nothing matched, but the client does have jobs — so this is a
               dead end in their own list, not an empty account. */}
-          {!loading && !error && orders.length > 0 && !visible.length ? (
+          {!loading && !error && orders.length > 0 && !visible.length && !requestsOnly ? (
             <View className="mt-8">
               <EmptyState
                 title={updating ? "Checking for matching jobs…" : "Nothing to show"}
@@ -224,7 +241,7 @@ function OrdersList() {
           ) : null}
 
           {updating && !orders.length ? <Text className="mt-8 text-body text-text-muted">Checking for jobs…</Text> : null}
-          {!loading && !updating && !orders.length && !error ? (
+          {!loading && !updating && !orders.length && !requests.length && !error ? (
             <View className="mt-8">
               <EmptyState
                 title="No print jobs yet"

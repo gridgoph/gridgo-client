@@ -1,3 +1,4 @@
+import * as app from "@/hooks/useAppActive";
 import { act, renderHook } from "@testing-library/react-native";
 import { useServiceOrder } from "@/hooks/useServiceOrder";
 import * as api from "@/lib/api";
@@ -94,4 +95,17 @@ it("stops after the Express limit and lets the client retry the same file", asyn
   await act(() => jest.advanceTimersByTimeAsync(350));
   expect(result.current.shops).toEqual([shop]);
   expect(result.current.error).toBe("");
+});
+
+it("releases the pending raised-limit preview on background so the client can retry", async () => {
+  const active = jest.spyOn(app, "useAppActive").mockReturnValue(true);
+  const { result, rerender } = await preparing("plans", true);
+  active.mockReturnValue(false);
+  await rerender({});
+  await act(() => jest.advanceTimersByTimeAsync(PREVIEW_POLL_MS));
+  active.mockReturnValue(true);
+  await rerender({});
+  expect(result.current.preparing).toBe(false);
+  expect(result.current.over).toBe(true);
+  expect(result.current.busy).toBe(false);
 });

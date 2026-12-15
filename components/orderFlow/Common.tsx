@@ -1,11 +1,7 @@
 import { Text, View, Pressable } from "react-native";
 import type { ReactNode } from "react";
-import { Moon, Sun, type LucideIcon } from "lucide-react-native";
-import { HeaderIconButton } from "@/components/HeaderIconButton";
-import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
-import { useThemeStore } from "@/store/theme";
-import { useSession } from "@/store/session";
-import { useThemeColors, useThemeName } from "@/hooks/useTheme";
+import { type LucideIcon } from "lucide-react-native";
+import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
 import { filePageCount } from "@/lib/express";
 import { formatFileSize } from "@/lib/upload/limits";
@@ -64,7 +60,7 @@ export function Action({
   disabled = false,
 }: {
   title: string;
-  sub: string;
+  sub?: string;
   onPress: () => void;
   disabled?: boolean;
 }) {
@@ -79,7 +75,7 @@ export function Action({
       style={{ opacity: disabled ? 0.5 : 1 }}
     >
       <Text className="text-center text-body-lg font-bold text-action-yellow-on">{title}</Text>
-      <Text className="text-caption text-action-yellow-on">{sub}</Text>
+      {sub && <Text className="text-caption text-action-yellow-on">{sub}</Text>}
     </Pressable>
   );
 }
@@ -97,26 +93,9 @@ export function ErrorLine({ text, retry }: { text: string; retry?: () => void })
       </Text>
       {retry && (
         <Pressable accessibilityRole="button" onPress={retry} className="min-h-11 justify-center">
-          <Text className="text-body font-bold text-brand">Try again</Text>
+          <Text className="text-body font-bold text-text-primary">Try again</Text>
         </Pressable>
       )}
-    </View>
-  );
-}
-
-export function ServiceHeaderActions() {
-  const theme = useThemeName();
-  const choose = useThemeStore((s) => s.choose);
-  const userId = useSession((s) => s.user?.id ?? null);
-  const next = theme === "dark" ? "light" : "dark";
-  return (
-    <View className="flex-row items-center">
-      <HeaderNotificationBell />
-      <HeaderIconButton
-        icon={next === "dark" ? Moon : Sun}
-        accessibilityLabel={"Use " + next + " theme"}
-        onPress={() => void choose(next, userId)}
-      />
     </View>
   );
 }
