@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen } from "@testing-library/react-native";
 import OrderDetailScreen from "@/app/order/[id]";
 import { useSurvey } from "@/store/survey";
 import { completedOrder, receivedOrder } from "@/test/receivedOrder";
+import { paidComplaint } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
 jest.mock("expo-router", () => ({
@@ -42,4 +43,22 @@ it("keeps every way to get help behind Get help", async () => {
   expect(screen.getByText(/^You can ask until /)).toBeTruthy();
   expect(screen.getByText("Message GRIDGO")).toBeTruthy();
   expect(screen.queryByText("Specifications")).toBeNull();
+});
+
+it("leads with a paid complaint even if the issue still says open, keeping Help for other problems", async () => {
+  api.getOrder.mockResolvedValue(completedOrder({
+    refundDisposition: "fulfilled_with_refund",
+    issueWindowExpiresAt: new Date(Date.now() + 3600000).toISOString(),
+  }));
+  api.listIssues.mockResolvedValue([{ status: "open", createdAt: "2026-09-28T09:00:00+08:00" }]);
+  api.listOrderRefunds.mockResolvedValue([paidComplaint()]);
+  await renderScreen(<OrderDetailScreen />);
+
+  expect(await screen.findByText("Refunded ₱710.00")).toBeTruthy();
+  expect(screen.getByText(/29.*Sep.*2026|Sep.*29.*2026/)).toBeTruthy();
+  expect(screen.getByText(/delivered.*report is settled/i)).toBeTruthy();
+  expect(screen.queryByText(/still with Operations|cancelled|request a refund/i)).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: /^Get help\? Message/ }));
+  expect(await screen.findByText("Message GRIDGO")).toBeTruthy();
+  expect(screen.queryByText("Request a refund")).toBeNull();
 });

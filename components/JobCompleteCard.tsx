@@ -6,9 +6,11 @@ import { useThemeColors } from "@/hooks/useTheme";
 import type { Issue, Order } from "@/lib/api";
 import * as api from "@/lib/api";
 import { summarizeJobComplete } from "@/lib/jobComplete";
+import type { PaidComplaint } from "@/lib/refunds";
 
 type Props = {
   order: Order;
+  paidComplaint: PaidComplaint | null;
   /**
    * The sentence without the fact rows, for the order screen's received view
    * (report 5A28D524): the body already says how it arrived, that nothing was
@@ -33,7 +35,7 @@ type Props = {
  * No control. The rating prompt below it is the finished job's one action,
  * and this card is the record it sits under.
  */
-export function JobCompleteCard({ order, compact = false }: Props) {
+export function JobCompleteCard({ order, paidComplaint, compact = false }: Props) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
 
   useEffect(() => {
@@ -51,7 +53,7 @@ export function JobCompleteCard({ order, compact = false }: Props) {
     };
   }, [order.id]);
 
-  const summary = summarizeJobComplete(order, issues);
+  const summary = summarizeJobComplete(order, issues, paidComplaint);
 
   return (
     <View

@@ -20,6 +20,7 @@ import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
 import { FileViewer } from "@/components/express/FileViewer";
 import { PreviewSettings } from "@/components/express/PreviewSettings";
 import { PaperSheet } from "@/components/express/PaperSheet";
+import { PaymentNotice } from "@/components/express/PaymentNotice";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
 import { TextField } from "@/components/form/TextField";
 import { useArtworkImage } from "@/hooks/useArtworkImage";
@@ -631,6 +632,7 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
         </View>
       </View>
       <TickFirstHint shown={nudged && !ticked} tickable={tickable} a3Pending={a3Pending} />
+      {choosesPrinter && now?.status === "ready" && now.opening ? <PaymentNotice opening={now.opening} /> : null}
       <Pressable
         // Still pressable before the tick, so a tap says why it waits (1210N).
         onPress={() => (ticked ? onContinue() : setNudged(true))}

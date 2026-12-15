@@ -51,7 +51,7 @@ import {
   printerChoiceMissing,
   usesShopPrices,
 } from "@/lib/whoPrints";
-import { cardTotal, isAskPrice, isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, sortShops, type MapFilters } from "@/lib/printerMap";
+import { cardTotal, isAskPrice, isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, paymentOpening, sortShops, type ExpressPaymentOpening, type MapFilters } from "@/lib/printerMap";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -317,7 +317,10 @@ type ExpressState = {
 /** How long a "from" quote may stay out before it reads "Could not check". */
 export const FROM_PRICE_LIMIT_MS = 30_000;
 
-export type FromPrice = { status: "loading" } | { status: "ready"; minor: number | null } | { status: "error" };
+export type FromPrice =
+  | { status: "loading" }
+  | { status: "ready"; minor: number | null; opening?: ExpressPaymentOpening }
+  | { status: "error" };
 
 const handles = new Map<string, api.UploadHandle>();
 /** Each row's picked file and idempotency key, kept so Try again never asks to pick it again. */
@@ -1550,7 +1553,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
     if (prints.length !== state.prints.length || prints.some((print, index) => print.fileId !== state.prints[index].fileId)) return;
     const key = fromKey(prints, state);
     const known = state.fromPrices[key];
-    if (known?.status === "ready" || comparisons.has(key)) return;
+    // Recheck a time-sensitive quote when returning to Preview.
+    if ((known?.status === "ready" && !known.opening) || comparisons.has(key)) return;
     const controller = new AbortController();
     const owner = liveGeneration();
     comparisons.set(key, controller);
@@ -1588,7 +1592,11 @@ export const useExpress = create<ExpressState>((set, get) => ({
         .filter((shop) => shop.selectable !== false && !isAskPrice(shop))
         .map(cardTotal)
         .filter((value): value is number => value != null);
-      mark({ status: "ready", minor: totals.length ? Math.min(...totals) : null });
+      mark({
+        status: "ready",
+        minor: totals.length ? Math.min(...totals) : null,
+        opening: paymentOpening(read.shops, state.fulfilment),
+      });
     } catch {
       mark({ status: "error" });
     } finally {

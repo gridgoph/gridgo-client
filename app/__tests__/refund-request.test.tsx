@@ -1,10 +1,12 @@
-import { screen } from "@testing-library/react-native";
+import { screen, waitFor } from "@testing-library/react-native";
 
 import RefundRequestScreen from "@/app/order/refund-request";
-import { refundOrder } from "@/test/refundFixtures";
+import { paidComplaint, refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
+const mockRedirect = jest.fn();
 jest.mock("expo-router", () => ({
+  Redirect: (props: unknown) => { mockRedirect(props); return null; },
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ orderId: "ord_refund_1" }),
 }));
@@ -16,6 +18,16 @@ jest.mock("@/lib/api", () => {
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const api = require("@/lib/api");
+
+it("takes a stale request link to the paid complaint instead of a second form", async () => {
+  api.getOrder.mockResolvedValue(refundOrder({ state: "completed", issueWindowExpiresAt: "2099-09-29T09:00:00Z" }));
+  api.listOrderRefunds.mockResolvedValue([paidComplaint()]);
+  await renderScreen(<RefundRequestScreen />);
+  await waitFor(() => expect(mockRedirect).toHaveBeenCalledWith({
+    href: { pathname: "/order/refund", params: { orderId: "ord_refund_1", refundId: "refund_1" } },
+  }));
+  expect(screen.queryByText("Send refund request")).toBeNull();
+});
 
 it("explains a partial refund and the deadline before asking anything", async () => {
   api.getOrder.mockResolvedValue(

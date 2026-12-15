@@ -415,6 +415,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     a stripe of dead canvas on the states a client sees most.
   */
   const refund = refunds ? refundEntry(order, refunds) : null;
+  const paidComplaint = refund?.kind === "paid" ? refund : null;
   const existingRefund = currentRefund(refunds);
   const openRefund = () =>
     router.push({ pathname: "/order/refund", params: { orderId: order.id } });
@@ -898,7 +899,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       {sampleLink}
 
       {/* The check window and its countdown, or the job complete once it has closed. */}
-      {finished ? <JobCompleteCard order={order} compact /> : null}
+      {finished ? <JobCompleteCard order={order} paidComplaint={paidComplaint} compact /> : null}
       {actionZone === "issue" ? actionZoneView : null}
 
       {/* The rating: the shop's, once the window has closed, then GRIDGO's survey. */}
@@ -987,7 +988,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
           onRefresh={() => void load()}
         />
 
-        {finished ? <JobCompleteCard order={order} /> : null}
+        {finished ? <JobCompleteCard order={order} paidComplaint={paidComplaint} /> : null}
 
         {refundRecord}
 

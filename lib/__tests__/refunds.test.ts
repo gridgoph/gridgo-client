@@ -19,7 +19,7 @@ import {
   ACTIVE_REFUND_STATUSES,
 } from "@/lib/refunds";
 import type { Notification } from "@/lib/api";
-import { PARTIAL_SETTLEMENT, approvedRefund, refund, refundOrder } from "@/test/refundFixtures";
+import { PARTIAL_SETTLEMENT, approvedRefund, paidComplaint, refund, refundOrder } from "@/test/refundFixtures";
 
 const NOW = new Date("2026-09-28T12:00:00+08:00").getTime();
 
@@ -98,6 +98,25 @@ describe("refundEntry", () => {
 
   it("lets a client ask again after withdrawing", () => {
     expect(refundEntry(refundOrder(), [refund({ status: "withdrawn" })], NOW)).toMatchObject({ kind: "eligible" });
+  });
+
+  it("recognises only a paid complaint transfer on this delivered order", () => {
+    const order = refundOrder({ state: "completed", issueWindowExpiresAt: "2026-10-01T00:00:00Z" });
+    const paid = paidComplaint();
+    const later = new Date("2026-09-29T12:00:00+08:00");
+    expect(refundEntry(order, [paid], later)).toMatchObject({ kind: "paid", paidAt: paid.payment?.paidAt });
+    for (const status of ACTIVE_REFUND_STATUSES) {
+      expect(refundEntry(order, [{ ...paid, status, payment: null }], later).kind).toBe("open");
+    }
+    for (const other of [
+      { ...paid, kind: "delivery_pin" },
+      { ...paid, kind: "shop_move" },
+      { ...paid, orderId: "another" },
+      { ...paid, payment: null },
+      refund({ kind: "complaint", status: "rejected" }),
+    ]) {
+      expect(refundEntry(order, [other], later).kind).not.toBe("paid");
+    }
   });
 });
 

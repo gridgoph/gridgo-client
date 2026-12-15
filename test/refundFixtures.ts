@@ -116,3 +116,19 @@ export function approvedRefund(overrides: Partial<Refund> = {}): Refund {
     ...overrides,
   });
 }
+
+export function paidComplaint(): Refund {
+  return approvedRefund({
+    kind: "complaint",
+    status: "paid",
+    settlement: { ...PARTIAL_SETTLEMENT, disposition: "fulfilled_with_refund" },
+    payment: {
+      id: "transfer_1",
+      amountMinor: PARTIAL_SETTLEMENT.totalMinor,
+      paidAt: "2026-09-29T11:30:00+08:00",
+      reference: "TRANSFER",
+      receiptFileId: "file_transfer",
+      evidenceLabel: "Wallet transfer evidence",
+    },
+  });
+}

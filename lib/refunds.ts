@@ -95,9 +95,13 @@ export function productionStarted(order: Pick<Order, "state" | "timeline">): boo
   );
 }
 
+export type PaidComplaint = { kind: "paid"; refundId: string; amountMinor: number; paidAt: string; approvedAt: string };
+
 export type RefundEntry =
   /** A request is open: only one may be open per order. */
   | { kind: "open"; refund: Refund }
+  /** A delivered job can still have time on its original clock after payment. */
+  | PaidComplaint
   /** The client may ask now. `deadlineAt` is null before handover. */
   | { kind: "eligible"; deadlineAt: string | null; beforeProduction: boolean; paidMinor: number }
   /** They could have asked, and the time to ask from the app has passed. */
@@ -117,6 +121,21 @@ export function refundEntry(
 ): RefundEntry {
   const open = (refunds ?? []).find(isRefundActive);
   if (open) return { kind: "open", refund: open };
+  // The issue and transfer are separate records. A delivery credit, an
+  // approval or a voucher-only remedy is not a paid complaint.
+  const complaint = currentRefund(refunds?.filter((row) =>
+    row.orderId === order.id && row.kind === "complaint" && row.status === "paid" &&
+    row.settlement?.disposition === "fulfilled_with_refund" && row.payment != null,
+  ));
+  if (complaint?.payment && complaint.settlement) {
+    return {
+      kind: "paid",
+      refundId: complaint.id,
+      amountMinor: complaint.payment.amountMinor,
+      paidAt: complaint.payment.paidAt,
+      approvedAt: complaint.settlement.approvedAt,
+    };
+  }
   if (heldRefund(order)) return { kind: "none" };
   // Cash remedies follow the issue decision; this form is for online refunds.
   if (isCashOrder(order)) return { kind: "none" };

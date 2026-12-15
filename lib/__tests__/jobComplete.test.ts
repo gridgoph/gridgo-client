@@ -119,6 +119,16 @@ describe("summarizeJobComplete", () => {
     expect(view.facts).toContainEqual({ label: "Check window", value: "Report under review" });
   });
 
+  it("keeps a newer report open alongside the earlier paid refund", () => {
+    const view = summarizeJobComplete(order, [issue("open")], {
+      kind: "paid", refundId: "refund_1", amountMinor: 42000,
+      approvedAt: "2026-08-11T17:00:00+08:00", paidAt: "2026-08-12T09:00:00+08:00",
+    });
+    expect(view.headline).toBe("Refunded ₱420.00");
+    expect(view.body).toContain("Another report is still with Operations");
+    expect(view.facts).toContainEqual({ label: "Check window", value: "Report under review" });
+  });
+
   it("speaks of collecting, not delivery, for a job fetched from the counter", () => {
     const view = summarizeJobComplete({ ...order, fulfillmentMode: "pickup" }, []);
 
