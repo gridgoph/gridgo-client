@@ -4,6 +4,7 @@ import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useAppActive } from "@/hooks/useAppActive";
 
 import * as api from "@/lib/api";
+import { canChoose, newJob, reviseJob } from "@/lib/oneOrder";
 import * as flow from "@/lib/serviceOrderApi";
 import {
   activeDeal,
@@ -53,7 +54,7 @@ function sameRequest(prior: Deal, next: Deal) {
 export type Flow = ReturnType<typeof useServiceOrder>;
 
 /** One mounted route owns the draft. Files, map pins and messages never go into navigation or storage. */
-export function useServiceOrder(category: string, settings: api.PlatformSettings, requestId?: string) {
+export function useServiceOrder(category: string, settings: api.PlatformSettings, requestId?: string, unified = false) {
   const router = useRouter();
   const foreground = useAppActive();
   const [step, go] = useState<Step>("services");
@@ -111,7 +112,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }, []);
 
   useEffect(() => {
-    if (step !== "services") return;
+    if (unified || step !== "services") return;
     let active = true;
     flow
       .services(canonicalCategoryCode(category))
@@ -136,7 +137,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     return () => {
       active = false;
     };
-  }, [big, category, retry, step]);
+  }, [big, category, retry, step, unified]);
 
   const limit = big ? limits.find((l) => l.serviceId === job?.service.serviceId)?.bigOrderLimit : null;
   const quantity = job && orderedQuantity(job);
@@ -187,13 +188,13 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   );
 
   useEffect(() => {
-    if (step !== "preview" || !job || !quantity || !foreground) return;
+    if (unified || step !== "preview" || !job || !quantity || !foreground) return;
     const timer = over ? null : setTimeout(() => void readMatch(job), 350);
     return () => {
       if (timer) clearTimeout(timer);
       quoteController.current?.abort();
     };
-  }, [step, job, quantity, over, retry, readMatch, foreground]);
+  }, [step, job, quantity, over, retry, readMatch, foreground, unified]);
 
   const checkingAnswer = received?.status === "waiting" && received.priceMode === "fixed" &&
     !!job?.service.express && deal?.status === "expired";
@@ -360,12 +361,12 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     cancelPreparation();
     setError("");
     approve(false);
-    setJob(next);
+    setJob(unified && job ? reviseJob(job, next) : next);
   }
 
-  function pick(service: PrintService) {
-    if (lock.current || !serviceRate(category, service)) return;
-    change(startJob(service));
+  function pick(service: PrintService, box?: string) {
+    if (lock.current || !(unified ? canChoose(service) : serviceRate(category, service))) return;
+    change(unified ? newJob(service, box) : startJob(service));
     select(null);
     setDeal(null);
     setTrigger(null);
@@ -566,6 +567,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
 
   return {
     category,
+    unified,
     paused,
     nextShop,
     checkingAnswer,

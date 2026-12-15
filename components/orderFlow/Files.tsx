@@ -120,7 +120,7 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
         </Bar>
       }
     >
-      <Steps index={0} />
+      <Steps index={0} unified={flow.unified} />
       {[
         ...files.map(({ file }) => ({
           name: file.originalFilename,
