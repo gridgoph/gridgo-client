@@ -192,14 +192,15 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
           >
             <Minus size={20} color={c.textPrimary} />
           </Pressable>
-          <View className="flex-row items-center gap-1">
+          <View className="min-w-0 flex-1 flex-row items-center justify-center gap-1">
             <TextInput
               accessibilityLabel="Quantity"
               ref={input}
               selectTextOnFocus
               keyboardType="number-pad"
               maxLength={9}
-              className="min-h-14 min-w-11 text-right text-body-lg font-bold text-text-primary"
+              className="min-h-14 min-w-11 shrink text-right text-body-lg font-bold text-text-primary"
+              style={{ width: Math.max(44, String(quantity).length * 11) }}
               value={quantity ? String(quantity) : ""}
               onChangeText={(value) => set(Number(value.replace(/\D/g, "")))}
             />

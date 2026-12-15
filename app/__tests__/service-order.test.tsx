@@ -83,6 +83,8 @@ it("expands the artwork and only asks the controls offered by the chosen product
   expect(screen.getByLabelText("Expand preview")).toBeTruthy();
   expect(screen.getAllByRole("radio")).toHaveLength(2);
   expect(screen.queryByText("Paper")).toBeNull();
+  expect(screen.getByLabelText("Quantity")).toHaveStyle({ width: 44 });
+  expect(screen.getByLabelText("Increase quantity")).toBeEnabled();
   expect(screen.getByRole("button", { name: "Choose who prints it" })).toBeDisabled();
 });
 
