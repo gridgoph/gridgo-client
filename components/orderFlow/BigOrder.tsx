@@ -1,3 +1,5 @@
+import { RequestDate } from "./RequestDate";
+import { minimumQuantity, quantityUnit } from "@/lib/serviceOptions";
 import { Box, Check, FileText, MessageCircle, Store, X } from "lucide-react-native";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -88,7 +90,6 @@ export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
           <ErrorLine text={flow.error} />
           <Action
             title="Send to GRIDGO"
-            sub="Ipadala sa GRIDGO"
             disabled={flow.busy || !need.trim() || !orderedQuantity(draft) || !validDate(date)}
             onPress={() => flow.submit({ target: "admin", date, need: need.trim() }, draft)}
           />
@@ -106,7 +107,7 @@ export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
       <TextInput className="gg-field px-3" accessibilityLabel="What do you need?" value={need} onChangeText={describe} />
       <View className="flex-row gap-3">
         <View className="flex-1 gap-2">
-          <Text className="text-body font-bold text-text-primary">Quantity ({job.service.quantityUnit})</Text>
+          <Text className="text-body font-bold text-text-primary">Quantity ({quantityUnit(job.service, draft.quantity)})</Text>
           <TextInput
             className="gg-field px-3"
             keyboardType="number-pad"
@@ -118,20 +119,15 @@ export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
         </View>
         <View className="flex-1 gap-2">
           <Text className="text-body font-bold text-text-primary">Needed by</Text>
-          <TextInput
-            className="gg-field px-3"
-            accessibilityLabel="Needed by"
-            value={date}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={c.textMuted}
-            onChangeText={setDate}
-          />
+          <RequestDate label="Needed by" value={date} onChange={setDate} />
         </View>
       </View>
       {!orderedQuantity(draft) && (
-        <ErrorLine text={"Use a whole multiple of " + job.service.quantityStep + " and a readable file."} />
+        <ErrorLine text={draft.quantity < minimumQuantity(draft)
+          ? "Enter at least " + minimumQuantity(draft) + "."
+          : "Use a whole multiple of " + job.service.quantityStep + " and a readable file."} />
       )}
-      {!!date && !validDate(date) && <ErrorLine text="Use YYYY-MM-DD, today or later." />}
+      {!!date && !validDate(date) && <ErrorLine text="Choose today or later." />}
       <Pressable
         accessibilityRole="button"
         className="flex-row items-center gap-2 rounded-card border border-outline bg-surface p-4"

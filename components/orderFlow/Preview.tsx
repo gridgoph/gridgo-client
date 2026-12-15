@@ -1,3 +1,4 @@
+import { choiceGroups, minimumQuantity, quantityUnit, selectOption } from "@/lib/serviceOptions";
 import { Image } from "expo-image";
 import { Check, Keyboard, Maximize2, Minus, Plus, X } from "lucide-react-native";
 import { useRef, useState } from "react";
@@ -42,7 +43,7 @@ export function ArtworkPreview({ file }: { file: StoredFile }) {
           disabled={art.retryBlocked}
           onPress={art.retry}
         >
-          <Text className="text-button text-brand">Retry</Text>
+          <Text className="text-button text-text-primary">Retry</Text>
         </Pressable>
       )}
     </View>
@@ -94,6 +95,8 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
   const input = useRef<TextInput>(null);
   const { service, quantity } = job;
   const step = service.quantityStep;
+  const minimum = minimumQuantity(job);
+  const express = !!service.express;
   const totals = flow.shops?.filter(shopAvailable).map((s) => s.price.totalMinor) ?? [];
   const low = Math.min(...totals);
   const high = Math.max(...totals);
@@ -106,24 +109,28 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
       footer={
         <Bar>
           <ErrorLine text={flow.error} retry={flow.over ? flow.findShops : flow.retry} />
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: flow.approved }}
-            className="flex-row items-center gap-3"
-            disabled={flow.busy}
-            onPress={() => flow.approve(!flow.approved)}
-          >
-            <View
-              className={
-                flow.approved
-                  ? "h-8 w-8 items-center justify-center rounded-pill bg-action-yellow"
-                  : "h-8 w-8 rounded-pill border border-outline"
-              }
-            >
-              {flow.approved && <Check size={18} color={c.actionYellowOn} />}
-            </View>
+          <View className="flex-row items-center gap-3">
+            {!express && (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: flow.approved }}
+                className="min-h-11 flex-row items-center gap-2"
+                disabled={flow.busy}
+                onPress={() => flow.approve(!flow.approved)}
+              >
+                <View
+                  className={
+                    flow.approved
+                      ? "h-8 w-8 items-center justify-center rounded-pill bg-action-yellow"
+                      : "h-8 w-8 rounded-pill border border-outline"
+                  }
+                >
+                  {flow.approved && <Check size={18} color={c.actionYellowOn} />}
+                </View>
+                <Text className="text-body font-bold text-text-primary">Looks right</Text>
+              </Pressable>
+            )}
             <View className="flex-1">
-              <Text className="text-body-lg font-bold text-text-primary">Looks right</Text>
               {!!totals.length && (
                 <Text className="text-caption text-text-muted">
                   Est. {pinPesos(low)}
@@ -133,15 +140,14 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
             </View>
             {!flow.over && (
               <Text className="text-caption text-text-secondary">
-                {flow.shops ? flow.shops.length + " shops fit" : flow.preparing ? "Preparing pages…" : valid && !flow.error ? "Checking…" : ""}
+                {flow.shops ? (flow.shops.length === 1 ? "1 shop fits" : flow.shops.length + " shops fit") : flow.preparing ? "Preparing pages…" : valid && !flow.error ? "Checking…" : ""}
               </Text>
             )}
-          </Pressable>
+          </View>
           <Action
             title="Choose who prints it"
-            sub="Hanapin sa mapa"
             onPress={flow.findShops}
-            disabled={!flow.approved || !valid || flow.busy || (!flow.over && !flow.shops)}
+            disabled={(!express && !flow.approved) || !valid || flow.busy || (!flow.over && !flow.shops)}
           />
         </Bar>
       }
@@ -151,12 +157,12 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
         <ArtworkPreview key={file.fileId} file={file} />
       ))}
       <View className="flex-row flex-wrap gap-3">
-        {service.controls.map((group) => (
-          <View key={group.key} className="flex-grow gap-2" style={{ flexBasis: group.options.length > 2 ? "100%" : "45%" }}>
+        {choiceGroups(job).map((group, index) => (
+          <View key={group.key + index} className="flex-grow gap-2" style={{ flexBasis: group.options.length > 2 ? "100%" : "45%" }}>
             <Text className="text-caption font-bold uppercase tracking-widest text-text-muted">{group.label}</Text>
             <View className="flex-row flex-wrap gap-2">
               {group.options.map((option) => {
-                const selected = job.specs[group.key] === option.id;
+                const selected = option.selected;
                 return (
                   <Pressable
                     key={option.id}
@@ -164,7 +170,7 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
                     accessibilityState={{ selected }}
                     className="min-h-12 flex-grow items-center justify-center rounded-field border border-outline p-2"
                     style={{ backgroundColor: selected ? c.textPrimary : c.surface }}
-                    onPress={() => flow.change({ ...job, specs: { ...job.specs, [group.key]: option.id } })}
+                    onPress={() => flow.change(selectOption(job, group.key, option.id))}
                   >
                     <Text className="text-body font-bold" style={{ color: selected ? c.canvas : c.textPrimary }}>
                       {option.label}
@@ -181,13 +187,14 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
           </View>
         ))}
       </View>
+      {minimum > 1 && <Text className="text-body font-bold text-text-primary">Minimum {minimum} {quantityUnit(service, minimum)}</Text>}
       <View className="flex-row items-center gap-2">
         <View className="flex-1 flex-row items-center justify-between rounded-card border border-outline bg-surface px-2">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Decrease quantity"
-            disabled={quantity <= step}
-            onPress={() => set(Math.max(step, quantity - step))}
+            disabled={quantity <= minimum}
+            onPress={() => set(Math.max(minimum, quantity - step))}
             className="gg-touch items-center justify-center"
           >
             <Minus size={20} color={c.textPrimary} />
@@ -204,7 +211,7 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
               value={quantity ? String(quantity) : ""}
               onChangeText={(value) => set(Number(value.replace(/\D/g, "")))}
             />
-            <Text className="text-body-lg font-bold text-text-primary">{service.quantityUnit}</Text>
+            <Text className="text-body-lg font-bold text-text-primary">{quantityUnit(service, quantity)}</Text>
           </View>
           <Pressable
             accessibilityRole="button"
@@ -224,11 +231,12 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
           <Keyboard color={c.textPrimary} />
         </Pressable>
       </View>
-      {!valid && <ErrorLine text={"Use a whole multiple of " + step + " and a readable file."} />}
+      {!valid && quantity < minimum && <ErrorLine text={"Enter at least " + minimum + "."} />}
+      {!valid && quantity >= minimum && <ErrorLine text={"Use a whole multiple of " + step + " and a readable file."} />}
       {flow.limit && (
         <Text className="text-caption text-text-muted">
           {flow.limit.quantity.toLocaleString()} {flow.limit.unit} or more?{" "}
-          <Text className="font-bold text-brand">GRIDGO can handle it for you.</Text>
+          <Text className="font-bold text-text-primary">GRIDGO can handle it for you.</Text>
         </Text>
       )}
     </FormScreen>

@@ -1,3 +1,4 @@
+import { requestState } from "@/lib/serviceRequests";
 import { useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ServiceSymbol } from "@/components/express/ShopProfileParts";
@@ -34,7 +35,7 @@ export function Services({ flow }: { flow: Flow }) {
           disabled={flow.busy}
           onPress={() => flow.resume(request.id)}
         >
-          <Text className="text-caption text-text-muted">View request</Text>
+          <Text className="text-caption text-text-muted">{requestState(request)}</Text>
           <Text className="text-body font-bold text-text-primary">{request.summary}</Text>
         </Pressable>
       ))}

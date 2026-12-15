@@ -202,3 +202,15 @@ it("requires a signature for custom merchandise and sends the uploaded proof wit
   expect(writes()[0]).not.toHaveProperty("expressConfirmation");
   expect(writes()[0]).not.toHaveProperty("looksRight");
 });
+
+it.each(["poll", "checkout"])("stops payment on a switched-off %s response", async (source) => {
+  jest.useFakeTimers();
+  const { result, call, writes } = await resume(expressDeal);
+  agreeArtworkRights(agreementScope(expressDeal));
+  call.mockRejectedValueOnce(new api.ApiError(404, { error: "not_found" }));
+  if (source === "poll") await act(() => jest.advanceTimersByTimeAsync(5000));
+  else await act(() => result.current.checkout("qr", "current-preview"));
+  expect(result.current.paused).toBe(true);
+  await act(() => result.current.checkout("qr", "current-preview"));
+  expect(writes()).toHaveLength(source === "poll" ? 0 : 1);
+});

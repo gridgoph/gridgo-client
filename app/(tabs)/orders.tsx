@@ -1,3 +1,5 @@
+import { usePendingRequests } from "@/hooks/usePendingRequests";
+import { RequestRow } from "@/components/orderFlow/RequestRow";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
@@ -58,6 +60,7 @@ const EMPTY_ORDERS: api.Order[] = [];
 function OrdersList() {
   const router = useRouter();
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
+  const requests = usePendingRequests();
   const { reorder } = useReorder();
 
   const { orders: snapshot, updating } = useVisibleOrders();
@@ -132,6 +135,17 @@ function OrdersList() {
       >
         <View className="gg-page pt-4" style={{ paddingBottom: tabPad }}>
           <ScreenHeader title="Orders" />
+
+          {requests.length > 0 && (
+            <View className="mt-6 gap-3">
+              <Text className="text-overline text-text-muted">PRINT REQUESTS</Text>
+              {requests.map((request) => (
+                <View key={request.id} className="gg-card-flush">
+                  <RequestRow request={request} />
+                </View>
+              ))}
+            </View>
+          )}
 
           {error ? (
             <View className="mt-8">
@@ -224,7 +238,7 @@ function OrdersList() {
           ) : null}
 
           {updating && !orders.length ? <Text className="mt-8 text-body text-text-muted">Checking for jobs…</Text> : null}
-          {!loading && !updating && !orders.length && !error ? (
+          {!loading && !updating && !orders.length && !requests.length && !error ? (
             <View className="mt-8">
               <EmptyState
                 title="No print jobs yet"

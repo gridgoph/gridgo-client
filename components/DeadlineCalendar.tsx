@@ -144,6 +144,7 @@ function monthDays(daysFor: (month: Date) => CalendarDay[], which: Date): Calend
 }
 
 export function DeadlineCalendar({
+  proposal = false,
   daysFor,
   month,
   selectedDayKey,
@@ -155,6 +156,8 @@ export function DeadlineCalendar({
   earliest = null,
   cutoffMinute = null,
 }: {
+  /** A requested day has no availability promise or production tier. */
+  proposal?: boolean;
   /** Builds a month's cells. Called for the month either side as well. */
   daysFor: (month: Date) => CalendarDay[];
   month: Date;
@@ -412,7 +415,7 @@ export function DeadlineCalendar({
         // Well past the top of the type scale, deliberately: the date is the
         // whole question this screen asks. Gold rather than the primary
         // yellow, which belongs to the one control a screen is for.
-        style={{ fontSize: 88, lineHeight: 90, letterSpacing: -4, color: colors.brand }}
+        style={{ fontSize: 88, lineHeight: 90, letterSpacing: -4, color: proposal ? colors.textPrimary : colors.brand }}
         accessibilityRole="header"
       >
         {String(headlineDate.getDate()).padStart(2, "0")}
@@ -479,6 +482,7 @@ export function DeadlineCalendar({
           {pages.map((entry) => (
             <MonthPage
               key={entry.key}
+              proposal={proposal}
               days={entry.days}
               page={page}
               cell={cell}
@@ -513,7 +517,7 @@ export function DeadlineCalendar({
             </Text>
           </View>
         </View>
-      ) : chosen ? (
+      ) : chosen && !proposal ? (
         <ChosenDay day={chosen} />
       ) : null}
 
@@ -522,7 +526,7 @@ export function DeadlineCalendar({
         the one thing a status in this product may never be. The quiet disc
         is in it too, with the tap that explains one.
       */}
-      <View className="mt-4 flex-row flex-wrap gap-x-5 gap-y-2">
+      {!proposal && <View className="mt-4 flex-row flex-wrap gap-x-5 gap-y-2">
         {(showsRush ? (["open", "tight", "rush", "cannot"] as const) : (["open", "tight", "cannot"] as const)).map(
           (choice) => (
             <View key={choice} className="flex-row items-center gap-2">
@@ -547,7 +551,7 @@ export function DeadlineCalendar({
             </View>
           ),
         )}
-      </View>
+      </View>}
 
       {monthSeasons.length ? (
         <SeasonList
@@ -701,6 +705,7 @@ function ShopClock() {
  * date the masthead is not describing, which is a state nobody asked for.
  */
 const MonthPage = memo(function MonthPage({
+  proposal,
   days,
   page,
   cell,
@@ -712,6 +717,7 @@ const MonthPage = memo(function MonthPage({
   onSelectDay,
   interactive,
 }: {
+  proposal: boolean;
   days: CalendarDay[];
   page: number;
   cell: number;
@@ -732,6 +738,7 @@ const MonthPage = memo(function MonthPage({
       {days.map((day) => (
         <DayCell
           key={day.dayKey}
+          proposal={proposal}
           day={day}
           cell={cell}
           disc={disc}
@@ -777,6 +784,7 @@ function StepButton({
 }
 
 const DayCell = memo(function DayCell({
+  proposal,
   day,
   cell,
   disc,
@@ -786,6 +794,7 @@ const DayCell = memo(function DayCell({
   cutoffMinute,
   onSelect,
 }: {
+  proposal: boolean;
   day: CalendarDay;
   cell: number;
   disc: number;
@@ -819,7 +828,7 @@ const DayCell = memo(function DayCell({
       accessibilityRole="button"
       accessibilityState={{ selected, disabled: !day.selectable }}
       // The whole answer: a screen reader gets no colour and no shape.
-      accessibilityLabel={[`${day.day}: ${choiceLabel(day.choice)}`, readyText, reasonText?.replace(/\.$/, ""), seasonText]
+      accessibilityLabel={[proposal ? chosenLabel(day.dayKey) : `${day.day}: ${choiceLabel(day.choice)}`, readyText, reasonText?.replace(/\.$/, ""), seasonText]
         .filter(Boolean)
         .join(". ")}
       style={({ pressed }) => ({

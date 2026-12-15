@@ -114,7 +114,6 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
         <Bar>
           <Action
             title={busy ? "Checking…" : "Continue"}
-            sub="Sunod"
             disabled={busy || !orderedQuantity(job) || (allowLinks && !!link?.trim())}
             onPress={() => flow.go(flow.bigForm ? "big" : "preview")}
           />
@@ -200,7 +199,7 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
               disabled={busy}
               onPress={() => list(saved.nextOffset!)}
             >
-              <Text className="text-button text-brand">More files</Text>
+              <Text className="text-button text-text-primary">More files</Text>
             </Pressable>
           )}
         </View>

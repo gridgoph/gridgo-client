@@ -156,3 +156,57 @@ it("requests the canonical category when opened from a legacy category link", as
   expect(call).toHaveBeenCalledWith("/me/order-flow/services?categoryCode=recognition_awards_signage");
   call.mockRestore();
 });
+
+it("resumes an alert, waits for confirmed Express expiry, then offers a fresh shop without sending", async () => {
+  jest.useFakeTimers();
+  const next = { ...shop, supplierId: "next", pickup: "shop" };
+  const draft = { ...job, service: { ...service, express: "documents" } };
+  const deal = { ...waiting, expiresAt: new Date(Date.now() + 60000).toISOString(), priceMode: "fixed" };
+  const selection = { shop, proposal: { date: "2099-01-02", addressId: null } };
+  const call = jest.spyOn(api, "request").mockImplementation(async (path) => {
+    if (path.includes("services?")) return { services: [] };
+    if (path.includes("?include=request")) return { deal, request: { job: draft, selection } };
+    if (path.endsWith("/shops")) return { shops: [shop, { ...next, supplierId: "closed", selectable: false }, next] };
+    return { deal: Date.now() >= Date.parse(deal.expiresAt) ? { ...deal, status: "expired" } : deal };
+  });
+  try {
+    const { result } = await renderHook(() => useServiceOrder("document_publication", settings, waiting.id));
+    expect(result.current.sheet).toBe(true);
+    await act(() => jest.advanceTimersByTimeAsync(59000));
+    expect(result.current.nextShop).toBeFalsy();
+    await act(() => jest.advanceTimersByTimeAsync(1500));
+    expect(result.current.nextShop).toEqual(next);
+    await act(() => result.current.open(next as typeof shop));
+    expect(result.current.selection?.shop).toEqual(next);
+    expect(result.current.deal).toBeNull();
+    expect(call.mock.calls.some(([path]) => path.endsWith("/requests"))).toBe(false);
+  } finally {
+    call.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+it("does not release an Express request while a last-second acceptance is being confirmed", async () => {
+  jest.useFakeTimers();
+  const draft = { ...job, service: { ...service, express: "documents" } };
+  const deal = { ...waiting, expiresAt: new Date(Date.now() + 1000).toISOString(), priceMode: "fixed" };
+  const selection = { shop, proposal: { date: "2099-01-02", addressId: null } };
+  const call = jest.spyOn(api, "request").mockImplementation(async (path) => {
+    if (path.includes("services?")) return { services: [] };
+    if (path.includes("?include=request")) return { deal, request: { job: draft, selection } };
+    return { deal: { ...agreed, priceMode: "fixed" } };
+  });
+  try {
+    const { result } = await renderHook(() => useServiceOrder("document_publication", settings, waiting.id));
+    await act(() => jest.advanceTimersByTimeAsync(1500));
+    await act(() => result.current.edit("preview"));
+    expect(result.current.step).toBe("map");
+    expect(result.current.checkingAnswer).toBe(true);
+    await act(() => jest.advanceTimersByTimeAsync(4000));
+    expect(result.current.deal?.status).toBe("agreed");
+    expect(result.current.nextShop).toBeFalsy();
+  } finally {
+    call.mockRestore();
+    jest.useRealTimers();
+  }
+});

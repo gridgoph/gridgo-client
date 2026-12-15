@@ -13,7 +13,22 @@ import type { DefaultPlaceSpot } from "@/lib/expressPlace";
 
 const base = "/me/order-flow";
 
-export type PendingRequest = { id: string; summary: string };
+// Older category reads only carry the ID and summary.
+export type PendingRequest = {
+  id: string;
+  summary: string;
+  categoryCode?: string;
+  version?: number;
+  status?: "waiting" | "discussing" | "agreed";
+  actionBy?: "client" | "supplier" | "admin";
+  expiresAt?: string;
+};
+
+export async function openRequests() {
+  const { requests } = await request<{ requests: PendingRequest[] }>(base + "/requests");
+  return requests.filter((row) => row.id && row.categoryCode && /^[a-z0-9_]+$/.test(row.categoryCode));
+}
+
 export type SavedRequest = { job: Job; selection: { shop: Shop; proposal: Proposal } | null };
 
 export async function services(category: string) {

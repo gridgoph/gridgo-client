@@ -1,3 +1,4 @@
+import { usePlatformSettings } from "@/store/platformSettings";
 import { invalidate } from "@/lib/live";
 import {
   act,
@@ -113,6 +114,16 @@ describe("NotificationsScreen", () => {
     api.listOrders.mockResolvedValue([order]);
     api.markNotificationRead.mockResolvedValue({ ...assignment, read: true });
     api.markAllNotificationsRead.mockResolvedValue(1);
+  });
+
+  it("opens a print request from its alert without an order ID", async () => {
+    usePlatformSettings.setState({ settings: { newOrderFlow: { enabled: true } } as never });
+    const notice = { ...assignment, type: "order_flow_update", orderFlowRequestId: "req", title: "New offer", orderId: null };
+    api.listNotifications.mockResolvedValue({ notifications: [notice], snapshot: notice.id });
+    await renderInSafeArea(<NotificationsScreen />);
+    await fireEvent.press(await screen.findByText("New offer"));
+    expect(mockPush).toHaveBeenCalledWith("/services?requestId=req");
+    usePlatformSettings.getState().reset();
   });
 
   it("updates the visible inbox from a silent cross-device hint", async () => {

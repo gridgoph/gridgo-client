@@ -1,3 +1,4 @@
+import { usePlatformSettings } from "@/store/platformSettings";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import { usePushNotifications } from "../usePushNotifications";
@@ -68,5 +69,17 @@ it("opens the inbox when the person can no longer read the group", async () => {
   const hook = await renderHook(() => usePushNotifications());
   await act(async () => { mockTap(tap("b")); });
   await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/(tabs)/notifications"));
+  await hook.unmount();
+});
+
+it("resolves an order flow push by its inbox ID", async () => {
+  usePlatformSettings.setState({ settings: { newOrderFlow: { enabled: true } } as never });
+  jest.mocked(markNotificationRead).mockResolvedValue({ type: "order_flow_update", orderFlowRequestId: "req" } as never);
+  const hook = await renderHook(() => usePushNotifications());
+  await act(async () => {
+    mockTap({ notification: { request: { identifier: "offer", content: { data: { type: "order_flow_update", notificationId: "notice" } } } } });
+  });
+  await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/services?requestId=req"));
+  expect(markNotificationRead).toHaveBeenCalledWith("notice");
   await hook.unmount();
 });

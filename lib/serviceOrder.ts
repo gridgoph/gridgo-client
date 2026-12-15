@@ -1,3 +1,4 @@
+import { availableOptions, minimumQuantity } from "@/lib/serviceOptions";
 import type { AcceptedFormat, ApprovalMethod, ArtworkLink, ExpressShop, PlatformSettings, StoredFile, User } from "@/lib/api";
 import { cashCheckoutChoice } from "@/lib/cash";
 import { filePageCount, type ExpressProduct } from "@/lib/express";
@@ -13,7 +14,7 @@ export function orderFlowOn(settings?: Pick<PlatformSettings, "newOrderFlow"> | 
 export type Control = {
   key: string;
   label: string;
-  options: { id: string; label: string; detail?: string }[];
+  options: { id: string; label: string; detail?: string; minimumOrderPieces?: number }[];
 };
 
 export type PrintService = {
@@ -38,7 +39,7 @@ export function serviceRate(category: string, service: PrintService) {
   if (
     !positive(service.quantityStep) ||
     !service.formats?.some((f) => f.active && f.inputKind === "file") ||
-    !service.controls?.every((c) => c.options?.length)
+    !service.controls?.every((c) => c.options?.length && availableOptions(c).length)
   )
     return null;
   return (
@@ -58,12 +59,13 @@ export type Job = {
 };
 
 export function startJob(service: PrintService): Job {
+  const specs = Object.fromEntries(service.controls.map((c) => [c.key, availableOptions(c)[0].id]));
   return {
     service,
     files: [],
     links: [],
-    quantity: service.quantityStep,
-    specs: Object.fromEntries(service.controls.map((c) => [c.key, c.options[0].id])),
+    quantity: minimumQuantity({ service, specs }),
+    specs,
   };
 }
 
@@ -77,7 +79,8 @@ export function jobSummary(job: Job) {
 
 /** Quantity on this preview is pieces (including whole packs), or copies for page jobs. */
 export function orderedQuantity(job: Job) {
-  if (!job.files.length || !positive(job.quantity) || job.quantity % job.service.quantityStep !== 0) return null;
+  if (job.service.controls.some((g) => g.key === "box" && !availableOptions(g).some((o) => o.id === job.specs.box))) return null;
+  if (!job.files.length || job.quantity < minimumQuantity(job) || !positive(job.quantity) || job.quantity % job.service.quantityStep !== 0) return null;
   if (!job.service.perPage && !job.service.express) return job.quantity;
   let pages = 0;
   for (const { file } of job.files) {
@@ -195,7 +198,7 @@ export type Deal = {
   agreedMinor: number | null;
   readyAt: string | null;
   expiresAt?: string;
-  events: (Offer | { id: string; kind: "message"; mine: boolean; text: string; sentAt: string })[];
+  events: (Offer | { id: string; kind: "message"; mine: boolean; text: string; sentAt: string; counterMinor?: number; date?: string })[];
   payment?: PaymentQuote;
 };
 

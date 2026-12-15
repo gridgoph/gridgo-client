@@ -1,3 +1,4 @@
+import { quantityUnit } from "@/lib/serviceOptions";
 import { Banknote, QrCode, Store } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -59,7 +60,7 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
             <ErrorLine text={flow.error} />
             <Action
               title={selected === "cash" ? "Place cash order" : "Pay " + pinPesos(p.dueMinor)}
-              sub={counterCash ? "Pay at pickup" : selected === "cash" ? "Bayad sa delivery" : "Magbayad"}
+              sub={counterCash ? "Pay at pickup" : selected === "cash" ? "Pay on delivery" : undefined}
               disabled={flow.busy || !!flow.placed || !selected || !ready}
               onPress={() => flow.checkout(selected, reviewed, acknowledged)}
             />
@@ -85,8 +86,8 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
         </View>
         {p.items.map((item, i) => (
           <View key={i} className="flex-row gap-3">
-            <Text className="flex-1 text-body text-text-secondary">{item.label}</Text>
-            <Text className="text-body text-text-primary">{pinPesos(item.amountMinor)}</Text>
+            <Text className="flex-1 text-body text-text-secondary">{item.amountMinor < 0 && item.label === "Discount" ? "Member perk" : item.label}</Text>
+            <Text className="text-body text-text-primary">{item.amountMinor < 0 ? "−" : ""}{pinPesos(Math.abs(item.amountMinor))}</Text>
           </View>
         ))}
         <View className="flex-row justify-between border-t border-outline-subtle pt-3">
@@ -124,7 +125,7 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
         p.expressConfirmation?.trim() ? (
           <CheckboxRow
             label="Looks right"
-            hint={[jobSummary(job), job.quantity + " " + job.service.quantityUnit, artworkNames(job)].join(" · ")}
+            hint={[jobSummary(job), job.quantity + " " + quantityUnit(job.service, job.quantity), artworkNames(job)].join(" · ")}
             checked={confirmed}
             onChange={(checked) => review(checked ? p.expressConfirmation : undefined)}
             disabled={flow.busy}
@@ -137,7 +138,7 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
         onPress={() => show(!details)}
         className="min-h-11 justify-center"
       >
-        <Text className="text-body font-bold text-brand">
+        <Text className="text-body font-bold text-text-primary">
           {express ? (details ? "Hide preview" : "View preview") : (details ? "Hide details" : "View details")}
         </Text>
       </Pressable>
@@ -157,7 +158,7 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
           items={[{
             key: scope,
             name: job.service.name,
-            quantity: job.quantity + " " + job.service.quantityUnit,
+            quantity: job.quantity + " " + quantityUnit(job.service, job.quantity),
             specs: [jobSummary(job)],
             artwork: job.files.map(({ file }) => file.originalFilename).concat(job.links.map(linkLabel)),
             instructions: null,

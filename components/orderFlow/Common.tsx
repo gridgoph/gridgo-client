@@ -60,7 +60,7 @@ export function Action({
   disabled = false,
 }: {
   title: string;
-  sub: string;
+  sub?: string;
   onPress: () => void;
   disabled?: boolean;
 }) {
@@ -75,7 +75,7 @@ export function Action({
       style={{ opacity: disabled ? 0.5 : 1 }}
     >
       <Text className="text-center text-body-lg font-bold text-action-yellow-on">{title}</Text>
-      <Text className="text-caption text-action-yellow-on">{sub}</Text>
+      {sub && <Text className="text-caption text-action-yellow-on">{sub}</Text>}
     </Pressable>
   );
 }
@@ -93,7 +93,7 @@ export function ErrorLine({ text, retry }: { text: string; retry?: () => void })
       </Text>
       {retry && (
         <Pressable accessibilityRole="button" onPress={retry} className="min-h-11 justify-center">
-          <Text className="text-body font-bold text-brand">Try again</Text>
+          <Text className="text-body font-bold text-text-primary">Try again</Text>
         </Pressable>
       )}
     </View>
