@@ -273,6 +273,39 @@ function davaoDayNumber(ms: number): number {
   return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) / 86_400_000;
 }
 
+/** The earliest payment time across priced choices, and the cheapest pickup at a counter. */
+export type ExpressPaymentOpening = { qrOpensAt: string; counterMinor: number | null };
+
+export function paymentOpening(shops: ExpressShop[], fulfilment: ExpressFulfilment): ExpressPaymentOpening | undefined {
+  let qrOpensAt: string | undefined;
+  let counterMinor: number | null = null;
+  for (const shop of shops) {
+    const amount = shop.quote?.downpaymentMinor ?? shop.quote?.totalMinor ?? shop.price?.totalMinor;
+    if (!isOpenPrinter(shop) || isAskPrice(shop) || isExpressUnavailable(shop) || amount == null) continue;
+    // One payable option is enough to keep Preview quiet. Never restore a
+    // stale timestamp from the price when a fresh quote no longer has one.
+    const opens = shop.quote ? shop.quote.qrOpensAt : shop.price?.qrOpensAt;
+    if (!opens || !Number.isFinite(Date.parse(opens)) || amount <= 0 || shop.paymentMethods?.includes("cash")) return;
+    if (!qrOpensAt || Date.parse(opens) < Date.parse(qrOpensAt)) qrOpensAt = opens;
+    if (fulfilment === "pickup" && !isHomePrinter(shop)) {
+      counterMinor = Math.min(counterMinor ?? amount, amount);
+    }
+  }
+  return qrOpensAt ? { qrOpensAt, counterMinor } : undefined;
+}
+
+/** Only format the server's next opening. No local calendar or amount rule for QR. */
+export function expressPaymentLine(qrOpensAt: string, now: number): string | null {
+  const at = Date.parse(qrOpensAt);
+  if (!Number.isFinite(at) || at <= now) return null;
+  const local = new Date(at + DAVAO_OFFSET_MS);
+  const time = clockLabel(local.getUTCHours() * 60 + local.getUTCMinutes()).replace(":00 ", " ");
+  const gap = davaoDayNumber(at) - davaoDayNumber(now);
+  const day = gap === 0 ? "" : gap === 1 ? " tomorrow"
+    : ` on ${DAY_SHORT[local.getUTCDay()]}, ${MONTH_SHORT[local.getUTCMonth()]} ${local.getUTCDate()}`;
+  return `Orders this size can be paid from ${time}${day}.`;
+}
+
 /**
  * "Closed today · Opens Mon 8:00 AM" for a shop closed by its weekly hours or
  * a closed day (gridgo-api#597, Knock decision Q4). Uses Davao time (+08:00).

@@ -5,6 +5,7 @@ import type { Href } from "expo-router";
 import { Platform, Text, View } from "react-native";
 
 import { KnockBlock, KnockRefusal, useKnockView } from "@/components/express/KnockBlock";
+import { PaymentNotice } from "@/components/express/PaymentNotice";
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 
 import { Pressable } from "@/components/Pressable";
@@ -34,6 +35,7 @@ import {
   isUnderDeliveryMinimum,
   isVerifiedPrinter,
   MINIMUM_WAYS_LINE,
+  paymentOpening,
   pinPesos,
   topShopLabel,
   unavailableWords,
@@ -356,6 +358,7 @@ export function ShopCard({
   // Delivery and discounts are explained whatever the fee is, as on the home card;
   // a split that is only the printing would repeat the total, so it is left out.
   const split = splitWorthDrawing(cardSplit(card, fulfilment));
+  const opening = paymentOpening([card], fulfilment);
   const underMinimum = cardMinimum(card, fulfilment, minimum);
   const verified = isVerifiedPrinter(card);
   const topShop = topShopLabel(card) != null;
@@ -427,6 +430,7 @@ export function ShopCard({
           />
         </View>
       ) : null}
+      {opening ? <PaymentNotice opening={opening} /> : null}
       {underMinimum}
       {verified ? <VerifiedShopSheet open={verifiedOpen} shopName={card.name} onClose={() => setVerifiedOpen(false)} /> : null}
     </View>
@@ -593,6 +597,7 @@ export function HomeCard({
   const total = cardTotal(card);
   const underMinimum = cardMinimum(card, fulfilment, minimum);
   const split = cardSplit(card, fulfilment);
+  const opening = paymentOpening([card], fulfilment);
   const qrOnly = (card.paymentMethods ?? []).length > 0 && !(card.paymentMethods ?? []).includes("cash");
   const verified = isVerifiedPrinter(card);
   const after =
@@ -642,6 +647,7 @@ export function HomeCard({
         <Lock size={15} color={colors.printerHome} strokeWidth={2.25} style={{ marginTop: 2 }} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-secondary">{after}</Text>
       </View>
+      {opening ? <PaymentNotice opening={opening} /> : null}
       {underMinimum ?? <SendButton card={card} fulfilment={fulfilment} onSend={onSend} sending={sending} held={held} wide />}
     </View>
   );

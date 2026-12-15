@@ -15,6 +15,7 @@ import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 import { QrPaySheet, paymentQrFromSettings } from "@/components/QrPaySheet";
 import { VoucherCodeField } from "@/components/VoucherCodeField";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
+import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { cashCheckoutChoice, cashErrorMessage } from "@/lib/cash";
@@ -40,6 +41,7 @@ import {
 } from "@/lib/memberships";
 import { expressSplit } from "@/lib/expressMoneySplit";
 import { checkPaymentReference } from "@/lib/payment";
+import { expressPaymentLine } from "@/lib/printerMap";
 import { EXPRESS_SERVICE_FEE_LABEL, expressShowsServiceFee } from "@/lib/serviceFee";
 import { afterSheetClose } from "@/lib/sheet";
 import { voucherDisplayName, voucherSettlesUpFront } from "@/lib/vouchers";
@@ -491,6 +493,18 @@ function blockerLine(input: {
   return null;
 }
 
+type PaymentRefusal = { quote: api.ExpressQuote | null; qrOpensAt: string | null };
+
+function useCheckoutError(error: string | PaymentRefusal | null, quote: api.ExpressQuote | null) {
+  const now = useServerDeadlineNow(typeof error === "string" ? null : error?.qrOpensAt);
+  if (!error || typeof error === "string") return error;
+  if (error.quote !== quote) return null;
+  const line = error.qrOpensAt
+    ? expressPaymentLine(error.qrOpensAt, now)
+    : "This order can't be paid at this hour. Try again in the morning.";
+  return line ? `${line} Your files are saved.` : null;
+}
+
 export function PayFooter() {
   const router = useRouter();
   const { draft, quote, cashSelected, noCash, payLater, ticked, payBlocker } = useExpressPay();
@@ -501,7 +515,8 @@ export function PayFooter() {
   const rights = useArtworkRights((state) => state.agreed[EXPRESS_RIGHTS_SCOPE] === true);
   const [busy, setBusy] = useState(false);
   const [attempted, setAttempted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [checkoutError, setError] = useState<string | PaymentRefusal | null>(null);
+  const error = useCheckoutError(checkoutError, quote);
   const [reconciling, setReconciling] = useState(false);
   const [placedNote, setPlacedNote] = useState<string | null>(null);
   // Set once GRIDGO has the order: the screen is on its way out.
@@ -632,7 +647,9 @@ export function PayFooter() {
           setError("That shop just closed. Choose another shop.");
         }
       } else if (code === "express_payment_unavailable") {
-        setError("QR review is closed and cash is unavailable. Try again during review hours.");
+        const body = failure instanceof api.ApiError ? failure.body : null;
+        const opens = body && typeof body === "object" && "qrOpensAt" in body ? body.qrOpensAt : null;
+        setError({ quote, qrOpensAt: typeof opens === "string" && Number.isFinite(Date.parse(opens)) ? opens : null });
       } else if (code && code.startsWith("cash_")) {
         useExpressPayment.getState().chooseMethod("qr_manual");
         setError(cashErrorMessage(code));

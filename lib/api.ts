@@ -3227,6 +3227,8 @@ export type MemberPerkLine = {
  * on the phone.
  */
 export type CartQuote = {
+  /** Express only. Absent when QR is available now or on an older server. */
+  qrOpensAt?: string;
   status: "priced" | "incomplete" | (string & {});
   reasons: CartQuoteReason[];
   clientItemSubtotalMinor: number | null;
@@ -7389,6 +7391,7 @@ export type ExpressService = "stapling" | "binding" | "lamination" | "rush" | (s
 export type ExpressPaymentMethod = "cash" | "qr_ph" | (string & {});
 
 export type ExpressCardPrice = {
+  qrOpensAt?: string;
   totalMinor: number;
   printedPages: number;
   /** The shop's own page rate; a rounded-up average when `perPageMixed`. */
