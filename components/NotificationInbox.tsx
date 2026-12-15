@@ -60,6 +60,7 @@ import { useSession } from "@/store/session";
  */
 export function NotificationInbox() {
   const router = useRouter();
+  const one = usePlatformSettings(s => s.settings?.oneOrderFlow?.enabled === true);
   const servicesOn = usePlatformSettings((s) => s.settings?.newOrderFlow?.enabled === true);
   const { items, loading, error, refresh, readIds, markManyRead, markAllRead } =
     useNotifications();
@@ -85,7 +86,7 @@ export function NotificationInbox() {
     // A message opens its conversation, as its push does (#231).
     const chatRoute = chatNotificationRoute(notification);
     // A quote notice opens its quote (gridgo-api#226).
-    const requestRoute = servicesOn && requestAlertPath(notification);
+    const requestRoute = (notification.oneOrderFlow ? one : servicesOn) && requestAlertPath(notification);
     const quoteRoute = quoteNotificationRoute(notification);
     // A group update opens the group, which carries the shared tracking.
     const groupRoute = groupNotificationRoute(notification);

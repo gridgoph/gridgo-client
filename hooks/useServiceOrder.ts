@@ -568,6 +568,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   return {
     category,
     unified,
+    restoreJob: setJob,
     paused,
     nextShop,
     checkingAnswer,

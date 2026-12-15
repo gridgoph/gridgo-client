@@ -10,12 +10,13 @@ export function requestState(row: PendingRequest) {
 }
 
 export function requestPath(row: PendingRequest) {
+  if (row.oneOrderFlow) return `/services?one=1&category=${encodeURIComponent(row.categoryCode ?? "")}&requestId=${encodeURIComponent(row.id)}` as const;
   return `/services?category=${encodeURIComponent(row.categoryCode ?? "")}&requestId=${encodeURIComponent(row.id)}` as const;
 }
 
-export function requestAlertPath(row: Pick<Notification, "type" | "orderFlowRequestId">) {
+export function requestAlertPath(row: Pick<Notification, "type" | "orderFlowRequestId" | "oneOrderFlow">) {
   const id = row.orderFlowRequestId;
   return row.type === "order_flow_update" && id && /^[\w-]+$/.test(id)
-    ? `/services?requestId=${id}` as const
+    ? row.oneOrderFlow ? `/services?one=1&requestId=${id}` as const : `/services?requestId=${id}` as const
     : null;
 }
