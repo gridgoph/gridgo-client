@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1059 (New feature)
+
+- See when GRIDGO holds or releases your payment, report a problem, and follow your refund from the order.
+
 ## 1.0.1051 (Fix)
 
 - Older vouchers now say Founding User. Quest celebrations wait for confirmed rewards and new friends.
