@@ -45,6 +45,16 @@ export function loginVerifyCopy(
   };
 }
 
+/** A shared phone needs a recognizable hint without showing the full address. */
+export function maskedSignupEmail(email: string | null | undefined): string {
+  const address = email?.trim() ?? "";
+  const at = address.lastIndexOf("@");
+  if (at < 1 || at === address.length - 1) return "your email";
+  const name = Array.from(address.slice(0, at));
+  const prefix = name.slice(0, Math.min(2, name.length - 1)).join("");
+  return `${prefix}•••${address.slice(at)}`;
+}
+
 export function signupVerifyCopy(email: string): VerifyCodeCopy {
   const destination = email.trim();
   return {

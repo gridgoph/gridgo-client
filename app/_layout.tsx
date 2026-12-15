@@ -20,7 +20,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -64,6 +64,9 @@ import { useSession } from "@/store/session";
 import "@/store/theme";
 
 SplashScreen.preventAutoHideAsync();
+
+// Hydration is a one-time transition, with no later changes to subscribe to.
+const subscribeToHydration = () => () => {};
 
 /** React Navigation reads plain colours, so it gets them from the token file. */
 function navigationTheme(scheme: ThemeName): Theme {
@@ -158,6 +161,9 @@ function AppNavigation() {
   // once, so the flag is the whole gate — no route, no back-stack entry, and
   // nothing about where the launch lands is decided here.
   const [introPlaying, setIntroPlaying] = useState(true);
+  // The static renderer has a zero-size window. Mount the animated dots
+  // once the browser knows the viewport, before the first client paint.
+  const introReady = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   usePlayUpdateCheck(!introPlaying && fontsReady);
 
   return (
@@ -725,7 +731,7 @@ function AppNavigation() {
             </OverlayErrorBoundary>
           </SessionShell>
             <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-            {introPlaying ? <BrandIntro onDone={() => setIntroPlaying(false)} /> : null}
+            {introReady && introPlaying ? <BrandIntro onDone={() => setIntroPlaying(false)} /> : null}
         </ThemeProvider>
       </KeyboardProvider>
     </SafeAreaProvider>

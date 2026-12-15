@@ -159,7 +159,7 @@ describe("roleAppLabel", () => {
 describe("clientEmailUnavailableMessage", () => {
   it("does not name another GRIDGO app or role", () => {
     expect(clientEmailUnavailableMessage).toBe(
-      "This email is not available. Try a different email.",
+      "This sign-in can’t be used in this app. Open the GRIDGO app you registered with.",
     );
     expect(clientEmailUnavailableMessage).not.toMatch(/rider|supplier|operations|client/i);
   });

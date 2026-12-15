@@ -158,6 +158,18 @@ describe("clerkGridgoSync", () => {
     expect(useSession.getState().pendingClerkProfile).toBe(true);
   });
 
+  it("keeps the refusal on screen through web sign-out instead of redirecting", async () => {
+    mockMe.mockResolvedValue({ ...client, role: "rider" });
+    signOut.mockImplementationOnce(async (onSignedOut?: () => void) => {
+      if (onSignedOut) onSignedOut();
+      else useSession.getState().clearError();
+    });
+    await syncClerkToGridgo({ getToken, signOut, sessionId: "sess_wrong" });
+    expect(signOut).toHaveBeenCalledWith(expect.any(Function));
+    expect(useSession.getState().error).toMatch(/Open the GRIDGO app you registered with/);
+    expect(useSession.getState().user).toBeNull();
+  });
+
   it("keeps wrong-role recovery available when Clerk sign-out fails", async () => {
     mockMe.mockResolvedValue({ ...client, role: "supplier" });
     signOut.mockRejectedValue(new Error("Clerk is unavailable"));
@@ -169,7 +181,7 @@ describe("clerkGridgoSync", () => {
     expect(useSession.getState().loading).toBe(false);
     expect(useSession.getState().user).toBeNull();
     expect(useSession.getState().error).toBe(
-      "This email is not available. Try a different email.",
+      "This sign-in can’t be used in this app. Open the GRIDGO app you registered with.",
     );
   });
 

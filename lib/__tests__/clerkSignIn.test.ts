@@ -19,7 +19,7 @@ import {
 describe("clerkSignOutRetryLabel", () => {
   it("does not ask a refused email to sign out", () => {
     expect(
-      clerkSignOutRetryLabel("This email is not available. Try a different email."),
+      clerkSignOutRetryLabel("This sign-in can’t be used in this app. Open the GRIDGO app you registered with."),
     ).toBeUndefined();
   });
 

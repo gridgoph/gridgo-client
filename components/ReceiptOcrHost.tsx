@@ -13,7 +13,7 @@ import {
 
 /** Expo Go supplies the browser/Worker/WASM runtime; no native OCR module. */
 export function ReceiptOcrHost() {
-  const request = useSyncExternalStore(subscribeReceiptOcr, pendingReceiptOcr);
+  const request = useSyncExternalStore(subscribeReceiptOcr, pendingReceiptOcr, () => null);
   // Checkout on Expo web runs Tesseract in-page. A hidden WebView iframe
   // never posts ready/result, so do not mount one there.
   if (Platform.OS === "web") return null;

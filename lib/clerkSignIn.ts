@@ -10,6 +10,14 @@
 import { CONNECTION_ERROR_MESSAGE } from "@/lib/connectionError";
 import { clientEmailUnavailableMessage } from "@/lib/copy";
 
+export type ClerkSignOut = (onSignedOut?: () => void) => Promise<unknown>;
+
+// Clerk's default web sign-out navigates to Welcome, losing the refusal.
+// Let the auth stack keep the message until the next explicit attempt.
+export function releaseRefusedSession(signOut: ClerkSignOut) {
+  return releaseClerkSession(() => signOut(() => undefined));
+}
+
 export type ClerkGetToken = (options?: { skipCache?: boolean }) => Promise<string | null | undefined>;
 
 export type AdoptOrClearClerkSessionInput = {

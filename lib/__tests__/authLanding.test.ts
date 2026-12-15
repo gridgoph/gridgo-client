@@ -167,7 +167,7 @@ describe("the ranking rung", () => {
         loading: true,
         ssoInFlight: true,
         sessionWait: "in",
-        error: "This email is not available. Try a different email.",
+        error: "This sign-in can’t be used in this app. Open the GRIDGO app you registered with.",
       }),
     ).toEqual({ kind: "signed_out" });
   });

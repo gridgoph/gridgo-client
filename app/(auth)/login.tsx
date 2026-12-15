@@ -32,6 +32,7 @@ import {
   continuationAfterPassword,
   projectionForTypedEmail,
   releaseClerkSession,
+  releaseRefusedSession,
   verificationCodeGate,
   type ClerkSecondFactorStrategy,
 } from "@/lib/clerkSignIn";
@@ -144,7 +145,7 @@ export default function LoginScreen() {
 
   const refuseNonClientEmail = async () => {
     useSession.getState().failClerkSync(clientEmailUnavailableMessage);
-    await releaseClerkSession(signOut);
+    await releaseRefusedSession(signOut);
   };
 
   const settleClerkForSignIn = async (alreadySignedIn = Boolean(isSignedIn)) => {

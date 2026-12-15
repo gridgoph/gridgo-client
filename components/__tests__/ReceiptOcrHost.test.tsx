@@ -15,6 +15,11 @@ jest.mock("react-native-webview", () => {
   return { WebView };
 });
 
+it("renders idle during the static export", () => {
+  const { renderToString } = jest.requireActual("react-dom/server.node");
+  expect(renderToString(<ReceiptOcrHost />)).toBe("");
+});
+
 it("injects a receipt queued after mount only after ready, then removes the completed host", async () => {
   await render(<ReceiptOcrHost />);
   expect(screen.queryByTestId("ocr-webview", { includeHiddenElements: true })).toBeNull();
