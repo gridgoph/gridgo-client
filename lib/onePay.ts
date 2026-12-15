@@ -87,7 +87,7 @@ export function checkoutAttempt(deal: Agreement, quote: Quote, method: Method, e
     return result;
   }
   return {
-    quoteId: quote.quoteId, method,
+    version: deal.version, quoteId: quote.quoteId, method,
     run: () => inFlight ??= run().catch(error => { inFlight = undefined; throw error; }),
   };
 }

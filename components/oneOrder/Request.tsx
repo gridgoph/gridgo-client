@@ -47,9 +47,19 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
   const minor = pesosToMinor(amount);
   const canCounter = !!minor && !!offer && minor < offer.totalMinor;
   const disabled = busy || elapsed;
+  const messageBox = (locked: boolean) => (
+    <View className="flex-row items-center rounded-pill border border-outline px-3">
+      <TextInput value={text} onChangeText={type} editable={!locked} placeholder={"Message " + shop.name + "…"}
+        accessibilityLabel={"Message " + shop.name} placeholderTextColor={c.textMuted} className="min-h-12 flex-1 py-3 text-body text-text-primary" />
+      <Pressable accessibilityLabel="Send message" accessibilityRole="button" disabled={locked || !text.trim()} className="gg-touch items-center justify-center"
+        onPress={async () => { if (await answer({ action: "message", text: text.trim() })) type(current => current === text ? "" : current); }}>
+        <Send color={c.textPrimary} size={18} />
+      </Pressable>
+    </View>
+  );
   if (deal.status === "agreed") return (
     <Pay detail={detail} preferred={preferred} settings={settings} busy={disabled} error={error}
-      refresh={refresh} cancel={() => void answer({ action: "cancel" })} />
+      timeLeft={timer?.label} messageBox={messageBox} refresh={refresh} cancel={() => void answer({ action: "cancel" })} />
   );
   return (
     <FormScreen contentContainerStyle={{ padding: 18, gap: 14 }}
@@ -114,14 +124,7 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
           }} />
         </>}
       </View>}
-      <View className="flex-row items-center rounded-pill border border-outline px-3">
-        <TextInput value={text} onChangeText={type} editable={!disabled} placeholder={"Message " + shop.name + "…"}
-          accessibilityLabel={"Message " + shop.name} placeholderTextColor={c.textMuted} className="min-h-12 flex-1 py-3 text-body text-text-primary" />
-        <Pressable accessibilityLabel="Send message" accessibilityRole="button" disabled={disabled || !text.trim()} className="gg-touch items-center justify-center"
-          onPress={async () => { if (await answer({ action: "message", text: text.trim() })) type(""); }}>
-          <Send color={c.textPrimary} size={18} />
-        </Pressable>
-      </View>
+      {messageBox(disabled)}
     </FormScreen>
   );
 }

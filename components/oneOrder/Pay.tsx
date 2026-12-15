@@ -1,7 +1,7 @@
 import { rememberOrder } from "@/store/oneOrders";
 import { Stack, useRouter } from "expo-router";
 import { Clock, MapPin } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CheckoutApproval } from "@/components/approval/CheckoutApproval";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
@@ -17,7 +17,7 @@ import { userFacingError } from "@/lib/copy";
 import { distanceLabel } from "@/lib/express";
 import { needsReplacementAcknowledgement, replacementRule } from "@/lib/expressReplacement";
 import { liveGeneration } from "@/lib/live";
-import { checkoutAttempt, offeredMethods, type Destination, type Method, type Quote } from "@/lib/onePay";
+import { checkoutAttempt, offeredMethods, type Destination, type Method } from "@/lib/onePay";
 import { listRequests, type Detail } from "@/lib/oneRequest";
 import { pinPesos } from "@/lib/printerMap";
 import { dateWords, agreementApproval, jobSummary } from "@/lib/serviceOrder";
@@ -29,6 +29,7 @@ import { Choices, Label } from "./Controls";
 
 type Props = {
   detail: Detail; settings: PlatformSettings; preferred: Destination;
+  timeLeft?: string; messageBox: (locked: boolean) => ReactNode;
   cancel: () => void; refresh: () => Promise<void>; busy: boolean; error: string;
 };
 
@@ -40,12 +41,16 @@ export function Pay(props: Props) {
   const [choice, choose] = useState(preferred);
   const mode = modes.includes(choice) ? choice : modes[0];
   const [editing, edit] = useState(false);
-  const { quote, address, places, choose: select, error, retry } = usePayQuote(deal, mode);
-  const { placing, footer, options } = useConfirmation(props, quote, retry);
+  const pricing = usePayQuote(deal, mode);
+  const { quote, address, places, choose: select, error, retry } = pricing;
+  const { placing, footer, options } = useConfirmation(props, pricing);
   const pickup = mode === "pickup";
   const point = quote?.pickup;
   const distance = point?.distanceMeters ?? NaN;
   const locked = placing || props.busy;
+  const messages = deal.events.filter(event => event.kind === "message");
+  const sent = messages[messages.length - 1];
+  const latest = messages.reverse().find(message => !message.mine);
   const title = <Stack.Screen options={{ title: "Pay" }} />;
   return (
     <FormScreen contentContainerStyle={{ padding: 18, gap: 16 }}
@@ -58,7 +63,15 @@ export function Pay(props: Props) {
           {!!deal.agreedMinor && pinPesos(deal.agreedMinor)} agreed · {deal.mode === "now" ? "Print now" : dateWords(deal.date)}
           {Number.isFinite(shop.distanceMeters) && " · " + (shop.distanceApproximate ? "about " : "") + distanceLabel(shop.distanceMeters) + " from you"}
         </Text>
+        <Text accessibilityRole="timer" className="text-body font-bold text-text-primary">
+          {props.timeLeft && deal.mode === "now" ? "Time left to pay " + props.timeLeft : "Pay by " + dateWords(deal.expiresAt, true)}
+        </Text>
       </View>
+      {latest && <Text accessibilityLiveRegion="polite" className="self-start rounded-card bg-surface-variant px-3 py-2 text-body text-text-primary">
+        {latest.text}
+      </Text>}
+      {sent?.mine && <Text className="self-end rounded-card bg-action-yellow px-3 py-2 text-body text-action-yellow-on">{sent.text}</Text>}
+      {props.messageBox(locked)}
       <Choices segmented options={["delivery","pickup"].filter(m => modes.includes(m as Destination)).map(id =>
         ({ id, label: id === "pickup" ? "Pickup" : "Delivery", selected: id === mode }))}
         choose={id => { if (!locked && id !== mode) { choose(id as Destination); edit(false); retry(); } }} />
@@ -105,7 +118,7 @@ export function Pay(props: Props) {
   );
 }
 
-function useConfirmation({ detail, settings, refresh, busy }: Props, quote: Quote | undefined, retry: () => void) {
+function useConfirmation({ detail, settings, refresh, busy }: Props, { quote, retry, reviewId, checking }: ReturnType<typeof usePayQuote>) {
   const { deal, request: { job } } = detail;
   const router = useRouter();
   const [placing, setPlacing] = useState(false);
@@ -114,13 +127,13 @@ function useConfirmation({ detail, settings, refresh, busy }: Props, quote: Quot
   const last = useRef<ReturnType<typeof checkoutAttempt> | null>(null);
   const [error, warn] = useState("");
   const [category, setCategory] = useState("");
-  const scope = ["one-order", deal.id, deal.version, quote?.quoteId].join(":");
+  const scope = ["one-order", deal.id, reviewId].join(":");
   const rights = useArtworkRights(s => s.agreed[scope] === true);
   const draft = useApproval(s => s.drafts[scope]);
-  const [choice, choose] = useState<{ quote: Quote; method: Method }>();
-  const [accepted, consent] = useState<Quote>();
-  const [reviewed, review] = useState<Quote>();
-  const [acknowledged, acknowledge] = useState<Quote>();
+  const [choice, choose] = useState<{ scope: string; method: Method }>();
+  const [accepted, consent] = useState<string>();
+  const [reviewed, review] = useState<string>();
+  const [acknowledged, acknowledge] = useState<string>();
   const [expanded, expand] = useState(false);
   const now = useServerDeadlineNow(quote?.expiresAt);
   const needsCategory = settings.approvalProofRequired && !category;
@@ -140,18 +153,18 @@ function useConfirmation({ detail, settings, refresh, busy }: Props, quote: Quot
   if (!quote) return { placing, footer: null, options: null };
   const { payment: p, priceChange } = quote;
   const methods = offeredMethods(quote, deal, now);
-  const method = choice?.quote === quote && methods.includes(choice.method) ? choice.method : methods[0];
+  const method = choice?.scope === scope && methods.includes(choice.method) ? choice.method : methods[0];
   const pickup = quote.fulfillmentMode === "pickup";
   const express = deal.mode === "now";
   const needsAck = express && method === "cash" && needsReplacementAcknowledgement(settings);
   const proof = category && agreementApproval(settings, category);
   const status = proof ? approvalStatus(draft, proof, scope) : "given";
-  const locked = busy || placing;
+  const locked = busy || placing || checking;
   const reason = locked ? "Checking your request…" :
     !method ? (p.held ? "Payment held." : "Check the available payment options.") :
-    priceChange && accepted !== quote ? "Confirm the new total." :
-    express && reviewed !== quote ? "Check the preview and select Looks right." :
-    needsAck && acknowledged !== quote ? "Review the file replacement rule." :
+    priceChange && accepted !== quote.quoteId ? "Confirm the new total." :
+    express && reviewed !== scope ? "Check the preview and select Looks right." :
+    needsAck && acknowledged !== scope ? "Review the file replacement rule." :
     !rights ? "Confirm you have the right to print this artwork." :
     needsCategory ? "Checking approval requirements…" :
     status !== "given" ? "Approve the print details." : "";
@@ -163,7 +176,7 @@ function useConfirmation({ detail, settings, refresh, busy }: Props, quote: Quot
     setPlacing(true);
     warn("");
     try {
-      if (last.current?.quoteId !== quote.quoteId || last.current.method !== method) {
+      if (last.current?.version !== deal.version || last.current.quoteId !== quote.quoteId || last.current.method !== method) {
         const artworkRights = await artworkRightsPayload();
         const approval: ApprovalBody | undefined = proof ? {
           accepted: true, method: proof, device: await approvalDevice(),
@@ -171,8 +184,8 @@ function useConfirmation({ detail, settings, refresh, busy }: Props, quote: Quot
         } : undefined;
         if (owner !== liveGeneration() || !useArtworkRights.getState().agreed[scope]) return;
         last.current = checkoutAttempt(deal, quote, method, {
-          approval, artworkRights, confirmed: reviewed?.payment.expressConfirmation,
-          consent: accepted === quote, replacement: needsAck,
+          approval, artworkRights, confirmed: reviewed === scope ? quote.payment.expressConfirmation : undefined,
+          consent: accepted === quote.quoteId, replacement: needsAck,
         });
       }
       const placed = await last.current.run();
@@ -199,24 +212,24 @@ function useConfirmation({ detail, settings, refresh, busy }: Props, quote: Quot
       <Choices segmented options={methods.map(id => ({
         id, selected: id === method, label: id === "qr" ? "QR / e-wallet" : pickup ? "Pay cash on counter" : "Cash on delivery",
       }))} choose={id => {
-        if (!locked) { choose({ quote, method: id as Method }); acknowledge(undefined); }
+        if (!locked) { choose({ scope, method: id as Method }); acknowledge(undefined); }
       }} />
     </>}
     {p.qrOpensAt && !methods.includes("qr") && <ErrorLine text={"QR opens " + dateWords(p.qrOpensAt, true)} retry={retry} />}
     {!method && !p.qrOpensAt && <ErrorLine text={p.held ? "Payment held" : "Check your total and payment options again."} retry={retry} />}
     {priceChange && <CheckboxRow label={"I agree to the new total of " + pinPesos(p.totalMinor)}
       hint={"Voucher unavailable. Printing changed from " + pinPesos(priceChange.previousPrintMinor) + " to " + pinPesos(priceChange.printMinor) + "."}
-      checked={accepted === quote} onChange={yes => consent(yes ? quote : undefined)} disabled={locked} />}
+      checked={accepted === quote.quoteId} onChange={yes => consent(yes ? quote.quoteId : undefined)} disabled={locked} />}
     {method && express && <>
       <CheckboxRow label="Looks right" hint={[jobSummary(job), quantity, artworkNames(job)].join(" · ")}
-        checked={reviewed === quote} onChange={yes => review(yes ? quote : undefined)} disabled={locked} />
+        checked={reviewed === scope} onChange={yes => review(yes ? scope : undefined)} disabled={locked} />
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} className="min-h-11 justify-center" onPress={() => expand(!expanded)}>
         <Text className="text-body font-bold text-text-primary">{expanded ? "Hide preview" : "View preview"}</Text>
       </Pressable>
       {expanded && job.files.map(({ file }) => <ArtworkPreview key={file.fileId} file={file} />)}
     </>}
-    {needsAck && <CheckboxRow label={replacementRule} checked={acknowledged === quote}
-      onChange={yes => acknowledge(yes ? quote : undefined)} disabled={locked} />}
+    {needsAck && <CheckboxRow label={replacementRule} checked={acknowledged === scope}
+      onChange={yes => acknowledge(yes ? scope : undefined)} disabled={locked} />}
     {method && <ArtworkRightsBox scope={scope} onOpen={href => router.push(href)} disabled={locked} />}
     {needsCategory && <ErrorLine text="Checking approval requirements…" retry={retry} />}
     {!!proof && !!method && <CheckoutApproval method={proof} items={[{
