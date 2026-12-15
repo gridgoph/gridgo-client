@@ -1,5 +1,5 @@
 import { ChevronRight, Search } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { FormScreen } from "@/components/FormScreen";
 import { ServiceSymbol } from "@/components/express/ShopProfileParts";
@@ -11,7 +11,11 @@ import { availableOptions } from "@/lib/serviceOptions";
 import type { PrintService } from "@/lib/serviceOrder";
 import { Label } from "./Controls";
 
-export type Start = { category: string; q?: string; product?: string };
+export type Start = { category: string; q?: string; product?: string; box?: string };
+export function serviceHref(query: string, service: PrintService, box?: string) {
+  return { pathname: "/services" as const, params: { category: "search", q: query, product: service.serviceId, box } };
+}
+
 export type PickService = (service: PrintService, box?: string) => void;
 
 function rows(services: PrintService[]) {
@@ -33,12 +37,15 @@ export function Services({ start, pick }: { start: Start; pick: PickService }) {
         <TextInput accessibilityLabel="Search services" value={query} onChangeText={search}
           className="min-h-14 flex-1 text-body text-text-primary" placeholder="Search what GRIDGO prints" placeholderTextColor={c.textMuted} />
       </View>
-      <ServiceResults category={start.category} query={query} pick={pick} />
+      <ServiceResults category={start.category} query={query} pick={pick} start={start} />
     </FormScreen>
   );
 }
 
-export function ServiceResults({ query, category, pick }: { query: string; category: string; pick: PickService }) {
+export function ServiceResults({ query, category, pick, start }: { start?: Start; query: string; category: string; pick: PickService }) {
+  const initial = useRef(start);
+  const onPick = useRef(pick);
+  useEffect(() => { onPick.current = pick; });
   const [result, set] = useState<{ items?: PrintService[]; error?: string; key: string }>();
   const [attempt, retry] = useState(0);
   const c = useThemeColors();
@@ -47,7 +54,12 @@ export function ServiceResults({ query, category, pick }: { query: string; categ
     const controller = new AbortController();
     const timer = setTimeout(() => {
       oneServices(category, query, controller.signal).then(({ services }) => {
-        if (!controller.signal.aborted) set({ key, items: services });
+        if (controller.signal.aborted) return;
+        const open = initial.current;
+        initial.current = undefined;
+        const match = open?.product && services.find(s => s.serviceId === open.product && canChoose(s));
+        if (open && match && query === (open.q ?? "")) onPick.current(match, open.box);
+        else set({ key, items: services });
       }).catch(() => {
         if (!controller.signal.aborted) set({ key, error: "Services couldn’t load. Check your connection." });
       });

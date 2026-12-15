@@ -15,7 +15,7 @@ export function OrderStart({ flow, start, timing, choose, focusWhen, proceed }: 
   if (step === "services") return (
     <>
       <Stack.Screen options={{ title: "What do you want to print?" }} />
-      <Services start={start} pick={(service, box) => {
+      <Services start={job ? { ...start, product: undefined } : start} pick={(service, box) => {
         choose({ mode: "now" });
         flow.pick(service, box);
       }} />

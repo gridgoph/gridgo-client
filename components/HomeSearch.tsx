@@ -10,7 +10,10 @@ import {
   View,
   type TextStyle,
 } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { oneOrderOn } from "@/lib/oneOrder";
+import { usePlatformSettings } from "@/store/platformSettings";
+import { ServiceResults, serviceHref } from "@/components/oneOrder/Services";
+import { useFocusEffect, useRouter } from "expo-router";
 
 import { useThemeColors } from "@/hooks/useTheme";
 import { homeSearch, homeSearchAnnouncement, splitMatch } from "@/lib/homeSearch";
@@ -76,6 +79,8 @@ export function HomeSearch({
   const containerRef = useRef<View>(null);
 
   const search = useMemo(() => homeSearch(categories, query), [categories, query]);
+  const unified = usePlatformSettings(s => oneOrderOn(s.settings));
+  const router = useRouter();
   const showResults = open && search.searching;
 
   useEffect(() => {
@@ -140,12 +145,12 @@ export function HomeSearch({
   }, []);
 
   useEffect(() => {
-    if (!showResults) return;
+    if (!showResults || unified) return;
     const timer = setTimeout(() => {
       AccessibilityInfo.announceForAccessibility(homeSearchAnnouncement(search, query));
     }, ANNOUNCE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [showResults, search, query]);
+  }, [showResults, search, query, unified]);
 
   const pick = (category: ProductCategory, subcategory: ProductSubcategory) => {
     setQuery("");
@@ -223,7 +228,14 @@ export function HomeSearch({
         ) : null}
       </View>
 
-      {showResults ? (
+      {showResults && unified ? (
+        <View className="mt-3">
+          <ServiceResults query={query} category="" pick={(service, box) => {
+            close();
+            router.push(serviceHref(query, service, box));
+          }} />
+        </View>
+      ) : showResults ? (
         <View className="mt-2 gg-card-flush" testID="home-search-results">
           {search.rows.length ? (
             search.rows.map((row, index) => (
