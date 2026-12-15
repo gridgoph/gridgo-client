@@ -5,6 +5,8 @@ import { Pressable, Text, View } from "react-native";
 import { OrderReference } from "@/components/OrderReference";
 import { ReadyTime } from "@/components/ReadyTime";
 import { StatusChip } from "@/components/StatusChip";
+import { oneOrderOn } from "@/lib/oneOrder";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp, type Order } from "@/lib/api";
 import { groupTag } from "@/lib/basketGroups";
@@ -44,6 +46,7 @@ type Props = {
  * reader.
  */
 export function OrderCard({ order, onPress, onReorder, updating = false }: Props) {
+  const oneOrderEnabled = usePlatformSettings(s => oneOrderOn(s.settings));
   const colors = useThemeColors();
   const meta = updating
     ? { label: "Updating…", tone: "neutral", icon: "clock" } as const
@@ -98,7 +101,7 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
         accessibilityState={{ busy: updating, disabled: updating }}
         accessibilityRole="button"
         accessibilityLabel={updating ? `${order.title}, ${orderReferenceSpoken(order.id) ?? order.id}. Updating order` : `${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : recoveryLine ? `. ${recoveryLine}` : ""}`}
-        accessibilityHint={updating ? undefined : orderWaitingOn(order) ?? undefined}
+        accessibilityHint={updating ? undefined : orderWaitingOn(order, oneOrderEnabled) ?? undefined}
         className="p-4"
       >
         {({ pressed }) => (

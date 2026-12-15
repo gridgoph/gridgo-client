@@ -9,7 +9,12 @@ import { job, shop } from "@/test/serviceOrder";
 
 jest.mock("@/hooks/useOneQuote", () => ({ useOneQuote: jest.fn() }));
 jest.mock("@/components/express/PrinterMap", () => ({ PrinterMap: () => null }));
-jest.mock("@/components/express/PrinterStep", () => ({ Chip: () => null }));
+jest.mock("@/components/express/PrinterStep", () => ({
+  Chip: ({ label, onPress }: { label: string; onPress: () => void }) => {
+    const { Text } = jest.requireActual("react-native");
+    return <Text onPress={onPress}>{label}</Text>;
+  },
+}));
 jest.mock("@/components/Sheet", () => ({ Sheet: ({ children, open }: { children: unknown; open: boolean }) => open ? children : null }));
 afterEach(() => jest.restoreAllMocks());
 
@@ -53,4 +58,23 @@ it("refreshes a refused offer and states both server prices before another Send"
   await rendered.rerender(<PrinterStep {...props} />);
   expect(screen.getByText("The price changed from ₱308.50 to ₱450. Check it before you send.")).toBeTruthy();
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { pickup: null, deliveryAvailable: true, shown: "Deliver", hidden: "Pick up", destination: "pickup" as const },
+  { pickup: "office", deliveryAvailable: false, shown: "Pick up", hidden: "Deliver", destination: "delivery" as const },
+])("only offers $shown when the preferred method is unavailable", async ({ pickup, deliveryAvailable, shown, hidden, destination }) => {
+  const printer = { ...shop, pickup, deliveryAvailable, selectionToken: "offer" };
+  jest.mocked(useOneQuote).mockReturnValue({
+    fresh: true, retry: jest.fn(), loading: false, admin: undefined, error: "",
+    data: { shops: [printer], pick: { supplierId: printer.supplierId, reason: "Nearest" } },
+  });
+  const prefer = jest.fn();
+  await renderScreen(<PrinterStep job={job} timing={{ mode: "dated", date: "2099-01-01" }}
+    update={jest.fn()} prefer={prefer} send={jest.fn()} admin={jest.fn()} fallback={jest.fn()}
+    destination={destination} clearError={jest.fn()} filters={{ place: { lat: 7, lng: 125, label: "Home", addressId: null }, verifiedOnly: false }} />);
+  await fireEvent.press(screen.getByText(shown));
+  expect(screen.queryByText(hidden)).toBeNull();
+  await fireEvent.press(screen.getByRole("radio", { name: shown, checked: true }));
+  expect(prefer).toHaveBeenCalledWith(pickup ? "pickup" : "delivery");
 });

@@ -2,9 +2,10 @@ import type { ExpressShop } from "@/lib/api";
 import type { DefaultPlaceSpot } from "@/lib/expressPlace";
 import { oneBody, type Dates, type Timing } from "@/lib/oneOrder";
 import type { Priority, PriorityRanking } from "@/lib/priorities";
-import { dateWords, positive, type Job } from "@/lib/serviceOrder";
+import { dateWords, positive, type Job, type Shop } from "@/lib/serviceOrder";
 
 export type Printer = ExpressShop & {
+  pickup?: Shop["pickup"];
   selectionToken?: string;
   acceptStartsAt?: string;
   rush?: boolean;

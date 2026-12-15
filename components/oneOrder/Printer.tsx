@@ -49,6 +49,10 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
   const shops = map?.shops ?? [];
   const id = selected || map?.pick?.supplierId;
   const shop = shops.find(s => s.supplierId === id) ?? shops.find(s => s.supplierId === map?.pick?.supplierId);
+  const modes: Destination[] = [];
+  if (shop?.pickup === "office" || shop?.pickup === "shop") modes.push("pickup");
+  if (shop?.deliveryAvailable) modes.push("delivery");
+  const method = modes.includes(destination) ? destination : modes[0];
   const recommended = !!shop && shop.supplierId === map?.pick?.supplierId;
   const pickDate = () => fallback(map ? suggestedDate(map) : "");
   const oldPrice = previous?.price?.totalMinor;
@@ -96,7 +100,7 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
       <ScrollView horizontal className="flex-grow-0" showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
         <Chip accessibilityLabel="Your priorities" on={false} onPress={() => show("priority")}><SlidersHorizontal size={20} color={c.textPrimary} /></Chip>
-        <Chip label={destination === "pickup" ? "Pick up" : "Deliver"} on caret onPress={() => show("method")} />
+        {method && <Chip label={method === "pickup" ? "Pick up" : "Deliver"} on caret onPress={() => show("method")} />}
         <Chip label={MAP_SORTS.find(s => s.value === sort)?.chip} on={false} caret onPress={() => show("list")} />
         <Chip label="Verified" role="checkbox" on={filters.verifiedOnly} onPress={() => {
           select("");
@@ -104,7 +108,7 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
         }} />
       </ScrollView>
       <View className="flex-1">
-        <PrinterMap cards={cards} place={filters.place} selectedId={shop?.supplierId ?? null}
+        <PrinterMap frameSinglePrinter cards={cards} place={filters.place} selectedId={shop?.supplierId ?? null}
           minimumMinor={null} padBottom={pad} recenterKey={center} onPrinter={id => { remember(undefined); select(id); }} searching={quote.loading} />
         <Pressable accessibilityRole="button" accessibilityLabel="Centre on my location" className="absolute right-4 top-4 h-14 w-14 items-center justify-center rounded-pill bg-surface"
           onPress={() => { locate(true); recenter(n => n + 1); }}>
@@ -170,9 +174,11 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
       </View>
       {panel === "priority" && isCompleteRanking(map?.ranking) && <Priorities ranking={map.ranking} close={close}
         saved={() => { select(""); close(); quote.retry(); }} />}
-      <Sheet open={panel === "method"} onClose={close} title="How you get it" subtitle="Choose at Pay after the shop accepts.">
-        {(["pickup","delivery"] as const).map(mode =>
-          <Pressable key={mode} accessibilityRole="radio" accessibilityState={{ selected: destination === mode }} className="min-h-14 justify-center px-4"
+      <Sheet open={panel === "method"} onClose={close} title="How you get it" subtitle={modes.length === 1
+        ? method === "delivery" ? "This printer offers delivery only." : "This printer offers pickup only."
+        : "Choose at Pay after the shop accepts."}>
+        {modes.map(mode =>
+          <Pressable key={mode} accessibilityRole="radio" accessibilityState={{ checked: method === mode }} className="min-h-14 justify-center px-4"
             onPress={() => { prefer(mode); close(); }}><Text className="text-body font-bold text-text-primary">{mode === "pickup" ? "Pick up" : "Deliver"}</Text></Pressable>)}
       </Sheet>
       <Sheet open={panel === "list"} onClose={close} title="Printers">

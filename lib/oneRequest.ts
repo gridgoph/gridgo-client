@@ -1,7 +1,8 @@
 import { newIdempotencyKey, request } from "@/lib/api";
 import { oneBase, type Timing } from "@/lib/oneOrder";
 import { canRequest, mapBody, type Filters, type Printer } from "@/lib/onePrinter";
-import type { Deal, Job } from "@/lib/serviceOrder";
+import { pinPesos } from "@/lib/printerMap";
+import { dateWords, type Deal, type Job } from "@/lib/serviceOrder";
 import type { PendingRequest } from "@/lib/serviceOrderApi";
 
 export type Agreement = Omit<Deal, "status" | "payment" | "expiresAt"> & {
@@ -58,6 +59,11 @@ export type Answer =
 
 export function active(deal: Agreement) {
   return ["waiting", "discussing", "agreed"].includes(deal.status) && !deal.orderId;
+}
+
+export function messageLine(event: Extract<Deal["events"][number], { kind: "message" }>) {
+  if (!event.mine || !event.counterMinor) return event.text;
+  return ["Your counter", pinPesos(event.counterMinor), event.date && dateWords(event.date)].filter(Boolean).join(" · ");
 }
 
 export function openPrice(deal: Agreement) {

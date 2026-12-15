@@ -20,6 +20,7 @@ import {
   balanceDue,
   downpaymentDue,
   installmentUnderReview,
+  isInstallmentConfirmed,
   payActionTitle,
   paymentInstallment,
   paysInFull,
@@ -417,7 +418,7 @@ const PAID_IN_FULL_WAITING_ON: Record<string, string> = {
   payment_authorized: "Your payment is confirmed. Your supplier starts production next.",
 };
 
-export function orderWaitingOn(order: Order): string | null {
+export function orderWaitingOn(order: Order, oneOrderEnabled = false): string | null {
   if (order.heldPayment?.status === "disputed") return "Operations is reviewing your report. Payment release is paused.";
   if (order.heldPayment?.status === "refund_pending") return "Open the order to check your refund.";
   if (order.heldPayment?.status === "refunded") return "GRIDGO has completed the refund.";
@@ -463,6 +464,11 @@ export function orderWaitingOn(order: Order): string | null {
   // Paid, and the file is with GRIDGO before the shop hears of the job (#122).
   if (order.state === "needs_qa" && order.fileCheck?.status === "pending") {
     return FILE_CHECK_AFTER_PAYMENT;
+  }
+  if (oneOrderEnabled && order.scheduling?.source === "agreement" &&
+      (order.state === "supplier_assigned" || order.state === "payment_authorized") &&
+      inFull && isInstallmentConfirmed(paymentInstallment(order, "downpayment"))) {
+    return "Your payment is confirmed. The shop starts your job next.";
   }
   if (collectsAtOffice(order) && COLLECT_WAITING_ON[order.state]) return COLLECT_WAITING_ON[order.state];
   if (inFull && PAID_IN_FULL_WAITING_ON[order.state]) return PAID_IN_FULL_WAITING_ON[order.state];

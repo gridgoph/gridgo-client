@@ -16,6 +16,8 @@ import { Pressable, Text, View } from "react-native";
 
 import { OrderStageRail } from "@/components/OrderStageRail";
 import { ReadyTime } from "@/components/ReadyTime";
+import { oneOrderOn } from "@/lib/oneOrder";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { Order } from "@/lib/api";
 import {
@@ -195,12 +197,13 @@ export function HomeActionRow({ order, onPress, updating = false }: { order: Ord
  * opens the job.
  */
 export function HomeJobRow({ order, onPress }: { order: Order; onPress: () => void }) {
+  const oneOrderEnabled = usePlatformSettings(s => oneOrderOn(s.settings));
   const colors = useThemeColors();
   const meta = orderStateMeta(order);
   const kind = fulfilmentRailKind(order.fulfillmentMode);
   const stage = orderStageIndex(order.state, order.fulfillmentMode);
   const moved = order.updatedAt ? formatRelativeTime(order.updatedAt) : null;
-  const next = orderWaitingOn(order);
+  const next = orderWaitingOn(order, oneOrderEnabled);
   // A cancelled job will not be ready, so it carries no ready date.
   const promised = order.state === "cancelled" ? null : readyByDate(order.promiseBy);
   const StateIcon = ICONS[meta.icon];

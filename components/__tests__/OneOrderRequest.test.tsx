@@ -29,6 +29,8 @@ it("labels an increase and only sends a positive counter below the offer", async
   const initial = proposal(45000);
   const call = jest.spyOn(api, "request").mockResolvedValue({ deal: initial.deal });
   await renderScreen(<Request {...props} initial={initial} />);
+  expect(screen.getByText(/Your turn. Agree/)).toBeTruthy();
+  expect(screen.queryByText(/Waiting for the shop|The shop opens/)).toBeNull();
   expect(screen.getByText("₱141.50 more than before (₱308.50)")).toBeTruthy();
   expect(screen.queryByText("₱308.50")).toBeNull();
   await fireEvent.press(screen.getByText("Counter"));
@@ -61,4 +63,17 @@ it("keeps an error on the failed offer and drops it after recovery", async () =>
   await act(async () => { await result.current.refresh(); });
   expect(result.current.detail?.deal.status).toBe("agreed");
   expect(result.current.error).toBe("");
+});
+
+it("shows a counter once, with the proposed day and a peso amount", async () => {
+  const initial = proposal(210000);
+  initial.deal.actionBy = "supplier";
+  initial.deal.events = [{
+    kind: "message", id: "counter", mine: true, sentAt: end, counterMinor: 195000,
+    date: "2026-12-18", text: "Counter · PHP 1950.00 · 2026-12-18",
+  }];
+  await renderScreen(<Request {...props} initial={initial} />);
+  expect(screen.getByText(/Your counter · ₱1,950 · Fri,? 18 Dec$/)).toBeTruthy();
+  expect(screen.queryByText(/PHP 1950/)).toBeNull();
+  expect(screen.getByText(/Waiting for the shop to accept/)).toBeTruthy();
 });

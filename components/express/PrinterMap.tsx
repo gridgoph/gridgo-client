@@ -30,6 +30,7 @@ export const PrinterMap = memo(function PrinterMap({
   selectedId,
   minimumMinor,
   deliveryMinimumMinor = null,
+  frameSinglePrinter,
   padBottom,
   recenterKey,
   onPrinter,
@@ -49,6 +50,7 @@ export const PrinterMap = memo(function PrinterMap({
   deliveryMinimumMinor?: number | null;
   /** How much of the map's foot the bottom panel covers. */
   padBottom: number;
+  frameSinglePrinter?: boolean;
   recenterKey: number;
   onPrinter: (id: string) => void;
   /** The long-pressed spot waiting for "Use this spot?". */
@@ -105,6 +107,7 @@ export const PrinterMap = memo(function PrinterMap({
         place,
         printers: pins,
         routeColor: colors.actionYellow,
+        frameSinglePrinter,
         padBottom,
         recenterKey,
         frame,
@@ -116,7 +119,7 @@ export const PrinterMap = memo(function PrinterMap({
         fanInsetTop: LOCATE_BUTTON_FOOT,
         locateInset: LOCATE_BUTTON_INSET,
       }),
-    [theme, place, pins, colors.actionYellow, padBottom, recenterKey, frame, hasLongPress, pending, searching, reduceMotion, groups],
+    [theme, place, pins, colors.actionYellow, frameSinglePrinter, padBottom, recenterKey, frame, hasLongPress, pending, searching, reduceMotion, groups],
   );
   const pick = useCallback(
     (id: string) => {

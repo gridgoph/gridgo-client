@@ -47,6 +47,7 @@ import { ExactColoursRecord } from "@/components/ExactColoursRecord";
 import { ApprovalRecordSummary } from "@/components/approval/ApprovalRecordSummary";
 import { FoldSection } from "@/components/FoldSection";
 import { OrderSummary } from "@/components/oneOrder/OrderSummary";
+import { oneOrderOn } from "@/lib/oneOrder";
 import { useOrderRequest } from "@/store/oneOrders";
 import { LatestProgressCard } from "@/components/LatestProgressCard";
 import { CoverSpineRecord } from "@/components/CoverSpineRecord";
@@ -383,7 +384,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   }
 
   const nextAction = orderNextAction(order);
-  const waitingOn = orderWaitingOn(order);
+  const waitingOn = orderWaitingOn(order, oneOrderOn(platformSettings));
   // Out of hours, or held by a closure: the card under the docket says when
   // GRIDGO reviews the artwork, so the docket does not say it twice.
   const reviewWait = orderReviewView(order);
