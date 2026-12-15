@@ -22,6 +22,11 @@ it("a dispute replaces the action even if a claim is separately released", () =>
   expect(orderWaitingOn(order)).toContain("paused");
 });
 
+it.each(["released", "refunded"] as const)("does not ask for another check after payment is %s", (status) => {
+  const order = refundOrder({ state: "issue_window_open", heldPayment: { ...payment, status } });
+  expect(orderNextAction(order)).toBeNull();
+});
+
 it("never offers a new refund during receipt reconciliation or after repayment", () => {
   for (const status of ["refund_pending", "refunded"] as const) {
     const order = refundOrder({ heldPayment: { ...payment, status } });

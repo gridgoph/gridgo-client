@@ -890,7 +890,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         </ScrollView>
       )}
 
-      {!rerouting && settings?.bigOrders?.enabled === true ? <ExpressBigOrderNotice pages={pages} /> : null}
+      {!rerouting && settings?.bigOrders?.enabled === true ? <ExpressBigOrderNotice pages={pages} className="mx-4 mb-2" /> : null}
       <View className="flex-1" onLayout={(event) => setMapHeight(event.nativeEvent.layout.height)}>
         <PrinterMap
           place={place}

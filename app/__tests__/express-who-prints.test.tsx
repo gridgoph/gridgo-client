@@ -1,7 +1,8 @@
 import { screen } from "@testing-library/react-native";
 
 import { PrinterStep } from "@/components/express/PrinterStep";
-import type { ExpressShop } from "@/lib/api";
+import { checkBigOrder, type ExpressShop, type PlatformSettings } from "@/lib/api";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { defaultPrint } from "@/lib/express";
 import { renderScreen } from "@/test/renderScreen";
 import { printerCard, printersRead, seedWhoPrints, WHO_PRINTS_FILE } from "@/test/whoPrintsFixtures";
@@ -12,6 +13,7 @@ jest.mock("@/lib/api", () => ({
   listAddresses: jest.fn(async () => []),
   readExpressPrinters: jest.fn(),
   createExpressDraft: jest.fn(),
+  checkBigOrder: jest.fn(),
 }));
 
 // gridgo-client#478 (1A336F51): the full-screen "Who prints it?" map. No presses in this file.
@@ -82,3 +84,17 @@ it("asks for a saved place before delivering", async () => {
 function seedFilters() {
   return jest.requireActual("@/lib/printerMap").NO_FILTERS;
 }
+
+it("insets a big-order notice above the full-width printer map", async () => {
+  const read = printersRead([priced(4350)]);
+  seedWhoPrints({ fulfilment: "pickup", printers: read, shops: read.shops });
+  usePlatformSettings.setState({ settings: { bigOrders: { enabled: true } } as PlatformSettings });
+  jest.mocked(checkBigOrder).mockResolvedValue({ isBigOrder: true, triggers: [
+    { serviceName: "Documents", orderedQuantity: 12, limitQuantity: 12, limitUnit: "pages" },
+  ] });
+  await renderScreen(<PrinterStep />);
+  const notice = await screen.findByText("Big order · Documents · 12 pages");
+  expect(notice.parent?.props.className).toContain("mx-4");
+  expect(notice.parent?.props.className).toContain("mb-2");
+  expect(screen.getByTestId("printer-map")).toBeTruthy();
+});

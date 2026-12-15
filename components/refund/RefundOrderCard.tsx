@@ -7,7 +7,7 @@ import { StatusChip } from "@/components/StatusChip";
 import { shopFailureRefundView } from "@/lib/heldPayment";
 import type { Order, Refund } from "@/lib/api";
 import { replacementRefundView } from "@/lib/expressReplacement";
-import { isDeliveryCredit, refundEntryNote, refundHeadline, refundMeta, type RefundEntry } from "@/lib/refunds";
+import { canReplaceDestination, isDeliveryCredit, refundEntryNote, refundHeadline, refundMeta, type RefundEntry } from "@/lib/refunds";
 
 /**
  * Where this order's refund stands, on the order itself.
@@ -23,7 +23,7 @@ export function RefundOrderCard({ refund, order, onOpen }: { refund: Refund; ord
   const failure = shopFailureRefundView(order, refund);
   const { headline, detail } = replacement?.copy ?? failure?.copy ?? refundHeadline(refund);
   const credit = isDeliveryCredit(refund);
-  const addQr = failure && !failure.noCash && !refund.destination && refund.status === "requested";
+  const addQr = failure && !failure.noCash && !refund.destination && canReplaceDestination(refund);
   return (
     <View className="gg-card gap-4">
       <View className="gap-2">

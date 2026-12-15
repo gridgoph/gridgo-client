@@ -308,6 +308,7 @@ export function orderNextAction(order: Order): OrderNextAction | null {
   // issue window all wait on Operations' decision, so nothing is asked of
   // the client until it is made.
   if (order.refundHold || order.heldPayment?.status === "disputed" || order.heldPayment?.status === "refund_pending") return null;
+  if (isIssueWindowState(order.state) && order.heldPayment && order.heldPayment.status !== "held") return null;
   if (cashDebtOutstanding(order)) return { title: "Review your cash order", body: "Open the cash status for online repayment or Operations’ review. Cash stays unavailable until repayment is confirmed.", tone: "warning", icon: "wallet" };
   // The shop could not take the job, or asked for more time: the order is
   // stopped on the client's decision, so that decision comes before anything

@@ -14,7 +14,7 @@ export function heldPaymentView(payment?: HeldPayment | null) {
       return {
         title: "Paid and held by GRIDGO",
         detail: due
-          ? `Automatic release on ${due} unless you report a problem. Tap Got it to release earlier.`
+          ? `Automatic release on ${due} unless you report a problem.`
           : "After pickup or delivery, you have 24 hours to check your order. Report a problem to pause release.",
       };
     case "disputed":

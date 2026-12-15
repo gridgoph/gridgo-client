@@ -3,7 +3,7 @@ import { act, render, screen } from "@testing-library/react-native";
 import { CountdownPill } from "@/components/express/AcceptFirstParts";
 import { AcceptFirstScreen, resetOpenedDiscussionChats } from "@/components/express/AcceptFirstScreen";
 import { resetServerClock } from "@/lib/serverClock";
-import { FIXED_NOW, seedRequest } from "@/test/acceptFirstFixtures";
+import { acceptFirstOrder, FIXED_NOW, seedRequest } from "@/test/acceptFirstFixtures";
 import { discussingOrder, sentDiscussion } from "@/test/priceDiscussionFixtures";
 import { renderScreen } from "@/test/renderScreen";
 import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
@@ -29,6 +29,11 @@ beforeEach(() => {
 });
 
 const props = { previous: null, now: FIXED_NOW, onResult: jest.fn(), onShowOrder: jest.fn() };
+
+it("makes a price discussion optional while the shop considers the request", async () => {
+  await renderScreen(<AcceptFirstScreen order={acceptFirstOrder({}, { priceMode: "discussion" })} {...props} />);
+  expect(screen.getByLabelText("You can discuss the price before paying, next")).toBeTruthy();
+});
 
 it("keeps the acceptance timer and ordinary wait on a fixed request", async () => {
   const order = discussingOrder(sentDiscussion(), { priceMode: "fixed", acceptBy: new Date(FIXED_NOW + 42000).toISOString() });

@@ -538,7 +538,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
     : paidSome
       ? { label: "Downpayment paid, balance later", state: "done" }
       : { label: express.priceMode === "fixed" ? "Pay the listed price after acceptance"
-          : express.priceMode === "discussion" ? "Agree on the price before paying"
+          : express.priceMode === "discussion" ? "You can discuss the price before paying"
           : "You pay once they accept", state: "next" };
   // A knocked order is for this shop only: GRIDGO never moves it (gridgo-api S4).
   const moveLine = isKnockOrder(order)

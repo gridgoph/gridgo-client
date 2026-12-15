@@ -13,7 +13,6 @@ import { ErrorState } from "@/components/ErrorState";
 import { EvidencePhotoList } from "@/components/EvidencePhotoList";
 import { IssueWindowCountdown } from "@/components/IssueWindowCountdown";
 import { StatusChip } from "@/components/StatusChip";
-import { useServerNow } from "@/hooks/useVoucherClock";
 import { RELEASE_CONFIRMATION } from "@/lib/heldPayment";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -103,12 +102,13 @@ export function IssueWindowCard({ order, onUpdated, onRefresh }: Props) {
   const retryPhoto = useProblemReport((state) => state.retryPhoto);
 
   const payment = order.heldPayment;
-  const now = useServerNow(1000);
+  // Only the countdown needs to tick. It tells the form when this deadline passes.
+  const [elapsedDue, setElapsedDue] = useState<number | null>(null);
   const disputed = payment?.status === "disputed";
   const expiresAt = payment?.releaseDueAt ?? order.issueWindowExpiresAt;
   const hours = payment ? 24 : windowHours;
   const due = Date.parse(expiresAt ?? "");
-  const elapsed = !!payment && serverClockKnown() && now >= due;
+  const elapsed = payment?.status === "held" && elapsedDue === due;
   const load = useCallback(async () => {
     try {
       setIssues(await api.listIssues(order.id));
@@ -144,14 +144,14 @@ export function IssueWindowCard({ order, onUpdated, onRefresh }: Props) {
     hasOpenIssue: disputed || Boolean(openIssue),
     held: payment?.status === "held",
     elapsedOnServer: elapsed,
-    now,
+    now: serverNow(),
   });
   const canAct = status.canReport && (!payment || payment.status === "held");
   const check = checkIssueDescription(description);
   const photoProblem = checkProblemPhotos(photos);
   const decision = issueDecisionView(openIssue?.faultDecision);
   const liveClock =
-    order.state === "issue_window_open" && Number.isFinite(due) && (!payment || (payment.status === "held" && !openIssue));
+    order.state === "issue_window_open" && Number.isFinite(due) && (!payment || (payment.status === "held" && !openIssue && !elapsed));
 
   const beginAction = () => {
     if (sending.current) return false;
@@ -225,7 +225,7 @@ export function IssueWindowCard({ order, onUpdated, onRefresh }: Props) {
             closed. "Issue window open" is already up in the header. */}
         {openIssue || disputed ? (
           <StatusChip tone="info" label="Issue under review" icon="clock" />
-        ) : !status.canReport ? (
+        ) : !status.canReport && !elapsed ? (
           <StatusChip tone="neutral" label="Issue window closed" icon="circle-check" />
         ) : null}
         {/* While the window is open and the order says when it closes, the
@@ -238,13 +238,17 @@ export function IssueWindowCard({ order, onUpdated, onRefresh }: Props) {
               expiresAt={expiresAt}
               windowHours={hours}
               elapsedLabel={status.elapsedLabel}
-              onElapsed={onRefresh}
+              onElapsed={() => {
+                if (payment && serverClockKnown() && serverNow().getTime() >= due) setElapsedDue(due);
+                onRefresh?.();
+              }}
             />
           </View>
         ) : null}
         <Text className="text-h3 text-text-primary">{status.headline}</Text>
         {/* Once Operations has a finding, it is the answer the detail promised. */}
         {decision ? null : <Text className="text-body text-text-secondary">{status.detail}</Text>}
+        {elapsed && !openIssue && onRefresh ? <SecondaryButton label="Refresh" onPress={onRefresh} /> : null}
         {status.consequences && !decision && !openIssue ? (
           <View className="gap-1">
             <Pressable
