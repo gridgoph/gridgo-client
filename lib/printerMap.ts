@@ -285,7 +285,7 @@ export function paymentOpening(shops: ExpressShop[], fulfilment: ExpressFulfilme
     // One payable option is enough to keep Preview quiet. Never restore a
     // stale timestamp from the price when a fresh quote no longer has one.
     const opens = shop.quote ? shop.quote.qrOpensAt : shop.price?.qrOpensAt;
-    if (!opens || !Number.isFinite(Date.parse(opens)) || amount <= 0 || shop.paymentMethods?.includes("cash")) return;
+    if (!opens || !Number.isFinite(Date.parse(opens)) || amount <= 0) return;
     if (!qrOpensAt || Date.parse(opens) < Date.parse(qrOpensAt)) qrOpensAt = opens;
     if (fulfilment === "pickup" && !isHomePrinter(shop)) {
       counterMinor = Math.min(counterMinor ?? amount, amount);

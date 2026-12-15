@@ -9,6 +9,7 @@ import * as api from "@/lib/api";
 import { choicesKey } from "@/lib/express";
 import { expressChoices, useExpress } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
+import { useSession } from "@/store/session";
 import { seedPreview } from "@/test/expressPreviewFixtures";
 import { agreeArtworkRights } from "@/test/legalGate";
 import { renderScreen } from "@/test/renderScreen";
@@ -20,6 +21,9 @@ jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), checkoutExpr
 const now = Date.parse("2026-12-15T12:00:00Z");
 const opens = "2026-12-16T00:00:00Z";
 const tomorrow = "Orders this size can be paid from 8 AM tomorrow.";
+const fallback = "This order can't be paid at this hour. Try again in the morning. Your files are saved.";
+const individual: api.User = { id: "client", role: "client", name: "Sample", email: "", accountType: "individual" };
+const cardProps = { shopPrices: true, revealedOn: "accept" as const, onSend: jest.fn(), onClose: jest.fn() };
 
 function priced(totalMinor: number, qrOpensAt?: string) {
   return printerCard({ quote: { totalMinor, qrOpensAt } as api.ExpressQuote, paymentMethods: ["qr_ph"] });
@@ -29,6 +33,7 @@ afterEach(() => resetServerClock(0, false));
 
 beforeEach(() => {
   resetServerClock(now - Date.now());
+  useSession.setState({ user: individual });
   usePlatformSettings.getState().adopt({
     cash: { enabled: true, limitMinor: 87000 },
     deliveryFeeBands: [],
@@ -54,12 +59,36 @@ it("shows the next opening on Preview and clears it when fresh quotes allow paym
 
 it("does not warn when any priced option can be paid now, or on an older response", async () => {
   expect(paymentOpening([priced(98000, opens), priced(92000)], "pickup")).toBeUndefined();
-  expect(paymentOpening([{ ...priced(40000, opens), paymentMethods: ["cash", "qr_ph"] }], "delivery")).toBeUndefined();
   const print = seedPreview();
   jest.mocked(api.readExpressPrinters).mockResolvedValueOnce(printersRead([priced(92000)]));
   await useExpress.getState().loadFromPrice([print]);
   await renderScreen(<PreviewFooter onContinue={jest.fn()} />);
   expect(screen.queryByText(/Orders this size|review hours|needs QR/)).toBeNull();
+});
+
+it.each([40000, 92000])("shows the opening on delivery Preview and card even if cash is listed (%i)", async (amount) => {
+  const print = seedPreview();
+  useExpress.setState({ fulfilment: "delivery" });
+  const card = { ...priced(amount, opens), paymentMethods: ["cash", "qr_ph"] };
+  expect(paymentOpening([card], "delivery")).toEqual({ qrOpensAt: opens, counterMinor: null });
+  jest.mocked(api.readExpressPrinters).mockResolvedValueOnce(printersRead([card]));
+  await useExpress.getState().loadFromPrice([print]);
+  const { rerender } = await renderScreen(<PreviewFooter onContinue={jest.fn()} />);
+  expect(screen.getByText(tomorrow)).toBeTruthy();
+  await rerender(<PrinterCard {...cardProps} fulfilment="delivery" card={card} />);
+  expect(screen.getByText(tomorrow)).toBeTruthy();
+});
+
+it.each(["business", "organization", undefined] as const)("requires an individual account for counter cash (%s)", async (accountType) => {
+  useSession.setState({ user: { ...individual, accountType } });
+  await renderScreen(<PrinterCard {...cardProps} fulfilment="pickup" card={priced(40000, opens)} />);
+  expect(screen.getByText(tomorrow)).toBeTruthy();
+});
+
+it.each([40000, 92000])("keeps the pickup notice when cash settings are missing (%i)", async (amount) => {
+  usePlatformSettings.setState({ settings: null });
+  await renderScreen(<PrinterCard {...cardProps} fulfilment="pickup" card={priced(amount, opens)} />);
+  expect(screen.getByText(tomorrow)).toBeTruthy();
 });
 
 it("keeps Preview quiet for an affordable pickup until counter cash is switched off", async () => {
@@ -74,12 +103,14 @@ it("keeps Preview quiet for an affordable pickup until counter cash is switched 
 });
 
 it("keeps counter cash quiet below the limit and lets the client send from the card at the limit", async () => {
-  const props = { fulfilment: "pickup" as const, shopPrices: true, revealedOn: "accept" as const, onSend: jest.fn(), onClose: jest.fn() };
+  const props = { ...cardProps, fulfilment: "pickup" as const };
   const { rerender } = await renderScreen(<PrinterCard {...props} card={priced(86999, opens)} />);
   expect(screen.queryByText(tomorrow)).toBeNull();
   await rerender(<PrinterCard {...props} card={priced(87000, opens)} />);
   expect(screen.getByText(tomorrow)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Send order" })).toBeEnabled();
+  await rerender(<PrinterCard {...props} card={priced(92000, opens)} />);
+  expect(screen.getByText(tomorrow)).toBeTruthy();
   await rerender(<PrinterCard {...props} card={priced(87000)} />);
   expect(screen.queryByText(tomorrow)).toBeNull();
 });
@@ -96,7 +127,8 @@ it("uses the price only without a quote, and formats the actual opening day in D
 
 it.each([
   { qrOpensAt: opens, expected: tomorrow + " Your files are saved." },
-  { qrOpensAt: undefined, expected: "This order can't be paid at this hour. Try again in the morning. Your files are saved." },
+  { qrOpensAt: undefined, expected: fallback },
+  { qrOpensAt: new Date(now).toISOString(), expected: fallback },
 ])("explains a refused send ($qrOpensAt) and keeps the priced draft, files and confirmation", async ({ qrOpensAt, expected }) => {
   seedPreview();
   const shop = printerCard();

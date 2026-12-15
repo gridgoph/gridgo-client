@@ -42,6 +42,7 @@ import {
 import { expressSplit } from "@/lib/expressMoneySplit";
 import { checkPaymentReference } from "@/lib/payment";
 import { expressPaymentLine } from "@/lib/printerMap";
+import { serverNow } from "@/lib/serverClock";
 import { EXPRESS_SERVICE_FEE_LABEL, expressShowsServiceFee } from "@/lib/serviceFee";
 import { afterSheetClose } from "@/lib/sheet";
 import { voucherDisplayName, voucherSettlesUpFront } from "@/lib/vouchers";
@@ -649,7 +650,7 @@ export function PayFooter() {
       } else if (code === "express_payment_unavailable") {
         const body = failure instanceof api.ApiError ? failure.body : null;
         const opens = body && typeof body === "object" && "qrOpensAt" in body ? body.qrOpensAt : null;
-        setError({ quote, qrOpensAt: typeof opens === "string" && Number.isFinite(Date.parse(opens)) ? opens : null });
+        setError({ quote, qrOpensAt: typeof opens === "string" && Date.parse(opens) > serverNow().getTime() ? opens : null });
       } else if (code && code.startsWith("cash_")) {
         useExpressPayment.getState().chooseMethod("qr_manual");
         setError(cashErrorMessage(code));
