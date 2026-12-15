@@ -1,0 +1,227 @@
+import { Image } from "expo-image";
+import { Check, Keyboard, Maximize2, Minus, Plus, X } from "lucide-react-native";
+import { useRef, useState } from "react";
+import { Modal, Pressable, Text, TextInput, View } from "react-native";
+import { FormScreen } from "@/components/FormScreen";
+import { Screen } from "@/components/Screen";
+import { useArtworkImage } from "@/hooks/useArtworkImage";
+import type { Flow } from "@/hooks/useServiceOrder";
+import { useThemeColors } from "@/hooks/useTheme";
+import type { StoredFile } from "@/lib/api";
+import { filePageCount } from "@/lib/express";
+import { pinPesos } from "@/lib/printerMap";
+import { orderedQuantity, type Job } from "@/lib/serviceOrder";
+import { BigNotice } from "./BigOrder";
+import { Action, Bar, ErrorLine, Steps } from "./Common";
+
+function ArtworkPreview({ file }: { file: StoredFile }) {
+  const colors = useThemeColors();
+  const art = useArtworkImage(file.fileId, file);
+  const [full, expand] = useState(false);
+  const pages = filePageCount(file);
+  const picture = art.uri ? (
+    <Image
+      source={{ uri: art.uri }}
+      style={{ flex: 1, width: "100%" }}
+      accessibilityLabel={file.originalFilename}
+      contentFit="contain"
+      onError={art.markUnrenderable}
+    />
+  ) : (
+    <View className="flex-1 items-center justify-center">
+      <Text className="text-body text-text-secondary">
+        {art.view.kind === "loading" ? "Loading preview…" : "Preview unavailable"}
+      </Text>
+      {art.unavailable && (
+        <Pressable accessibilityRole="button" disabled={art.retryBlocked} onPress={art.retry}>
+          <Text className="text-button text-brand">Retry</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+  return (
+    <View className="gap-2 rounded-card border border-outline bg-surface p-3">
+      <View style={{ height: 172 }}>{picture}</View>
+      <View className="flex-row items-center gap-2">
+        <View className="min-w-0 flex-1">
+          <Text className="text-body font-bold text-text-primary" numberOfLines={1}>
+            {file.originalFilename}
+          </Text>
+          <Text className="text-caption text-text-muted">
+            {pages && pages > 1 ? "Page 1 of " + pages : file.detectedContentType}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Expand preview"
+          onPress={() => expand(true)}
+          className="gg-touch items-center justify-center rounded-pill bg-action-yellow"
+        >
+          <Maximize2 color={colors.actionYellowOn} size={19} />
+        </Pressable>
+      </View>
+      <Modal visible={full} onRequestClose={() => expand(false)}>
+        <Screen>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close preview"
+            className="gg-touch self-end items-center justify-center"
+            onPress={() => expand(false)}
+          >
+            <X color={colors.textPrimary} />
+          </Pressable>
+          {picture}
+          <ErrorLine text={art.openError ?? ""} />
+          <Pressable accessibilityRole="button" className="gg-btn-secondary m-4" onPress={art.openFile}>
+            <Text className="text-button text-text-primary">Open original file</Text>
+          </Pressable>
+        </Screen>
+      </Modal>
+    </View>
+  );
+}
+
+export function Preview({ flow, job }: { flow: Flow; job: Job }) {
+  const c = useThemeColors();
+  const input = useRef<TextInput>(null);
+  const { service, quantity } = job;
+  const step = service.quantityStep;
+  const totals = flow.shops?.filter((s) => s.selectable).map((s) => s.price.totalMinor) ?? [];
+  const low = Math.min(...totals);
+  const high = Math.max(...totals);
+  const set = (next: number) => flow.change({ ...job, quantity: next });
+  const valid = !!orderedQuantity(job);
+  return (
+    <FormScreen
+      contentContainerStyle={{ padding: 16, gap: 12 }}
+      overlay={flow.trigger && <BigNotice flow={flow} hit={flow.trigger} />}
+      footer={
+        <Bar>
+          <ErrorLine text={flow.error} retry={flow.retry} />
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: flow.approved }}
+            className="flex-row items-center gap-3"
+            disabled={flow.busy}
+            onPress={() => flow.approve(!flow.approved)}
+          >
+            <View
+              className={
+                flow.approved
+                  ? "h-8 w-8 items-center justify-center rounded-pill bg-action-yellow"
+                  : "h-8 w-8 rounded-pill border border-outline"
+              }
+            >
+              {flow.approved && <Check size={18} color={c.actionYellowOn} />}
+            </View>
+            <View className="flex-1">
+              <Text className="text-body-lg font-bold text-text-primary">Looks right</Text>
+              {!!totals.length && (
+                <Text className="text-caption text-text-muted">
+                  Est. {pinPesos(low)}
+                  {high > low && "–" + pinPesos(high)}
+                </Text>
+              )}
+            </View>
+            {!flow.over && (
+              <Text className="text-caption text-text-secondary">
+                {flow.shops ? flow.shops.length + " shops fit" : valid ? "Checking…" : ""}
+              </Text>
+            )}
+          </Pressable>
+          <Action
+            title="Choose who prints it"
+            sub="Hanapin sa mapa"
+            onPress={flow.findShops}
+            disabled={!flow.approved || !valid || flow.busy || (!flow.over && !flow.shops && !flow.error)}
+          />
+        </Bar>
+      }
+    >
+      <Steps index={1} />
+      {job.files.map(({ file }) => (
+        <ArtworkPreview key={file.fileId} file={file} />
+      ))}
+      <View className="flex-row flex-wrap gap-3">
+        {service.controls.map((group) => (
+          <View key={group.key} className="flex-grow gap-2" style={{ flexBasis: group.options.length > 2 ? "100%" : "45%" }}>
+            <Text className="text-caption font-bold uppercase tracking-widest text-text-muted">{group.label}</Text>
+            <View className="flex-row flex-wrap gap-2">
+              {group.options.map((option) => {
+                const selected = job.specs[group.key] === option.id;
+                return (
+                  <Pressable
+                    key={option.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    className="min-h-12 flex-grow items-center justify-center rounded-field border border-outline p-2"
+                    style={{ backgroundColor: selected ? c.textPrimary : c.surface }}
+                    onPress={() => flow.change({ ...job, specs: { ...job.specs, [group.key]: option.id } })}
+                  >
+                    <Text className="text-body font-bold" style={{ color: selected ? c.canvas : c.textPrimary }}>
+                      {option.label}
+                    </Text>
+                    {option.detail && (
+                      <Text className="text-caption" style={{ color: selected ? c.canvas : c.textMuted }}>
+                        {option.detail}
+                      </Text>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ))}
+      </View>
+      <View className="flex-row items-center gap-2">
+        <View className="flex-1 flex-row items-center justify-between rounded-card border border-outline bg-surface px-2">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Decrease quantity"
+            disabled={quantity <= step}
+            onPress={() => set(Math.max(step, quantity - step))}
+            className="gg-touch items-center justify-center"
+          >
+            <Minus size={20} color={c.textPrimary} />
+          </Pressable>
+          <View className="flex-row items-center gap-1">
+            <TextInput
+              accessibilityLabel="Quantity"
+              ref={input}
+              selectTextOnFocus
+              keyboardType="number-pad"
+              maxLength={9}
+              className="min-h-14 min-w-11 text-right text-body-lg font-bold text-text-primary"
+              value={quantity ? String(quantity) : ""}
+              onChangeText={(value) => set(Number(value.replace(/\D/g, "")))}
+            />
+            <Text className="text-body-lg font-bold text-text-primary">{service.quantityUnit}</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Increase quantity"
+            onPress={() => set(quantity + step)}
+            className="gg-touch items-center justify-center"
+          >
+            <Plus size={20} color={c.textPrimary} />
+          </Pressable>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Type quantity"
+          onPress={() => input.current?.focus()}
+          className="h-14 w-14 items-center justify-center rounded-card border border-outline bg-surface"
+        >
+          <Keyboard color={c.textPrimary} />
+        </Pressable>
+      </View>
+      {!valid && <ErrorLine text={"Use a whole multiple of " + step + " and a readable file."} />}
+      {flow.limit && (
+        <Text className="text-caption text-text-muted">
+          {flow.limit.quantity.toLocaleString()} {flow.limit.unit} or more?{" "}
+          <Text className="font-bold text-brand">GRIDGO can handle it for you.</Text>
+        </Text>
+      )}
+    </FormScreen>
+  );
+}

@@ -46,10 +46,10 @@ const SYMBOLS: Record<string, LucideIcon> = {
   shirt: Shirt,
 };
 
-export function ServiceSymbol({ symbol, size = 20 }: { symbol: string; size?: number }) {
+export function ServiceSymbol({ symbol, size = 20, color }: { symbol: string; size?: number; color?: string }) {
   const colors = useThemeColors();
   const Icon = SYMBOLS[symbol] ?? Printer;
-  return <Icon size={size} color={colors.textPrimary} strokeWidth={2} aria-hidden />;
+  return <Icon size={size} color={color ?? colors.textPrimary} strokeWidth={2} aria-hidden />;
 }
 
 /** The shop's logo, else its initials: yellow when it can take the job, grey when closed. */

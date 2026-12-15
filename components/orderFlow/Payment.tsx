@@ -1,0 +1,104 @@
+import { CreditCard, QrCode, Store } from "lucide-react-native";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { FormScreen } from "@/components/FormScreen";
+import type { Flow } from "@/hooks/useServiceOrder";
+import { useThemeColors } from "@/hooks/useTheme";
+import { pinPesos } from "@/lib/printerMap";
+import { agreedPayment, dateWords, paymentMethods, pickupLabel, type Deal } from "@/lib/serviceOrder";
+import { useSession } from "@/store/session";
+import { Action, Bar, ErrorLine, Mark } from "./Common";
+
+export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
+  const user = useSession((s) => s.user);
+  const colors = useThemeColors();
+  const [choice, choose] = useState<"qr" | "cash">("qr");
+  const [details, show] = useState(false);
+  const p = agreedPayment(deal);
+  if (!p || !deal.readyAt) return null;
+  const methods = paymentMethods(p, flow.settings, user);
+  const selected = methods.includes(choice) ? choice : methods[0];
+  return (
+    <FormScreen
+      contentContainerStyle={{ padding: 16, gap: 12 }}
+      footer={
+        p.held !== true && (
+          <Bar>
+            <ErrorLine text={flow.error} />
+            <Action
+              title={selected === "cash" ? "Place cash order" : "Pay " + pinPesos(p.dueMinor)}
+              sub={selected === "cash" ? "Bayad sa delivery" : "Magbayad"}
+              disabled={flow.busy || !selected}
+              onPress={() => flow.checkout(selected)}
+            />
+          </Bar>
+        )
+      }
+    >
+      <Text className="text-h2 font-bold text-text-primary">
+        {p.held === true ? "Payment held" : selected === "cash" ? "Confirm your order" : "Pay to start printing"}
+      </Text>
+      <View className="gap-3 rounded-card border border-outline bg-surface p-4">
+        <View className="flex-row items-center gap-3 border-b border-outline-subtle pb-2">
+          <Mark icon={Store} />
+          <View className="flex-1">
+            <Text className="text-body-lg font-bold text-text-primary">{flow.selection?.shop.name ?? "GRIDGO"}</Text>
+            <Text className="text-caption text-text-secondary">
+              {p.deliveryAddress || pickupLabel(p.pickup)} · {dateWords(deal.readyAt, true)}
+            </Text>
+          </View>
+        </View>
+        {p.items.map((item, i) => (
+          <View key={i} className="flex-row gap-3">
+            <Text className="flex-1 text-body text-text-secondary">{item.label}</Text>
+            <Text className="text-body text-text-primary">{pinPesos(item.amountMinor)}</Text>
+          </View>
+        ))}
+        <View className="flex-row justify-between border-t border-outline-subtle pt-3">
+          <Text className="text-body-lg font-bold text-text-primary">Total</Text>
+          <Text className="text-body-lg font-bold text-text-primary">{pinPesos(p.totalMinor)}</Text>
+        </View>
+      </View>
+      {p.held !== true && <Text className="text-body font-bold text-text-primary">Pay with</Text>}
+      {p.held !== true && !methods.length && <ErrorLine text="No payment method is available. Check the request again." />}
+      {methods.map((method) => (
+        <Pressable
+          key={method}
+          accessibilityRole="radio"
+          accessibilityState={{ selected: selected === method }}
+          disabled={flow.busy}
+          onPress={() => choose(method)}
+          className="flex-row items-center gap-3 rounded-card border border-outline bg-surface p-4"
+          style={selected === method && { borderColor: colors.ratingInk }}
+        >
+          <Mark icon={method === "qr" ? QrCode : CreditCard} />
+          <View className="flex-1">
+            <Text className="text-body-lg font-bold text-text-primary">
+              {method === "qr" ? "Pay by QR" : "Cash on delivery"}
+            </Text>
+            <Text className="text-caption text-text-muted">
+              {method === "qr" ? "GCash, Maya or a bank e-wallet" : "Pay the rider when it arrives"}
+            </Text>
+          </View>
+          <View className="h-6 w-6 items-center justify-center rounded-pill border border-outline">
+            {method === selected && <View className="h-4 w-4 rounded-pill bg-action-yellow" />}
+          </View>
+        </Pressable>
+      ))}
+      {p.held === true && <Text className="text-caption text-text-muted">GRIDGO is holding your payment.</Text>}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: details }}
+        onPress={() => show(!details)}
+        className="min-h-11 justify-center"
+      >
+        <Text className="text-body font-bold text-brand">{details ? "Hide details" : "View details"}</Text>
+      </Pressable>
+      {details && (
+        <Text className="text-body text-text-secondary">
+          {flow.job?.files.map((f) => f.file.originalFilename).join(", ")}
+        </Text>
+      )}
+    </FormScreen>
+  );
+}

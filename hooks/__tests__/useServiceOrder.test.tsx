@@ -1,0 +1,78 @@
+import { act, renderHook, waitFor } from "@testing-library/react-native";
+import { useServiceOrder } from "@/hooks/useServiceOrder";
+import * as api from "@/lib/api";
+import { agreed, job, service, shop, waiting } from "@/test/serviceOrder";
+
+const mockReplace = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ replace: mockReplace }) }));
+jest.mock("@/lib/expressPlace", () => ({
+  defaultPlaceDeps: jest.fn(),
+  resolveDefaultPlace: async () => ({ kind: "none" }),
+}));
+
+const settings = {
+  newOrderFlow: { enabled: true },
+  issueWindowHours: 24,
+  serviceFeeRateBps: 100,
+  deliveryFeeBands: [],
+};
+
+it("runs a shop request without a limits server, edits as a new revision, and hands an agreed QR order to order detail", async () => {
+  const call = jest.spyOn(api, "request").mockImplementation(async (path, init) => {
+    if (path.includes("services?")) return { services: [service] };
+    if (path.endsWith("/shops")) return { shops: [shop] };
+    if (path.endsWith("/requests")) {
+      const body = JSON.parse(String(init?.body));
+      return { deal: body.replaces ? { ...waiting, version: 2 } : waiting };
+    }
+    if (path.endsWith("/reply")) return { deal: { ...agreed, version: 3 } };
+    if (path.endsWith("/checkout")) return { orderId: "created", express: false };
+    throw new Error(path);
+  });
+  const { result } = await renderHook(() => useServiceOrder("marketing_collateral", settings));
+  await waitFor(() => expect(result.current.services).toEqual([service]));
+  await act(() => result.current.pick(service));
+  expect(result.current.step).toBe("files");
+  await act(() => {
+    result.current.change(job);
+    result.current.go("preview");
+  });
+  await waitFor(() => expect(result.current.shops).toEqual([shop]));
+  await act(() => result.current.approve(true));
+  await act(() => result.current.findShops());
+  expect(result.current.step).toBe("map");
+  await act(() => result.current.open(shop));
+  expect(result.current.selection?.proposal.date).toBe("2099-01-02");
+  expect(call.mock.calls.some(([path]) => path.endsWith("/requests"))).toBe(false);
+  const target = { target: "shop" as const, supplierId: shop.supplierId, date: "2099-01-02", addressId: null };
+  await act(() => {
+    result.current.submit(target);
+    result.current.submit(target);
+  });
+  expect(result.current.deal).toEqual(waiting);
+  await act(() => result.current.checkout("qr"));
+  expect(mockReplace).not.toHaveBeenCalled();
+  await act(() => result.current.edit("files"));
+  await act(() => result.current.change({ ...job, files: [] }));
+  await act(() => result.current.back());
+  expect(result.current.job).toBe(job);
+  expect(result.current.sheet).toBe(true);
+  await act(() => result.current.beginEdit());
+  await act(() => result.current.select({ shop, proposal: { date: "2099-01-04", addressId: null } }));
+  await act(() => result.current.closeSheet());
+  expect(result.current.sheet).toBe(false);
+  expect(result.current.editing).toBe(false);
+  expect(result.current.selection?.proposal.date).toBe("2099-01-02");
+  await act(() => result.current.open(shop));
+  await act(() => result.current.beginEdit());
+  await act(() => result.current.submit({ ...target, date: "2099-01-04" }));
+  expect(result.current.deal?.version).toBe(2);
+  expect(call.mock.calls.filter(([path]) => path.endsWith("/requests"))).toHaveLength(2);
+  await act(async () => {
+    await result.current.reply({ action: "message", text: "Please confirm." });
+  });
+  await act(() => result.current.checkout("qr"));
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "created" } });
+  expect(call.mock.calls.some(([path]) => path.includes("big-order"))).toBe(false);
+  call.mockRestore();
+});

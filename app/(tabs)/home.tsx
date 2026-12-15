@@ -47,7 +47,9 @@ import { refreshRecentOrders } from "@/lib/recentOrders";
 import { expressChoiceWaiting, orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
-import { categoryHref } from "@/lib/docsPage";
+import { homeCategoryHref } from "@/lib/docsPage";
+import { orderFlowOn } from "@/lib/serviceOrder";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { type ProductCategory } from "@/lib/productCategories";
 import { type HomePromotion } from "@/lib/homePromos";
 import { useBasketGroupTarget } from "@/store/basketGroup";
@@ -89,6 +91,7 @@ import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 /** How long surplus notice room takes to ease away once the notice is known. */
 const NOTICE_EASE_MS = 250;
 export default function HomeScreen() {
+  const servicesOn = usePlatformSettings(s => orderFlowOn(s.settings));
   const user = useSession((s) => s.user);
   const router = useRouter();
   const refreshNotifications = useNotifications((s) => s.refresh);
@@ -538,7 +541,7 @@ export default function HomeScreen() {
                     </Text>
                     <HomeCategoryCircles
                       categories={categories}
-                      onPress={(category) => router.push(categoryHref(category.code))}
+                      onPress={(category) => router.push(homeCategoryHref(category.code, servicesOn))}
                       expressBadge
                     />
                   </View>
