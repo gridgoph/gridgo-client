@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1084 (Fix)
+
+- Orders show when your refund was sent, and Express tells you when you can pay.
+
 ## 1.0.1071 (Fix)
 
 - On Android, you no longer lose files or receipts if your phone closes GRIDGO while you pick them.
