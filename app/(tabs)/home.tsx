@@ -83,8 +83,8 @@ import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
  * as one row of round buttons; and two tiles — the smart tile and Express
  * (client#441; Reorder lives on Orders and in the "+" sheet).
  *
- * Featured Prints is the one part that flexes, so on a small phone it shrinks
- * first and nothing else moves; nothing on it moves by itself either. The full
+ * Featured Prints sizes its cards from the screen width. The page gap
+ * separates sections and any spare height stays below the tiles. The full
  * job list lives on Orders; Home keeps a single line for a job that is waiting
  * on the client, because "is anything waiting on me" must never need a second
  * tab to answer.
@@ -546,7 +546,7 @@ export default function HomeScreen() {
               {categories.length ? (
                 <TourTarget step="home.categories">
                   {/* Named like Featured prints above it, so Home reads as two sections. */}
-                  <View className="gap-2 pt-1">
+                  <View className="gap-2">
                     <Text className="text-h3 text-text-primary" accessibilityRole="header">
                       Shop by category
                     </Text>

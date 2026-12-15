@@ -137,11 +137,11 @@ it("fills the photo box with a placeholder until it paints, caches by file id, a
   expect(tileNames()).toEqual(["Blueprint", "Cards"]);
 });
 
-it("takes its own height rather than a fixed floor, so larger text pushes Home down instead of clipping", async () => {
+it("keeps its content height so larger captions fit and spare space stays out of the category gap", async () => {
   await render(<HomeFeaturedPrints samples={ALL} loading={false} onPick={jest.fn()} onSeeAll={jest.fn()} />);
 
   const block = StyleSheet.flatten(screen.getByTestId("featured-prints").props.style);
-  expect(block).toEqual({ flexGrow: 1, flexShrink: 0 });
+  expect(block).toEqual({ flexGrow: 0, flexShrink: 0 });
 });
 
 // One press per file, and it goes last (AGENTS.md, "Running and testing").
