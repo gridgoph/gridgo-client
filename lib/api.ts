@@ -863,6 +863,7 @@ export type PlatformSettings = {
   heldPayments?: { enabled: boolean };
   /** Services through agreement and payment. No opt-in on older deployments. */
   newOrderFlow?: { enabled: boolean };
+  oneOrderFlow?: { enabled: boolean };
   /** Independent per-product checks and queue (gridgo-api/docs/BIG_ORDERS_API.md). */
   bigOrders?: { enabled: boolean };
   approvalProofRequired?: boolean;
@@ -1081,6 +1082,7 @@ export type DetectedArtwork = {
   measureUnit: "mm" | null;
   /** Thousandths of a millimetre, so no float carries a measurement. */
   widthMilli: number | null;
+  printSize?: { widthInches: number; heightInches: number; widthFeet: number; heightFeet: number } | null;
   heightMilli: number | null;
   /** "A4", "Letter" — null when the size matches no name GRIDGO knows. */
   pageSize: string | null;
