@@ -1,0 +1,5 @@
+<resources>
+  <style name="GridgoPickerTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowDisablePreview">true</item>
+  </style>
+</resources>

@@ -22,10 +22,13 @@ import { a3PaperVariants } from "@/lib/expressA3";
 import { EXPRESS_LINK_HINT, EXPRESS_LINK_NEEDS_FILE, EXPRESS_MAX_LINKS, expressLinksOffered } from "@/lib/expressDesignLinks";
 import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
+import { androidPicker, discardPickerCopy, PICK_READ_ERROR, pickForAttempt } from "@/lib/expressPicker";
+import { filesDraft } from "@/lib/pickerResume";
+import { usePickerResume } from "@/store/pickerResume";
 import { liveGeneration } from "@/lib/live";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { measureFileSize } from "@/lib/upload/fileSize";
-import { cancelFromPriceReads, fromKey, previewsSettled, useExpress } from "@/store/express";
+import { activeExpressUploads, cancelFromPriceReads, fromKey, previewsSettled, useExpress } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boolean; offersA3: boolean }) {
@@ -161,9 +164,11 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
   }, [focused, offersA3, filesReady, prepared, files, prints, place, fulfilment]);
 
   const pickFromPhone = async () => {
+    if (useExpress.getState().sample) return;
     setPickError(null);
-    const picker = getDocumentPickerNative();
-    if (!picker) {
+    const android = androidPicker();
+    const picker = android ? null : getDocumentPickerNative();
+    if (!picker && !android) {
       setPickError(FILE_PICKER_NEEDS_REBUILD);
       return;
     }
@@ -173,19 +178,33 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
     const owner = liveGeneration();
     const draft = useExpress.getState().draftId;
     const live = () => mounted.current && liveGeneration() === owner && useExpress.getState().draftId === draft;
+    const resume = usePickerResume.getState();
+    const attempt = android
+      ? await resume.begin({ kind: "express_files", draft: filesDraft(useExpress.getState()), pending: activeExpressUploads() })
+      : null;
+    if (android && !attempt) return;
     try {
-      const result = await picker.getDocumentAsync({ type: EXPRESS_DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
-      if (result.canceled || !live()) return;
+      if (!live()) return;
+      if (attempt) resume.launched(attempt);
+      const result = android && attempt
+        ? await pickForAttempt(android, attempt, EXPRESS_DOCUMENT_TYPES, Math.max(1, EXPRESS_MAX_FILES - files.length - uploads.length))
+        : await picker!.getDocumentAsync({ type: EXPRESS_DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
+      if (result.canceled) return;
       for (const asset of result.assets ?? []) {
         if (!asset?.uri) continue;
         const file = "file" in asset ? (asset as { file?: Blob }).file : undefined;
         // Weighed before sending, so a file over Express's limit is said at once.
         const size = await measureFileSize({ uri: asset.uri, size: asset.size, file });
-        if (!live()) return;
+        if (!live()) {
+          discardPickerCopy(asset.uri);
+          continue;
+        }
         useExpress.getState().upload({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType ?? null, file, size });
       }
-    } catch {
-      if (live()) setPickError("The picker did not open. Try again.");
+    } catch (error) {
+      if (live()) setPickError(error instanceof Error && error.message === PICK_READ_ERROR ? PICK_READ_ERROR : "The picker did not open. Try again.");
+    } finally {
+      if (attempt) void resume.settled(attempt);
     }
   };
 

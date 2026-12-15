@@ -1,30 +1,24 @@
-/**
- * Coming back after Android closed GRIDGO behind the system picker
- * (gridgo-client#548).
- *
- * On a phone short of memory Android may end GRIDGO's process while the file
- * picker is in front. The app then starts again from nothing on Home, and
- * what was being picked is gone: expo-document-picker keeps its answer only
- * in the process that asked. So before the Express receipt picker opens, the
- * order is written down (`store/pickerResume.ts`), and a restarted app offers
- * it back as one card on Home while GRIDGO still waits on that payment.
- * Nothing navigates by itself.
- * These are the rules; the store does the storing.
- */
-
+/** Express picker attempts survive Android process death (gridgo-client#548). */
+import type { activeExpressUploads, useExpress } from "@/store/express";
 import type { Order } from "@/lib/api";
 import { acceptFirstStage, isAcceptFirst, payChoices } from "@/lib/acceptFirst";
+import { isPickerCopy } from "@/lib/expressPicker";
 import { expressView } from "@/lib/expressOrder";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { payCountdown } from "@/lib/whoPrints";
 
-/**
- * Where a picker was opened from: the QR receipt on an Express order. The
- * order and its pay window live on GRIDGO, so nothing else needs keeping.
- * (The Files step is not kept: its draft would have to be stored and
- * restored, and the client re-adds from My files instead.)
- */
-export type PickerResumeTarget = { kind: "express_receipt"; orderId: string };
+/** Only the user's Files inputs. Quotes, previews and request state are rebuilt. */
+type FilesDraft = Pick<ReturnType<typeof useExpress.getState>,
+  "files" | "prints" | "links" | "activeFileId" | "planPreset" | "planTarget" | "group" | "printVersion" | "fulfilment" | "place" | "placeSource"
+>;
+export function filesDraft(state: FilesDraft): FilesDraft {
+  const { files, prints, links, activeFileId, planPreset, planTarget, group, printVersion, fulfilment, place, placeSource } = state;
+  return { files, prints, links, activeFileId, planPreset, planTarget, group, printVersion, fulfilment, place, placeSource };
+}
+
+export type PickerResumeTarget =
+  | { kind: "express_files"; draft: FilesDraft; pending?: ReturnType<typeof activeExpressUploads> }
+  | { kind: "express_receipt"; orderId: string; payBy?: string | null; reference?: string };
 
 export type PickerResumeRecord = PickerResumeTarget & {
   /** The one picker attempt that wrote it: only that attempt's answer removes it. */
@@ -55,10 +49,30 @@ export function parsePickerResume(raw: string | null): PickerResumeRecord | null
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<PickerResumeRecord> | null;
-    if (!value || typeof value.userId !== "string" || typeof value.at !== "number" || typeof value.attemptId !== "string") return null;
+    if (!value || typeof value.userId !== "string" || typeof value.at !== "number" || typeof value.attemptId !== "string" || !value.attemptId) return null;
     const base = { attemptId: value.attemptId, userId: value.userId, at: value.at };
     if (value.kind === "express_receipt" && typeof value.orderId === "string" && value.orderId) {
-      return { kind: "express_receipt", orderId: value.orderId, ...base };
+      const { orderId, payBy, reference } = value;
+      if (payBy != null && (typeof payBy !== "string" || !Number.isFinite(Date.parse(payBy)))) return null;
+      if (reference !== undefined && typeof reference !== "string") return null;
+      return { kind: "express_receipt", orderId, payBy, reference, ...base };
+    }
+    if (value.kind === "express_files" && value.draft) {
+      const { files, prints, links, planPreset, group, printVersion, fulfilment } = value.draft;
+      if (!Array.isArray(files) || !Array.isArray(prints) || files.length !== prints.length ||
+          !files.every((file, index) => typeof file?.fileId === "string" && typeof file.detectedContentType === "string"
+            && typeof file.originalFilename === "string" && prints[index]?.fileId === file.fileId
+            && Array.isArray(prints[index].acceptedWarnings))) return null;
+      if (!Array.isArray(links) || !links.every(link => typeof link?.url === "string" && typeof link.formatCode === "string")) return null;
+      if (group !== null && typeof group?.id !== "string") return null;
+      if (planPreset !== null && !["whiteprint", "blue_ink", "blue_paper"].includes(planPreset)) return null;
+      if (![1, 2].includes(printVersion) || !["pickup", "delivery"].includes(fulfilment)) return null;
+      // Only retry this picker’s own private cache copies, never an arbitrary stored URI.
+      const pending = Array.isArray(value.pending) ? value.pending.filter(({ asset, idempotencyKey }) =>
+        typeof idempotencyKey === "string" && !!idempotencyKey && typeof asset?.name === "string" &&
+        isPickerCopy(asset.uri)
+      ) : [];
+      return { kind: "express_files", draft: filesDraft(value.draft), pending, ...base };
     }
     return null;
   } catch {
@@ -101,7 +115,7 @@ export function payLeftLabel(payBy: string | null, now: number, clockKnown: bool
   return clockKnown ? (payCountdown(payBy, now)?.label ?? null) : null;
 }
 
-/** The card's lines. The pick itself cannot be recovered, and that is said once, here. */
+/** Fallback for a receipt attempt with no returned Android result, including older builds. */
 export const RECEIPT_RESUME_TITLE = "Finish paying for your Express order";
 export function receiptResumeLine(payLeft: string | null): string {
   const lost = "The screenshot you chose did not come through. Add it again.";

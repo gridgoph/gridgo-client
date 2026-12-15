@@ -21,6 +21,7 @@ import { HomeSmartTile } from "@/components/HomeSmartTile";
 import { HomeTesterSlot } from "@/components/HomeTesterSlot";
 import { MemberConfirmedCard, MemberMatchCard } from "@/components/MemberMatchCard";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { usePickerResume } from "@/store/pickerResume";
 import { PickerResumeCard, usePickerResumeCard } from "@/components/PickerResumeCard";
 import { SeasonBanner } from "@/components/SeasonBanner";
 import { TourTarget } from "@/components/TourTarget";
@@ -251,7 +252,14 @@ export default function HomeScreen() {
   }, [samples]);
   const legalShowing = useLegalNoticeShowing();
   // Back from a picker Android closed GRIDGO behind (gridgo-client#548).
-  const resumeCard = usePickerResumeCard();
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  const resumeCard = usePickerResumeCard(focused);
   const heldNotice = useHomeLayout((s) => s.notice);
 
   // One notice, decided before it is drawn (UX review C-01): while the orders
@@ -385,15 +393,10 @@ export default function HomeScreen() {
   const guideOn = useExpressGuide((s) => s.progress !== null);
   const pushPromptOpen = usePushPrompt((s) => s.open);
   const updatePrompt = useAppUpdate((s) => s.promptOpen || s.completed !== null);
-  const [focused, setFocused] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => setFocused(false);
-    }, []),
-  );
+  const recoveringPick = usePickerResume((s) => s.recovered !== null);
   const popupDue =
     focused &&
+    !recoveringPick &&
     !pushPromptOpen &&
     !updatePrompt &&
     shouldOpenMissionPopup({ guide, view: foundingTesterView(user), openedThisLaunch: popupOpened, guideRunning: guideOn });
