@@ -1,11 +1,12 @@
 import { useUser } from "@clerk/expo";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Text, View } from "react-native";
 
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
 import { LoadingOverlay } from "@/components/LoadingOverlay";
+import { PasswordCheckForm } from "@/components/PasswordCheckForm";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { FormField } from "@/components/form/FormField";
@@ -47,6 +48,8 @@ export default function ChangePasswordScreen() {
   const { user: clerkUser, isLoaded } = useUser();
 
   const [draft, setDraft] = useState<PasswordDraft>(EMPTY_PASSWORD_DRAFT);
+  const [checking, setChecking] = useState(false);
+  const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
   const [refusal, setRefusal] = useState<{ field: PasswordFieldName; message: string } | null>(
@@ -70,8 +73,8 @@ export default function ChangePasswordScreen() {
     setNotice(null);
   }
 
-  async function submit() {
-    if (!clerkUser || busy) return;
+  async function submit(verified = false) {
+    if (!clerkUser || submitting.current) return;
 
     setRefusal(null);
     setNotice(null);
@@ -80,9 +83,17 @@ export default function ChangePasswordScreen() {
       return;
     }
 
+    submitting.current = true;
     setBusy(true);
     const outcome = await changeSignInPassword(clerkUser, draft);
+    submitting.current = false;
     setBusy(false);
+
+    if (outcome.status === "verify") {
+      if (verified) setNotice("Your password didn’t change. Sign in again and try once more.");
+      else setChecking(true);
+      return;
+    }
 
     if (outcome.status === "ok") {
       setDraft(EMPTY_PASSWORD_DRAFT);
@@ -100,6 +111,22 @@ export default function ChangePasswordScreen() {
       return;
     }
     setNotice(outcome.message);
+  }
+
+  if (checking) {
+    return (
+      <PasswordCheckForm
+        currentPassword={draft.current}
+        onVerified={() => {
+          setChecking(false);
+          void submit(true);
+        }}
+        onStop={(message) => {
+          setChecking(false);
+          setNotice(message);
+        }}
+      />
+    );
   }
 
   if (isLoaded && !clerkUser) {

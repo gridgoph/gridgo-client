@@ -6,6 +6,7 @@ import WelcomeScreen from "@/app/(auth)/welcome";
 
 jest.mock("expo-router", () => ({
   Redirect: () => null,
+  useFocusEffect: jest.fn(),
   useRouter: () => ({ push: jest.fn() }),
 }));
 

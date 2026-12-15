@@ -80,7 +80,7 @@ export function roleAppLabel(role: string | null | undefined): string {
  * Never name the other app — that would confirm who this email belongs to.
  */
 export const clientEmailUnavailableMessage =
-  "This email is not available. Try a different email.";
+  "This sign-in can’t be used in this app. Open the GRIDGO app you registered with.";
 
 /**
  * Timeline actor: who did this, in roles the client understands.

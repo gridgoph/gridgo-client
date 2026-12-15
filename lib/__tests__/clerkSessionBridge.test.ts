@@ -98,7 +98,7 @@ describe("bridgeClerkToGridgo", () => {
 
     expect(result).toEqual({ kind: "wrong_role", role: "rider" });
     expect(wrongRoleMessage("rider")).toBe(
-      "This email is not available. Try a different email.",
+      "This sign-in can’t be used in this app. Open the GRIDGO app you registered with.",
     );
   });
 
@@ -112,7 +112,7 @@ describe("bridgeClerkToGridgo", () => {
 
     expect(result).toEqual({ kind: "wrong_role", role: "" });
     expect(wrongRoleMessage("")).toBe(
-      "This email is not available. Try a different email.",
+      "This sign-in can’t be used in this app. Open the GRIDGO app you registered with.",
     );
   });
 

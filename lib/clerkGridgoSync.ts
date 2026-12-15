@@ -11,7 +11,9 @@ import {
   awaitClerkSessionToken,
   clerkFreshSessionToken,
   clerkTokenProvider,
+  releaseRefusedSession,
   type ClerkGetToken,
+  type ClerkSignOut,
   type ClerkTokenWait,
 } from "@/lib/clerkSignIn";
 import {
@@ -96,7 +98,7 @@ async function loadClerkGridgoUser(
 
 async function applyClerkGridgoResult(
   result: ClerkBridgeResult,
-  signOut: () => Promise<unknown>,
+  signOut: ClerkSignOut,
 ): Promise<void> {
   if (result.kind === "adopt") {
     useSession.getState().adoptClerkUser(result.user, { provisioned: result.provisioned });
@@ -108,11 +110,7 @@ async function applyClerkGridgoResult(
   }
   if (result.kind === "wrong_role") {
     useSession.getState().failClerkSync(wrongRoleMessage(result.role));
-    try {
-      await signOut();
-    } catch {
-      return;
-    }
+    await releaseRefusedSession(signOut);
     return;
   }
   const current = useSession.getState();
@@ -132,7 +130,7 @@ async function applyClerkGridgoResult(
 
 export function syncClerkToGridgo(deps: {
   getToken: ClerkGetToken;
-  signOut: () => Promise<unknown>;
+  signOut: ClerkSignOut;
   sessionId?: string | null;
   tokenWait?: ClerkTokenWait;
 }): Promise<ClerkBridgeResult> {

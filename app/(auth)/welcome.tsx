@@ -1,5 +1,6 @@
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
 import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRedirect";
@@ -9,6 +10,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { staysOnAuthScreen } from "@/lib/authLanding";
 import { useSession } from "@/store/session";
+import { signupInterrupted } from "@/store/signupFlow";
 
 const login = "/(auth)/login" as const;
 
@@ -22,6 +24,14 @@ export default function WelcomeScreen() {
   const router = useRouter();
   const landing = useAuthLanding();
   const error = useSession((state) => state.error);
+  const [interrupted, setInterrupted] = useState(false);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void signupInterrupted().then((pending) => {
+      if (active) setInterrupted(pending);
+    });
+    return () => { active = false; };
+  }, []));
 
   if (!staysOnAuthScreen(landing)) return <AuthLandingRedirect landing={landing} />;
   if (error) {
@@ -63,7 +73,10 @@ export default function WelcomeScreen() {
             </View>
 
             <View className="gap-3">
-              <PrimaryButton label="Sign Up" onPress={() => router.push("/(auth)/signup")} />
+              <PrimaryButton
+                label={interrupted ? "Finish signing up" : "Sign Up"}
+                onPress={() => router.push("/(auth)/signup")}
+              />
               <SecondaryButton
                 label="Already have an account"
                 onPress={() => router.push("/(auth)/login")}

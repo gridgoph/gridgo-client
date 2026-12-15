@@ -665,6 +665,7 @@ export function passwordReady(draft: PasswordDraft): boolean {
 }
 
 export type PasswordOutcome =
+  | { status: "verify" }
   | { status: "ok" }
   /** Clerk would not take the current password. Points at that field. */
   | { status: "wrong_current" }
@@ -692,6 +693,7 @@ export async function changeSignInPassword(
     });
     return { status: "ok" };
   } catch (error) {
+    if (clerkErrorCode(error) === "session_reverification_required") return { status: "verify" };
     if (isWrongPassword(error)) return { status: "wrong_current" };
     const refusal = clerkPasswordError(error);
     if (refusal) return { status: "new_password_refused", message: refusal };

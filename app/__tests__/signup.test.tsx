@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import SignupScreen from "@/app/(auth)/signup";
+import { useEnrollmentConsent } from "@/store/enrollmentConsent";
 import { useSession } from "@/store/session";
-import { useSignupFlow } from "@/store/signupFlow";
+import { markSignupPending, signupInterrupted, useSignupFlow } from "@/store/signupFlow";
 import { holdLegalLibrary } from "@/test/legalGate";
 
 const mockSignUp = {
@@ -15,6 +16,7 @@ const mockSignUp = {
   password: jest.fn(),
   finalize: jest.fn(),
   verifications: {
+    emailAddress: { strategy: "", status: "" },
     sendEmailCode: jest.fn(),
     verifyEmailCode: jest.fn(),
   },
@@ -77,6 +79,7 @@ describe("SignupScreen", () => {
       pendingClerkProfile: false,
       justProvisioned: false,
     });
+    mockSignUp.verifications.emailAddress = { strategy: "", status: "" };
     mockSignUp.status = "missing_requirements";
     mockSignUp.unverifiedFields = ["email_address"];
     mockSignUp.missingFields = [];
@@ -97,6 +100,38 @@ describe("SignupScreen", () => {
     expect(screen.getByLabelText("Confirm password")).toBeTruthy();
     expect(screen.queryByText(/^Supplier$/)).toBeNull();
     expect(screen.queryByText(/^Rider$/)).toBeNull();
+  });
+
+  it("resumes an open Clerk code only after a fresh agreement, without another password", async () => {
+    useSignupFlow.getState().reset();
+    useEnrollmentConsent.getState().clear();
+    mockSignUp.verifications.emailAddress = { strategy: "email_code", status: "unverified" };
+    await renderInSafeArea(<SignupScreen />);
+    expect(screen.getByText("Continue with code")).toBeDisabled();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(useEnrollmentConsent.getState().choice).toBeNull();
+    await act(async () => {
+      useSignupFlow.getState().setConsent({ agreed: true, adult: true, guardian: false, marketing: false });
+    });
+    await fireEvent.press(screen.getByText("Continue with code"));
+    expect(await screen.findByLabelText("Verification code")).toBeTruthy();
+    expect(mockSignUp.password).not.toHaveBeenCalled();
+    expect(mockSignUp.verifications.sendEmailCode).not.toHaveBeenCalled();
+    expect(useEnrollmentConsent.getState().choice?.kind).toBe("versioned");
+    expect(await signupInterrupted()).toBe(true);
+  });
+
+  it("explains why a lost Clerk attempt needs a new code and shows empty fields", async () => {
+    useSignupFlow.getState().reset();
+    markSignupPending(true);
+    mockSignUp.unverifiedFields = [];
+    await renderInSafeArea(<SignupScreen />);
+    expect(await screen.findByText(/get a new code/)).toBeTruthy();
+    expect(screen.getByLabelText("Password").props.value).toBe("");
+    expect(screen.getByLabelText("Email").props.value).toBe("");
+    expect(screen.queryByLabelText("Verification code")).toBeNull();
+    expect(useSignupFlow.getState().consent.agreed).toBe(false);
+    markSignupPending(false);
   });
 
   it("starts email verification after Clerk accepts the account", async () => {

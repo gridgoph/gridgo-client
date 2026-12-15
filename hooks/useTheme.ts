@@ -86,7 +86,8 @@ function subscribeTheme(listener: () => void) {
 
 /** The theme actually in effect, after the preference is applied. */
 export function useThemeName(): ThemeName {
-  return useSyncExternalStore(subscribeTheme, currentThemeName, currentThemeName);
+  // Hydrate the same light navigation background as the static export.
+  return useSyncExternalStore(subscribeTheme, currentThemeName, () => "light" as const);
 }
 
 /** Token values for the theme in effect. */

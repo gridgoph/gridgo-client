@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 
 import { ApplicationFlow } from "@/components/application/ApplicationFlow";
@@ -8,6 +8,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
 import { businessApplication } from "@/lib/accountProfile";
+import { isApprovedOrganization } from "@/lib/organization";
 import { useOwnOrganization } from "@/store/organization";
 import { useSession } from "@/store/session";
 
@@ -33,6 +34,11 @@ export default function BusinessApplyScreen() {
     return <ApplicationFlow mode="first_officer" organization={organization} onDone={() => router.back()} />;
   }
 
+  // Live approval also ends an edit opened from the pending card.
+  if (application?.status === "approved") {
+    return <ApprovedApplication organization={isApprovedOrganization(user)} />;
+  }
+
   // A sent-back change of officer is corrected as the handover it was. This
   // is where its notification lands, and it never names the organization anew.
   if (application?.status === "rejected" && organization?.currentOfficer) {
@@ -44,6 +50,30 @@ export default function BusinessApplyScreen() {
   }
 
   return <ApplicationFlow mode="apply" onDone={() => router.back()} />;
+}
+
+function ApprovedApplication({ organization }: { organization: boolean }) {
+  const destination = organization ? "/(tabs)/organizations" : "/(tabs)/account";
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setTimeout(() => router.replace(destination), 1800);
+      return () => clearTimeout(timer);
+    }, [destination]),
+  );
+
+  return (
+    <FormScreen>
+      <View className="gg-page gap-6 pb-16 pt-4">
+        <Text className="text-h2 text-text-primary" accessibilityRole="header" accessibilityLiveRegion="polite">
+          Application approved
+        </Text>
+        <PrimaryButton
+          label={organization ? "Open organization" : "Back to account"}
+          onPress={() => router.replace(destination)}
+        />
+      </View>
+    </FormScreen>
+  );
 }
 
 /**

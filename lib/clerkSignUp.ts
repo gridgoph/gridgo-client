@@ -22,6 +22,26 @@ export type SignUpContinuationInput = {
   existingSession?: { sessionId: string } | null;
 };
 
+/** Only resume a real email challenge. A blank Clerk resource also has no missing fields. */
+export function pendingSignupCode(
+  attempt: (SignUpContinuationInput & {
+    verifications?: { emailAddress?: { strategy: string | null; status: string | null; expireAt?: Date | null } };
+  }) | null | undefined,
+): "continue" | "resend" | "restart" {
+  const check = attempt?.verifications?.emailAddress;
+  if (
+    attempt?.status !== "missing_requirements" ||
+    attempt.existingSession ||
+    attempt.missingFields?.length ||
+    !attempt.unverifiedFields?.includes("email_address") ||
+    check?.strategy !== "email_code"
+  ) return "restart";
+  if (check.status === "expired" || (check.expireAt && check.expireAt.getTime() <= Date.now())) {
+    return "resend";
+  }
+  return check.status === "unverified" ? "continue" : "restart";
+}
+
 /** Clerk's field names in the words a person would recognise. */
 const FIELD_LABELS: Record<string, string> = {
   email_address: "an email address",
