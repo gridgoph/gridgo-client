@@ -147,8 +147,15 @@ function useConfirmation({ detail, settings, refresh, busy }: Props, quote: Quot
   const proof = category && agreementApproval(settings, category);
   const status = proof ? approvalStatus(draft, proof, scope) : "given";
   const locked = busy || placing;
-  const ready = !locked && !!method && rights && !needsCategory && status === "given" &&
-    (!priceChange || accepted === quote) && (!express || reviewed === quote) && (!needsAck || acknowledged === quote);
+  const reason = locked ? "Checking your request…" :
+    !method ? (p.held ? "Payment held." : "Check the available payment options.") :
+    priceChange && accepted !== quote ? "Confirm the new total." :
+    express && reviewed !== quote ? "Check the preview and select Looks right." :
+    needsAck && acknowledged !== quote ? "Review the file replacement rule." :
+    !rights ? "Confirm you have the right to print this artwork." :
+    needsCategory ? "Checking approval requirements…" :
+    status !== "given" ? "Approve the print details." : "";
+  const ready = !reason;
 
   async function place() {
     if (!quote || !ready || lock.current || owner !== liveGeneration()) return;
@@ -233,6 +240,7 @@ function useConfirmation({ detail, settings, refresh, busy }: Props, quote: Quot
       {method === "qr" && p.dueMinor < p.totalMinor && " · due now " + pinPesos(p.dueMinor)}
     </Text>
     <ErrorLine text={error} />
+    {!!reason && !placing && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">{reason}</Text>}
     <Action title={placing ? "Checking order…" : pickup ? "Place order - Pickup" : "Place order - Delivery"}
       disabled={!ready} onPress={place} />
   </Bar>;

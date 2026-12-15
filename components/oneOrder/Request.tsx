@@ -54,6 +54,7 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
     <FormScreen contentContainerStyle={{ padding: 18, gap: 14 }}
       footer={<Bar>
         {failure}
+        {busy && <Text className="text-caption text-text-secondary">Sending…</Text>}
         <Pressable accessibilityRole="button" className="gg-btn-secondary" disabled={disabled}
           onPress={() => void answer({ action: "cancel" })}>
           <Text className="text-button text-text-primary">Cancel request</Text>
@@ -101,6 +102,7 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
         {counter === offer.id && <>
           <TextInput accessibilityLabel="Maximum printing price in pesos" keyboardType="decimal-pad" placeholder="Printing price in pesos"
             placeholderTextColor={c.textMuted} value={amount} onChangeText={enter} className="gg-field px-3" />
+          {!minor && <Text className="text-caption text-text-secondary">Enter your counteroffer in pesos.</Text>}
           <Action title="Send counter" disabled={disabled || !minor} onPress={() => {
             if (minor) void answer({ action: "counter", offerId: offer.id, totalMinor: minor, date: deal.date });
           }} />

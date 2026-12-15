@@ -53,6 +53,7 @@ it("uses the office quote for dated pickup and replaces the total and methods on
   expect(await screen.findByText("GRIDGO Office")).toBeTruthy();
   expect(screen.queryByText("Pay cash on counter")).toBeNull();
   expect(screen.getByText("Place order - Pickup")).toBeDisabled();
+  expect(screen.getByText("Confirm you have the right to print this artwork.")).toBeTruthy();
   await fireEvent.press(screen.getByRole("radio", { name: "Delivery" }));
   expect(await screen.findByText("₱360")).toBeTruthy();
   expect(screen.getByText("Cash on delivery")).toBeTruthy();

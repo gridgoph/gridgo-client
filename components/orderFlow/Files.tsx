@@ -107,14 +107,17 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
     });
   }
 
+  const reason = busy ? "Checking…" : allowLinks && link?.trim() ? "Add or clear the link." :
+    !files.length ? "Add a file to continue." : !orderedQuantity(job) ? "Check your file and quantity." : "";
   return (
     <FormScreen
       contentContainerStyle={{ padding: 16, gap: 12 }}
       footer={
         <Bar>
+          {flow.unified && !busy && !!reason && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">{reason}</Text>}
           <Action
             title={busy ? "Checking…" : "Continue"}
-            disabled={busy || !orderedQuantity(job) || (allowLinks && !!link?.trim())}
+            disabled={!!reason}
             onPress={() => flow.go(flow.bigForm ? "big" : "preview")}
           />
         </Bar>
