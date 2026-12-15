@@ -25,7 +25,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { CheckoutApproval } from "@/components/approval/CheckoutApproval";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DeliveryZonesHelp } from "@/components/DeliveryZonesHelp";
-import { EmptyState } from "@/components/EmptyState";
+import { EmptyCheckout } from "@/components/EmptyCheckout";
 import { HubPickupPanel } from "@/components/HubPickupPanel";
 import { CheckoutMemberPerk } from "@/components/CheckoutMemberPerk";
 import { CheckoutVoucher } from "@/components/CheckoutVoucher";
@@ -938,18 +938,10 @@ export default function CheckoutScreen() {
 
   if (lines.length === 0) {
     return (
-      <FormScreen>
-        <View className="gg-page pt-16">
-          <EmptyState
-            title="Nothing to print yet"
-            body="Pick what you are printing and GRIDGO will find a printer for it."
-            actionLabel="Start a print job"
-            onAction={() => router.replace("/request/category")}
-            altActionLabel="Go to Home"
-            onAltAction={() => router.replace("/(tabs)/home")}
-          />
-        </View>
-      </FormScreen>
+      <EmptyCheckout
+        onStart={() => router.replace("/request/category")}
+        onHome={() => router.replace("/(tabs)/home")}
+      />
     );
   }
 
