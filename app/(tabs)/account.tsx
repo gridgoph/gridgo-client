@@ -3,7 +3,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { INVITE_FRIEND_ROW_DETAIL, inviteFriendOn } from "@/lib/inviteFriend";
 import { useUser } from "@clerk/expo";
 import { router, useFocusEffect } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
+import { ChevronRight, QrCode } from "lucide-react-native";
 import { Children, cloneElement, isValidElement, useCallback, useState, type ReactElement, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -13,7 +13,8 @@ import { TabScreen } from "@/components/TabScreen";
 import { ClientMonogram } from "@/components/ClientMonogram";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FoundingTesterCard, FoundingTesterChip } from "@/components/FoundingTesterCard";
-import { MemberChip } from "@/components/MemberParts";
+import { useOrganizationMembers } from "@/store/organizationMembers";
+import { MemberChip, OrgTile } from "@/components/MemberParts";
 import { tabScreenContentPadding } from "@/components/GridgoTabBar";
 import { AccountPartnerBadge, AccountPartnerRows } from "@/components/organization/AccountPartner";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -30,7 +31,7 @@ import { canInvite, foundingTesterView, INVITE_ROUTE, INVITE_TITLE } from "@/lib
 import { startPrintHref } from "@/lib/startPrint";
 import { officerState, ORGANIZATIONS_ROUTE } from "@/lib/organization";
 import { MY_FILES_ROUTE } from "@/lib/myFiles";
-import { activeMemberships, currentMemberships, MY_ORGS_ROUTE, myOrgsLine } from "@/lib/memberships";
+import { activeMemberships, canShowCard, currentMemberships, MEMBER_CARD_ROUTE, MY_ORGS_ROUTE, myOrgsLine } from "@/lib/memberships";
 import { QUOTES_ROUTE } from "@/lib/quoteRequests";
 import { SAMPLES_ROUTE } from "@/lib/sampleFirst";
 import { PRIORITIES_ROUTE, priorityLabel } from "@/lib/priorities";
@@ -101,6 +102,10 @@ export default function AccountScreen() {
   const memberMatches = useOwnMatches();
   const membershipsUnavailable = useMemberships((s) => s.unavailable);
   const loadMemberships = useMemberships((s) => s.load);
+  const partner = useOrganizationMembers((s) => s.partner === "live" ? s.summary : null);
+  const officerLogo = useOrganizationMembers((s) => s.partner !== "none" ? organization?.logoFileId : null);
+  const orgs = currentMemberships(memberships ?? []);
+  const showCards = orgs.some(canShowCard);
   const activeMember = activeMemberships(memberships ?? []);
 
   useFocusEffect(
@@ -152,7 +157,11 @@ export default function AccountScreen() {
             style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
           >
             <View className="flex-row items-center gap-3">
-              <ClientMonogram name={headline} size={56} imageUrl={photoUrl} />
+              {approvedOrganization && (partner || officerLogo) ? (
+                <OrgTile entry={partner ?? { label: headline, logoFileId: officerLogo }} size={64} />
+              ) : (
+                <ClientMonogram name={headline} size={56} imageUrl={photoUrl} />
+              )}
               <View className="min-w-0 flex-1 gap-0.5">
                 <Text className="text-h3 text-text-primary" numberOfLines={2}>
                   {headline}
@@ -196,10 +205,36 @@ export default function AccountScreen() {
               {foundingTester?.kind === "earned" ? <FoundingTesterChip label={foundingTester.label} /> : null}
               {/* Each org that has this person as a member today (#475). */}
               {activeMember.map((membership) => (
-                <MemberChip key={membership.id} label={membership.label} />
+                <MemberChip key={membership.id} label={membership.label} logoFileId={membership.logoFileId} />
               ))}
             </View>
           </Pressable>
+
+          {showCards && !membershipsUnavailable ? (
+            <View className="gap-3">
+              <Text className="text-overline text-text-muted">YOUR ORGS</Text>
+              <DestinationRow
+                title="My orgs"
+                detail={myOrgsLine(orgs, memberMatches)}
+                onPress={() => router.push(MY_ORGS_ROUTE)}
+                leading={
+                  <View className="flex-row">
+                    {orgs.slice(0, 2).map((entry, i) => (
+                      <View key={entry.id} className={i ? "-ml-2 rounded-pill border-2 border-surface" : "border-2 border-surface"}>
+                        <OrgTile entry={entry} size={34} round />
+                      </View>
+                    ))}
+                  </View>
+                }
+              />
+              <DestinationRow
+                title="Member card"
+                detail="Your own QR for events and booths"
+                onPress={() => router.push(MEMBER_CARD_ROUTE)}
+                leading={<QrCode size={22} color={colors.textPrimary} aria-hidden />}
+              />
+            </View>
+          ) : null}
 
           {/*
             Organizations lives here, not in the tab bar: a fifth tab pushed the
@@ -210,11 +245,7 @@ export default function AccountScreen() {
           {approvedOrganization ? (
             <View className="gap-2">
               <Text className="text-overline text-text-muted">YOUR ORGANIZATION</Text>
-              <DestinationRow
-                title="Organizations"
-                detail={`${organization?.name || user?.orgName || "Your organization"} · statements, the officer and notices from Operations`}
-                onPress={() => router.navigate(ORGANIZATIONS_ROUTE)}
-              />
+              <AccountPartnerRows />
               {/*
                 The officer of record, on the account it answers for (#164).
                 The detail is the name itself, so a treasurer can check it
@@ -225,7 +256,11 @@ export default function AccountScreen() {
                 detail={officerRowDetail(organization)}
                 onPress={() => router.navigate(ORGANIZATIONS_ROUTE)}
               />
-              <AccountPartnerRows />
+              <DestinationRow
+                title="Organizations"
+                detail={`${organization?.name || user?.orgName || "Your organization"} · statements, the officer and notices from Operations`}
+                onPress={() => router.navigate(ORGANIZATIONS_ROUTE)}
+              />
             </View>
           ) : null}
 
@@ -288,7 +323,7 @@ export default function AccountScreen() {
                 onPress={() => router.push(VOUCHERS_ROUTE)}
               />
               {/* Orgs this person belongs to (#475). An organization account joins none, but keeps one it already held. */}
-              {(canJoinOrgs(user) || currentMemberships(memberships ?? []).length) && !membershipsUnavailable ? (
+              {(canJoinOrgs(user) || orgs.length) && !showCards && !membershipsUnavailable ? (
                 <DestinationRow
                   title="My orgs"
                   detail={myOrgsLine(memberships ?? [], memberMatches)}
@@ -492,7 +527,9 @@ function DestinationRow({
   detail,
   onPress,
   inset = false,
+  leading,
 }: {
+  leading?: ReactNode;
   title: string;
   detail: string;
   onPress: () => void;
@@ -514,6 +551,7 @@ function DestinationRow({
       }
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
+      {leading}
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-body-lg font-medium text-text-primary">{title}</Text>
         <Text className="text-caption text-text-muted" numberOfLines={2}>

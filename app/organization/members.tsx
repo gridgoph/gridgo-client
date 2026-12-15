@@ -1,17 +1,20 @@
 import { router, useFocusEffect } from "expo-router";
-import { ChevronRight, QrCode, Search, X } from "lucide-react-native";
+import { ChevronRight, Plus, Search, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, TextInput, View, type TextStyle } from "react-native";
 
+import { MemberCardScan } from "@/components/organization/MemberCardScan";
 import { ClientMonogram } from "@/components/ClientMonogram";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
-import { DoneLine, NotFresh, PartnerGate, ProblemLine, Segments } from "@/components/organization/MemberParts";
+import { DoneLine, NotFresh, PartnerGate, ProblemLine, Segments, StatTile } from "@/components/organization/MemberParts";
 import { Pressable } from "@/components/Pressable";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock, SkeletonList } from "@/components/Skeleton";
+import { StatusChip } from "@/components/StatusChip";
+import { formatPhp } from "@/lib/api";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import {
@@ -31,13 +34,13 @@ import {
 import type { MemberFilter, MemberRequest, OrganizationMember } from "@/lib/organizationMembersApi";
 import { useOrganizationMembers, type FilterCounts } from "@/store/organizationMembers";
 
-type Tab = "requests" | "members";
+type Tab = "requests" | "members" | "ended";
 
 /**
  * Account → Members (gridgo-client#474): who is asking to join, and who is in.
  *
  * It opens on whatever needs the officer: requests while there are any, the
- * list otherwise. Invite is the screen's one yellow control. Approving needs a
+ * list otherwise. Approving needs a
  * date only the officer knows, so Approve opens its own short screen instead
  * of answering with a guess.
  */
@@ -46,6 +49,8 @@ export default function MembersScreen() {
   const summaryStatus = useOrganizationMembers((s) => s.summaryStatus);
   const summaryError = useOrganizationMembers((s) => s.summaryError);
   const notice = useOrganizationMembers((s) => s.notice);
+  const saved = useOrganizationMembers((s) => s.partnership?.results.membersSavedMinor);
+  const cards = summary?.logoFileId !== undefined;
   const [picked, setPicked] = useState<Tab | null>(null);
 
   const load = useCallback(() => {
@@ -62,6 +67,10 @@ export default function MembersScreen() {
   );
 
   const tab: Tab = picked ?? (summary && !summary.requestCount ? "members" : "requests");
+  useFocusEffect(useCallback(() => {
+    if (cards) void useOrganizationMembers.getState().loadPartnership();
+  }, [cards]));
+
 
   return (
     <FormScreen>
@@ -69,20 +78,36 @@ export default function MembersScreen() {
         <View className="gg-page gap-4 pb-16 pt-4">
           {summary ? (
             <>
-              <View className="gg-card flex-row items-center gap-3">
+              <View className="flex-row items-center gap-3">
                 <View className="min-w-0 flex-1 gap-0.5">
                   <Text className="text-caption text-text-muted" numberOfLines={2}>
                     {summary.label} · {summary.term.label}
                   </Text>
-                  <Text className="text-h2 text-text-primary" accessibilityRole="header">
+                  {!cards ? <Text className="text-h2 text-text-primary" accessibilityRole="header">
                     {memberCountLine(summary.memberCount)}
-                  </Text>
+                  </Text> : null}
                   <Text className="text-caption text-text-muted">{termEndsLine(summary.term)}</Text>
                 </View>
                 <InviteButton />
               </View>
 
-              {summary.expiredCount ? (
+              {cards ? (
+                <>
+                  <View className="flex-row gap-2">
+                    {([
+                      ["Active", summary.memberCount.toLocaleString("en-PH")],
+                      ["Waiting", summary.requestCount.toLocaleString("en-PH")],
+                      ["Saved by members", saved == null ? "—" : formatPhp(saved)],
+                    ] as const).map(([label, value]) => (
+                      <View key={label} className="min-w-0 flex-1 rounded-field border border-outline bg-surface p-3">
+                        <StatTile label={label} value={value} />
+                      </View>
+                    ))}
+                  </View>
+                  <MemberCardScan />
+                </>
+              ) : null}
+              {!cards && summary.expiredCount ? (
                 <View className="gg-card gap-3" testID="renew-card">
                   <View className="gap-1">
                     <Text className="text-body-lg font-medium text-text-primary">
@@ -104,12 +129,16 @@ export default function MembersScreen() {
               <Segments<Tab>
                 value={tab}
                 onChange={setPicked}
-                options={[
+                options={cards ? [
+                  { value: "requests", label: `Waiting (${summary.requestCount})` },
+                  { value: "members", label: `Members (${summary.memberCount})` },
+                  { value: "ended", label: "Ended" },
+                ] : [
                   { value: "requests", label: `Requests · ${summary.requestCount.toLocaleString("en-PH")}` },
                   { value: "members", label: `Members · ${summary.memberCount.toLocaleString("en-PH")}` },
                 ]}
               />
-              {tab === "requests" ? <Requests label={summary.label} /> : <Members />}
+              {tab === "requests" ? <Requests label={summary.label} /> : tab === "ended" ? <Ended /> : <Members />}
             </>
           ) : summaryStatus === "failed" ? (
             <ErrorState
@@ -137,11 +166,11 @@ function InviteButton() {
       onPress={() => router.push(MEMBER_INVITE_ROUTE)}
       accessibilityRole="button"
       accessibilityLabel="Invite members"
-      className="gg-btn-primary"
+      className="gg-btn bg-accent"
       style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
     >
-      <QrCode size={18} color={colors.actionYellowOn} strokeWidth={2} aria-hidden />
-      <Text className="text-button text-action-yellow-on">Invite</Text>
+      <Plus size={18} color={colors.accentOn} strokeWidth={2} aria-hidden />
+      <Text className="text-button text-accent-on">Invite</Text>
     </Pressable>
   );
 }
@@ -150,12 +179,36 @@ function InviteButton() {
    Requests
    -------------------------------------------------------------------------- */
 
+function Ended() {
+  const expired = useOrganizationMembers((s) => s.expired);
+  const { loadExpired, moreExpired } = useOrganizationMembers.getState();
+  useFocusEffect(useCallback(() => { void loadExpired(); }, [loadExpired]));
+  return (
+    <View className="gap-3">
+      {expired.error ? <NotFresh message={expired.error} onRetry={() => void loadExpired()} /> : null}
+      {expired.rows.length ? (
+        <>
+          <SecondaryButton label="Renew members" onPress={() => router.push(MEMBER_RENEW_ROUTE)} />
+          <View className="gg-card-flush">
+            {expired.rows.map((member, index) => <MemberRow key={member.id} member={member} divided={index > 0} />)}
+          </View>
+          {expired.nextCursor ? <SecondaryButton label="Show more" disabled={expired.loadingMore} onPress={() => void moreExpired()} /> : null}
+        </>
+      ) : expired.status === "ready" ? (
+        <Text className="text-body text-text-secondary">No ended memberships.</Text>
+      ) : !expired.error ? <SkeletonList count={2} /> : null}
+    </View>
+  );
+}
+
 function Requests({ label }: { label: string }) {
+  const [query, setQuery] = useState("");
   const requests = useOrganizationMembers((s) => s.requests);
   const acting = useOrganizationMembers((s) => s.acting);
   const actionError = useOrganizationMembers((s) => s.actionError);
   const [declining, setDeclining] = useState<MemberRequest | null>(null);
 
+  const matches = requests.rows.filter((row) => row.name.toLowerCase().includes(query.trim().toLowerCase()));
   if (!requests.rows.length) {
     if (requests.status === "failed") {
       return (
@@ -183,7 +236,9 @@ function Requests({ label }: { label: string }) {
       {requests.error ? (
         <NotFresh message={requests.error} onRetry={() => void useOrganizationMembers.getState().loadRequests()} />
       ) : null}
-      {requests.rows.map((request) => (
+      <SearchField value={query} onChange={setQuery} label={requests.nextCursor ? "Search loaded requests by name" : "Search requests by name"} />
+      {!matches.length ? <Text className="text-body text-text-muted">No matching requests here.</Text> : null}
+      {matches.map((request) => (
         <RequestCard
           key={request.id}
           request={request}
@@ -223,6 +278,7 @@ function RequestCard({ request, busy, onDecline }: { request: MemberRequest; bus
             <Text className="text-caption text-text-secondary">{returningLine(request.memberSince)}</Text>
           ) : null}
         </View>
+        <StatusChip label="Pending" tone="warning" icon="clock" />
       </View>
       <View className="flex-row gap-3">
         <View className="flex-1">
@@ -245,7 +301,7 @@ function RequestCard({ request, busy, onDecline }: { request: MemberRequest; bus
   );
 }
 
-/** Two answers on many rows: ink, never yellow, and each named for whose row it is. */
+/** Each action names the person whose request it answers. */
 function ActionButton({ label, name, onPress, disabled, strong = false }: {
   label: string;
   name: string;
@@ -253,7 +309,7 @@ function ActionButton({ label, name, onPress, disabled, strong = false }: {
   disabled: boolean;
   strong?: boolean;
 }) {
-  const shell = strong ? "gg-btn bg-accent" : "gg-btn-secondary";
+  const shell = strong ? "gg-btn-primary" : "gg-btn-secondary";
   return (
     <Pressable
       onPress={onPress}
@@ -264,7 +320,7 @@ function ActionButton({ label, name, onPress, disabled, strong = false }: {
       className={disabled ? `${shell} gg-disabled` : shell}
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
-      <Text className={strong ? "text-button text-accent-on" : "text-button text-text-primary"}>{label}</Text>
+      <Text className={strong ? "text-button text-action-yellow-on" : "text-button text-text-primary"}>{label}</Text>
     </Pressable>
   );
 }
@@ -372,7 +428,7 @@ function Members() {
 
 const NO_NATIVE_OUTLINE = { outlineStyle: "none" } as unknown as TextStyle;
 
-function SearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function SearchField({ value, onChange, label = "Search members" }: { label?: string; value: string; onChange: (value: string) => void }) {
   const colors = useThemeColors();
   const [focused, setFocused] = useState(false);
   return (
@@ -391,9 +447,9 @@ function SearchField({ value, onChange }: { value: string; onChange: (value: str
         onBlur={() => setFocused(false)}
         value={value}
         onChangeText={onChange}
-        placeholder="Search members"
+        placeholder={label}
         placeholderTextColor={colors.textMuted}
-        accessibilityLabel="Search members"
+        accessibilityLabel={label}
         autoCapitalize="none"
         autoCorrect={false}
         maxLength={120}

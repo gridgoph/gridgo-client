@@ -1,8 +1,11 @@
-import { checkoutCart, checkoutExpress, checkoutExpressGroup } from "@/lib/api";
+import { submitPartnerLogo } from "@/lib/organizationMembersApi";
+import { chooseCartPerk, checkoutCart, checkoutExpress, checkoutExpressGroup } from "@/lib/api";
 import {
   confirmMembershipMatch,
   dismissMembershipMatch,
   endMembership,
+  issueMemberCard,
+  scanMemberCard,
   listMemberships,
   matchMemberships,
   previewMembershipInvite,
@@ -57,4 +60,24 @@ it("carries the perk on screen to every checkout, and nothing when the quote had
   await checkoutExpressGroup("grp_1", { ...express, expectedMemberPerkMinor: 400 });
   const expected = sent.map((call) => (call.body as { expectedMemberPerkMinor?: number }).expectedMemberPerkMinor);
   expect(expected).toEqual([400, 0, undefined, 400, undefined, 400]);
+});
+
+it("versions the logo, keeps the card secret out of URLs and confirms the displayed membership", async () => {
+  answer({});
+  await submitPartnerLogo("logo", 8);
+  await issueMemberCard("a/b");
+  await scanMemberCard("opaque");
+  await chooseCartPerk("c", "m");
+  await chooseCartPerk("c", null);
+  await checkoutCart("c", null, null, null, 420, "attempt", "m");
+  await checkoutCart("c", null, null, null, 0, "again", null);
+  expect(sent).toEqual([
+    { path: "/me/organization/partnership/logo", method: "PUT", body: { fileId: "logo", expectedVersion: 8 } },
+    { path: "/me/memberships/a%2Fb/card", method: "POST", body: {} },
+    { path: "/staff/member-cards/scan", method: "POST", body: { token: "opaque" } },
+    { path: "/me/carts/c/member-perk", method: "PUT", body: { membershipId: "m" } },
+    { path: "/me/carts/c/member-perk", method: "DELETE", body: undefined },
+    { path: "/me/carts/c/checkout", method: "POST", body: { expectedMembershipId: "m", expectedMemberPerkMinor: 420 } },
+    { path: "/me/carts/c/checkout", method: "POST", body: { expectedMembershipId: null, expectedMemberPerkMinor: 0 } },
+  ]);
 });

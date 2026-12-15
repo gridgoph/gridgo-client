@@ -4,7 +4,7 @@ import { View } from "react-native";
 
 import { LinkRow, PartnerBadge } from "@/components/organization/MemberParts";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { MEMBERS_ROUTE, membersRowDetail, PARTNERSHIP_ROUTE, partnershipRowDetail } from "@/lib/organizationMembers";
+import { MEMBER_INVITE_ROUTE, MEMBERS_ROUTE, membersRowDetail, PARTNERSHIP_ROUTE, partnershipRowDetail } from "@/lib/organizationMembers";
 import { useOrganizationMembers } from "@/store/organizationMembers";
 import { useSession } from "@/store/session";
 
@@ -41,9 +41,17 @@ export function AccountPartnerRows() {
   );
 
   if (!isOrganization || partner !== "live") return null;
+  const waiting = summary?.logoFileId !== undefined && summary.requestCount > 0;
   return (
     <View className="gap-2" testID="account-partner-rows">
-      <LinkRow boxed title="Members" detail={membersRowDetail(summary)} onPress={() => router.push(MEMBERS_ROUTE)} />
+      <LinkRow
+        boxed
+        title="Members"
+        badge={waiting ? `${summary.requestCount} waiting` : undefined}
+        detail={waiting ? `${summary.memberCount} active · ${summary.term.label}` : membersRowDetail(summary)}
+        onPress={() => router.push(MEMBERS_ROUTE)}
+      />
+      <LinkRow boxed title="Invite members" detail="Your org QR and link · upload a member list" onPress={() => router.push(MEMBER_INVITE_ROUTE)} />
       <LinkRow
         boxed
         title="Partnership"

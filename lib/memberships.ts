@@ -21,6 +21,13 @@ import { manilaDay } from "@/lib/organization";
 import { apiErrorCode } from "@/lib/whoPrints";
 
 export const MY_ORGS_ROUTE = "/my-orgs" as const;
+export const MEMBER_CARD_ROUTE = "/my-orgs/card" as const;
+
+// The card endpoint arrived with the nullable logo field. Older servers omit it.
+export function canShowCard(entry: Membership) {
+  return entry.status === "active" && entry.partner && entry.logoFileId !== undefined;
+}
+
 export const JOIN_ORG_ROUTE = "/my-orgs/join" as const;
 
 /** Said once on every screen a person can join from. */
@@ -50,7 +57,7 @@ export function withArticle(label: string): string {
 /** Up to three letters for the organization's tile. */
 export function orgInitials(entry: { label: string }): string {
   const name = orgName(entry);
-  const words = name.split(/\s+/).filter(Boolean);
+  const words = name.split(/[\s-]+/).filter(Boolean);
   if (words.length === 1) return name.slice(0, 3).toUpperCase();
   return words
     .slice(0, 3)
@@ -85,23 +92,39 @@ export function ordersWord(count: number): string {
    The perk
    -------------------------------------------------------------------------- */
 
+/** Both fields are required. A partner can have legacy and monthly members at once. */
+export function isMonthly(perk: { rateBps?: number; maxOrdersPerMonth?: number } | null | undefined):
+  perk is { rateBps: number; maxOrdersPerMonth: number } {
+  return !!perk && Number.isSafeInteger(perk.rateBps) && (perk.rateBps ?? 0) > 0 &&
+    Number.isSafeInteger(perk.maxOrdersPerMonth) && (perk.maxOrdersPerMonth ?? 0) > 0;
+}
+
+export function percentOff(perk: { rateBps: number }): string {
+  return `${perk.rateBps / 100}% off`;
+}
+
 export function upToLine(perk: { amountMinor: number }): string {
   return `Up to ${formatPhp(perk.amountMinor)} off`;
 }
 
 /** What confirming or joining gives, or null when there is nothing to promise. */
 export function offerLine(perk: MembershipPerkOffer | null): string | null {
+  if (isMonthly(perk)) {
+    return perk.available ? `${percentOff(perk)} printing · up to ${ordersWord(perk.maxOrdersPerMonth)} a month` : null;
+  }
   if (!perk || !perk.budgetAvailable || perk.amountMinor <= 0 || perk.maxOrdersPerTerm <= 0) return null;
   return `${upToLine(perk)} each of ${ordersWord(perk.maxOrdersPerTerm)} this term`;
 }
 
 /** "2 of 5 used this term". */
 export function usedLine(perk: MembershipPerk): string {
+  if (isMonthly(perk)) return `${perk.used} of ${perk.maxOrdersPerMonth} used this month`;
   return `${perk.used} of ${perk.maxOrdersPerTerm} used this term`;
 }
 
 /** "3 of 5 left". */
 export function leftLine(perk: MembershipPerk): string {
+  if (isMonthly(perk)) return `${perk.left} of ${perk.maxOrdersPerMonth} left this month`;
   return `${perk.left} of ${perk.maxOrdersPerTerm} left`;
 }
 
@@ -110,6 +133,7 @@ export function perkPause(membership: Membership): string | null {
   const { perk } = membership;
   if (!perk) return "No member perk right now. If one starts, it shows here.";
   if (perk.left <= 0) {
+    if (isMonthly(perk)) return "All uses taken this month. The count resets on the 1st.";
     const day = manilaDay(membership.term.endsOn);
     return day
       ? `You used every perk order this term. Your membership stays until ${day}.`
@@ -162,6 +186,12 @@ export function myOrgsLine(memberships: readonly Membership[], matches: readonly
   const current = currentMemberships(memberships);
   const first = current[0];
   if (!first) return "Join your org to get member perks on your orders";
+  if (isMonthly(first.perk) && first.status === "active") {
+    const count = current.length > 1 ? `${current.length} orgs · ` : "";
+    return count + (first.perk.available && first.perk.left > 0
+      ? `${percentOff(first.perk)} with ${orgName(first)}`
+      : `${orgName(first)} · member`);
+  }
   if (current.length > 1) {
     const active = activeMemberships(current).length;
     return active ? `${current.length} orgs · member of ${active}` : `${current.length} orgs`;
@@ -169,7 +199,7 @@ export function myOrgsLine(memberships: readonly Membership[], matches: readonly
   const name = orgName(first);
   if (first.status === "pending") return `${name} · waiting for the officer`;
   if (first.status === "expired") return `${name} · term ended`;
-  if (!first.perk) return `${name} · member`;
+  if (!first.perk || isMonthly(first.perk)) return `${name} · member`;
   return first.perk.left > 0
     ? `${name} · ${upToLine(first.perk).toLowerCase()} · ${leftLine(first.perk)}`
     : `${name} · all perk orders used this term`;
@@ -266,13 +296,20 @@ export function memberPerkOf(source: PerkSource): number {
 
 /** The line's name: "Sample Guild member". */
 export function memberPerkLabel(source: PerkSource): string {
+  const perk = source?.memberPerk;
+  if (isMonthly(perk)) return `${orgName(perk)} ${percentOff(perk)}`;
   return source?.memberPerk?.label?.trim() || source?.memberPerkLabel?.trim() || MEMBER_PERK_LABEL;
 }
 
 /** "Member perk 3 of 5 this term, applied automatically. 2 left after this order." */
 export function memberPerkNote(source: PerkSource): string | null {
   const perk = source?.memberPerk;
-  if (!perk || !memberPerkOf(source) || !perk.maxOrdersPerTerm) return null;
+  if (!perk || !memberPerkOf(source)) return null;
+  if (isMonthly(perk)) {
+    const uses = perk.left == null ? "" : `${perk.left} of ${perk.maxOrdersPerMonth} left this month. `;
+    return `${uses}One discount per order. Vouchers cannot be combined with this perk.`;
+  }
+  if (!perk.maxOrdersPerTerm) return null;
   const left = Math.max(0, perk.maxOrdersPerTerm - perk.useNumber);
   const after = left === 0 ? "This is your last one." : `${left} left after this order.`;
   return `Member perk ${perk.useNumber} of ${perk.maxOrdersPerTerm} this term, applied automatically. ${after}`;

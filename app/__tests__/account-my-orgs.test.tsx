@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -102,6 +102,7 @@ it("carries the member label on the identity card and the perk on My orgs", asyn
   await renderAccount();
   expect(await screen.findByText("Sample Guild member")).toBeTruthy();
   expect(screen.getByTestId("member-chip")).toBeTruthy();
+  expect(screen.queryByText("Member card")).toBeNull();
   expect(screen.getByText("Sample Guild · up to ₱10.00 off · 3 of 5 left")).toBeTruthy();
 });
 
@@ -134,4 +135,12 @@ it("an organization account with no membership is not asked to join one", async 
   await renderAccount();
   await waitFor(() => expect(useMemberships.getState().memberships).toEqual([]));
   expect(screen.queryByText("My orgs")).toBeNull();
+});
+
+it("opens the personal QR only for a supported, active partner", async () => {
+  signedIn();
+  answer({ memberships: [membership({ logoFileId: null })] });
+  await renderAccount();
+  await fireEvent.press(await screen.findByLabelText("Member card"));
+  expect(mockPush).toHaveBeenCalledWith("/my-orgs/card");
 });

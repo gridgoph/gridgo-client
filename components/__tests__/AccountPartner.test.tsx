@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { AccountPartnerBadge, AccountPartnerRows } from "@/components/organization/AccountPartner";
 import { ApiError } from "@/lib/api";
 import { useSession } from "@/store/session";
-import { ORG_USER, PARTNERSHIP } from "@/test/organizationMembers";
+import { ORG_USER, PARTNERSHIP, SUMMARY } from "@/test/organizationMembers";
 import { officerApi as api, signInOfficer } from "@/test/organizationScreens";
 
 const mockPush = jest.fn();
@@ -64,4 +64,12 @@ it("opens Members", async () => {
   await render(ui);
   await fireEvent.press(await screen.findByLabelText("Members"));
   expect(mockPush).toHaveBeenCalledWith("/organization/members");
+});
+
+it("counts waiting requests and opens the partner invite from Account", async () => {
+  api.getMembersSummary.mockResolvedValue({ ...SUMMARY, logoFileId: null });
+  await render(ui);
+  expect(await screen.findByText("2 waiting")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByLabelText("Invite members"));
+  expect(mockPush).toHaveBeenCalledWith("/organization/invite");
 });

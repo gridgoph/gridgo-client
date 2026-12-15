@@ -11,6 +11,7 @@ type CameraNative = NonNullable<ReturnType<typeof getCameraNative>>;
 
 export type QrCameraScannerProps = {
   camera: CameraNative;
+  prompt?: string;
   onScanned: (data: string) => void;
   onClose: () => void;
 };
@@ -19,7 +20,7 @@ export type QrCameraScannerProps = {
  * The camera, full screen, reading one QR. The package is passed in rather
  * than imported so a build without the native module never loads it.
  */
-export function QrCameraScanner({ camera, onScanned, onClose }: QrCameraScannerProps) {
+export function QrCameraScanner({ camera, onScanned, onClose, prompt }: QrCameraScannerProps) {
   const { CameraView } = camera;
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -60,7 +61,7 @@ export function QrCameraScanner({ camera, onScanned, onClose }: QrCameraScannerP
           />
           <View className="rounded-pill bg-surface px-4 py-2">
             <Text className="text-center text-body font-medium text-text-primary" accessibilityRole="header">
-              Point the camera at your org’s QR
+              {prompt ?? "Point the camera at your org’s QR"}
             </Text>
           </View>
         </View>

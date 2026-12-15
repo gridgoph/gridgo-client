@@ -105,3 +105,24 @@ it("opens the approval from a request", async () => {
   await fireEvent.press(await screen.findByLabelText("Approve Alex Sample"));
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/organization/approve/[id]", params: { id: "m_req_1" } });
 });
+
+it("shows partner totals and filters waiting requests by name", async () => {
+  api.getMembersSummary.mockResolvedValue({ ...SUMMARY, logoFileId: null });
+  await renderScreen(<MembersScreen />);
+  expect(await screen.findByText("Waiting (2)")).toBeOnTheScreen();
+  expect(await screen.findByText("₱540.00")).toBeOnTheScreen();
+  expect(await screen.findByText("Pending")).toBeOnTheScreen();
+  await fireEvent.changeText(screen.getByLabelText("Search requests by name"), "missing");
+  expect(screen.getByText("No matching requests here.")).toBeOnTheScreen();
+  expect(screen.queryByText("Pending")).toBeNull();
+});
+
+it("loads ended memberships and keeps renewal available", async () => {
+  api.getMembersSummary.mockResolvedValue({ ...SUMMARY, logoFileId: null, expiredCount: 1 });
+  api.listMembers.mockResolvedValue({ term: TERM, members: [EXPIRED], total: 1, nextCursor: null });
+  await renderScreen(<MembersScreen />);
+  await fireEvent.press(await screen.findByText("Ended"));
+  expect(await screen.findByText("Renew members")).toBeOnTheScreen();
+  expect(screen.getByText(EXPIRED.name)).toBeOnTheScreen();
+  expect(api.listMembers).toHaveBeenCalledWith({ status: "expired", limit: 200 });
+});
