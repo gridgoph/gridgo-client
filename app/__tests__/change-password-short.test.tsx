@@ -49,22 +49,18 @@ async function type(label: string, value: string) {
   await waitFor(() => expect(screen.getByLabelText(label).props.value).toBe(value));
 }
 
-/**
- * The new password is held to Clerk's 15-character minimum before Clerk is
- * asked, in the same words sign-up uses. One press per test (see AGENTS.md).
- */
 describe("changing the sign-in password to one that is too short", () => {
-  it("states the rule and stops a 14-character password on its field", async () => {
+  it("states the rule and stops a seven-character password on its field", async () => {
     await renderScreen();
-    expect(screen.getByText("At least 15 characters.")).toBeTruthy();
+    expect(screen.getByText("At least 8 characters, 1 capital, 1 symbol")).toBeTruthy();
 
     await type("Current password", "old-gridgo-password");
-    await type("New password", "gridgo-pw-14ch");
-    await type("Confirm new password", "gridgo-pw-14ch");
+    await type("New password", "Seven-x");
+    await type("Confirm new password", "Seven-x");
 
     fireEvent.press(screen.getByText("Change password"));
 
-    expect(await screen.findByText("Use at least 15 characters.")).toBeTruthy();
+    expect(await screen.findByText("Use at least 8 characters.")).toBeTruthy();
     expect(mockUpdatePassword).not.toHaveBeenCalled();
   });
 });

@@ -398,26 +398,26 @@ describe("syncClerkName", () => {
 
 describe("passwordProblems", () => {
   it("passes a real change", () => {
-    const draft = { current: "old-gridgo-password", next: "new-gridgo-password", confirm: "new-gridgo-password" };
+    const draft = { current: "old-gridgo-password", next: "Eight-ok", confirm: "Eight-ok" };
     expect(passwordProblems(draft)).toEqual({});
     expect(passwordReady(draft)).toBe(true);
   });
 
   it("asks for the current password before anything else", () => {
     expect(
-      passwordProblems({ current: "", next: "new-gridgo-password", confirm: "new-gridgo-password" }).current,
+      passwordProblems({ current: "", next: "Eight-ok", confirm: "Eight-ok" }).current,
     ).toMatch(/sign in with now/i);
   });
 
   it("holds the new one to sign-up's own bar, in sign-up's own words", () => {
     expect(
       passwordProblems({ current: "old-gridgo-password", next: "short", confirm: "short" }).next,
-    ).toMatch(/at least 15 characters/i);
+    ).toMatch(/at least 8 characters/i);
   });
 
   it("refuses the password the client already has", () => {
     expect(
-      passwordProblems({ current: "same-gridgo-password", next: "same-gridgo-password", confirm: "same-gridgo-password" })
+      passwordProblems({ current: "Same-gridgo-password", next: "Same-gridgo-password", confirm: "Same-gridgo-password" })
         .next,
     ).toMatch(/already have/i);
   });
@@ -425,8 +425,8 @@ describe("passwordProblems", () => {
   it("catches a typo in the confirmation, on the confirmation", () => {
     const problems = passwordProblems({
       current: "old-gridgo-password",
-      next: "new-gridgo-password",
-      confirm: "new-gridgo-passwrod",
+      next: "Eight-ok",
+      confirm: "Eight-ko",
     });
     expect(problems.confirm).toMatch(/do not match/i);
     expect(problems.next).toBeUndefined();
@@ -434,14 +434,14 @@ describe("passwordProblems", () => {
 });
 
 describe("changeSignInPassword", () => {
-  const draft = { current: "old-gridgo-password", next: "new-gridgo-password", confirm: "new-gridgo-password" };
+  const draft = { current: "old-gridgo-password", next: "Eight-ok", confirm: "Eight-ok" };
 
   it("signs every other session out, and does not offer not to", async () => {
     const user = { updatePassword: jest.fn(async () => undefined) };
     expect(await changeSignInPassword(user, draft)).toEqual({ status: "ok" });
     expect(user.updatePassword).toHaveBeenCalledWith({
       currentPassword: "old-gridgo-password",
-      newPassword: "new-gridgo-password",
+      newPassword: "Eight-ok",
       signOutOfOtherSessions: true,
     });
   });
@@ -457,14 +457,14 @@ describe("changeSignInPassword", () => {
     expect(await changeSignInPassword(user, draft)).toEqual({ status: "wrong_current" });
   });
 
-  it("keeps Clerk's own sentence for anything else", async () => {
+  it("points Clerk's breach refusal at the new password", async () => {
     const user = {
       updatePassword: jest.fn(async () => {
         throw clerkError("form_password_pwned", "This password has been found in a breach.");
       }),
     };
     expect(await changeSignInPassword(user, draft)).toEqual({
-      status: "failed",
+      status: "new_password_refused",
       message: "This password has been found in a breach.",
     });
   });

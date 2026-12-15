@@ -153,12 +153,12 @@ describe("LoginScreen leftover password session", () => {
     });
   });
 
-  it("clears an expired leftover session then submits the password", async () => {
+  it("clears an expired leftover session then submits an existing password unchanged", async () => {
     await renderInSafeArea(<LoginScreen />);
     fireEvent.changeText(screen.getByLabelText("Email"), "client@gridgo.ph");
-    fireEvent.changeText(screen.getByLabelText("Password"), "fixture-password");
+    fireEvent.changeText(screen.getByLabelText("Password"), "old");
     await waitFor(() =>
-      expect(screen.getByLabelText("Password").props.value).toBe("fixture-password"),
+      expect(screen.getByLabelText("Password").props.value).toBe("old"),
     );
 
     fireEvent.press(screen.getByRole("button", { name: "Sign In" }));
@@ -171,7 +171,7 @@ describe("LoginScreen leftover password session", () => {
     // staled out from under us.
     expect(mockPassword).toHaveBeenCalledWith({
       identifier: "client@gridgo.ph",
-      password: "fixture-password",
+      password: "old",
     });
     expect(mockPassword).toHaveBeenCalledTimes(1);
     expect(mockCreate).not.toHaveBeenCalled();

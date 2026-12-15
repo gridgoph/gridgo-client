@@ -5,6 +5,7 @@ export type GridgoRole = "client" | "supplier" | "rider" | "ops_admin" | "super_
 type ClerkErrorShape = {
   errors?: {
     code?: string;
+    meta?: { paramName?: string };
     longMessage?: string;
     message?: string;
   }[];
@@ -40,6 +41,34 @@ export function clerkErrorMessage(error: unknown, fallback: string): string {
   const text =
     first?.longMessage || first?.message || (error instanceof Error ? error.message : "");
   return text ? safeErrorText(text, fallback) : fallback;
+}
+
+// Some Clerk responses have only a sentence. A reset or rate-limit error can
+// mention "password" too, so look for a specific policy refusal.
+const PASSWORD_POLICY_TEXT =
+  /not strong enough|found in a breach|data breach|pwned|password complexity|password.*(?:leaked|compromised|characters|uppercase|capital letter|symbol|too short|too long|too weak)/i;
+
+/** Find the new-password refusal even if Clerk reported another field first. */
+export function clerkPasswordError(error: unknown): string | null {
+  const errors = (error as ClerkErrorShape | null)?.errors;
+  if (Array.isArray(errors)) {
+    for (const item of errors) {
+      const param = item?.meta?.paramName;
+      if (param === "current_password" || item?.code === "form_password_incorrect") continue;
+      const message = clerkErrorMessage({ errors: [item] }, "");
+      if (
+        param === "new_password" ||
+        param === "password" ||
+        (item?.code?.startsWith("form_password_") && item.code !== "form_password_validation_failed") ||
+        PASSWORD_POLICY_TEXT.test(message)
+      ) {
+        return message || "Choose a different password.";
+      }
+    }
+    return null;
+  }
+  const message = clerkErrorMessage(error, "");
+  return PASSWORD_POLICY_TEXT.test(message) ? message : null;
 }
 
 /**

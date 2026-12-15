@@ -20,6 +20,7 @@ import { shouldPreventAuthLeave, staysOnAuthScreen } from "@/lib/authLanding";
 import { signupVerifyCopy } from "@/lib/verifyCode";
 import {
   clerkErrorMessage,
+  clerkPasswordError,
   isAlreadySignedInError,
   passwordConfirmationError,
   splitFullName,
@@ -34,7 +35,7 @@ import {
 import { continuationAfterSignUp } from "@/lib/clerkSignUp";
 import { enrollmentConsentBody, signupConsentProblem, signupDocuments } from "@/lib/legal";
 import { legalContext } from "@/lib/legalContext";
-import { PASSWORD_RULE, passwordLengthProblem } from "@/lib/signup";
+import { PASSWORD_RULE, newPasswordProblem } from "@/lib/signup";
 import { useEnrollmentConsent } from "@/store/enrollmentConsent";
 import { useLegalLibrary } from "@/store/legalLibrary";
 import { useSession } from "@/store/session";
@@ -54,6 +55,7 @@ export default function SignupScreen() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const libraryStatus = useLegalLibrary((state) => state.status);
@@ -178,9 +180,10 @@ export default function SignupScreen() {
 
   const createAccount = async () => {
     if (!signUp || !fullName.trim() || !email.trim() || !password) return;
-    // Clerk's own minimum, stopped on the field rather than refused by Clerk.
+    setPasswordError(null);
+    setError(null);
     checkPassword();
-    if (passwordLengthProblem(password)) return;
+    if (newPasswordProblem(password)) return;
     const mismatch = passwordConfirmationError(password, confirmPassword);
     if (mismatch) {
       setError(mismatch);
@@ -205,7 +208,6 @@ export default function SignupScreen() {
         : { kind: "legacy" },
     );
 
-    setError(null);
     useSession.getState().finishSigningOut();
     useSession.getState().clearError();
     try {
@@ -223,6 +225,11 @@ export default function SignupScreen() {
         },
       });
     } catch (caught) {
+      const refusal = clerkPasswordError(caught);
+      if (refusal) {
+        setPasswordError(refusal);
+        return;
+      }
       reportSignUpFailure(
         caught,
         "Could not create your account. Check your details and try again.",
@@ -340,11 +347,15 @@ export default function SignupScreen() {
               <FormField
                 label="Password"
                 helper={PASSWORD_RULE}
-                error={passwordChecked ? passwordLengthProblem(password) : null}
+                error={passwordError ?? (passwordChecked ? newPasswordProblem(password) : null)}
               >
                 <PasswordField
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={(value) => {
+                    setPassword(value);
+                    setPasswordError(null);
+                    setError(null);
+                  }}
                   accessibilityLabel="Password"
                   textContentType="newPassword"
                   returnKeyType="next"
@@ -354,7 +365,11 @@ export default function SignupScreen() {
               <FormField label="Confirm password">
                 <PasswordField
                   value={confirmPassword}
-                  onChangeText={setConfirmPassword}
+                  onChangeText={(value) => {
+                    setConfirmPassword(value);
+                    setPasswordError(null);
+                    setError(null);
+                  }}
                   accessibilityLabel="Confirm password"
                   textContentType="newPassword"
                   returnKeyType="go"
