@@ -8,6 +8,7 @@ import { CheckboxRow } from "@/components/form/CheckboxRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ApprovalMethod, CartLineRecord } from "@/lib/api";
 import {
+  type ApprovalReviewItem,
   APPROVAL_MEANING,
   APPROVAL_STATEMENT,
   cartLineReview,
@@ -18,7 +19,6 @@ import type { ApprovalStatus } from "@/store/approval";
 
 type Props = {
   method: ApprovalMethod;
-  lines: CartLineRecord[];
   status: ApprovalStatus;
   signature: Signature | null;
   /** One tap: tick or untick "I approve this order". */
@@ -27,7 +27,7 @@ type Props = {
   onSign: () => void;
   error: string | null;
   disabled?: boolean;
-};
+} & ({ lines: CartLineRecord[]; items?: never } | { items: ApprovalReviewItem[]; lines?: never });
 
 /**
  * The basket's approval, the last thing above Place order (gridgo-client#248).
@@ -38,7 +38,7 @@ type Props = {
  * merchandise. Neither control is yellow; the order's one primary action is
  * still Place order, which sends the approval with the payment.
  */
-export function CheckoutApproval({ method, lines, status, signature, onTap, onSign, error, disabled = false }: Props) {
+export function CheckoutApproval({ method, lines, items, status, signature, onTap, onSign, error, disabled = false }: Props) {
   const colors = useThemeColors();
   const given = status === "given";
 
@@ -48,7 +48,7 @@ export function CheckoutApproval({ method, lines, status, signature, onTap, onSi
 
       <View className="gg-card gap-2">
         <Text className="text-overline text-text-muted">WHAT YOU ARE APPROVING</Text>
-        <ApprovalReviewList items={lines.map(cartLineReview)} />
+        <ApprovalReviewList items={items ?? lines.map(cartLineReview)} />
       </View>
 
       {status === "stale" ? (

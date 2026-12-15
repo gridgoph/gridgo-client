@@ -13,6 +13,7 @@ import { profileOf } from "@/test/shopProfileFixtures";
 import type { Flow } from "@/hooks/useServiceOrder";
 import * as api from "@/lib/api";
 import { usePlatformSettings } from "@/store/platformSettings";
+import { holdLegalLibrary } from "@/test/legalGate";
 import { renderScreen } from "@/test/renderScreen";
 import { agreed, expressDeal, expressJob, job, service, shop, waiting } from "@/test/serviceOrder";
 
@@ -30,6 +31,8 @@ jest.mock("@/hooks/useArtworkImage", () => ({
 }));
 jest.mock("@/components/express/GroupOrderCard", () => ({ GroupOrderCard: () => null }));
 jest.mock("@/store/expressGroup", () => ({ useExpressGroup: { getState: () => ({ loadMine: jest.fn() }) } }));
+
+beforeEach(holdLegalLibrary);
 
 const flow = {
   services: [service, { ...service, serviceId: "future", name: "Future print", status: "soon" }],
@@ -346,9 +349,9 @@ it("leaves a clear retry when page preparation stalls", async () => {
 it("keeps Express approval unticked on a resumed quote and offers the file preview again", async () => {
   await renderScreen(<Payment flow={{ ...flow, job: expressJob, approved: true }} deal={expressDeal} />);
   expect(screen.getByLabelText("Looks right")).not.toBeChecked();
-  expect(screen.getByText(/Pay by .*2099|Pay by .*Jan/)).toBeTruthy();
+  expect(screen.getByText(/Pay by .*Jan/)).toBeTruthy();
   expect(screen.getByText(/^Pay ₱/)).toBeDisabled();
-  await fireEvent.press(screen.getByText("View details"));
+  await fireEvent.press(screen.getByText("View preview"));
   expect(screen.getByLabelText("Expand preview")).toBeTruthy();
 });
 
@@ -356,4 +359,34 @@ it("removes payment actions when the agreement expires", async () => {
   await renderScreen(<Payment flow={flow} deal={{ ...agreed, expiresAt: new Date(0).toISOString() }} />);
   expect(screen.getByText("This request has expired.")).toBeTruthy();
   expect(screen.queryByText("Pay by QR")).toBeNull();
+});
+
+it("keeps an explicitly disabled switch on the existing route", async () => {
+  usePlatformSettings.setState({ settings: { newOrderFlow: { enabled: false } } as api.PlatformSettings });
+  const call = jest.spyOn(api, "request");
+  await renderScreen(<ServiceRoute />);
+  expect(mockRedirect).toHaveBeenCalledWith("/docs");
+  expect(call).not.toHaveBeenCalled();
+  call.mockRestore();
+});
+
+it("offers cash at pickup and shows the replacement rule only for cash", async () => {
+  const state = {
+    ...flow, job: expressJob,
+    settings: { ...flow.settings, expressFileReplacementEnabled: true, expressFileReplacementAcknowledgementRequired: true },
+  };
+  await renderScreen(<Payment flow={state} deal={expressDeal} />);
+  expect(screen.queryByText(/printing locks my file/)).toBeNull();
+  await fireEvent.press(screen.getByText("Cash at pickup"));
+  expect(screen.getByText(/printing locks my file/)).toBeTruthy();
+  expect(screen.getByText("Place cash order")).toBeDisabled();
+  expect(screen.queryByText(/delivery/i)).toBeNull();
+});
+
+it("shows signature and artwork rights for custom merchandise without offering counter cash", async () => {
+  const state = { ...flow, category: "corporate_event_merch", settings: { ...flow.settings, approvalProofRequired: true } };
+  await renderScreen(<Payment flow={state} deal={agreed} />);
+  expect(screen.getByText("Sign to approve")).toBeTruthy();
+  expect(screen.getByLabelText("I have the right to print this artwork")).not.toBeChecked();
+  expect(screen.queryByText("Cash at pickup")).toBeNull();
 });

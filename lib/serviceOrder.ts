@@ -1,4 +1,4 @@
-import type { AcceptedFormat, ArtworkLink, ExpressShop, PlatformSettings, StoredFile, User } from "@/lib/api";
+import type { AcceptedFormat, ApprovalMethod, ArtworkLink, ExpressShop, PlatformSettings, StoredFile, User } from "@/lib/api";
 import { cashCheckoutChoice } from "@/lib/cash";
 import { filePageCount, type ExpressProduct } from "@/lib/express";
 import { GRIDGO_OFFICE_LABEL } from "@/lib/gridgoOffice";
@@ -253,13 +253,26 @@ export function agreedPayment(deal: Deal) {
   return p;
 }
 
-export function paymentMethods(p: PaymentQuote, settings: PlatformSettings, user: User | null) {
+export function agreementScope(deal: Deal) {
+  return "order-flow:" + deal.id + ":" + deal.version;
+}
+
+// These are Add products table listings. An Admin price offer does not
+// turn the underlying listing into a quote-only product.
+export function agreementApproval(settings: PlatformSettings, category: string): ApprovalMethod | null {
+  if (settings.approvalProofRequired !== true) return null;
+  return canonicalCategoryCode(category) === "corporate_event_merch" ? "drawn" : "one_tap";
+}
+
+export function paymentMethods(p: PaymentQuote, settings: PlatformSettings, user: User | null, express = false) {
   if (p.held === true) return [];
   const cash =
     p.methods.includes("cash") &&
-    cashCheckoutChoice(settings, user, {
-      fulfillmentMode: p.deliveryAddress ? "delivery" : "pickup",
-      clientQuote: p,
-    }).eligible;
+    (express
+      ? p.pickup === "shop" && !p.deliveryAddress && !!p.expressConfirmation?.trim()
+      : cashCheckoutChoice(settings, user, {
+          fulfillmentMode: p.deliveryAddress ? "delivery" : "pickup",
+          clientQuote: p,
+        }).eligible);
   return (["qr", "cash"] as const).filter((method) => (method === "cash" ? cash : p.methods.includes("qr")));
 }

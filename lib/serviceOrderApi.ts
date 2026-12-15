@@ -1,5 +1,5 @@
 /** Client contract in docs/SERVICE_ORDER.md. All transport goes through the authenticated client. */
-import { request, type BigOrderTrigger } from "@/lib/api";
+import { LEGAL_CONSENT_VERSION, request, type ApprovalBody, type ArtworkRightsBody, type BigOrderTrigger } from "@/lib/api";
 import {
   orderedQuantity,
   positive,
@@ -102,13 +102,24 @@ export function reply(deal: Deal, action: Reply, key: string) {
   return write<{ deal: Deal }>(dealPath(deal.id) + "/reply", { ...action, expectedVersion: deal.version }, key);
 }
 
-export function checkout(deal: Deal, method: "qr" | "cash", key: string, confirmation?: string) {
+type CheckoutEvidence = {
+  confirmation?: string;
+  acknowledgeReplacement?: boolean;
+  artworkRights?: ArtworkRightsBody | null;
+  approval?: ApprovalBody;
+};
+
+export function checkout(deal: Deal, method: "qr" | "cash", key: string, evidence: CheckoutEvidence = {}) {
+  const { confirmation, acknowledgeReplacement, artworkRights, approval } = evidence;
   return write<{ orderId: string; express: boolean }>(
     dealPath(deal.id) + "/checkout",
     {
       expectedVersion: deal.version,
       payment: { method },
       ...(confirmation ? { looksRight: true, expressConfirmation: confirmation } : {}),
+      ...(confirmation && method === "cash" && acknowledgeReplacement ? { fileReplacementAcknowledged: true } : {}),
+      ...(artworkRights ? { legalConsentVersion: LEGAL_CONSENT_VERSION, artworkRights } : {}),
+      ...(approval ? { approval } : {}),
     },
     key,
   );

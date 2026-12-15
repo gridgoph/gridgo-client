@@ -1,3 +1,5 @@
+import { agreementScope } from "@/lib/serviceOrder";
+import { agreeArtworkRights } from "@/test/legalGate";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import * as api from "@/lib/api";
 import { useServiceOrder } from "@/hooks/useServiceOrder";
@@ -51,6 +53,7 @@ it("returns a stale checkout to the updated discussion without ordering again", 
     result.current.showSheet(false);
     result.current.go("payment");
   });
+  agreeArtworkRights(agreementScope(deal));
   await act(() => result.current.checkout("qr"));
   expect(result.current.step).toBe("map");
   expect(result.current.sheet).toBe(true);

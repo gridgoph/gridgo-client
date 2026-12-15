@@ -8,6 +8,8 @@ import * as flow from "@/lib/serviceOrderApi";
 import {
   activeDeal,
   agreedPayment,
+  agreementApproval,
+  agreementScope,
   canReply,
   canSend,
   dateInput,
@@ -25,6 +27,10 @@ import {
   type Shop,
 } from "@/lib/serviceOrder";
 import { defaultPlaceDeps, resolveDefaultPlace, type DefaultPlaceSpot } from "@/lib/expressPlace";
+import { approvalDevice, approvalErrorMessage, approvalRefusalCode } from "@/lib/approvalProof";
+import { needsReplacementAcknowledgement } from "@/lib/expressReplacement";
+import { approvalStatus, useApproval } from "@/store/approval";
+import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { userFacingError } from "@/lib/copy";
 import { canonicalCategoryCode } from "@/lib/productCategories";
 import { liveGeneration } from "@/lib/live";
@@ -215,15 +221,21 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     };
   }, [received, busy, editing, step, foreground, sheet, owner]);
 
-  async function run(body: object, send: (key: string) => Promise<void>) {
+  // Choose the key only after all evidence is ready. Retrying the exact
+  // same submission must keep its key, even after a lost checkout response.
+  function keyFor(body: object) {
+    const signature = JSON.stringify(body);
+    if (last.current.body !== signature) last.current = { body: signature, key: api.newIdempotencyKey() };
+    return last.current.key;
+  }
+
+  async function run(send: () => Promise<void>) {
     if (lock.current || placed || !current()) return;
     lock.current = true;
     setBusy(true);
     setError("");
-    const signature = JSON.stringify(body);
-    if (last.current.body !== signature) last.current = { body: signature, key: api.newIdempotencyKey() };
     try {
-      await send(last.current.key);
+      await send();
       last.current.body = "";
       return true;
     } catch (failure) {
@@ -242,7 +254,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
         } else setError("Waiting for an update. Reconnecting…");
         return;
       }
-      setError(userFacingError(failure, "Couldn’t confirm that. Please try again."));
+      setError(approvalErrorMessage(approvalRefusalCode(failure)) ??
+        userFacingError(failure, "Couldn’t confirm that. Please try again."));
     } finally {
       lock.current = false;
       if (current()) setBusy(false);
@@ -252,7 +265,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   // Admin can answer hours after submission. Reopen the owned request without
   // persisting artwork, chat, prices or shop identity on a shared phone.
   function resume(id: string) {
-    void run({ resume: id }, async () => {
+    void run(async () => {
       const { request, deal } = await flow.readDeal(id, true);
       if (!current()) return;
       if (deal.id !== id || !request || deal.supplierId !== (request.selection?.shop.supplierId ?? null)) throw new Error();
@@ -339,7 +352,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
 
   function findShops() {
     if (!job || !approved || !quantity || lock.current) return;
-    void run({ check: quantity }, async () => {
+    void run(async () => {
       const hit = big ? await flow.checkLimit(job) : null;
       if (!current()) return;
       setTrigger(hit);
@@ -369,7 +382,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       (!selection || target.supplierId !== selection.shop.supplierId || !canSend(selection.shop, target))
     )
       return;
-    void run({ target, draft: flow.jobBody(draft), version: deal?.version }, async (key) => {
+    void run(async () => {
       if (big) {
         const hit = await flow.checkLimit(draft);
         if (!current()) return;
@@ -381,6 +394,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
           return;
         }
       }
+      const key = keyFor({ target, draft: flow.jobBody(draft), replaces: deal?.id, version: deal?.version });
       const result = await flow.submit(draft, target, deal, key);
       if (!current()) return;
       if (result.deal.supplierId !== (target.target === "shop" ? target.supplierId : null)) throw new Error();
@@ -403,21 +417,43 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       !canReply(deal, job, action.action, action.action === "message" ? undefined : action.offerId)
     )
       return;
-    return run({ id: deal.id, version: deal.version, action }, async (key) => {
+    return run(async () => {
+      const key = keyFor({ id: deal.id, version: deal.version, action });
       const result = await flow.reply(deal, action, key);
       if (!sameRequest(deal, result.deal)) throw new Error();
       if (current()) setDeal(result.deal);
     });
   }
 
-  function checkout(method: "qr" | "cash", reviewed?: string) {
+  function checkout(method: "qr" | "cash", reviewed?: string, acknowledged = false) {
     if (!deal || !job || editing) return;
     const payment = agreedPayment(deal);
-    if (!payment || !paymentMethods(payment, settings, useSession.getState().user).includes(method)) return;
+    const isExpress = !!job.service.express;
+    if (!payment || !paymentMethods(payment, settings, useSession.getState().user, isExpress).includes(method)) return;
     const confirmation = job.service.express ? payment.expressConfirmation : undefined;
     if (job.service.express && (!confirmation?.trim() || confirmation !== reviewed)) return;
-    void run({ id: deal.id, version: deal.version, method, confirmation }, async (key) => {
-      const { orderId, express } = await flow.checkout(deal, method, key, confirmation);
+    const acknowledgeReplacement = isExpress && method === "cash" && needsReplacementAcknowledgement(settings);
+    if (acknowledgeReplacement && !acknowledged) return;
+
+    const scope = agreementScope(deal);
+    if (!useArtworkRights.getState().agreed[scope]) return;
+    const proof = agreementApproval(settings, category);
+    const draft = useApproval.getState().drafts[scope];
+    if (proof && approvalStatus(draft, proof, scope) !== "given") return;
+
+    void run(async () => {
+      const artworkRights = await artworkRightsPayload();
+      const approval: api.ApprovalBody | undefined = proof ? {
+        accepted: true,
+        method: proof,
+        ...(proof === "drawn" ? { signatureFileId: await useApproval.getState().signatureFileId(scope) } : {}),
+        device: await approvalDevice(),
+      } : undefined;
+      // Loading the policy or uploading ink can outlast the payment window.
+      if (!current() || dealExpired(deal)) return;
+      const evidence = { confirmation, acknowledgeReplacement, artworkRights, approval };
+      const key = keyFor({ scope, method, evidence });
+      const { orderId, express } = await flow.checkout(deal, method, key, evidence);
       if (!orderId || typeof express !== "boolean") throw new Error();
       if (current()) setPlaced({ orderId, express, receipt: express && method === "qr" });
     });
