@@ -10,6 +10,7 @@ import {
   canDiscussPrice,
   dateInput,
   dateWords,
+  dealExpired,
   editable,
   jobSummary,
   offerDestination,
@@ -27,7 +28,8 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
   const colors = useThemeColors();
   const price = canDiscussPrice(deal, job);
   const payment = agreedPayment(deal);
-  const open = editable(deal);
+  const expired = dealExpired(deal);
+  const open = !expired && editable(deal);
   const value = pesosToMinor(amount);
   const events = deal.events.filter((event) => event.kind === "message" || price);
   return (
@@ -61,7 +63,7 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
         {open && !events.length && (
           <Text className="text-body text-text-secondary">
             {job.service.express && deal.supplierId
-              ? "Waiting for the shop to accept within 60 seconds."
+              ? "Waiting for the shop to accept."
               : "Waiting for a reply from " + name + "."}
           </Text>
         )}
@@ -166,9 +168,9 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
             </View>
           );
         })}
-        {deal.status === "declined" || deal.status === "expired" ? (
+        {deal.status === "declined" || expired ? (
           <>
-            <Text className="text-body text-text-secondary">This request has ended.</Text>
+            <Text className="text-body text-text-secondary">{expired ? "This request has expired." : "This request has ended."}</Text>
             <Action
               title={deal.supplierId ? "Find another shop" : "Return to Preview"}
               sub={job.service.name}

@@ -2,7 +2,7 @@ import type { AcceptedFormat, ArtworkLink, ExpressShop, PlatformSettings, Stored
 import { cashCheckoutChoice } from "@/lib/cash";
 import { filePageCount, type ExpressProduct } from "@/lib/express";
 import { GRIDGO_OFFICE_LABEL } from "@/lib/gridgoOffice";
-import { serverNow } from "@/lib/serverClock";
+import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { canonicalCategoryCode } from "@/lib/productCategories";
 import { isOpenPrinter } from "@/lib/printerMap";
 
@@ -162,6 +162,7 @@ export type PaymentQuote = {
   dueMinor: number;
   methods: ("qr" | "cash")[];
   held: boolean;
+  expressConfirmation?: string;
   deliveryAddress: string | null;
   pickup: Shop["pickup"];
 };
@@ -197,12 +198,19 @@ export type Deal = {
   payment?: PaymentQuote;
 };
 
+// Server status can change without a new version. Without a server clock,
+// keep the server's answer and let the next read or write settle the deadline.
+export function dealExpired(deal: Deal, now = serverNow().getTime()) {
+  return deal.status === "expired" ||
+    (!!deal.expiresAt && serverClockKnown() && Date.parse(deal.expiresAt) <= now);
+}
+
 export function canDiscussPrice(deal: Deal, job: Job) {
   return deal.priceMode === "negotiable" && (!job.service.express || deal.supplierId === null);
 }
 
 export function canReply(deal: Deal, job: Job, action: "message" | "accept" | "counter", offerId?: string) {
-  if (!canDiscussPrice(deal, job)) return false;
+  if (dealExpired(deal) || !canDiscussPrice(deal, job)) return false;
   if (action === "message") return editable(deal) || deal.status === "agreed";
   return (
     editable(deal) &&
@@ -225,6 +233,7 @@ export function editable(deal: Deal) {
 export function agreedPayment(deal: Deal) {
   const p = deal.payment;
   if (
+    dealExpired(deal) ||
     deal.status !== "agreed" ||
     !deal.fileChecked ||
     !deal.readyAt ||

@@ -14,7 +14,7 @@ import type { Flow } from "@/hooks/useServiceOrder";
 import * as api from "@/lib/api";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { renderScreen } from "@/test/renderScreen";
-import { agreed, job, service, shop, waiting } from "@/test/serviceOrder";
+import { agreed, expressDeal, expressJob, job, service, shop, waiting } from "@/test/serviceOrder";
 
 const mockRedirect = jest.fn();
 jest.mock("expo-router", () => ({
@@ -115,7 +115,7 @@ it("suppresses offers and the composer during fixed Express acceptance", async (
       name={shop.name}
     />,
   );
-  expect(screen.getByText(/60 seconds/)).toBeTruthy();
+  expect(screen.getByText(/Waiting for the shop to accept/)).toBeTruthy();
   expect(screen.queryByText("Counter")).toBeNull();
   expect(screen.queryByLabelText("Message")).toBeNull();
 });
@@ -341,4 +341,19 @@ it("leaves a clear retry when page preparation stalls", async () => {
   await renderScreen(<Preview flow={{ ...flow, shops: null, approved: true, retry: jest.fn(), error: "Still preparing" }} job={job} />);
   expect(screen.getByText("Try again")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Choose who prints it" })).toBeDisabled();
+});
+
+it("keeps Express approval unticked on a resumed quote and offers the file preview again", async () => {
+  await renderScreen(<Payment flow={{ ...flow, job: expressJob, approved: true }} deal={expressDeal} />);
+  expect(screen.getByLabelText("Looks right")).not.toBeChecked();
+  expect(screen.getByText(/Pay by .*2099|Pay by .*Jan/)).toBeTruthy();
+  expect(screen.getByText(/^Pay ₱/)).toBeDisabled();
+  await fireEvent.press(screen.getByText("View details"));
+  expect(screen.getByLabelText("Expand preview")).toBeTruthy();
+});
+
+it("removes payment actions when the agreement expires", async () => {
+  await renderScreen(<Payment flow={flow} deal={{ ...agreed, expiresAt: new Date(0).toISOString() }} />);
+  expect(screen.getByText("This request has expired.")).toBeTruthy();
+  expect(screen.queryByText("Pay by QR")).toBeNull();
 });

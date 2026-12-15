@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "expo-router";
+import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useAppActive } from "@/hooks/useAppActive";
 
 import * as api from "@/lib/api";
@@ -10,6 +11,7 @@ import {
   canReply,
   canSend,
   dateInput,
+  dealExpired,
   editable,
   matchingShops,
   orderedQuantity,
@@ -56,11 +58,15 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   const [selection, select] = useState<Selection | null>(null);
   const [sheet, showSheet] = useState(false);
   const [trigger, setTrigger] = useState<api.BigOrderTrigger | null>(null);
-  const [deal, setDeal] = useState<Deal | null>(null);
+  const [received, setDeal] = useState<Deal | null>(null);
+  const now = useServerDeadlineNow(received?.expiresAt);
+  const deal: Deal | null = received && activeDeal(received) && dealExpired(received, now)
+    ? { ...received, status: "expired", payment: undefined }
+    : received;
   const [editing, setEditing] = useState(false);
   const [beforeEdit, saveOriginal] = useState<{ match: Match | null; job: Job; selection: Selection } | null>(null);
   const [error, setError] = useState("");
-  const [placed, setPlaced] = useState<{ orderId: string; express: boolean } | null>(null);
+  const [placed, setPlaced] = useState<{ orderId: string; express: boolean; receipt: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [approved, approve] = useState(false);
   const [owner] = useState(liveGeneration);
@@ -75,7 +81,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     if (placed && owner === liveGeneration())
       router.replace({
         pathname: placed.express ? "/express/order/[id]" : "/order/[id]",
-        params: { id: placed.orderId },
+        params: { id: placed.orderId, ...(placed.receipt ? { receipt: "1" } : {}) },
       });
   }, [placed, owner, router]);
 
@@ -172,13 +178,16 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }, [step, job, quantity, over, retry, readMatch, foreground]);
 
   useEffect(() => {
+    // Keep checking the last server version. A shop may have accepted just
+    // before expiry, starting a different deadline while this phone was away.
+    const deal = received;
     if (
       !foreground ||
       !deal ||
-      (!editable(deal) && !(deal.status === "agreed" && sheet)) ||
+      (!editable(deal) && !(deal.status === "agreed" && (sheet || step === "payment"))) ||
       busy ||
       editing ||
-      step !== "map"
+      (step !== "map" && step !== "payment")
     )
       return;
     let active = true;
@@ -189,7 +198,9 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       try {
         const result = await flow.readDeal(deal.id);
         if (active && owner === liveGeneration() && !lock.current && sameRequest(deal, result.deal)) {
-          if (result.deal.version > deal.version || (result.deal.payment && !deal.payment)) setDeal(result.deal);
+          if (result.deal.version > deal.version || result.deal.status !== deal.status || (result.deal.payment && !deal.payment)) {
+            setDeal(result.deal);
+          }
           setError((previous) => (previous === "Waiting for an update. Reconnecting…" ? "" : previous));
         }
       } catch {
@@ -202,7 +213,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       active = false;
       clearInterval(timer);
     };
-  }, [deal, busy, editing, step, foreground, sheet, owner]);
+  }, [received, busy, editing, step, foreground, sheet, owner]);
 
   async function run(body: object, send: (key: string) => Promise<void>) {
     if (lock.current || placed || !current()) return;
@@ -399,14 +410,16 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     });
   }
 
-  function checkout(method: "qr" | "cash") {
-    if (!deal || editing) return;
+  function checkout(method: "qr" | "cash", reviewed?: string) {
+    if (!deal || !job || editing) return;
     const payment = agreedPayment(deal);
     if (!payment || !paymentMethods(payment, settings, useSession.getState().user).includes(method)) return;
-    void run({ id: deal.id, version: deal.version, method }, async (key) => {
-      const { orderId, express } = await flow.checkout(deal, method, key);
+    const confirmation = job.service.express ? payment.expressConfirmation : undefined;
+    if (job.service.express && (!confirmation?.trim() || confirmation !== reviewed)) return;
+    void run({ id: deal.id, version: deal.version, method, confirmation }, async (key) => {
+      const { orderId, express } = await flow.checkout(deal, method, key, confirmation);
       if (!orderId || typeof express !== "boolean") throw new Error();
-      if (current()) setPlaced({ orderId, express });
+      if (current()) setPlaced({ orderId, express, receipt: express && method === "qr" });
     });
   }
 

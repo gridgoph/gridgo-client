@@ -43,7 +43,7 @@ function ServiceOrder({ category, settings }: { category: string; settings: Plat
       {job && step === "preview" && <Preview flow={flow} job={job} />}
       {job && step === "big" && <BigOrder flow={flow} job={job} />}
       {job && step === "map" && <ShopMap flow={flow} job={job} />}
-      {deal && step === "payment" && <Payment flow={flow} deal={deal} />}
+      {deal && step === "payment" && <Payment key={deal.id + ":" + deal.version} flow={flow} deal={deal} />}
     </>
   );
 }

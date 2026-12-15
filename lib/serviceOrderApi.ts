@@ -102,12 +102,13 @@ export function reply(deal: Deal, action: Reply, key: string) {
   return write<{ deal: Deal }>(dealPath(deal.id) + "/reply", { ...action, expectedVersion: deal.version }, key);
 }
 
-export function checkout(deal: Deal, method: "qr" | "cash", key: string) {
+export function checkout(deal: Deal, method: "qr" | "cash", key: string, confirmation?: string) {
   return write<{ orderId: string; express: boolean }>(
     dealPath(deal.id) + "/checkout",
     {
       expectedVersion: deal.version,
       payment: { method },
+      ...(confirmation ? { looksRight: true, expressConfirmation: confirmation } : {}),
     },
     key,
   );

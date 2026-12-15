@@ -1,11 +1,13 @@
 import { Banknote, QrCode, Store } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { CheckboxRow } from "@/components/form/CheckboxRow";
+import { ArtworkPreview } from "./Preview";
 import { FormScreen } from "@/components/FormScreen";
 import type { Flow } from "@/hooks/useServiceOrder";
 import { useThemeColors } from "@/hooks/useTheme";
 import { pinPesos } from "@/lib/printerMap";
-import { agreedPayment, dateWords, paymentMethods, pickupLabel, type Deal } from "@/lib/serviceOrder";
+import { agreedPayment, dateWords, dealExpired, jobSummary, paymentMethods, pickupLabel, type Deal } from "@/lib/serviceOrder";
 import { useSession } from "@/store/session";
 import { Action, artworkNames, Bar, ErrorLine, Mark } from "./Common";
 
@@ -14,8 +16,17 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
   const colors = useThemeColors();
   const [choice, choose] = useState<"qr" | "cash">("qr");
   const [details, show] = useState(false);
+  const [reviewed, review] = useState<string>();
   const p = agreedPayment(deal);
-  if (!p || !deal.readyAt) return null;
+  if (!p || !deal.readyAt) return (
+    <FormScreen contentContainerStyle={{ padding: 16, gap: 12 }}>
+      <ErrorLine text={dealExpired(deal) ? "This request has expired." : "Review the latest request before paying."} />
+      <Action title="View request" sub="GRIDGO" onPress={flow.back} />
+    </FormScreen>
+  );
+  const job = flow.job;
+  const express = !!job?.service.express;
+  const confirmed = !!p.expressConfirmation?.trim() && reviewed === p.expressConfirmation;
   const methods = paymentMethods(p, flow.settings, user);
   const selected = methods.includes(choice) ? choice : methods[0];
   return (
@@ -28,16 +39,19 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
             <Action
               title={selected === "cash" ? "Place cash order" : "Pay " + pinPesos(p.dueMinor)}
               sub={selected === "cash" ? "Bayad sa delivery" : "Magbayad"}
-              disabled={flow.busy || !selected}
-              onPress={() => flow.checkout(selected)}
+              disabled={flow.busy || !selected || (express && !confirmed)}
+              onPress={() => flow.checkout(selected, reviewed)}
             />
           </Bar>
         )
       }
     >
       <Text className="text-h2 font-bold text-text-primary">
-        {p.held === true ? "Payment held" : selected === "cash" ? "Confirm your order" : "Pay to start printing"}
+        {p.held === true ? "Payment held" : selected === "cash" ? "Confirm your order" : "Review and pay"}
       </Text>
+      {deal.expiresAt && !p.held && (
+        <Text className="text-body text-text-secondary">Pay by {dateWords(deal.expiresAt, true)}</Text>
+      )}
       <View className="gap-3 rounded-card border border-outline bg-surface p-4">
         <View className="flex-row items-center gap-3 border-b border-outline-subtle pb-2">
           <Mark icon={Store} />
@@ -85,6 +99,17 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
           </View>
         </Pressable>
       ))}
+      {express && job && !p.held && (
+        p.expressConfirmation?.trim() ? (
+          <CheckboxRow
+            label="Looks right"
+            hint={[jobSummary(job), job.quantity + " " + job.service.quantityUnit, artworkNames(job)].join(" · ")}
+            checked={confirmed}
+            onChange={(checked) => review(checked ? p.expressConfirmation : undefined)}
+            disabled={flow.busy}
+          />
+        ) : <ErrorLine text="Preview unavailable. Reopen the request before paying." />
+      )}
       {p.held === true && <Text className="text-caption text-text-muted">GRIDGO is holding your payment.</Text>}
       <Pressable
         accessibilityRole="button"
@@ -94,7 +119,12 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
       >
         <Text className="text-body font-bold text-brand">{details ? "Hide details" : "View details"}</Text>
       </Pressable>
-      {details && <Text className="text-body text-text-secondary">{flow.job && artworkNames(flow.job)}</Text>}
+      {details && job && (
+        <>
+          <Text className="text-body text-text-secondary">{artworkNames(job)}</Text>
+          {express && job.files.map(({ file }) => <ArtworkPreview key={file.fileId} file={file} />)}
+        </>
+      )}
     </FormScreen>
   );
 }

@@ -14,7 +14,7 @@ import { orderedQuantity, shopAvailable, type Job } from "@/lib/serviceOrder";
 import { BigNotice } from "./BigOrder";
 import { Action, Bar, ErrorLine, fileDetails, Steps } from "./Common";
 
-function ArtworkPreview({ file }: { file: StoredFile }) {
+export function ArtworkPreview({ file }: { file: StoredFile }) {
   const colors = useThemeColors();
   const art = useArtworkImage(file.fileId, file);
   const [full, expand] = useState(false);
