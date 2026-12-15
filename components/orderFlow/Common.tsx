@@ -1,11 +1,7 @@
 import { Text, View, Pressable } from "react-native";
 import type { ReactNode } from "react";
-import { Moon, Sun, type LucideIcon } from "lucide-react-native";
-import { HeaderIconButton } from "@/components/HeaderIconButton";
-import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
-import { useThemeStore } from "@/store/theme";
-import { useSession } from "@/store/session";
-import { useThemeColors, useThemeName } from "@/hooks/useTheme";
+import { type LucideIcon } from "lucide-react-native";
+import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
 import { filePageCount } from "@/lib/express";
 import { formatFileSize } from "@/lib/upload/limits";
@@ -100,23 +96,6 @@ export function ErrorLine({ text, retry }: { text: string; retry?: () => void })
           <Text className="text-body font-bold text-brand">Try again</Text>
         </Pressable>
       )}
-    </View>
-  );
-}
-
-export function ServiceHeaderActions() {
-  const theme = useThemeName();
-  const choose = useThemeStore((s) => s.choose);
-  const userId = useSession((s) => s.user?.id ?? null);
-  const next = theme === "dark" ? "light" : "dark";
-  return (
-    <View className="flex-row items-center">
-      <HeaderNotificationBell />
-      <HeaderIconButton
-        icon={next === "dark" ? Moon : Sun}
-        accessibilityLabel={"Use " + next + " theme"}
-        onPress={() => void choose(next, userId)}
-      />
     </View>
   );
 }

@@ -6,7 +6,6 @@ import { activeDeal, orderFlowOn } from "@/lib/serviceOrder";
 import { type PlatformSettings } from "@/lib/api";
 import { useServiceOrder } from "@/hooks/useServiceOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
-import { ServiceHeaderActions } from "@/components/orderFlow/Common";
 import { Services } from "@/components/orderFlow/Services";
 import { Files } from "@/components/orderFlow/Files";
 import { Preview } from "@/components/orderFlow/Preview";
@@ -37,7 +36,7 @@ function ServiceOrder({ category, settings }: { category: string; settings: Plat
   usePreventRemove(step !== "services" && !(step === "map" && activeDeal(deal) && !flow.editing) && !flow.placed, flow.back);
   return (
     <>
-      <Stack.Screen options={{ title: titles[step], headerRight: ServiceHeaderActions }} />
+      <Stack.Screen options={{ title: titles[step] }} />
       {step === "services" && <Services flow={flow} />}
       {job && step === "files" && <Files flow={flow} job={job} />}
       {job && step === "preview" && <Preview flow={flow} job={job} />}
