@@ -2,7 +2,7 @@ import { Redirect, Stack, useLocalSearchParams } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { categoryHeaderTitle } from "@/lib/categoryLook";
 import { categoryHref } from "@/lib/docsPage";
-import { orderFlowOn } from "@/lib/serviceOrder";
+import { activeDeal, orderFlowOn } from "@/lib/serviceOrder";
 import { type PlatformSettings } from "@/lib/api";
 import { useServiceOrder } from "@/hooks/useServiceOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
@@ -34,7 +34,7 @@ function ServiceOrder({ category, settings }: { category: string; settings: Plat
     big: "Big order",
     payment: "Payment",
   };
-  usePreventRemove(step !== "services" && !(step === "map" && deal && !flow.editing) && !flow.placed, flow.back);
+  usePreventRemove(step !== "services" && !(step === "map" && activeDeal(deal) && !flow.editing) && !flow.placed, flow.back);
   return (
     <>
       <Stack.Screen options={{ title: titles[step], headerRight: ServiceHeaderActions }} />

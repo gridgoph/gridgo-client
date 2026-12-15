@@ -6,6 +6,25 @@ import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { useThemeStore } from "@/store/theme";
 import { useSession } from "@/store/session";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
+import type { StoredFile } from "@/lib/api";
+import { filePageCount } from "@/lib/express";
+import { formatFileSize } from "@/lib/upload/limits";
+
+import { linkLabel } from "@/lib/designLink";
+import type { Job } from "@/lib/serviceOrder";
+
+export function artworkNames(job: Job, compact = false) {
+  return [
+    ...job.files.map((f) => (compact ? f.formatCode.toUpperCase() : f.file.originalFilename)),
+    ...job.links.map(linkLabel),
+  ].join(", ");
+}
+
+export function fileDetails(file: StoredFile) {
+  const count = filePageCount(file);
+  const pages = count && (count === 1 ? "1 page" : count + " pages");
+  return [pages, formatFileSize(file.size)].filter(Boolean).join(" · ");
+}
 
 export function Mark({ icon: Icon }: { icon: LucideIcon }) {
   const colors = useThemeColors();

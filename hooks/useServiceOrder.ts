@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import { useAppActive } from "@/hooks/useAppActive";
 
 import * as api from "@/lib/api";
 import * as flow from "@/lib/serviceOrderApi";
 import {
+  activeDeal,
   agreedPayment,
   canReply,
   canSend,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/serviceOrder";
 import { defaultPlaceDeps, resolveDefaultPlace, type DefaultPlaceSpot } from "@/lib/expressPlace";
 import { userFacingError } from "@/lib/copy";
+import { canonicalCategoryCode } from "@/lib/productCategories";
 import { liveGeneration } from "@/lib/live";
 import { useSession } from "@/store/session";
 import { useShopProfiles } from "@/store/shopProfiles";
@@ -47,6 +49,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   const [limits, setLimits] = useState<Awaited<ReturnType<typeof flow.limits>>>([]);
   const [retry, reload] = useState(0);
   const [job, setJob] = useState<Job | null>(null);
+  const [bigForm, saveBigForm] = useState<{ need: string; qty: string; date: string; original: Job } | null>(null);
   const [match, setMatch] = useState<Match | null>(null);
   const [selection, select] = useState<Selection | null>(null);
   const [sheet, showSheet] = useState(false);
@@ -86,7 +89,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     if (step !== "services") return;
     let active = true;
     flow
-      .services(category)
+      .services(canonicalCategoryCode(category))
       .then((rows) => {
         if (active) {
           setServices(rows.services);
@@ -115,11 +118,13 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   const over = !!(limit && quantity && quantity >= limit.quantity);
   const shops = match && match.job === job ? match.shops : null;
 
-  useEffect(() => {
-    if (step !== "preview" || !job || !quantity || over || !foreground) return;
-    const controller = new AbortController();
-    const active = () => !controller.signal.aborted && owner === liveGeneration();
-    const timer = setTimeout(async () => {
+  const quoteController = useRef<AbortController | null>(null);
+  const readMatch = useCallback(
+    async (draft: Job) => {
+      quoteController.current?.abort();
+      const controller = new AbortController();
+      quoteController.current = controller;
+      const active = () => mounted.current && !controller.signal.aborted && owner === liveGeneration();
       try {
         if (!origin.current) {
           const where = await resolveDefaultPlace(true, defaultPlaceDeps(api.listAddresses), active);
@@ -127,17 +132,26 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
           if ("place" in where) origin.current = where.place;
         }
         const place = origin.current;
-        const result = await flow.quotes(job, place, controller.signal);
-        if (active()) setMatch({ job, shops: matchingShops(job, result.shops), place });
+        const result = await flow.quotes(draft, place, controller.signal);
+        if (!active()) return;
+        const rows = matchingShops(draft, result.shops);
+        setMatch({ job: draft, shops: rows, place });
+        return rows;
       } catch {
         if (active()) setError("Shop prices couldn’t load. Try again.");
       }
-    }, 350);
+    },
+    [owner],
+  );
+
+  useEffect(() => {
+    if (step !== "preview" || !job || !quantity || !foreground) return;
+    const timer = over ? null : setTimeout(() => void readMatch(job), 350);
     return () => {
-      clearTimeout(timer);
-      controller.abort();
+      if (timer) clearTimeout(timer);
+      quoteController.current?.abort();
     };
-  }, [step, job, quantity, over, retry, owner, foreground]);
+  }, [step, job, quantity, over, retry, readMatch, foreground]);
 
   useEffect(() => {
     if (
@@ -152,16 +166,16 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     let active = true;
     let reading = false;
     const timer = setInterval(async () => {
-      if (lock.current || reading) return;
+      if (lock.current || reading || owner !== liveGeneration()) return;
       reading = true;
       try {
         const result = await flow.readDeal(deal.id);
-        if (active && !lock.current && sameRequest(deal, result.deal)) {
+        if (active && owner === liveGeneration() && !lock.current && sameRequest(deal, result.deal)) {
           if (result.deal.version > deal.version || (result.deal.payment && !deal.payment)) setDeal(result.deal);
           setError((previous) => (previous === "Waiting for an update. Reconnecting…" ? "" : previous));
         }
       } catch {
-        if (active) setError("Waiting for an update. Reconnecting…");
+        if (active && owner === liveGeneration()) setError("Waiting for an update. Reconnecting…");
       } finally {
         reading = false;
       }
@@ -170,7 +184,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       active = false;
       clearInterval(timer);
     };
-  }, [deal, busy, editing, step, foreground, sheet]);
+  }, [deal, busy, editing, step, foreground, sheet, owner]);
 
   async function run(body: object, send: (key: string) => Promise<void>) {
     if (lock.current || placed || !current()) return;
@@ -243,7 +257,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   function open(shop: Shop) {
     if (busy || !shops?.includes(shop)) return;
     if (selection?.shop.supplierId !== shop.supplierId) {
-      if (deal && (editable(deal) || deal.status === "agreed")) {
+      if (activeDeal(deal)) {
         setError("You already sent this request. Open that shop to see its reply.");
         return;
       }
@@ -265,7 +279,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }
 
   function closeSheet() {
-    if (lock.current) return;
+    // Sheet also calls onClose after a programmatic hide, including a trip to Saved places.
+    if (!sheet || lock.current) return;
     if (editing && deal) cancelEdit();
     setError("");
     showSheet(false);
@@ -278,8 +293,17 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }
 
   function edit(to: "files" | "preview") {
-    if (busy || (deal && !editable(deal))) return;
-    beginEdit();
+    if (busy || deal?.status === "agreed") return;
+    if (deal && !activeDeal(deal)) {
+      // A resumed request only has its original shop. Requote before choosing a new one.
+      setDeal(null);
+      select(null);
+      setMatch(null);
+      setEditing(false);
+      saveOriginal(null);
+      approve(false);
+      setError("");
+    } else beginEdit();
     showSheet(false);
     go(to);
   }
@@ -291,14 +315,14 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       if (!current()) return;
       setTrigger(hit);
       if (hit) return;
-      if (over) {
-        const rows = await flow.limits();
-        if (current()) setLimits(rows);
-        return;
-      }
-      if (!shops?.length) return setError("No shops match yet. Check your file and quantity.");
+      // A raised limit can invalidate the hint which skipped the preview quote.
+      const available = over ? await readMatch(job) : shops;
+      if (!current()) return;
+      if (over) setLimits((rows) => rows.filter((row) => row.serviceId !== job.service.serviceId));
+      if (available === undefined) return;
+      if (!available?.length) return setError("No shops match yet. Check your file and quantity.");
       if (selection) {
-        const updated = shops.find((s) => s.supplierId === selection.shop.supplierId);
+        const updated = available.find((s) => s.supplierId === selection.shop.supplierId);
         if (!updated && deal) return setError("This shop can’t print the changes. Adjust the file or quantity.");
         select(updated ? { ...selection, shop: updated } : null);
         if (!deal) setEditing(false);
@@ -332,6 +356,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       if (!current()) return;
       if (result.deal.supplierId !== (target.target === "shop" ? target.supplierId : null)) throw new Error();
       if (target.target === "admin") select(null);
+      saveBigForm(null);
       setJob(draft);
       setDeal(result.deal);
       saveOriginal(null);
@@ -375,7 +400,15 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       showSheet(true);
       return go("map");
     }
-    if (step === "map" && deal && !editing) return router.back();
+    if (step === "map" && deal && !editing) {
+      if (activeDeal(deal)) return router.back();
+      return edit("preview");
+    }
+    if (step === "files" && bigForm) {
+      setJob(bigForm.original);
+      return go("big");
+    }
+    if (step === "big") saveBigForm(null);
     if (editing && (step === "files" || step === "preview") && selection) {
       cancelEdit();
       go("map");
@@ -405,6 +438,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       setError("");
       reload((n) => n + 1);
     },
+    bigForm,
+    saveBigForm,
     limit,
     over,
     trigger,

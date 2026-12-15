@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarDays, FileText, ScrollText, Star, Store, X, type LucideIcon } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useKeyboardState } from "react-native-keyboard-controller";
 
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { ShopProfilePanel, ShopSheetPreview } from "@/components/express/ShopProfile";
@@ -15,10 +15,11 @@ import { listAddresses, type ClientAddress } from "@/lib/api";
 import { distanceLabel } from "@/lib/express";
 import { pinPesos } from "@/lib/printerMap";
 import {
+  activeDeal,
   canSend,
+  shopAvailable,
   dateInput,
   dateWords,
-  editable,
   jobSummary,
   pickupLabel,
   validDate,
@@ -27,7 +28,7 @@ import {
 } from "@/lib/serviceOrder";
 import { shopProfileOn, type ProfileTab } from "@/lib/shopProfileRead";
 import { useShopProfiles } from "@/store/shopProfiles";
-import { Action, Bar, ErrorLine, Mark } from "./Common";
+import { Action, artworkNames, Bar, ErrorLine, Mark } from "./Common";
 import { Discussion } from "./Discussion";
 
 export function ShopMap({ flow, job }: { flow: Flow; job: Job }) {
@@ -56,11 +57,9 @@ export function ShopMap({ flow, job }: { flow: Flow; job: Job }) {
           />
           <View className="absolute left-3 right-3 top-3 flex-row items-center gap-2 rounded-card border border-outline bg-surface pl-3">
             <Text className="flex-1 text-caption text-text-secondary" numberOfLines={2}>
-              {[job.service.name, jobSummary(job), job.quantity, job.files.map((f) => f.formatCode.toUpperCase()).join(", ")]
-                .filter(Boolean)
-                .join(" · ")}
+              {[job.service.name, jobSummary(job), job.quantity, artworkNames(job, true)].filter(Boolean).join(" · ")}
             </Text>
-            {(!deal || editable(deal)) && (
+            {deal?.status !== "agreed" && (
               <Pressable
                 accessibilityRole="button"
                 className="gg-touch justify-center pr-3"
@@ -97,7 +96,7 @@ export function ShopMap({ flow, job }: { flow: Flow; job: Job }) {
                     <Text className="text-body font-bold text-text-primary">{shop.name}</Text>
                     <Text className="text-caption text-text-muted">
                       {distanceLabel(shop.distanceMeters)} ·{" "}
-                      {shop.selectable ? "Ready " + dateWords(shop.readyAt) : "Closed"}
+                      {shopAvailable(shop) ? "Ready " + dateWords(shop.readyAt) : "Closed"}
                     </Text>
                   </View>
                   <View className="items-end">
@@ -110,7 +109,13 @@ export function ShopMap({ flow, job }: { flow: Flow; job: Job }) {
           </View>
         </>
       )}
-      {admin && (
+      {admin && !activeDeal(deal) && (
+        <Bar>
+          <Text className="text-h2 text-text-primary">This request has ended.</Text>
+          <Action title="Return to Preview" sub={job.service.name} onPress={() => flow.edit("preview")} />
+        </Bar>
+      )}
+      {admin && activeDeal(deal) && (
         <Bar>
           <Text className="text-h2 text-text-primary">Request sent to GRIDGO</Text>
           <Text className="text-body text-text-secondary">We’ll send your quote here.</Text>
@@ -118,7 +123,7 @@ export function ShopMap({ flow, job }: { flow: Flow; job: Job }) {
         </Bar>
       )}
       <Sheet open={flow.sheet} title="Request" header="grabber" maxHeightRatio={0.94} onClose={flow.closeSheet}>
-        {flow.sheet && <ShopContent flow={flow} job={job} shop={selection?.shop ?? null} />}
+        <ShopContent flow={flow} job={job} shop={selection?.shop ?? null} />
       </Sheet>
     </Screen>
   );
@@ -127,6 +132,11 @@ export function ShopMap({ flow, job }: { flow: Flow; job: Job }) {
 function ShopContent({ flow, job, shop }: { flow: Flow; job: Job; shop: Shop | null }) {
   const c = useThemeColors();
   const height = useWindowDimensions().height;
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardState((state) => (state.isVisible ? state.height : 0));
+  // Sheet owns keyboard padding. Bound the scrollable body to the remaining
+  // space, including the grabber and the sheet's bottom safe area.
+  const space = height - keyboard - insets.top - Math.max(insets.bottom, 12) - 16;
   const [tab, setTab] = useState<ProfileTab | null>(null);
   const profile = shopProfileOn(flow.settings) && shop ? shop.supplierId : null;
   const entry = useShopProfiles((s) => (profile ? (s.entries[profile] ?? null) : null));
@@ -149,7 +159,10 @@ function ShopContent({ flow, job, shop }: { flow: Flow; job: Job; shop: Shop | n
       />
     );
   return (
-    <View style={{ height: height * (talking ? 0.86 : 0.8) }}>
+    <View
+      testID="request-panel"
+      style={{ flexShrink: 1, maxHeight: Math.max(0, Math.min(space, height * (talking ? 0.86 : 0.8))) }}
+    >
       <View className="flex-row items-center gap-3 px-4 py-2">
         <Mark icon={Store} />
         <Pressable
@@ -239,6 +252,7 @@ function ProposalForm({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const colors = useThemeColors();
   const { shop, proposal } = selection;
   const { setError } = flow;
   const [date, showDate] = useState(false);
@@ -266,19 +280,10 @@ function ProposalForm({
   const soonest = dateInput(shop.readyAt) === proposal.date;
   return (
     <>
-      <KeyboardAwareScrollView
-        bottomOffset={16}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 16, gap: 12 }}
-      >
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12 }}>
         {children}
         <View className="rounded-card border border-outline bg-surface px-3">
-          <Change
-            icon={FileText}
-            label="File"
-            value={[...job.files.map((f) => f.file.originalFilename), ...job.links.map((l) => l.formatCode)].join(", ")}
-            onPress={() => flow.edit("files")}
-          />
+          <Change icon={FileText} label="File" value={artworkNames(job)} onPress={() => flow.edit("files")} />
           <Change
             icon={ScrollText}
             label="Specs"
@@ -296,6 +301,7 @@ function ProposalForm({
               className="gg-field px-3"
               accessibilityLabel="Proposed date"
               placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.textMuted}
               value={proposal.date}
               onChangeText={(value) => flow.select({ shop, proposal: { ...proposal, date: value } })}
             />
@@ -344,9 +350,10 @@ function ProposalForm({
             </>
           )}
         </View>
-      </KeyboardAwareScrollView>
+      </ScrollView>
       <Bar>
         <ErrorLine text={flow.error} />
+        {!shopAvailable(shop) && <ErrorLine text="This shop is closed. Choose another shop or try again later." />}
         <View className="flex-row flex-wrap justify-between gap-1">
           <Text className="text-caption text-text-muted">{job.service.express ? "Listed price" : "Estimated price"}</Text>
           <Text className="text-caption text-text-primary">

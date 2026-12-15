@@ -122,13 +122,12 @@ export function matchingShops(job: Job, shops: Shop[]) {
 }
 
 export type Proposal = { date: string; addressId: string | null };
+export function shopAvailable(shop: Shop) {
+  return shop.selectable === true && isOpenPrinter(shop);
+}
+
 export function canSend(shop: Shop, proposal: Proposal) {
-  return (
-    shop.selectable === true &&
-    isOpenPrinter(shop) &&
-    validDate(proposal.date) &&
-    (proposal.addressId ? shop.deliveryAvailable : !!shop.pickup)
-  );
+  return shopAvailable(shop) && validDate(proposal.date) && (proposal.addressId ? shop.deliveryAvailable : !!shop.pickup);
 }
 
 export function pickupLabel(pickup: Shop["pickup"]) {
@@ -201,6 +200,10 @@ export function canReply(deal: Deal, job: Job, action: "message" | "accept" | "c
     editable(deal) &&
     deal.events.some((event) => event.kind !== "message" && event.status === "open" && event.id === offerId)
   );
+}
+
+export function activeDeal(deal: Deal | null) {
+  return !!deal && (editable(deal) || deal.status === "agreed");
 }
 
 export function editable(deal: Deal) {

@@ -10,9 +10,9 @@ import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
 import { filePageCount } from "@/lib/express";
 import { pinPesos } from "@/lib/printerMap";
-import { orderedQuantity, type Job } from "@/lib/serviceOrder";
+import { orderedQuantity, shopAvailable, type Job } from "@/lib/serviceOrder";
 import { BigNotice } from "./BigOrder";
-import { Action, Bar, ErrorLine, Steps } from "./Common";
+import { Action, Bar, ErrorLine, fileDetails, Steps } from "./Common";
 
 function ArtworkPreview({ file }: { file: StoredFile }) {
   const colors = useThemeColors();
@@ -33,7 +33,12 @@ function ArtworkPreview({ file }: { file: StoredFile }) {
         {art.view.kind === "loading" ? "Loading preview…" : "Preview unavailable"}
       </Text>
       {art.unavailable && (
-        <Pressable accessibilityRole="button" disabled={art.retryBlocked} onPress={art.retry}>
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-11 justify-center"
+          disabled={art.retryBlocked}
+          onPress={art.retry}
+        >
           <Text className="text-button text-brand">Retry</Text>
         </Pressable>
       )}
@@ -48,7 +53,7 @@ function ArtworkPreview({ file }: { file: StoredFile }) {
             {file.originalFilename}
           </Text>
           <Text className="text-caption text-text-muted">
-            {pages && pages > 1 ? "Page 1 of " + pages : file.detectedContentType}
+            {pages && pages > 1 ? "Page 1 of " + pages : fileDetails(file)}
           </Text>
         </View>
         <Pressable
@@ -86,7 +91,7 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
   const input = useRef<TextInput>(null);
   const { service, quantity } = job;
   const step = service.quantityStep;
-  const totals = flow.shops?.filter((s) => s.selectable).map((s) => s.price.totalMinor) ?? [];
+  const totals = flow.shops?.filter(shopAvailable).map((s) => s.price.totalMinor) ?? [];
   const low = Math.min(...totals);
   const high = Math.max(...totals);
   const set = (next: number) => flow.change({ ...job, quantity: next });

@@ -6,7 +6,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import type { Flow } from "@/hooks/useServiceOrder";
 import type { BigOrderTrigger } from "@/lib/api";
 import { type Job, jobSummary, orderedQuantity, validDate } from "@/lib/serviceOrder";
-import { Action, Bar, ErrorLine, Mark } from "./Common";
+import { Action, artworkNames, Bar, ErrorLine, Mark } from "./Common";
 
 export function BigNotice({ flow, hit }: { flow: Flow; hit: BigOrderTrigger }) {
   const close = () => flow.setTrigger(null);
@@ -75,9 +75,9 @@ export function BigNotice({ flow, hit }: { flow: Flow; hit: BigOrderTrigger }) {
 }
 
 export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
-  const [need, describe] = useState(job.service.name + " " + jobSummary(job));
-  const [qty, setQty] = useState(String(job.quantity));
-  const [date, setDate] = useState("");
+  const [need, describe] = useState(flow.bigForm?.need ?? job.service.name + " " + jobSummary(job));
+  const [qty, setQty] = useState(flow.bigForm?.qty ?? String(job.quantity));
+  const [date, setDate] = useState(flow.bigForm?.date ?? "");
   const draft = { ...job, quantity: Number(qty) };
   const c = useThemeColors();
   return (
@@ -123,20 +123,25 @@ export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
             accessibilityLabel="Needed by"
             value={date}
             placeholder="YYYY-MM-DD"
+            placeholderTextColor={c.textMuted}
             onChangeText={setDate}
           />
         </View>
       </View>
+      {!orderedQuantity(draft) && (
+        <ErrorLine text={"Use a whole multiple of " + job.service.quantityStep + " and a readable file."} />
+      )}
       {!!date && !validDate(date) && <ErrorLine text="Use YYYY-MM-DD, today or later." />}
       <Pressable
         accessibilityRole="button"
         className="flex-row items-center gap-2 rounded-card border border-outline bg-surface p-4"
-        onPress={() => flow.go("files")}
+        onPress={() => {
+          flow.saveBigForm({ need, qty, date, original: job });
+          flow.go("files");
+        }}
       >
         <FileText color={c.ratingInk} size={20} />
-        <Text className="flex-1 text-body font-bold text-text-primary">
-          {job.files.map((f) => f.file.originalFilename).join(", ")}
-        </Text>
+        <Text className="flex-1 text-body font-bold text-text-primary">{artworkNames(job)}</Text>
         <Text className="text-body text-text-primary">Change</Text>
       </Pressable>
       <View className="gg-card gap-4">

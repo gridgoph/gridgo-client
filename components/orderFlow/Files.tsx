@@ -7,21 +7,15 @@ import { useThemeColors } from "@/hooks/useTheme";
 import type { Flow } from "@/hooks/useServiceOrder";
 import * as api from "@/lib/api";
 import { checkedLink, designLinkFormats, linkLabel, linkVerdict, parseDesignLink } from "@/lib/designLink";
-import { expressFileProblem, filePageCount } from "@/lib/express";
+import { expressFileProblem } from "@/lib/express";
 import { EXPRESS_MAX_LINKS, expressLinksOffered } from "@/lib/expressDesignLinks";
 import { liveGeneration } from "@/lib/live";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { type Job, orderedQuantity } from "@/lib/serviceOrder";
 import { measureFileSize } from "@/lib/upload/fileSize";
-import { EXPRESS_LIMIT_BYTES, formatFileSize, isOverLimit, tooLargeLine, uploadLimitBytes } from "@/lib/upload/limits";
+import { EXPRESS_LIMIT_BYTES, isOverLimit, tooLargeLine, uploadLimitBytes } from "@/lib/upload/limits";
 import { useExpressGroup } from "@/store/expressGroup";
-import { Action, Bar, ErrorLine, Mark, Steps } from "./Common";
-
-function fileDetails(file: api.StoredFile) {
-  const count = filePageCount(file);
-  const pages = count && (count === 1 ? "1 page" : count + " pages");
-  return [pages, formatFileSize(file.size)].filter(Boolean).join(" · ");
-}
+import { Action, Bar, ErrorLine, fileDetails, Mark, Steps } from "./Common";
 
 export function Files({ flow, job }: { flow: Flow; job: Job }) {
   const colors = useThemeColors();
@@ -109,7 +103,7 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
   function list(offset = 0) {
     void run(async (live) => {
       const page = await api.listSavedFiles(offset);
-      if (live()) setSaved(page);
+      if (live()) setSaved((prior) => (offset && prior ? { ...page, files: [...prior.files, ...page.files] } : page));
     });
   }
 
@@ -122,7 +116,7 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
             title={busy ? "Checking…" : "Continue"}
             sub="Sunod"
             disabled={busy || !orderedQuantity(job) || (allowLinks && !!link?.trim())}
-            onPress={() => flow.go("preview")}
+            onPress={() => flow.go(flow.bigForm ? "big" : "preview")}
           />
         </Bar>
       }
@@ -200,7 +194,12 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
             </Pressable>
           ))}
           {saved.nextOffset != null && (
-            <Pressable accessibilityRole="button" onPress={() => list(saved.nextOffset!)}>
+            <Pressable
+              accessibilityRole="button"
+              className="min-h-11 justify-center"
+              disabled={busy}
+              onPress={() => list(saved.nextOffset!)}
+            >
               <Text className="text-button text-brand">More files</Text>
             </Pressable>
           )}
@@ -232,6 +231,7 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
             keyboardType="url"
             autoCorrect={false}
             placeholder="https://"
+            placeholderTextColor={colors.textMuted}
           />
           <Pressable accessibilityRole="button" disabled={busy} className="gg-btn-secondary" onPress={paste}>
             <Text className="text-button text-text-primary">Check and add link</Text>

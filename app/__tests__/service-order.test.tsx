@@ -1,6 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
+import { Dimensions, StyleSheet } from "react-native";
 import ServiceRoute from "@/app/services";
-import { BigNotice } from "@/components/orderFlow/BigOrder";
+import { BigNotice, BigOrder } from "@/components/orderFlow/BigOrder";
 import { Discussion } from "@/components/orderFlow/Discussion";
 import { Files } from "@/components/orderFlow/Files";
 import { Payment } from "@/components/orderFlow/Payment";
@@ -183,4 +185,137 @@ it("opens the existing profile only in the sheet and sends only on request", asy
   await fireEvent.press(screen.getByRole("button", { name: "Send request" }));
   expect(submit).toHaveBeenCalledWith({ target: "shop", supplierId: shop.supplierId, ...proposal });
   read.mockRestore();
+});
+
+it("shows a page count and size for single images instead of a MIME type", async () => {
+  const png = { ...job.files[0].file, detectedContentType: "image/png" };
+  await renderScreen(<Preview flow={flow} job={{ ...job, files: [{ file: png, formatCode: "png" }] }} />);
+  expect(screen.getByText("1 page · 4 KB")).toBeTruthy();
+  expect(screen.queryByText("image/png")).toBeNull();
+});
+
+it("keeps the typed Admin form through Change file and explains invalid quantities", async () => {
+  const saveBigForm = jest.fn(),
+    go = jest.fn();
+  const draft = { ...flow, saveBigForm, go };
+  const view = await renderScreen(<BigOrder flow={draft} job={job} />);
+  await fireEvent.changeText(screen.getByLabelText("Quantity"), "501");
+  expect(screen.getByText(/whole multiple of 50/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Send to GRIDGO" })).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText("Quantity"), "550");
+  await fireEvent.changeText(screen.getByLabelText("Needed by"), "2099-05-06");
+  await fireEvent.changeText(screen.getByLabelText("What do you need?"), "Fold each print");
+  await fireEvent.press(screen.getByText("Change"));
+  expect(go).toHaveBeenCalledWith("files");
+  const form = { ...draft, bigForm: saveBigForm.mock.calls[0][0] };
+  await view.rerender(<Files flow={form} job={job} />);
+  await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+  expect(go).toHaveBeenLastCalledWith("big");
+  await view.rerender(<BigOrder flow={form} job={job} />);
+  for (const text of ["550", "2099-05-06", "Fold each print"]) expect(screen.getByDisplayValue(text)).toBeTruthy();
+  expect(screen.queryByText(/whole multiple/)).toBeNull();
+});
+
+it("explains invalid counters and only closes the editor on a successful reply", async () => {
+  const reply = jest.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce(true);
+  await renderScreen(
+    <Discussion flow={{ ...flow, reply }} job={job} deal={{ ...waiting, events: [offer] }} name={shop.name} />,
+  );
+  await fireEvent.press(screen.getByText("Counter"));
+  const amount = screen.getByLabelText("Counter offer in pesos"),
+    date = screen.getByLabelText("Counter date");
+  expect(amount.props.placeholderTextColor).toBeTruthy();
+  expect(date.props.placeholderTextColor).toBe(screen.getByLabelText("Message").props.placeholderTextColor);
+  await fireEvent.changeText(amount, "0");
+  await fireEvent.changeText(date, "2099-02-30");
+  expect(screen.getByText(/positive amount/)).toBeTruthy();
+  expect(screen.getByText(/today or later/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Send counter" })).toBeDisabled();
+  await fireEvent.changeText(amount, "65.25");
+  await fireEvent.changeText(date, "2099-05-06");
+  await fireEvent.press(screen.getByRole("button", { name: "Send counter" }));
+  expect(screen.getByDisplayValue("65.25")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Send counter" }));
+  expect(reply).toHaveBeenCalledWith({ action: "counter", offerId: offer.id, totalMinor: 6525, date: "2099-05-06" });
+  expect(screen.queryByLabelText("Counter date")).toBeNull();
+});
+
+it("caps the request panel above a native keyboard and explains why a closed shop cannot receive a request", async () => {
+  const card = { ...shop, selectable: true, isOpenNow: false, deliveryAvailable: false };
+  const state = {
+    ...flow,
+    sheet: true,
+    shops: [card],
+    selection: { shop: card, proposal: { date: "2099-01-02", addressId: null } },
+  };
+  const view = await renderScreen(<ShopMap flow={state} job={job} />);
+  expect(screen.getByText(/· Closed/)).toBeTruthy();
+  expect(screen.getByText(/This shop is closed/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Send request" })).toBeDisabled();
+  const panel = () => StyleSheet.flatten(screen.getByTestId("request-panel").props.style);
+  const prior = panel().maxHeight;
+  const height = Dimensions.get("window").height;
+  jest.mocked(useKeyboardState).mockReturnValueOnce(height / 2);
+  await view.rerender(<ShopMap flow={state} job={job} />);
+  expect(panel().maxHeight).toBeLessThan(prior);
+  expect(panel().maxHeight).toBeLessThan(height / 2);
+  expect(panel().height).toBeUndefined();
+});
+
+it("offers Preview for ended Admin requests without promising a quote or suggesting shops", async () => {
+  const edit = jest.fn();
+  const state = {
+    ...flow,
+    edit,
+    sheet: false,
+    selection: null,
+    deal: { ...waiting, status: "declined" as const, supplierId: null },
+  };
+  const view = await renderScreen(<ShopMap flow={state} job={job} />);
+  expect(screen.queryByText(/send your quote/)).toBeNull();
+  expect(screen.getByText("This request has ended.")).toBeTruthy();
+  await view.rerender(<Discussion flow={state} job={job} deal={state.deal} name="GRIDGO" />);
+  expect(screen.queryByText(/another shop/i)).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Return to Preview" }));
+  expect(edit).toHaveBeenCalledWith("preview");
+});
+
+it("keeps the first saved page when loading more files", async () => {
+  const page = (fileId: string, nextOffset: number | null): api.SavedFilesPage => ({
+    files: [
+      {
+        fileId,
+        originalFilename: fileId + ".pdf",
+        size: 123,
+        purpose: "artwork",
+        detectedContentType: "application/pdf",
+        savedAt: "2099-01-02",
+        preview: null,
+        previewUrl: null,
+        downloadUrl: null,
+        expiresAt: null,
+      },
+    ],
+    nextOffset,
+    usage: { usedBytes: 246, limitBytes: 1000 },
+  });
+  const read = jest
+    .spyOn(api, "listSavedFiles")
+    .mockResolvedValueOnce(page("First", 1))
+    .mockResolvedValueOnce(page("Second", null));
+  await renderScreen(<Files flow={{ ...flow, setError: jest.fn() }} job={job} />);
+  await fireEvent.press(screen.getByText("My files"));
+  await fireEvent.press(await screen.findByText("More files"));
+  expect(await screen.findByText("Second.pdf")).toBeTruthy();
+  expect(screen.getByText("First.pdf")).toBeTruthy();
+  expect(screen.queryByText("More files")).toBeNull();
+  read.mockRestore();
+});
+
+it("includes attached design links in folded details without displaying the private URL", async () => {
+  const linked = { ...job, links: [{ formatCode: "google_drive", url: "https://drive.google.com/file/d/example" }] };
+  await renderScreen(<Payment flow={{ ...flow, job: linked }} deal={agreed} />);
+  await fireEvent.press(screen.getByText("View details"));
+  expect(screen.getByText(/Sample.pdf, .*link/)).toBeTruthy();
+  expect(screen.queryByText(/drive.google.com/)).toBeNull();
 });

@@ -59,6 +59,13 @@ it("runs a shop request without a limits server, edits as a new revision, and ha
   expect(result.current.sheet).toBe(true);
   await act(() => result.current.beginEdit());
   await act(() => result.current.select({ shop, proposal: { date: "2099-01-04", addressId: null } }));
+  // Managing saved places hides the sheet. Its delayed onClose must preserve the revision.
+  await act(() => result.current.showSheet(false));
+  await act(() => result.current.closeSheet());
+  expect(result.current.editing).toBe(true);
+  expect(result.current.selection?.proposal.date).toBe("2099-01-04");
+  await act(() => result.current.open(shop));
+  expect(result.current.sheet).toBe(true);
   await act(() => result.current.closeSheet());
   expect(result.current.sheet).toBe(false);
   expect(result.current.editing).toBe(false);
@@ -74,5 +81,75 @@ it("runs a shop request without a limits server, edits as a new revision, and ha
   await act(() => result.current.checkout("qr"));
   expect(mockReplace).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "created" } });
   expect(call.mock.calls.some(([path]) => path.includes("big-order"))).toBe(false);
+  call.mockRestore();
+});
+
+it.each(["declined", "expired"] as const)(
+  "returns a resumed %s request to fresh quotes without replacing the old deal",
+  async (status) => {
+    const alternative = { ...shop, supplierId: "new" };
+    const proposal = { date: "2099-01-02", addressId: null };
+    const call = jest.spyOn(api, "request").mockImplementation(async (path) => {
+      if (path.includes("services?")) return { services: [service], requests: [{ id: waiting.id, summary: service.name }] };
+      if (path.includes("?include=request"))
+        return { deal: { ...waiting, status }, request: { job, selection: { shop, proposal } } };
+      if (path.endsWith("/shops")) return { shops: [alternative] };
+      if (path.endsWith("/requests")) return { deal: { ...waiting, supplierId: alternative.supplierId } };
+      throw new Error(path);
+    });
+    const { result } = await renderHook(() => useServiceOrder("marketing_collateral", settings));
+    await waitFor(() => expect(result.current.requests).toHaveLength(1));
+    await act(() => result.current.resume(waiting.id));
+    expect(result.current.shops).toEqual([shop]);
+    await act(() => result.current.closeSheet());
+    await act(() => (status === "declined" ? result.current.back() : result.current.edit("preview")));
+    expect(result.current.step).toBe("preview");
+    expect(result.current.deal).toBeNull();
+    expect(result.current.selection).toBeNull();
+    expect(result.current.job).toBe(job);
+    expect(result.current.shops).toBeNull();
+    await waitFor(() => expect(result.current.shops).toEqual([alternative]));
+    await act(() => result.current.approve(true));
+    await act(() => result.current.findShops());
+    await act(() => result.current.open(alternative));
+    await act(() => result.current.submit({ target: "shop", supplierId: alternative.supplierId, ...proposal }));
+    expect(result.current.deal?.supplierId).toBe(alternative.supplierId);
+    expect(JSON.parse(String(call.mock.calls.at(-1)?.[1]?.body))).not.toHaveProperty("replaces");
+    call.mockRestore();
+  },
+);
+
+it("uses a live below-limit result to fetch quotes on the first tap even when the hint is stale", async () => {
+  const call = jest.spyOn(api, "request").mockImplementation(async (path) => {
+    if (path.includes("services?")) return { services: [service] };
+    if (path.endsWith("/big-order-limits"))
+      return { limits: [{ serviceId: service.serviceId, bigOrderLimit: { quantity: 50, unit: "pcs" } }] };
+    if (path.endsWith("/check")) return { isBigOrder: false, triggers: [] };
+    if (path.endsWith("/shops")) return { shops: [shop] };
+    throw new Error(path);
+  });
+  const { result } = await renderHook(() =>
+    useServiceOrder("marketing_collateral", { ...settings, bigOrders: { enabled: true } }),
+  );
+  await waitFor(() => expect(result.current.services).toHaveLength(1));
+  await act(() => {
+    result.current.change(job);
+    result.current.go("preview");
+    result.current.approve(true);
+  });
+  expect(result.current.over).toBe(true);
+  await act(() => result.current.findShops());
+  expect(result.current.step).toBe("map");
+  expect(result.current.over).toBe(false);
+  expect(result.current.shops).toEqual([shop]);
+  expect(call.mock.calls.filter(([path]) => path.endsWith("/big-order-limits"))).toHaveLength(1);
+  call.mockRestore();
+});
+
+it("requests the canonical category when opened from a legacy category link", async () => {
+  const call = jest.spyOn(api, "request").mockResolvedValue({ services: [] });
+  const { result } = await renderHook(() => useServiceOrder("recognition_signage", settings));
+  await waitFor(() => expect(result.current.services).toEqual([]));
+  expect(call).toHaveBeenCalledWith("/me/order-flow/services?categoryCode=recognition_awards_signage");
   call.mockRestore();
 });

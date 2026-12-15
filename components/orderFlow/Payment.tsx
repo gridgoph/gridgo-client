@@ -1,4 +1,4 @@
-import { CreditCard, QrCode, Store } from "lucide-react-native";
+import { Banknote, QrCode, Store } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { FormScreen } from "@/components/FormScreen";
@@ -7,7 +7,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { pinPesos } from "@/lib/printerMap";
 import { agreedPayment, dateWords, paymentMethods, pickupLabel, type Deal } from "@/lib/serviceOrder";
 import { useSession } from "@/store/session";
-import { Action, Bar, ErrorLine, Mark } from "./Common";
+import { Action, artworkNames, Bar, ErrorLine, Mark } from "./Common";
 
 export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
   const user = useSession((s) => s.user);
@@ -71,7 +71,7 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
           className="flex-row items-center gap-3 rounded-card border border-outline bg-surface p-4"
           style={selected === method && { borderColor: colors.ratingInk }}
         >
-          <Mark icon={method === "qr" ? QrCode : CreditCard} />
+          <Mark icon={method === "qr" ? QrCode : Banknote} />
           <View className="flex-1">
             <Text className="text-body-lg font-bold text-text-primary">
               {method === "qr" ? "Pay by QR" : "Cash on delivery"}
@@ -94,11 +94,7 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
       >
         <Text className="text-body font-bold text-brand">{details ? "Hide details" : "View details"}</Text>
       </Pressable>
-      {details && (
-        <Text className="text-body text-text-secondary">
-          {flow.job?.files.map((f) => f.file.originalFilename).join(", ")}
-        </Text>
-      )}
+      {details && <Text className="text-body text-text-secondary">{flow.job && artworkNames(flow.job)}</Text>}
     </FormScreen>
   );
 }

@@ -1,7 +1,6 @@
 import { Check, Pencil, Send } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { Flow } from "@/hooks/useServiceOrder";
 import { pinPesos } from "@/lib/printerMap";
@@ -51,8 +50,7 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
           </View>
         ))}
       </View>
-      <KeyboardAwareScrollView
-        bottomOffset={16}
+      <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingBottom: 16 }}
       >
@@ -82,11 +80,12 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                   {event.text}
                 </Text>
                 <Text className={event.mine ? "text-caption text-action-yellow-on" : "text-caption text-text-muted"}>
-                  {new Date(event.sentAt).toLocaleTimeString("en-PH", {
-                    hour: "numeric",
-                    minute: "2-digit",
-                    timeZone: "Asia/Manila",
-                  })}
+                  {Number.isFinite(Date.parse(event.sentAt)) &&
+                    new Date(event.sentAt).toLocaleTimeString("en-PH", {
+                      hour: "numeric",
+                      minute: "2-digit",
+                      timeZone: "Asia/Manila",
+                    })}
                 </Text>
               </View>
             );
@@ -130,6 +129,7 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                   <TextInput
                     accessibilityLabel="Counter offer in pesos"
                     className="gg-field px-3"
+                    placeholderTextColor={colors.textMuted}
                     placeholder="Amount in pesos"
                     keyboardType="decimal-pad"
                     value={amount}
@@ -138,27 +138,40 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                   <TextInput
                     accessibilityLabel="Counter date"
                     className="gg-field px-3"
+                    placeholderTextColor={colors.textMuted}
                     placeholder="YYYY-MM-DD"
                     value={date}
                     onChangeText={setDate}
                   />
+                  {!!amount && !value && <ErrorLine text="Enter a positive amount with up to two decimal places." />}
+                  {!!date && !validDate(date) && <ErrorLine text="Use YYYY-MM-DD, today or later." />}
                   <Action
                     title="Send counter"
                     sub="Ipadala"
                     disabled={flow.busy || !value || !validDate(date)}
-                    onPress={() => value && flow.reply({ action: "counter", offerId, totalMinor: value, date })}
+                    onPress={async () => {
+                      if (!value || !validDate(date)) return;
+                      const sent = await flow.reply({ action: "counter", offerId, totalMinor: value, date });
+                      if (sent) counter("");
+                    }}
                   />
                 </>
               )}
             </View>
           );
         })}
-        {!open && !payment && (
-          <Text className="text-body text-text-secondary">
-            {deal.status === "declined" || deal.status === "expired"
-              ? "This request has ended. Choose another shop."
-              : "Waiting for the confirmed payment details."}
-          </Text>
+        {deal.status === "declined" || deal.status === "expired" ? (
+          <>
+            <Text className="text-body text-text-secondary">This request has ended.</Text>
+            <Action
+              title={deal.supplierId ? "Find another shop" : "Return to Preview"}
+              sub={job.service.name}
+              onPress={() => flow.edit("preview")}
+            />
+          </>
+        ) : (
+          !open &&
+          !payment && <Text className="text-body text-text-secondary">Waiting for the confirmed payment details.</Text>
         )}
         {open && deal.supplierId && (
           <Pressable accessibilityRole="button" className="gg-btn-secondary" onPress={() => flow.beginEdit()}>
@@ -166,7 +179,7 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
             <Text className="text-button text-text-primary">Change request</Text>
           </Pressable>
         )}
-      </KeyboardAwareScrollView>
+      </ScrollView>
       <Bar>
         <ErrorLine text={flow.error} />
         {(open || payment) && price && (
@@ -177,6 +190,7 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
               editable={!flow.busy}
               className="gg-field flex-1 px-3"
               accessibilityLabel="Message"
+              placeholderTextColor={colors.textMuted}
               placeholder={"Message " + name + "…"}
             />
             <Pressable
