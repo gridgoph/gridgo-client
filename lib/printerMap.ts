@@ -15,7 +15,7 @@
  * (`store/barangayAreas.ts`).
  */
 
-import { formatPhp, type ExpressPrinterLocation, type ExpressPaymentMethod, type ExpressService, type ExpressShop } from "@/lib/api";
+import { formatPhp, type ExpressFeeRule, type ExpressPrinterLocation, type ExpressPaymentMethod, type ExpressService, type ExpressShop } from "@/lib/api";
 import {
   distanceLabel as shopDistance,
   pickupWalkWords,
@@ -969,6 +969,10 @@ export function feeRuleWords(cards: ExpressShop[]): string | null {
     .filter((card) => (card.quote?.gridgoFeeMinor ?? 0) > 0)
     .map((card) => card.quote?.gridgoFeeRule)
     .find((value) => value != null);
+  return expressFeeRuleWords(rule);
+}
+
+export function expressFeeRuleWords(rule?: Omit<ExpressFeeRule, "applied"> | null): string | null {
   if (!rule || typeof rule.rateBasisPoints !== "number" || typeof rule.minimumMinor !== "number") return null;
   // No rate and no minimum: the fee is the rounding alone (₱25.10 → ₱25.50),
   // so "adds 0% (min ₱0)" would describe a charge of nothing (7AF18935 second review).

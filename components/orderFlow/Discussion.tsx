@@ -1,3 +1,8 @@
+import { RequestDate } from "./RequestDate";
+import { useAppActive } from "@/hooks/useAppActive";
+import { useServerNow } from "@/hooks/useVoucherClock";
+import { serverClockKnown } from "@/lib/serverClock";
+import { quantityUnit } from "@/lib/serviceOptions";
 import { Check, Pencil, Send } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -31,22 +36,26 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
   const expired = dealExpired(deal);
   const open = !expired && editable(deal);
   const value = pesosToMinor(amount);
+  const offer = open && price ? deal.events.find((event) => event.kind !== "message" && event.status === "open") : null;
+  const offered = offer && offer.kind !== "message" ? offer : null;
+  const expressWait = !!job.service.express && !!deal.supplierId && deal.priceMode === "fixed";
+  const next = flow.nextShop;
   const events = deal.events.filter((event) => event.kind === "message" || price);
   return (
     <>
       <View className="flex-row gap-2 px-4 py-2">
         {[
-          ["Price", deal.agreedMinor && pinPesos(deal.agreedMinor)],
-          ["Ready", deal.readyAt && dateWords(deal.readyAt)],
+          [offered ? "Offered" : "Price", offered ? pinPesos(offered.totalMinor) : deal.agreedMinor && pinPesos(deal.agreedMinor)],
+          [offered ? "Proposed" : "Ready", offered ? dateWords(offered.readyAt) : deal.readyAt && dateWords(deal.readyAt)],
           ["File", deal.fileChecked && "Checked"],
         ].map(([title, answer]) => (
           <View
             key={String(title)}
             className="flex-1 rounded-xl border border-outline p-2"
-            style={answer ? { borderColor: colors.success } : undefined}
+            style={answer && (!offered || title === "File") ? { borderColor: colors.success } : undefined}
           >
             <View className="flex-row items-center gap-1">
-              {!!answer && <Check size={13} color={colors.success} />}
+              {!!answer && (!offered || title === "File") && <Check size={13} color={colors.success} />}
               <Text className="text-caption text-text-muted">{title}</Text>
             </View>
             <Text className="text-body font-bold text-text-primary">{answer || "Pending"}</Text>
@@ -58,8 +67,9 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
         contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingBottom: 16 }}
       >
         <Text className="text-center text-caption text-text-muted">
-          Request sent · {job.service.name} · {jobSummary(job)} · {job.quantity}
+          Request sent · {job.service.name} · {jobSummary(job)} · {job.quantity} {quantityUnit(job.service, job.quantity)}
         </Text>
+        {open && expressWait && deal.expiresAt && <AnswerClock expiresAt={deal.expiresAt} />}
         {open && !events.length && (
           <Text className="text-body text-text-secondary">
             {job.service.express && deal.supplierId
@@ -80,7 +90,9 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                 }
               >
                 <Text className={event.mine ? "text-body text-action-yellow-on" : "text-body text-text-primary"}>
-                  {event.text}
+                  {event.counterMinor && event.date
+                    ? "Counter · " + pinPesos(event.counterMinor) + " · " + dateWords(event.date)
+                    : event.text}
                 </Text>
                 <Text className={event.mine ? "text-caption text-action-yellow-on" : "text-caption text-text-muted"}>
                   {Number.isFinite(Date.parse(event.sentAt)) &&
@@ -96,7 +108,7 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
           const active = open && event.status === "open";
           return (
             <View key={event.id} className="mr-6 gap-2 rounded-card border border-brand bg-surface p-3">
-              <Text className="text-caption font-bold text-brand">
+              <Text className="text-caption font-bold text-text-primary">
                 {event.kind === "schedule" ? "NEW SCHEDULE" : "PRICE OFFER"}
               </Text>
               <Text className="text-h2 font-bold text-text-primary">{pinPesos(event.totalMinor)}</Text>
@@ -104,6 +116,9 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                 Ready {dateWords(event.readyAt, true)}
                 {event.note && " · " + event.note}
               </Text>
+              {(event.deliveryAddress || (deal.supplierId && flow.selection?.proposal?.addressId)) && (
+                <Text className="text-body text-text-secondary">Delivery included</Text>
+              )}
               {destination && <Text className="text-body font-bold text-text-primary">{destination}</Text>}
               {active && deal.supplierId === null && !destination && (
                 <ErrorLine text="Ask GRIDGO to confirm pickup or delivery before accepting." />
@@ -114,10 +129,10 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                   <Pressable
                     accessibilityRole="button"
                     disabled={flow.busy || (deal.supplierId === null && !destination)}
-                    className="gg-btn-secondary flex-1"
+                    className="gg-btn-primary flex-1"
                     onPress={() => flow.reply({ action: "accept", offerId: event.id })}
                   >
-                    <Text className="text-button text-text-primary">Accept</Text>
+                    <Text className="text-button text-action-yellow-on">Accept</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -143,19 +158,11 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                     value={amount}
                     onChangeText={setAmount}
                   />
-                  <TextInput
-                    accessibilityLabel="Counter date"
-                    className="gg-field px-3"
-                    placeholderTextColor={colors.textMuted}
-                    placeholder="YYYY-MM-DD"
-                    value={date}
-                    onChangeText={setDate}
-                  />
+                  <RequestDate label="Counter date" value={date} onChange={setDate} />
                   {!!amount && !value && <ErrorLine text="Enter a positive amount with up to two decimal places." />}
-                  {!!date && !validDate(date) && <ErrorLine text="Use YYYY-MM-DD, today or later." />}
+                  {!!date && !validDate(date) && <ErrorLine text="Choose today or later." />}
                   <Action
                     title="Send counter"
-                    sub="Ipadala"
                     disabled={flow.busy || !value || !validDate(date)}
                     onPress={async () => {
                       if (!value || !validDate(date)) return;
@@ -168,14 +175,23 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
             </View>
           );
         })}
-        {deal.status === "declined" || expired ? (
+        {flow.checkingAnswer ? (
+          <Text className="text-body text-text-secondary">Checking the shop’s answer…</Text>
+        ) : deal.status === "declined" || expired ? (
           <>
             <Text className="text-body text-text-secondary">{expired ? "This request has expired." : "This request has ended."}</Text>
-            <Action
-              title={deal.supplierId ? "Find another shop" : "Return to Preview"}
-              sub={job.service.name}
-              onPress={() => flow.edit("preview")}
-            />
+            {expired && expressWait && (
+              <Text className="text-body text-text-primary">Nothing was charged.</Text>
+            )}
+            {next ? (
+              <Action title={"Try " + next.name} sub={pinPesos(next.price.totalMinor)} onPress={() => flow.open(next)} />
+            ) : (
+              <Action
+                title={deal.supplierId ? "Find another shop" : "Return to Preview"}
+                sub={job.service.name}
+                onPress={() => flow.edit("preview")}
+              />
+            )}
           </>
         ) : (
           !open &&
@@ -222,7 +238,6 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
             </Text>
             <Action
               title="Proceed to payment"
-              sub="Magbayad"
               onPress={() => {
                 flow.showSheet(false);
                 flow.go("payment");
@@ -232,5 +247,17 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
         )}
       </Bar>
     </>
+  );
+}
+
+function AnswerClock({ expiresAt }: { expiresAt: string }) {
+  const active = useAppActive();
+  const now = useServerNow(active ? 1000 : 60000);
+  const seconds = Math.ceil((Date.parse(expiresAt) - now) / 1000);
+  if (!serverClockKnown() || !Number.isFinite(seconds) || seconds <= 0) return null;
+  return (
+    <Text className="text-center text-h1 font-bold text-text-primary">
+      {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+    </Text>
   );
 }

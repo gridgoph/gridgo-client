@@ -1,3 +1,5 @@
+import { RequestDate } from "./RequestDate";
+import { minimumQuantity, quantityUnit } from "@/lib/serviceOptions";
 import { Box, Check, FileText, MessageCircle, Store, X } from "lucide-react-native";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -34,15 +36,13 @@ export function BigNotice({ flow, hit }: { flow: Flow; hit: BigOrderTrigger }) {
             </View>
             <Text className="text-h1 font-bold text-action-yellow-on">This is a{"\n"}big order.</Text>
             <Text className="text-body text-action-yellow-on">
-              {hit.orderedQuantity.toLocaleString()} {hit.limitUnit} is a lot to get right. So GRIDGO’s own team takes over
-              and handles every detail for you.
+              You’re requesting {hit.orderedQuantity.toLocaleString()} {hit.limitUnit}.
             </Text>
             <View className="gap-4 rounded-card bg-slip-paper p-4">
               {(
                 [
-                  [FileText, "We check your file first", "Size, bleed and colours before printing"],
-                  [Store, "Trusted shops, quality checked", "We inspect before it reaches you"],
-                  [MessageCircle, "One price, one chat", "Your GRIDGO contact, Mon–Sat"],
+                  [Store, "We find a shop", "Tell us what you need."],
+                  [MessageCircle, "You agree on the price and date", "Review the offer before you pay."],
                 ] as const
               ).map(([Icon, title, line]) => (
                 <View key={title} className="flex-row items-center gap-3">
@@ -88,7 +88,6 @@ export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
           <ErrorLine text={flow.error} />
           <Action
             title="Send to GRIDGO"
-            sub="Ipadala sa GRIDGO"
             disabled={flow.busy || !need.trim() || !orderedQuantity(draft) || !validDate(date)}
             onPress={() => flow.submit({ target: "admin", date, need: need.trim() }, draft)}
           />
@@ -100,13 +99,13 @@ export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
         <Text className="flex-1 text-h2 font-bold text-text-primary">GRIDGO will handle this order for you</Text>
       </View>
       <Text className="text-body text-text-secondary">
-        Our team splits the job across shops, checks quality and delivers. You get one price and one chat.
+        We’ll find a shop and agree on the price and date with you.
       </Text>
       <Text className="text-body font-bold text-text-primary">What do you need?</Text>
       <TextInput className="gg-field px-3" accessibilityLabel="What do you need?" value={need} onChangeText={describe} />
       <View className="flex-row gap-3">
         <View className="flex-1 gap-2">
-          <Text className="text-body font-bold text-text-primary">Quantity ({job.service.quantityUnit})</Text>
+          <Text className="text-body font-bold text-text-primary">Quantity ({quantityUnit(job.service, draft.quantity)})</Text>
           <TextInput
             className="gg-field px-3"
             keyboardType="number-pad"
@@ -118,20 +117,15 @@ export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
         </View>
         <View className="flex-1 gap-2">
           <Text className="text-body font-bold text-text-primary">Needed by</Text>
-          <TextInput
-            className="gg-field px-3"
-            accessibilityLabel="Needed by"
-            value={date}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={c.textMuted}
-            onChangeText={setDate}
-          />
+          <RequestDate label="Needed by" value={date} onChange={setDate} />
         </View>
       </View>
       {!orderedQuantity(draft) && (
-        <ErrorLine text={"Use a whole multiple of " + job.service.quantityStep + " and a readable file."} />
+        <ErrorLine text={draft.quantity < minimumQuantity(draft)
+          ? "Enter at least " + minimumQuantity(draft) + "."
+          : "Use a whole multiple of " + job.service.quantityStep + " and a readable file."} />
       )}
-      {!!date && !validDate(date) && <ErrorLine text="Use YYYY-MM-DD, today or later." />}
+      {!!date && !validDate(date) && <ErrorLine text="Choose today or later." />}
       <Pressable
         accessibilityRole="button"
         className="flex-row items-center gap-2 rounded-card border border-outline bg-surface p-4"
@@ -146,9 +140,9 @@ export function BigOrder({ flow, job }: { flow: Flow; job: Job }) {
       </Pressable>
       <View className="gg-card gap-4">
         {[
-          ["You send the request", "Takes a minute"],
-          ["GRIDGO quotes you", "Mon–Sat, within working hours"],
-          ["You agree and pay", "We manage the shops and delivery"],
+          ["You send the request", "Include your file and deadline"],
+          ["We find a shop", "We send you a price and date"],
+          ["You agree and pay", "Review the offer before paying"],
         ].map(([title, line], i) => (
           <View key={title} className="flex-row gap-3">
             <View

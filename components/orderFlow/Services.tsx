@@ -1,3 +1,4 @@
+import { RequestRow } from "./RequestRow";
 import { useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ServiceSymbol } from "@/components/express/ShopProfileParts";
@@ -6,8 +7,8 @@ import { FormScreen } from "@/components/FormScreen";
 import { Steps, ErrorLine } from "./Common";
 import type { Flow } from "@/hooks/useServiceOrder";
 import { categoryHref } from "@/lib/docsPage";
-import { pinPesos } from "@/lib/printerMap";
-import { serviceRate } from "@/lib/serviceOrder";
+import { expressFeeRuleWords, pinPesos } from "@/lib/printerMap";
+import { positive, serviceRate } from "@/lib/serviceOrder";
 
 function SymbolTile({ symbol, muted = false }: { symbol: string; muted?: boolean }) {
   const colors = useThemeColors();
@@ -20,23 +21,22 @@ function SymbolTile({ symbol, muted = false }: { symbol: string; muted?: boolean
 
 export function Services({ flow }: { flow: Flow }) {
   const router = useRouter();
-  const rows = flow.services?.map((service) => ({ service, rate: serviceRate(flow.category, service) })) ?? [];
+  const rows = flow.services?.map((service) => {
+    const rate = serviceRate(flow.category, service);
+    const page = service.express === "documents" && rate?.gridgoFeeRule && positive(rate.perPageMinor ?? 0)
+      ? rate.perPageMinor
+      : null;
+    return { service, rate, page, fee: page ? expressFeeRuleWords(rate?.gridgoFeeRule) : null };
+  }) ?? [];
   const soon = rows.filter((row) => !row.rate);
   const empty = flow.services?.length === 0;
   return (
     <FormScreen contentContainerStyle={{ padding: 16, gap: 10 }}>
       <Steps index={-1} />
       {flow.requests.map((request) => (
-        <Pressable
-          key={request.id}
-          accessibilityRole="button"
-          className="gg-card"
-          disabled={flow.busy}
-          onPress={() => flow.resume(request.id)}
-        >
-          <Text className="text-caption text-text-muted">View request</Text>
-          <Text className="text-body font-bold text-text-primary">{request.summary}</Text>
-        </Pressable>
+        <View key={request.id} className="gg-card-flush">
+          <RequestRow request={request} disabled={flow.busy} onPress={() => flow.resume(request.id)} />
+        </View>
       ))}
       <Text className="text-body text-text-secondary">
         Estimated prices from shops near you. The final price is agreed with the shop.
@@ -53,7 +53,7 @@ export function Services({ flow }: { flow: Flow }) {
         </Pressable>
       )}
       {rows.map(
-        ({ service, rate }) =>
+        ({ service, rate, page, fee }) =>
           rate && (
             <Pressable
               key={service.serviceId}
@@ -68,10 +68,11 @@ export function Services({ flow }: { flow: Flow }) {
                   {service.description}
                 </Text>
                 <Text className="text-caption text-success">{service.readyLine}</Text>
+                {fee && <Text className="text-caption text-text-secondary">{fee}</Text>}
               </View>
               <View style={{ maxWidth: "40%" }}>
                 <Text className="text-right text-body font-bold text-text-primary">
-                  from {pinPesos(rate.clientBasePriceMinor)}
+                  from {pinPesos(page ?? rate.clientBasePriceMinor)}
                 </Text>
                 <Text className="text-right text-caption text-text-muted">{rate.unit}</Text>
               </View>

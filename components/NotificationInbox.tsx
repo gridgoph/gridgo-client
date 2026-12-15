@@ -1,3 +1,5 @@
+import { requestAlertPath } from "@/lib/serviceRequests";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback } from "react";
 import { Linking, Text, View } from "react-native";
@@ -58,6 +60,7 @@ import { useSession } from "@/store/session";
  */
 export function NotificationInbox() {
   const router = useRouter();
+  const servicesOn = usePlatformSettings((s) => s.settings?.newOrderFlow?.enabled === true);
   const { items, loading, error, refresh, readIds, markManyRead, markAllRead } =
     useNotifications();
 
@@ -82,6 +85,7 @@ export function NotificationInbox() {
     // A message opens its conversation, as its push does (#231).
     const chatRoute = chatNotificationRoute(notification);
     // A quote notice opens its quote (gridgo-api#226).
+    const requestRoute = servicesOn && requestAlertPath(notification);
     const quoteRoute = quoteNotificationRoute(notification);
     // A group update opens the group, which carries the shared tracking.
     const groupRoute = groupNotificationRoute(notification);
@@ -139,6 +143,11 @@ export function NotificationInbox() {
                 // The Play tester broadcast opens its steps, as its push does.
                 markGroupRead();
                 router.push(PLAY_OPTIN_ROUTE);
+              }
+            : requestRoute
+            ? () => {
+                markGroupRead();
+                router.push(requestRoute);
               }
             : groupRoute
             ? () => {

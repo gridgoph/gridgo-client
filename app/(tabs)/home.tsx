@@ -1,3 +1,5 @@
+import { usePendingRequests } from "@/hooks/usePendingRequests";
+import { RequestRow } from "@/components/orderFlow/RequestRow";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, AppState, Easing, Linking, Pressable, Text, View } from "react-native";
@@ -92,6 +94,7 @@ import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 /** How long surplus notice room takes to ease away once the notice is known. */
 const NOTICE_EASE_MS = 250;
 export default function HomeScreen() {
+  const requests = usePendingRequests();
   const servicesOn = usePlatformSettings(s => orderFlowOn(s.settings));
   const user = useSession((s) => s.user);
   const router = useRouter();
@@ -284,7 +287,12 @@ export default function HomeScreen() {
   ) : legalShowing ? (
     <LegalNoticeBanner />
   ) : null;
-  const settledNotice = waiting ? (
+  const settledNotice = requests.length ? (
+    <View className="gg-card-flush">
+      <RequestRow request={requests[0]} />
+      <MoreNeedYouRow count={requests.length - 1 + (notice ? 1 + notice.more : 0)} />
+    </View>
+  ) : waiting ? (
     <View className="gg-card-flush">
       <HomeActionRow updating={updating} order={waiting} onPress={() => router.push(orderDetailPath(waiting))} />
       {notice ? <MoreNeedYouRow count={notice.more} /> : null}
@@ -366,7 +374,7 @@ export default function HomeScreen() {
   // Measured once it settles as well: react-native-web's layout events do not
   // always reach a view inside this scroll view.
   const noticeRef = useRef<View>(null);
-  const waitingId = waiting?.id ?? null;
+  const waitingId = requests[0]?.id ?? waiting?.id ?? null;
   const userIdForNotice = user?.id;
   const noteSettledHeight = (height: number) => {
     if (height <= 0) return;
