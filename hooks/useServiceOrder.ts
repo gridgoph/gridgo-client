@@ -136,6 +136,9 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   const readMatch = useCallback(
     async (draft: Job) => {
       quoteController.current?.abort();
+      setPreparing(false);
+      setMatch(null);
+      setError("");
       const controller = new AbortController();
       quoteController.current = controller;
       const active = () => mounted.current && !controller.signal.aborted && owner === liveGeneration();
@@ -174,8 +177,6 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
 
   useEffect(() => {
     if (step !== "preview" || !job || !quantity || !foreground) return;
-    setPreparing(false);
-    setMatch(null);
     const timer = over ? null : setTimeout(() => void readMatch(job), 350);
     return () => {
       if (timer) clearTimeout(timer);
@@ -283,6 +284,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     if (lock.current) return;
     setError("");
     approve(false);
+    setPreparing(false);
     setJob(next);
   }
 
