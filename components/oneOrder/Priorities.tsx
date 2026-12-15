@@ -41,22 +41,28 @@ export function Priorities({ ranking, close, saved }: { ranking: PriorityRanking
           const move = (to: number) => { if (!saving) set(reorder(order, i, to)); };
           const pan = pans[i];
           return (
-            <Pressable key={key} accessibilityRole="adjustable" accessibilityLabel={labels[key].join(". ")}
-              accessibilityValue={{ min: 1, max: 4, now: i + 1 }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-              onAccessibilityAction={e => move(i + (e.nativeEvent.actionName === "increment" ? 1 : -1))}
-              onLayout={e => { const height = e.nativeEvent.layout.height; measure(old => old[i] === height ? old : { ...old, [i]: height }); }}
-              onPress={() => move(i === 0 ? 1 : i - 1)} accessibilityHint="Tap to move up, or drag the handle."
+            <View key={key}
+              onLayout={e => {
+                const height = e.nativeEvent.layout.height;
+                measure(old => old[i] === height ? old : { ...old, [i]: height });
+              }}
               className="flex-row items-center gap-3 rounded-card bg-surface-variant pl-3"
               style={drag?.index === i ? { transform: [{ translateY: drag.dy }], zIndex: 1 } : undefined}>
-              <View className={i ? "h-7 w-7 items-center justify-center rounded-pill bg-surface-high" : "h-7 w-7 items-center justify-center rounded-pill bg-action-yellow"}>
-                <Text className={i ? "text-body font-bold text-text-primary" : "text-body font-bold text-action-yellow-on"}>{i+1}</Text>
-              </View>
-              <View className="flex-1 py-2">
-                <Text className="text-body font-bold text-text-primary">{labels[key][0]}</Text>
-                <Text className="text-caption text-text-secondary">{labels[key][1]}</Text>
-              </View>
+              <Pressable accessibilityRole="adjustable" accessibilityLabel={labels[key].join(". ")}
+                accessibilityValue={{ min: 1, max: 4, now: i + 1 }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+                onAccessibilityAction={e => move(i + (e.nativeEvent.actionName === "increment" ? 1 : -1))}
+                onPress={() => move(i === 0 ? 1 : i - 1)} accessibilityHint={i ? "Tap to move up." : "Tap to move down."}
+                className="min-h-12 flex-1 flex-row items-center gap-3">
+                <View className={i ? "h-7 w-7 items-center justify-center rounded-pill bg-surface-high" : "h-7 w-7 items-center justify-center rounded-pill bg-action-yellow"}>
+                  <Text className={i ? "text-body font-bold text-text-primary" : "text-body font-bold text-action-yellow-on"}>{i+1}</Text>
+                </View>
+                <View className="flex-1 py-2">
+                  <Text className="text-body font-bold text-text-primary">{labels[key][0]}</Text>
+                  <Text className="text-caption text-text-secondary">{labels[key][1]}</Text>
+                </View>
+              </Pressable>
               <View {...pan.panHandlers} className="h-12 w-12 items-center justify-center"><Menu size={18} color={c.textSecondary} /></View>
-            </Pressable>
+            </View>
           );
         })}
         <ErrorLine text={saveError ?? ""} />
