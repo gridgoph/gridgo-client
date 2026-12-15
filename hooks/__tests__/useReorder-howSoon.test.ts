@@ -1,6 +1,8 @@
 import { act, renderHook } from "@testing-library/react-native";
 
 import { useReorder } from "@/hooks/useReorder";
+import { rememberOrder } from "@/store/oneOrders";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useHowSoon } from "@/store/howSoon";
 import { useReorderJob } from "@/store/reorderJob";
 import { CURRENT_FLOW_ORDER, REORDER_TREE, resetReorder } from "@/test/reorderFixtures";
@@ -61,4 +63,19 @@ it("repeats any other product straight into the date step, as before", async () 
     params: { subcategory: "flyers", category: "marketing_collateral" },
   });
   expect(useHowSoon.getState().answer).toBe("soon");
+});
+
+it("only restores a linked request when the unified flow is enabled", async () => {
+  const before = usePlatformSettings.getState().settings;
+  rememberOrder(DOCS_ORDER.id, "original");
+  try {
+    usePlatformSettings.setState({ settings: { ...before, oneOrderFlow: { enabled: true } } as import("@/lib/api").PlatformSettings });
+    await reorder(DOCS_ORDER);
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/services", params: { requestId: "original", one: "1", repeat: DOCS_ORDER.id } });
+    usePlatformSettings.setState({ settings: null });
+    await reorder(DOCS_ORDER);
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/request/how-soon", params: {} });
+  } finally {
+    usePlatformSettings.setState({ settings: before });
+  }
 });

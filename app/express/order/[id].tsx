@@ -1,3 +1,5 @@
+import { OrderSummary } from "@/components/oneOrder/OrderSummary";
+import { useOrderRequest } from "@/store/oneOrders";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -41,7 +43,7 @@ import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptF
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
 import { expressOrderLinks } from "@/lib/expressDesignLinks";
 import { serverClockKnown } from "@/lib/serverClock";
-import { pinStage, trackerOf } from "@/lib/orderTracker";
+import { pinGroups, pinStage, trackerOf } from "@/lib/orderTracker";
 import { homePickupPlace, isHomePrinter, mappablePickup, printerPhrase } from "@/lib/homePrinter";
 import { HOME_TAB } from "@/lib/receipt";
 import { refundEntry } from "@/lib/refunds";
@@ -104,6 +106,8 @@ function SampleExpressOrder() {
 function ExpressOrderScreen() {
   const router = useRouter();
   const { id, receipt, from } = useLocalSearchParams<{ id: string; receipt?: string; from?: string }>();
+  const request = useOrderRequest(id);
+  const [showPickup, openPickup] = useState(false);
   const [order, setOrder] = useState<api.Order | null>(null);
   const [refunds, setRefunds] = useState<api.Refund[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -349,6 +353,21 @@ function ExpressOrderScreen() {
   // still being checked keeps its own panel until View order.
   const showDetails = stage === "printing_receipt" && viewedReceiptOrder === order.id;
   if (pin !== "other" && (stage === "later" || showDetails)) {
+    const issued = pin === "on_my_way" && !!pinGroups(order.expressOrder.pickupPin);
+    if (request && (pin === "received" || (issued && !showPickup)) && trackerOf(order)) return (
+      <FormScreen contentContainerStyle={{ padding: 18, gap: 16 }}>
+        {headerEscape}
+        <OrderNotices order={order} />
+        <OrderSummary order={order} request={request} />
+        {issued && <Pressable accessibilityRole="button" className="gg-btn-secondary" onPress={() => openPickup(true)}>
+          <Text className="text-button text-text-primary">Pickup map and directions</Text>
+        </Pressable>}
+        {replacementCard}
+        <Pressable accessibilityRole="button" className="gg-btn-secondary" onPress={details}>
+          <Text className="text-button text-text-primary">Order details</Text>
+        </Pressable>
+      </FormScreen>
+    );
     return (
       <>
         {headerEscape}
@@ -462,6 +481,8 @@ function ExpressOrderScreen() {
       {/* The accept-first panels title the header per stage; this view takes its own name back. */}
       {isAcceptFirst(express) ? <Stack.Screen options={{ title: "Express order" }} /> : null}
       {headerEscape}
+      {request && (done || view.phase === "ready" || view.phase === "printing") &&
+        <OrderSummary order={order} request={request} />}
       <ExpressHero phase={view.phase} title={view.title} line={view.line} countdown={countdown} payCountdown={payLeft} />
       <OrderNotices order={order} />
       {view.railIndex != null ? <ExpressRail index={view.railIndex} pickup={pickup} /> : null}
@@ -497,7 +518,7 @@ function ExpressOrderScreen() {
         </View>
       ) : null}
 
-      {view.phase === "ready" && express.pickupCode ? <PickupCodeCard code={express.pickupCode} /> : null}
+      {!request && view.phase === "ready" && express.pickupCode ? <PickupCodeCard code={express.pickupCode} /> : null}
 
       {view.phase !== "cancelled" && !done && !canRepick && homePlace ? (
         <HomePrinterCard

@@ -46,6 +46,8 @@ import { DesignLinkRow } from "@/components/DesignLinkRow";
 import { ExactColoursRecord } from "@/components/ExactColoursRecord";
 import { ApprovalRecordSummary } from "@/components/approval/ApprovalRecordSummary";
 import { FoldSection } from "@/components/FoldSection";
+import { OrderSummary } from "@/components/oneOrder/OrderSummary";
+import { useOrderRequest } from "@/store/oneOrders";
 import { LatestProgressCard } from "@/components/LatestProgressCard";
 import { CoverSpineRecord } from "@/components/CoverSpineRecord";
 import { NoteRow, ProductionSpecifications } from "@/components/ProductionSpecifications";
@@ -202,6 +204,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     routerRef.current = router;
   });
   const loadSettings = usePlatformSettings((state) => state.load);
+  const request = useOrderRequest(id);
   const platformSettings = usePlatformSettings((state) => state.settings);
   const readReceipt = useCallback(async (current: api.Order, sequence: number) => {
     if (!readsAcknowledgementReceipt(current)) return;
@@ -543,6 +546,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
 
   const heading = (
     <View className="gap-2">
+      {request && !shopDecision && !cashDebt && !order.refundHold && (finished || order.state === "awaiting_collection" || order.state === "production") &&
+        <OrderSummary order={order} request={request} otp={handover !== "error" && isHubHandover(handover) ? handover.otp : undefined} />}
       <Text className="text-h1 text-text-primary">{order.title}</Text>
       <View className="flex-row items-center justify-between gap-3">
         <OrderReference id={order.id} />

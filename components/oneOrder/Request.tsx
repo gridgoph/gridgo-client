@@ -1,9 +1,11 @@
 import { Redirect, Stack, useRouter } from "expo-router";
 import { Send } from "lucide-react-native";
-import { useState } from "react";
+import { rememberOrder } from "@/store/oneOrders";
+import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormScreen } from "@/components/FormScreen";
-import { Action, Bar, ErrorLine } from "@/components/orderFlow/Common";
+import { Action, Bar, ErrorLine, Steps } from "@/components/orderFlow/Common";
 import { useOneRequest } from "@/hooks/useOneRequest";
 import { useThemeColors } from "@/hooks/useTheme";
 import { openPrice, type Detail } from "@/lib/oneRequest";
@@ -11,15 +13,23 @@ import { pinPesos } from "@/lib/printerMap";
 import { pesosToMinor } from "@/lib/quoteRequests";
 import { dateWords } from "@/lib/serviceOrder";
 import { sizeLabel } from "@/lib/oneOrder";
+import type { PlatformSettings } from "@/lib/api";
+import type { Destination } from "@/lib/onePay";
+import { Pay } from "./Pay";
 import { Label } from "./Controls";
 
-export function Request({ id, initial, next }: { id: string; initial?: Detail; next: (detail: Detail) => void }) {
+export function Request({ id, initial, next, settings, preferred }: { settings: PlatformSettings; preferred: Destination; id: string; initial?: Detail; next: (detail: Detail) => void }) {
   const { detail, error, timer, elapsed, answer, busy, refresh } = useOneRequest(id, initial);
   const router = useRouter();
   const c = useThemeColors();
   const [text, type] = useState("");
   const [counter, edit] = useState("");
   const [amount, enter] = useState("");
+  const [cancelVersion, askToCancel] = useState<number>();
+  const orderId = detail?.deal.orderId;
+  useEffect(() => {
+    if (orderId) rememberOrder(orderId, id);
+  }, [id, orderId]);
   const title = <Stack.Screen options={{ title: "Order request" }} />;
   const failure = <ErrorLine text={error} retry={refresh} />;
   if (!detail) return <FormScreen>{title}{failure}{!error && <Text className="gg-page text-body text-text-secondary">Checking request…</Text>}</FormScreen>;
@@ -39,17 +49,50 @@ export function Request({ id, initial, next }: { id: string; initial?: Detail; n
   const minor = pesosToMinor(amount);
   const canCounter = !!minor && !!offer && minor < offer.totalMinor;
   const disabled = busy || elapsed;
-  const agreed = deal.status === "agreed";
+  const openCancel = () => askToCancel(deal.version);
+  const cancelDialog = (
+    <ConfirmDialog
+      visible={!disabled && cancelVersion === deal.version}
+      question="Cancel this request?"
+      body="You can’t reopen this request. Nothing was charged."
+      confirmLabel="Cancel request"
+      cancelLabel="Keep request"
+      tone="destructive"
+      onCancel={() => askToCancel(undefined)}
+      onConfirm={() => {
+        askToCancel(undefined);
+        void answer({ action: "cancel" });
+      }}
+    />
+  );
+  const messageBox = (locked: boolean) => (
+    <View className="flex-row items-center rounded-pill border border-outline px-3">
+      <TextInput value={text} onChangeText={type} editable={!locked} placeholder={"Message " + shop.name + "…"}
+        accessibilityLabel={"Message " + shop.name} placeholderTextColor={c.textMuted} className="min-h-12 flex-1 py-3 text-body text-text-primary" />
+      <Pressable accessibilityLabel="Send message" accessibilityRole="button" disabled={locked || !text.trim()} className="gg-touch items-center justify-center"
+        onPress={async () => { if (await answer({ action: "message", text: text.trim() })) type(current => current === text ? "" : current); }}>
+        <Send color={c.textPrimary} size={18} />
+      </Pressable>
+    </View>
+  );
+  if (deal.status === "agreed") return (
+    <>
+      <Pay detail={detail} preferred={preferred} settings={settings} busy={disabled} error={error}
+        timeLeft={timer?.label} messageBox={messageBox} refresh={refresh} cancel={openCancel} />
+      {cancelDialog}
+    </>
+  );
   return (
     <FormScreen contentContainerStyle={{ padding: 18, gap: 14 }}
       footer={<Bar>
         {failure}
-        <Pressable accessibilityRole="button" className="gg-btn-secondary" disabled={disabled}
-          onPress={() => void answer({ action: "cancel" })}>
+        {busy && <Text className="text-caption text-text-secondary">Sending…</Text>}
+        <Pressable accessibilityRole="button" className="gg-btn-secondary" disabled={disabled} onPress={openCancel}>
           <Text className="text-button text-text-primary">Cancel request</Text>
         </Pressable>
       </Bar>}>
       {title}
+      <Steps index={2} unified />
       <View className="gap-3 rounded-card bg-surface-variant p-4">
         <View className="flex-row flex-wrap items-center gap-3">
           <View className="h-11 w-11 items-center justify-center rounded-pill bg-surface-high"><Text className="text-body font-bold text-text-primary">{shop.name.slice(0,1)}</Text></View>
@@ -57,18 +100,18 @@ export function Request({ id, initial, next }: { id: string; initial?: Detail; n
             <Text className="text-body-lg font-bold text-text-primary">{shop.name}</Text>
             <Text className="text-caption text-text-secondary">{job.service.name}{job.measurement && job.service.measureUnit ? " " + sizeLabel(job.measurement, job.service.measureUnit) : ""} · {deal.mode === "now" ? "Print now" : dateWords(deal.date)}</Text>
           </View>
-          {!agreed && timer && !timer.queued && <Text accessibilityRole="timer" className="text-body font-bold text-rating-ink">{timer.label}</Text>}
+          {timer && !timer.queued && <Text accessibilityRole="timer" className="text-body font-bold text-rating-ink">{timer.label}</Text>}
         </View>
-        {!agreed && timer && !timer.queued && <View className="h-1.5 overflow-hidden rounded-pill bg-surface-high">
+        {timer && !timer.queued && <View className="h-1.5 overflow-hidden rounded-pill bg-surface-high">
           <View className="h-full bg-action-yellow" style={{ width: (timer.fraction * 100) + "%" as `${number}%` }} />
         </View>}
         {timer?.queued && <Text className="text-body font-bold text-rating-ink">The shop opens {dateWords(deal.acceptStartsAt, true)}. Its 15 minutes start then.</Text>}
         <Text className="text-body text-text-secondary">
-          {elapsed ? "Checking the shop’s latest answer…" : agreed ? "The shop accepted your order." :
+          {elapsed ? "Checking the shop’s latest answer…" :
             "Waiting for the shop to accept. Nothing is charged yet. If they don’t answer in time, GRIDGO suggests the next best shop."}
         </Text>
       </View>
-      {!agreed && <Label>{deal.priceMode === "fixed" ? "Messages" : "Discuss price"}</Label>}
+      <Label>{deal.priceMode === "fixed" ? "Messages" : "Discuss price"}</Label>
       {deal.events.map(event => event.kind === "message" ?
         <View key={event.id} className={event.mine ? "max-w-[90%] self-end rounded-card bg-action-yellow px-3 py-2" : "max-w-[90%] self-start rounded-card bg-surface-variant px-3 py-2"}>
           <Text className={event.mine ? "text-body text-action-yellow-on" : "text-body text-text-primary"}>{event.text}
@@ -101,14 +144,8 @@ export function Request({ id, initial, next }: { id: string; initial?: Detail; n
           }} />
         </>}
       </View>}
-      {!agreed && <View className="flex-row items-center rounded-pill border border-outline px-3">
-        <TextInput value={text} onChangeText={type} editable={!disabled} placeholder={"Message " + shop.name + "…"}
-          accessibilityLabel={"Message " + shop.name} placeholderTextColor={c.textMuted} className="min-h-12 flex-1 py-3 text-body text-text-primary" />
-        <Pressable accessibilityLabel="Send message" accessibilityRole="button" disabled={disabled || !text.trim()} className="gg-touch items-center justify-center"
-          onPress={async () => { if (await answer({ action: "message", text: text.trim() })) type(""); }}>
-          <Send color={c.textPrimary} size={18} />
-        </Pressable>
-      </View>}
+      {messageBox(disabled)}
+      {cancelDialog}
     </FormScreen>
   );
 }

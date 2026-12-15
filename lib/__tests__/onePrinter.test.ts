@@ -1,5 +1,5 @@
 import * as api from "@/lib/api";
-import { canRequest, earliest, mapBody, reorder } from "@/lib/onePrinter";
+import { canRequest, earliest, mapBody, pickReason, readyTime, reorder } from "@/lib/onePrinter";
 import { submission } from "@/lib/oneRequest";
 import { job, shop, waiting } from "@/test/serviceOrder";
 
@@ -44,4 +44,12 @@ it("opens an active request instead of duplicating it", async () => {
     .mockResolvedValueOnce({ deal: waiting });
   await submission(job, dated, filters, printer).run();
   expect(call.mock.calls.map(([path]) => path)).toEqual(["/me/one-order-flow/requests","/me/one-order-flow/requests/saved"]);
+});
+
+it("keeps GRIDGO’s reasons in order and falls back to the original reason", () => {
+  const pick = { supplierId: "a", reason: "Closer to you" };
+  expect(pickReason(pick)).toBe("Closer to you");
+  expect(pickReason({ ...pick, reasons: ["Makes your date", "nearest verified shop"] }))
+    .toBe("Makes your date, nearest verified shop");
+  expect(readyTime("2026-12-18T02:00:00Z")).toBe("Fri 10 AM");
 });

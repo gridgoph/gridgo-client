@@ -17,6 +17,7 @@ import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useHowSoon } from "@/store/howSoon";
 import { useJobFulfilment } from "@/store/jobFulfilment";
 import { useListingDraft } from "@/store/listingDraft";
+import { reorderRequest } from "@/store/oneOrders";
 import { useReorderJob, type ReorderFile } from "@/store/reorderJob";
 
 /**
@@ -62,6 +63,11 @@ export function useReorder() {
       // The newest tap wins, a double tap included. The hook's screen may be
       // gone when the lookup lands, so the launch answers to its ticket.
       const ticket = newJobTicket();
+      const requestId = reorderRequest(order.id);
+      if (requestId) {
+        router.push({ pathname: "/services", params: { requestId, one: "1", repeat: order.id } });
+        return;
+      }
       const target = await findTarget(order);
       if (!ticketIsCurrent(ticket)) return;
       if (!target) {

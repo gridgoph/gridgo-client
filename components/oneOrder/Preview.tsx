@@ -49,7 +49,9 @@ export function Preview({ job, change, timing: choice, choose, proceed, error, f
   const scroll = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
   const waiting = useRef(focusWhen);
   const problem = calendarProblem(job);
-  const quote = useOneQuote<Calendar>("calendar", problem ? null : oneBody(job));
+  const quote = useOneQuote<Calendar>("calendar", problem ? null : {
+    ...oneBody(job), ...(choice?.mode === "dated" && choice.date ? { date: choice.date } : {}),
+  });
   const timing = previewTiming(choice, quote.data);
   const selected = timing.mode === "dated" && quote.data?.days.find(d => d.day === timing.date);
   const valid = selected && selectable(selected) && selected.day >= quote.data!.today;
@@ -82,7 +84,7 @@ export function Preview({ job, change, timing: choice, choose, proceed, error, f
       <Steps index={1} unified />
       {job.files.map(({ file }) => job.service.express ? <ArtworkPreview key={file.fileId} file={file} /> :
         <FileCard key={file.fileId} file={file} unit={job.service.measureUnit ?? "in"} />)}
-      <Controls job={job} change={change} />
+      <Controls job={job} change={change} prices={quote.fresh ? quote.data?.finishingPrices : null} />
       <View className="gap-2">
         <Label>Notes for the shop</Label>
         <TextInput accessibilityLabel="Notes for the shop" multiline maxLength={300} textAlignVertical="top"

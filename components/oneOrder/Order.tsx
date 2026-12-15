@@ -1,15 +1,17 @@
 import { Stack } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
-import { useRef, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Text, useWindowDimensions, View } from "react-native";
 import { useServiceOrder } from "@/hooks/useServiceOrder";
-import type { PlatformSettings } from "@/lib/api";
+import { getFile, type PlatformSettings } from "@/lib/api";
+import { artworkCheckFailure } from "@/lib/artworkUpload";
+import { ErrorLine } from "@/components/orderFlow/Common";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { userFacingError } from "@/lib/copy";
 import { liveGeneration } from "@/lib/live";
 import type { Timing } from "@/lib/oneOrder";
 import type { Filters, Printer } from "@/lib/onePrinter";
-import { submission, type Detail } from "@/lib/oneRequest";
+import { readRequest, submission, type Detail } from "@/lib/oneRequest";
 import { dateWords, orderFlowOn } from "@/lib/serviceOrder";
 import { serviceHeaderRight } from "@/components/orderFlow/ServiceHeaderActions";
 import { BigNotice, BigOrder } from "@/components/orderFlow/BigOrder";
@@ -22,7 +24,7 @@ import { ServicePill } from "./Preview";
 import { PrinterStep, type Destination } from "./Printer";
 import type { Start } from "./Services";
 
-export function Order({ settings, start, requestId }: { settings: PlatformSettings; start: Start; requestId?: string }) {
+export function Order({ settings, start, requestId, repeat }: { settings: PlatformSettings; start: Start; requestId?: string; repeat?: string }) {
   const flow = useServiceOrder(start.category, settings, undefined, true);
   const { job, step, deal } = flow;
   const [choice, choose] = useState<Timing>();
@@ -66,8 +68,36 @@ export function Order({ settings, start, requestId }: { settings: PlatformSettin
     }
   }
 
+  const [reload, retry] = useState(0);
+  const [repeatError, report] = useState("");
+  const { restoreJob, go } = flow;
+  useEffect(() => {
+    if (!repeat || !resuming) return;
+    let current = true;
+    async function restore(id: string) {
+      const { deal, request } = await readRequest(id);
+      if (deal.orderId !== repeat) throw new Error();
+      const files = await Promise.all(request.job.files.map(async item => {
+        const file = await getFile(item.file.fileId).catch(() => null);
+        return file?.state === "ready" && file.purpose === "artwork" && !artworkCheckFailure(file.artworkCheck)
+          ? { ...item, file } : null;
+      }));
+      if (!current || owner !== liveGeneration()) return;
+      restoreJob({ ...request.job, files: files.filter(file => file !== null), sizeOverrideFileIds: [] });
+      go("files");
+      resume(undefined);
+    }
+    void restore(resuming).catch(() => { if (current) report("Couldn’t reopen your files. Try again."); });
+    return () => { current = false; };
+  }, [repeat, resuming, owner, go, restoreJob, reload]);
+
+  if (repeat && resuming) return <View className="gg-page">
+    <Stack.Screen options={{ title: "Your files" }} />
+    <ErrorLine text={repeatError} retry={() => retry(n => n + 1)} />
+    {!repeatError && <Text className="text-body text-text-primary">Checking your files…</Text>}
+  </View>;
   const id = detail?.deal.id ?? resuming;
-  if (id) return <Request key={id} id={id} initial={detail} next={({ request, deal }) => {
+  if (id) return <Request settings={settings} preferred={destination} key={id} id={id} initial={detail} next={({ request, deal }) => {
     last.current = null;
     flow.restoreJob(request.job);
     choose(deal.mode === "now" ? { mode: "now" } : { mode: "dated", date: request.date });
