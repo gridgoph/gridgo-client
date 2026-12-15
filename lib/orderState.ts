@@ -1,4 +1,4 @@
-import { cashDebtOutstanding } from "@/lib/cash";
+import { cashDebtOutstanding, isCashOrder } from "@/lib/cash";
 /**
  * Client-facing order state vocabulary.
  *
@@ -132,11 +132,18 @@ const FALLBACK: OrderStateMeta = {
   icon: "clock",
 };
 
+// Cash authorizes production before collection. The rider takes payment later.
+export function agreedCashDelivery(order: Pick<Order, "cash" | "scheduling" | "fulfillmentMode">, oneOrderEnabled: boolean) {
+  return oneOrderEnabled && order.scheduling?.source === "agreement" && order.fulfillmentMode !== "pickup" && isCashOrder(order);
+}
+
 export function getOrderStateMeta(
   state: string,
   fulfillmentMode?: string | null,
   paidInFull = false,
+  cashDelivery = false,
 ): OrderStateMeta {
+  if (cashDelivery && state === "payment_authorized") return { label: "Ready for production", tone: "info", icon: "clock" };
   // Never surface snake_case API states. Unknown → neutral "In progress".
   if (fulfillmentMode === "pickup" && COLLECT_META[state]) return COLLECT_META[state];
   if (paidInFull && PAID_IN_FULL_META[state]) return PAID_IN_FULL_META[state];
@@ -146,7 +153,8 @@ export function getOrderStateMeta(
 /** An order's own chip: its state, its route, and its payment plan. */
 export function orderStateMeta(
   order: Pick<Order, "state" | "fulfillmentMode" | "payments"> &
-    Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder" | "heldPayment">>,
+    Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder" | "heldPayment" | "cash" | "scheduling">>,
+  oneOrderEnabled = false,
 ): OrderStateMeta {
   if (order.heldPayment?.status === "disputed") return { label: "Issue under review", tone: "info", icon: "clock" };
   if (order.heldPayment?.status === "refund_pending") return { label: "Refund pending", tone: "info", icon: "clock" };
@@ -173,7 +181,7 @@ export function orderStateMeta(
   if (orderReviewView(order)) {
     return { label: waitingForReviewLabel(order.review), tone: "info", icon: "clock" };
   }
-  return getOrderStateMeta(order.state, order.fulfillmentMode, paysInFull(order));
+  return getOrderStateMeta(order.state, order.fulfillmentMode, paysInFull(order), agreedCashDelivery(order, oneOrderEnabled));
 }
 
 const EXPRESS_PICKUP_READY_META: OrderStateMeta = { label: "Ready for pickup", tone: "success", icon: "circle-check" };
@@ -466,9 +474,13 @@ export function orderWaitingOn(order: Order, oneOrderEnabled = false): string | 
     return FILE_CHECK_AFTER_PAYMENT;
   }
   if (oneOrderEnabled && order.scheduling?.source === "agreement" &&
-      (order.state === "supplier_assigned" || order.state === "payment_authorized") &&
-      inFull && isInstallmentConfirmed(paymentInstallment(order, "downpayment"))) {
-    return "Your payment is confirmed. The shop starts your job next.";
+      (order.state === "supplier_assigned" || order.state === "payment_authorized")) {
+    if (agreedCashDelivery(order, oneOrderEnabled) && order.cash?.status === "due") {
+      return "The shop starts your job next. Pay the rider in cash.";
+    }
+    if (inFull && isInstallmentConfirmed(paymentInstallment(order, "downpayment"))) {
+      return "Your payment is confirmed. The shop starts your job next.";
+    }
   }
   if (collectsAtOffice(order) && COLLECT_WAITING_ON[order.state]) return COLLECT_WAITING_ON[order.state];
   if (inFull && PAID_IN_FULL_WAITING_ON[order.state]) return PAID_IN_FULL_WAITING_ON[order.state];

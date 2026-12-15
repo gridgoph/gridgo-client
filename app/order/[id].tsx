@@ -384,7 +384,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   }
 
   const nextAction = orderNextAction(order);
-  const waitingOn = orderWaitingOn(order, oneOrderOn(platformSettings));
+  const oneOrderEnabled = oneOrderOn(platformSettings);
+  const waitingOn = orderWaitingOn(order, oneOrderEnabled);
   // Out of hours, or held by a closure: the card under the docket says when
   // GRIDGO reviews the artwork, so the docket does not say it twice.
   const reviewWait = orderReviewView(order);
@@ -606,6 +607,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     <>
       <LatestProgressCard
         order={order}
+        oneOrderEnabled={oneOrderEnabled}
         note={
           !nextAction && !underReview && !finished && !shopDecision && !groupStopped && !reviewWait && !changeView
             ? (waitingOn ?? "This job is in progress.")

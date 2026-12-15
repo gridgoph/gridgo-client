@@ -21,7 +21,7 @@ import { packingPhotos, withPackingUpdates } from "@/lib/packingProgress";
 import { historyRows } from "@/lib/orderHistory";
 import { countLabel, photosByHistoryRow } from "@/lib/orderSections";
 import { fulfilmentRailKind, orderStageIndex } from "@/lib/orderStages";
-import { orderStateMeta } from "@/lib/orderState";
+import { agreedCashDelivery, orderStateMeta } from "@/lib/orderState";
 import { paysInFull } from "@/lib/payment";
 import { readyEarlyLabel } from "@/lib/readyTime";
 import {
@@ -37,6 +37,7 @@ const MAKING_STATES = ["production", "supplier_self_qc"];
 
 type Props = {
   order: Order;
+  oneOrderEnabled?: boolean;
   /**
    * Who the job is waiting on, when nothing else on the screen already says
    * it. The screen decides: an action zone owns its own instruction.
@@ -56,17 +57,18 @@ type Props = {
  * replaces it. The newest photo rides along as a still thumbnail — its loupe
  * lives in the history, so the docket keeps one thing to do on tap.
  */
-export function LatestProgressCard({ order, note }: Props) {
+export function LatestProgressCard({ order, note, oneOrderEnabled = false }: Props) {
   const colors = useThemeColors();
   const reducedMotion = useReducedMotion();
   const open = useOrderSections((state) => state.open.history);
   const toggle = useOrderSections((state) => state.toggle);
 
-  const meta = orderStateMeta(order);
+  const meta = orderStateMeta(order, oneOrderEnabled);
   const history = historyRows(order.timeline, {
     plainNotes: hasPlainHistory(order),
     fulfillmentMode: order.fulfillmentMode,
     paidInFull: paysInFull(order),
+    cashDelivery: agreedCashDelivery(order, oneOrderEnabled),
   });
   const { packingProgress } = order;
   const packed = useMemo(

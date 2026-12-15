@@ -540,6 +540,17 @@ describe("waiting after an agreed price", () => {
     expect(orderWaitingOn({ ...paid, state }, true)).toBe(message);
   });
 
+  it("only asks for cash on an enabled agreement with cash still due at delivery", () => {
+    const cash = pricedOrder({ ...agreed, state: "payment_authorized", fulfillmentMode: "delivery",
+      cash: { method: "cash", status: "due", version: 1 } });
+    expect(orderStateMeta(cash, true).label).toBe("Ready for production");
+    expect(orderStateMeta(cash, false).label).toBe("Downpayment confirmed");
+    expect(orderWaitingOn(cash, false)).not.toContain("Pay the rider");
+    expect(orderWaitingOn({ ...cash, scheduling: null }, true)).not.toContain("Pay the rider");
+    expect(orderWaitingOn({ ...cash, fulfillmentMode: "pickup" }, true)).not.toContain("Pay the rider");
+    expect(orderWaitingOn({ ...cash, cash: { method: "cash", status: "collected", version: 2 } }, true)).not.toContain("Pay the rider");
+  });
+
   it("keeps the old flow, ordinary matches and unconfirmed payments distinct", () => {
     expect(orderWaitingOn(paid)).toContain("set the price");
     expect(orderWaitingOn({ ...paid, scheduling: null }, true)).toContain("set the price");
