@@ -11,7 +11,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { listAddresses, type BigOrderTrigger } from "@/lib/api";
 import { distanceLabel } from "@/lib/express";
 import { defaultPlaceDeps, resolveDefaultPlace } from "@/lib/expressPlace";
-import { suggestedDate, type Timing } from "@/lib/oneOrder";
+import { adminTrigger, suggestedDate, type Timing } from "@/lib/oneOrder";
 import { canRequest, earliest, mapBody, pickReason, readyTime, unavailable, type Filters, type MapResult, type Printer } from "@/lib/onePrinter";
 import { MAP_SORTS, pinPesos, sortShops, type MapSort } from "@/lib/printerMap";
 import { isCompleteRanking } from "@/lib/priorities";
@@ -45,7 +45,7 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
   const [center, recenter] = useState(0);
   const quote = useOneQuote<MapResult>("shops", mapBody(job, timing, filters));
   const map = quote.data;
-  const hit = quote.admin?.triggers.find(t => t.serviceId === job.service.serviceId);
+  const hit = adminTrigger(job, quote.admin);
   const shops = map?.shops ?? [];
   const id = selected || map?.pick?.supplierId;
   const shop = shops.find(s => s.supplierId === id) ?? shops.find(s => s.supplierId === map?.pick?.supplierId);

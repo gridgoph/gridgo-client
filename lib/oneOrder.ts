@@ -123,8 +123,30 @@ export function sameProduct(job: Job | null, service: PrintService, box?: string
   return job?.service.serviceId === service.serviceId && (!box || job.specs.box === box);
 }
 
-// The existing Admin form accepts a 300-character need and the installed
-// catalogue. Never drop a selected option or a size override to make it fit.
+export function isListing(job: Job) {
+  return job.service.serviceId.startsWith("listing_");
+}
+
+// A listing is a display group. The one product in this quote triggers its
+// own subcategory’s limit, whose service ID differs from the group ID.
+export function adminTrigger(job: Job, admin?: Admin) {
+  if (!admin) return;
+  if (!isListing(job)) return admin.triggers.find(t => t.serviceId === job.service.serviceId);
+  const [hit] = admin.triggers;
+  if (admin.triggers.length === 1 && hit.orderedQuantity === orderedQuantity(job)) return hit;
+}
+
+export function listingDetails(job: Job) {
+  const { measurement, sizeOverrideFileIds, specialInstructions } = job;
+  return {
+    measurement: measurement && { ...measurement, unit: job.service.measureUnit },
+    sizeOverrideFileIds,
+    specialInstructions: specialInstructions?.trim() || undefined,
+  };
+}
+
+// Keep Admin’s visible description within 300 characters. Only listing
+// requests also accept structured Preview dimensions and finishing options.
 export function adminReview(job: Job, description: string) {
   const counts = Object.entries(job.sizeCounts ?? {}).filter(([, n]) => n > 0);
   const details = [
@@ -136,13 +158,14 @@ export function adminReview(job: Job, description: string) {
   const need = [description.trim(), details].filter(Boolean).join("\n");
   const unsupported = job.service.controls.filter(c => c.key.startsWith("option_") && job.specs[c.key]);
   let problem = "";
-  if (job.service.measureUnit || job.service.serviceId.startsWith("listing_") || job.sizeOverrideFileIds?.length)
-    problem = "GRIDGO can’t receive custom measurements or size confirmations for big orders yet. Return to Preview to lower the quantity.";
+  if (isListing(job)) problem = calendarProblem(job);
+  else if (job.service.measureUnit || job.sizeOverrideFileIds?.length)
+    problem = "GRIDGO can’t receive custom measurements for this product yet. Return to Preview to lower the quantity.";
   else if (unsupported.length)
     problem = "GRIDGO can’t receive these big order options yet: " + unsupported.map(c => c.label).join(", ") + ". Change them in Preview.";
   else if (job.sizeCounts && counts.reduce((sum, [, n]) => sum + n, 0) !== job.quantity)
     problem = "Return to Preview to change the quantity for each size.";
-  else if ([...need].length > 300)
+  if (!problem && [...need].length > 300)
     problem = "Shorten the description or notes to fit 300 characters in total.";
   return { need, details, problem };
 }
