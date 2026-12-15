@@ -9,7 +9,7 @@ import { serverClockKnown } from "@/lib/serverClock";
 
 export function useOneRequest(id: string, initial?: Detail) {
   const [detail, set] = useState(initial);
-  const [error, report] = useState("");
+  const [failure, report] = useState<{ version: number; status: string; text: string }>();
   const [busy, wait] = useState(false);
   const [offline, lost] = useState(false);
   const [owner] = useState(liveGeneration);
@@ -19,6 +19,7 @@ export function useOneRequest(id: string, initial?: Detail) {
   const attempt = useRef<ReturnType<typeof answerAttempt> | null>(null);
   const foreground = useAppActive();
   const deal = detail?.deal;
+  const error = failure && failure.version === deal?.version && failure.status === deal.status ? failure.text : "";
   const live = !!deal && active(deal);
   const now = useServerNow(live && foreground ? 1000 : 60000);
   const timer = deal && serverClockKnown() ? remaining(deal, now) : null;
@@ -51,11 +52,15 @@ export function useOneRequest(id: string, initial?: Detail) {
 
   async function answer(value: Answer) {
     if (!detail || !deal || !live || elapsed || lock.current || owner !== liveGeneration()) return false;
-    if ("offerId" in value && openPrice(deal)?.id !== value.offerId) return false;
+    if ("offerId" in value) {
+      const offer = openPrice(deal);
+      if (!offer || offer.id !== value.offerId) return false;
+      if (value.action === "counter" && !(value.totalMinor > 0 && value.totalMinor < offer.totalMinor)) return false;
+    }
     lock.current = true;
     seq.current++;
     wait(true);
-    report("");
+    report(undefined);
     const next = answerAttempt(detail, value);
     if (next.signature !== attempt.current?.signature) attempt.current = next;
     try {
@@ -65,8 +70,8 @@ export function useOneRequest(id: string, initial?: Detail) {
       lost(false);
       attempt.current = null;
       return true;
-    } catch (failure) {
-      report(userFacingError(failure, "Check the latest reply before trying again."));
+    } catch (cause) {
+      report({ version: deal.version, status: deal.status, text: userFacingError(cause, "Check the latest reply before trying again.") });
       lock.current = false;
       await refresh();
       return false;

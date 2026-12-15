@@ -45,6 +45,7 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
   );
   const offer = openPrice(deal);
   const minor = pesosToMinor(amount);
+  const canCounter = !!minor && !!offer && minor < offer.totalMinor;
   const disabled = busy || elapsed;
   if (deal.status === "agreed") return (
     <Pay detail={detail} preferred={preferred} settings={settings} busy={disabled} error={error}
@@ -90,8 +91,11 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
         <Text className="text-caption text-text-secondary">Shop’s new price</Text>
         <View className="flex-row flex-wrap items-center gap-2">
           <Text className="text-h2 text-text-primary">{pinPesos(offer.totalMinor)}</Text>
-          {!!shop.price && <Text className="text-body text-text-secondary line-through">{pinPesos(shop.price.totalMinor)}</Text>}
+          {!!shop.price && offer.totalMinor < shop.price.totalMinor && <Text className="text-body text-text-secondary line-through">{pinPesos(shop.price.totalMinor)}</Text>}
         </View>
+        {!!shop.price && offer.totalMinor > shop.price.totalMinor && (
+          <Text className="text-body text-text-primary">{pinPesos(offer.totalMinor - shop.price.totalMinor)} more than before ({pinPesos(shop.price.totalMinor)})</Text>
+        )}
         <Text className="text-caption text-text-secondary">Ready {dateWords(offer.readyAt, true)}</Text>
         <View className="flex-row gap-2">
           <View className="flex-1"><Action title="Agree" disabled={disabled} onPress={() => void answer({ action: "accept", offerId: offer.id })} /></View>
@@ -102,9 +106,11 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
         {counter === offer.id && <>
           <TextInput accessibilityLabel="Maximum printing price in pesos" keyboardType="decimal-pad" placeholder="Printing price in pesos"
             placeholderTextColor={c.textMuted} value={amount} onChangeText={enter} className="gg-field px-3" />
-          {!minor && <Text className="text-caption text-text-secondary">Enter your counteroffer in pesos.</Text>}
-          <Action title="Send counter" disabled={disabled || !minor} onPress={() => {
-            if (minor) void answer({ action: "counter", offerId: offer.id, totalMinor: minor, date: deal.date });
+          {!canCounter && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">
+            {minor ? "Type less than " + pinPesos(offer.totalMinor) + ", or tap Agree." : "Enter your counteroffer in pesos."}
+          </Text>}
+          <Action title="Send counter" disabled={disabled || !canCounter} onPress={() => {
+            if (canCounter) void answer({ action: "counter", offerId: offer.id, totalMinor: minor, date: deal.date });
           }} />
         </>}
       </View>}
