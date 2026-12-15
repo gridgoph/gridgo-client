@@ -606,6 +606,7 @@ function AppNavigation() {
                 <Stack.Screen name="vouchers" options={pushedScreenOptions("Vouchers")} />
                 {/* Organization members, the member's side (#475). */}
                 <Stack.Screen name="my-orgs/index" options={pushedScreenOptions("My orgs")} />
+                <Stack.Screen name="my-orgs/card" options={pushedScreenOptions("Member card")} />
                 <Stack.Screen name="my-orgs/join" options={pushedScreenOptions("Join an org")} />
                 <Stack.Screen name="join/[token]" options={pushedScreenOptions("Join an org")} />
                 {/* Founding Tester invites (client#323), from the path card and Account. */}

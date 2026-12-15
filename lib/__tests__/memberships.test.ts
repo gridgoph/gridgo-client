@@ -53,7 +53,7 @@ describe("names and dates", () => {
 describe("the perk", () => {
   it("is always said as up to, because it can only lower GRIDGO's fee", () => {
     expect(offerLine(membershipMatch().perk)).toBe("Up to ₱10.00 off each of 5 orders this term");
-    expect(offerLine({ ...membershipMatch().perk!, maxOrdersPerTerm: 1 })).toBe("Up to ₱10.00 off each of 1 order this term");
+    expect(offerLine({ amountMinor: 1000, budgetAvailable: true, validUntil: "2027-05-31T16:00:00Z", maxOrdersPerTerm: 1 })).toBe("Up to ₱10.00 off each of 1 order this term");
   });
 
   it("promises nothing without a perk or its budget", () => {

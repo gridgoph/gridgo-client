@@ -3174,7 +3174,11 @@ export type MemberPerkLine = {
   label: string;
   amountMinor: number;
   useNumber: number;
-  maxOrdersPerTerm: number;
+  maxOrdersPerTerm?: number;
+  maxOrdersPerMonth?: number;
+  rateBps?: number;
+  left?: number;
+  logoFileId?: string;
   fundedBy?: string;
 };
 
@@ -3214,6 +3218,7 @@ export type CartQuote = {
   /** GRIDGO's member perk, already out of `totalMinor`. Draw it, never subtract it. */
   memberPerkMinor?: number | null;
   memberPerk?: MemberPerkLine | null;
+  memberPerkChoices?: (MemberPerkLine & { membershipId: string })[];
   /** Each group's share of the voucher, keyed by the group's id. */
   voucherGroups?: { groupId: string; voucherDiscountMinor: number; memberPerkMinor?: number; totalMinor: number }[];
 };
@@ -4684,6 +4689,7 @@ export async function checkoutCart(
   expectedMemberPerkMinor?: number,
   /** Kept for the basket until GRIDGO answers for sure (`lib/checkoutReconcile.ts`). */
   idempotencyKey?: string,
+  expectedMembershipId?: string | null,
 ): Promise<{ order: MatchedOrder; invoice: Invoice; basket?: Basket }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
     method: "POST",
@@ -4698,6 +4704,7 @@ export async function checkoutCart(
       // One approval for the whole basket; GRIDGO keeps a record per order.
       ...(approval ? { approval } : {}),
       ...(expectedMemberPerkMinor === undefined ? {} : { expectedMemberPerkMinor }),
+      ...(expectedMembershipId === undefined ? {} : { expectedMembershipId }),
     }),
   });
 }
@@ -4834,6 +4841,12 @@ export async function listVouchers(tab: VoucherTab = "all"): Promise<VoucherList
  */
 export async function addVoucherCode(code: string): Promise<{ voucher: Voucher; issued: boolean }> {
   return request(`/me/vouchers/code`, { method: "POST", body: JSON.stringify({ code }) });
+}
+
+export function chooseCartPerk(cartId: string, membershipId: string | null): Promise<{ cart: Cart }> {
+  return request(`/me/carts/${encodeURIComponent(cartId)}/member-perk`, membershipId === null
+    ? { method: "DELETE" }
+    : { method: "PUT", body: JSON.stringify({ membershipId }) });
 }
 
 export type CartVoucherResult = { cart: Cart; serverTime: string };
@@ -6588,6 +6601,7 @@ export type OrganizationOfficer = OrganizationOfficerSnapshot & {
 };
 
 export type ClientOrganization = {
+  logoFileId?: string;
   userId: string;
   name: string | null;
   school: string | null;

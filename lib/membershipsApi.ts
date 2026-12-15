@@ -10,10 +10,12 @@ export type MembershipStatus = "pending" | "active" | "expired" | "removed";
 
 export type MembershipTerm = { code: string; label: string; endsOn: string };
 
-/** The perk on one membership. `left` and `used` count this term's orders. */
-export type MembershipPerk = {
-  amountMinor: number;
-  maxOrdersPerTerm: number;
+export type PerkTerms =
+  | { amountMinor: number; maxOrdersPerTerm: number; maxOrdersPerMonth?: never; rateBps?: never }
+  | { rateBps: number; maxOrdersPerMonth: number; amountMinor?: never; maxOrdersPerTerm?: never };
+
+/** Counters are for this membership's term or Manila month, as reported. */
+export type MembershipPerk = PerkTerms & {
   used: number;
   left: number;
   /** The instant it stops, so the last day is the one before it. */
@@ -23,19 +25,19 @@ export type MembershipPerk = {
 };
 
 /** The perk a person would get by confirming or joining. */
-export type MembershipPerkOffer = {
-  amountMinor: number;
-  maxOrdersPerTerm: number;
+export type MembershipPerkOffer = PerkTerms & {
+  available?: boolean;
   currency?: string;
   fundedBy?: string;
   validUntil: string;
-  budgetAvailable: boolean;
+  budgetAvailable?: boolean;
 };
 
 export type Membership = {
   id: string;
   /** "Sample Guild member", as GRIDGO writes it. */
   label: string;
+  logoFileId?: string | null;
   organizationName: string | null;
   partner: boolean;
   status: MembershipStatus;
@@ -53,6 +55,7 @@ export type Membership = {
 export type MembershipMatch = {
   id: string;
   label: string;
+  logoFileId?: string | null;
   organizationName: string | null;
   memberSince: string | null;
   term: MembershipTerm;
@@ -68,11 +71,30 @@ export type MembershipList = {
 
 export type MembershipInvite = {
   label: string;
+  logoFileId?: string | null;
   organizationName: string | null;
   term: MembershipTerm;
   perk: MembershipPerkOffer | null;
   membershipStatus: MembershipStatus | null;
 };
+
+export type MemberCard = Pick<Membership, "label" | "organizationName" | "logoFileId" | "perk" | "status"> & {
+  membershipId: string;
+  name: string;
+};
+
+export function issueMemberCard(id: string) {
+  return request<{ serverTime: string; card: MemberCard & { token: string; expiresAt: string } }>(
+    `/me/memberships/${encodeURIComponent(id)}/card`,
+    { method: "POST", body: "{}" },
+  );
+}
+
+export function scanMemberCard(token: string) {
+  return request<{ card: MemberCard }>("/staff/member-cards/scan", {
+    method: "POST", body: JSON.stringify({ token }),
+  });
+}
 
 export type JoinSource = "qr" | "link";
 

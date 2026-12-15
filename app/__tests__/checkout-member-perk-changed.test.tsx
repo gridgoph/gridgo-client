@@ -4,6 +4,7 @@ import CheckoutScreen from "@/app/checkout";
 import { ApiError } from "@/lib/api";
 import { agreeArtworkRights } from "@/test/legalGate";
 import { renderInSafeArea, voucherCart } from "@/test/checkoutVoucherHarness";
+import { monthly } from "@/test/monthlyMembership";
 import { withMemberPerk } from "@/test/membershipFixtures";
 import { holdVoucherCart } from "@/test/voucherPlaceHarness";
 
@@ -27,6 +28,7 @@ jest.mock("@/lib/api", () => {
     setCartFulfilment: jest.fn(),
     listVouchers: jest.fn(),
     checkoutCart: jest.fn(),
+    chooseCartPerk: jest.fn(),
     recordFunnel: jest.fn(),
   };
 });
@@ -45,7 +47,9 @@ const api = require("@/lib/api");
 
 it("a perk that moved places nothing, shows the new total and says what to do", async () => {
   agreeArtworkRights("cart:cart_1");
-  holdVoucherCart(api, withMemberPerk(voucherCart()));
+  const quoted = withMemberPerk(voucherCart());
+  quoted.clientQuote!.memberPerkChoices = [{ ...quoted.clientQuote!.memberPerk!, membershipId: "mem_1" }];
+  holdVoucherCart(api, quoted);
   api.checkoutCart.mockImplementation(async () => {
     api.getCart.mockResolvedValue(withMemberPerk(voucherCart(), 0));
     throw new ApiError(409, { error: "member_perk_changed", memberPerkMinor: 0 });
@@ -59,6 +63,24 @@ it("a perk that moved places nothing, shows the new total and says what to do", 
 
   expect(await screen.findByText(/can no longer be used on this order, so your total is ₱69\.00\. Your order was not placed/)).toBeTruthy();
   expect(screen.getByText(/Message GRIDGO before you pay again/)).toBeTruthy();
+  expect(api.checkoutCart.mock.calls[0][6]).toBe("mem_1");
   expect(screen.queryByTestId("member-perk-row")).toBeNull();
   expect(screen.getAllByText("₱69.00").length).toBeGreaterThan(0);
+});
+
+it("adopts the returned basket and total after a monthly choice", async () => {
+  const initial = withMemberPerk(voucherCart(), 0);
+  const chosen = withMemberPerk(voucherCart(), 350);
+  const choice = { ...monthly, membershipId: "mem_2", label: "Test Club member", amountMinor: 350, useNumber: 2 };
+  initial.clientQuote!.memberPerkChoices = [choice];
+  chosen.clientQuote!.memberPerkChoices = [choice];
+  chosen.clientQuote!.memberPerk = choice;
+  holdVoucherCart(api, initial);
+  api.chooseCartPerk.mockResolvedValue({ cart: chosen });
+  await renderInSafeArea(<CheckoutScreen />);
+  await fireEvent.press(await screen.findByLabelText("Change member perk"));
+  await fireEvent.press(await screen.findByText("Test Club member"));
+  expect(api.chooseCartPerk).toHaveBeenCalledWith("cart_1", "mem_2");
+  expect(await screen.findByText("Test Club 10% off")).toBeTruthy();
+  expect(screen.getAllByText("₱65.50").length).toBeGreaterThan(0);
 });

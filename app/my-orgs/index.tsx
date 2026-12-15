@@ -14,6 +14,9 @@ import { SkeletonBlock } from "@/components/Skeleton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import {
+  canShowCard,
+  isMonthly,
+  MEMBER_CARD_ROUTE,
   currentMemberships,
   endedLine,
   endedMemberships,
@@ -104,12 +107,24 @@ export default function MyOrgsScreen() {
           <MembershipCard key={membership.id} membership={membership} />
         ))}
 
+        {current.some((m) => m.status === "active" && isMonthly(m.perk)) ? (
+          <View className="gg-card border-dashed">
+            <Text className="text-body text-text-secondary">
+              Monthly perks cannot be combined with other discounts. GRIDGO picks the perk that saves you the most. Uses reset on the 1st.
+            </Text>
+          </View>
+        ) : null}
+
         {memberships !== null && !unavailable && joins ? (
           empty ? (
             <PrimaryButton label="Join an org" onPress={join} />
           ) : (
-            <SecondaryButton label="Join another org" onPress={join} />
+            <PrimaryButton label="Join another org" onPress={join} />
           )
+        ) : null}
+
+        {!unavailable && current.some(canShowCard) ? (
+          <SecondaryButton label="Show my member card" onPress={() => router.push(MEMBER_CARD_ROUTE)} />
         ) : null}
 
         {ended.length ? (

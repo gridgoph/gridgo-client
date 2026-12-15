@@ -26,6 +26,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DeliveryZonesHelp } from "@/components/DeliveryZonesHelp";
 import { EmptyState } from "@/components/EmptyState";
 import { HubPickupPanel } from "@/components/HubPickupPanel";
+import { CheckoutMemberPerk } from "@/components/CheckoutMemberPerk";
 import { CheckoutVoucher } from "@/components/CheckoutVoucher";
 import { MemberPerkNote, MemberPerkRow } from "@/components/MemberParts";
 import { OrganizationDiscountRow, OrganizationSavingsNote } from "@/components/OrganizationDiscount";
@@ -461,6 +462,24 @@ export default function CheckoutScreen() {
       void useVouchers.getState().load();
     }
   };
+  // A stale saved choice may disappear entirely from the refreshed quote.
+  // In that case the next explicit Place tap must confirm null and zero.
+  const stalePerkCart = useRef<string | null>(null);
+  const choosePerk = async (membershipId: string | null) => {
+    try {
+      const result = await run((id) => api.chooseCartPerk(id, membershipId));
+      adopt(result.cart);
+      setPlaceError(null);
+    } catch (error) {
+      await loadCart();
+      setPlaceError(apiErrorCode(error) === "member_perk_unavailable"
+        ? "That perk is no longer available. Check the current discount before paying."
+        : "Could not change your member perk. Check the current discount and try again.");
+    } finally {
+      void useVouchers.getState().load();
+    }
+  };
+
   const applyVoucher = (voucherId: string) =>
     void voucherChange(
       (id) => api.applyCartVoucher(id, { voucherId }),
@@ -711,6 +730,8 @@ export default function CheckoutScreen() {
           // Only a GRIDGO that quotes member perks is asked to hold one.
           expectedMemberPerk(cart?.clientQuote),
           checkoutKey(cartId),
+          ...(cart?.clientQuote?.memberPerkChoices || stalePerkCart.current === cartId
+            ? [cart?.clientQuote?.memberPerk?.membershipId ?? null] : []),
         );
       } catch (failure) {
         if (!isUncertainCheckout(failure)) {
@@ -771,6 +792,7 @@ export default function CheckoutScreen() {
       // The perk moved between the screen and the tap: nothing was placed, so
       // GRIDGO's new total is read and shown before anyone pays it.
       if (apiErrorCode(e) === MEMBER_PERK_CHANGED) {
+        stalePerkCart.current = cartId;
         const fresh = await api.getCart(cartId).catch(() => null);
         if (fresh) adopt(fresh);
         else void loadCart();
@@ -1357,6 +1379,7 @@ export default function CheckoutScreen() {
           Ahead of paying, because it changes what is paid: the QR amount
           below is already the total after the voucher.
         */}
+        <CheckoutMemberPerk quote={cart?.clientQuote} busy={busy || placing} onChoose={choosePerk} />
         <Section title="VOUCHER">
           <CheckoutVoucher
             cartId={cartId}

@@ -103,3 +103,16 @@ it("an organization account can leave what it held but is offered nothing to joi
   expect(await screen.findByText("Leave Sample Guild")).toBeTruthy();
   expect(screen.queryByText("Join another org")).toBeNull();
 });
+
+it("reports monthly uses, expiry, and the personal card without fee wording when hidden", async () => {
+  answer({ memberships: [membership({ logoFileId: null, perk: {
+    rateBps: 1000, maxOrdersPerMonth: 4, used: 1, left: 3, available: true, validUntil: "2027-03-31T16:00:00Z",
+  } })] });
+  await renderScreen(<MyOrgsScreen />);
+  expect(await screen.findByText("10% off")).toBeTruthy();
+  expect(screen.getByText("3 of 4")).toBeTruthy();
+  expect(screen.getByText("left this month")).toBeTruthy();
+  expect(screen.getByText("Perk valid until 31 Mar 2027")).toBeTruthy();
+  expect(screen.getByText("Show my member card")).toBeTruthy();
+  expect(screen.queryByText(/fee|budget/i)).toBeNull();
+});

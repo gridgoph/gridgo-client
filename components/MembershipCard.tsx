@@ -9,6 +9,8 @@ import { StatusChip } from "@/components/StatusChip";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp } from "@/lib/api";
 import {
+  isMonthly,
+  percentOff,
   lastDay,
   leftLine,
   memberSinceLabel,
@@ -20,6 +22,8 @@ import {
 } from "@/lib/memberships";
 import type { Membership, MembershipPerk } from "@/lib/membershipsApi";
 import { manilaDay } from "@/lib/organization";
+import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useMemberships } from "@/store/memberships";
 
 const CHIP = {
@@ -33,10 +37,11 @@ export function MembershipCard({ membership }: { membership: Membership }) {
   const colors = useThemeColors();
   const status = membership.status === "removed" ? "expired" : membership.status;
   const chip = CHIP[status];
+  const modern = membership.logoFileId !== undefined && status !== "expired";
   const since = memberSinceLabel(membership.memberSince);
   const full = orgFullName(membership);
   return (
-    <View className="gg-card gap-4" testID={`membership-${membership.id}`}>
+    <View className="gg-card gap-3" testID={`membership-${membership.id}`}>
       <View className="flex-row items-center gap-3">
         <OrgTile entry={membership} />
         <View className="min-w-0 flex-1">
@@ -49,18 +54,21 @@ export function MembershipCard({ membership }: { membership: Membership }) {
             </Text>
           ) : null}
           {status === "pending" ? (
-            <Text className="text-caption text-text-secondary">Asked {manilaDay(membership.requestedAt) ?? "recently"}</Text>
+            <Text className="text-caption text-text-secondary">Asked {manilaDay(membership.requestedAt) ?? "recently"}{modern ? " · waiting for the officer" : ""}</Text>
           ) : since ? (
             <Text className="text-caption text-text-secondary">Member since {since}</Text>
           ) : null}
         </View>
+        {modern ? <StatusChip tone={chip.tone} label={status === "active" ? "Active" : "Pending"} icon={chip.icon} /> : null}
       </View>
-      <View className="flex-row">
-        <StatusChip tone={chip.tone} label={chip.label} icon={chip.icon} />
-      </View>
+      {!modern ? (
+        <View className="flex-row">
+          <StatusChip tone={chip.tone} label={chip.label} icon={chip.icon} />
+        </View>
+      ) : null}
 
       {status === "active" ? <ActiveBody membership={membership} /> : null}
-      {status === "pending" ? (
+      {status === "pending" && !modern ? (
         <View className="flex-row items-start gap-2">
           <Clock size={16} color={colors.textSecondary} strokeWidth={2} aria-hidden />
           <Text className="min-w-0 flex-1 text-body text-text-secondary">
@@ -87,6 +95,28 @@ export function MembershipCard({ membership }: { membership: Membership }) {
 function ActiveBody({ membership }: { membership: Membership }) {
   const perk = membership.perk;
   const pause = perkPause(membership);
+  const showFee = usePlatformSettings((s) => serviceFeeVisibleToClient(s.settings));
+  if (isMonthly(perk)) {
+    return (
+      <View className="gap-2">
+        <View className="flex-row items-center gap-2 rounded-field bg-action-yellow-soft p-3" testID="member-perk-panel">
+          <View className="flex-1">
+            <Text className="text-h3 text-text-primary">{percentOff(perk)}</Text>
+            <Text className="text-caption text-text-secondary">printing{showFee ? " + GRIDGO fee" : ""} · delivery excluded</Text>
+          </View>
+          <View className="items-end">
+            <Text className="text-h3 text-text-primary">{perk.left} of {perk.maxOrdersPerMonth}</Text>
+            <Text className="text-caption text-text-secondary">left this month</Text>
+          </View>
+        </View>
+        <Text className="text-caption text-text-secondary">
+          Saved {formatPhp(membership.totalSavedMinor)} so far · term ends {memberSinceLabel(membership.term.endsOn)}
+        </Text>
+        <Text className="text-caption text-text-secondary">Perk valid until {lastDay(perk.validUntil)}</Text>
+        {pause ? <Text className="text-caption text-text-primary">{pause}</Text> : null}
+      </View>
+    );
+  }
   return (
     <View className="gap-3">
       {perk ? <PerkPanel perk={perk} pause={pause} /> : null}
@@ -105,7 +135,7 @@ function ActiveBody({ membership }: { membership: Membership }) {
   );
 }
 
-function PerkPanel({ perk, pause }: { perk: MembershipPerk; pause: string | null }) {
+function PerkPanel({ perk, pause }: { perk: MembershipPerk & { maxOrdersPerTerm: number }; pause: string | null }) {
   const colors = useThemeColors();
   const until = lastDay(perk.validUntil);
   const share = perk.maxOrdersPerTerm > 0 ? Math.min(1, Math.max(0, perk.used / perk.maxOrdersPerTerm)) : 0;
@@ -158,13 +188,13 @@ function EndAction({ membership, pending }: { membership: Membership; pending: b
           {error}
         </Text>
       ) : null}
-      <View className="-mb-2 flex-row border-t border-outline-subtle pt-1">
+      <View className={pending ? "rounded-pill border border-outline" : "-mb-2 flex-row justify-end border-t border-outline-subtle pt-1"}>
         <Pressable
           onPress={() => setAsking(true)}
           disabled={busy}
           accessibilityRole="button"
           accessibilityState={{ disabled: busy }}
-          className={busy ? "gg-touch gg-disabled justify-center" : "gg-touch justify-center"}
+          className={busy ? "gg-touch gg-disabled justify-center" : "gg-touch items-center justify-center"}
           style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
         >
           <Text className="text-button text-text-secondary">{working ? "Working…" : label}</Text>
