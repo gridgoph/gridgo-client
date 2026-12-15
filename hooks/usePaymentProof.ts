@@ -4,6 +4,7 @@ import * as api from "@/lib/api";
 import { artworkErrorMessage, normalizeFileName } from "@/lib/artworkUpload";
 import { PROOF_ACCEPTED, PROOF_MAX_MIB, PROOF_MIME_TYPES } from "@/lib/checkout";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
+import { androidPicker, pickForAttempt, type PickedAsset, type PickResult } from "@/lib/expressPicker";
 import { liveGeneration } from "@/lib/live";
 import { referenceFromOcr } from "@/lib/receiptOcr";
 import { recognizeReceiptFromUri } from "@/lib/receiptOcrRecognize";
@@ -38,8 +39,7 @@ export function usePaymentProof(
   purpose = "payment_proof",
   /**
    * An Express order's QR receipt: the order is written down before the
-   * picker opens and forgotten the moment it answers, so a restart behind
-   * the picker can offer the payment back on Home (gridgo-client#548).
+   * picker opens so Android can return the result to that order after a restart.
    */
   resumeOrderId: string | null = null,
   /** That order's pay window (GRIDGO's `payBy`): a screenshot that answers after it is dropped. */
@@ -174,7 +174,7 @@ export function usePaymentProof(
     await sendProof(isCurrent);
   }, [cartId, claim, paymentStore, sendProof]);
 
-  const pick = useCallback(async () => {
+  const pickOrRecover = useCallback(async (recovered?: PickedAsset) => {
     claim();
     const owner = liveGeneration();
     let generation = paymentStore.getState().generation;
@@ -189,47 +189,46 @@ export function usePaymentProof(
       handleRef.current = null;
       lastRef.current = null;
     };
-    const DocumentPicker = getDocumentPickerNative();
-    if (!DocumentPicker) {
-      beginProof();
-      setProof({
-        ...EMPTY_PROOF,
-        phase: "failed",
-        error: FILE_PICKER_NEEDS_REBUILD,
-      });
-      return;
-    }
-    const attempt = resumeOrderId
-      ? await usePickerResume.getState().begin({ kind: "express_receipt", orderId: resumeOrderId })
-      : null;
-    // Another picker is open, or the account or draft changed during the wait: no picker.
-    if (resumeOrderId && !attempt) return;
-    // Mounted, and still inside GRIDGO's pay window by GRIDGO's time now, not
-    // by the last second the screen drew.
     const panelLive = () => !resumeOrderId || (panelMounted.current && !payWindowClosed(resumePayBy));
-    if (!isCurrent() || !panelLive()) {
-      if (attempt) void usePickerResume.getState().settled(attempt);
-      return;
-    }
-    let result: Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>;
-    try {
-      if (attempt) usePickerResume.getState().launched(attempt);
-      result = await DocumentPicker.getDocumentAsync({
-        type: PROOF_MIME_TYPES,
-        multiple: false,
-        copyToCacheDirectory: true,
-      });
-      if (attempt) void usePickerResume.getState().settled(attempt);
-    } catch {
-      if (attempt) void usePickerResume.getState().settled(attempt);
-      if (!isCurrent()) return;
-      beginProof();
-      setProof({
-        ...EMPTY_PROOF,
-        phase: "failed",
-        error: "The picker did not open. Try again, and check GRIDGO has access to your photos.",
-      });
-      return;
+    let result: PickResult;
+    if (recovered) {
+      result = { canceled: false, assets: [recovered] };
+    } else {
+      const android = resumeOrderId ? androidPicker() : null;
+      const picker = android ? null : getDocumentPickerNative();
+      if (!android && !picker) {
+        beginProof();
+        setProof({ ...EMPTY_PROOF, phase: "failed", error: FILE_PICKER_NEEDS_REBUILD });
+        return;
+      }
+      const resume = usePickerResume.getState();
+      const { reference, autofilledReference } = paymentStore.getState();
+      const attempt = resumeOrderId
+        ? await resume.begin({
+            kind: "express_receipt",
+            orderId: resumeOrderId,
+            ...(android ? { payBy: resumePayBy, reference: reference === autofilledReference ? "" : reference } : {}),
+          })
+        : null;
+      if (resumeOrderId && !attempt) return;
+      try {
+        if (!isCurrent() || !panelLive()) return;
+        if (attempt) resume.launched(attempt);
+        result = android && attempt
+          ? await pickForAttempt(android, attempt, PROOF_MIME_TYPES, 1)
+          : await picker!.getDocumentAsync({ type: PROOF_MIME_TYPES, multiple: false, copyToCacheDirectory: true });
+      } catch {
+        if (!isCurrent() || !panelLive()) return;
+        beginProof();
+        setProof({
+          ...EMPTY_PROOF,
+          phase: "failed",
+          error: "The picker did not open. Try again, and check GRIDGO has access to your photos.",
+        });
+        return;
+      } finally {
+        if (attempt) void resume.settled(attempt);
+      }
     }
     if (!isCurrent() || result.canceled || !panelLive()) return;
     beginProof();
@@ -268,6 +267,18 @@ export function usePaymentProof(
     };
     await sendProof(isCurrent);
   }, [cartId, claim, paymentStore, readReference, resumeOrderId, resumePayBy, setProof, sendProof]);
+
+  const pick = useCallback(() => pickOrRecover(), [pickOrRecover]);
+
+  // A cold return goes through the same size check, OCR and upload. Never
+  // submit a payment automatically or bind a screenshot to a different order.
+  useEffect(() => {
+    if (!resumeOrderId || !cartId || payWindowClosed(resumePayBy)) return;
+    const receipt = usePickerResume.getState().takeReceipt(resumeOrderId);
+    if (!receipt || (receipt.payBy !== undefined && receipt.payBy !== resumePayBy)) return;
+    if (receipt.reference) paymentStore.getState().setReference(receipt.reference);
+    void pickOrRecover(receipt.assets[0]);
+  }, [cartId, paymentStore, pickOrRecover, resumeOrderId, resumePayBy]);
 
   const reset = useCallback(() => {
     const state = paymentStore.getState();

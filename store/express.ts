@@ -251,7 +251,7 @@ type ExpressState = {
   leave: () => void;
   goTo: (step: ExpressStep) => void;
   /** Send one picked file. `size` is the picker's (or the file system's) byte count, when known. */
-  upload: (asset: PreparedAsset) => void;
+  upload: (asset: PreparedAsset, idempotencyKey?: string | null) => void;
   /** Send a failed row's file again: the same file, the same idempotency key. */
   retryUpload: (key: string) => void;
   addFile: (file: api.StoredFile) => void;
@@ -321,6 +321,15 @@ export type FromPrice = { status: "loading" } | { status: "ready"; minor: number
 const handles = new Map<string, api.UploadHandle>();
 /** Each row's picked file and idempotency key, kept so Try again never asks to pick it again. */
 const pickedFiles = new Map<string, { asset: PreparedAsset; idempotencyKey: string | null }>();
+
+/** A second pick can interrupt an upload. Keep its cache pointer and retry key, never its bytes. */
+export function activeExpressUploads() {
+  return Array.from(handles.keys()).flatMap((key) => {
+    const picked = pickedFiles.get(key);
+    return picked?.idempotencyKey ? [{ asset: picked.asset, idempotencyKey: picked.idempotencyKey }] : [];
+  });
+}
+
 let previewRead: AbortController | null = null;
 /** How often a pending preparation is read again, and for how long (about two minutes). */
 export const PREVIEW_POLL_MS = 1500;
@@ -1038,7 +1047,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     });
   },
 
-  upload: (asset) => {
+  upload: (asset, idempotencyKey = null) => {
     if (get().sample) return;
     if (get().files.length + get().uploads.length >= EXPRESS_MAX_FILES) return;
     const key = `upload_${++uploadSeq}`;
@@ -1049,7 +1058,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
       set({ uploads: [...get().uploads, { key, name, progress: null, error: refusal.error, refused: true }] });
       return;
     }
-    pickedFiles.set(key, { asset: { ...asset, name }, idempotencyKey: null });
+    pickedFiles.set(key, { asset: { ...asset, name }, idempotencyKey });
     set({ uploads: [...get().uploads, { key, name, progress: 0, error: null }] });
     sendExpressUpload(key);
   },

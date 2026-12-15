@@ -251,7 +251,14 @@ export default function HomeScreen() {
   }, [samples]);
   const legalShowing = useLegalNoticeShowing();
   // Back from a picker Android closed GRIDGO behind (gridgo-client#548).
-  const resumeCard = usePickerResumeCard();
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  const resumeCard = usePickerResumeCard(focused);
   const heldNotice = useHomeLayout((s) => s.notice);
 
   // One notice, decided before it is drawn (UX review C-01): while the orders
@@ -385,13 +392,6 @@ export default function HomeScreen() {
   const guideOn = useExpressGuide((s) => s.progress !== null);
   const pushPromptOpen = usePushPrompt((s) => s.open);
   const updatePrompt = useAppUpdate((s) => s.promptOpen || s.completed !== null);
-  const [focused, setFocused] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => setFocused(false);
-    }, []),
-  );
   const popupDue =
     focused &&
     !pushPromptOpen &&

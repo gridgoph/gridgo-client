@@ -9,6 +9,8 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import { payLeftLabel, receiptResumeLine, receiptStillDue, RECEIPT_RESUME_TITLE } from "@/lib/pickerResume";
 import { serverClockKnown } from "@/lib/serverClock";
+import { useExpress } from "@/store/express";
+import { expressPlanHref } from "@/lib/planExpress";
 import { usePickerResume } from "@/store/pickerResume";
 
 export type PickerResumeCardView = { title: string; line: string; orderId: string };
@@ -21,10 +23,11 @@ const IDLE_TICK_MS = 60 * 60 * 1000;
  * receipt picker (gridgo-client#548), as Home's notice. Shown only while
  * GRIDGO's own answer for the order still waits on this client's QR payment;
  * read again whenever Home comes into focus or an order changes, and once
- * more on the tap. Null when there is nothing to offer. It never navigates by
- * itself: a notification or a link opened at launch keeps its destination.
+ * more on the tap. Null when there is nothing to offer. Only an actual returned selection reopens its step, from focused Home.
  */
-export function usePickerResumeCard(): PickerResumeCardView | null {
+export function usePickerResumeCard(focused = true): PickerResumeCardView | null {
+  const router = useRouter();
+  const recovered = usePickerResume((state) => state.recovered);
   const owner = usePickerResume((state) => state.owner);
   const offer = usePickerResume((state) => state.offer);
   const order = usePickerResume((state) => state.offerOrder);
@@ -48,7 +51,23 @@ export function usePickerResumeCard(): PickerResumeCardView | null {
     if (stale) void usePickerResume.getState().dismiss();
   }, [stale]);
 
-  if (!offer || !due) return null;
+  useEffect(() => {
+    if (!focused || !recovered) return;
+    const result = usePickerResume.getState().openRecovered();
+    if (!result) return;
+    if (result.kind === "express_receipt") {
+      router.push({ pathname: "/express/order/[id]", params: { id: result.orderId, receipt: "1" } });
+      return;
+    }
+    const { planPreset, planTarget } = result.draft;
+    useExpress.getState().reset();
+    useExpress.setState(result.draft);
+    for (const { asset, idempotencyKey } of result.pending ?? []) useExpress.getState().upload(asset, idempotencyKey);
+    for (const asset of result.assets) useExpress.getState().upload({ ...asset, mimeType: asset.mimeType ?? null });
+    router.push(planPreset ? expressPlanHref(planPreset, planTarget) : "/express");
+  }, [focused, recovered, order, router]);
+
+  if (!offer || !due || recovered) return null;
   return { title: RECEIPT_RESUME_TITLE, line: receiptResumeLine(payLeftLabel(due.payBy, now, clockKnown)), orderId: offer.orderId };
 }
 

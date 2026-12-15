@@ -22,10 +22,13 @@ import { a3PaperVariants } from "@/lib/expressA3";
 import { EXPRESS_LINK_HINT, EXPRESS_LINK_NEEDS_FILE, EXPRESS_MAX_LINKS, expressLinksOffered } from "@/lib/expressDesignLinks";
 import { planFilesLine } from "@/lib/planExpress";
 import { formatStorage } from "@/lib/myFiles";
+import { androidPicker, pickForAttempt } from "@/lib/expressPicker";
+import { filesDraft } from "@/lib/pickerResume";
+import { usePickerResume } from "@/store/pickerResume";
 import { liveGeneration } from "@/lib/live";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { measureFileSize } from "@/lib/upload/fileSize";
-import { cancelFromPriceReads, fromKey, previewsSettled, useExpress } from "@/store/express";
+import { activeExpressUploads, cancelFromPriceReads, fromKey, previewsSettled, useExpress } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boolean; offersA3: boolean }) {
@@ -162,8 +165,9 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
 
   const pickFromPhone = async () => {
     setPickError(null);
-    const picker = getDocumentPickerNative();
-    if (!picker) {
+    const android = androidPicker();
+    const picker = android ? null : getDocumentPickerNative();
+    if (!picker && !android) {
       setPickError(FILE_PICKER_NEEDS_REBUILD);
       return;
     }
@@ -173,8 +177,17 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
     const owner = liveGeneration();
     const draft = useExpress.getState().draftId;
     const live = () => mounted.current && liveGeneration() === owner && useExpress.getState().draftId === draft;
+    const resume = usePickerResume.getState();
+    const attempt = android
+      ? await resume.begin({ kind: "express_files", draft: filesDraft(useExpress.getState()), pending: activeExpressUploads() })
+      : null;
+    if (android && !attempt) return;
     try {
-      const result = await picker.getDocumentAsync({ type: EXPRESS_DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
+      if (!live()) return;
+      if (attempt) resume.launched(attempt);
+      const result = android && attempt
+        ? await pickForAttempt(android, attempt, EXPRESS_DOCUMENT_TYPES, EXPRESS_MAX_FILES)
+        : await picker!.getDocumentAsync({ type: EXPRESS_DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
       if (result.canceled || !live()) return;
       for (const asset of result.assets ?? []) {
         if (!asset?.uri) continue;
@@ -186,6 +199,8 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
       }
     } catch {
       if (live()) setPickError("The picker did not open. Try again.");
+    } finally {
+      if (attempt) void resume.settled(attempt);
     }
   };
 
