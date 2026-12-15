@@ -10,9 +10,9 @@ import { useOneQuote } from "@/hooks/useOneQuote";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { BigOrderTrigger, StoredFile } from "@/lib/api";
 import { filePageCount } from "@/lib/express";
-import { fileSize, oneBody, readyForCalendar, selectable, sizeChanges, sizeLabel, type Calendar, type Timing, type Unit } from "@/lib/oneOrder";
+import { calendarProblem, fileSize, oneBody, previewTiming, selectable, sizeChanges, sizeLabel, type Calendar, type Timing, type Unit } from "@/lib/oneOrder";
 import { pinPesos } from "@/lib/printerMap";
-import { dateWords, jobSummary, orderedQuantity } from "@/lib/serviceOrder";
+import { dateWords, jobSummary } from "@/lib/serviceOrder";
 import { Controls, Label, type Editor } from "./Controls";
 import { When } from "./When";
 
@@ -42,18 +42,22 @@ function FileCard({ file, unit }: { file: StoredFile; unit: Unit }) {
   );
 }
 
-export function Preview({ job, change, timing, choose, proceed, error, focusWhen = false }: Editor & {
-  error?: string; timing: Timing; choose: (choice: Timing) => void; proceed: (trigger?: BigOrderTrigger) => void; focusWhen?: boolean;
+export function Preview({ job, change, timing: choice, choose, proceed, error, focusWhen = false }: Editor & {
+  error?: string; timing?: Timing; choose: (choice: Timing) => void; proceed: (trigger: BigOrderTrigger | undefined, selected: Timing) => void; focusWhen?: boolean;
 }) {
   const c = useThemeColors();
   const scroll = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
   const waiting = useRef(focusWhen);
-  const quote = useOneQuote<Calendar>("calendar", readyForCalendar(job) ? oneBody(job) : null);
+  const problem = calendarProblem(job);
+  const quote = useOneQuote<Calendar>("calendar", problem ? null : oneBody(job));
+  const timing = previewTiming(choice, quote.data);
   const selected = timing.mode === "dated" && quote.data?.days.find(d => d.day === timing.date);
   const valid = selected && selectable(selected) && selected.day >= quote.data!.today;
   const hit = quote.admin?.triggers.find(t => t.serviceId === job.service.serviceId);
   const mismatch = sizeChanges(job).some(d => !d.kept);
   const enabled = !!hit || (quote.fresh && (timing.mode === "now" || valid));
+  const reason = problem || (quote.loading ? "Checking availability…" :
+    quote.fresh && timing.mode === "dated" && !valid ? "Choose another date." : "");
   const summary = [
     job.measurement && job.service.measureUnit && sizeLabel(job.measurement, job.service.measureUnit),
     jobSummary(job), timing.mode === "now" ? "Print now" : timing.date && dateWords(timing.date),
@@ -72,13 +76,13 @@ export function Preview({ job, change, timing, choose, proceed, error, focusWhen
             {quote.loading ? "Checking…" : quote.fresh && valid ? pinPesos(selected.priceMinor) : "Priced next"}
           </Text>
         </View>
-        <Action title={mismatch ? "Confirm the size first" : "Choose who prints it"} disabled={!enabled} onPress={() => enabled && proceed(hit)} />
+        {!enabled && !!reason && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">{reason}</Text>}
+        <Action title={mismatch ? "Confirm the size first" : "Choose who prints it"} disabled={!enabled} onPress={() => enabled && proceed(hit, timing)} />
       </Bar>}>
       <Steps index={1} unified />
       {job.files.map(({ file }) => job.service.express ? <ArtworkPreview key={file.fileId} file={file} /> :
         <FileCard key={file.fileId} file={file} unit={job.service.measureUnit ?? "in"} />)}
       <Controls job={job} change={change} />
-      {!orderedQuantity(job) && <ErrorLine text="Check the quantity and the file’s page count." />}
       <View className="gap-2">
         <Label>Notes for the shop</Label>
         <TextInput accessibilityLabel="Notes for the shop" multiline maxLength={300} textAlignVertical="top"

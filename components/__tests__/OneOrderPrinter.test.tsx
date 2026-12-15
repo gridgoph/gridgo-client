@@ -1,0 +1,56 @@
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { PanResponder, type GestureResponderEvent, type PanResponderGestureState } from "react-native";
+import { Priorities } from "@/components/oneOrder/Priorities";
+import { PrinterStep, type MapProps } from "@/components/oneOrder/Printer";
+import { useOneQuote } from "@/hooks/useOneQuote";
+import { usePriorities } from "@/store/priorities";
+import { renderScreen } from "@/test/renderScreen";
+import { job, shop } from "@/test/serviceOrder";
+
+jest.mock("@/hooks/useOneQuote", () => ({ useOneQuote: jest.fn() }));
+jest.mock("@/components/express/PrinterMap", () => ({ PrinterMap: () => null }));
+jest.mock("@/components/express/PrinterStep", () => ({ Chip: () => null }));
+jest.mock("@/components/Sheet", () => ({ Sheet: ({ children, open }: { children: unknown; open: boolean }) => open ? children : null }));
+afterEach(() => jest.restoreAllMocks());
+
+it("keeps the same drag responder through moves and saves the new ranking", async () => {
+  const create = jest.spyOn(PanResponder, "create");
+  const save = jest.spyOn(usePriorities.getState(), "save").mockResolvedValue(true);
+  await renderScreen(<Priorities ranking={["speed","distance","quality","cost"]} close={jest.fn()} saved={jest.fn()} />);
+  const handles = create.mock.calls.filter(([h]) => h.onPanResponderTerminationRequest);
+  const bottom = handles.at(-1)![0];
+  const event = {} as GestureResponderEvent;
+  const initial = create.mock.calls.length;
+  for (const dy of [-7, -50, -210]) {
+    await act(() => { bottom.onPanResponderMove!(event, { dy } as PanResponderGestureState); });
+  }
+  expect(create.mock.calls).toHaveLength(initial);
+  await act(() => { bottom.onPanResponderRelease!(event, { dy: -210 } as PanResponderGestureState); });
+  await fireEvent.press(screen.getByText("Save and update my pick"));
+  expect(save).toHaveBeenCalledWith(["cost","speed","distance","quality"]);
+});
+
+it("refreshes a refused offer and states both server prices before another Send", async () => {
+  const retry = jest.fn();
+  const send = jest.fn((_printer, changed) => changed());
+  const props: MapProps = {
+    job, timing: { mode: "dated", date: "2099-01-01" }, update: jest.fn(), prefer: jest.fn(), send, admin: jest.fn(),
+    fallback: jest.fn(), destination: "pickup", clearError: jest.fn(),
+    filters: { place: { lat: 7, lng: 125, label: "Home", addressId: null }, verifiedOnly: false },
+  };
+  function quote(totalMinor: number) {
+    const printer = { ...shop, selectionToken: "offer-" + totalMinor, price: { ...shop.price, totalMinor } };
+    jest.mocked(useOneQuote).mockReturnValue({
+      fresh: true, retry, loading: false, admin: undefined, error: "",
+      data: { shops: [printer], pick: { supplierId: printer.supplierId, reason: "Nearest" } },
+    });
+  }
+  quote(30850);
+  const rendered = await renderScreen(<PrinterStep {...props} />);
+  await fireEvent.press(screen.getByText("Send order to " + shop.name));
+  expect(retry).toHaveBeenCalledTimes(1);
+  quote(45000);
+  await rendered.rerender(<PrinterStep {...props} />);
+  expect(screen.getByText("The price changed from ₱308.50 to ₱450. Check it before you send.")).toBeTruthy();
+  expect(send).toHaveBeenCalledTimes(1);
+});
