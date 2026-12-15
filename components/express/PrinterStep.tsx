@@ -84,7 +84,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { DELIVERY_HOURS_UNKNOWN, deliveryPause } from "@/lib/gridgoHours";
 
 /** One chip in the row under the header: ink when on, outlined when off. Never yellow. */
-function Chip({
+export function Chip({
   label,
   on,
   onPress,

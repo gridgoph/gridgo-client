@@ -85,7 +85,7 @@ export function positive(value: number) {
 }
 
 export function jobSummary(job: Job) {
-  return job.service.controls.map((c) => c.options.find((o) => o.id === job.specs[c.key])?.label).join(" · ");
+  return job.service.controls.map((c) => c.options.find((o) => o.id === job.specs[c.key])?.label).filter(Boolean).join(" · ");
 }
 
 /** Quantity on this preview is pieces (including whole packs), or copies for page jobs. */

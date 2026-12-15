@@ -1,5 +1,6 @@
 import { usePreventRemove } from "expo-router/react-navigation";
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { oneOrderOn } from "@/lib/oneOrder";
+import { Redirect, Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -50,6 +51,16 @@ const DRAFT_SETTLE_MS = 450;
  * How to order draws its sample on this same route (`sample`).
  */
 export default function ExpressScreen() {
+  const enabled = usePlatformSettings(s => oneOrderOn(s.settings));
+  const special = useExpress(s => !!(s.group || s.sample || s.rerouteFor || s.files.length));
+  const { plan } = useLocalSearchParams<{ plan?: string }>();
+  if (enabled && !special) return <Redirect href={{ pathname: "/services", params: planTypeParam(plan)
+    ? { category: "specialized_prototyping", product: "ap_plans" }
+    : { category: "document_publication", product: "ap_document_printing" } }} />;
+  return <ExpressDraft />;
+}
+
+function ExpressDraft() {
   const step = useExpress((state) => state.step);
   const files = useExpress((state) => state.files);
   const uploads = useExpress((state) => state.uploads);

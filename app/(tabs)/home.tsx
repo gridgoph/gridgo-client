@@ -51,6 +51,7 @@ import { expressChoiceWaiting, orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
 import { homeCategoryHref } from "@/lib/docsPage";
+import { oneOrderOn } from "@/lib/oneOrder";
 import { orderFlowOn } from "@/lib/serviceOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { type ProductCategory } from "@/lib/productCategories";
@@ -95,7 +96,7 @@ import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 const NOTICE_EASE_MS = 250;
 export default function HomeScreen() {
   const requests = usePendingRequests();
-  const servicesOn = usePlatformSettings(s => orderFlowOn(s.settings));
+  const servicesOn = usePlatformSettings(s => orderFlowOn(s.settings) || oneOrderOn(s.settings));
   const user = useSession((s) => s.user);
   const router = useRouter();
   const refreshNotifications = useNotifications((s) => s.refresh);
