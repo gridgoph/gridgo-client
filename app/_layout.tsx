@@ -54,6 +54,7 @@ import { bounceToIsolatedDevWebHost, GRIDGO_DEV_WEB_HOST } from "@/lib/devWebHos
 import {
   androidEdgeToEdgeHeaderOptions,
   pushedScreenOptions,
+  serviceScreenOptions,
   tabShellOptions,
 } from "@/lib/navigationHeaders";
 import { hasActiveSession } from "@/lib/sessionGuard";
@@ -303,7 +304,7 @@ function AppNavigation() {
                   back"), and never the filesystem name `(tabs)`.
                 */}
                 <Stack.Screen name="(tabs)" options={tabShellOptions} />
-                <Stack.Screen name="services" options={pushedScreenOptions("Services")} />
+                <Stack.Screen name="services" options={serviceScreenOptions()} />
                 {/*
                   Choosing what to print: two screens of one flow, so the band
                   names the flow rather than the screen. Neither title repeats the

@@ -6,6 +6,7 @@ import { TABS } from "@/constants/tabs";
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { PushedStackHeader } from "@/components/PushedStackHeader";
+import { serviceHeaderRight } from "@/components/orderFlow/ServiceHeaderActions";
 import { HeaderThemeButton } from "@/components/HeaderThemeButton";
 
 /**
@@ -96,6 +97,10 @@ export function pushedScreenOptions<T extends string>(
           ? HeaderNotificationBell
           : undefined,
   };
+}
+
+export function serviceScreenOptions() {
+  return { ...pushedScreenOptions("Services"), headerRight: serviceHeaderRight };
 }
 
 /**

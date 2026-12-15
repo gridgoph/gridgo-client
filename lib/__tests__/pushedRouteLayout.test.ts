@@ -1,3 +1,4 @@
+import { serviceHeaderRight } from "@/components/orderFlow/ServiceHeaderActions";
 import { ExpressHeaderActions } from "@/components/express/ExpressChrome";
 import { createElement, type ReactNode } from "react";
 import { act, render, screen } from "@testing-library/react-native";
@@ -148,7 +149,9 @@ describe("pushed route layout contract", () => {
               ? ExpressHeaderActions
               : route.props.name === "founding-tester" || route.props.name === "mission"
                 ? foundingUserHeaderRight
-                : PushedHeaderActions,
+                : route.props.name === "services"
+                  ? serviceHeaderRight
+                  : PushedHeaderActions,
         );
       }
       if (signedIn) {
