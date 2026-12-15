@@ -1,3 +1,4 @@
+import * as app from "@/hooks/useAppActive";
 import { agreementScope } from "@/lib/serviceOrder";
 import { agreeArtworkRights } from "@/test/legalGate";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
@@ -194,7 +195,7 @@ it("does not release an Express request while a last-second acceptance is being 
   const call = jest.spyOn(api, "request").mockImplementation(async (path) => {
     if (path.includes("services?")) return { services: [] };
     if (path.includes("?include=request")) return { deal, request: { job: draft, selection } };
-    return { deal: { ...agreed, priceMode: "fixed" } };
+    return { deal: Date.now() < Date.parse(deal.expiresAt) + 1000 ? deal : { ...agreed, priceMode: "fixed" } };
   });
   try {
     const { result } = await renderHook(() => useServiceOrder("document_publication", settings, waiting.id));
@@ -202,11 +203,40 @@ it("does not release an Express request while a last-second acceptance is being 
     await act(() => result.current.edit("preview"));
     expect(result.current.step).toBe("map");
     expect(result.current.checkingAnswer).toBe(true);
-    await act(() => jest.advanceTimersByTimeAsync(4000));
+    await act(() => jest.advanceTimersByTimeAsync(5000));
     expect(result.current.deal?.status).toBe("agreed");
     expect(result.current.nextShop).toBeFalsy();
   } finally {
     call.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+it.each(["resume", "deadline"])("checks the Express answer immediately on %s", async (when) => {
+  jest.useFakeTimers();
+  const active = jest.spyOn(app, "useAppActive").mockReturnValue(true);
+  const draft = { ...job, service: { ...service, express: "documents" } };
+  const deal = { ...waiting, expiresAt: new Date(Date.now() + 1200).toISOString(), priceMode: "fixed" };
+  const selection = { shop, proposal: { date: "2099-01-02", addressId: null } };
+  const call = jest.spyOn(api, "request").mockImplementation(async (path) => {
+    if (path.includes("services?")) return { services: [] };
+    if (path.includes("?include=request")) return { deal, request: { job: draft, selection } };
+    return { deal: { ...agreed, priceMode: "fixed" } };
+  });
+  try {
+    const { result, rerender } = await renderHook(() => useServiceOrder("document_publication", settings, waiting.id));
+    if (when === "resume") {
+      active.mockReturnValue(false);
+      await rerender({});
+      active.mockReturnValue(true);
+      await rerender({});
+    } else {
+      await act(() => jest.advanceTimersByTimeAsync(1300));
+    }
+    expect(result.current.deal?.status).toBe("agreed");
+  } finally {
+    call.mockRestore();
+    active.mockRestore();
     jest.useRealTimers();
   }
 });

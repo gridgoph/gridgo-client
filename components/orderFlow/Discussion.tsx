@@ -1,4 +1,5 @@
 import { RequestDate } from "./RequestDate";
+import { useAppActive } from "@/hooks/useAppActive";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import { serverClockKnown } from "@/lib/serverClock";
 import { quantityUnit } from "@/lib/serviceOptions";
@@ -128,10 +129,10 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                   <Pressable
                     accessibilityRole="button"
                     disabled={flow.busy || (deal.supplierId === null && !destination)}
-                    className="gg-btn-secondary flex-1"
+                    className="gg-btn-primary flex-1"
                     onPress={() => flow.reply({ action: "accept", offerId: event.id })}
                   >
-                    <Text className="text-button text-text-primary">Accept</Text>
+                    <Text className="text-button text-action-yellow-on">Accept</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -250,7 +251,8 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
 }
 
 function AnswerClock({ expiresAt }: { expiresAt: string }) {
-  const now = useServerNow(1000);
+  const active = useAppActive();
+  const now = useServerNow(active ? 1000 : 60000);
   const seconds = Math.ceil((Date.parse(expiresAt) - now) / 1000);
   if (!serverClockKnown() || !Number.isFinite(seconds) || seconds <= 0) return null;
   return (

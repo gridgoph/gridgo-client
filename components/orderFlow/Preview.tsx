@@ -160,30 +160,37 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
         {choiceGroups(job).map((group, index) => (
           <View key={group.key + index} className="flex-grow gap-2" style={{ flexBasis: group.options.length > 2 ? "100%" : "45%" }}>
             <Text className="text-caption font-bold uppercase tracking-widest text-text-muted">{group.label}</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {group.options.map((option) => {
-                const selected = option.selected;
-                return (
-                  <Pressable
-                    key={option.id}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    className="min-h-12 flex-grow items-center justify-center rounded-field border border-outline p-2"
-                    style={{ backgroundColor: selected ? c.textPrimary : c.surface }}
-                    onPress={() => flow.change(selectOption(job, group.key, option.id))}
-                  >
-                    <Text className="text-body font-bold" style={{ color: selected ? c.canvas : c.textPrimary }}>
-                      {option.label}
-                    </Text>
-                    {option.detail && (
-                      <Text className="text-caption" style={{ color: selected ? c.canvas : c.textMuted }}>
-                        {option.detail}
+            {group.options.length === 1 && group.options[0].selected ? (
+              <View>
+                <Text className="text-body font-bold text-text-primary">{group.options[0].label}</Text>
+                {group.options[0].detail && <Text className="text-caption text-text-secondary">{group.options[0].detail}</Text>}
+              </View>
+            ) : (
+              <View className="flex-row flex-wrap gap-2">
+                {group.options.map((option) => {
+                  const selected = option.selected;
+                  return (
+                    <Pressable
+                      key={option.id}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      className="min-h-12 flex-grow items-center justify-center rounded-field border border-outline p-2"
+                      style={{ backgroundColor: selected ? c.textPrimary : c.surface }}
+                      onPress={() => flow.change(selectOption(job, group.key, option.id))}
+                    >
+                      <Text className="text-body font-bold" style={{ color: selected ? c.canvas : c.textPrimary }}>
+                        {option.label}
                       </Text>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
+                      {option.detail && (
+                        <Text className="text-caption" style={{ color: selected ? c.canvas : c.textMuted }}>
+                          {option.detail}
+                        </Text>
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
           </View>
         ))}
       </View>

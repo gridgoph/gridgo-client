@@ -66,7 +66,7 @@ async function resolvePushDestination(data: PushData, target: string): Promise<s
   if (data.type === "order_flow_update" && data.notificationId) {
     try {
       const state = usePlatformSettings.getState();
-      const settings = state.settings?.newOrderFlow ? state.settings : await state.load({ refresh: true });
+      const settings = state.settings?.newOrderFlow?.enabled ? state.settings : await state.load({ refresh: true });
       if (!settings?.newOrderFlow?.enabled) return target;
       return requestAlertPath(await markNotificationRead(data.notificationId)) ?? target;
     } catch {

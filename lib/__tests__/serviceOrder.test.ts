@@ -83,6 +83,7 @@ it("starts with the client promise in Davao and only offers real collection poin
   expect(pickupLabel("office")).toContain("GRIDGO Office");
   expect(pickupLabel("shop")).toBe("Pick up at shop");
   expect(canSend(shop, { date, addressId: null })).toBe(true);
+  expect(canSend(shop, { date: "2099-01-01", addressId: null })).toBe(false);
   expect(canSend({ ...shop, pickup: null }, { date, addressId: null })).toBe(false);
   expect(canSend({ ...shop, selectable: false }, { date, addressId: "saved" })).toBe(false);
   expect(canSend({ ...shop, deliveryAvailable: false }, { date, addressId: "saved" })).toBe(false);

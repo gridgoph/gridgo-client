@@ -195,7 +195,12 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     };
   }, [step, job, quantity, over, retry, readMatch, foreground]);
 
+  const checkingAnswer = received?.status === "waiting" && received.priceMode === "fixed" &&
+    !!job?.service.express && deal?.status === "expired";
+  const wasActive = useRef(foreground);
   useEffect(() => {
+    const resumed = foreground && !wasActive.current;
+    wasActive.current = foreground;
     // Keep checking the last server version. A shop may have accepted just
     // before expiry, starting a different deadline while this phone was away.
     const deal = received;
@@ -212,7 +217,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       return;
     let active = true;
     let reading = false;
-    const timer = setInterval(async () => {
+    const poll = async () => {
       if (lock.current || reading || owner !== liveGeneration()) return;
       reading = true;
       try {
@@ -236,12 +241,14 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       } finally {
         reading = false;
       }
-    }, 5000);
+    };
+    if (resumed || checkingAnswer) void poll();
+    const timer = setInterval(poll, 5000);
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [received, busy, editing, step, foreground, sheet, owner, placed, paused]);
+  }, [received, busy, editing, step, foreground, sheet, owner, placed, paused, checkingAnswer]);
 
   // Choose the key only after all evidence is ready. Retrying the exact
   // same submission must keep its key, even after a lost checkout response.
@@ -327,8 +334,6 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
 
   // A local timeout can race acceptance. Only offer a replacement once
   // GRIDGO confirms expiry, and refresh availability even for resumed jobs.
-  const checkingAnswer = received?.status === "waiting" && received.priceMode === "fixed" &&
-    !!job?.service.express && deal?.status === "expired";
   const expiredExpress = received?.status === "expired" && received.priceMode === "fixed" &&
     !!received.supplierId && !!job?.service.express;
   useEffect(() => {

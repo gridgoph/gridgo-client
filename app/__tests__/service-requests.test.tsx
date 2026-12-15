@@ -6,15 +6,17 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { useSession } from "@/store/session";
 import { renderScreen } from "@/test/renderScreen";
 
+let mockFilter: string | undefined;
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => ({ filter: mockFilter }),
   useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
 }));
 
 const row = { id: "req", status: "discussing", actionBy: "client", categoryCode: "marketing_collateral", summary: "Flyers · 100", version: 2, expiresAt: "2099-01-02T00:00:00Z" };
 beforeEach(() => {
+  mockFilter = undefined;
   useSession.setState({ user: { id: "client", role: "client" } as api.User });
   usePlatformSettings.setState({ settings: { newOrderFlow: { enabled: true } } as api.PlatformSettings });
   jest.spyOn(api, "listOrders").mockResolvedValue([]);
@@ -42,4 +44,15 @@ it("skips request reads on the existing flow", async () => {
   await renderScreen(<OrdersScreen />);
   expect(await screen.findByText("No print jobs yet")).toBeTruthy();
   expect(api.request).not.toHaveBeenCalledWith("/me/order-flow/requests");
+});
+
+it("does not say nothing is waiting when Home opens Needs you with requests and a finished job", async () => {
+  mockFilter = "needs_you";
+  jest.mocked(api.listOrders).mockResolvedValue([{ id: "finished", title: "Old job", state: "completed",
+    fulfillmentMode: "delivery", updatedAt: "2026-09-01T00:00:00Z", createdAt: "2026-09-01T00:00:00Z" } as api.Order]);
+  await renderScreen(<OrdersScreen />);
+  expect(await screen.findByText("Review offer")).toBeTruthy();
+  expect(screen.queryByText("Nothing to show")).toBeNull();
+  expect(screen.queryByText(/Nothing is waiting on you/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Show all jobs" })).toBeTruthy();
 });

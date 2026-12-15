@@ -120,6 +120,7 @@ function OrdersList() {
   const everythingElse = splitByOwner ? visible.filter((o) => !needsClientNow(o, clock)) : visible;
   const showControls = orders.length >= ORDER_CONTROLS_MIN;
   // No filter bar under four jobs, but Home's shortcut can still leave a filter on: say so, and undo it.
+  const requestsOnly = filter === "needs_you" && requests.length > 0 && !visible.length;
   const narrowed = !showControls && (filter !== "all" || query.trim() !== "");
 
   return (
@@ -175,10 +176,12 @@ function OrdersList() {
             </View>
           ) : null}
 
-          {!loading && narrowed && visible.length ? (
+          {!loading && narrowed && (visible.length || (requestsOnly && orders.length)) ? (
             <View className="mt-6 flex-row items-center justify-between gap-3">
               <Text className="min-w-0 flex-1 text-caption text-text-secondary">
-                Showing {filterLabel(filter).toLowerCase()} · {visible.length} of {orders.length}
+                {requestsOnly
+                  ? "Showing requests that need you"
+                  : `Showing ${filterLabel(filter).toLowerCase()} · ${visible.length} of ${orders.length}`}
               </Text>
               <Pressable
                 onPress={() => {
@@ -223,7 +226,7 @@ function OrdersList() {
 
           {/* Nothing matched, but the client does have jobs — so this is a
               dead end in their own list, not an empty account. */}
-          {!loading && !error && orders.length > 0 && !visible.length ? (
+          {!loading && !error && orders.length > 0 && !visible.length && !requestsOnly ? (
             <View className="mt-8">
               <EmptyState
                 title={updating ? "Checking for matching jobs…" : "Nothing to show"}

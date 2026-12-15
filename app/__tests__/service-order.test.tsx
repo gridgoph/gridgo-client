@@ -1,4 +1,6 @@
 import "react-native-gesture-handler/jestSetup";
+import { DateCalendar } from "@/components/orderFlow/RequestDate";
+import * as serverClock from "@/lib/serverClock";
 import { chosenLabel } from "@/lib/deadlineCalendar";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
@@ -107,6 +109,7 @@ it("uses the checked quantity and both big-order exits", async () => {
     />,
   );
   expect(screen.getByText(/550 pcs/)).toBeTruthy();
+  expect(screen.queryByText(/inspect|quality checked/i)).toBeNull();
   expect(screen.getByText("Let GRIDGO handle it")).toBeTruthy();
   expect(screen.getByText("Lower my quantity")).toBeTruthy();
 });
@@ -237,6 +240,7 @@ it("keeps the typed Admin form through Change file and explains invalid quantiti
 
 it("explains invalid counters and only closes the editor on a successful reply", async () => {
   const reply = jest.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce(true);
+  const day = dateInput(new Date().toISOString());
   await renderScreen(
     <Discussion flow={{ ...flow, reply }} job={job} deal={{ ...waiting, events: [offer] }} name={shop.name} />,
   );
@@ -252,11 +256,11 @@ it("explains invalid counters and only closes the editor on a successful reply",
   expect(screen.getByRole("button", { name: "Send counter" })).toBeDisabled();
   await fireEvent.changeText(amount, "65.25");
   await fireEvent.press(date);
-  await fireEvent.press(screen.getByLabelText(chosenLabel("2099-01-06")));
+  await fireEvent.press(screen.getByLabelText(chosenLabel(day)));
   await fireEvent.press(screen.getByRole("button", { name: "Send counter" }));
   expect(screen.getByDisplayValue("65.25")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Send counter" }));
-  expect(reply).toHaveBeenCalledWith({ action: "counter", offerId: offer.id, totalMinor: 6525, date: "2099-01-06" });
+  expect(reply).toHaveBeenCalledWith({ action: "counter", offerId: offer.id, totalMinor: 6525, date: day });
   expect(screen.queryByLabelText("Counter date")).toBeNull();
 });
 
@@ -426,6 +430,8 @@ it("shows signature and artwork rights for custom merchandise without offering c
 it("shows a calendar button on the big order instead of asking for a date string", async () => {
   await renderScreen(<BigOrder job={job} flow={flow} />);
   expect(screen.getByRole("button", { name: "Needed by" })).toBeTruthy();
+  expect(screen.queryByText(/checks quality|splits the job/i)).toBeNull();
+  expect(screen.getByText(/find a shop and agree on the price and date/i)).toBeTruthy();
   expect(screen.queryByPlaceholderText("YYYY-MM-DD")).toBeNull();
 });
 
@@ -436,6 +442,8 @@ it("shows the offered terms, included delivery and readable counter", async () =
   await renderScreen(<Discussion flow={flow} deal={deal} job={job} name={shop.name} />);
   expect(screen.queryByText("Pending")).toBeNull();
   expect(screen.getByText("PRICE OFFER").props.className).toContain("text-text-primary");
+  expect(screen.getByRole("button", { name: "Accept" }).props.className).toContain("gg-btn-primary");
+  expect(screen.getByRole("button", { name: "Counter" }).props.className).toContain("gg-btn-secondary");
   expect(screen.getByText("Delivery included")).toBeTruthy();
   expect(screen.getByText(/Counter · ₱1,000 · .*Jan/)).toBeTruthy();
   await fireEvent.press(screen.getByText("Counter"));
@@ -457,6 +465,9 @@ it("shows a signed perk amount before the peso symbol", async () => {
   await renderScreen(<Payment flow={flow} deal={{ ...agreed, payment }} />);
   expect(screen.getByText("Member perk")).toBeTruthy();
   expect(screen.getByText("−₱1.70")).toBeTruthy();
+  expect(screen.getByText("₱67.70")).toBeTruthy();
+  expect(screen.getByText("₱66.00")).toBeTruthy();
+  expect(screen.getByText("Pay ₱66.00")).toBeTruthy();
 });
 
 it("counts down an Express answer and keeps the only confirmation at checkout", async () => {
@@ -509,6 +520,7 @@ it("shows whose turn it is in the category and still opens older summaries", asy
   await renderScreen(<Services flow={{ ...flow, requests, resume }} />);
   expect(screen.getByText("Review offer")).toBeTruthy();
   expect(screen.getByText("Waiting for shop")).toBeTruthy();
+  expect(screen.getByText("Review offer").props.className).toContain("font-bold");
   await fireEvent.press(screen.getByText("View request"));
   expect(resume).toHaveBeenCalledWith("legacy");
 });
@@ -523,4 +535,52 @@ it("states the selected minimum in shirts and prevents stepping below it", async
   await renderScreen(<Preview flow={flow} job={{ ...job, service: shirts, specs: { box: "plain.front" }, quantity: 10 }} />);
   expect(screen.getByText("Minimum 10 shirts")).toBeTruthy();
   expect(screen.getByLabelText("Decrease quantity")).toBeDisabled();
+});
+
+it("blocks dates before the shop's Manila ready day", async () => {
+  const card = { ...shop, readyAt: "2099-01-08T18:00:00Z", deliveryAvailable: false };
+  const state = { ...flow, sheet: true, shops: [card], selection: { shop: card, proposal: { date: "2099-01-08", addressId: null } } };
+  await renderScreen(<ShopMap flow={state} job={job} />);
+  await fireEvent.press(screen.getByLabelText("Change Date you need it"));
+  expect(screen.getByLabelText(chosenLabel("2099-01-08"))).toBeDisabled();
+  expect(screen.getByLabelText(chosenLabel("2099-01-09"))).toBeEnabled();
+  expect(screen.getByLabelText("Previous month")).toBeDisabled();
+  expect(screen.getByText("Cancel").parent?.props.className).toContain("px-");
+  await fireEvent.press(screen.getByText("Cancel"));
+  expect(screen.getByRole("button", { name: "Send request" })).toBeDisabled();
+});
+
+it("stops at the end of the 120-day deadline window even within a month", async () => {
+  const clock = jest.spyOn(serverClock, "serverNow").mockReturnValue(new Date("2027-01-01T02:00:00Z"));
+  try {
+    await renderScreen(<DateCalendar value="2027-05-01" onChange={jest.fn()} close={jest.fn()} />);
+    expect(screen.getByLabelText("Next month")).toBeDisabled();
+    expect(screen.getByLabelText(chosenLabel("2027-05-01"))).toBeEnabled();
+    expect(screen.getByLabelText(chosenLabel("2027-05-02"))).toBeDisabled();
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("shows the Express page rate and fee minimum, keeping the previous rate on older servers", async () => {
+  const rate = { clientBasePriceMinor: 800, unit: "per page", perPageMinor: 300,
+    gridgoFeeRule: { minimumMinor: 500, rateBasisPoints: 2000, applied: "minimum" } };
+  const docs = { ...expressJob.service, rates: [rate] };
+  const view = await renderScreen(<Services flow={{ ...flow, services: [docs] }} />);
+  expect(screen.getByText("from ₱3")).toBeTruthy();
+  expect(screen.getByText("GRIDGO adds 20% (min ₱5)")).toBeTruthy();
+  await view.rerender(<Services flow={{ ...flow, services: [
+    { ...docs, rates: [{ clientBasePriceMinor: 800, unit: "per page" }] },
+  ] }} />);
+  expect(screen.getByText("from ₱8")).toBeTruthy();
+  expect(screen.queryByText(/GRIDGO adds/)).toBeNull();
+});
+
+it("shows a fixed photo choice as text", async () => {
+  const photos = { ...service, serviceId: "ap_id_photos", controls: [{ key: "box", label: "Print options", options: [
+    { id: "one.print", label: "1×1 / Print my photo" }, { id: "two.print", label: "2×2 / Print my photo" },
+  ] }] };
+  await renderScreen(<Preview flow={flow} job={{ ...job, service: photos, specs: { box: "one.print" } }} />);
+  expect(screen.getByText("Print my photo")).toBeTruthy();
+  expect(screen.getAllByRole("radio")).toHaveLength(2);
 });

@@ -1,5 +1,5 @@
 import { availableOptions, minimumQuantity } from "@/lib/serviceOptions";
-import type { AcceptedFormat, ApprovalMethod, ArtworkLink, ExpressShop, PlatformSettings, StoredFile, User } from "@/lib/api";
+import type { AcceptedFormat, ApprovalMethod, ArtworkLink, ExpressFeeRule, ExpressShop, PlatformSettings, StoredFile, User } from "@/lib/api";
 import { cashCheckoutChoice } from "@/lib/cash";
 import { filePageCount, type ExpressProduct } from "@/lib/express";
 import { GRIDGO_OFFICE_LABEL } from "@/lib/gridgoOffice";
@@ -26,7 +26,12 @@ export type PrintService = {
   express: ExpressProduct | null;
   readyLine: string;
   // Anonymous minima by unit. Never accept a supplier price here.
-  rates: { clientBasePriceMinor: number; unit: string }[];
+  rates: {
+    clientBasePriceMinor: number;
+    unit: string;
+    perPageMinor?: number;
+    gridgoFeeRule?: Omit<ExpressFeeRule, "applied">;
+  }[];
   formats: AcceptedFormat[];
   controls: Control[];
   quantityStep: number;
@@ -130,7 +135,8 @@ export function shopAvailable(shop: Shop) {
 }
 
 export function canSend(shop: Shop, proposal: Proposal) {
-  return shopAvailable(shop) && validDate(proposal.date) && (proposal.addressId ? shop.deliveryAvailable : !!shop.pickup);
+  return shopAvailable(shop) && validDate(proposal.date) && proposal.date >= dateInput(shop.readyAt) &&
+    (proposal.addressId ? shop.deliveryAvailable : !!shop.pickup);
 }
 
 export function pickupLabel(pickup: Shop["pickup"]) {

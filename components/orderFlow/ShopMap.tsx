@@ -278,7 +278,8 @@ function ProposalForm({
     flow.select({ shop, proposal: { ...proposal, addressId } });
     showPlace(false);
   }
-  const soonest = dateInput(shop.readyAt) === proposal.date;
+  const earliest = dateInput(shop.readyAt);
+  const soonest = earliest === proposal.date;
   return (
     <>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12 }}>
@@ -299,12 +300,15 @@ function ProposalForm({
           />
           {date && (
             <DateCalendar
+              minDate={earliest}
               value={proposal.date}
               close={() => showDate(false)}
               onChange={(value) => flow.select({ shop, proposal: { ...proposal, date: value } })}
             />
           )}
-          {!validDate(proposal.date) && <ErrorLine text="Choose today or later." />}
+          {(!validDate(proposal.date) || proposal.date < earliest) && (
+            <ErrorLine text={"Choose " + dateWords(shop.readyAt) + " or later."} />
+          )}
           <Change
             icon={Store}
             label="Get it"

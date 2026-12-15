@@ -123,7 +123,7 @@ describe("NotificationsScreen", () => {
     await renderInSafeArea(<NotificationsScreen />);
     await fireEvent.press(await screen.findByText("New offer"));
     expect(mockPush).toHaveBeenCalledWith("/services?requestId=req");
-    usePlatformSettings.getState().reset();
+    await act(() => usePlatformSettings.getState().reset());
   });
 
   it("updates the visible inbox from a silent cross-device hint", async () => {
