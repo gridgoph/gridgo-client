@@ -50,7 +50,7 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
   const colors = useThemeColors();
   const meta = updating
     ? { label: "Updating…", tone: "neutral", icon: "clock" } as const
-    : orderStateMeta(order);
+    : orderStateMeta(order, oneOrderEnabled);
   // A cancelled job will not be ready, so it carries no ready date.
   const express = order.expressOrder ?? null;
   // An Express job reads its time on the clock, and has none until a shop takes it (UX review C-09).

@@ -52,6 +52,7 @@ jest.mock("@/lib/api", () => {
   return {
     ...actual,
     getOrder: jest.fn(),
+    getOrderCash: jest.fn(async () => ({ status: "due" })),
     // No handover credential: an order made ready before the switch (gridgo-api#125).
     getOrderHandover: jest.fn(async () => null),
     getTaxonomy: jest.fn(async () => ({
@@ -231,6 +232,20 @@ describe("OrderDetailScreen, paid in full", () => {
     await renderInSafeArea(<OrderDetailScreen />);
     expect(await screen.findByText("Your payment is confirmed. The shop starts your job next.")).toBeTruthy();
     expect(screen.queryByText(/set the price/)).toBeNull();
+    expect(screen.queryByText("Show payment QR")).toBeNull();
+  });
+
+  it.each(["supplier_assigned", "payment_authorized"])("keeps agreed cash due to the rider at %s", async state => {
+    api.getSettings.mockResolvedValue({ oneOrderFlow: { enabled: true } });
+    api.getOrder.mockResolvedValue(paidInFull(state, "not_submitted", {
+      scheduling: { source: "agreement", status: "secured" },
+      fulfillmentMode: "delivery",
+      cash: { method: "cash", status: "due", version: 1 },
+      timeline: [{ at: baseOrder.updatedAt, state, by: "system", note: "" }],
+    }));
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect(await screen.findByText("The shop starts your job next. Pay the rider in cash.")).toBeTruthy();
+    expect(screen.queryByText(/payment (is )?confirmed|set the price/i)).toBeNull();
     expect(screen.queryByText("Show payment QR")).toBeNull();
   });
 
