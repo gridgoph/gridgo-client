@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useAppActive } from "@/hooks/useAppActive";
@@ -27,7 +27,9 @@ import {
   type Shop,
 } from "@/lib/serviceOrder";
 import { defaultPlaceDeps, resolveDefaultPlace, type DefaultPlaceSpot } from "@/lib/expressPlace";
-import { approvalDevice, approvalErrorMessage, approvalRefusalCode } from "@/lib/approvalProof";
+import { approvalDevice, approvalErrorMessage, approvalIsStale } from "@/lib/approvalProof";
+import { CASH_BARRED_REASON } from "@/lib/cash";
+import { apiErrorCode } from "@/lib/whoPrints";
 import { needsReplacementAcknowledgement } from "@/lib/expressReplacement";
 import { approvalStatus, useApproval } from "@/store/approval";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
@@ -36,6 +38,7 @@ import { canonicalCategoryCode } from "@/lib/productCategories";
 import { liveGeneration } from "@/lib/live";
 import { PREVIEW_POLL_LIMIT, PREVIEW_STALLED, waitForPreviewPoll } from "@/store/express";
 import { useSession } from "@/store/session";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useShopProfiles } from "@/store/shopProfiles";
 
 type Step = "services" | "files" | "preview" | "map" | "big" | "payment";
@@ -72,7 +75,13 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   const [editing, setEditing] = useState(false);
   const [beforeEdit, saveOriginal] = useState<{ match: Match | null; job: Job; selection: Selection } | null>(null);
   const [error, setError] = useState("");
-  const [placed, setPlaced] = useState<{ orderId: string; express: boolean; receipt: boolean } | null>(null);
+  const [checkoutResult, setCheckoutResult] = useState<{ orderId: string; express: boolean; receipt: boolean } | null>(null);
+  // A request read can confirm checkout after a lost response. It doesn't say how the client paid.
+  const placed = useMemo(() => {
+    if (checkoutResult) return checkoutResult;
+    if (!received?.orderId) return null;
+    return { orderId: received.orderId, express: !!job?.service.express, receipt: false };
+  }, [checkoutResult, received?.orderId, job?.service.express]);
   const [busy, setBusy] = useState(false);
   const [approved, approve] = useState(false);
   const [owner] = useState(liveGeneration);
@@ -190,6 +199,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     const deal = received;
     if (
       !foreground ||
+      placed ||
       !deal ||
       (!editable(deal) && !(deal.status === "agreed" && (sheet || step === "payment"))) ||
       busy ||
@@ -205,7 +215,12 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       try {
         const result = await flow.readDeal(deal.id);
         if (active && owner === liveGeneration() && !lock.current && sameRequest(deal, result.deal)) {
-          if (result.deal.version > deal.version || result.deal.status !== deal.status || (result.deal.payment && !deal.payment)) {
+          if (
+            result.deal.orderId ||
+            result.deal.version > deal.version ||
+            result.deal.status !== deal.status ||
+            (result.deal.payment && !deal.payment)
+          ) {
             setDeal(result.deal);
           }
           setError((previous) => (previous === "Waiting for an update. Reconnecting…" ? "" : previous));
@@ -220,7 +235,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       active = false;
       clearInterval(timer);
     };
-  }, [received, busy, editing, step, foreground, sheet, owner]);
+  }, [received, busy, editing, step, foreground, sheet, owner, placed]);
 
   // Choose the key only after all evidence is ready. Retrying the exact
   // same submission must keep its key, even after a lost checkout response.
@@ -241,22 +256,35 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       return true;
     } catch (failure) {
       if (!current()) return;
+      const code = apiErrorCode(failure);
+      const approval = approvalErrorMessage(code);
+      const replacement = code === "express_file_replacement_acknowledgement_required";
+      const paymentError = replacement ? "Tick the rule about changing your file, then try again."
+        : code === "cash_client_barred" ? CASH_BARRED_REASON : approval;
+      if (step === "payment" && paymentError && !approvalIsStale(code)) {
+        setError(paymentError);
+        if (replacement || code === "approval_proof_required")
+          void usePlatformSettings.getState().load({ refresh: true }).catch(() => undefined);
+        return;
+      }
       if (deal && failure instanceof api.ApiError && failure.status === 409) {
-        if (editing) cancelEdit();
-        go("map");
-        showSheet(true);
-        // Revoke the stale payment immediately. Polling resumes if the fresh read fails.
-        setDeal({ ...deal, payment: undefined });
+        // The write lock prevents another checkout while we check for an existing order.
         const result = await flow.readDeal(deal.id).catch(() => null);
         if (!current()) return;
         if (result && sameRequest(deal, result.deal)) {
           setDeal(result.deal);
+          if (result.deal.orderId) return;
           setError("The request changed. Review the latest reply before continuing.");
-        } else setError("Waiting for an update. Reconnecting…");
+        } else {
+          setDeal({ ...deal, payment: undefined });
+          setError("Waiting for an update. Reconnecting…");
+        }
+        if (editing) cancelEdit();
+        go("map");
+        showSheet(true);
         return;
       }
-      setError(approvalErrorMessage(approvalRefusalCode(failure)) ??
-        userFacingError(failure, "Couldn’t confirm that. Please try again."));
+      setError(approval ?? userFacingError(failure, "Couldn’t confirm that. Please try again."));
     } finally {
       lock.current = false;
       if (current()) setBusy(false);
@@ -280,11 +308,23 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     });
   }
 
+  function clearLimitHint() {
+    if (over) setLimits((rows) => rows.filter((row) => row.serviceId !== job?.service.serviceId));
+  }
+
+  function cancelPreparation() {
+    if (!preparing) return;
+    quoteController.current?.abort();
+    setPreparing(false);
+    // The live check already cleared this limit. An edit must fetch fresh prices.
+    clearLimitHint();
+  }
+
   function change(next: Job) {
-    if (lock.current) return;
+    if (lock.current && !preparing) return;
+    cancelPreparation();
     setError("");
     approve(false);
-    setPreparing(false);
     setJob(next);
   }
 
@@ -363,7 +403,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       const available = over ? await readMatch(job) : shops;
       if (!current()) return;
       if (available === undefined) return;
-      if (over) setLimits((rows) => rows.filter((row) => row.serviceId !== job.service.serviceId));
+      clearLimitHint();
       if (!available?.length) return setError("No shops match yet. Check your file and quantity.");
       if (selection) {
         const updated = available.find((s) => s.supplierId === selection.shop.supplierId);
@@ -457,12 +497,13 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       const key = keyFor({ scope, method, evidence });
       const { orderId, express } = await flow.checkout(deal, method, key, evidence);
       if (!orderId || typeof express !== "boolean") throw new Error();
-      if (current()) setPlaced({ orderId, express, receipt: express && method === "qr" });
+      if (current()) setCheckoutResult({ orderId, express, receipt: express && method === "qr" });
     });
   }
 
   function back() {
-    if (busy) return;
+    if (busy && !preparing) return;
+    cancelPreparation();
     setError("");
     if (sheet) return closeSheet();
     if (step === "payment") {
@@ -500,7 +541,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     pick,
     change,
     back,
-    busy,
+    // A raised limit can start page polling inside findShops. Keep Preview editable while it waits.
+    busy: busy && !preparing,
     error,
     setError,
     retry: () => {
@@ -510,7 +552,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     bigForm,
     saveBigForm,
     limit,
-    over,
+    over: over && !preparing,
     trigger,
     setTrigger,
     shops,

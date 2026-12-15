@@ -1,5 +1,7 @@
 import { useApproval } from "@/store/approval";
 import { useArtworkRights } from "@/store/artworkRights";
+import { usePlatformSettings } from "@/store/platformSettings";
+import { useSession } from "@/store/session";
 import * as upload from "@/lib/signatureUpload";
 import { agreeArtworkRights } from "@/test/legalGate";
 import { act, renderHook } from "@testing-library/react-native";
@@ -15,6 +17,7 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ replace: mockReplace }) })
 afterEach(() => {
   useApproval.setState({ drafts: {}, uploaded: {} });
   useArtworkRights.setState({ agreed: {} });
+  useSession.setState({ user: null });
   jest.useRealTimers();
   jest.restoreAllMocks();
   mockReplace.mockClear();
@@ -37,8 +40,63 @@ async function resume(deal: Deal, extra: Partial<api.PlatformSettings> = {}, cat
   });
   const writes = () => call.mock.calls.filter(([path]) => path.endsWith("/checkout"))
     .map(([, init]) => JSON.parse(String(init?.body)));
-  return { result, writes };
+  return { result, writes, call };
 }
+
+it.each([
+  ["approval_proof_required", /needs your approval/, true],
+  ["express_file_replacement_acknowledgement_required", /changing your file/, true],
+  ["file_not_ready", /still being saved/, false],
+  ["cash_client_barred", /Cash is unavailable/, false],
+] as const)("keeps Payment and its evidence on %s", async (code, message, refresh) => {
+  const drawn = code === "file_not_ready" || code === "cash_client_barred";
+  const deal = drawn
+    ? { ...agreed, supplierId: null, payment: { ...agreed.payment!, pickup: null, deliveryAddress: "Lobby" } }
+    : expressDeal;
+  useSession.setState({ user: { role: "client", accountType: "individual" } as api.User });
+  const { result, call, writes } = await resume(deal, {
+    approvalProofRequired: drawn,
+    cash: { enabled: true, limitMinor: 150000 },
+  }, drawn ? "event_merchandise" : "document_publication");
+  const scope = agreementScope(deal);
+  agreeArtworkRights(scope);
+  const signature = { width: 200, height: 120, strokes: [[{ x: 5, y: 5 }, { x: 180, y: 100 }]] };
+  if (drawn) {
+    jest.spyOn(upload, "uploadSignature").mockResolvedValue("ink");
+    useApproval.getState().sign(scope, scope, signature);
+  }
+  const load = jest.spyOn(usePlatformSettings.getState(), "load").mockResolvedValue(null);
+  call.mockRejectedValueOnce(new api.ApiError(409, { error: code }));
+  await act(() => result.current.checkout("cash", "current-preview"));
+  expect(writes()).toHaveLength(1);
+  expect(result.current.step).toBe("payment");
+  expect(result.current.error).toMatch(message);
+  expect(result.current.deal).toBe(deal);
+  expect(useArtworkRights.getState().agreed[scope]).toBe(true);
+  if (drawn) expect(useApproval.getState().drafts[scope].signature).toEqual(signature);
+  if (refresh) expect(load).toHaveBeenCalledWith({ refresh: true });
+  else expect(load).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["poll", "document_publication", "/express/order/[id]"],
+  ["conflict", "marketing_collateral", "/order/[id]"],
+])("opens the created order on a %s without checking out again", async (source, category, pathname) => {
+  jest.useFakeTimers();
+  const deal = source === "poll" ? expressDeal : { ...agreed, supplierId: null };
+  const { result, call, writes } = await resume(deal, {}, category);
+  agreeArtworkRights(agreementScope(deal));
+  call.mockRejectedValueOnce(source === "poll" ? new Error("offline") : new api.ApiError(409, { error: "request_version_conflict" }))
+    .mockResolvedValueOnce({ deal: { ...deal, version: 3, readyAt: null, agreedMinor: null, payment: undefined, orderId: "created" } });
+  const pay = () => act(() => result.current.checkout("qr", "current-preview"));
+  await pay();
+  if (source === "poll") await act(() => jest.advanceTimersByTimeAsync(5000));
+  expect(mockReplace).toHaveBeenCalledWith({ pathname, params: { id: "created" } });
+  await pay();
+  await act(() => jest.advanceTimersByTimeAsync(5000));
+  expect(writes()).toHaveLength(1);
+  expect(mockReplace).toHaveBeenCalledTimes(1);
+});
 
 it("requires the exact preview reviewed on this quote and opens Express Pay for the QR receipt", async () => {
   const { result, writes } = await resume(expressDeal);

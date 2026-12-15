@@ -186,6 +186,7 @@ export function offerDestination(offer: Offer) {
 
 export type Deal = {
   id: string;
+  orderId?: string;
   version: number;
   supplierId: string | null;
   status: "waiting" | "discussing" | "agreed" | "expired" | "declined";
@@ -233,6 +234,7 @@ export function editable(deal: Deal) {
 export function agreedPayment(deal: Deal) {
   const p = deal.payment;
   if (
+    deal.orderId ||
     dealExpired(deal) ||
     deal.status !== "agreed" ||
     !deal.fileChecked ||

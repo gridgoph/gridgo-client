@@ -15,24 +15,57 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-async function preparing(express: "documents" | "plans") {
+async function preparing(express: "documents" | "plans", raisedLimit = false) {
   jest.useFakeTimers();
   const quote = jest.fn(async () => ({ shops: [] as typeof shop[], previewPending: true }));
-  jest.spyOn(api, "request").mockImplementation(async (path) =>
-    path.endsWith("/shops") ? quote() : { services: [] },
-  );
+  const call = jest.spyOn(api, "request").mockImplementation(async (path) => {
+    if (path.endsWith("/big-order-limits"))
+      return { limits: [{ serviceId: service.serviceId, bigOrderLimit: { quantity: 50, unit: "pcs" } }] };
+    if (path.endsWith("/check")) return { isBigOrder: false, triggers: [] };
+    return path.endsWith("/shops") ? quote() : { services: [] };
+  });
   const hook = await renderHook(() => useServiceOrder("document_publication", {
     newOrderFlow: { enabled: true }, issueWindowHours: 24, serviceFeeRateBps: 100, deliveryFeeBands: [],
+    bigOrders: { enabled: raisedLimit },
   }));
   await act(() => {
     hook.result.current.change({ ...job, service: { ...service, express } });
     hook.result.current.go("preview");
+    hook.result.current.approve(true);
   });
+  if (raisedLimit) {
+    expect(hook.result.current.over).toBe(true);
+    await act(() => hook.result.current.findShops());
+  }
   await act(() => jest.advanceTimersByTimeAsync(350));
   expect(hook.result.current.preparing).toBe(true);
   expect(hook.result.current.shops).toBeNull();
-  return { ...hook, quote };
+  return { ...hook, quote, call };
 }
+
+it("lets Back cancel page preparation after a raised limit", async () => {
+  const { result, quote } = await preparing("plans", true);
+  const count = quote.mock.calls.length;
+  await act(() => result.current.back());
+  expect(result.current.step).toBe("files");
+  await act(() => jest.advanceTimersByTimeAsync(PREVIEW_POLL_MS * 2));
+  expect(quote).toHaveBeenCalledTimes(count);
+});
+
+it.each([false, true])("cancels the old poll when the draft changes (raised limit %s)", async (raised) => {
+  const { result, quote, call } = await preparing("documents", raised);
+  const previous = call.mock.calls.at(-1)![1]!.signal;
+  const count = quote.mock.calls.length;
+  quote.mockResolvedValue({ shops: [shop], previewPending: false });
+  await act(() => result.current.change({ ...result.current.job!, quantity: 100 }));
+  expect(previous?.aborted).toBe(true);
+  expect(result.current.approved).toBe(false);
+  expect(result.current.shops).toBeNull();
+  await act(() => jest.advanceTimersByTimeAsync(PREVIEW_POLL_MS * 2));
+  expect(quote).toHaveBeenCalledTimes(count + 1);
+  expect(JSON.parse(String(call.mock.calls.at(-1)![1]?.body)).quantity).toBe(100);
+  expect(result.current.shops).toEqual([shop]);
+});
 
 it.each(["plans", "documents"] as const)("waits for %s pages before showing prices", async (express) => {
   const { result, quote } = await preparing(express);
