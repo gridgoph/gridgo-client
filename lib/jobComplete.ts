@@ -20,6 +20,8 @@ import { paymentStatusLabel } from "@/lib/copy";
 import { isInstallmentConfirmed, paymentInstallment, paysInFull } from "@/lib/payment";
 import { GRIDGO_OFFICE_LABEL } from "@/lib/gridgoOffice";
 import { collectsAtOffice, orderTotalMinor } from "@/lib/orderState";
+import { receiptDateLabel } from "@/lib/receipt";
+import type { PaidComplaint } from "@/lib/refunds";
 import { formatTimelineStamp } from "@/lib/relativeTime";
 
 /** The two states that mean the job is over for the client. */
@@ -75,9 +77,21 @@ export function closedAt(order: Pick<Order, "timeline">): string | null {
   return latestEntryAt(order.timeline, ["completed", "payout_released"]);
 }
 
-export function summarizeJobComplete(order: Order, issues: Issue[] | null | undefined): JobCompleteSummary {
+export function summarizeJobComplete(
+  order: Order,
+  issues: Issue[] | null | undefined,
+  paidComplaint: PaidComplaint | null = null,
+): JobCompleteSummary {
   const collect = collectsAtOffice(order);
-  const outcome = issueOutcome(issues);
+  // Refunds have no issue id. Never settle an open report made after
+  // Operations decided this refund, or one with a different remedy.
+  const separateReport = paidComplaint && issues?.some((issue) =>
+    issue.status === "open" && (
+      Date.parse(issue.createdAt) > Date.parse(paidComplaint.approvedAt) ||
+      (issue.faultDecision && !["partial_refund", "full_refund"].includes(issue.faultDecision.remedy))
+    ),
+  );
+  const outcome = paidComplaint && !separateReport ? "resolved" : issueOutcome(issues);
   // A paid-in-full order is settled the moment its one payment is confirmed.
   const paid =
     order.paymentStatus === "paid" ||
@@ -89,18 +103,24 @@ export function summarizeJobComplete(order: Order, issues: Issue[] | null | unde
   const settled = paid ? " Your payment is settled in full." : "";
 
   let body: string;
-  switch (outcome) {
-    case "none":
-      body = `Your order was ${handover} and the check window closed with nothing reported.${settled} This job is closed, and nothing more is needed from you.`;
-      break;
-    case "resolved":
-      body = `Your order was ${handover}. The problem you reported was settled by Operations, and this job is now closed.${settled}`;
-      break;
-    case "open":
-      body = `Your order was ${handover}. Your report is still with Operations, and you will be notified when there is a decision.`;
-      break;
-    default:
-      body = `Your order was ${handover} and the check window has closed.${settled} This job is closed.`;
+  if (paidComplaint) {
+    const date = receiptDateLabel(paidComplaint.paidAt);
+    const report = separateReport ? "Another report is still with Operations." : "Your report is settled.";
+    body = `${date ? `${date}. ` : ""}Your order was ${handover}. ${report}`;
+  } else {
+    switch (outcome) {
+      case "none":
+        body = `Your order was ${handover} and the check window closed with nothing reported.${settled} This job is closed, and nothing more is needed from you.`;
+        break;
+      case "resolved":
+        body = `Your order was ${handover}. The problem you reported was settled by Operations, and this job is now closed.${settled}`;
+        break;
+      case "open":
+        body = `Your order was ${handover}. Your report is still with Operations, and you will be notified when there is a decision.`;
+        break;
+      default:
+        body = `Your order was ${handover} and the check window has closed.${settled} This job is closed.`;
+    }
   }
 
   const facts: JobCompleteFact[] = [];
@@ -130,7 +150,7 @@ export function summarizeJobComplete(order: Order, issues: Issue[] | null | unde
   }
 
   return {
-    headline: "Job complete",
+    headline: paidComplaint ? `Refunded ${formatPhp(paidComplaint.amountMinor)}` : "Job complete",
     body,
     facts,
   };

@@ -31,6 +31,7 @@ import {
   choicesKey,
   EXPRESS_MAX_COPIES,
   EXPRESS_NOTE_MAX,
+  expressReviewHint,
   filePageCount,
   LAYOUT_OPTIONS,
   looksRightHolds,
@@ -579,6 +580,8 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
       ? fromPrices[fromKey(prints.map((row) => (row.fileId === active.fileId ? { ...row, colourMode: "auto" as const, colourPages: "" } : row)), where)]
       : undefined;
   const nowMinor = now?.status === "ready" ? now.minor : null;
+  const cashLimit = usePlatformSettings((state) => state.settings?.cash?.limitMinor);
+  const reviewHint = choosesPrinter ? expressReviewHint(nowMinor, cashLimit) : null;
   const beforeMinor = before?.status === "ready" ? before.minor : null;
   const livePrice =
     !plans && nowMinor != null
@@ -631,6 +634,11 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
         </View>
       </View>
       <TickFirstHint shown={nudged && !ticked} tickable={tickable} a3Pending={a3Pending} />
+      {reviewHint ? (
+        <Text className="text-caption font-medium text-text-primary" accessibilityLiveRegion="polite">
+          {reviewHint}
+        </Text>
+      ) : null}
       <Pressable
         // Still pressable before the tick, so a tap says why it waits (1210N).
         onPress={() => (ticked ? onContinue() : setNudged(true))}

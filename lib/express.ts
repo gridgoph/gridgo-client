@@ -697,6 +697,16 @@ export function payableMinor(quote: { downpaymentMinor?: number | null } | null 
 }
 
 /**
+ * Preview knows the cheapest nearby total and the (exclusive) counter
+ * cash limit. Client settings omit the instant QR limit and review hours.
+ * The artwork calendar is independent, so only checkout can say "closed".
+ */
+export function expressReviewHint(totalMinor: number | null, cashLimitMinor: number | undefined): string | null {
+  if (!cashLimitMinor || cashLimitMinor < 0 || totalMinor == null || totalMinor < cashLimitMinor) return null;
+  return "This amount needs QR payment. If review is closed, come back during review hours.";
+}
+
+/**
  * The time GRIDGO gives an Express shop to accept (`acceptWindowSeconds`), in
  * plain words: "1 minute", "2 minutes", "90 seconds".
  */

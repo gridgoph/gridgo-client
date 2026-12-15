@@ -632,7 +632,7 @@ export function PayFooter() {
           setError("That shop just closed. Choose another shop.");
         }
       } else if (code === "express_payment_unavailable") {
-        setError("No way to pay for this right now. Try another printer, or fewer pages.");
+        setError("QR review is closed and cash is unavailable. Try again during review hours.");
       } else if (code && code.startsWith("cash_")) {
         useExpressPayment.getState().chooseMethod("qr_manual");
         setError(cashErrorMessage(code));

@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 
@@ -210,6 +210,9 @@ export default function RefundRequestScreen() {
     );
   }
 
+  if (entry.kind === "paid") {
+    return <Redirect href={{ pathname: "/order/refund", params: { orderId: order.id, refundId: entry.refundId } }} />;
+  }
   if (entry.kind !== "eligible") {
     return (
       <FormScreen>
