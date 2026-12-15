@@ -1,27 +1,29 @@
 import { Stack } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
-import { useRef, useState } from "react";
-import { View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Text, View } from "react-native";
 import { useServiceOrder } from "@/hooks/useServiceOrder";
-import type { PlatformSettings } from "@/lib/api";
+import { getFile, type PlatformSettings } from "@/lib/api";
+import { artworkCheckFailure } from "@/lib/artworkUpload";
+import { ErrorLine } from "@/components/orderFlow/Common";
 import { userFacingError } from "@/lib/copy";
 import { liveGeneration } from "@/lib/live";
 import type { Timing } from "@/lib/oneOrder";
 import type { Filters, Printer } from "@/lib/onePrinter";
-import { submission, type Detail } from "@/lib/oneRequest";
+import { readRequest, submission, type Detail } from "@/lib/oneRequest";
 import { dateWords, orderFlowOn } from "@/lib/serviceOrder";
 import { serviceHeaderRight } from "@/components/orderFlow/ServiceHeaderActions";
 import { BigNotice, BigOrder } from "@/components/orderFlow/BigOrder";
 import { ShopMap } from "@/components/orderFlow/ShopMap";
 import { Payment } from "@/components/orderFlow/Payment";
-import { ExpressPill } from "@/components/express/ExpressChrome";
+import { ExpressHeaderTitle, ExpressPill } from "@/components/express/ExpressChrome";
 import { Request } from "./Request";
 import { OrderStart } from "./Start";
 import { ServicePill } from "./Preview";
 import { PrinterStep, type Destination } from "./Printer";
 import type { Start } from "./Services";
 
-export function Order({ settings, start, requestId }: { settings: PlatformSettings; start: Start; requestId?: string }) {
+export function Order({ settings, start, requestId, repeat }: { settings: PlatformSettings; start: Start; requestId?: string; repeat?: string }) {
   const flow = useServiceOrder(start.category, settings, undefined, true);
   const { job, step, deal } = flow;
   const [timing, choose] = useState<Timing>({ mode: "now" });
@@ -56,8 +58,36 @@ export function Order({ settings, start, requestId }: { settings: PlatformSettin
     }
   }
 
+  const [reload, retry] = useState(0);
+  const [repeatError, report] = useState("");
+  const { restoreJob, go } = flow;
+  useEffect(() => {
+    if (!repeat || !resuming) return;
+    let current = true;
+    async function restore(id: string) {
+      const { deal, request } = await readRequest(id);
+      if (deal.orderId !== repeat) throw new Error();
+      const files = await Promise.all(request.job.files.map(async item => {
+        const file = await getFile(item.file.fileId).catch(() => null);
+        return file?.state === "ready" && file.purpose === "artwork" && !artworkCheckFailure(file.artworkCheck)
+          ? { ...item, file } : null;
+      }));
+      if (!current || owner !== liveGeneration()) return;
+      restoreJob({ ...request.job, files: files.filter(file => file !== null), sizeOverrideFileIds: [] });
+      go("files");
+      resume(undefined);
+    }
+    void restore(resuming).catch(() => { if (current) report("Couldn’t reopen your files. Try again."); });
+    return () => { current = false; };
+  }, [repeat, resuming, owner, go, restoreJob, reload]);
+
+  if (repeat && resuming) return <View className="gg-page">
+    <Stack.Screen options={{ title: "Your files" }} />
+    <ErrorLine text={repeatError} retry={() => retry(n => n + 1)} />
+    {!repeatError && <Text className="text-body text-text-primary">Checking your files…</Text>}
+  </View>;
   const id = detail?.deal.id ?? resuming;
-  if (id) return <Request key={id} id={id} initial={detail} next={({ request, deal }) => {
+  if (id) return <Request settings={settings} preferred={destination} key={id} id={id} initial={detail} next={({ request, deal }) => {
     last.current = null;
     flow.restoreJob(request.job);
     choose(deal.mode === "now" ? { mode: "now" } : { mode: "dated", date: request.date });
@@ -71,7 +101,7 @@ export function Order({ settings, start, requestId }: { settings: PlatformSettin
   if (job && step === "map" && deal) return <ShopMap flow={flow} job={job} />;
   if (job && step === "map") return (
     <>
-      <Stack.Screen options={{ title: "Who prints it?", headerRight: () => (
+      <Stack.Screen options={{ title: "Who prints it?", headerTitle: ExpressHeaderTitle, headerRight: () => (
         <View className="flex-row items-center">
           {timing.mode === "now" ? <ExpressPill /> : <ServicePill title={dateWords(timing.date)} />}
           {serviceHeaderRight()}

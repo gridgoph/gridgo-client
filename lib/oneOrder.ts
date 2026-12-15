@@ -83,7 +83,8 @@ export type Day = {
   readyBy: string | null;
 };
 export type Dates = { earliestDay: string | null; earliestSecuredDay: string | null };
-export type Calendar = Dates & { today: string; days: Day[]; expressAvailable: boolean };
+export type FinishingPrice = { controlKey: string; optionId: string; fromMinor: number | null };
+export type Calendar = Dates & { finishingPrices?: FinishingPrice[] | null; today: string; days: Day[]; expressAvailable: boolean };
 export type Admin = { target: "admin"; triggers: BigOrderTrigger[] };
 
 export function selectable(day?: Day): day is Day & { priceMinor: number; readyBy: string } {

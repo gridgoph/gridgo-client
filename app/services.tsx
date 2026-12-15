@@ -18,7 +18,7 @@ import { ShopMap } from "@/components/orderFlow/ShopMap";
 import { Payment } from "@/components/orderFlow/Payment";
 
 export default function ServiceRoute() {
-  const { category, requestId, q, product, box, one } = useLocalSearchParams<{ category?: string; requestId?: string; q?: string; product?: string; box?: string; one?: string }>();
+  const { category, requestId, q, product, box, one, repeat } = useLocalSearchParams<{ category?: string; requestId?: string; q?: string; product?: string; box?: string; one?: string; repeat?: string }>();
   const id = typeof requestId === "string" && /^[\w-]+$/.test(requestId) ? requestId : undefined;
   const settings = usePlatformSettings((s) => s.settings);
   const [unified] = useState(() => (!id || one === "1") && oneOrderOn(settings));
@@ -26,7 +26,7 @@ export default function ServiceRoute() {
   if (id && one === "1" && !unified) return <PausedRequest />;
   if (unified) {
     if (!settings || !oneOrderOn(settings)) return <PausedRequest />;
-    if (id) return <Order key={id} settings={settings} start={{ category: category || "request" }} requestId={id} />;
+    if (id) return <Order key={id} settings={settings} start={{ category: category || "request" }} requestId={id} repeat={repeat} />;
     if (!category || typeof category !== "string" || !/^[a-z0-9_]+$/.test(category)) return <Redirect href="/request/category" />;
     return <Order key={category + ":" + product} settings={settings} start={{ category, q, product, box }} />;
   }

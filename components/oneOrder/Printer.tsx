@@ -12,7 +12,7 @@ import { listAddresses, type BigOrderTrigger } from "@/lib/api";
 import { distanceLabel } from "@/lib/express";
 import { defaultPlaceDeps, resolveDefaultPlace } from "@/lib/expressPlace";
 import type { Timing } from "@/lib/oneOrder";
-import { canRequest, earliest, mapBody, unavailable, type Filters, type MapResult, type Printer } from "@/lib/onePrinter";
+import { canRequest, earliest, mapBody, pickReason, readyTime, unavailable, type Filters, type MapResult, type Printer } from "@/lib/onePrinter";
 import { MAP_SORTS, pinPesos, sortShops, type MapSort } from "@/lib/printerMap";
 import { isCompleteRanking } from "@/lib/priorities";
 import { dateWords, type Job } from "@/lib/serviceOrder";
@@ -115,10 +115,10 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
                     </View>
                     {canRequest(shop, timing.mode) && <View className="items-end">
                       <Text className="text-h3 text-rating-ink">{pinPesos(shop.price!.totalMinor)}</Text>
-                      <Text className="text-caption text-text-secondary">Ready {dateWords(shop.readyAt!, true)}</Text>
+                      <Text className="text-caption text-text-secondary">Ready {readyTime(shop.readyAt!)}</Text>
                     </View>}
                   </View>
-                  {recommended && <Text className="text-caption text-text-secondary">Why: {map?.pick?.reason}</Text>}
+                  {recommended && <Text className="text-caption text-text-secondary">Why: {pickReason(map?.pick ?? null)}</Text>}
                   {!shop.isOpenNow && shop.acceptStartsAt && <Text className="text-caption text-text-secondary">The 15 minutes start when the shop opens {dateWords(shop.acceptStartsAt, true)}.</Text>}
                   {canRequest(shop, timing.mode) ?
                     <Action title={"Send order to " + shop.name} disabled={!ready} onPress={() => ready && send(shop)} /> :

@@ -11,7 +11,7 @@ export type Printer = ExpressShop & {
 };
 export type MapResult = Dates & {
   shops: Printer[];
-  pick: { supplierId: string; reason: string } | null;
+  pick: { supplierId: string; reason: string; reasons?: string[] } | null;
   ranking: PriorityRanking;
 };
 export type Filters = { place: DefaultPlaceSpot | null; verifiedOnly: boolean; previousRequestId?: string };
@@ -45,4 +45,19 @@ export function reorder(list: readonly Priority[], from: number, to: number) {
   const copy = [...list];
   copy.splice(Math.max(0, Math.min(to, copy.length - 1)), 0, ...copy.splice(from, 1));
   return copy;
+}
+
+export function shortDay(day: string) {
+  return new Date(day).toLocaleDateString("en-GB", { timeZone: "Asia/Manila", weekday: "short", day: "numeric" });
+}
+
+export function readyTime(iso: string) {
+  const time = new Date(iso);
+  const zone = { timeZone: "Asia/Manila" };
+  return time.toLocaleDateString("en-GB", { ...zone, weekday: "short" }) + " " +
+    time.toLocaleTimeString("en-US", { ...zone, hour: "numeric", minute: time.getUTCMinutes() ? "2-digit" : undefined });
+}
+
+export function pickReason(pick: MapResult["pick"]) {
+  return pick?.reasons?.filter(Boolean).join(", ") || pick?.reason;
 }

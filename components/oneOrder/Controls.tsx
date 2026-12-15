@@ -4,7 +4,8 @@ import { Pressable, Text, TextInput, View, useWindowDimensions } from "react-nat
 import { useThemeColors } from "@/hooks/useTheme";
 import { choiceGroups, minimumQuantity, quantityUnit, selectOption } from "@/lib/serviceOptions";
 import type { Job } from "@/lib/serviceOrder";
-import { sizeChanges, sizeLabel, type Size } from "@/lib/oneOrder";
+import { pinPesos } from "@/lib/printerMap";
+import { type FinishingPrice, fileSize, sizeChanges, sizeLabel, type Size } from "@/lib/oneOrder";
 
 export type Editor = { job: Job; change: (next: Job) => void };
 
@@ -76,11 +77,12 @@ function Dimensions({ job, change }: Editor) {
   const set = (measurement: Size) => change({ ...job, measurement });
   const choices = job.service.serviceId.startsWith("listing_tarpaulin") ? [[2,3],[4,6],[6,8],[8,10]] : [[1,2],[2,3],[3,4]];
   const changes = sizeChanges(job);
+  const detected = job.files.map(({ file }) => fileSize(file, unit));
   return (
     <View className="gap-2">
       <Label>{unit === "ft" ? "Size (feet)" : "Size (" + unit + ")"}</Label>
       {unit === "ft" && <Choices options={choices.map(([w,h]) => ({
-        id: String(w), label: w + "×" + h, detail: w * h + " sq ft",
+        id: String(w), label: w + "×" + h, detail: detected.some(d => d?.width === w * 1000 && d.height === h * 1000) ? "your file" : w * h + " sq ft",
         selected: size.width === w * 1000 && size.height === h * 1000,
       }))} choose={id => {
         const [w,h] = choices.find(([w]) => String(w) === id)!;
@@ -130,7 +132,7 @@ function Dimensions({ job, change }: Editor) {
   );
 }
 
-export function Controls({ job, change }: Editor) {
+export function Controls({ job, change, prices }: Editor & { prices?: FinishingPrice[] | null }) {
   const { service, quantity } = job;
   const min = minimumQuantity(job);
   const apparel = service.serviceId === "ap_shirts";
@@ -142,7 +144,11 @@ export function Controls({ job, change }: Editor) {
       <Dimensions job={job} change={change} />
       {choiceGroups(job).map((group,i) => {
         const optional = service.controls.find(c => c.key === group.key)?.optional;
-        const options = optional ? [{ id: "", label: "None", selected: !job.specs[group.key] }, ...group.options] : group.options;
+        const priced = group.options.map(option => {
+          const amount = prices?.find(p => p.controlKey === group.key && p.optionId === option.id)?.fromMinor;
+          return amount != null && Number.isSafeInteger(amount) && amount >= 0 ? { ...option, detail: "from +" + pinPesos(amount) } : option;
+        });
+        const options = optional ? [{ id: "", label: "None", selected: !job.specs[group.key] }, ...priced] : priced;
         return (
           <View key={group.key + i} className="gap-2">
             <Label>{group.label}</Label>

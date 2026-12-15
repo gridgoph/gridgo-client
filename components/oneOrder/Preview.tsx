@@ -48,7 +48,9 @@ export function Preview({ job, change, timing, choose, proceed, error, focusWhen
   const c = useThemeColors();
   const scroll = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
   const waiting = useRef(focusWhen);
-  const quote = useOneQuote<Calendar>("calendar", readyForCalendar(job) ? oneBody(job) : null);
+  const quote = useOneQuote<Calendar>("calendar", readyForCalendar(job) ? {
+    ...oneBody(job), ...(timing.mode === "dated" && timing.date ? { date: timing.date } : {}),
+  } : null);
   const selected = timing.mode === "dated" && quote.data?.days.find(d => d.day === timing.date);
   const valid = selected && selectable(selected) && selected.day >= quote.data!.today;
   const hit = quote.admin?.triggers.find(t => t.serviceId === job.service.serviceId);
@@ -77,7 +79,7 @@ export function Preview({ job, change, timing, choose, proceed, error, focusWhen
       <Steps index={1} unified />
       {job.files.map(({ file }) => job.service.express ? <ArtworkPreview key={file.fileId} file={file} /> :
         <FileCard key={file.fileId} file={file} unit={job.service.measureUnit ?? "in"} />)}
-      <Controls job={job} change={change} />
+      <Controls job={job} change={change} prices={quote.fresh ? quote.data?.finishingPrices : null} />
       {!orderedQuantity(job) && <ErrorLine text="Check the quantity and the file’s page count." />}
       <View className="gap-2">
         <Label>Notes for the shop</Label>

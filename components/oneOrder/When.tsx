@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useThemeColors } from "@/hooks/useTheme";
 import { fortnight, selectable, type Calendar, type Timing } from "@/lib/oneOrder";
+import { shortDay } from "@/lib/onePrinter";
 import { pinPesos } from "@/lib/printerMap";
 import { dateWords } from "@/lib/serviceOrder";
 import { Choices } from "./Controls";
@@ -41,7 +42,7 @@ export function When({ calendar, timing, choose, fresh }: {
             </Pressable>
             <View className="flex-1 flex-row flex-wrap items-center justify-between">
               <Text className="text-body font-bold text-text-primary">{month(start)}{month(start) !== month(end) ? " – " + month(end) : ""}</Text>
-              {!!secured && <Text className="text-caption text-text-secondary">Earliest secured: {dateWords(secured)}</Text>}
+              {!!secured && <Text className="text-caption text-text-secondary">Earliest secured: {shortDay(secured)}</Text>}
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Next two weeks" disabled={!later}
               className="min-h-11 min-w-11 items-center justify-center" onPress={() => go(later!.day)}>

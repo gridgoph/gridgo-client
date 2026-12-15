@@ -15,6 +15,7 @@ export function useOneRequest(id: string, initial?: Detail) {
   const [owner] = useState(liveGeneration);
   const lock = useRef(false);
   const seq = useRef(0);
+  const reading = useRef<number | null>(null);
   const attempt = useRef<ReturnType<typeof answerAttempt> | null>(null);
   const foreground = useAppActive();
   const deal = detail?.deal;
@@ -24,8 +25,10 @@ export function useOneRequest(id: string, initial?: Detail) {
   const elapsed = timer?.elapsed === true;
 
   const refresh = useCallback(async () => {
-    if (lock.current || owner !== liveGeneration()) return;
+    // A connection slower than the poll interval must still be able to answer.
+    if (lock.current || reading.current === seq.current || owner !== liveGeneration()) return;
     const ticket = ++seq.current;
+    reading.current = ticket;
     try {
       const result = await readRequest(id);
       if (ticket !== seq.current || owner !== liveGeneration() || result.deal.id !== id) return;
@@ -33,15 +36,18 @@ export function useOneRequest(id: string, initial?: Detail) {
       lost(false);
     } catch {
       if (ticket === seq.current && owner === liveGeneration()) lost(true);
+    } finally {
+      if (reading.current === ticket) reading.current = null;
     }
   }, [id, owner]);
   useLiveRefresh(["notifications"], refresh, { refreshOnFocus: true, focusDelayMs: 0 });
+  const poll = foreground && (!deal || live);
   useEffect(() => {
-    if (!foreground || (deal && !live)) return;
+    if (!poll) return;
     const resume = setTimeout(refresh, 0);
     const interval = setInterval(refresh, 5000);
     return () => { clearTimeout(resume); clearInterval(interval); };
-  }, [foreground, live, elapsed, refresh, deal?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [poll, elapsed, refresh]);
 
   async function answer(value: Answer) {
     if (!detail || !deal || !live || elapsed || lock.current || owner !== liveGeneration()) return false;
