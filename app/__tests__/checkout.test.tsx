@@ -556,8 +556,8 @@ describe("CheckoutScreen", () => {
     useCart.setState({ cart: cart({ lines: [] }), loading: false, hydrated: true });
     await renderInSafeArea(<CheckoutScreen />);
 
-    expect(await screen.findByText("Nothing to print yet")).toBeTruthy();
-    await fireEvent.press(screen.getByText("Start a print job"));
+    expect(await screen.findByRole("header", { name: "Nothing to print yet" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Start a print job" }));
     expect(mockReplace).toHaveBeenCalledWith("/request/category");
   });
 
@@ -566,7 +566,7 @@ describe("CheckoutScreen", () => {
     useCart.setState({ cart: cart({ lines: [] }), loading: false, hydrated: true });
     await renderInSafeArea(<CheckoutScreen />);
 
-    await fireEvent.press(await screen.findByText("Go to Home"));
+    await fireEvent.press(await screen.findByRole("button", { name: "Go to Home" }));
     expect(mockReplace).toHaveBeenCalledWith("/(tabs)/home");
   });
 
