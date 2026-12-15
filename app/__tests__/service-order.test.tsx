@@ -17,6 +17,7 @@ import { holdLegalLibrary } from "@/test/legalGate";
 import { renderScreen } from "@/test/renderScreen";
 import { agreed, expressDeal, expressJob, job, service, shop, waiting } from "@/test/serviceOrder";
 
+const mockArtwork = jest.fn();
 const mockRedirect = jest.fn();
 jest.mock("expo-router", () => ({
   useRouter: () => ({}),
@@ -27,7 +28,10 @@ jest.mock("expo-router", () => ({
   },
 }));
 jest.mock("@/hooks/useArtworkImage", () => ({
-  useArtworkImage: () => ({ view: { kind: "image" }, uri: "https://example.test/preview" }),
+  useArtworkImage: (...args: unknown[]) => {
+    mockArtwork(...args);
+    return { view: { kind: "image" }, uri: "https://example.test/preview" };
+  },
 }));
 jest.mock("@/components/express/GroupOrderCard", () => ({ GroupOrderCard: () => null }));
 jest.mock("@/store/expressGroup", () => ({ useExpressGroup: { getState: () => ({ loadMine: jest.fn() }) } }));
@@ -351,7 +355,9 @@ it("keeps Express approval unticked on a resumed quote and offers the file previ
   expect(screen.getByLabelText("Looks right")).not.toBeChecked();
   expect(screen.getByText(/Pay by .*Jan/)).toBeTruthy();
   expect(screen.getByText(/^Pay ₱/)).toBeDisabled();
+  mockArtwork.mockClear();
   await fireEvent.press(screen.getByText("View preview"));
+  expect(mockArtwork).toHaveBeenCalledWith("art", undefined);
   expect(screen.getByLabelText("Expand preview")).toBeTruthy();
 });
 

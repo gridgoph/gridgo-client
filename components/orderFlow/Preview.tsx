@@ -16,7 +16,10 @@ import { Action, Bar, ErrorLine, fileDetails, Steps } from "./Common";
 
 export function ArtworkPreview({ file }: { file: StoredFile }) {
   const colors = useThemeColors();
-  const art = useArtworkImage(file.fileId, file);
+  // A resumed request includes page counts but omits the PDF preview
+  // record. Let the shared viewer read the full metadata before signing.
+  const needsMetadata = file.detectedContentType === "application/pdf" && !file.preview;
+  const art = useArtworkImage(file.fileId, needsMetadata ? undefined : file);
   const [full, expand] = useState(false);
   const pages = filePageCount(file);
   const picture = art.uri ? (
