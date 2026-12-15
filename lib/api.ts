@@ -1350,6 +1350,7 @@ export type Notification = {
   /** The quote request a `quote_*` notice is about (gridgo-api#226). Never in push data. */
   quoteRequestId?: string;
   orderFlowRequestId?: string;
+  oneOrderFlow?: boolean;
   /** The support thread a `support_message` notice is about. Never in push data. */
   threadId?: string;
   /** Organization reminders and notices (gridgo-client#165). */

@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useRef, useState } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { useServiceOrder } from "@/hooks/useServiceOrder";
 import type { PlatformSettings } from "@/lib/api";
 import { apiErrorCode } from "@/lib/whoPrints";
@@ -16,12 +16,13 @@ import { BigNotice, BigOrder } from "@/components/orderFlow/BigOrder";
 import { ShopMap } from "@/components/orderFlow/ShopMap";
 import { Payment } from "@/components/orderFlow/Payment";
 import { ExpressHeaderTitle, ExpressPill } from "@/components/express/ExpressChrome";
+import { Request } from "./Request";
 import { OrderStart } from "./Start";
 import { ServicePill } from "./Preview";
 import { PrinterStep, type Destination } from "./Printer";
 import type { Start } from "./Services";
 
-export function Order({ settings, start }: { settings: PlatformSettings; start: Start }) {
+export function Order({ settings, start, requestId }: { settings: PlatformSettings; start: Start; requestId?: string }) {
   const flow = useServiceOrder(start.category, settings, undefined, true);
   const { job, step, deal } = flow;
   const [choice, choose] = useState<Timing>();
@@ -31,12 +32,13 @@ export function Order({ settings, start }: { settings: PlatformSettings; start: 
   const [focus, focusWhen] = useState(false);
   const [destination, prefer] = useState<Destination>("pickup");
   const [filters, update] = useState<Filters>({ place: null, verifiedOnly: false });
+  const [resuming, resume] = useState(requestId);
   const [detail, show] = useState<Detail>();
   const [busy, wait] = useState(false);
   const lock = useRef(false);
   const last = useRef<ReturnType<typeof submission> | null>(null);
   const [owner] = useState(liveGeneration);
-  usePreventRemove(!detail && step !== "services" && !flow.placed && !deal, () => {
+  usePreventRemove(!resuming && !detail && step !== "services" && !flow.placed && !deal, () => {
     if (!lock.current) flow.back();
   });
 
@@ -64,13 +66,16 @@ export function Order({ settings, start }: { settings: PlatformSettings; start: 
     }
   }
 
-  if (detail) return (
-    <View className="flex-1 gap-3 bg-canvas p-4">
-      <Stack.Screen options={{ title: "Order request" }} />
-      <Text className="text-h2 text-text-primary">{detail.request.shop.name}</Text>
-      <Text className="text-body text-text-primary">Waiting for the shop to accept. Nothing is charged yet.</Text>
-    </View>
-  );
+  const id = detail?.deal.id ?? resuming;
+  if (id) return <Request key={id} id={id} initial={detail} next={({ request, deal }) => {
+    last.current = null;
+    flow.restoreJob(request.job);
+    choose(deal.mode === "now" ? { mode: "now" } : { mode: "dated", date: request.date });
+    update({ ...filters, previousRequestId: deal.id });
+    flow.go("map");
+    resume(undefined);
+    show(undefined);
+  }} />;
   if (job && step === "big") return <BigOrder flow={flow} job={job} initialDate={choice?.mode === "dated" ? choice.date : undefined} />;
   if (job && deal && step === "payment") return <Payment flow={flow} deal={deal} />;
   if (job && step === "map" && deal) return <ShopMap flow={flow} job={job} />;
@@ -100,5 +105,5 @@ export function Order({ settings, start }: { settings: PlatformSettings; start: 
     </>
   );
   return <OrderStart flow={flow} start={start} timing={choice} choose={choose} focusWhen={focus}
-    proceed={() => { focusWhen(false); flow.go("map"); }} />;
+    proceed={() => { focusWhen(false); update({ ...filters, previousRequestId: undefined }); flow.go("map"); }} />;
 }

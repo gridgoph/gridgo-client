@@ -49,3 +49,50 @@ export function submission(job: Job, timing: Timing, filters: Filters, shop: Pri
     selectionToken,
   };
 }
+
+export type Answer =
+  | { action: "cancel" }
+  | { action: "message"; text: string }
+  | { action: "accept"; offerId: string }
+  | { action: "counter"; offerId: string; date: string; totalMinor: number };
+
+export function active(deal: Agreement) {
+  return ["waiting", "discussing", "agreed"].includes(deal.status) && !deal.orderId;
+}
+
+export function openPrice(deal: Agreement) {
+  if (deal.priceMode !== "negotiable" || deal.status !== "discussing" || deal.actionBy !== "client") return null;
+  const event = deal.events.find(e => e.kind === "price" && e.status === "open");
+  return event?.kind === "price" ? event : null;
+}
+
+export function remaining(deal: Agreement, now: number) {
+  const starts = Date.parse(deal.acceptStartsAt);
+  const end = Date.parse(deal.status === "agreed" ? deal.expiresAt : deal.acceptBy);
+  const seconds = Math.max(0, Math.ceil((end - now) / 1000));
+  return {
+    queued: deal.mode === "dated" && deal.status !== "agreed" && now < starts,
+    elapsed: now >= end,
+    fraction: Math.max(0, Math.min(1, (end - now) / Math.max(1, end - starts))),
+    label: Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0"),
+  };
+}
+
+export function answerAttempt(detail: Detail, answer: Answer) {
+  const { deal } = detail;
+  const body = { expectedVersion: deal.version, ...answer };
+  const write = postOnce<{ deal: Agreement }>(requestPath(deal.id) + "/reply", body);
+  let attempted = false;
+  return {
+    signature: JSON.stringify([deal.id, body]),
+    async run() {
+      if (attempted) {
+        const latest = await readRequest(deal.id);
+        if (latest.deal.version !== deal.version || latest.deal.status !== deal.status) return latest;
+      }
+      attempted = true;
+      const result = await write();
+      return { ...detail, deal: result.deal };
+    },
+  };
+}

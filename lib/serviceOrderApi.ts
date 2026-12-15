@@ -15,6 +15,7 @@ const base = "/me/order-flow";
 
 // Older category reads only carry the ID and summary.
 export type PendingRequest = {
+  oneOrderFlow?: boolean;
   id: string;
   summary: string;
   categoryCode?: string;

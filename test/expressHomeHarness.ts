@@ -1,9 +1,5 @@
 import type { ExpressGuide, FoundingTester } from "@/lib/api";
 import type { ProductCategory } from "@/lib/productCategories";
-import { useCart } from "@/store/cart";
-import { useExpressGuide } from "@/store/expressGuide";
-import { useHomeSummary } from "@/store/homeSummary";
-import { useSession } from "@/store/session";
 
 /**
  * Home with GRIDGO's How to order flags (gridgo-client#441). A test file
@@ -62,6 +58,12 @@ const TESTER: FoundingTester = {
 };
 
 export function resetExpressHome(patch: Partial<ExpressGuide> = {}) {
+  // The API mock factory imports this harness. Loading stores while the
+  // factory is still running can bind them to a second set of mock functions.
+  const { useCart } = jest.requireActual<typeof import("@/store/cart")>("@/store/cart");
+  const { useExpressGuide } = jest.requireActual<typeof import("@/store/expressGuide")>("@/store/expressGuide");
+  const { useHomeSummary } = jest.requireActual<typeof import("@/store/homeSummary")>("@/store/homeSummary");
+  const { useSession } = jest.requireActual<typeof import("@/store/session")>("@/store/session");
   guideFlags.current = {
     missions: { added: false },
     popupLastShownDate: null,
