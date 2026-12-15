@@ -1,5 +1,5 @@
 /** Cash checkout and client copy. Amounts are GRIDGO's fee-inclusive centavos. */
-import type { CashDetail, Cart, Order, PlatformSettings, User } from "@/lib/api";
+import type { CashDetail, CartQuote, FulfilmentMode, Order, PlatformSettings, User } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 
 export const CASH_BARRED_REASON = "Cash is unavailable after an approved missed delivery or refusal. Repay the order and its delivery fare online; Operations must confirm it before you can use cash again.";
@@ -7,7 +7,10 @@ export const CASH_BARRED_REASON = "Cash is unavailable after an approved missed 
 export function cashCheckoutChoice(
   settings: PlatformSettings | null,
   user: User | null,
-  cart: Cart | null,
+  cart: {
+    fulfillmentMode: FulfilmentMode;
+    clientQuote?: Pick<CartQuote, "clientItemSubtotalMinor" | "totalMinor"> | null;
+  } | null,
   barred = false,
 ): { eligible: boolean; reason: string | null } {
   if (barred) return { eligible: false, reason: CASH_BARRED_REASON };

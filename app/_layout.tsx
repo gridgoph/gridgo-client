@@ -303,6 +303,7 @@ function AppNavigation() {
                   back"), and never the filesystem name `(tabs)`.
                 */}
                 <Stack.Screen name="(tabs)" options={tabShellOptions} />
+                <Stack.Screen name="services" options={pushedScreenOptions("Services")} />
                 {/*
                   Choosing what to print: two screens of one flow, so the band
                   names the flow rather than the screen. Neither title repeats the

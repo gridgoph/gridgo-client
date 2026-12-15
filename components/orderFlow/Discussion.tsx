@@ -1,0 +1,228 @@
+import { Check, Pencil, Send } from "lucide-react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useThemeColors } from "@/hooks/useTheme";
+import type { Flow } from "@/hooks/useServiceOrder";
+import { pinPesos } from "@/lib/printerMap";
+import { pesosToMinor } from "@/lib/quoteRequests";
+import {
+  agreedPayment,
+  canDiscussPrice,
+  dateInput,
+  dateWords,
+  editable,
+  jobSummary,
+  validDate,
+  type Deal,
+  type Job,
+} from "@/lib/serviceOrder";
+import { Action, Bar, ErrorLine } from "./Common";
+
+export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; flow: Flow; name: string }) {
+  const [message, type] = useState("");
+  const [offerId, counter] = useState("");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState("");
+  const colors = useThemeColors();
+  const price = canDiscussPrice(deal, job);
+  const payment = agreedPayment(deal);
+  const open = editable(deal);
+  const value = pesosToMinor(amount);
+  const events = deal.events.filter((event) => event.kind === "message" || price);
+  return (
+    <>
+      <View className="flex-row gap-2 px-4 py-2">
+        {[
+          ["Price", deal.agreedMinor && pinPesos(deal.agreedMinor)],
+          ["Ready", deal.readyAt && dateWords(deal.readyAt)],
+          ["File", deal.fileChecked && "Checked"],
+        ].map(([title, answer]) => (
+          <View
+            key={String(title)}
+            className="flex-1 rounded-xl border border-outline p-2"
+            style={answer ? { borderColor: colors.success } : undefined}
+          >
+            <View className="flex-row items-center gap-1">
+              {!!answer && <Check size={13} color={colors.success} />}
+              <Text className="text-caption text-text-muted">{title}</Text>
+            </View>
+            <Text className="text-body font-bold text-text-primary">{answer || "Pending"}</Text>
+          </View>
+        ))}
+      </View>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingBottom: 16 }}
+      >
+        <Text className="text-center text-caption text-text-muted">
+          Request sent · {job.service.name} · {jobSummary(job)} · {job.quantity}
+        </Text>
+        {open && !events.length && (
+          <Text className="text-body text-text-secondary">
+            {job.service.express && deal.supplierId
+              ? "Waiting for the shop to accept within 60 seconds."
+              : "Waiting for a reply from " + name + "."}
+          </Text>
+        )}
+        {events.map((event) => {
+          if (event.kind === "message")
+            return (
+              <View
+                key={event.id}
+                style={{ maxWidth: "88%" }}
+                className={
+                  event.mine
+                    ? "self-end rounded-card bg-action-yellow p-3"
+                    : "self-start rounded-card bg-surface-variant p-3"
+                }
+              >
+                <Text className={event.mine ? "text-body text-action-yellow-on" : "text-body text-text-primary"}>
+                  {event.text}
+                </Text>
+                <Text className={event.mine ? "text-caption text-action-yellow-on" : "text-caption text-text-muted"}>
+                  {Number.isFinite(Date.parse(event.sentAt)) &&
+                    new Date(event.sentAt).toLocaleTimeString("en-PH", {
+                      hour: "numeric",
+                      minute: "2-digit",
+                      timeZone: "Asia/Manila",
+                    })}
+                </Text>
+              </View>
+            );
+          const active = open && event.status === "open";
+          return (
+            <View key={event.id} className="mr-6 gap-2 rounded-card border border-brand bg-surface p-3">
+              <Text className="text-caption font-bold text-brand">
+                {event.kind === "schedule" ? "NEW SCHEDULE" : "PRICE OFFER"}
+              </Text>
+              <Text className="text-h2 font-bold text-text-primary">{pinPesos(event.totalMinor)}</Text>
+              <Text className="text-body text-text-secondary">
+                Ready {dateWords(event.readyAt, true)}
+                {event.note && " · " + event.note}
+              </Text>
+              {event.status === "accepted" && <Text className="text-body font-bold text-success">Accepted ✓</Text>}
+              {active && (
+                <View className="flex-row gap-2">
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={flow.busy}
+                    className="gg-btn-secondary flex-1"
+                    onPress={() => flow.reply({ action: "accept", offerId: event.id })}
+                  >
+                    <Text className="text-button text-text-primary">Accept</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    className="gg-btn-secondary flex-1"
+                    onPress={() => {
+                      counter(offerId === event.id ? "" : event.id);
+                      setAmount("");
+                      setDate(dateInput(event.readyAt));
+                    }}
+                  >
+                    <Text className="text-button text-text-primary">Counter</Text>
+                  </Pressable>
+                </View>
+              )}
+              {active && offerId === event.id && (
+                <>
+                  <TextInput
+                    accessibilityLabel="Counter offer in pesos"
+                    className="gg-field px-3"
+                    placeholderTextColor={colors.textMuted}
+                    placeholder="Amount in pesos"
+                    keyboardType="decimal-pad"
+                    value={amount}
+                    onChangeText={setAmount}
+                  />
+                  <TextInput
+                    accessibilityLabel="Counter date"
+                    className="gg-field px-3"
+                    placeholderTextColor={colors.textMuted}
+                    placeholder="YYYY-MM-DD"
+                    value={date}
+                    onChangeText={setDate}
+                  />
+                  {!!amount && !value && <ErrorLine text="Enter a positive amount with up to two decimal places." />}
+                  {!!date && !validDate(date) && <ErrorLine text="Use YYYY-MM-DD, today or later." />}
+                  <Action
+                    title="Send counter"
+                    sub="Ipadala"
+                    disabled={flow.busy || !value || !validDate(date)}
+                    onPress={async () => {
+                      if (!value || !validDate(date)) return;
+                      const sent = await flow.reply({ action: "counter", offerId, totalMinor: value, date });
+                      if (sent) counter("");
+                    }}
+                  />
+                </>
+              )}
+            </View>
+          );
+        })}
+        {deal.status === "declined" || deal.status === "expired" ? (
+          <>
+            <Text className="text-body text-text-secondary">This request has ended.</Text>
+            <Action
+              title={deal.supplierId ? "Find another shop" : "Return to Preview"}
+              sub={job.service.name}
+              onPress={() => flow.edit("preview")}
+            />
+          </>
+        ) : (
+          !open &&
+          !payment && <Text className="text-body text-text-secondary">Waiting for the confirmed payment details.</Text>
+        )}
+        {open && deal.supplierId && (
+          <Pressable accessibilityRole="button" className="gg-btn-secondary" onPress={() => flow.beginEdit()}>
+            <Pencil size={18} color={colors.textPrimary} />
+            <Text className="text-button text-text-primary">Change request</Text>
+          </Pressable>
+        )}
+      </ScrollView>
+      <Bar>
+        <ErrorLine text={flow.error} />
+        {(open || payment) && price && (
+          <View className="flex-row gap-2">
+            <TextInput
+              value={message}
+              onChangeText={type}
+              editable={!flow.busy}
+              className="gg-field flex-1 px-3"
+              accessibilityLabel="Message"
+              placeholderTextColor={colors.textMuted}
+              placeholder={"Message " + name + "…"}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              disabled={flow.busy || !message.trim()}
+              className="gg-touch items-center justify-center"
+              onPress={async () => {
+                const sent = await flow.reply({ action: "message", text: message.trim() });
+                if (sent) type("");
+              }}
+            >
+              <Send size={20} color={colors.ratingInk} />
+            </Pressable>
+          </View>
+        )}
+        {payment && deal.readyAt && (
+          <>
+            <Text className="text-body text-text-primary">
+              You both agreed · {pinPesos(payment.totalMinor)} · {dateWords(deal.readyAt, true)}
+            </Text>
+            <Action
+              title="Proceed to payment"
+              sub="Magbayad"
+              onPress={() => {
+                flow.showSheet(false);
+                flow.go("payment");
+              }}
+            />
+          </>
+        )}
+      </Bar>
+    </>
+  );
+}
