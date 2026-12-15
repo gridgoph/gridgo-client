@@ -21,6 +21,20 @@ jest.mock("@/lib/api", () => require("@/test/orderScreenMocks").orderScreenApiMo
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const api = require("@/lib/api");
 
+it("pauses tracking while GRIDGO reconciles a refund before a request exists", async () => {
+  api.getOrder.mockResolvedValue(refundOrder({
+    refundHold: true,
+    heldPayment: { status: "refund_pending", releaseDueAt: null, releasedBy: null, releasedAt: null },
+    tracker: { status: "printing", steps: [{ key: "printing", status: "current" }] },
+  }));
+  api.listOrderRefunds.mockResolvedValue([]);
+  await renderScreen(<OrderDetailScreen />);
+  expect(await screen.findByText(/Operations is checking the payment and refund/)).toBeTruthy();
+  expect(screen.queryByText("Track order")).toBeNull();
+  expect(screen.queryByText("Open the order to check your refund.")).toBeNull();
+  expect(screen.queryByText("Request a refund")).toBeNull();
+});
+
 it("makes an open refund the job's whole action zone and asks for no payment", async () => {
   // A delivered job inside its issue window, on the old two-half plan with the
   // balance still open: without the hold it would ask for the balance and for

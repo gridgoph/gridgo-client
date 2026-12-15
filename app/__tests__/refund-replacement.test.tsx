@@ -126,3 +126,16 @@ it("still says a cash refund was sent once Operations records the transfer", asy
   expect(await screen.findByText("₱43.50 was sent to your GCash account")).toBeTruthy();
   expect(screen.getByText("YOUR RECEIVING ACCOUNT")).toBeTruthy();
 });
+
+it("offers the receiving QR without a withdrawal for an automatic shop failure refund", async () => {
+  const reason = "The shop could not fulfil this order. Return the full verified collection.";
+  api.getOrder.mockResolvedValue(refundOrder({
+    heldPayment: { status: "refund_pending", releaseDueAt: null, releasedAt: null, releasedBy: null },
+  }));
+  api.listOrderRefunds.mockResolvedValue([raised({ reason })]);
+  await renderScreen(<RefundScreen />);
+  expect(await screen.findByText("GRIDGO started a full refund")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add receiving QR" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Withdraw request" })).toBeNull();
+  expect(screen.queryByText(reason)).toBeNull();
+});

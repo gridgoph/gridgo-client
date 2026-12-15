@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react-native";
 
+import { SUMMARY } from "@/test/organizationMembers";
 import MemberInviteScreen from "@/app/organization/invite";
 import { renderScreen, officerApi as api, signInOfficer } from "@/test/organizationScreens";
 
@@ -49,4 +50,13 @@ it("hands out nothing when the link was not read", async () => {
   await renderScreen(<MemberInviteScreen />);
   expect(await screen.findByText("Invite link not loaded")).toBeOnTheScreen();
   expect(screen.queryByText("Share link")).toBeNull();
+});
+
+it("identifies the organization on the join QR and keeps the invite actions", async () => {
+  api.getMembersSummary.mockResolvedValue({ ...SUMMARY, logoFileId: null });
+  await renderScreen(<MemberInviteScreen />);
+  expect(await screen.findByText("Org QR · members scan to join")).toBeOnTheScreen();
+  for (const name of ["Copy link", "Share link", "Save QR", "Make a new QR"]) {
+    expect(screen.getByText(name)).toBeOnTheScreen();
+  }
 });

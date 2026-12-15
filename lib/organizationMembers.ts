@@ -13,7 +13,7 @@
 
 import { ApiError, formatPhp } from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
-import { lastDay, memberSinceLabel } from "@/lib/memberships";
+import { isMonthly, lastDay, memberSinceLabel, percentOff } from "@/lib/memberships";
 import { manilaDay } from "@/lib/organization";
 import type {
   MemberListCheck,
@@ -162,6 +162,9 @@ export function membersRowDetail(summary: MembersSummary | null): string {
 /** Account's Partnership row. */
 export function partnershipRowDetail(partnership: Partnership | null): string {
   if (!partnership) return "Member perk and liquidation records";
+  if (isMonthly(partnership.perk) && partnership.perkStatus?.live) {
+    return `Members get ${percentOff(partnership.perk)} · up to ${partnership.perk.maxOrdersPerMonth} orders a month`;
+  }
   return `${countOf(partnership.results.membersOrdered, "member", "members")} ordered · ${countOf(partnership.events.length, "liquidation record", "liquidation records")}`;
 }
 
@@ -169,7 +172,8 @@ export function ordersLine(member: Pick<OrganizationMember, "ordersThisTerm">): 
   return member.ordersThisTerm ? `${countOf(member.ordersThisTerm, "order", "orders")} this term` : "No order yet this term";
 }
 
-export function perksUsedLine(member: Pick<OrganizationMember, "perksUsed" | "perksPerTerm">): string {
+export function perksUsedLine(member: Pick<OrganizationMember, "perksUsed" | "perksPerTerm" | "perksPerMonth">): string {
+  if (member.perksPerMonth) return `${member.perksUsed} of ${member.perksPerMonth} this month`;
   return member.perksPerTerm == null ? String(member.perksUsed) : `${member.perksUsed} of ${member.perksPerTerm}`;
 }
 
@@ -182,6 +186,9 @@ export function perkHeadline(amountMinor: number): string {
 }
 
 export function perkTerms(perk: NonNullable<Partnership["perk"]>): string {
+  if (isMonthly(perk)) {
+    return `Up to ${perk.maxOrdersPerMonth} orders per member each month. Delivery excluded. One discount per order.`;
+  }
   const until = lastDay(perk.endsAt);
   return `For up to ${countOf(perk.maxOrdersPerTerm, "order", "orders")} per member each term${until ? ` · until ${until}` : ""}`;
 }
@@ -252,7 +259,7 @@ export function opensMembers(type: string | null | undefined, accountType: strin
 }
 
 export function opensPartnership(type: string | null | undefined): boolean {
-  return type === "organization_partner.set";
+  return type === "organization_partner.set" || type === "organization_logo.approved" || type === "organization_logo.rejected";
 }
 
 /* --------------------------------------------------------------------------

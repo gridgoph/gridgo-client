@@ -65,3 +65,10 @@ describe("GRIDGO's charges, read once and shared", () => {
     expect(usePlatformSettings.getState().serviceFeeRateBps()).toBe(900);
   });
 });
+
+it("keeps the new flow switch out of cold-start settings even after an enabled read", () => {
+  usePlatformSettings.getState().adopt({ ...SETTINGS, newOrderFlow: { enabled: true } });
+  const snapshot = usePlatformSettings.persist.getOptions().partialize!(usePlatformSettings.getState());
+  expect(JSON.parse(JSON.stringify(snapshot))).toEqual({ settings: SETTINGS });
+  expect(usePlatformSettings.getState().settings?.newOrderFlow?.enabled).toBe(true);
+});

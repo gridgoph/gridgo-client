@@ -159,3 +159,20 @@ it("draws the discussion like P1-R4: plain header, ink Send on a Message compose
   expect(screen.getByPlaceholderText("Message")).toBeTruthy();
   expect(screen.queryByLabelText(/Numbers, wallet numbers and payment QR codes are hidden/)).toBeNull();
 });
+
+it("ignores stale discussion and offer messages on a fixed request but leaves chat open", async () => {
+  serveDiscussion(discussingOrder(sentDiscussion(), { priceMode: "fixed" }));
+  await renderScreen(<ShopChatScreen />);
+  expect(await screen.findByText(/Waiting for them to accept/)).toBeTruthy();
+  expect(screen.getByPlaceholderText("Message about your order")).toBeTruthy();
+  expect(screen.queryByTestId("price-discussion-bar")).toBeNull();
+  expect(screen.queryByTestId("price-offer-total")).toBeNull();
+  expect(screen.queryByText(/wants to discuss/)).toBeNull();
+});
+
+it("keeps the offer on an explicit discussion order without a big order flag", async () => {
+  serveDiscussion(discussingOrder(sentDiscussion(), { priceMode: "discussion" }));
+  await renderScreen(<ShopChatScreen />);
+  expect(await screen.findByTestId("price-offer-total")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Disagree" })).toBeTruthy();
+});

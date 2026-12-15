@@ -530,7 +530,24 @@ export type ShopLogo = {
   hasSmallCopy?: boolean;
 };
 
+export type HeldPayment = {
+  status: "held" | "disputed" | "released" | "refund_pending" | "refunded";
+  releaseDueAt: string | null;
+  releasedAt: string | null;
+  releasedBy: "client" | "timer" | null;
+  simulated?: boolean;
+};
+
+export type BigOrderItem = { quantity: number; serviceId?: string; subcategoryCode?: string; express?: string };
+export type BigOrderCheck = {
+  isBigOrder: boolean;
+  triggers: BigOrderTrigger[];
+};
+
 export type Order = {
+  heldPayment?: HeldPayment | null;
+  /** Client projection only, absent before big-order flagging or below the limit. */
+  bigOrder?: { isBigOrder: true; status: string; flaggedAt: string; triggers: BigOrderTrigger[] };
   groupOrder?: { id: string } | null;
   cash?: OrderCash;
   id: string;
@@ -830,8 +847,24 @@ export type DeliveryFeeBand = {
 /** A shop's established rating. Absent below five reviews — never zero. */
 export type ShopRating = { average: number; count: number };
 
+export type BigOrderTrigger = {
+  serviceId: string;
+  serviceName: string;
+  subcategoryCode: string;
+  express: string | null;
+  orderedQuantity: number;
+  limitQuantity: number;
+  limitUnit: string;
+};
+
 /** Platform-wide operational settings. The issue window is one of them. */
 export type PlatformSettings = {
+  fixedPriceExpress?: { enabled: boolean };
+  heldPayments?: { enabled: boolean };
+  /** Services through agreement and payment. No opt-in on older deployments. */
+  newOrderFlow?: { enabled: boolean };
+  /** Independent per-product checks and queue (gridgo-api/docs/BIG_ORDERS_API.md). */
+  bigOrders?: { enabled: boolean };
   approvalProofRequired?: boolean;
   expressFileReplacementEnabled?: boolean;
   /** An Express order may carry design links beside its files (`lib/expressDesignLinks.ts`). Absent on an older GRIDGO. */
@@ -2334,6 +2367,7 @@ export type CatalogTable = {
 };
 
 export type CatalogItem = {
+  templateData?: { addProductsServiceId?: string } | null;
   id: string;
   supplierId: string;
   supplierServiceId: string;
@@ -2773,6 +2807,11 @@ export async function getSettings(): Promise<PlatformSettings> {
   return result.settings;
 }
 
+/** Advisory only. Checkout checks the current limits again and queues the order. */
+export function checkBigOrder(items: BigOrderItem[]): Promise<BigOrderCheck> {
+  return request("/me/big-order-limits/check", { method: "POST", body: JSON.stringify({ items }) });
+}
+
 export async function listOrders(): Promise<Order[]> {
   const result = await request<{ orders: Order[] }>("/orders");
   return result.orders;
@@ -3174,7 +3213,11 @@ export type MemberPerkLine = {
   label: string;
   amountMinor: number;
   useNumber: number;
-  maxOrdersPerTerm: number;
+  maxOrdersPerTerm?: number;
+  maxOrdersPerMonth?: number;
+  rateBps?: number;
+  left?: number;
+  logoFileId?: string;
   fundedBy?: string;
 };
 
@@ -3214,6 +3257,7 @@ export type CartQuote = {
   /** GRIDGO's member perk, already out of `totalMinor`. Draw it, never subtract it. */
   memberPerkMinor?: number | null;
   memberPerk?: MemberPerkLine | null;
+  memberPerkChoices?: (MemberPerkLine & { membershipId: string })[];
   /** Each group's share of the voucher, keyed by the group's id. */
   voucherGroups?: { groupId: string; voucherDiscountMinor: number; memberPerkMinor?: number; totalMinor: number }[];
 };
@@ -3454,6 +3498,8 @@ export type MatchedJob = {
 };
 
 export type MatchedOrder = {
+  heldPayment?: HeldPayment | null;
+  bigOrder?: Order["bigOrder"];
   cash?: OrderCash;
   id: string;
   state: string;
@@ -4684,6 +4730,7 @@ export async function checkoutCart(
   expectedMemberPerkMinor?: number,
   /** Kept for the basket until GRIDGO answers for sure (`lib/checkoutReconcile.ts`). */
   idempotencyKey?: string,
+  expectedMembershipId?: string | null,
 ): Promise<{ order: MatchedOrder; invoice: Invoice; basket?: Basket }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
     method: "POST",
@@ -4698,6 +4745,7 @@ export async function checkoutCart(
       // One approval for the whole basket; GRIDGO keeps a record per order.
       ...(approval ? { approval } : {}),
       ...(expectedMemberPerkMinor === undefined ? {} : { expectedMemberPerkMinor }),
+      ...(expectedMembershipId === undefined ? {} : { expectedMembershipId }),
     }),
   });
 }
@@ -4834,6 +4882,12 @@ export async function listVouchers(tab: VoucherTab = "all"): Promise<VoucherList
  */
 export async function addVoucherCode(code: string): Promise<{ voucher: Voucher; issued: boolean }> {
   return request(`/me/vouchers/code`, { method: "POST", body: JSON.stringify({ code }) });
+}
+
+export function chooseCartPerk(cartId: string, membershipId: string | null): Promise<{ cart: Cart }> {
+  return request(`/me/carts/${encodeURIComponent(cartId)}/member-perk`, membershipId === null
+    ? { method: "DELETE" }
+    : { method: "PUT", body: JSON.stringify({ membershipId }) });
 }
 
 export type CartVoucherResult = { cart: Cart; serverTime: string };
@@ -6588,6 +6642,7 @@ export type OrganizationOfficer = OrganizationOfficerSnapshot & {
 };
 
 export type ClientOrganization = {
+  logoFileId?: string;
   userId: string;
   name: string | null;
   school: string | null;
@@ -7562,6 +7617,8 @@ export type ExpressFileReplacement = {
 };
 
 export type ExpressOrder = {
+  /** Set at checkout. Older requests keep their existing discussion rules. */
+  priceMode?: "fixed" | "discussion";
   fileReplacement?: ExpressFileReplacement;
   status: ExpressStatus;
   originalSupplierId: string;

@@ -1,3 +1,4 @@
+import { OrderNotices } from "@/components/OrderNotices";
 import { CashOrderCard } from "@/components/CashOrderCard";
 import { cashDebtOutstanding, cashOrderLine, isCashOrder } from "@/lib/cash";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -486,8 +487,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   // From the shop's acceptance until the check window closes, then kept as a record (#246).
   const shopChat = shopChatOf(order);
   const shopChatEntryShown = showsShopChatEntry(shopChat) ? shopChat : null;
-  /** These zones say their own wait, and offer their own refund. */
-  const shopDecision = actionZone === "refund" || actionZone === "recovery" || actionZone === "reschedule";
+  // A refund hold pauses tracking even before GRIDGO creates the refund request.
+  const shopDecision = Boolean(order.refundHold) || actionZone === "recovery" || actionZone === "reschedule";
   /*
     While a rider is bringing it to them, the map is the screen and the order
     rides in the panel under it (gridgo-client#232). A collected job is not
@@ -590,7 +591,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   // So does a first payment due again after Operations refused it (dev run, 6 Dec).
   const firstPaymentChecking = order.state === "initial_payment_review" ? "downpayment" : underReview;
   const trackable = trackerOffered(liveTracker, {
-    paused: Boolean(shopDecision),
+    paused: shopDecision,
     paymentUnderReview: firstPaymentChecking,
     firstPaymentRejected: firstPaymentDueAfterRejection(order),
   });
@@ -706,7 +707,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         <IssueWindowCard
           order={order}
           onUpdated={applyOrderUpdate}
-          onWindowElapsed={() => void load()}
+          onRefresh={() => void load()}
         />
       )}
     </Animated.View>
@@ -892,6 +893,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   const content = received ? (
     <View className="gg-page gap-6 pb-16 pt-4">
       {heading}
+      <OrderNotices order={order} />
 
       {sampleLink}
 
@@ -949,6 +951,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         ) : null}
 
         {heading}
+        <OrderNotices order={order} />
 
         {sampleLink}
 

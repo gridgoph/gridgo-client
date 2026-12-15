@@ -1,33 +1,50 @@
 import { BadgeCheck } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Image, Text, View } from "react-native";
 
 import { useThemeColors } from "@/hooks/useTheme";
-import { formatPhp } from "@/lib/api";
+import { formatPhp, getFileDownloadUrl } from "@/lib/api";
 import { memberPerkLabel, memberPerkNote, memberPerkOf, orgInitials } from "@/lib/memberships";
 import { discountAmount } from "@/lib/organization";
 
-/** The organization's tile. Initials only: GRIDGO holds no logo for an organization. */
-export function OrgTile({ entry, size = 44 }: { entry: { label: string }; size?: number }) {
+type OrganizationMark = { label: string; logoFileId?: string | null };
+
+/** Only the published file can replace the initials, including during a replacement review. */
+export function OrgTile({ entry, size = 48, round = false }: { entry: OrganizationMark; size?: number; round?: boolean }) {
+  const id = entry.logoFileId;
+  const [image, setImage] = useState<{ id: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    getFileDownloadUrl(id).then(
+      ({ url }) => { if (live) setImage({ id, url }); },
+      () => { if (live) setImage(null); },
+    );
+    return () => { live = false; };
+  }, [id]);
+
   return (
     <View
-      className="items-center justify-center rounded-field bg-accent"
-      style={{ width: size, height: size }}
+      className="items-center justify-center overflow-hidden bg-org-tile"
+      style={{ width: size, height: size, borderRadius: round ? size / 2 : size / 4 }}
       aria-hidden
     >
-      <Text className="text-button text-accent-on" numberOfLines={1} allowFontScaling={false}>
-        {orgInitials(entry)}
-      </Text>
+      {image && image.id === id ? (
+        <Image testID="organization-logo" source={{ uri: image.url }} style={{ width: size, height: size }} onError={() => setImage(null)} />
+      ) : (
+        <Text className="font-bold text-action-yellow" style={{ fontSize: size * 0.33 }} numberOfLines={1} allowFontScaling={false}>
+          {orgInitials(entry)}
+        </Text>
+      )}
     </View>
   );
 }
 
-/** "✓ Sample Guild member": the label a confirmed member carries. */
-export function MemberChip({ label }: { label: string }) {
-  const colors = useThemeColors();
+export function MemberChip({ label, logoFileId }: OrganizationMark) {
   return (
-    <View className="gg-chip max-w-full border-success" testID="member-chip">
-      <BadgeCheck size={14} color={colors.success} strokeWidth={2} aria-hidden />
-      <Text className="shrink text-caption font-medium text-text-primary" numberOfLines={1}>
+    <View className="gg-chip max-w-full border-outline" testID="member-chip">
+      <OrgTile entry={{ label, logoFileId }} size={22} round />
+      <Text className="shrink text-caption font-bold text-text-primary" numberOfLines={1}>
         {label}
       </Text>
     </View>

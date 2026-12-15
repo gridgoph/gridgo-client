@@ -98,6 +98,10 @@
   --color-sheet-scrim: rgb(107 107 107);
   --color-notice-ink: #8a5a00;
   --color-rating-ink: #7a5c00;
+  /* Organization initials and the printed face of a personal member card. */
+  --color-org-tile: #1b2949;
+  --color-member-card: #111111;
+  --color-member-muted: #bdbdbd;
   /* The handover claim slip (components/ClaimSlip.tsx). Deliberately the same
      in both themes, so there is no dark override: a QR scans as dark on
      light, and a code read in daylight wants the most contrast there is. */

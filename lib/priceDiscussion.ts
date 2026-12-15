@@ -41,6 +41,7 @@ export const PRICE_REASON_LABELS: Record<string, string> = {
 
 /** The order's discussion, read defensively; null when there is none. */
 export function priceDiscussionOf(order: Pick<Order, "expressOrder"> | null | undefined): ExpressPriceDiscussion | null {
+  if (order?.expressOrder?.priceMode === "fixed") return null;
   return readPriceDiscussion((order?.expressOrder as { priceDiscussion?: unknown } | null | undefined)?.priceDiscussion);
 }
 
@@ -399,6 +400,8 @@ export function samePriceOffered(express: Pick<ExpressOrder, "reroute"> | null |
 /** Copy for a refused Agree, Disagree or no-deal choice. `message` is GRIDGO's own, when it sent one. */
 export function priceErrorLine(code: string | null, message?: string | null): string {
   switch (code) {
+    case "express_fixed_price":
+      return "This request uses the listed price. No price agreement is needed.";
     case "express_price_discussion_expired":
       return "Time ran out on this price. See where your order goes next.";
     case "express_price_discussion_closed":

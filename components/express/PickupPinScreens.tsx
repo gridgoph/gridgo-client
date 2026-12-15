@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { OrderNotices } from "@/components/OrderNotices";
 import { BottomPanel, SentStepLine } from "@/components/express/AcceptFirstParts";
 import { MapBackdrop, shopOf, type ShopFacts } from "@/components/express/AcceptFirstScreen";
 import { Pressable } from "@/components/Pressable";
@@ -59,6 +60,7 @@ export function PickupPinScreen({ order, stage, now, onResult }: Props) {
         <RequestMap order={order} requestId={requestId} />
       </View>
       <BottomPanel>
+        <OrderNotices order={order} compact />
         {stage === "ready" ? (
           <ReadyPanel order={order} shop={shop} now={now} onResult={onResult} />
         ) : (
@@ -132,6 +134,7 @@ function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts
             {name} {replaceEnabled && order.expressOrder?.status === "accepted" ? "accepted your order." : "accepted your order and is printing it now."}
           </Text>
         </View>
+        <OrderNotices order={order} compact />
         <View className="gap-2 rounded-card bg-surface-variant px-4 py-3">
           {rows.map((row) => (
             <View key={row.label} className="flex-row items-center justify-between gap-3">

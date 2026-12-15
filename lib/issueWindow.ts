@@ -267,6 +267,8 @@ export function summarizeIssueWindow({
   expiresAt,
   windowHours = DEFAULT_ISSUE_WINDOW_HOURS,
   hasOpenIssue,
+  held = false,
+  elapsedOnServer = false,
   now = Date.now(),
 }: {
   state: string;
@@ -276,6 +278,8 @@ export function summarizeIssueWindow({
   /** `issueWindowHours` from `GET /settings`. */
   windowHours?: number;
   hasOpenIssue: boolean;
+  held?: boolean;
+  elapsedOnServer?: boolean;
   now?: Date | number;
 }): IssueWindowStatus {
   const nowMs = typeof now === "number" ? now : now.getTime();
@@ -295,6 +299,16 @@ export function summarizeIssueWindow({
       detail: `${PROBLEM_OUTCOME_COPY} The supplier payout is held meanwhile, and you get a notification when there is a decision.`,
       elapsedLabel,
       remainingLabel,
+    };
+  }
+
+  if (held && elapsedOnServer) {
+    return {
+      canReport: false,
+      headline: "Check window ended",
+      detail: "Refresh the order to check the release status.",
+      elapsedLabel,
+      remainingLabel: null,
     };
   }
 
@@ -319,9 +333,12 @@ export function summarizeIssueWindow({
   return {
     canReport: true,
     headline: "Your order is with you. Is everything okay?",
-    detail: `Confirm only if everything is fine. If something is wrong, report it within ${issueWindowLengthLabel(windowHours)} of delivery.`,
-    consequences:
-      "Reporting holds the supplier payout while Operations reviews it. Say nothing and the window closes on its own once it passes.",
+    detail: held
+      ? "Choose Got it only if everything is fine. Reporting a problem pauses release while Operations reviews it."
+      : `Confirm only if everything is fine. If something is wrong, report it within ${issueWindowLengthLabel(windowHours)} of delivery.`,
+    consequences: held
+      ? null
+      : "Reporting holds the supplier payout while Operations reviews it. Say nothing and the window closes on its own once it passes.",
     elapsedLabel,
     remainingLabel,
   };

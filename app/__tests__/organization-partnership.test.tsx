@@ -66,3 +66,31 @@ it("says it could not load", async () => {
   await renderScreen(<PartnershipScreen />);
   expect(await screen.findByText("Partnership not loaded")).toBeOnTheScreen();
 });
+
+it("draws the live perk and pending logo but keeps the tiers gated", async () => {
+  api.getPartnership.mockResolvedValue({
+    ...PARTNERSHIP, version: 3, logoFileId: null,
+    logoReview: { status: "pending", fileId: "pending", submittedAt: "2026-12-14T00:00:00Z" },
+    perk: { rateBps: 1000, maxOrdersPerMonth: 4, endsAt: "2027-03-31T16:00:00Z" },
+    perkStatus: { live: true, endsAt: "2027-03-31T16:00:00Z" },
+    printingDiscount: { enabled: false, officialReceiptsReleased: false, status: "starting_soon",
+      tiers: [{ fromMinor: 0, rateBps: 1000 }, { fromMinor: 500000, rateBps: 1200 }] },
+  });
+  await renderScreen(<PartnershipScreen />);
+  expect(await screen.findByText("Waiting for GRIDGO review")).toBeTruthy();
+  expect(screen.getByText("10% off printing")).toBeTruthy();
+  expect(screen.getByText("Live")).toBeTruthy();
+  expect(screen.getByText("31 Mar 2027")).toBeTruthy();
+  expect(screen.getByText("Below ₱5,000")).toBeTruthy();
+  expect(screen.getByText("Starts soon")).toBeTruthy();
+  expect(screen.queryByText(/fee|budget/i)).toBeNull();
+});
+
+it("shows an inactive end date without promoting a monthly perk", async () => {
+  api.getPartnership.mockResolvedValue({ ...PARTNERSHIP, perk: null,
+    perkStatus: { live: false, endsAt: "2027-03-31T16:00:00Z" } });
+  await renderScreen(<PartnershipScreen />);
+  expect(await screen.findByText("Inactive")).toBeTruthy();
+  expect(screen.getByText("31 Mar 2027")).toBeTruthy();
+  expect(screen.queryByText(/% off/)).toBeNull();
+});

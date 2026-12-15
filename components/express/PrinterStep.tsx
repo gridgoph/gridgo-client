@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AccessibilityInfo, BackHandler, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ExpressBigOrderNotice } from "@/components/BigOrderNotice";
 import { PlaceSheet } from "@/components/express/PaySheets";
 import { EXPRESS_RIGHTS_SCOPE } from "@/components/express/PayStep";
 import {
@@ -889,6 +890,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         </ScrollView>
       )}
 
+      {!rerouting && settings?.bigOrders?.enabled === true ? <ExpressBigOrderNotice pages={pages} className="mx-4 mb-2" /> : null}
       <View className="flex-1" onLayout={(event) => setMapHeight(event.nativeEvent.layout.height)}>
         <PrinterMap
           place={place}

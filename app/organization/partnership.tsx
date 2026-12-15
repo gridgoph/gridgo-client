@@ -6,12 +6,15 @@ import { ScrollView, Text, View } from "react-native";
 import { ErrorState } from "@/components/ErrorState";
 import { EventRow, PACK_NOTE } from "@/components/organization/EventParts";
 import { LinkRow, NotFresh, PartnerBadge, PartnerGate } from "@/components/organization/MemberParts";
+import { PartnerLogo } from "@/components/organization/PartnerLogo";
+import { StatusChip } from "@/components/StatusChip";
 import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp } from "@/lib/api";
+import { isMonthly, lastDay, memberSinceLabel, percentOff } from "@/lib/memberships";
 import { manilaDay } from "@/lib/organization";
 import {
   benefitLines,
@@ -23,6 +26,8 @@ import {
   perkTerms,
 } from "@/lib/organizationMembers";
 import type { Partnership } from "@/lib/organizationMembersApi";
+import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useOrganizationEvents } from "@/store/organizationEvents";
 import { useOrganizationMembers } from "@/store/organizationMembers";
 
@@ -37,7 +42,7 @@ export default function PartnershipScreen() {
   const error = useOrganizationMembers((s) => s.partnershipError);
 
   const load = useCallback(() => useOrganizationMembers.getState().loadPartnership(), []);
-  useLiveRefresh(["identity"], load, { refreshOnFocus: false });
+  useLiveRefresh(["identity", "notifications"], load, { refreshOnFocus: false });
   useFocusEffect(
     useCallback(() => {
       // What was downloaded on the last visit is old news.
@@ -75,22 +80,29 @@ export default function PartnershipScreen() {
 const EVENTS_SHOWN = 3;
 
 function Content({ partnership }: { partnership: Partnership }) {
-  const { perk, results, events } = partnership;
+  const { perk, results, events, printingDiscount, perkStatus } = partnership;
   const benefits = benefitLines(partnership);
   const since = manilaDay(partnership.partnerSince);
   return (
     <>
-      <View className="gap-2">
-        <Text className="text-h2 text-text-primary" accessibilityRole="header">
-          {partnership.label}
+      {partnership.version != null ? (
+        <Text className="text-body text-text-secondary">
+          {partnership.label} · GRIDGO Partner since {memberSinceLabel(partnership.partnerSince.slice(0, 10)) ?? since}
         </Text>
-        <View className="flex-row flex-wrap items-center gap-2">
-          {partnership.benefits.badge ? <PartnerBadge /> : null}
-          {since ? <Text className="text-caption text-text-muted">Partner since {since}</Text> : null}
+      ) : (
+        <View className="gap-2">
+          <Text className="text-h2 text-text-primary" accessibilityRole="header">
+            {partnership.label}
+          </Text>
+          <View className="flex-row flex-wrap items-center gap-2">
+            {partnership.benefits.badge ? <PartnerBadge /> : null}
+            {since ? <Text className="text-caption text-text-muted">Partner since {since}</Text> : null}
+          </View>
         </View>
-      </View>
-
-      <PerkCard perk={perk} />
+      )}
+      <PartnerLogo partnership={partnership} />
+      <PerkCard perk={perk} status={perkStatus} />
+      {printingDiscount ? <PrintingDiscount discount={printingDiscount} /> : null}
 
       <View className="gap-2">
         <Text className="text-overline text-text-muted">RESULTS · {results.term.label.toUpperCase()}</Text>
@@ -156,8 +168,56 @@ function Content({ partnership }: { partnership: Partnership }) {
   );
 }
 
-function PerkCard({ perk }: { perk: Partnership["perk"] }) {
+function PrintingDiscount({ discount }: { discount: NonNullable<Partnership["printingDiscount"]> }) {
+  const live = discount.enabled && discount.officialReceiptsReleased && discount.status === "live";
+  const pesos = (minor: number) => formatPhp(minor).replace(/\.00$/, "");
+  return (
+    <View className="gg-card gap-2">
+      <Text className="text-overline text-text-muted">ORG PRINTING DISCOUNT</Text>
+      {discount.tiers.map(({ fromMinor, rateBps }, i) => {
+        const next = discount.tiers[i + 1];
+        const label = !next ? `${pesos(fromMinor)} and up`
+          : i === 0 ? `Below ${pesos(next.fromMinor)}` : `${pesos(fromMinor)} – ${pesos(next.fromMinor - 100)}`;
+        return (
+          <View key={fromMinor} className="flex-row justify-between gap-3">
+            <Text className="text-body text-text-primary">{label}</Text>
+            <Text className="text-body font-bold text-text-primary">{rateBps / 100}%</Text>
+          </View>
+        );
+      })}
+      <View className="flex-row items-center gap-3">
+        <Text className="flex-1 text-caption text-text-secondary">Orders placed from this Organization account only</Text>
+        <StatusChip tone={live ? "success" : "neutral"} icon={live ? "circle-check" : "clock"} label={live ? "Live" : "Starts soon"} />
+      </View>
+    </View>
+  );
+}
+
+function PerkCard({ perk, status }: { perk: Partnership["perk"]; status: Partnership["perkStatus"] }) {
   const colors = useThemeColors();
+  const showFee = usePlatformSettings((s) => serviceFeeVisibleToClient(s.settings));
+  if (status || isMonthly(perk)) {
+    const live = !!perk && status?.live === true;
+    const end = lastDay(status?.endsAt ?? perk?.endsAt);
+    return (
+      <View className="gg-card gap-3" testID="perk-card">
+        <Text className="text-overline text-text-muted">MEMBER PERK</Text>
+        <View className="flex-row items-center gap-2">
+          <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary">
+            {live ? isMonthly(perk) ? `${percentOff(perk)} printing${showFee ? " + GRIDGO fee" : ""}` : perkHeadline(perk.amountMinor) : "No perk right now"}
+          </Text>
+          <StatusChip label={live ? "Live" : "Inactive"} tone={live ? "success" : "neutral"} icon={live ? "circle-check" : "clock"} />
+        </View>
+        {live ? <Text className="text-body text-text-secondary">{perkTerms(perk)}</Text> : null}
+        {end && (!live || isMonthly(perk)) ? (
+          <View className="flex-row justify-between gap-3">
+            <Text className="text-body text-text-secondary">End date</Text>
+            <Text className="text-body font-bold text-text-primary">{end}</Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  }
   return (
     <View className="gg-card gap-3" testID="perk-card">
       <View className="flex-row items-center justify-between gap-3">

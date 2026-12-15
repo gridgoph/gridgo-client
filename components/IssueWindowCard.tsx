@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
@@ -13,6 +13,8 @@ import { ErrorState } from "@/components/ErrorState";
 import { EvidencePhotoList } from "@/components/EvidencePhotoList";
 import { IssueWindowCountdown } from "@/components/IssueWindowCountdown";
 import { StatusChip } from "@/components/StatusChip";
+import { RELEASE_CONFIRMATION } from "@/lib/heldPayment";
+import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { Issue, Order } from "@/lib/api";
 import * as api from "@/lib/api";
@@ -44,15 +46,15 @@ type Props = {
   order: Order;
   /** The order after the client closes it as fine. */
   onUpdated: (order: Order) => void;
-  /** The countdown reached zero: read the order again, which the platform has closed. */
-  onWindowElapsed?: () => void;
+  /** Read the order again after expiry or a report changes the payment hold. */
+  onRefresh?: () => void;
 };
 
 /**
  * The material-issue window, with both of its endings.
  *
- * Its length is one platform-wide setting, so the card reads it from
- * `GET /settings` rather than stating a number of its own. The window really
+ * Held payments have their own release clock. Legacy orders use the
+ * platform setting from `GET /settings`. The window really
  * expires under v2 — the platform stamps the expiry on the order and closes it
  * when it passes — so the time left is a fact worth showing, next to how long
  * ago the job arrived.
@@ -67,7 +69,7 @@ type Props = {
  * the file, printing and delivery checks — but that bundle is Operations'
  * only: the card says it happens and never shows or asks for any of it.
  */
-export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
+export function IssueWindowCard({ order, onUpdated, onRefresh }: Props) {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [windowHours, setWindowHours] = useState(DEFAULT_ISSUE_WINDOW_HOURS);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -91,6 +93,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
   const [showConsequences, setShowConsequences] = useState(false);
   const colors = useThemeColors();
   const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   // Another order's photos are never this report's.
   const photos = useProblemReport((state) => (state.orderId === order.id ? state.photos : NO_PHOTOS));
@@ -98,6 +101,14 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
   const removePhoto = useProblemReport((state) => state.removePhoto);
   const retryPhoto = useProblemReport((state) => state.retryPhoto);
 
+  const payment = order.heldPayment;
+  // Only the countdown needs to tick. It tells the form when this deadline passes.
+  const [elapsedDue, setElapsedDue] = useState<number | null>(null);
+  const disputed = payment?.status === "disputed";
+  const expiresAt = payment?.releaseDueAt ?? order.issueWindowExpiresAt;
+  const hours = payment ? 24 : windowHours;
+  const due = Date.parse(expiresAt ?? "");
+  const elapsed = payment?.status === "held" && elapsedDue === due;
   const load = useCallback(async () => {
     try {
       setIssues(await api.listIssues(order.id));
@@ -105,6 +116,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
     } catch {
       setLoadFailed(true);
     }
+    if (payment?.status) return;
     // The window's length is Operations' to change. A failure here only costs
     // the wording, so it falls back rather than blocking the report.
     try {
@@ -112,7 +124,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
     } catch {
       // Keep the default wording.
     }
-  }, [order.id]);
+  }, [order.id, payment?.status]);
 
   useEffect(() => {
     // Every write in `load` lands after an await; the async wrapper keeps the
@@ -127,38 +139,54 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
   const status = summarizeIssueWindow({
     state: order.state,
     openedAt,
-    expiresAt: order.issueWindowExpiresAt,
-    windowHours,
-    hasOpenIssue: Boolean(openIssue),
+    expiresAt,
+    windowHours: hours,
+    hasOpenIssue: disputed || Boolean(openIssue),
+    held: payment?.status === "held",
+    elapsedOnServer: elapsed,
+    now: serverNow(),
   });
+  const canAct = status.canReport && (!payment || payment.status === "held");
   const check = checkIssueDescription(description);
   const photoProblem = checkProblemPhotos(photos);
   const decision = issueDecisionView(openIssue?.faultDecision);
   const liveClock =
-    order.state === "issue_window_open" && Number.isFinite(Date.parse(order.issueWindowExpiresAt ?? ""));
+    order.state === "issue_window_open" && Number.isFinite(due) && (!payment || (payment.status === "held" && !openIssue && !elapsed));
 
-  const closeAsFine = async () => {
+  const beginAction = () => {
+    if (sending.current) return false;
+    if (!canAct || (payment && serverClockKnown() && serverNow().getTime() >= due)) {
+      onRefresh?.();
+      return false;
+    }
+    sending.current = true;
     setBusy(true);
     setError(null);
+    return true;
+  };
+
+  const closeAsFine = async () => {
+    if (!beginAction()) return;
     try {
       const updated = await api.confirmDelivery(order.id);
       setClosingAsFine(false);
       onUpdated(updated);
     } catch (e) {
+      if (payment) onRefresh?.();
       setClosingAsFine(false);
       setError(
         userFacingError(e, CLOSE_AS_FINE_FAILED),
       );
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
 
   const submit = async () => {
-    setBusy(true);
-    setError(null);
+    if (!beginAction()) return;
     try {
-      await api.reportIssue(order.id, {
+      const { issue } = await api.reportIssue(order.id, {
         problemType: kind,
         description: description.trim(),
         photoFileIds: storedFileIds(photos),
@@ -167,8 +195,15 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
       setOpen(false);
       setDescription("");
       useProblemReport.getState().reset();
-      await load();
+      if (payment) {
+        setIssues([issue]);
+        setLoadFailed(false);
+        onRefresh?.();
+      } else {
+        await load();
+      }
     } catch (e) {
+      if (payment) onRefresh?.();
       setConfirming(false);
       setError(
         userFacingError(
@@ -177,6 +212,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
         ),
       );
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -187,9 +223,9 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
         {/* Only when this says something the order's own state chip does not:
             that a report is already under review, or that the window has
             closed. "Issue window open" is already up in the header. */}
-        {openIssue ? (
+        {openIssue || disputed ? (
           <StatusChip tone="info" label="Issue under review" icon="clock" />
-        ) : !status.canReport ? (
+        ) : !status.canReport && !elapsed ? (
           <StatusChip tone="neutral" label="Issue window closed" icon="circle-check" />
         ) : null}
         {/* While the window is open and the order says when it closes, the
@@ -199,16 +235,20 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
           <View className="pb-2">
             <IssueWindowCountdown
               openedAt={openedAt}
-              expiresAt={order.issueWindowExpiresAt}
-              windowHours={windowHours}
+              expiresAt={expiresAt}
+              windowHours={hours}
               elapsedLabel={status.elapsedLabel}
-              onElapsed={onWindowElapsed}
+              onElapsed={() => {
+                if (payment && serverClockKnown() && serverNow().getTime() >= due) setElapsedDue(due);
+                onRefresh?.();
+              }}
             />
           </View>
         ) : null}
         <Text className="text-h3 text-text-primary">{status.headline}</Text>
         {/* Once Operations has a finding, it is the answer the detail promised. */}
         {decision ? null : <Text className="text-body text-text-secondary">{status.detail}</Text>}
+        {elapsed && !openIssue && onRefresh ? <SecondaryButton label="Refresh" onPress={onRefresh} /> : null}
         {status.consequences && !decision && !openIssue ? (
           <View className="gap-1">
             <Pressable
@@ -230,7 +270,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
             ) : null}
           </View>
         ) : null}
-        {!liveClock && (status.elapsedLabel || status.remainingLabel) ? (
+        {!payment && !liveClock && (status.elapsedLabel || status.remainingLabel) ? (
           <Text className="text-caption text-text-muted">
             {[status.elapsedLabel, status.remainingLabel].filter(Boolean).join(" · ")}
           </Text>
@@ -269,10 +309,10 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
 
       {error ? <ErrorState label="Not done" body={error} /> : null}
 
-      {status.canReport && !open ? (
+      {canAct && !open ? (
         <View className="gap-3">
           <PrimaryButton
-            label="Everything is fine"
+            label={payment ? "Got it" : "Everything is fine"}
             disabled={busy}
             onPress={() => setClosingAsFine(true)}
           />
@@ -287,7 +327,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
         </View>
       ) : null}
 
-      {status.canReport && open ? (
+      {canAct && open ? (
         <View className="gap-4">
           <FormField label="What is wrong">
             <OptionPicker
@@ -353,9 +393,9 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
       ) : null}
 
       <ConfirmDialog
-        visible={closingAsFine}
+        visible={canAct && closingAsFine}
         question={`Close ${order.title} as fine?`}
-        body={CLOSE_AS_FINE_BODY}
+        body={payment ? RELEASE_CONFIRMATION : CLOSE_AS_FINE_BODY}
         confirmLabel="Yes, everything is fine"
         cancelLabel="Not yet"
         busy={busy}
@@ -364,7 +404,7 @@ export function IssueWindowCard({ order, onUpdated, onWindowElapsed }: Props) {
       />
 
       <ConfirmDialog
-        visible={confirming}
+        visible={canAct && confirming}
         question={`Report "${issueKindLabel(kind).toLowerCase()}" on ${order.title}?`}
         body="This holds your supplier's payout while Operations reviews it, and cannot be withdrawn from the app. You get the outcome within 2 business days. Only one report can be open on a job at a time."
         confirmLabel="Send report"

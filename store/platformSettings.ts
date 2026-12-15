@@ -61,7 +61,10 @@ export const usePlatformSettings = create<PlatformSettingsState>()(
     {
       name: STORAGE_KEY,
       storage: createPersistStorage(),
-      partialize: (state) => ({ settings: state.settings }),
+      // Never route a cold launch into the new flow on a previous server’s opt-in.
+      partialize: ({ settings }) => ({
+        settings: settings ? { ...settings, newOrderFlow: undefined } : null,
+      }),
       onRehydrateStorage: () => () => {
         usePlatformSettings.setState({ hydrated: true });
       },

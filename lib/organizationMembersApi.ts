@@ -8,6 +8,7 @@
  */
 
 import { getApiBase, getAuthToken, request } from "@/lib/api";
+import type { PerkTerms } from "@/lib/membershipsApi";
 
 const MEMBERS = "/me/organization/members";
 const EVENTS = "/me/organization/events";
@@ -18,6 +19,7 @@ export type MemberTerm = { code: string; label: string; endsOn: string };
 export type MemberSource = "qr" | "link" | "list";
 
 export type MembersSummary = {
+  logoFileId?: string | null;
   label: string;
   term: MemberTerm;
   memberCount: number;
@@ -49,6 +51,7 @@ export type OrganizationMember = {
   version: number;
   ordersThisTerm: number;
   perksUsed: number;
+  perksPerMonth?: number;
   perksPerTerm: number | null;
 };
 
@@ -112,11 +115,29 @@ export type OrganizationEventOrder = {
 };
 export type OrganizationEventDetail = OrganizationEvent & { orders: OrganizationEventOrder[] };
 
+export type LogoReview = {
+  fileId: string;
+  status: "pending" | "approved" | "rejected";
+  submittedAt: string;
+  decidedAt?: string;
+  reason?: string;
+};
+
 export type Partnership = {
+  version?: number;
+  logoFileId?: string | null;
+  logoReview?: LogoReview | null;
+  perkStatus?: { live: boolean; endsAt: string | null };
+  printingDiscount?: {
+    status: "starting_soon" | "live";
+    enabled: boolean;
+    officialReceiptsReleased: boolean;
+    tiers: { fromMinor: number; rateBps: number }[];
+  };
   label: string;
   partnerSince: string;
   benefits: { badge: boolean; jointPromos: boolean; boothSupport: boolean };
-  perk: { amountMinor: number; maxOrdersPerTerm: number; endsAt: string } | null;
+  perk: (PerkTerms & { endsAt: string }) | null;
   results: {
     term: MemberTerm;
     memberCount: number;
@@ -217,6 +238,13 @@ export function getMemberListEntries(after: string | null = null): Promise<Membe
 
 export async function removeMemberListEntry(id: string): Promise<void> {
   await request(`${MEMBERS}/list/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function submitPartnerLogo(fileId: string, expectedVersion: number) {
+  return request<{ logoReview: LogoReview; logoFileId: string | null; version: number }>(
+    "/me/organization/partnership/logo",
+    { method: "PUT", body: JSON.stringify({ fileId, expectedVersion }) },
+  );
 }
 
 export async function getPartnership(): Promise<Partnership> {

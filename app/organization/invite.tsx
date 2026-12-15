@@ -7,6 +7,7 @@ import type Svg from "react-native-svg";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
 import { DoneLine, LinkRow, PartnerGate, ProblemLine, TextButton } from "@/components/organization/MemberParts";
+import { OrgTile } from "@/components/MemberParts";
 import { MemberQr } from "@/components/organization/MemberQr";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
@@ -107,6 +108,8 @@ export default function MemberInviteScreen() {
 function InviteCard({ label, term, link }: { label: string; term: { label: string; code: string; endsOn: string }; link: string }) {
   const notice = useMemberInvite((s) => s.notice);
   const replacing = useMemberInvite((s) => s.replacing);
+  const summary = useOrganizationMembers((s) => s.summary);
+  const branded = summary?.logoFileId !== undefined;
   const svg = useRef<Svg>(null);
   const [asking, setAsking] = useState(false);
   const setNotice = useMemberInvite.getState().setNotice;
@@ -139,44 +142,51 @@ function InviteCard({ label, term, link }: { label: string; term: { label: strin
 
   return (
     <View className="gap-4">
-      <View className="gap-1">
+      {!branded ? <View className="gap-1">
         <Text className="text-h2 text-text-primary" accessibilityRole="header">
           Invite {label} members
         </Text>
         <Text className="text-body text-text-secondary">
           Post this anywhere your members are. Each person asks to join, and you approve them.
         </Text>
-      </View>
+      </View> : null}
 
-      <View className="items-center gap-2">
-        <MemberQr ref={svg} link={link} label={label} term={term.label} />
+      <View className="gg-card items-center gap-2">
+        {branded ? (
+          <View className="w-full flex-row items-center gap-3">
+            <OrgTile entry={summary} size={40} />
+            <View className="flex-1">
+              <Text className="text-body-lg font-bold text-text-primary">{label}</Text>
+              <Text className="text-caption text-text-secondary">Org QR · members scan to join</Text>
+            </View>
+          </View>
+        ) : null}
+        <MemberQr ref={svg} width={branded ? 196 : undefined} link={link} label={label} term={term.label} />
         <Text className="text-center text-caption text-text-muted">
-          Members scan this with their phone camera. They need the GRIDGO app.
+          Scan with the GRIDGO app → Join an org. Each request waits for your approval.
         </Text>
-      </View>
-
-      <View className="flex-row items-center gap-1 rounded-field border border-outline bg-surface pl-4">
-        <Text selectable numberOfLines={1} ellipsizeMode="middle" testID="member-link" className="min-w-0 flex-1 text-body text-text-primary">
-          {link}
-        </Text>
-        <TextButton label="Copy" onPress={() => void copy()} />
+        <View className="w-full flex-row gap-2">
+          <View className="flex-1"><PrimaryButton label="Share link" onPress={() => void share()} disabled={replacing} /></View>
+          <View className="flex-1"><SecondaryButton label={branded ? "Copy link" : "Copy"} onPress={() => void copy()} /></View>
+        </View>
+        <View className="w-full flex-row items-center gap-2">
+          <Text selectable numberOfLines={1} ellipsizeMode="middle" testID="member-link" className="min-w-0 flex-1 text-caption text-text-secondary">
+            {link}
+          </Text>
+          <TextButton label="Save QR" onPress={() => void saveQr()} disabled={replacing} />
+        </View>
       </View>
 
       {notice ? (
         notice.tone === "error" ? <ProblemLine message={notice.message} /> : <DoneLine message={notice.message} />
       ) : null}
 
-      <View className="gap-3">
-        <PrimaryButton label="Share link" onPress={() => void share()} disabled={replacing} />
-        <SecondaryButton label="Save QR" onPress={() => void saveQr()} disabled={replacing} />
-      </View>
-
       <View className="items-center">
         <Text className="text-center text-caption text-text-muted">
           Works for {term.label}. {termEndsLine(term)}, then you get a new link.
         </Text>
         <TextButton
-          label={replacing ? "Making a new link…" : "Make a new link"}
+          label={replacing ? "Making a new link…" : branded ? "Make a new QR" : "Make a new link"}
           disabled={replacing}
           onPress={() => {
             setNotice(null);

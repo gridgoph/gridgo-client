@@ -32,9 +32,10 @@ export function PartnerBadge() {
 
 /** The label a member carries, shown to the officer exactly as members see it. */
 export function MemberLabel({ label }: { label: string }) {
+  const summary = useOrganizationMembers((s) => s.summary);
   return (
     <View className="flex-row">
-      <MemberChip label={`${label} member`} />
+      <MemberChip label={`${label} member`} logoFileId={summary?.label === label ? summary.logoFileId : null} />
     </View>
   );
 }
@@ -46,6 +47,7 @@ export function LinkRow({
   onPress,
   divided = false,
   boxed = false,
+  badge,
 }: {
   title: string;
   detail: string;
@@ -53,6 +55,7 @@ export function LinkRow({
   divided?: boolean;
   /** Stands on its own, as Account's rows do, instead of inside a shared card. */
   boxed?: boolean;
+  badge?: string;
 }) {
   const colors = useThemeColors();
   const edge = boxed ? " rounded-card border border-outline bg-surface" : divided ? " border-t border-outline-subtle" : "";
@@ -61,12 +64,15 @@ export function LinkRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
-      accessibilityHint={detail}
+      accessibilityHint={badge ? `${badge}. ${detail}` : detail}
       className={`gg-touch flex-row items-center gap-3 px-4 py-3${edge}`}
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body-lg font-medium text-text-primary">{title}</Text>
+        <View className="flex-row flex-wrap items-center gap-2">
+          <Text className="text-body-lg font-bold text-text-primary">{title}</Text>
+          {badge ? <Text className="rounded-pill bg-action-yellow px-2 text-caption font-bold text-action-yellow-on">{badge}</Text> : null}
+        </View>
         <Text className="text-caption text-text-muted" numberOfLines={2}>
           {detail}
         </Text>

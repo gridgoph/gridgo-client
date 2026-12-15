@@ -303,6 +303,7 @@ function AppNavigation() {
                   back"), and never the filesystem name `(tabs)`.
                 */}
                 <Stack.Screen name="(tabs)" options={tabShellOptions} />
+                <Stack.Screen name="services" options={pushedScreenOptions("Services")} />
                 {/*
                   Choosing what to print: two screens of one flow, so the band
                   names the flow rather than the screen. Neither title repeats the
@@ -606,6 +607,7 @@ function AppNavigation() {
                 <Stack.Screen name="vouchers" options={pushedScreenOptions("Vouchers")} />
                 {/* Organization members, the member's side (#475). */}
                 <Stack.Screen name="my-orgs/index" options={pushedScreenOptions("My orgs")} />
+                <Stack.Screen name="my-orgs/card" options={pushedScreenOptions("Member card")} />
                 <Stack.Screen name="my-orgs/join" options={pushedScreenOptions("Join an org")} />
                 <Stack.Screen name="join/[token]" options={pushedScreenOptions("Join an org")} />
                 {/* Founding Tester invites (client#323), from the path card and Account. */}
