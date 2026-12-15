@@ -1,8 +1,8 @@
-import type { AcceptedFormat, ArtworkLink, ExpressShop, PlatformSettings, StoredFile, User } from "@/lib/api";
+import type { AcceptedFormat, ApprovalMethod, ArtworkLink, ExpressShop, PlatformSettings, StoredFile, User } from "@/lib/api";
 import { cashCheckoutChoice } from "@/lib/cash";
 import { filePageCount, type ExpressProduct } from "@/lib/express";
 import { GRIDGO_OFFICE_LABEL } from "@/lib/gridgoOffice";
-import { serverNow } from "@/lib/serverClock";
+import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { canonicalCategoryCode } from "@/lib/productCategories";
 import { isOpenPrinter } from "@/lib/printerMap";
 
@@ -162,6 +162,7 @@ export type PaymentQuote = {
   dueMinor: number;
   methods: ("qr" | "cash")[];
   held: boolean;
+  expressConfirmation?: string;
   deliveryAddress: string | null;
   pickup: Shop["pickup"];
 };
@@ -172,11 +173,20 @@ type Offer = {
   totalMinor: number;
   readyAt: string;
   note?: string;
+  deliveryAddress?: string | null;
+  pickup?: Shop["pickup"];
   status: "open" | "accepted" | "superseded";
 };
 
+export function offerDestination(offer: Offer) {
+  if (offer.deliveryAddress?.trim() && !offer.pickup) return "Deliver to " + offer.deliveryAddress;
+  if (!offer.deliveryAddress && (offer.pickup === "shop" || offer.pickup === "office")) return pickupLabel(offer.pickup);
+  return null;
+}
+
 export type Deal = {
   id: string;
+  orderId?: string;
   version: number;
   supplierId: string | null;
   status: "waiting" | "discussing" | "agreed" | "expired" | "declined";
@@ -189,16 +199,26 @@ export type Deal = {
   payment?: PaymentQuote;
 };
 
+// Server status can change without a new version. Without a server clock,
+// keep the server's answer and let the next read or write settle the deadline.
+export function dealExpired(deal: Deal, now = serverNow().getTime()) {
+  return deal.status === "expired" ||
+    (!!deal.expiresAt && serverClockKnown() && Date.parse(deal.expiresAt) <= now);
+}
+
 export function canDiscussPrice(deal: Deal, job: Job) {
   return deal.priceMode === "negotiable" && (!job.service.express || deal.supplierId === null);
 }
 
 export function canReply(deal: Deal, job: Job, action: "message" | "accept" | "counter", offerId?: string) {
-  if (!canDiscussPrice(deal, job)) return false;
+  if (dealExpired(deal) || !canDiscussPrice(deal, job)) return false;
   if (action === "message") return editable(deal) || deal.status === "agreed";
   return (
     editable(deal) &&
-    deal.events.some((event) => event.kind !== "message" && event.status === "open" && event.id === offerId)
+    deal.events.some(
+      (event) => event.kind !== "message" && event.status === "open" && event.id === offerId &&
+        (action !== "accept" || deal.supplierId !== null || !!offerDestination(event)),
+    )
   );
 }
 
@@ -214,6 +234,8 @@ export function editable(deal: Deal) {
 export function agreedPayment(deal: Deal) {
   const p = deal.payment;
   if (
+    deal.orderId ||
+    dealExpired(deal) ||
     deal.status !== "agreed" ||
     !deal.fileChecked ||
     !deal.readyAt ||
@@ -233,13 +255,26 @@ export function agreedPayment(deal: Deal) {
   return p;
 }
 
-export function paymentMethods(p: PaymentQuote, settings: PlatformSettings, user: User | null) {
+export function agreementScope(deal: Deal) {
+  return "order-flow:" + deal.id + ":" + deal.version;
+}
+
+// These are Add products table listings. An Admin price offer does not
+// turn the underlying listing into a quote-only product.
+export function agreementApproval(settings: PlatformSettings, category: string): ApprovalMethod | null {
+  if (settings.approvalProofRequired !== true) return null;
+  return canonicalCategoryCode(category) === "corporate_event_merch" ? "drawn" : "one_tap";
+}
+
+export function paymentMethods(p: PaymentQuote, settings: PlatformSettings, user: User | null, express = false) {
   if (p.held === true) return [];
   const cash =
     p.methods.includes("cash") &&
-    cashCheckoutChoice(settings, user, {
-      fulfillmentMode: p.deliveryAddress ? "delivery" : "pickup",
-      clientQuote: p,
-    }).eligible;
+    (express
+      ? p.pickup === "shop" && !p.deliveryAddress && !!p.expressConfirmation?.trim()
+      : cashCheckoutChoice(settings, user, {
+          fulfillmentMode: p.deliveryAddress ? "delivery" : "pickup",
+          clientQuote: p,
+        }).eligible);
   return (["qr", "cash"] as const).filter((method) => (method === "cash" ? cash : p.methods.includes("qr")));
 }

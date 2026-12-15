@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "expo-router";
+import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useAppActive } from "@/hooks/useAppActive";
 
 import * as api from "@/lib/api";
@@ -7,9 +8,12 @@ import * as flow from "@/lib/serviceOrderApi";
 import {
   activeDeal,
   agreedPayment,
+  agreementApproval,
+  agreementScope,
   canReply,
   canSend,
   dateInput,
+  dealExpired,
   editable,
   matchingShops,
   orderedQuantity,
@@ -23,10 +27,18 @@ import {
   type Shop,
 } from "@/lib/serviceOrder";
 import { defaultPlaceDeps, resolveDefaultPlace, type DefaultPlaceSpot } from "@/lib/expressPlace";
+import { approvalDevice, approvalErrorMessage, approvalIsStale } from "@/lib/approvalProof";
+import { CASH_BARRED_REASON } from "@/lib/cash";
+import { apiErrorCode } from "@/lib/whoPrints";
+import { needsReplacementAcknowledgement } from "@/lib/expressReplacement";
+import { approvalStatus, useApproval } from "@/store/approval";
+import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { userFacingError } from "@/lib/copy";
 import { canonicalCategoryCode } from "@/lib/productCategories";
 import { liveGeneration } from "@/lib/live";
+import { PREVIEW_POLL_LIMIT, PREVIEW_STALLED, waitForPreviewPoll } from "@/store/express";
 import { useSession } from "@/store/session";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useShopProfiles } from "@/store/shopProfiles";
 
 type Step = "services" | "files" | "preview" | "map" | "big" | "payment";
@@ -51,14 +63,25 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   const [job, setJob] = useState<Job | null>(null);
   const [bigForm, saveBigForm] = useState<{ need: string; qty: string; date: string; original: Job } | null>(null);
   const [match, setMatch] = useState<Match | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [selection, select] = useState<Selection | null>(null);
   const [sheet, showSheet] = useState(false);
   const [trigger, setTrigger] = useState<api.BigOrderTrigger | null>(null);
-  const [deal, setDeal] = useState<Deal | null>(null);
+  const [received, setDeal] = useState<Deal | null>(null);
+  const now = useServerDeadlineNow(received?.expiresAt);
+  const deal: Deal | null = received && activeDeal(received) && dealExpired(received, now)
+    ? { ...received, status: "expired", payment: undefined }
+    : received;
   const [editing, setEditing] = useState(false);
   const [beforeEdit, saveOriginal] = useState<{ match: Match | null; job: Job; selection: Selection } | null>(null);
   const [error, setError] = useState("");
-  const [placed, setPlaced] = useState<{ orderId: string; express: boolean } | null>(null);
+  const [checkoutResult, setCheckoutResult] = useState<{ orderId: string; express: boolean; receipt: boolean } | null>(null);
+  // A request read can confirm checkout after a lost response. It doesn't say how the client paid.
+  const placed = useMemo(() => {
+    if (checkoutResult) return checkoutResult;
+    if (!received?.orderId) return null;
+    return { orderId: received.orderId, express: !!job?.service.express, receipt: false };
+  }, [checkoutResult, received?.orderId, job?.service.express]);
   const [busy, setBusy] = useState(false);
   const [approved, approve] = useState(false);
   const [owner] = useState(liveGeneration);
@@ -73,7 +96,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     if (placed && owner === liveGeneration())
       router.replace({
         pathname: placed.express ? "/express/order/[id]" : "/order/[id]",
-        params: { id: placed.orderId },
+        params: { id: placed.orderId, ...(placed.receipt ? { receipt: "1" } : {}) },
       });
   }, [placed, owner, router]);
 
@@ -122,6 +145,9 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   const readMatch = useCallback(
     async (draft: Job) => {
       quoteController.current?.abort();
+      setPreparing(false);
+      setMatch(null);
+      setError("");
       const controller = new AbortController();
       quoteController.current = controller;
       const active = () => mounted.current && !controller.signal.aborted && owner === liveGeneration();
@@ -132,13 +158,27 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
           if ("place" in where) origin.current = where.place;
         }
         const place = origin.current;
-        const result = await flow.quotes(draft, place, controller.signal);
+        let result = await flow.quotes(draft, place, controller.signal);
         if (!active()) return;
+        // A pending preview comes with an empty list. It is not a no-match answer.
+        for (let attempt = 1; result.previewPending === true; attempt++) {
+          if (attempt >= PREVIEW_POLL_LIMIT) {
+            setError(PREVIEW_STALLED);
+            return;
+          }
+          setPreparing(true);
+          await waitForPreviewPoll(controller.signal);
+          if (!active()) return;
+          result = await flow.quotes(draft, place, controller.signal);
+          if (!active()) return;
+        }
         const rows = matchingShops(draft, result.shops);
         setMatch({ job: draft, shops: rows, place });
         return rows;
       } catch {
         if (active()) setError("Shop prices couldn’t load. Try again.");
+      } finally {
+        if (active()) setPreparing(false);
       }
     },
     [owner],
@@ -154,13 +194,17 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }, [step, job, quantity, over, retry, readMatch, foreground]);
 
   useEffect(() => {
+    // Keep checking the last server version. A shop may have accepted just
+    // before expiry, starting a different deadline while this phone was away.
+    const deal = received;
     if (
       !foreground ||
+      placed ||
       !deal ||
-      (!editable(deal) && !(deal.status === "agreed" && sheet)) ||
+      (!editable(deal) && !(deal.status === "agreed" && (sheet || step === "payment"))) ||
       busy ||
       editing ||
-      step !== "map"
+      (step !== "map" && step !== "payment")
     )
       return;
     let active = true;
@@ -171,7 +215,14 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       try {
         const result = await flow.readDeal(deal.id);
         if (active && owner === liveGeneration() && !lock.current && sameRequest(deal, result.deal)) {
-          if (result.deal.version > deal.version || (result.deal.payment && !deal.payment)) setDeal(result.deal);
+          if (
+            result.deal.orderId ||
+            result.deal.version > deal.version ||
+            result.deal.status !== deal.status ||
+            (result.deal.payment && !deal.payment)
+          ) {
+            setDeal(result.deal);
+          }
           setError((previous) => (previous === "Waiting for an update. Reconnecting…" ? "" : previous));
         }
       } catch {
@@ -184,36 +235,56 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       active = false;
       clearInterval(timer);
     };
-  }, [deal, busy, editing, step, foreground, sheet, owner]);
+  }, [received, busy, editing, step, foreground, sheet, owner, placed]);
 
-  async function run(body: object, send: (key: string) => Promise<void>) {
+  // Choose the key only after all evidence is ready. Retrying the exact
+  // same submission must keep its key, even after a lost checkout response.
+  function keyFor(body: object) {
+    const signature = JSON.stringify(body);
+    if (last.current.body !== signature) last.current = { body: signature, key: api.newIdempotencyKey() };
+    return last.current.key;
+  }
+
+  async function run(send: () => Promise<void>) {
     if (lock.current || placed || !current()) return;
     lock.current = true;
     setBusy(true);
     setError("");
-    const signature = JSON.stringify(body);
-    if (last.current.body !== signature) last.current = { body: signature, key: api.newIdempotencyKey() };
     try {
-      await send(last.current.key);
+      await send();
       last.current.body = "";
       return true;
     } catch (failure) {
       if (!current()) return;
+      const code = apiErrorCode(failure);
+      const approval = approvalErrorMessage(code);
+      const replacement = code === "express_file_replacement_acknowledgement_required";
+      const paymentError = replacement ? "Tick the rule about changing your file, then try again."
+        : code === "cash_client_barred" ? CASH_BARRED_REASON : approval;
+      if (step === "payment" && paymentError && !approvalIsStale(code)) {
+        setError(paymentError);
+        if (replacement || code === "approval_proof_required")
+          void usePlatformSettings.getState().load({ refresh: true }).catch(() => undefined);
+        return;
+      }
       if (deal && failure instanceof api.ApiError && failure.status === 409) {
-        if (editing) cancelEdit();
-        go("map");
-        showSheet(true);
-        // Revoke the stale payment immediately. Polling resumes if the fresh read fails.
-        setDeal({ ...deal, payment: undefined });
+        // The write lock prevents another checkout while we check for an existing order.
         const result = await flow.readDeal(deal.id).catch(() => null);
         if (!current()) return;
         if (result && sameRequest(deal, result.deal)) {
           setDeal(result.deal);
+          if (result.deal.orderId) return;
           setError("The request changed. Review the latest reply before continuing.");
-        } else setError("Waiting for an update. Reconnecting…");
+        } else {
+          setDeal({ ...deal, payment: undefined });
+          setError("Waiting for an update. Reconnecting…");
+        }
+        if (editing) cancelEdit();
+        go("map");
+        showSheet(true);
         return;
       }
-      setError(userFacingError(failure, "Couldn’t confirm that. Please try again."));
+      setError(approval ?? userFacingError(failure, "Couldn’t confirm that. Please try again."));
     } finally {
       lock.current = false;
       if (current()) setBusy(false);
@@ -223,7 +294,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   // Admin can answer hours after submission. Reopen the owned request without
   // persisting artwork, chat, prices or shop identity on a shared phone.
   function resume(id: string) {
-    void run({ resume: id }, async () => {
+    void run(async () => {
       const { request, deal } = await flow.readDeal(id, true);
       if (!current()) return;
       if (deal.id !== id || !request || deal.supplierId !== (request.selection?.shop.supplierId ?? null)) throw new Error();
@@ -237,8 +308,21 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     });
   }
 
+  function clearLimitHint() {
+    if (over) setLimits((rows) => rows.filter((row) => row.serviceId !== job?.service.serviceId));
+  }
+
+  function cancelPreparation() {
+    if (!preparing) return;
+    quoteController.current?.abort();
+    setPreparing(false);
+    // The live check already cleared this limit. An edit must fetch fresh prices.
+    clearLimitHint();
+  }
+
   function change(next: Job) {
-    if (lock.current) return;
+    if (lock.current && !preparing) return;
+    cancelPreparation();
     setError("");
     approve(false);
     setJob(next);
@@ -310,7 +394,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
 
   function findShops() {
     if (!job || !approved || !quantity || lock.current) return;
-    void run({ check: quantity }, async () => {
+    void run(async () => {
       const hit = big ? await flow.checkLimit(job) : null;
       if (!current()) return;
       setTrigger(hit);
@@ -318,8 +402,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       // A raised limit can invalidate the hint which skipped the preview quote.
       const available = over ? await readMatch(job) : shops;
       if (!current()) return;
-      if (over) setLimits((rows) => rows.filter((row) => row.serviceId !== job.service.serviceId));
       if (available === undefined) return;
+      clearLimitHint();
       if (!available?.length) return setError("No shops match yet. Check your file and quantity.");
       if (selection) {
         const updated = available.find((s) => s.supplierId === selection.shop.supplierId);
@@ -340,7 +424,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       (!selection || target.supplierId !== selection.shop.supplierId || !canSend(selection.shop, target))
     )
       return;
-    void run({ target, draft: flow.jobBody(draft), version: deal?.version }, async (key) => {
+    void run(async () => {
       if (big) {
         const hit = await flow.checkLimit(draft);
         if (!current()) return;
@@ -352,6 +436,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
           return;
         }
       }
+      const key = keyFor({ target, draft: flow.jobBody(draft), replaces: deal?.id, version: deal?.version });
       const result = await flow.submit(draft, target, deal, key);
       if (!current()) return;
       if (result.deal.supplierId !== (target.target === "shop" ? target.supplierId : null)) throw new Error();
@@ -374,26 +459,51 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       !canReply(deal, job, action.action, action.action === "message" ? undefined : action.offerId)
     )
       return;
-    return run({ id: deal.id, version: deal.version, action }, async (key) => {
+    return run(async () => {
+      const key = keyFor({ id: deal.id, version: deal.version, action });
       const result = await flow.reply(deal, action, key);
       if (!sameRequest(deal, result.deal)) throw new Error();
       if (current()) setDeal(result.deal);
     });
   }
 
-  function checkout(method: "qr" | "cash") {
-    if (!deal || editing) return;
+  function checkout(method: "qr" | "cash", reviewed?: string, acknowledged = false) {
+    if (!deal || !job || editing) return;
     const payment = agreedPayment(deal);
-    if (!payment || !paymentMethods(payment, settings, useSession.getState().user).includes(method)) return;
-    void run({ id: deal.id, version: deal.version, method }, async (key) => {
-      const { orderId, express } = await flow.checkout(deal, method, key);
+    const isExpress = !!job.service.express;
+    if (!payment || !paymentMethods(payment, settings, useSession.getState().user, isExpress).includes(method)) return;
+    const confirmation = job.service.express ? payment.expressConfirmation : undefined;
+    if (job.service.express && (!confirmation?.trim() || confirmation !== reviewed)) return;
+    const acknowledgeReplacement = isExpress && method === "cash" && needsReplacementAcknowledgement(settings);
+    if (acknowledgeReplacement && !acknowledged) return;
+
+    const scope = agreementScope(deal);
+    if (!useArtworkRights.getState().agreed[scope]) return;
+    const proof = agreementApproval(settings, category);
+    const draft = useApproval.getState().drafts[scope];
+    if (proof && approvalStatus(draft, proof, scope) !== "given") return;
+
+    void run(async () => {
+      const artworkRights = await artworkRightsPayload();
+      const approval: api.ApprovalBody | undefined = proof ? {
+        accepted: true,
+        method: proof,
+        ...(proof === "drawn" ? { signatureFileId: await useApproval.getState().signatureFileId(scope) } : {}),
+        device: await approvalDevice(),
+      } : undefined;
+      // Loading the policy or uploading ink can outlast the payment window.
+      if (!current() || dealExpired(deal)) return;
+      const evidence = { confirmation, acknowledgeReplacement, artworkRights, approval };
+      const key = keyFor({ scope, method, evidence });
+      const { orderId, express } = await flow.checkout(deal, method, key, evidence);
       if (!orderId || typeof express !== "boolean") throw new Error();
-      if (current()) setPlaced({ orderId, express });
+      if (current()) setCheckoutResult({ orderId, express, receipt: express && method === "qr" });
     });
   }
 
   function back() {
-    if (busy) return;
+    if (busy && !preparing) return;
+    cancelPreparation();
     setError("");
     if (sheet) return closeSheet();
     if (step === "payment") {
@@ -431,7 +541,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     pick,
     change,
     back,
-    busy,
+    // A raised limit can start page polling inside findShops. Keep Preview editable while it waits.
+    busy: busy && !preparing,
     error,
     setError,
     retry: () => {
@@ -441,10 +552,11 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     bigForm,
     saveBigForm,
     limit,
-    over,
+    over: over && !preparing,
     trigger,
     setTrigger,
     shops,
+    preparing,
     place: match?.place ?? null,
     approved,
     approve,

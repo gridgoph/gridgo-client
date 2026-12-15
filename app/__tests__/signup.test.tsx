@@ -103,11 +103,11 @@ describe("SignupScreen", () => {
     await renderInSafeArea(<SignupScreen />);
     fireEvent.changeText(screen.getByLabelText("Full name"), "Ana Santos");
     fireEvent.changeText(screen.getByLabelText("Email"), "ana@company.com");
-    fireEvent.changeText(screen.getByLabelText("Password"), "a-long-gridgo-password");
-    fireEvent.changeText(screen.getByLabelText("Confirm password"), "a-long-gridgo-password");
+    fireEvent.changeText(screen.getByLabelText("Password"), "Eight-ok");
+    fireEvent.changeText(screen.getByLabelText("Confirm password"), "Eight-ok");
     await waitFor(() =>
       expect(screen.getByLabelText("Confirm password").props.value).toBe(
-        "a-long-gridgo-password",
+        "Eight-ok",
       ),
     );
 
@@ -116,7 +116,7 @@ describe("SignupScreen", () => {
     await waitFor(() => expect(mockSignUp.password).toHaveBeenCalled());
     expect(mockSignUp.password).toHaveBeenCalledWith({
       emailAddress: "ana@company.com",
-      password: "a-long-gridgo-password",
+      password: "Eight-ok",
       firstName: "Ana",
       lastName: "Santos",
     });

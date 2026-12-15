@@ -1,3 +1,5 @@
+import { agreementScope } from "@/lib/serviceOrder";
+import { agreeArtworkRights } from "@/test/legalGate";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { useServiceOrder } from "@/hooks/useServiceOrder";
 import * as api from "@/lib/api";
@@ -78,6 +80,7 @@ it("runs a shop request without a limits server, edits as a new revision, and ha
   await act(async () => {
     await result.current.reply({ action: "message", text: "Please confirm." });
   });
+  agreeArtworkRights(agreementScope(result.current.deal!));
   await act(() => result.current.checkout("qr"));
   expect(mockReplace).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "created" } });
   expect(call.mock.calls.some(([path]) => path.includes("big-order"))).toBe(false);

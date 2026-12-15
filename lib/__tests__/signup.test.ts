@@ -10,8 +10,7 @@ import {
   needsClientProfile,
   needsOrgName,
   PASSWORD_RULE,
-  PASSWORD_TOO_SHORT,
-  passwordLengthProblem,
+  newPasswordProblem,
   signupInput,
   type SignupFields,
 } from "@/lib/signup";
@@ -22,7 +21,7 @@ function fields(overrides: Partial<SignupFields> = {}): SignupFields {
     name: "Ana Santos",
     email: "ana@company.com",
     phone: "0917 123 4567",
-    password: "printit-2026-davao",
+    password: "Printit-2026-davao",
     ...overrides,
   };
 }
@@ -65,23 +64,28 @@ describe("checkSignupField", () => {
     expect(canSubmitSignup(fields({ accountType: "individual", orgName: "" }))).toBe(true);
   });
 
-  it("holds Clerk's own password floor rather than discovering it on submit", () => {
-    expect(MIN_PASSWORD_LENGTH).toBe(15);
-    expect(checkSignupField("password", fields({ password: "short" })).ok).toBe(false);
-    // 8–14 characters is exactly what Clerk refused after the app let it through.
-    expect(checkSignupField("password", fields({ password: "12345678" }))).toEqual({
-      ok: false,
-      reason: "Use at least 15 characters.",
-    });
-    expect(checkSignupField("password", fields({ password: "a".repeat(14) })).ok).toBe(false);
-    expect(checkSignupField("password", fields({ password: "a".repeat(15) })).ok).toBe(true);
+  it("counts Unicode code points and accepts an eight-character password", () => {
+    expect(MIN_PASSWORD_LENGTH).toBe(8);
+    expect(PASSWORD_RULE).toBe("At least 8 characters, 1 capital, 1 symbol");
+    expect(newPasswordProblem("A!1234😀")).toBe("Use at least 8 characters.");
+    expect(newPasswordProblem("É!12345😀")).toBeNull();
+    expect(canSubmitSignup(fields({ password: "ABCDEFG!" }))).toBe(true);
   });
 
-  it("states the rule and the shortfall in one set of words", () => {
-    expect(PASSWORD_RULE).toBe("At least 15 characters.");
-    expect(PASSWORD_TOO_SHORT).toBe("Use at least 15 characters.");
-    expect(passwordLengthProblem("a".repeat(14))).toBe(PASSWORD_TOO_SHORT);
-    expect(passwordLengthProblem("a".repeat(15))).toBeNull();
+  it.each([
+    ["lowercase!", "Add a capital letter."],
+    ["Upper123", "Add a symbol, like ! or #."],
+    ["Upper123 ", "Add a symbol, like ! or #."],
+    ["Upper123\\", "Add a symbol, like ! or #."],
+    ["Upper123★", "Add a symbol, like ! or #."],
+  ])("explains the missing requirement for %s", (password, reason) => {
+    expect(checkSignupField("password", fields({ password }))).toEqual({ ok: false, reason });
+  });
+
+  it("accepts all 31 permitted ASCII symbols", () => {
+    for (const symbol of "!\"#$%&'()*+,-./:;<=>?@[]^_`{|}~") {
+      expect(newPasswordProblem("Abcdefg" + symbol)).toBeNull();
+    }
   });
 
   it("accepts every address the API would, and no fewer", () => {
@@ -120,7 +124,7 @@ describe("signupInput", () => {
       signupInput(fields({ accountType: "business", orgName: "  Davao Events Co. " })),
     ).toEqual({
       email: "ana@company.com",
-      password: "printit-2026-davao",
+      password: "Printit-2026-davao",
       name: "Ana Santos",
       phone: "0917 123 4567",
       accountType: "business",
