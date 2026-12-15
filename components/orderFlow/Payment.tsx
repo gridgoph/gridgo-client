@@ -39,7 +39,7 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
   if (!p || !deal.readyAt) return (
     <FormScreen contentContainerStyle={{ padding: 16, gap: 12 }}>
       <ErrorLine text={dealExpired(deal) ? "This request has expired." : "Review the latest request before paying."} />
-      <Action title="View request" sub="GRIDGO" onPress={flow.back} />
+      <Action title="View request" sub={flow.selection?.shop.name ?? "GRIDGO"} onPress={flow.back} />
     </FormScreen>
   );
   const job = flow.job;
@@ -60,7 +60,7 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
             <Action
               title={selected === "cash" ? "Place cash order" : "Pay " + pinPesos(p.dueMinor)}
               sub={counterCash ? "Pay at pickup" : selected === "cash" ? "Bayad sa delivery" : "Magbayad"}
-              disabled={flow.busy || !selected || !ready}
+              disabled={flow.busy || !!flow.placed || !selected || !ready}
               onPress={() => flow.checkout(selected, reviewed, acknowledged)}
             />
           </Bar>
@@ -137,13 +137,13 @@ export function Payment({ flow, deal }: { flow: Flow; deal: Deal }) {
         onPress={() => show(!details)}
         className="min-h-11 justify-center"
       >
-        <Text className="text-body font-bold text-brand">{details ? "Hide details" : express ? "View preview" : "View details"}</Text>
+        <Text className="text-body font-bold text-brand">
+          {express ? (details ? "Hide preview" : "View preview") : (details ? "Hide details" : "View details")}
+        </Text>
       </Pressable>
       {details && job && (
-        <>
-          <Text className="text-body text-text-secondary">{artworkNames(job)}</Text>
-          {express && job.files.map(({ file }) => <ArtworkPreview key={file.fileId} file={file} />)}
-        </>
+        express ? job.files.map(({ file }) => <ArtworkPreview key={file.fileId} file={file} />)
+          : <Text className="text-body text-text-secondary">{artworkNames(job)}</Text>
       )}
       {needsAck && (
         <CheckboxRow label={replacementRule} checked={acknowledged} onChange={acknowledge} disabled={flow.busy} />

@@ -99,6 +99,7 @@ it("locks edits and opens payment only for an agreed, checked, balanced quote", 
   expect(editable(waiting)).toBe(true);
   expect(editable(agreed)).toBe(false);
   expect(agreedPayment(agreed)).toBe(agreed.payment);
+  expect(agreedPayment({ ...agreed, orderId: "already-placed" })).toBeNull();
   expect(agreedPayment({ ...agreed, status: "waiting" })).toBeNull();
   expect(agreedPayment({ ...agreed, fileChecked: false })).toBeNull();
   expect(agreedPayment({ ...agreed, agreedMinor: 100 })).toBeNull();

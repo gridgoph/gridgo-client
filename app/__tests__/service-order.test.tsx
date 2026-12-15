@@ -13,7 +13,8 @@ import { profileOf } from "@/test/shopProfileFixtures";
 import type { Flow } from "@/hooks/useServiceOrder";
 import * as api from "@/lib/api";
 import { usePlatformSettings } from "@/store/platformSettings";
-import { holdLegalLibrary } from "@/test/legalGate";
+import { agreementScope } from "@/lib/serviceOrder";
+import { agreeArtworkRights, holdLegalLibrary } from "@/test/legalGate";
 import { renderScreen } from "@/test/renderScreen";
 import { agreed, expressDeal, expressJob, job, service, shop, waiting } from "@/test/serviceOrder";
 
@@ -359,6 +360,8 @@ it("keeps Express approval unticked on a resumed quote and offers the file previ
   expect(screen.getByText(/^Pay ₱/)).toBeDisabled();
   mockArtwork.mockClear();
   await fireEvent.press(screen.getByText("View preview"));
+  expect(screen.getByText("Hide preview")).toBeTruthy();
+  expect(screen.getAllByText("Sample.pdf")).toHaveLength(1);
   expect(mockArtwork).toHaveBeenCalledWith("art", undefined);
   expect(screen.getByLabelText("Expand preview")).toBeTruthy();
 });
@@ -366,7 +369,17 @@ it("keeps Express approval unticked on a resumed quote and offers the file previ
 it("removes payment actions when the agreement expires", async () => {
   await renderScreen(<Payment flow={flow} deal={{ ...agreed, expiresAt: new Date(0).toISOString() }} />);
   expect(screen.getByText("This request has expired.")).toBeTruthy();
+  expect(screen.getByText(shop.name)).toBeTruthy();
   expect(screen.queryByText("Pay by QR")).toBeNull();
+});
+
+it("disables Pay while opening the placed order", async () => {
+  agreeArtworkRights(agreementScope(agreed));
+  const view = await renderScreen(<Payment flow={flow} deal={agreed} />);
+  expect(screen.getByText(/^Pay ₱/)).toBeEnabled();
+  const placed = { orderId: "order", express: false, receipt: false };
+  await view.rerender(<Payment flow={{ ...flow, placed }} deal={agreed} />);
+  expect(screen.getByText(/^Pay ₱/)).toBeDisabled();
 });
 
 it("keeps an explicitly disabled switch on the existing route", async () => {
