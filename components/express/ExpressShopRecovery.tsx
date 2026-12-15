@@ -2,12 +2,15 @@ import { Stack, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { OrderNotices } from "@/components/OrderNotices";
 import { FormScreen } from "@/components/FormScreen";
 import type { TopUpSettingsSource } from "@/components/QrTopUpForm";
 import { RefundOrderCard } from "@/components/refund/RefundOrderCard";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { ShopRecoveryCard } from "@/components/ShopRecoveryCard";
 import type { Order, Refund } from "@/lib/api";
+import { heldRefund } from "@/lib/heldPayment";
+import { currentRefund } from "@/lib/refunds";
 import { shopRecoveryRefundId, shopRecoveryView } from "@/lib/shopRecovery";
 
 /**
@@ -16,6 +19,8 @@ import { shopRecoveryRefundId, shopRecoveryView } from "@/lib/shopRecovery";
  * so a slow or failed refund list never lets the tracker show through.
  */
 export function expressShopRecoveryHeld(order: Order): boolean {
+  // File replacement refunds keep their own resend / map path after settlement.
+  if (heldRefund(order) && !order.expressOrder?.fileReplacement?.refund) return true;
   return shopRecoveryView(order) != null || shopRecoveryRefundId(order) != null;
 }
 
@@ -43,8 +48,8 @@ export function ExpressShopRecovery({
   headerEscape: ReactNode;
 }) {
   const router = useRouter();
-  const view = shopRecoveryView(order);
-  const refundId = view ? null : shopRecoveryRefundId(order);
+  const view = heldRefund(order) ? null : shopRecoveryView(order);
+  const refundId = view ? null : shopRecoveryRefundId(order) ?? currentRefund(refunds)?.id;
   const refund = refundId ? (refunds?.find((row) => row.id === refundId) ?? null) : null;
   const openRefund = () => router.push({ pathname: "/order/refund", params: { orderId: order.id, refundId: refundId ?? "" } });
   return (
@@ -53,6 +58,7 @@ export function ExpressShopRecovery({
       {headerEscape}
       {/* FormScreen: paying the rest for a dearer shop asks for a reference here. */}
       <FormScreen contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
+        <OrderNotices order={order} />
         {view ? (
           <ShopRecoveryCard order={order} view={view} onChanged={onChanged} settingsSource={settingsSource} />
         ) : refund ? (

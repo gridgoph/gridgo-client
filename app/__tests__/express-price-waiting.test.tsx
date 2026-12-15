@@ -30,6 +30,14 @@ beforeEach(() => {
 
 const props = { previous: null, now: FIXED_NOW, onResult: jest.fn(), onShowOrder: jest.fn() };
 
+it("keeps the acceptance timer and ordinary wait on a fixed request", async () => {
+  const order = discussingOrder(sentDiscussion(), { priceMode: "fixed", acceptBy: new Date(FIXED_NOW + 42000).toISOString() });
+  await renderScreen(<AcceptFirstScreen order={order} {...props} />);
+  expect(screen.getByLabelText("Pay the listed price after acceptance, next")).toBeTruthy();
+  expect(screen.getByLabelText("0:42 left")).toBeTruthy();
+  expect(mockRouter.push).not.toHaveBeenCalled();
+});
+
 it("says the shop wants to talk price, opens the chat once by itself, and says what a timeout does", async () => {
   const order = discussingOrder();
   const { rerender } = await renderScreen(<AcceptFirstScreen order={order} {...props} />);

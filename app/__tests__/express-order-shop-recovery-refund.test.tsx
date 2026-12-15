@@ -61,3 +61,14 @@ it("keeps the sent refund reachable when the refund list fails", async () => {
   expect(await screen.findByText("View refund")).toBeTruthy();
   expect(screen.queryByText("Choose another shop")).toBeNull();
 });
+
+it("shows the held refund before any recovery or replacement choice, even while checking an earlier receipt", async () => {
+  jest.mocked(api.listOrderRefunds).mockResolvedValue([]);
+  jest.mocked(api.getOrder).mockResolvedValue(shopCancelledExpressOrder(null, {
+    refundHold: true, heldPayment: { status: "refund_pending", releaseDueAt: null, releasedBy: null, releasedAt: null },
+  }));
+  await renderScreen(<ExpressOrderRoute />);
+  expect(await screen.findByText("Refund pending")).toBeTruthy();
+  expect(screen.queryByText("Choose another shop")).toBeNull();
+  expect(screen.queryByText("Add receiving QR")).toBeNull();
+});

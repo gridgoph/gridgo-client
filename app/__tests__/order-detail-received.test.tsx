@@ -92,3 +92,14 @@ it("keeps the full screen while a refund holds the job", async () => {
   expect(await screen.findByText("Specifications")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^View details\./ })).toBeNull();
 });
+
+it("keeps an open report visible without a release countdown or another confirmation", async () => {
+  const order = receivedOrder();
+  api.getOrder.mockResolvedValue({ ...order, heldPayment: { status: "disputed", releaseDueAt: order.issueWindowExpiresAt } });
+  await renderScreen(<OrderDetailScreen />);
+  expect(await screen.findByText("Payment on hold")).toBeTruthy();
+  expect(screen.getByText("Operations received your report.")).toBeTruthy();
+  expect(screen.queryByTestId("issue-window-countdown")).toBeNull();
+  expect(screen.queryByText("Got it")).toBeNull();
+  expect(screen.queryByText("Report a problem")).toBeNull();
+});

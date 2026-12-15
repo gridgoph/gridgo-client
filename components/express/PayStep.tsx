@@ -2,6 +2,7 @@ import { useRouter, type Href } from "expo-router";
 import { Bike, ChevronDown, House, MapPin, Receipt, RotateCw, Store, Wallet, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
+import { ExpressBigOrderNotice } from "@/components/BigOrderNotice";
 import { Pressable } from "@/components/Pressable";
 
 import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
@@ -373,6 +374,7 @@ export function PayStep() {
 
   return (
     <View className="gap-3">
+      {settings?.bigOrders?.enabled === true ? <ExpressBigOrderNotice /> : null}
       {withPrinter ? null : (
         <ChoiceChips
           label="Pick up or deliver"

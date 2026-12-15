@@ -6,6 +6,8 @@ import { acceptFirstExpress } from "@/test/acceptFirstFixtures";
 import { refund, refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
+
 const NOTE = "The assigned shop could not take the replacement file. Return the verified collection before asking another shop.";
 const order = (amountMinor: number) =>
   refundOrder({

@@ -1,3 +1,4 @@
+import { OrderNotices } from "@/components/OrderNotices";
 import { CashOrderCard } from "@/components/CashOrderCard";
 import { cashDebtOutstanding, cashOrderLine, isCashOrder } from "@/lib/cash";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -706,7 +707,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         <IssueWindowCard
           order={order}
           onUpdated={applyOrderUpdate}
-          onWindowElapsed={() => void load()}
+          onRefresh={() => void load()}
         />
       )}
     </Animated.View>
@@ -892,6 +893,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   const content = received ? (
     <View className="gg-page gap-6 pb-16 pt-4">
       {heading}
+      <OrderNotices order={order} />
 
       {sampleLink}
 
@@ -949,6 +951,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         ) : null}
 
         {heading}
+        <OrderNotices order={order} />
 
         {sampleLink}
 

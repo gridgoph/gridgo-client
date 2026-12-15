@@ -110,7 +110,7 @@ export function acceptFirstStage(
     if (reroute === "retrying") return "retrying";
     if (reroute === "discussion_choice") return "discussion_choice";
     if (reroute === "discussion_map") return "discussion_map";
-    const discussion = express.priceDiscussion?.status;
+    const discussion = express.priceMode === "fixed" ? null : express.priceDiscussion?.status;
     if (discussion === "discussing" || discussion === "price_sent") return "discussing";
     // An Ask price shop setting its prices waits on GRIDGO's minute on any
     // attempt: it never moves on by itself, and it has no price to compare (gridgo-api#530).

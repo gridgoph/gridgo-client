@@ -145,8 +145,10 @@ export function getOrderStateMeta(
 /** An order's own chip: its state, its route, and its payment plan. */
 export function orderStateMeta(
   order: Pick<Order, "state" | "fulfillmentMode" | "payments"> &
-    Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder">>,
+    Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder" | "heldPayment">>,
 ): OrderStateMeta {
+  if (order.heldPayment?.status === "disputed") return { label: "Issue under review", tone: "info", icon: "clock" };
+  if (order.heldPayment?.status === "refund_pending") return { label: "Refund pending", tone: "info", icon: "clock" };
   // The shop could not take the job (finding N1): gridgo-api leaves the fulfilment state where it was,
   // so ahead of every fulfilment label the chip says what holds it — the client's choice, or the
   // refund they chose, in the refund's own words — until GRIDGO closes the order.
@@ -305,7 +307,7 @@ export function orderNextAction(order: Order): OrderNextAction | null {
   // An open refund pauses the job: proofs, corrections, payments and the
   // issue window all wait on Operations' decision, so nothing is asked of
   // the client until it is made.
-  if (order.refundHold) return null;
+  if (order.refundHold || order.heldPayment?.status === "disputed" || order.heldPayment?.status === "refund_pending") return null;
   if (cashDebtOutstanding(order)) return { title: "Review your cash order", body: "Open the cash status for online repayment or Operations’ review. Cash stays unavailable until repayment is confirmed.", tone: "warning", icon: "wallet" };
   // The shop could not take the job, or asked for more time: the order is
   // stopped on the client's decision, so that decision comes before anything
@@ -415,6 +417,9 @@ const PAID_IN_FULL_WAITING_ON: Record<string, string> = {
 };
 
 export function orderWaitingOn(order: Order): string | null {
+  if (order.heldPayment?.status === "disputed") return "Operations is reviewing your report. Payment release is paused.";
+  if (order.heldPayment?.status === "refund_pending") return "Open the order to check your refund.";
+  if (order.heldPayment?.status === "refunded") return "GRIDGO has completed the refund.";
   // Ahead of the refund hold: GRIDGO raised this refund, the client asked for nothing, nothing is paused.
   const replacementLine = replacementCancelledLine(order);
   if (replacementLine) return replacementLine;

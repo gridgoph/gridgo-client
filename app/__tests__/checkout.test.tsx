@@ -34,6 +34,7 @@ jest.mock("@/lib/api", () => {
   return {
     ...actual,
     getSettings: jest.fn(),
+    checkBigOrder: jest.fn(),
     getCart: jest.fn(),
     getCatalogShop: jest.fn(),
     setCartFulfilment: jest.fn(),
@@ -719,4 +720,24 @@ it.each([false, true])("waits for the restored cart before considering Home auto
     await screen.findByText("Home");
     expect(api.setCartDropoffs).toHaveBeenCalledWith("cart_1", { defaultDropoff: home });
   }
+});
+
+it("checks the inclusive limit in pieces only when enabled", async () => {
+  const basket = cart({ lines: [line({ quantity: 10 })] });
+  api.getCart.mockResolvedValue(basket);
+  useCart.setState({ cart: basket });
+  api.getSettings.mockResolvedValue({ ...SETTINGS, bigOrders: { enabled: true } });
+  api.checkBigOrder.mockResolvedValue({ isBigOrder: true, triggers: [
+    { serviceName: "Flyers", orderedQuantity: 1000, limitQuantity: 1000, limitUnit: "pcs" },
+  ] });
+  await renderInSafeArea(<CheckoutScreen />);
+  expect(await screen.findByText("Big order · Flyers · 1,000 pcs")).toBeTruthy();
+  expect(api.checkBigOrder).toHaveBeenCalledWith([{ subcategoryCode: "flyers", quantity: 1000 }]);
+});
+
+it("does not probe an older API for limits", async () => {
+  api.checkBigOrder.mockClear();
+  await renderInSafeArea(<CheckoutScreen />);
+  await screen.findByText("Your order");
+  expect(api.checkBigOrder).not.toHaveBeenCalled();
 });

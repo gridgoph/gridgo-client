@@ -121,7 +121,7 @@ export default function RefundAccountScreen() {
       overlay={
         <ConfirmDialog
           visible={confirming}
-          question="Send your refund to this account instead?"
+          question={refund.destination ? "Send your refund to this account instead?" : "Send your refund to this account?"}
           body={
             approved
               ? "Your refund stays approved. Operations checks the new account before sending it."
@@ -155,7 +155,7 @@ export default function RefundAccountScreen() {
             {approved
               ? "Your refund stays approved. Operations checks the new account before anything is sent, so it may take a little longer."
               : "Operations checks this account before any refund is sent."}{" "}
-            The old QR is kept on the record.
+            {refund.destination ? "The old QR is kept on the record." : null}
           </Text>
         </View>
         <RefundAccountFields disabled={busy} />

@@ -40,10 +40,11 @@ beforeEach(() => {
   });
 });
 
-it("updates the map pin to the lowered total (₱19.25) instead of keeping the pre-Send ₱24 pin", async () => {
+it.each([undefined, "fixed"] as const)("shows the lowered total on the map after acceptance (price mode %s)", async (priceMode) => {
   const lowered = acceptedOrder(
     [QR_OPTION],
     {
+      priceMode,
       money: { ...MONEY, printingMinor: 1500, gridgoFeeMinor: 500, discountMinor: 75, totalMinor: 1925, printedPages: 20 },
       priceChanges: [
         {
