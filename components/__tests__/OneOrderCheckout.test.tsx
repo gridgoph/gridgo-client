@@ -147,3 +147,27 @@ it("lets the client reply to the latest shop message after acceptance", async ()
   expect(await screen.findByText("Yes")).toBeTruthy();
   expect(JSON.parse(String(call.mock.calls[1][1]?.body))).toMatchObject({ action: "message", text: "Yes", expectedVersion: 1 });
 });
+
+it.each(["waiting", "agreed"] as const)("asks once before cancelling a %s request", async status => {
+  holdLegalLibrary();
+  const initial = { ...express, deal: { ...express.deal, status } };
+  const call = jest.spyOn(api, "request");
+  if (status === "agreed") call.mockResolvedValueOnce(quote);
+  call.mockResolvedValueOnce({ deal: { ...initial.deal, status: "cancelled", version: 2 } });
+  await renderScreen(<Request id={waiting.id} initial={initial} next={jest.fn()} preferred="pickup" settings={settings} />);
+  if (status === "agreed") await screen.findByText("Looks right");
+  call.mockClear();
+
+  await fireEvent.press(screen.getByText("Cancel request"));
+  expect(screen.getByText("Cancel this request?")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Keep request"));
+  expect(screen.queryByText("Cancel this request?")).toBeNull();
+  expect(call).not.toHaveBeenCalled();
+
+  await fireEvent.press(screen.getByText("Cancel request"));
+  expect(call).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText("Cancel request"));
+  expect(await screen.findByText("Request cancelled")).toBeTruthy();
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(call.mock.calls[0][1]?.body))).toEqual({ action: "cancel", expectedVersion: 1 });
+});

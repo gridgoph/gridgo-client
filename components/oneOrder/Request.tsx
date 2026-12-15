@@ -3,6 +3,7 @@ import { Send } from "lucide-react-native";
 import { rememberOrder } from "@/store/oneOrders";
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormScreen } from "@/components/FormScreen";
 import { Action, Bar, ErrorLine, Steps } from "@/components/orderFlow/Common";
 import { useOneRequest } from "@/hooks/useOneRequest";
@@ -24,6 +25,7 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
   const [text, type] = useState("");
   const [counter, edit] = useState("");
   const [amount, enter] = useState("");
+  const [cancelVersion, askToCancel] = useState<number>();
   const orderId = detail?.deal.orderId;
   useEffect(() => {
     if (orderId) rememberOrder(orderId, id);
@@ -47,6 +49,22 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
   const minor = pesosToMinor(amount);
   const canCounter = !!minor && !!offer && minor < offer.totalMinor;
   const disabled = busy || elapsed;
+  const openCancel = () => askToCancel(deal.version);
+  const cancelDialog = (
+    <ConfirmDialog
+      visible={!disabled && cancelVersion === deal.version}
+      question="Cancel this request?"
+      body="You can’t reopen this request. Nothing was charged."
+      confirmLabel="Cancel request"
+      cancelLabel="Keep request"
+      tone="destructive"
+      onCancel={() => askToCancel(undefined)}
+      onConfirm={() => {
+        askToCancel(undefined);
+        void answer({ action: "cancel" });
+      }}
+    />
+  );
   const messageBox = (locked: boolean) => (
     <View className="flex-row items-center rounded-pill border border-outline px-3">
       <TextInput value={text} onChangeText={type} editable={!locked} placeholder={"Message " + shop.name + "…"}
@@ -58,16 +76,18 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
     </View>
   );
   if (deal.status === "agreed") return (
-    <Pay detail={detail} preferred={preferred} settings={settings} busy={disabled} error={error}
-      timeLeft={timer?.label} messageBox={messageBox} refresh={refresh} cancel={() => void answer({ action: "cancel" })} />
+    <>
+      <Pay detail={detail} preferred={preferred} settings={settings} busy={disabled} error={error}
+        timeLeft={timer?.label} messageBox={messageBox} refresh={refresh} cancel={openCancel} />
+      {cancelDialog}
+    </>
   );
   return (
     <FormScreen contentContainerStyle={{ padding: 18, gap: 14 }}
       footer={<Bar>
         {failure}
         {busy && <Text className="text-caption text-text-secondary">Sending…</Text>}
-        <Pressable accessibilityRole="button" className="gg-btn-secondary" disabled={disabled}
-          onPress={() => void answer({ action: "cancel" })}>
+        <Pressable accessibilityRole="button" className="gg-btn-secondary" disabled={disabled} onPress={openCancel}>
           <Text className="text-button text-text-primary">Cancel request</Text>
         </Pressable>
       </Bar>}>
@@ -125,6 +145,7 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
         </>}
       </View>}
       {messageBox(disabled)}
+      {cancelDialog}
     </FormScreen>
   );
 }
