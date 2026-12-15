@@ -12,6 +12,7 @@ import {
   dateWords,
   editable,
   jobSummary,
+  offerDestination,
   validDate,
   type Deal,
   type Job,
@@ -89,6 +90,7 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                 </Text>
               </View>
             );
+          const destination = deal.supplierId === null ? offerDestination(event) : null;
           const active = open && event.status === "open";
           return (
             <View key={event.id} className="mr-6 gap-2 rounded-card border border-brand bg-surface p-3">
@@ -100,12 +102,16 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
                 Ready {dateWords(event.readyAt, true)}
                 {event.note && " · " + event.note}
               </Text>
+              {destination && <Text className="text-body font-bold text-text-primary">{destination}</Text>}
+              {active && deal.supplierId === null && !destination && (
+                <ErrorLine text="Ask GRIDGO to confirm pickup or delivery before accepting." />
+              )}
               {event.status === "accepted" && <Text className="text-body font-bold text-success">Accepted ✓</Text>}
               {active && (
                 <View className="flex-row gap-2">
                   <Pressable
                     accessibilityRole="button"
-                    disabled={flow.busy}
+                    disabled={flow.busy || (deal.supplierId === null && !destination)}
                     className="gg-btn-secondary flex-1"
                     onPress={() => flow.reply({ action: "accept", offerId: event.id })}
                   >

@@ -319,3 +319,26 @@ it("includes attached design links in folded details without displaying the priv
   expect(screen.getByText(/Sample.pdf, .*link/)).toBeTruthy();
   expect(screen.queryByText(/drive.google.com/)).toBeNull();
 });
+
+it.each([
+  [{ deliveryAddress: "Saved destination" }, "Deliver to Saved destination"],
+  [{ pickup: "office" as const }, "Pick up at GRIDGO Office"],
+  [{ pickup: "shop" as const }, "Pick up at shop"],
+])("shows the Admin destination before acceptance %j", async (destination, label) => {
+  const deal = { ...waiting, supplierId: null, events: [{ ...offer, ...destination }] };
+  await renderScreen(<Discussion flow={flow} deal={deal} job={job} name="GRIDGO" />);
+  expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.getByText("Accept")).toBeEnabled();
+});
+
+it("blocks Admin acceptance without a destination", async () => {
+  const deal = { ...waiting, supplierId: null, events: [offer] };
+  await renderScreen(<Discussion flow={flow} deal={deal} job={job} name="GRIDGO" />);
+  expect(screen.getByText("Accept")).toBeDisabled();
+});
+
+it("leaves a clear retry when page preparation stalls", async () => {
+  await renderScreen(<Preview flow={{ ...flow, shops: null, approved: true, retry: jest.fn(), error: "Still preparing" }} job={job} />);
+  expect(screen.getByText("Try again")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Choose who prints it" })).toBeDisabled();
+});

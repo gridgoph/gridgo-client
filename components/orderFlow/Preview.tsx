@@ -102,7 +102,7 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
       overlay={flow.trigger && <BigNotice flow={flow} hit={flow.trigger} />}
       footer={
         <Bar>
-          <ErrorLine text={flow.error} retry={flow.retry} />
+          <ErrorLine text={flow.error} retry={flow.over ? flow.findShops : flow.retry} />
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: flow.approved }}
@@ -130,7 +130,7 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
             </View>
             {!flow.over && (
               <Text className="text-caption text-text-secondary">
-                {flow.shops ? flow.shops.length + " shops fit" : valid ? "Checking…" : ""}
+                {flow.shops ? flow.shops.length + " shops fit" : flow.preparing ? "Preparing pages…" : valid && !flow.error ? "Checking…" : ""}
               </Text>
             )}
           </Pressable>
@@ -138,7 +138,7 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
             title="Choose who prints it"
             sub="Hanapin sa mapa"
             onPress={flow.findShops}
-            disabled={!flow.approved || !valid || flow.busy || (!flow.over && !flow.shops && !flow.error)}
+            disabled={!flow.approved || !valid || flow.busy || (!flow.over && !flow.shops)}
           />
         </Bar>
       }

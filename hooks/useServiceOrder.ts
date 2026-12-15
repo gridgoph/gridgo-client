@@ -26,6 +26,7 @@ import { defaultPlaceDeps, resolveDefaultPlace, type DefaultPlaceSpot } from "@/
 import { userFacingError } from "@/lib/copy";
 import { canonicalCategoryCode } from "@/lib/productCategories";
 import { liveGeneration } from "@/lib/live";
+import { PREVIEW_POLL_LIMIT, PREVIEW_STALLED, waitForPreviewPoll } from "@/store/express";
 import { useSession } from "@/store/session";
 import { useShopProfiles } from "@/store/shopProfiles";
 
@@ -51,6 +52,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   const [job, setJob] = useState<Job | null>(null);
   const [bigForm, saveBigForm] = useState<{ need: string; qty: string; date: string; original: Job } | null>(null);
   const [match, setMatch] = useState<Match | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [selection, select] = useState<Selection | null>(null);
   const [sheet, showSheet] = useState(false);
   const [trigger, setTrigger] = useState<api.BigOrderTrigger | null>(null);
@@ -132,13 +134,27 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
           if ("place" in where) origin.current = where.place;
         }
         const place = origin.current;
-        const result = await flow.quotes(draft, place, controller.signal);
+        let result = await flow.quotes(draft, place, controller.signal);
         if (!active()) return;
+        // A pending preview comes with an empty list. It is not a no-match answer.
+        for (let attempt = 1; result.previewPending === true; attempt++) {
+          if (attempt >= PREVIEW_POLL_LIMIT) {
+            setError(PREVIEW_STALLED);
+            return;
+          }
+          setPreparing(true);
+          await waitForPreviewPoll(controller.signal);
+          if (!active()) return;
+          result = await flow.quotes(draft, place, controller.signal);
+          if (!active()) return;
+        }
         const rows = matchingShops(draft, result.shops);
         setMatch({ job: draft, shops: rows, place });
         return rows;
       } catch {
         if (active()) setError("Shop prices couldn’t load. Try again.");
+      } finally {
+        if (active()) setPreparing(false);
       }
     },
     [owner],
@@ -146,6 +162,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
 
   useEffect(() => {
     if (step !== "preview" || !job || !quantity || !foreground) return;
+    setPreparing(false);
+    setMatch(null);
     const timer = over ? null : setTimeout(() => void readMatch(job), 350);
     return () => {
       if (timer) clearTimeout(timer);
@@ -318,8 +336,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
       // A raised limit can invalidate the hint which skipped the preview quote.
       const available = over ? await readMatch(job) : shops;
       if (!current()) return;
-      if (over) setLimits((rows) => rows.filter((row) => row.serviceId !== job.service.serviceId));
       if (available === undefined) return;
+      if (over) setLimits((rows) => rows.filter((row) => row.serviceId !== job.service.serviceId));
       if (!available?.length) return setError("No shops match yet. Check your file and quantity.");
       if (selection) {
         const updated = available.find((s) => s.supplierId === selection.shop.supplierId);
@@ -445,6 +463,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     trigger,
     setTrigger,
     shops,
+    preparing,
     place: match?.place ?? null,
     approved,
     approve,

@@ -62,7 +62,7 @@ export function jobBody(job: Job) {
 }
 
 export function quotes(job: Job, place: DefaultPlaceSpot | null, signal: AbortSignal) {
-  return request<{ shops: Shop[] }>(base + "/shops", {
+  return request<{ shops: Shop[]; previewPending?: boolean }>(base + "/shops", {
     method: "POST",
     signal,
     body: JSON.stringify({ ...jobBody(job), origin: place && { lat: place.lat, lng: place.lng } }),

@@ -172,8 +172,16 @@ type Offer = {
   totalMinor: number;
   readyAt: string;
   note?: string;
+  deliveryAddress?: string | null;
+  pickup?: Shop["pickup"];
   status: "open" | "accepted" | "superseded";
 };
+
+export function offerDestination(offer: Offer) {
+  if (offer.deliveryAddress?.trim() && !offer.pickup) return "Deliver to " + offer.deliveryAddress;
+  if (!offer.deliveryAddress && (offer.pickup === "shop" || offer.pickup === "office")) return pickupLabel(offer.pickup);
+  return null;
+}
 
 export type Deal = {
   id: string;
@@ -198,7 +206,10 @@ export function canReply(deal: Deal, job: Job, action: "message" | "accept" | "c
   if (action === "message") return editable(deal) || deal.status === "agreed";
   return (
     editable(deal) &&
-    deal.events.some((event) => event.kind !== "message" && event.status === "open" && event.id === offerId)
+    deal.events.some(
+      (event) => event.kind !== "message" && event.status === "open" && event.id === offerId &&
+        (action !== "accept" || deal.supplierId !== null || !!offerDestination(event)),
+    )
   );
 }
 
