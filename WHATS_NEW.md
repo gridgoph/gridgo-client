@@ -21,6 +21,10 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1108 (Fix)
+
+- Home no longer has a big gap above Shop by category. Empty Checkout shows a day or night scene to match your theme.
+
 ## 1.0.1084 (Fix)
 
 - Orders show when your refund was sent, and Express tells you when you can pay.
