@@ -48,8 +48,8 @@ const ROW_INSET = { paddingHorizontal: pagePadding, gap: FEATURED_GAP } as const
  * show at rest, so the cut third says there is more; the row snaps card by
  * card and nothing moves by itself — no timer and no page dots.
  *
- * The block takes its own height and grows into whatever Home has left, so
- * larger text pushes Home down rather than clipping the cards (client#335).
+ * Keep the height of the cards and their captions, including larger text.
+ * Growing into spare height would open a gap above Shop by category.
  *
  * Prices are GRIDGO's own starting price — never a shop's figure and never
  * what other clients are printing.
@@ -84,7 +84,7 @@ export function HomeFeaturedPrints({ samples, loading, onPick, onSeeAll, onStale
   );
 
   return (
-    <View testID="featured-prints" style={{ flexGrow: 1, flexShrink: 0 }}>
+    <View testID="featured-prints" style={{ flexGrow: 0, flexShrink: 0 }}>
       <View className="flex-row items-center justify-between" style={{ minHeight: HEADING_HEIGHT }}>
         <Text className="text-h2 text-text-primary" accessibilityRole="header">
           Featured prints
