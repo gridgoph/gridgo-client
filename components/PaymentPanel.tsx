@@ -196,7 +196,7 @@ export function PaymentUnderReviewCard({
       </View>
 
       <Text className="text-caption text-text-muted">
-        {afterPayCopy(installment)} You get a notification either way, so there is nothing to
+        {afterPayCopy(installment, order)} You get a notification either way, so there is nothing to
         watch here.
       </Text>
     </View>

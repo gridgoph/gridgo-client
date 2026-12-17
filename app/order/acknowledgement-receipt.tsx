@@ -24,6 +24,7 @@ import {
   paymentRows,
   receiptAbsence,
   receiptAdjustments,
+  receiptPaidWords,
   receiptReadError,
   receiptStage,
 } from "@/lib/acknowledgementReceipt";
@@ -38,7 +39,7 @@ type Read =
 
 /**
  * The delivery acknowledgement receipt (gridgo-rider#152): what GRIDGO
- * delivered to the client's door and what they paid at checkout, numbered in
+ * delivered to the client's door and what they paid, numbered in
  * GRIDGO's one AR series. The rider's paper copy is the one both sides sign;
  * this is the client's own copy, with a PDF to keep. It is never an official
  * receipt, and GRIDGO's note saying so is always drawn as sent.
@@ -145,6 +146,7 @@ export default function AcknowledgementReceiptScreen() {
 
   const { receipt, order } = read;
   const group = order ? groupTag(order) : null;
+  const paidWords = receiptPaidWords(receipt.payments, order);
 
   const download = async () => {
     setSaving(true);
@@ -162,7 +164,7 @@ export default function AcknowledgementReceiptScreen() {
             {ACK_RECEIPT_TITLE}
           </Text>
           <Text className="text-body text-text-secondary">
-            {NOT_OFFICIAL_RECEIPT} It lists what is on this delivery and what you paid at checkout.
+            {NOT_OFFICIAL_RECEIPT} It lists what is on this delivery and {paidWords.listed}.
             The paper copy from your rider is the one you both sign.
           </Text>
         </View>
@@ -218,7 +220,7 @@ export default function AcknowledgementReceiptScreen() {
                 </View>
               ))}
               <Text className="pt-3 text-caption text-text-muted">
-                Paid at checkout. There is nothing to pay the rider.
+                {paidWords.closing}
               </Text>
             </View>
           </View>

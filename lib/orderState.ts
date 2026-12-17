@@ -13,6 +13,7 @@ import { cashDebtOutstanding, isCashOrder } from "@/lib/cash";
  */
 
 import { replacementCancelled, replacementCancelledLine } from "@/lib/replacementCancel";
+import { paymentStatusLabel } from "@/lib/copy";
 import { FILE_CHECK_AFTER_PAYMENT } from "@/lib/checkout";
 import type { Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
@@ -180,6 +181,23 @@ const UNCONFIRMED_META: Record<Exclude<UpfrontPayment, "confirmed">, OrderStateM
   rejected: { label: "Payment not confirmed", tone: "warning", icon: "triangle-alert" },
   open: { label: "Ready for production", tone: "info", icon: "clock" },
 };
+
+/**
+ * The payment words beside an order's price. GRIDGO's summary goes back to
+ * `unpaid` when a receipt is rejected, so the payment record says the rest and
+ * the words agree with the chip.
+ */
+export function orderPaymentLabel(order: PaymentFields & Pick<Order, "state"> & Partial<Pick<Order, "balanceMinor" | "downpaymentPercent">>): string {
+  const inFull = paysInFull(order);
+  // An Express order cancelled before its counter cash was paid keeps `cash_due`.
+  if (order.state === "cancelled" && order.paymentStatus === "cash_due") return paymentStatusLabel("cancelled_unpaid");
+  if (order.paymentStatus === "unpaid") {
+    const payment = upfrontPayment(order);
+    if (payment === "checking") return paymentStatusLabel("initial_payment_pending", inFull);
+    if (payment === "rejected") return UNCONFIRMED_META.rejected.label;
+  }
+  return paymentStatusLabel(order.paymentStatus, inFull);
+}
 
 /** The line under an authorized order whose payment is not confirmed. */
 function unconfirmedLine(order: Order, payment: Exclude<UpfrontPayment, "confirmed">): string {
