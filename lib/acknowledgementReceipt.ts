@@ -220,7 +220,8 @@ export function paymentRows(payment: AcknowledgementReceiptPayment): { label: st
 /**
  * How the receipt says it was paid: cash goes to the rider at the door, and a
  * missed cash delivery is repaid online before it goes out again. The order may
- * not have loaded, so the receipt's own payments decide where they can.
+ * not have loaded, so the receipt's own payments decide where they can. Any cash
+ * order counts: once cancelled, its status no longer says it was repaid.
  */
 export function receiptPaidWords(
   payments: readonly Pick<AcknowledgementReceiptPayment, "code" | "type">[],
@@ -231,7 +232,7 @@ export function receiptPaidWords(
     return { listed: "what you paid the rider in cash", closing: "Paid in cash to the rider. There is nothing more to pay the rider." };
   }
   if (inCash) return { listed: "what you paid", closing: "Paid in full. There is nothing more to pay the rider." };
-  if (order?.cash?.status === "no_show_repaid" || payments.some((payment) => payment.code === "redelivery")) {
+  if (order?.cash || payments.some((payment) => payment.code === "redelivery")) {
     return { listed: "what you paid online", closing: "Paid online after a missed delivery. There is nothing to pay the rider." };
   }
   return { listed: "what you paid at checkout", closing: "Paid at checkout. There is nothing to pay the rider." };

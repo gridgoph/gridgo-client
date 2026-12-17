@@ -149,9 +149,10 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
                 {updating ? <Text className="absolute text-body text-text-muted">Checking ready time…</Text> : null}
               </View>
             ) : null}
-            <View className="mt-3 flex-row items-baseline justify-between gap-3">
+            {/* Large text: the payment words take their own line rather than run off the card. */}
+            <View className="mt-3 flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <Text className="shrink text-body-lg font-medium text-text-primary">{updating ? "—" : money}</Text>
-              <Text className="text-caption text-text-muted">{updating ? "Checking payment…" : moneyNote}</Text>
+              <Text className="shrink text-caption text-text-muted">{updating ? "Checking payment…" : moneyNote}</Text>
             </View>
             {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0" /> : null}
           </>

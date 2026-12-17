@@ -27,6 +27,8 @@ describe("what the acknowledgement receipt says was paid", () => {
   it("says a missed cash delivery was repaid online, never at checkout or to the rider", () => {
     const words = { listed: "what you paid online", closing: "Paid online after a missed delivery. There is nothing to pay the rider." };
     expect(receiptPaidWords([paid()], order({ cash: { method: "cash", status: "no_show_repaid" } }))).toEqual(words);
+    // The server says `cancelled` over the repayment, and a free redelivery leaves no row of its own.
+    expect(receiptPaidWords([paid()], order({ state: "cancelled", cash: { method: "cash", status: "cancelled" } }))).toEqual(words);
     expect(receiptPaidWords([paid(), paid({ code: "redelivery", amountMinor: 5000 })], null)).toEqual(words);
   });
 
@@ -75,16 +77,30 @@ describe("what happens after a payment is sent", () => {
   const released = (state: string, over: object = {}) =>
     order({ state, expressOrder: { payment: { release: { method: "qr_ph", kind: "receipt_under_limit", at: "x", ...over } } } });
 
-  it.each(["payment_authorized", "production", "ready_for_dispatch", "issue_window_open"])("says the shop could start, at %s", (state) => {
+  const counterCash = { method: "cash_at_pickup", kind: "cash_at_pickup" };
+
+  it.each(["production", "supplier_self_qc", "ready_for_dispatch", "issue_window_open", "completed"])("says the shop was allowed to start, at %s", (state) => {
     expect(afterPayCopy("downpayment", released(state))).toBe(allowed);
+  });
+
+  it("says the shop can start, not that it did, when the job is released but not in production", () => {
+    expect(afterPayCopy("downpayment", released("payment_authorized"))).toBe("Your supplier can start production before this check is done.");
+  });
+
+  it.each(["cancelled", "supplier_assigned", "awaiting_initial_payment", "some_future_state"])("never says it at %s", (state) => {
+    expect(afterPayCopy("downpayment", released(state))).toBe(waits);
+  });
+
+  it.each(["payment_authorized", "production", "ready_for_dispatch", "cancelled"])("never says it for a counter cash release, at %s", (state) => {
+    expect(afterPayCopy("downpayment", released(state, counterCash))).toBe(waits);
   });
 
   it("keeps today's text when the shop waits for the check", () => {
     expect(afterPayCopy("downpayment")).toBe(waits);
     expect(afterPayCopy("downpayment", order({ state: "initial_payment_review" }))).toBe(waits);
     // An earlier shop's cash choice releases nothing for a receipt under review.
-    expect(afterPayCopy("downpayment", released("initial_payment_review", { method: "cash_at_pickup", kind: "cash_at_pickup" }))).toBe(waits);
-    expect(afterPayCopy("downpayment", released("payment_authorized", { method: "cash_at_pickup", kind: "cash_at_pickup" }))).toBe(waits);
+    expect(afterPayCopy("downpayment", released("initial_payment_review", counterCash))).toBe(waits);
+    expect(afterPayCopy("downpayment", released("payment_authorized", counterCash))).toBe(waits);
   });
 
   it("after a rejected receipt, only a shop that had not begun waits", () => {
