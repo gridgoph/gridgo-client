@@ -3,9 +3,14 @@ import { act, screen } from "@testing-library/react-native";
 import HowSoonScreen from "@/app/request/how-soon";
 import WhenScreen from "@/app/request/when";
 import { useCart } from "@/store/cart";
+import { draftFor, useOrderResume } from "@/store/orderResume";
+import { useReorderJob } from "@/store/reorderJob";
+import { useSession } from "@/store/session";
 import { setFlows } from "@/test/flowSwitches";
 import { renderScreen } from "@/test/renderScreen";
+import { file } from "@/test/serviceOrder";
 
+const mockReplace = jest.fn();
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   Redirect: ({ href }: { href: unknown }) => {
@@ -13,7 +18,7 @@ jest.mock("expo-router", () => ({
     return <Text testID="redirect">{JSON.stringify(href)}</Text>;
   },
   useFocusEffect: () => undefined,
-  useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: mockReplace }),
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock("@/lib/api", () => ({
@@ -73,4 +78,17 @@ it.each([[HowSoonScreen], [WhenScreen]])("keeps the old screens with both switch
   mockParams = { category: "marketing_collateral", subcategory: "flyers" };
   await renderScreen(<Screen />);
   expect(screen.queryByTestId("redirect")).toBeNull();
+});
+
+// "Order the regular way" pressed on Express just before the switch arrived: the file was dropped.
+it("brings a file handed on from Express when the switch arrives late", async () => {
+  mockReplace.mockClear();
+  useOrderResume.getState().reset();
+  useSession.setState({ user: { id: "client_1", role: "client" } as never });
+  useReorderJob.getState().start({ subcategory: "document_printing", answers: {}, files: [{ fileId: file.fileId, name: file.originalFilename, contentType: "application/pdf" }], lineId: null } as never);
+  mockParams = { category: "document_publication", subcategory: "document_printing" };
+  await renderScreen(<WhenScreen />);
+  await act(async () => setFlows({ one: true }));
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: "/services", params: { category: "document_publication", resume: "1" } });
+  expect(draftFor("client_1")).toMatchObject({ product: "ap_document_printing", fileIds: [file.fileId] });
 });

@@ -18,6 +18,7 @@ import type { PlatformSettings } from "@/lib/api";
 import type { Destination, Method, Placed } from "@/lib/onePay";
 import { Pay } from "./Pay";
 import { Label } from "./Controls";
+import { PLAIN_HEADER } from "./header";
 
 export function Request({ id, initial, next, settings, preferred, gone: onGone }: { gone?: () => void; settings: PlatformSettings; preferred: Destination; id: string; initial?: Detail; next: (detail: Detail) => void }) {
   const { detail, gone, error, timer, elapsed, answer, busy, refresh } = useOneRequest(id, initial);
@@ -37,7 +38,7 @@ export function Request({ id, initial, next, settings, preferred, gone: onGone }
   useEffect(() => { ended.current = onGone; });
   useEffect(() => { if (gone) ended.current?.(); }, [gone]);
   if (gone) return <RequestEnd title="Request unavailable." />;
-  const title = <Stack.Screen options={{ title: "Order request" }} />;
+  const title = <Stack.Screen options={{ title: "Order request", ...PLAIN_HEADER }} />;
   const failure = <ErrorLine text={error} retry={refresh} />;
   if (!detail) return <FormScreen>{title}{failure}{!error && <Text className="gg-page text-body text-text-secondary">Checking request…</Text>}</FormScreen>;
   const { deal, request: { job, shop } } = detail;

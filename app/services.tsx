@@ -40,6 +40,9 @@ export default function ServiceRoute() {
   }
   const open = id ? agreedRequestsOn(settings) : orderFlowOn(settings);
   if (started && !open) return <PausedRequest />;
+  // The copy of the settings kept on the phone has no switches in it.
+  if (id && !open && !settings?.newOrderFlow && !settings?.oneOrderFlow)
+    return <OneRequestGate older off={<Redirect href={category ? categoryHref(category) : "/request/category"} />} />;
   if (id && !category && open) return <RequestEntry key={id} id={id} />;
   if (!category || typeof category !== "string" || !/^[a-z0-9_]+$/.test(category))
     return <Redirect href="/request/category" />;

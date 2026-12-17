@@ -90,6 +90,9 @@ export const colors = {
     noticeInk: "#8A5A00",
     /** Shop ratings: a shop's initials and the small stars in its summary. */
     ratingInk: "#7A5C00",
+    /** The order calendar: a day a shop can make, and a rush day. The same in both themes. */
+    dayOpen: "#FFFFFF",
+    dayRush: "#D93A3D",
   },
   dark: {
     canvas: "#000000",
@@ -138,6 +141,8 @@ export const colors = {
     noticeTint: "#3A2E10",
     noticeInk: "#F0B03C",
     ratingInk: "#FFDE58",
+    dayOpen: "#FFFFFF",
+    dayRush: "#D93A3D",
   },
 } as const;
 

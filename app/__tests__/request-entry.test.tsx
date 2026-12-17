@@ -34,7 +34,7 @@ it("opens the resulting order when it already left the request list", async () =
 
 it("explains the pause and takes the client Home", async () => {
   await renderScreen(<PausedRequest />);
-  expect(mockTitle).toHaveBeenCalledWith({ title: "Request" });
+  expect(mockTitle).toHaveBeenCalledWith(expect.objectContaining({ title: "Request" }));
   expect(screen.getByText("This request is paused.")).toBeTruthy();
   expect(screen.getByText("Nothing was charged.")).toBeTruthy();
   await fireEvent.press(screen.getByText("Go home"));

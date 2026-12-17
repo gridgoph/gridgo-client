@@ -25,6 +25,7 @@ import { useApproval, approvalStatus } from "@/store/approval";
 import { useArtworkRights, artworkRightsPayload } from "@/store/artworkRights";
 import { ArtworkPreview } from "@/components/orderFlow/Preview";
 import { Choices, Label } from "./Controls";
+import { PLAIN_HEADER } from "./header";
 
 type Props = {
   detail: Detail; settings: PlatformSettings; preferred: Destination;
@@ -51,7 +52,7 @@ export function Pay(props: Props) {
   const messages = deal.events.filter(event => event.kind === "message");
   const sent = messages[messages.length - 1];
   const latest = messages.reverse().find(message => !message.mine);
-  const title = <Stack.Screen options={{ title: "Pay" }} />;
+  const title = <Stack.Screen options={{ title: "Pay", ...PLAIN_HEADER }} />;
   return (
     <FormScreen contentContainerStyle={{ padding: 18, gap: 16 }}
       footer={footer}>

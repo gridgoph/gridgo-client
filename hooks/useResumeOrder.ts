@@ -34,7 +34,7 @@ export function useResumeOrder(userId: string | null): void {
       const request = useOrderResume.getState().takeLink();
       const place = placeFor(userId);
       if (request) {
-        router.push({ pathname: "/services", params: { one: "1", requestId: request } });
+        router.push({ pathname: "/services", params: request });
       } else if (place && "draft" in place) {
         router.push({ pathname: "/services", params: { category: place.draft.category, resume: "1" } });
       } else if (place?.big) {

@@ -42,6 +42,7 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
   const [panel, show] = useState<"priority" | "list" | "method" | null>(null);
   const [sort, order] = useState<MapSort>("nearest");
   const [pad, measure] = useState(260);
+  const [room, fit] = useState(0);
   const [center, recenter] = useState(0);
   const quote = useOneQuote<MapResult>("shops", mapBody(job, timing, filters));
   const map = quote.data;
@@ -107,7 +108,7 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
           update({ ...filters, verifiedOnly: !filters.verifiedOnly });
         }} />
       </ScrollView>
-      <View className="flex-1">
+      <View className="flex-1" onLayout={e => fit(e.nativeEvent.layout.height)}>
         <PrinterMap frameSinglePrinter cards={cards} place={filters.place} selectedId={shop?.supplierId ?? null}
           minimumMinor={null} padBottom={pad} recenterKey={center} onPrinter={id => { remember(undefined); select(id); }} searching={quote.loading} />
         <Pressable accessibilityRole="button" accessibilityLabel="Centre on my location" className="absolute right-4 top-4 h-14 w-14 items-center justify-center rounded-pill bg-surface"
@@ -115,14 +116,15 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
           <Navigation size={19} color={c.textPrimary} />
         </Pressable>
         <View className="absolute bottom-0 left-0 right-0 gap-2 rounded-t-card bg-surface px-4 pb-3 pt-2"
-          onLayout={e => measure(e.nativeEvent.layout.height)} style={{ maxHeight: height * 0.52 }}>
+          onLayout={e => measure(e.nativeEvent.layout.height)} style={{ maxHeight: Math.max(height * 0.52, room - 16) }}>
           <View className="h-1 w-11 self-center rounded-pill bg-outline" />
-          <ScrollView contentContainerStyle={{ gap: 10 }}>
-            <ErrorLine text={quote.error || error || ""} retry={() => { clearError(); quote.retry(); }} />
-            {!!notice && <Text accessibilityRole="alert" className="text-body font-bold text-text-primary">{notice}</Text>}
-            {hit ? <Action title="Review big order" onPress={() => admin(hit)} /> :
-              shop ? (
-                <View className="gap-3 rounded-card border-2 border-action-yellow p-3">
+          <ErrorLine text={quote.error || error || ""} retry={() => { clearError(); quote.retry(); }} />
+          {!!notice && <Text accessibilityRole="alert" className="text-body font-bold text-text-primary">{notice}</Text>}
+          {hit ? <Action title="Review big order" onPress={() => admin(hit)} /> :
+            shop ? (
+              // On a small screen the details scroll. The action stays in view under them.
+              <View className="min-h-0 shrink gap-3 rounded-card border-2 border-action-yellow p-3">
+                <ScrollView className="shrink grow-0" contentContainerStyle={{ gap: 12 }}>
                   <View className="flex-row flex-wrap items-center justify-between">
                     {recommended && <Text className="rounded-pill bg-action-yellow px-3 py-1 text-caption font-bold text-action-yellow-on">GRIDGO&apos;S PICK FOR YOU</Text>}
                     <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={() => show("priority")}>
@@ -145,32 +147,26 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
                   </View>
                   {recommended && <Text className="text-caption text-text-secondary">Why: {pickReason(map?.pick ?? null)}</Text>}
                   {!shop.isOpenNow && shop.acceptStartsAt && <Text className="text-caption text-text-secondary">The 15 minutes start when the shop opens {dateWords(shop.acceptStartsAt, true)}.</Text>}
-                  {canRequest(shop, timing.mode) ?
-                    <>
-                      {!ready && !quote.error && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">
-                        {busy ? "Sending your request…" : locating ? "Checking your location…" : "Checking the latest price…"}
-                      </Text>}
-                      <Action title={"Send order to " + shop.name} disabled={!ready} onPress={() => submit(shop)} />
-                    </> :
-                    <>
-                      <Text className="text-body text-text-secondary">{unavailable(shop)}</Text>
-                      <Action title={map?.pick ? "Back to GRIDGO’s pick" : "Pick a date instead"} onPress={map?.pick ? () => select("") : pickDate} />
-                    </>}
-                </View>
-              ) : map && quote.fresh ? (
-                <>
-                  <Text className="text-center text-h2 text-text-primary">{timing.mode === "now" ? "No printer can take this Express order" : "No printer can meet this date"}</Text>
-                  {!!shops.length && <Text className="text-center text-body text-text-secondary">{shops.length} shops near you are on the map, but can’t take it right now. Tap one to see why.</Text>}
-                  {!!earliest(map) && <Text className="rounded-card bg-surface-variant p-3 text-caption text-text-primary">
-                    <Text className="font-bold text-rating-ink">Earliest a shop can make it: </Text>{earliest(map)}</Text>}
-                  <Action title="Pick a date instead" onPress={pickDate} />
-                  <Text className="text-center text-caption text-text-secondary">Takes you back to Preview, When do you need it. Your specs stay.</Text>
-                </>
-              ) : quote.loading && <Text className="text-body text-text-secondary">Checking printers…</Text>}
-            {!!shop && <Pressable accessibilityRole="button" className="min-h-11 items-center justify-center" onPress={() => show("list")}>
-              <Text className="text-body text-text-secondary">Or tap another shop on the map</Text>
-            </Pressable>}
-          </ScrollView>
+                  {canRequest(shop, timing.mode) ? !ready && !quote.error && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">
+                    {busy ? "Sending your request…" : locating ? "Checking your location…" : "Checking the latest price…"}
+                  </Text> : <Text className="text-body text-text-secondary">{unavailable(shop)}</Text>}
+                </ScrollView>
+                {canRequest(shop, timing.mode) ? <Action title={"Send order to " + shop.name} disabled={!ready} onPress={() => submit(shop)} /> :
+                  <Action title={map?.pick ? "Back to GRIDGO’s pick" : "Pick a date instead"} onPress={map?.pick ? () => select("") : pickDate} />}
+              </View>
+            ) : map && quote.fresh ? (
+              <ScrollView className="shrink grow-0" contentContainerStyle={{ gap: 10 }}>
+                <Text className="text-center text-h2 text-text-primary">{timing.mode === "now" ? "No printer can take this Express order" : "No printer can meet this date"}</Text>
+                {!!shops.length && <Text className="text-center text-body text-text-secondary">{shops.length} shops near you are on the map, but can’t take it right now. Tap one to see why.</Text>}
+                {!!earliest(map) && <Text className="rounded-card bg-surface-variant p-3 text-caption text-text-primary">
+                  <Text className="font-bold text-rating-ink">Earliest a shop can make it: </Text>{earliest(map)}</Text>}
+                <Action title="Pick a date instead" onPress={pickDate} />
+                <Text className="text-center text-caption text-text-secondary">Takes you back to Preview, When do you need it. Your specs stay.</Text>
+              </ScrollView>
+            ) : quote.loading && <Text className="text-body text-text-secondary">Checking printers…</Text>}
+          {!!shop && <Pressable accessibilityRole="button" className="min-h-11 items-center justify-center" onPress={() => show("list")}>
+            <Text className="text-body text-text-secondary">Or tap another shop on the map</Text>
+          </Pressable>}
         </View>
       </View>
       {panel === "priority" && isCompleteRanking(map?.ranking) && <Priorities ranking={map.ranking} close={close}

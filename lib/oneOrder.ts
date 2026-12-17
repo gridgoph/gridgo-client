@@ -1,4 +1,5 @@
-import { request, type BigOrderTrigger, type PlatformSettings, type StoredFile } from "@/lib/api";
+import { flowRequest } from "@/lib/oneFlowRequest";
+import { type BigOrderTrigger, type PlatformSettings, type StoredFile } from "@/lib/api";
 import { availableOptions, minimumQuantity } from "@/lib/serviceOptions";
 import { orderedQuantity, orderFlowOn, positive, type Job, type PrintService } from "@/lib/serviceOrder";
 import { jobBody, type PendingRequest } from "@/lib/serviceOrderApi";
@@ -29,7 +30,7 @@ export const documentsHref = () => oneStartHref(DOCUMENTS.category, "document_pr
 
 export function oneServices(category: string, query = "", signal?: AbortSignal) {
   const search = query.trim() ? "q=" + encodeURIComponent(query.trim()) : "categoryCode=" + encodeURIComponent(category);
-  return request<{ services: PrintService[]; requests: PendingRequest[] }>(oneBase + "/services?" + search, { signal });
+  return flowRequest<{ services: PrintService[]; requests: PendingRequest[] }>(oneBase + "/services?" + search, { signal });
 }
 
 // Area listings have no public starting rate. A job quote is required.

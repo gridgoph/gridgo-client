@@ -322,7 +322,7 @@ export function usePushNotifications(): void {
       if (cancelled || !current()) return;
       // The launch may have put the client back on this very request already.
       const request = requestInPath(destination);
-      if (!request || !requestIsOpen(request)) router.push(destination as Href);
+      if (!request || !requestIsOpen(request.requestId)) router.push(destination as Href);
       setPending(null);
       void useNotifications.getState().refresh();
       void getNotificationsNative()?.clearLastNotificationResponseAsync?.().catch(() => undefined);

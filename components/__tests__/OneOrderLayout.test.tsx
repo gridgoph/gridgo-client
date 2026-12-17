@@ -19,7 +19,7 @@ jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
   useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
 }));
-jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: () => undefined }));
+jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: () => undefined, HeaderTitle: jest.requireActual("react-native").Text }));
 jest.mock("@/hooks/useOneQuote", () => ({ useOneQuote: jest.fn() }));
 jest.mock("@/hooks/useAppActive", () => ({ useAppActive: () => false }));
 jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => {} }));
@@ -61,7 +61,7 @@ it.each([1, 1.3])("keeps a shop name wide enough for a whole word at text size %
 });
 
 async function printerStep() {
-  jest.spyOn(drafts, "restoreDraft").mockResolvedValue({ job, step: "map", timing: { mode: "dated", date: "2099-01-05" }, notice: "" });
+  jest.spyOn(drafts, "restoreDraft").mockResolvedValue({ job, step: "map", timing: { mode: "dated", date: "2099-01-05" }, notice: "", lost: {} });
   const saved = drafts.draftOf(job, "map", { category: "marketing_collateral" });
   await renderScreen(<Order settings={flowSettings({ one: true })} start={{ category: "marketing_collateral" }} saved={saved} />);
   await screen.findByText(new RegExp("Send order to " + shop.name));
@@ -78,7 +78,7 @@ it.each([[390, 1, false], [360, 1, true], [390, 1.3, true], [360, 1.3, true], [3
 
 it("titles the big order form Big order, also when a person comes back to it", async () => {
   phone(390, 1);
-  jest.spyOn(drafts, "restoreDraft").mockResolvedValue({ job, step: "big" as never, notice: "" });
+  jest.spyOn(drafts, "restoreDraft").mockResolvedValue({ job, step: "big" as never, notice: "", lost: {} });
   await renderScreen(<Order settings={flowSettings({ one: true, big: true })} start={{ category: "marketing_collateral" }}
     saved={drafts.draftOf(job, "preview", { category: "marketing_collateral" })} />);
   await screen.findByText("Send to GRIDGO");
@@ -95,13 +95,44 @@ it("draws one row for a product GRIDGO lists twice, and keeps Coming soon for th
   expect(screen.getAllByText("Coming soon")).toHaveLength(1);
 });
 
+// What GRIDGO answers: the shops' listing is named like the template, and its row like the shops' product.
+it("draws one row when the live listing's product has a name of its own, and marks the first one that can be ordered", async () => {
+  const soon = { ...service, serviceId: "ap_tarpaulins_banners", name: "Tarpaulins & banners", status: "soon" as const, controls: [], rates: [] };
+  const live = { ...service, serviceId: "listing_tarpaulin_ft", name: "Tarpaulins & banners", description: "", rates: [],
+    controls: [{ key: "box", label: "Product", options: [{ id: "item", label: "Tarpaulin" }] }] };
+  jest.spyOn(one, "oneServices").mockResolvedValue({ services: [{ ...soon, serviceId: "ap_mugs", name: "Mugs" }, soon, live], requests: [] } as never);
+  await renderScreen(<ServiceResults query="" category="marketing_collateral" pick={jest.fn()} />);
+  expect(await screen.findByText("Tarpaulin")).toBeTruthy();
+  expect(screen.getAllByRole("button")).toHaveLength(2);
+  expect(screen.getAllByText("Coming soon")).toHaveLength(1);
+  const marked = screen.getAllByRole("button").map((row) => JSON.stringify(row.children[0]).includes("bg-action-yellow"));
+  expect(marked).toEqual([false, true]);
+});
+
 // The product list kept the last product's pill, and its long title ran under the bell.
-it.each([[390, 1, false], [360, 1, true], [360, 1.3, true], [320, 1.3, true]])(
-  "gives the product list its own header at %s wide and text %s", async (width, scale, twoLines) => {
+it.each([[390, 1], [390, 1.3], [360, 1], [360, 1.3], [320, 1.3]])(
+  "gives the product list its own header at %s wide and text %s", async (width, scale) => {
     phone(width, scale);
     jest.spyOn(one, "oneServices").mockResolvedValue({ services: [], requests: [] } as never);
     await renderScreen(<Order settings={flowSettings({ one: true })} start={{ category: "marketing_collateral" }} />);
+    await screen.findByText(/No matching services yet/);
     expect(mockTitles.at(-1)).toBe("What do you want to print?");
     expect(mockHeader.headerRight).toBeTruthy();
-    expect(!!mockHeader.headerTitle).toBe(twoLines);
+    // The browser and the phone scale text differently, so the title always measures its room.
+    expect(mockHeader.headerTitle).toBeTruthy();
   });
+
+// A browser with larger text still reports normal text size, so neither may lean on it.
+it("lets a step title take two lines, and the size boxes grow with what they hold", async () => {
+  phone(390, 1);
+  await printerStep();
+  const title = mockHeader.headerTitle as (props: object) => React.ReactElement;
+  await renderScreen(<>
+    {title({ children: "Who prints it?" })}
+    <Controls job={{ ...job, service: { ...service, measureUnit: "ft" }, measurement: { width: 689, height: 975 } }} change={jest.fn()} />
+  </>);
+  expect(screen.getAllByText("Who prints it?")[0].props.numberOfLines).toBe(2);
+  const box = StyleSheet.flatten(screen.getByLabelText("Decrease Width").parent!.props.style);
+  expect(box).toMatchObject({ minWidth: 150 });
+  expect(box.flexBasis).toBeUndefined();
+});

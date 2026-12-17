@@ -4,7 +4,7 @@ import { ActivityIndicator, View } from "react-native";
 import { ErrorLine } from "@/components/orderFlow/Common";
 import { PausedRequest } from "@/components/orderFlow/RequestEntry";
 import { Screen } from "@/components/Screen";
-import { oneOrderOn } from "@/lib/oneOrder";
+import { agreedRequestsOn, oneOrderOn } from "@/lib/oneOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 /**
@@ -12,8 +12,14 @@ import { usePlatformSettings } from "@/store/platformSettings";
  * on the phone is never trusted, so a launch reads it again before deciding
  * that a request is paused.
  */
-export function OneRequestGate({ children }: { children: ReactNode }) {
-  const on = usePlatformSettings(s => oneOrderOn(s.settings));
+export function OneRequestGate({ children, older = false, off = <PausedRequest /> }: {
+  children?: ReactNode;
+  /** A request of the older flow or a big order, which have their own switches. */
+  older?: boolean;
+  /** Drawn when GRIDGO says it is off. */
+  off?: ReactNode;
+}) {
+  const on = usePlatformSettings(s => older ? agreedRequestsOn(s.settings) : oneOrderOn(s.settings));
   const [read, answer] = useState<"waiting" | "answered" | "failed">(on ? "answered" : "waiting");
   useEffect(() => {
     if (read !== "waiting") return;
@@ -23,7 +29,7 @@ export function OneRequestGate({ children }: { children: ReactNode }) {
     return () => { current = false; };
   }, [read]);
   if (on) return children;
-  if (read === "answered") return <PausedRequest />;
+  if (read === "answered") return off;
   return <Screen>
     <Stack.Screen options={{ title: "Order request" }} />
     <View className="gg-page gap-4 pt-6">

@@ -1,3 +1,4 @@
+import { usePendingRequests } from "@/hooks/usePendingRequests";
 import { requestAlertPath } from "@/lib/serviceRequests";
 import { agreedRequestsOn } from "@/lib/oneOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
@@ -78,7 +79,9 @@ export function NotificationInbox() {
   const applicationSentBack = useSession((state) => businessApplicationSentBack(state.user));
   const accountType = useSession((state) => state.user?.accountType);
   const applicationNoticeId = openApplicationNoticeId(items, applicationSentBack);
-  const { needYou, updates } = partitionInbox(items, { applicationNoticeId });
+  const requests = usePendingRequests();
+  const waitingRequests = new Set(requests.filter((row) => row.actionBy === "client").map((row) => row.id));
+  const { needYou, updates } = partitionInbox(items, { applicationNoticeId, waitingRequests });
   const splitInbox = needYou.length > 0 && updates.length > 0;
 
   function renderRow(group: NotificationGroup) {

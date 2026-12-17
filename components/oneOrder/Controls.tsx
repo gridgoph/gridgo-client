@@ -44,7 +44,7 @@ function Counter({ label, value, unit, update, min = 0, step = 1, dimension = fa
   const { fontScale } = useWindowDimensions();
   const shown = typed ?? (value ? String(dimension ? value / 1000 : value) : "");
   return (
-    <View style={{ flexBasis: dimension ? 150 * fontScale : undefined }} className="min-h-12 grow flex-row items-center justify-between rounded-pill border border-outline bg-surface">
+    <View style={{ minWidth: dimension ? 150 * fontScale : undefined }} className="min-h-12 grow flex-row items-center justify-between rounded-pill border border-outline bg-surface">
       <Pressable accessibilityRole="button" accessibilityLabel={"Decrease " + label} disabled={value <= min}
         className="min-h-12 min-w-11 items-center justify-center" onPress={() => update(Math.max(min, value - step))}>
         <Minus size={16} color={value <= min ? c.textMuted : c.textPrimary} />

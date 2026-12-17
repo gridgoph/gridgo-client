@@ -2,6 +2,7 @@ import { Redirect, Stack, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { Screen } from "@/components/Screen";
+import { PLAIN_HEADER } from "@/components/oneOrder/header";
 import { Action, ErrorLine } from "./Common";
 import { openRequests, readDeal } from "@/lib/serviceOrderApi";
 import { requestPath } from "@/lib/serviceRequests";
@@ -15,7 +16,7 @@ export function RequestEnd({ title, detail }: { title: string; detail?: string }
   const router = useRouter();
   return (
     <Screen>
-      <Stack.Screen options={{ title: "Request" }} />
+      <Stack.Screen options={{ title: "Request", ...PLAIN_HEADER }} />
       <View className="gg-page gap-4 pt-6">
         <Text className="text-h2 text-text-primary">{title}</Text>
         {detail && <Text className="text-body text-text-secondary">{detail}</Text>}

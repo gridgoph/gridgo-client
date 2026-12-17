@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { oneOrderOn, oneStartHref } from "@/lib/oneOrder";
+import { CarryOver } from "@/components/oneOrder/CarryOver";
+import { oneOrderOn } from "@/lib/oneOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 import { DeadlineCalendar, DeadlineCalendarSkeleton } from "@/components/DeadlineCalendar";
@@ -94,7 +95,7 @@ export default function WhenScreen() {
   // The one order flow asks for the day on Preview. A basket from before it
   // still moves its groups to another date here.
   const one = usePlatformSettings((s) => oneOrderOn(s.settings));
-  if (one && mode !== "group") return <Redirect href={category ? oneStartHref(category, subcategory) : "/request/category"} />;
+  if (one && mode !== "group") return category ? <CarryOver carried category={category} subcategory={subcategory} /> : <Redirect href="/request/category" />;
   return <WhenStep />;
 }
 

@@ -275,8 +275,12 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     } catch (failure) {
       if (!current()) return;
       const code = apiErrorCode(failure);
-      if (unified && step === "big" && code === "not_found")
+      if (unified && step === "big" && code === "not_found") {
+        // Ask whether the whole flow went off. If it did, the order pauses.
+        await usePlatformSettings.getState().load({ refresh: true }).catch(() => undefined);
+        if (!current()) return;
         return setError("GRIDGO can’t take this big order right now. Return to Preview to lower the quantity.");
+      }
       if (code === "not_found") return setPaused(true);
       if (unified && step === "big") {
         if (code === "order_flow_target_changed") return setError("The quantity no longer needs GRIDGO review. Return to Preview to choose a shop.");

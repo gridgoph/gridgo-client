@@ -16,6 +16,9 @@ export function serviceHref(query: string, service: PrintService, box?: string) 
   return { pathname: "/services" as const, params: { category: "search", q: query, product: service.serviceId, box } };
 }
 
+/** An order opened from a past request names no category, so it has no list to step back to. */
+export const hasList = ({ category }: Start) => category !== "request";
+
 export type PickService = (service: PrintService, box?: string) => void;
 
 function rows(services: PrintService[]) {
@@ -28,7 +31,9 @@ function rows(services: PrintService[]) {
   // GRIDGO can list one product twice: a template with no shops yet, and the
   // shops' own live listings. Only the one a client can order is drawn.
   const same = (title: string) => title.trim().toLowerCase();
-  const live = new Set(all.filter(row => canChoose(row.service)).map(row => same(row.title)));
+  // A live listing's row is titled by the shops' product ("Tarpaulin"), so its
+  // service name ("Tarpaulins & banners") counts too.
+  const live = new Set(all.filter(row => canChoose(row.service)).flatMap(row => [same(row.title), same(row.service.name)]));
   return all.filter(row => canChoose(row.service) || !live.has(same(row.title)));
 }
 
@@ -42,7 +47,7 @@ export function Services({ start, pick }: { start: Start; pick: PickService }) {
         <TextInput accessibilityLabel="Search services" value={query} onChangeText={search}
           className="min-h-14 flex-1 text-body text-text-primary" placeholder="Search what GRIDGO prints" placeholderTextColor={c.textMuted} />
       </View>
-      <ServiceResults category={start.category} query={query} pick={pick} start={start} />
+      <ServiceResults category={hasList(start) ? start.category : ""} query={query} pick={pick} start={start} />
     </FormScreen>
   );
 }
@@ -74,6 +79,8 @@ export function ServiceResults({ query, category, pick, start }: { start?: Start
   if (!result || result.key !== key) return <ActivityIndicator accessibilityLabel="Checking services" />;
   if (result.error) return <ErrorLine text={result.error} retry={() => retry(n => n + 1)} />;
   const options = rows(result.items ?? []);
+  // The yellow mark leads to something a client can order.
+  const first = options.findIndex(({ service }) => canChoose(service));
   return (
     <View className="gap-3">
       {!!query && <Label>{options.length + (options.length === 1 ? " result" : " results")}</Label>}
@@ -85,8 +92,8 @@ export function ServiceResults({ query, category, pick, start }: { start?: Start
           <Pressable key={service.serviceId + ":" + box} accessibilityRole="button" disabled={!open}
             accessibilityState={{ disabled: !open }} onPress={() => pick(service, box)}
             className="min-h-20 flex-row items-center gap-3 rounded-card bg-surface-variant px-4 py-3">
-            <View className={i === 0 ? "h-11 w-11 items-center justify-center rounded-field bg-action-yellow" : "h-11 w-11 items-center justify-center rounded-field bg-surface-high"}>
-              <ServiceSymbol symbol={service.symbol} color={i === 0 ? c.actionYellowOn : c.textPrimary} />
+            <View className={i === first ? "h-11 w-11 items-center justify-center rounded-field bg-action-yellow" : "h-11 w-11 items-center justify-center rounded-field bg-surface-high"}>
+              <ServiceSymbol symbol={service.symbol} color={i === first ? c.actionYellowOn : c.textPrimary} />
             </View>
             <View className="flex-1">
               <Text className="text-body-lg font-bold text-text-primary">{title}</Text>

@@ -20,8 +20,9 @@ export function draftOf(job: Job, step: OrderDraft["step"], rest: Omit<OrderDraf
     sizeCounts: job.sizeCounts,
     fileIds: job.files.map(({ file }) => file.fileId),
     sizeOverrideFileIds: job.sizeOverrideFileIds,
-    hadLinks: job.links.length > 0 || undefined,
-    hadNotes: !!job.specialInstructions?.trim() || undefined,
+    // Still missing after one reload is still missing after the next.
+    hadLinks: rest.hadLinks || job.links.length > 0 || undefined,
+    hadNotes: rest.hadNotes || !!job.specialInstructions?.trim() || undefined,
   };
 }
 
@@ -54,12 +55,15 @@ function manilaToday() {
   return new Date(serverNow().getTime() + 8 * 3600000).toISOString().slice(0, 10);
 }
 
-export type RestoredOrder = { job: Job; step: OrderDraft["step"]; timing?: Timing; notice: string };
+/** What the client had typed that is never kept, and is asked for again. */
+export type Lost = { links?: boolean; notes?: boolean };
+export type RestoredOrder = { job: Job; step: OrderDraft["step"]; timing?: Timing; notice: string; lost: Lost };
 
 /**
  * Rebuild a kept draft from GRIDGO's current answers. Prices and days are
- * never restored: Preview and Printer ask for them again. Null when the
- * product can't be ordered any more.
+ * never restored: Preview and Printer ask for them again. Notes and links were
+ * not kept, so the client returns to the step where each can be typed again.
+ * Null when the product can't be ordered any more.
  */
 export async function restoreDraft(draft: OrderDraft): Promise<RestoredOrder | null> {
   const service = await findProduct(draft);
@@ -90,14 +94,13 @@ export async function restoreDraft(draft: OrderDraft): Promise<RestoredOrder | n
 
   const passed = draft.timing?.mode === "dated" && draft.timing.date < manilaToday();
   let step = draft.step;
-  if (step === "map" && (changed || passed || !countable || calendarProblem(job))) step = "preview";
-  if (gone || draft.uploading || !files.length) step = "files";
+  if (step === "map" && (draft.hadNotes || changed || passed || !countable || calendarProblem(job))) step = "preview";
+  if (gone || draft.uploading || draft.hadLinks || !files.length) step = "files";
 
   const notice = [
     draft.uploading && "Your last file didn’t finish uploading. Add it again.",
     gone && (gone === 1 ? "One file is no longer available. Add it again." : gone + " files are no longer available. Add them again."),
-    draft.hadLinks && "Paste your design link again.",
-    draft.hadNotes && "Type your notes for the shop again.",
   ].filter(Boolean).join(" ");
-  return { job, step, timing: passed ? { mode: "dated", date: "" } : draft.timing, notice };
+  return { job, step, timing: passed ? { mode: "dated", date: "" } : draft.timing, notice,
+    lost: { links: draft.hadLinks, notes: draft.hadNotes } };
 }

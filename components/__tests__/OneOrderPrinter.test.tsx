@@ -78,3 +78,20 @@ it.each([
   await fireEvent.press(screen.getByRole("radio", { name: shown, checked: true }));
   expect(prefer).toHaveBeenCalledWith(pickup ? "pickup" : "delivery");
 });
+
+// On a small phone with large text the card cut its own Send button off.
+it("keeps Send outside the part of the card that scrolls", async () => {
+  jest.mocked(useOneQuote).mockReturnValue({
+    fresh: true, retry: jest.fn(), loading: false, admin: undefined, error: "",
+    data: { shops: [{ ...shop, selectionToken: "t" }], pick: { supplierId: shop.supplierId, reason: "Nearest" } },
+  } as never);
+  await renderScreen(<PrinterStep job={job} timing={{ mode: "dated", date: "2099-01-01" }} update={jest.fn()} prefer={jest.fn()}
+    send={jest.fn()} admin={jest.fn()} fallback={jest.fn()} destination="pickup" clearError={jest.fn()}
+    filters={{ place: { lat: 7, lng: 125, label: "Home", addressId: null }, verifiedOnly: false }} />);
+  const inScroll = (text: string) => {
+    for (let node = screen.getByText(text).parent; node; node = node.parent) if (node.type === "RCTScrollView") return true;
+    return false;
+  };
+  expect(inScroll(shop.name)).toBe(true);
+  expect(inScroll("Send order to " + shop.name)).toBe(false);
+});

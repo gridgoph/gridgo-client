@@ -50,7 +50,7 @@ it("keeps it for the same client when the session ended under the screen", () =>
 it("forgets the order and a held link on sign-out", () => {
   useSession.setState({ signingOut: false });
   resume().remember({}, "client_1", { draft });
-  resume().hold("ofr_1");
+  resume().hold({ requestId: "ofr_1", one: "1" });
   useSession.setState({ signingOut: true });
   expect(placeFor("client_1")).toBeNull();
   expect(resume().takeLink()).toBeNull();
@@ -58,12 +58,12 @@ it("forgets the order and a held link on sign-out", () => {
 });
 
 it.each([
-  ["/services?one=1&requestId=ofr_1", "ofr_1"],
-  ["gridgo://services?requestId=ofr_1&one=1", "ofr_1"],
+  ["/services?one=1&requestId=ofr_1", { requestId: "ofr_1", one: "1" }],
+  ["gridgo://services?requestId=ofr_1&one=1", { requestId: "ofr_1", one: "1" }],
   ["/services?one=1&requestId=ofr_1&repeat=ord_1", null],
-  ["/services?requestId=ofr_1", null],
+  ["/services?requestId=ofr_1", { requestId: "ofr_1" }],
   ["/services?one=1&requestId=../account", null],
   ["/order/ofr_1", null],
-])("reads the request in %s as %s", (path, id) => {
-  expect(requestInPath(path)).toBe(id);
+])("reads the request in %s as %s", (path, link) => {
+  expect(requestInPath(path)).toEqual(link);
 });

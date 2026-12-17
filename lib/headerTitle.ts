@@ -1,5 +1,7 @@
 /** The smallest a header title shrinks to before it is cut: 20pt becomes 14pt. */
 export const HEADER_TITLE_MIN_SCALE = 0.7;
+/** Below this a long title reads better on two lines than shrunk further: 20pt becomes 16pt. */
+export const HEADER_TITLE_WRAP_SCALE = 0.8;
 /** Space between a header title and what sits on its right (the Express pill). */
 export const HEADER_TITLE_GAP = 8;
 

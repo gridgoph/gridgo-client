@@ -1,4 +1,5 @@
-import { newIdempotencyKey, request } from "@/lib/api";
+import { newIdempotencyKey } from "@/lib/api";
+import { flowRequest } from "@/lib/oneFlowRequest";
 import { oneBase, type Timing } from "@/lib/oneOrder";
 import { canRequest, mapBody, type Filters, type Printer } from "@/lib/onePrinter";
 import { pinPesos } from "@/lib/printerMap";
@@ -15,15 +16,15 @@ export type Agreement = Omit<Deal, "status" | "payment" | "expiresAt"> & {
 export type Detail = { deal: Agreement; request: { job: Job; shop: Printer; date: string } };
 const path = oneBase + "/requests";
 export const requestPath = (id: string) => path + "/" + encodeURIComponent(id);
-export const readRequest = (id: string) => request<Detail>(requestPath(id));
-export const listRequests = () => request<{ requests: PendingRequest[] }>(path);
+export const readRequest = (id: string) => flowRequest<Detail>(requestPath(id));
+export const listRequests = () => flowRequest<{ requests: PendingRequest[] }>(path);
 
 export function postOnce<T>(path: string, body: object) {
   const key = newIdempotencyKey();
   const payload = JSON.stringify(body);
   let pending: Promise<T> | undefined;
   return () => {
-    pending ??= request<T>(path, {
+    pending ??= flowRequest<T>(path, {
       method: "POST", body: payload, headers: { "Idempotency-Key": key },
     }).finally(() => { pending = undefined; });
     return pending;

@@ -36,9 +36,17 @@ it("says an upload did not finish and keeps the other files", async () => {
   expect(answer!.job.files).toHaveLength(1);
 });
 
-it("asks again for a link and notes, which are never kept", async () => {
-  const answer = await restoreDraft({ ...draft, hadLinks: true, hadNotes: true });
-  expect(answer!.notice).toBe("Paste your design link again. Type your notes for the shop again.");
+// They were lost in silence: the order came back at Printer, ready to send.
+it.each([
+  ["notes", { hadNotes: true }, "preview", { notes: true }],
+  ["a link", { hadLinks: true }, "files", { links: true }],
+  ["both", { hadLinks: true, hadNotes: true }, "files", { links: true, notes: true }],
+])("comes back where %s can be typed again, never at Printer", async (_what, had, step, lost) => {
+  expect(await restoreDraft({ ...draft, ...had })).toMatchObject({ step, lost });
+});
+
+it("still asks for them after a second reload", () => {
+  expect(draftOf(order, "preview", { category: "marketing_collateral", hadNotes: true })).toMatchObject({ hadNotes: true });
 });
 
 it("asks for a new day when the chosen one has passed", async () => {

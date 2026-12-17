@@ -39,6 +39,9 @@ export type OrderDraft = {
   hadNotes?: boolean;
 };
 
+/** `one` is a request of the one order flow. Without it, one of the older flow or a big order. */
+export type RequestLink = { requestId: string; one?: "1" };
+
 export type OrderPlace =
   | { draft: OrderDraft }
   /** `big` is a big order with Operations, which opens on the older request route. */
@@ -50,14 +53,14 @@ type OrderResumeState = Saved & {
   /** The order screen that owns the record now. Null when none is open. */
   screen: object | null;
   /** A request link that opened the app before anyone was signed in. */
-  link: string | null;
+  link: RequestLink | null;
   remember: (screen: object, owner: string, place: OrderPlace | null) => void;
   /** The order screen closed. `keep` when the session ended rather than the visit. */
   leave: (screen: object, keep?: boolean) => void;
   /** Hand a starting draft to the order screen about to open. */
   prepare: (owner: string, draft: OrderDraft) => void;
-  hold: (requestId: string) => void;
-  takeLink: () => string | null;
+  hold: (link: RequestLink) => void;
+  takeLink: () => RequestLink | null;
   reset: () => void;
 };
 
@@ -111,11 +114,12 @@ export function requestIsOpen(id: string): boolean {
   return !!screen && !!place && "request" in place && place.request === id;
 }
 
-/** The request in a one order flow link (`/services?one=1&requestId=…`), if it is one. */
-export function requestInPath(path: string): string | null {
+/** The request in a link (`/services?one=1&requestId=…`, or without `one`), if it is one. */
+export function requestInPath(path: string): RequestLink | null {
   const query = /(?:^|\/)services\/?\?([^#]*)/.exec(path)?.[1];
   if (!query) return null;
   const params = new URLSearchParams(query);
   const id = params.get("requestId");
-  return params.get("one") === "1" && !params.get("repeat") && id && /^[\w-]+$/.test(id) ? id : null;
+  if (params.get("repeat") || !id || !/^[\w-]+$/.test(id)) return null;
+  return params.get("one") === "1" ? { requestId: id, one: "1" } : { requestId: id };
 }

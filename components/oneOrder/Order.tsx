@@ -10,23 +10,25 @@ import { apiErrorCode } from "@/lib/whoPrints";
 import { userFacingError } from "@/lib/copy";
 import { liveGeneration } from "@/lib/live";
 import { useKeepPlace } from "@/hooks/useKeepPlace";
+import { useSwitchCheck } from "@/hooks/useSwitchCheck";
 import type { OrderDraft, OrderPlace } from "@/store/orderResume";
 import { bigOrdersOn, type Timing } from "@/lib/oneOrder";
 import type { Filters, Printer } from "@/lib/onePrinter";
 import { readRequest, submission, type Detail } from "@/lib/oneRequest";
-import { restoreDraft, draftOf } from "@/lib/orderDraft";
+import { restoreDraft, draftOf, type Lost } from "@/lib/orderDraft";
 import { dateWords } from "@/lib/serviceOrder";
 import { serviceHeaderRight } from "@/components/orderFlow/ServiceHeaderActions";
 import { BigNotice, BigOrder } from "@/components/orderFlow/BigOrder";
 import { ShopMap } from "@/components/orderFlow/ShopMap";
 import { Payment } from "@/components/orderFlow/Payment";
-import { ExpressHeaderTitle, ExpressPill } from "@/components/express/ExpressChrome";
+import { ExpressPill } from "@/components/express/ExpressChrome";
 import { PausedRequest } from "@/components/orderFlow/RequestEntry";
 import { Request } from "./Request";
 import { OrderStart } from "./Start";
 import { ServicePill } from "./Preview";
 import { PrinterStep, type Destination } from "./Printer";
-import type { Start } from "./Services";
+import { PLAIN_HEADER, QUESTION_HEADER } from "./header";
+import { hasList, type Start } from "./Services";
 
 export function Order({ settings, start, requestId, repeat, saved }: { settings: PlatformSettings; start: Start; requestId?: string; repeat?: string; saved?: OrderDraft }) {
   const flow = useServiceOrder(start.category, settings, undefined, true);
@@ -45,12 +47,16 @@ export function Order({ settings, start, requestId, repeat, saved }: { settings:
   const [resuming, resume] = useState(requestId);
   const [restoring, restored] = useState(saved);
   const [gone, lose] = useState(false);
+  const [lost, ask] = useState<Lost>({});
+  const noLinks = !!lost.links && !job?.links.length;
+  const noNotes = !!lost.notes && !job?.specialInstructions?.trim();
+  useSwitchCheck();
   const [detail, show] = useState<Detail>();
   const [busy, wait] = useState(false);
   const lock = useRef(false);
   const last = useRef<ReturnType<typeof submission> | null>(null);
   const [owner] = useState(liveGeneration);
-  usePreventRemove(!resuming && !restoring && !detail && step !== "services" && !flow.placed && !deal, () => {
+  usePreventRemove(!resuming && !restoring && !detail && step !== "services" && !(step === "files" && !hasList(start)) && !flow.placed && !deal, () => {
     if (!lock.current) flow.back();
   });
 
@@ -114,6 +120,7 @@ export function Order({ settings, start, requestId, repeat, saved }: { settings:
         choose(answer.timing);
         go(answer.step);
         setError(answer.notice);
+        ask(answer.lost);
       }
       unavailable(!answer);
       restored(undefined);
@@ -128,12 +135,13 @@ export function Order({ settings, start, requestId, repeat, saved }: { settings:
   else if (job && step !== "payment") place = { draft: draftOf(job, step === "big" ? "preview" : step, {
     category: start.category, q: start.q, timing: choice, destination, verifiedOnly: filters.verifiedOnly,
     previousRequestId: filters.previousRequestId, uploading: flow.uploading || undefined,
+    hadLinks: noLinks, hadNotes: noNotes,
   }) };
   useKeepPlace(restoring ? undefined : place);
 
   if (flow.paused) return <PausedRequest />;
   if (restoring || (repeat && resuming)) return <View className="gg-page">
-    <Stack.Screen options={{ title: "Your files" }} />
+    <Stack.Screen options={{ title: "Your files", ...PLAIN_HEADER }} />
     <ErrorLine text={repeatError} retry={() => { report(""); retry(n => n + 1); }} />
     {!repeatError && <Text className="text-body text-text-primary">Checking your files…</Text>}
   </View>;
@@ -147,7 +155,7 @@ export function Order({ settings, start, requestId, repeat, saved }: { settings:
     resume(undefined);
     show(undefined);
   }} />;
-  const bigHeader = <Stack.Screen options={{ title: "Big order", headerRight: serviceHeaderRight }} />;
+  const bigHeader = <Stack.Screen options={{ title: "Big order", ...PLAIN_HEADER }} />;
   if (job && step === "big") return <>
     {bigHeader}
     <BigOrder flow={flow} job={job} initialDate={choice?.mode === "dated" ? choice.date : undefined} />
@@ -156,8 +164,7 @@ export function Order({ settings, start, requestId, repeat, saved }: { settings:
   if (job && step === "map" && deal) return <>{bigHeader}<ShopMap flow={flow} job={job} /></>;
   if (job && step === "map") return (
     <>
-      {/* The stack calls headerTitle inline. Mount the stateful title as a component. */}
-      <Stack.Screen options={{ title: "Who prints it?", headerTitle: props => <ExpressHeaderTitle {...props} />, headerRight: () => (
+      <Stack.Screen options={{ title: "Who prints it?", ...QUESTION_HEADER, headerRight: () => (
         <View className="flex-row items-center">
           {!compact && (timing.mode === "now" ? <ExpressPill /> : <ServicePill title={dateWords(timing.date)} />)}
           {serviceHeaderRight()}
@@ -181,5 +188,6 @@ export function Order({ settings, start, requestId, repeat, saved }: { settings:
     </>
   );
   return <OrderStart flow={flow} start={start} missing={missing} timing={choice} choose={choose} focusWhen={focus}
-    proceed={() => { focusWhen(false); update({ ...filters, previousRequestId: undefined }); flow.go("map"); }} />;
+    missingLink={noLinks} missingNotes={noNotes} filesDone={() => ask({ ...lost, links: false })}
+    proceed={() => { focusWhen(false); ask({}); update({ ...filters, previousRequestId: undefined }); flow.go("map"); }} />;
 }

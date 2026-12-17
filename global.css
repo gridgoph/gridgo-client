@@ -97,6 +97,9 @@
   /* P1-R5: the no-deal choice sits on a plain grey ground; the chat is not shown through it. */
   --color-sheet-scrim: rgb(107 107 107);
   --color-notice-ink: #8a5a00;
+  /* Order calendar days, the same in both themes. */
+  --color-day-open: #ffffff;
+  --color-day-rush: #d93a3d;
   --color-rating-ink: #7a5c00;
   /* Organization initials and the printed face of a personal member card. */
   --color-org-tile: #1b2949;

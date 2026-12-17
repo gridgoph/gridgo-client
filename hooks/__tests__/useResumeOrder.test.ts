@@ -70,7 +70,7 @@ it("opens a draft at its category, and a big order on its own route", async () =
 
 it("opens the request of the link that launched the app before anything kept", async () => {
   setFlows({ one: true });
-  useOrderResume.setState({ owner: "client_1", place: { request: "ofr_9" }, link: "ofr_1" });
+  useOrderResume.setState({ owner: "client_1", place: { request: "ofr_9" }, link: { requestId: "ofr_1", one: "1" } });
   await renderHook(() => useResumeOrder("client_1"));
   await frame();
   expect(mockRouter.push.mock.calls).toEqual([[request]]);
