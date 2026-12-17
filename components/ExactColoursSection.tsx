@@ -314,8 +314,8 @@ function ColorEditor({
                   accessibilityLabel={`${{ c: "Cyan", m: "Magenta", y: "Yellow", k: "Black" }[key]} percent`}
                   keyboardType="number-pad"
                   editable={!saving}
-                  className="gg-field text-center text-body-lg text-text-primary"
-                  style={{ paddingStart: 4, paddingEnd: 4, includeFontPadding: false, textAlignVertical: "center" }}
+                  className="gg-field text-body-lg text-text-primary"
+                  style={{ textAlign: "center", paddingStart: 4, paddingEnd: 4, includeFontPadding: false, textAlignVertical: "center" }}
                 />
               </View>
             ))}

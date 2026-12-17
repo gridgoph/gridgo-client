@@ -213,8 +213,8 @@ export function Preview({ flow, job }: { flow: Flow; job: Job }) {
               selectTextOnFocus
               keyboardType="number-pad"
               maxLength={9}
-              className="min-h-14 min-w-11 shrink text-right text-body-lg font-bold text-text-primary"
-              style={{ width: Math.max(44, String(quantity).length * 11) }}
+              className="min-h-14 min-w-11 shrink text-body-lg font-bold text-text-primary"
+              style={{ width: Math.max(44, String(quantity).length * 11), textAlign: "right" }}
               value={quantity ? String(quantity) : ""}
               onChangeText={(value) => set(Number(value.replace(/\D/g, "")))}
             />
