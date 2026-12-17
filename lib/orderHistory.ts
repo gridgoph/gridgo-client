@@ -22,7 +22,7 @@
 
 import type { Order } from "@/lib/api";
 import { actorLabel } from "@/lib/copy";
-import { getOrderStateMeta, latestNoteForState, type UpfrontPayment } from "@/lib/orderState";
+import { getOrderStateMeta, latestNoteForState } from "@/lib/orderState";
 import { hasPlainHistory } from "@/lib/productionProgress";
 
 export type HistoryEntry = {
@@ -46,14 +46,14 @@ type Options = {
   plainNotes: boolean;
   fulfillmentMode?: string | null;
   paidInFull?: boolean;
-  /** What the payment record says: `upfrontPayment`. */
-  payment?: UpfrontPayment;
+  /** `startedBeforePayment`: the step never claims a payment, whatever happened to it later. */
+  beforePayment?: boolean;
 };
 
 /** Oldest first, as the payload stores it. */
 export function historyRows(
   timeline: readonly HistoryEntry[] | null | undefined,
-  { plainNotes, fulfillmentMode, paidInFull = false, payment }: Options,
+  { plainNotes, fulfillmentMode, paidInFull = false, beforePayment = false }: Options,
 ): HistoryRow[] {
   const rows: HistoryRow[] = [];
   for (const entry of Array.isArray(timeline) ? timeline : []) {
@@ -61,7 +61,7 @@ export function historyRows(
     const state = entry.state === "payout_released" ? "completed" : entry.state;
     if (rows.at(-1)?.state === state) continue;
 
-    const label = getOrderStateMeta(state, fulfillmentMode, paidInFull, payment).label;
+    const label = getOrderStateMeta(state, fulfillmentMode, paidInFull, beforePayment ? "open" : "confirmed").label;
     const modeSpecific = label !== getOrderStateMeta(state, null, paidInFull).label;
     const note = plainNotes && !modeSpecific ? entry.note?.trim() : "";
     rows.push({

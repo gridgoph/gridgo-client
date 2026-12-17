@@ -31,7 +31,7 @@ import { deliveryPinNextAction } from "@/lib/deliveryPin";
 import { changeNextAction, changeWaitingOn } from "@/lib/orderChanges";
 import { shopRecoveryNextAction, shopRecoveryRefundId, shopRecoveryView, shopRecoveryWaitingOn } from "@/lib/shopRecovery";
 import { refundStatusMeta } from "@/lib/refunds";
-import { RECEIPT_NOT_CONFIRMED, resendWaitLine } from "@/lib/expressResend";
+import { RECEIPT_KEPT, RECEIPT_NOT_CONFIRMED, receiptRejection } from "@/lib/expressResend";
 import { orderPrintingMinor } from "@/lib/serviceFee";
 
 export type OrderStatusTone = "success" | "warning" | "error" | "info" | "neutral";
@@ -151,13 +151,28 @@ export function upfrontPayment(order: PaymentFields): UpfrontPayment {
   const payment = order.expressOrder?.payment;
   const status = installment?.status ?? payment?.status;
   // A voucher that covers everything leaves nothing to pay.
-  if (isInstallmentConfirmed(installment) || status === "confirmed" || status === "not_required" || installment?.amountMinor === 0) return "confirmed";
-  if (status === "pending_confirmation") return "checking";
-  if (status === "rejected" || installment?.rejectedAt || payment?.release?.receiptRejected) return "rejected";
-  if (status) return "open";
-  // No payment detail: an older order, which reads as paid unless its summary says otherwise.
+  if (["confirmed", "legacy_confirmed", "not_required"].includes(status ?? "") || installment?.amountMinor === 0) return "confirmed";
+  // A receipt kept for Operations outranks the rejection before it.
+  if (status === "pending_confirmation" || payment?.lateReceipt) return "checking";
+  if (status === "rejected") return "rejected";
+  if (status === "not_submitted") return installment?.rejectedAt || payment?.release?.receiptRejected ? "rejected" : "open";
+  // A status this build does not know, or no payment detail: the order's own summary decides.
   if (order.paymentStatus === "initial_payment_pending") return "checking";
+  if (status) return PAID_SUMMARIES.includes(order.paymentStatus ?? "") ? "confirmed" : "open";
+  // Older orders carry no detail, and read as paid.
   return order.paymentStatus === "cash_due" ? "open" : "confirmed";
+}
+
+const PAID_SUMMARIES = ["paid", "initial_payment_confirmed", "downpayment_confirmed", "authorized"];
+
+/**
+ * Whether the shop was let in before the money was confirmed: cash, or an
+ * Express release. It stays true after the payment is settled or rejected, so
+ * the history keeps saying what was true at that step.
+ */
+export function startedBeforePayment(order: PaymentFields): boolean {
+  const payment = order.expressOrder?.payment;
+  return isCashOrder(order) || !!payment?.release || payment?.method === "cash_at_pickup" || upfrontPayment(order) !== "confirmed";
 }
 
 const UNCONFIRMED_META: Record<Exclude<UpfrontPayment, "confirmed">, OrderStateMeta> = {
@@ -168,12 +183,17 @@ const UNCONFIRMED_META: Record<Exclude<UpfrontPayment, "confirmed">, OrderStateM
 
 /** The line under an authorized order whose payment is not confirmed. */
 function unconfirmedLine(order: Order, payment: Exclude<UpfrontPayment, "confirmed">): string {
-  if (payment === "checking") return "We are checking your payment.";
-  if (payment === "rejected") return `${RECEIPT_NOT_CONFIRMED} ${resendWaitLine(order)}`;
-  if (order.cash?.status === "due" && order.fulfillmentMode !== "pickup") return CASH_TO_RIDER;
-  if (order.expressOrder?.payment?.method === "cash_at_pickup" || (!order.cash && order.paymentStatus === "cash_due")) {
-    return "The shop starts your job next. Cash at pickup: pay at the shop counter.";
+  if (payment === "checking") return order.expressOrder?.payment?.lateReceipt ? `${RECEIPT_KEPT.title}.` : "We are checking your payment.";
+  if (payment === "rejected") {
+    // A released receipt has no deadline, so the clock does not matter here.
+    const takesNew = receiptRejection(order, 0, false)?.status === "send";
+    return `${RECEIPT_NOT_CONFIRMED} ${takesNew ? "Open the order to send a new receipt." : "Message GRIDGO with your receipt."}`;
   }
+  const cashDue = order.cash ? order.cash.status === "due"
+    : order.paymentStatus === "cash_due" || order.expressOrder?.payment?.method === "cash_at_pickup";
+  if (cashDue && order.fulfillmentMode !== "pickup") return CASH_TO_RIDER;
+  // Only an Express pickup is collected, and paid for, at the shop.
+  if (cashDue && order.expressOrder) return "The shop starts your job next. Cash at pickup: pay at the shop counter.";
   return "The shop starts your job next.";
 }
 

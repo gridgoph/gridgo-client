@@ -602,9 +602,35 @@ describe("payment_authorized alone never proves a payment", () => {
     const order = express("not_submitted", { paymentStatus: "unpaid" },
       { release: { method: "qr_ph", kind: "receipt_under_limit", at, receiptRejected: { at } } }, { rejectedAt: at });
     expect(orderStateMeta(order)).toEqual({ label: "Payment not confirmed", tone: "warning", icon: "triangle-alert" });
-    expect(orderWaitingOn(order)).toBe(
-      "GRIDGO could not confirm your payment. The shop is working on it. Pickup waits until GRIDGO confirms your payment.",
-    );
+    // Not an order GRIDGO takes a new receipt for.
+    expect(orderWaitingOn(order)).toBe("GRIDGO could not confirm your payment. Message GRIDGO with your receipt.");
+  });
+
+  it("asks for a new receipt when GRIDGO takes one, and says a kept receipt is being checked", () => {
+    const at = "2026-12-18T01:00:00Z";
+    const release = { method: "qr_ph", kind: "receipt_under_limit", at, receiptRejected: { at } };
+    const rejected = express("not_submitted", {}, { release }, { rejectedAt: at });
+    // The resend rules read the installment under its current name.
+    const initial = { ...rejected.payments!.downpayment!, rejectedAt: at };
+    const resend = { ...rejected, payments: { initial }, expressOrder: { ...rejected.expressOrder!, acceptFlow: 2 } } as Order;
+    expect(orderStateMeta(resend).label).toBe("Payment not confirmed");
+    expect(orderWaitingOn(resend)).toBe("GRIDGO could not confirm your payment. Open the order to send a new receipt.");
+
+    const kept = { ...resend, expressOrder: { ...resend.expressOrder!, payment: { ...resend.expressOrder!.payment!, lateReceipt: { at } } } } as unknown as Order;
+    expect(orderStateMeta(kept).label).toBe("Checking your payment");
+    expect(orderWaitingOn(kept)).toBe("GRIDGO is checking the receipt you sent.");
+  });
+
+  it("takes an unknown payment status as paid only when the order's own summary says paid", () => {
+    expect(orderStateMeta(express("gateway_settled", { paymentStatus: "paid" })).label).toBe("Payment confirmed");
+    expect(orderStateMeta(express("awaiting_capture", { paymentStatus: "unpaid" })).label).toBe("Ready for production");
+    expect(orderStateMeta(express("legacy_confirmed", { payments: undefined, balanceMinor: 0 })).label).toBe("Payment confirmed");
+  });
+
+  it("names the shop counter only for an Express pickup", () => {
+    const due = order({ state: "payment_authorized", paymentStatus: "cash_due" });
+    expect(orderWaitingOn({ ...due, fulfillmentMode: "delivery" })).toBe("The shop starts your job next. Pay the rider in cash.");
+    expect(orderWaitingOn({ ...due, fulfillmentMode: "pickup" })).toBe("The shop starts your job next.");
   });
 
   it("claims nothing for a payment that is simply not submitted", () => {

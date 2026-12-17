@@ -279,9 +279,50 @@ describe("OrderDetailScreen, paid in full", () => {
       timeline: [{ at: baseOrder.updatedAt, state: "payment_authorized", by: "user_client", note: "" }],
     }));
     await renderInSafeArea(<OrderDetailScreen />);
-    // The chip and the history row.
-    expect((await screen.findAllByText(label)).length).toBeGreaterThan(1);
+    expect((await screen.findAllByText(label)).length).toBeGreaterThan(0);
+    // The history says what was true at that step, whatever happens to the payment later.
+    expect(screen.getAllByText("Ready for production").length).toBeGreaterThan(0);
     expect(screen.queryByText(/payment (is )?confirmed|pay the rider/i)).toBeNull();
+  });
+
+  const at = "2026-12-18T01:00:00Z";
+  const release = (method: string, extra = {}) => ({ method, kind: method, at, ...extra });
+  const expressWith = (status: string, payment: object) => ({
+    orderType: "express", fulfillmentMode: "pickup",
+    expressOrder: { status: "printing", acceptFlow: 2, payment: { method: "qr_ph", status, review: null, options: null, ...payment } },
+  }) as unknown as Partial<Order>;
+
+  it.each([
+    ["collected cash", "confirmed", { fulfillmentMode: "delivery", cash: { method: "cash", status: "collected", version: 2 } } as Partial<Order>, "Ready for production"],
+    ["collected counter cash", "confirmed", expressWith("confirmed", { method: "cash_at_pickup", release: release("cash_at_pickup") }), "Ready for production"],
+    ["a receipt rejected later", "not_submitted", expressWith("not_submitted", { release: release("qr_ph", { receiptRejected: { at } }) }), "Ready for production"],
+    ["a payment confirmed before the shop started", "confirmed", {}, "Payment confirmed"],
+  ])("keeps the history step as it was for %s", async (_name, status, patch, title) => {
+    mockParams.full = "1";
+    api.getOrder.mockResolvedValue(paidInFull("production", status, {
+      ...patch,
+      timeline: [
+        { at, state: "payment_authorized", by: "user_shop", note: "" },
+        { at: "2026-12-18T02:00:00Z", state: "production", by: "user_shop", note: "" },
+      ],
+    }));
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect((await screen.findAllByText(title)).length).toBe(1);
+    const other = title === "Payment confirmed" ? "Ready for production" : "Payment confirmed";
+    expect(screen.queryByText(other)).toBeNull();
+  });
+
+  it("says once that a receipt was not confirmed, in the card that takes a new one", async () => {
+    mockParams.full = "1";
+    const order = paidInFull("payment_authorized", "not_submitted", {
+      ...expressWith("not_submitted", { release: release("qr_ph", { receiptRejected: { at } }) }),
+      timeline: [{ at, state: "payment_authorized", by: "user_client", note: "" }],
+    });
+    order.payments!.initial!.rejectedAt = at;
+    api.getOrder.mockResolvedValue(order);
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect(await screen.findByText("Send a new receipt")).toBeTruthy();
+    expect(screen.getAllByText(/GRIDGO could not confirm your payment/)).toHaveLength(1);
   });
 
   it("asks for the whole total once, as a payment in full", async () => {
