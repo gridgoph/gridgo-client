@@ -9,6 +9,8 @@ import { useOrderSections } from "@/store/orderSections";
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 const mockCanGoBack = jest.fn(() => true);
+// `full=1` opens the whole record of an Express order, which otherwise has its own screen.
+const mockParams: { id: string; full?: string } = { id: "ord_demo_1" };
 const mockStackOptions = jest.fn((_options: unknown) => null);
 
 jest.mock("expo-router", () => ({
@@ -24,7 +26,7 @@ jest.mock("expo-router", () => ({
     Screen: ({ options }: { options: unknown }) =>
       mockStackOptions(options) ?? null,
   },
-  useLocalSearchParams: () => ({ id: "ord_demo_1" }),
+  useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void) => {
     // Required inside the factory: jest.mock is hoisted above imports.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -203,6 +205,7 @@ describe("OrderDetailScreen, paid in full", () => {
     useOrderSections.setState({
       open: { history: true, specifications: true, artwork: true, payment: true, approval: true },
     });
+    delete mockParams.full;
     mockStackOptions.mockClear();
     mockCanGoBack.mockReturnValue(true);
     api.listCatalog.mockResolvedValue([]);
@@ -267,6 +270,7 @@ describe("OrderDetailScreen, paid in full", () => {
     ["cash_at_pickup", "not_submitted", "cash_due", "Ready for production"],
     ["qr_ph", "pending_confirmation", "initial_payment_pending", "Checking your payment"],
   ])("never calls an Express %s pickup paid before its payment is confirmed", async (method, status, paymentStatus, label) => {
+    mockParams.full = "1";
     api.getOrder.mockResolvedValue(paidInFull("payment_authorized", status, {
       fulfillmentMode: "pickup",
       orderType: "express",
