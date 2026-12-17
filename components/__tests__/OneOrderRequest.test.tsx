@@ -7,7 +7,10 @@ import type { Detail } from "@/lib/oneRequest";
 import { renderScreen } from "@/test/renderScreen";
 import { job, shop, waiting } from "@/test/serviceOrder";
 
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null }, useRouter: () => ({}) }));
+let mockHeader: Record<string, unknown> = {};
+jest.mock("expo-router", () => ({
+  Stack: { Screen: ({ options }: { options: never }) => { mockHeader = options; return null; } }, useRouter: () => ({}),
+}));
 jest.mock("@/hooks/useAppActive", () => ({ useAppActive: () => false }));
 jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => {} }));
 afterEach(() => jest.restoreAllMocks());
@@ -76,4 +79,14 @@ it("shows a counter once, with the proposed day and a peso amount", async () => 
   expect(screen.getByText(/Your counter · ₱1,950 · Fri,? 18 Dec$/)).toBeTruthy();
   expect(screen.queryByText(/PHP 1950/)).toBeNull();
   expect(screen.getByText(/Waiting for the shop to accept/)).toBeTruthy();
+});
+
+// The Printer step's date pill stayed beside "Order request" and "Pay".
+it("puts the plain header back after the Printer step", async () => {
+  await renderScreen(<Request {...props} initial={proposal(29500)} />);
+  for (const part of ["headerTitle", "headerTitleContainerStyle", "headerRightContainerStyle"]) {
+    expect(part in mockHeader).toBe(true);
+    expect(mockHeader[part]).toBeUndefined();
+  }
+  expect(mockHeader.headerRight).toBeTruthy();
 });

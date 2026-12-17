@@ -1,4 +1,5 @@
-import { LEGAL_CONSENT_VERSION, request, type ApprovalBody, type ArtworkRightsBody } from "@/lib/api";
+import { LEGAL_CONSENT_VERSION, type ApprovalBody, type ArtworkRightsBody } from "@/lib/api";
+import { flowRequest } from "@/lib/oneFlowRequest";
 import { postOnce, readRequest, requestPath, type Agreement } from "@/lib/oneRequest";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { positive } from "@/lib/serviceOrder";
@@ -33,7 +34,7 @@ export function quoteFor(deal: Agreement, fulfillmentMode: Destination, addressI
 export function quoteQueue(id: string) {
   let pending = Promise.resolve();
   return (body: NonNullable<ReturnType<typeof quoteFor>>) => {
-    const result = pending.then(() => request<Quote>(requestPath(id) + "/quote", {
+    const result = pending.then(() => flowRequest<Quote>(requestPath(id) + "/quote", {
       method: "POST", body: JSON.stringify(body),
     }));
     pending = result.then(() => undefined, () => undefined);

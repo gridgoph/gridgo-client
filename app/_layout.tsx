@@ -60,10 +60,18 @@ import {
 import { hasActiveSession } from "@/lib/sessionGuard";
 import { legalGateFor, useLegalConsent } from "@/store/legalConsent";
 import { useSession } from "@/store/session";
+import { requestInPath, useOrderResume } from "@/store/orderResume";
 // Side-effect: rehydrate persisted theme preference from AsyncStorage.
 import "@/store/theme";
 
 SplashScreen.preventAutoHideAsync();
+
+// A browser opens every address signed out and lands on Home, so a request
+// link is held the way `+native-intent` holds one on a phone.
+if (Platform.OS === "web" && typeof window !== "undefined") {
+  const request = requestInPath(window.location.pathname + window.location.search);
+  if (request) useOrderResume.getState().hold(request);
+}
 
 // Hydration is a one-time transition, with no later changes to subscribe to.
 const subscribeToHydration = () => () => {};

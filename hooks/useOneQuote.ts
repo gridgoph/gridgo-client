@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAppActive } from "@/hooks/useAppActive";
-import { request } from "@/lib/api";
+import { flowRequest } from "@/lib/oneFlowRequest";
 import { userFacingError } from "@/lib/copy";
 import { oneBase, type Admin } from "@/lib/oneOrder";
 import { PREVIEW_POLL_LIMIT, PREVIEW_STALLED, waitForPreviewPoll } from "@/store/express";
@@ -20,7 +20,7 @@ export function useOneQuote<T extends object>(route: "calendar" | "shops", body:
     async function load() {
       try {
         for (let i = 0; i < PREVIEW_POLL_LIMIT && !signal.aborted; i++) {
-          const result = await request<T | Admin | { previewPending: true }>(oneBase + "/" + route, {
+          const result = await flowRequest<T | Admin | { previewPending: true }>(oneBase + "/" + route, {
             method: "POST", body: payload, signal,
           });
           if (signal.aborted) return;

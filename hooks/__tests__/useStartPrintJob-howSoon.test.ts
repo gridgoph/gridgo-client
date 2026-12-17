@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react-native";
 import { useStartPrintJob } from "@/hooks/useStartPrintJob";
 import { useHowSoon } from "@/store/howSoon";
 import { useJobDeadline } from "@/store/jobDeadline";
+import { setFlows } from "@/test/flowSwitches";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
@@ -45,4 +46,25 @@ it("starts every other product on the date step, unchanged", async () => {
   // A new job drops the last job's date, as it always has.
   expect(useJobDeadline.getState().by).toBeNull();
   expect(useHowSoon.getState().answer).toBe("regular");
+});
+
+// Home search, "See all", the picker, the Docs rows and a category page in the one flow.
+it.each([
+  ["document_publication", "document_printing", { category: "document_publication", product: "ap_document_printing" }],
+  ["specialized_prototyping", "blueprint_cad_plotting", { category: "specialized_prototyping", product: "ap_plans" }],
+  ["marketing_collateral", "flyers", { category: "marketing_collateral" }],
+])("starts %s / %s in the one order flow", async (category, subcategory, params) => {
+  setFlows({ one: true });
+  const { result } = await renderHook(() => useStartPrintJob());
+  result.current(category, subcategory);
+  expect(mockPush).toHaveBeenCalledTimes(1);
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/services", params });
+  setFlows({});
+});
+
+it("keeps the date step with every flow switch off", async () => {
+  setFlows({});
+  const { result } = await renderHook(() => useStartPrintJob());
+  result.current("marketing_collateral", "flyers");
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/request/when", params: { subcategory: "flyers", category: "marketing_collateral" } });
 });

@@ -117,6 +117,8 @@ function productKey(print: Pick<ExpressPrint, "product" | "planType">): string {
 }
 
 export type ExpressCarry = {
+  /** Whether this order prints a plan rather than a document. */
+  plan: boolean;
   target: PrintTarget;
   /** The one print file, when the Express order had exactly one; else none is carried. */
   file: { fileId: string; name: string; contentType: string } | null;
@@ -163,6 +165,7 @@ export function expressCarry(
   notes.push(one ? ONE_FILE_CARRIED : FILES_NOT_CARRIED);
 
   return {
+    plan: plan != null,
     target: { category: product.category, subcategory: product.subcategory },
     file: one ? { fileId: one.fileId, name: one.originalFilename, contentType: one.detectedContentType } : null,
     line: notes.join(" "),

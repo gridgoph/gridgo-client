@@ -26,6 +26,8 @@ import { useOrderRanking } from "@/store/orderRanking";
 import { setLiveOwner } from "@/lib/live";
 import { clearRecentOrders } from "@/lib/recentOrders";
 import { useInviteClaim } from "@/store/inviteClaim";
+import { useOrderLinks } from "@/store/oneOrderLinks";
+import { useOrderResume } from "@/store/orderResume";
 import { usePickerResume } from "@/store/pickerResume";
 import { markSignupPending } from "@/store/signupFlow";
 import { usePriorities } from "@/store/priorities";
@@ -474,6 +476,10 @@ useSession.subscribe((state, previous) => {
   // the same person signing in again still finds them.
   if ((state.signingOut && !previous.signingOut) || (previous.source && !state.source))
     forgetAppleRevocation();
+  // So does the order a client was on: the next person never opens it.
+  if (state.signingOut && !previous.signingOut) useOrderResume.getState().reset();
+  // And which request each finished order came from.
+  if (state.signingOut && !previous.signingOut) useOrderLinks.getState().reset();
   // A step saved behind a picker belongs to the person who opened it (gridgo-client#548).
   if (state.signingOut && !previous.signingOut) usePickerResume.getState().signedOut();
   // What a client was shown to pay is kept per account across launches (review of #558): a real

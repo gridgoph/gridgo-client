@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { Check, FileText } from "lucide-react-native";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { FormScreen } from "@/components/FormScreen";
 import { Action, Bar, ErrorLine, Steps } from "@/components/orderFlow/Common";
@@ -42,8 +42,10 @@ function FileCard({ file, unit }: { file: StoredFile; unit: Unit }) {
   );
 }
 
-export function Preview({ job, change, timing: choice, choose, proceed, error, focusWhen = false }: Editor & {
-  error?: string; timing?: Timing; choose: (choice: Timing) => void; proceed: (trigger: BigOrderTrigger | undefined, selected: Timing) => void; focusWhen?: boolean;
+export function Preview({ job, change, timing: choice, choose, proceed, error, focusWhen = false, missingNotes = false }: Editor & {
+  /** Notes typed before the app closed, which are never kept. */
+  missingNotes?: boolean;
+  error?: string; timing?: Timing; choose: (choice: Timing) => void; proceed: (trigger: BigOrderTrigger | undefined, selected?: Timing) => void; focusWhen?: boolean;
 }) {
   const c = useThemeColors();
   const scroll = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
@@ -53,21 +55,33 @@ export function Preview({ job, change, timing: choice, choose, proceed, error, f
     ...oneBody(job), ...(choice?.mode === "dated" && choice.date ? { date: choice.date } : {}),
   });
   const timing = previewTiming(choice, quote.data);
+  // Only the calendar knows whether a shop can print this product now.
+  const undecided = !choice && !quote.data && !job.service.express;
+  const notesAt = useRef(0);
+  const asking = useRef(missingNotes);
+  const settled = !!problem || !!quote.data || !!quote.error;
+  useEffect(() => {
+    if (!asking.current || !settled) return;
+    asking.current = false;
+    scroll.current?.scrollTo?.({ y: notesAt.current, animated: false });
+  }, [settled]);
   const selected = timing.mode === "dated" && quote.data?.days.find(d => d.day === timing.date);
   const valid = selected && selectable(selected) && selected.day >= quote.data!.today;
   const hit = adminTrigger(job, quote.admin);
   const mismatch = sizeChanges(job).some(d => !d.kept);
   const enabled = !!hit || (quote.fresh && (timing.mode === "now" || valid));
   const reason = problem || (quote.loading ? "Checking availability…" :
-    quote.fresh && timing.mode === "dated" && !valid ? "Choose another date." : "");
+    quote.fresh && timing.mode === "dated" && !valid ?
+      !timing.date ? "Choose a date." : "Choose another date." : "");
   const summary = [
     job.measurement && job.service.measureUnit && sizeLabel(job.measurement, job.service.measureUnit),
-    jobSummary(job), timing.mode === "now" ? "Print now" : timing.date && dateWords(timing.date),
+    jobSummary(job), undecided ? "" : timing.mode === "now" ? "Print now" : timing.date && dateWords(timing.date),
   ].filter(Boolean).join(" · ");
   return (
     <FormScreen scrollRef={scroll} contentContainerStyle={{ paddingHorizontal: 18, paddingVertical: 12, gap: 16 }}
       footer={<Bar>
         <ErrorLine text={error || quote.error} retry={error ? undefined : quote.retry} />
+        {missingNotes && <ErrorLine text="Type your notes for the shop again, or continue without them." />}
         <View className="flex-row flex-wrap items-center gap-3">
           <View className="h-10 w-10 items-center justify-center rounded-pill bg-action-yellow"><Check size={20} color={c.actionYellowOn} /></View>
           <View className="min-w-28 flex-1">
@@ -79,13 +93,13 @@ export function Preview({ job, change, timing: choice, choose, proceed, error, f
           </Text>
         </View>
         {!enabled && !!reason && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">{reason}</Text>}
-        <Action title={mismatch ? "Confirm the size first" : "Choose who prints it"} disabled={!enabled} onPress={() => enabled && proceed(hit, timing)} />
+        <Action title={mismatch ? "Confirm the size first" : "Choose who prints it"} disabled={!enabled} onPress={() => enabled && proceed(hit, undecided ? undefined : timing)} />
       </Bar>}>
       <Steps index={1} unified />
       {job.files.map(({ file }) => job.service.express ? <ArtworkPreview key={file.fileId} file={file} /> :
         <FileCard key={file.fileId} file={file} unit={job.service.measureUnit ?? "in"} />)}
       <Controls job={job} change={change} prices={quote.fresh ? quote.data?.finishingPrices : null} />
-      <View className="gap-2">
+      <View className="gap-2" onLayout={event => { notesAt.current = event.nativeEvent.layout.y; }}>
         <Label>Notes for the shop</Label>
         <TextInput accessibilityLabel="Notes for the shop" multiline maxLength={300} textAlignVertical="top"
           className="min-h-20 rounded-card border border-outline bg-surface p-3 text-body text-text-primary"
@@ -99,7 +113,7 @@ export function Preview({ job, change, timing: choice, choose, proceed, error, f
           scroll.current?.scrollTo?.({ y: event.nativeEvent.layout.y, animated: false });
         }
       }}>
-        <When calendar={quote.data} fresh={quote.fresh} timing={timing} choose={choose} />
+        <When calendar={quote.data} fresh={quote.fresh} timing={undecided ? undefined : timing} choose={choose} />
       </View>
     </FormScreen>
   );

@@ -28,3 +28,10 @@ it("reads the rush quote and warning and only lets the client pick an eligible d
   await fireEvent.press(screen.getByLabelText(/18 Dec, secured/));
   expect(choose).toHaveBeenCalledWith({ mode: "dated", date: "2026-12-18" });
 });
+
+it("opens on this week, so rush days before the earliest secured day are in sight", async () => {
+  const days = [...calendar.days, { day: "2026-12-22", status: "secured" as const, priceMinor: 80123, readyBy: "2026-12-22T04:00:00Z" }];
+  await render(<When calendar={{ ...calendar, days, earliestSecuredDay: "2026-12-22" }} timing={{ mode: "dated", date: "2026-12-22" }} fresh choose={jest.fn()} />);
+  expect(screen.getByLabelText(/15 Dec, rush/)).toBeEnabled();
+  expect(screen.getByLabelText(/22 Dec, secured/)).toBeSelected();
+});

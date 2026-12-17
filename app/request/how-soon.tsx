@@ -10,8 +10,11 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { HOW_SOON_CHOICES, HOW_SOON_TITLE, readHowSoonParams, regularTarget, type HowSoonAnswer } from "@/lib/howSoon";
+import { CarryOver } from "@/components/oneOrder/CarryOver";
+import { oneOrderOn } from "@/lib/oneOrder";
 import { expressPlanHref } from "@/lib/planExpress";
 import { useHowSoon } from "@/store/howSoon";
+import { usePlatformSettings } from "@/store/platformSettings";
 
 const ICONS: Record<HowSoonAnswer, LucideIcon> = { soon: Zap, regular: CalendarDays };
 
@@ -26,8 +29,17 @@ const ICONS: Record<HowSoonAnswer, LucideIcon> = { soon: Zap, regular: CalendarD
  * "Plan it for later" continues the order it started.
  */
 export default function HowSoonScreen() {
-  const router = useRouter();
   const { plan, target } = readHowSoonParams(useLocalSearchParams());
+  // The one order flow asks this on Preview. Settings can arrive after the tap.
+  const one = usePlatformSettings((s) => oneOrderOn(s.settings));
+  const prepared = useHowSoon((s) => s.prepared);
+  if (one) return <CarryOver carried={!!prepared} plan={!!plan} category={target?.category ?? ""}
+    subcategory={target ? target.subcategory : plan ? undefined : "document_printing"} />;
+  return <HowSoonQuestion plan={plan} target={target} />;
+}
+
+function HowSoonQuestion({ plan, target }: ReturnType<typeof readHowSoonParams>) {
+  const router = useRouter();
   const answer = useHowSoon((state) => state.answer);
   const reducedMotion = useReducedMotion();
 

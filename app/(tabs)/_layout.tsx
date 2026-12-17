@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { GridgoTabBar } from "@/components/GridgoTabBar";
 import { isBarTab, TABS } from "@/constants/tabs";
 import { useMembershipMatches } from "@/hooks/useMembershipMatches";
+import { useResumeOrder } from "@/hooks/useResumeOrder";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useOrganization } from "@/store/organization";
 import { usePendingGroupInvite } from "@/store/pendingGroupInvite";
@@ -60,6 +61,8 @@ export default function TabsLayout() {
     });
     return () => cancelAnimationFrame(frame);
   }, [userId, pendingJoin, router]);
+
+  useResumeOrder(userId);
 
   useMembershipMatches();
 

@@ -8,7 +8,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { HEADER_TITLE_GAP, headerTitleScale } from "@/lib/headerTitle";
+import { HEADER_TITLE_GAP, headerTitleScale, HEADER_TITLE_WRAP_SCALE } from "@/lib/headerTitle";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressStep } from "@/store/express";
 
@@ -34,17 +34,22 @@ export function ExpressPill() {
  * 360 wide. The title keeps its face and colour and shrinks only as far as it
  * must (`headerTitleScale`); past that it ends in an ellipsis as before.
  */
-export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allowFontScaling }: Parameters<typeof HeaderTitle>[0]) {
+export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allowFontScaling, wrap = false }: Parameters<typeof HeaderTitle>[0] & {
+  /** Two lines rather than a title cut short, for a title that is a whole question. */
+  wrap?: boolean;
+}) {
   const [room, setRoom] = useState(0);
   const [natural, setNatural] = useState(0);
   const base = StyleSheet.flatten(style as TextStyle | undefined)?.fontSize ?? (Platform.OS === "android" ? 20 : 18);
   const scale = headerTitleScale(room, natural);
+  const twoLines = wrap && scale < HEADER_TITLE_WRAP_SCALE;
   return (
     <View
       style={{ flex: 1, justifyContent: "center", paddingEnd: HEADER_TITLE_GAP }}
       onLayout={(event) => setRoom(Math.floor(event.nativeEvent.layout.width))}
     >
-      <HeaderTitle tintColor={tintColor} allowFontScaling={allowFontScaling} onLayout={onLayout} style={[style, scale < 1 ? { fontSize: base * scale } : null]}>
+      <HeaderTitle tintColor={tintColor} allowFontScaling={allowFontScaling} onLayout={onLayout} numberOfLines={wrap ? 2 : 1}
+        style={[style, twoLines ? { fontSize: base * HEADER_TITLE_WRAP_SCALE } : scale < 1 ? { fontSize: base * scale } : null]}>
         {children}
       </HeaderTitle>
       {/*

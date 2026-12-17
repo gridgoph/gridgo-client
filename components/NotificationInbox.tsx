@@ -1,4 +1,6 @@
+import { usePendingRequests } from "@/hooks/usePendingRequests";
 import { requestAlertPath } from "@/lib/serviceRequests";
+import { agreedRequestsOn } from "@/lib/oneOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback } from "react";
@@ -61,7 +63,7 @@ import { useSession } from "@/store/session";
 export function NotificationInbox() {
   const router = useRouter();
   const one = usePlatformSettings(s => s.settings?.oneOrderFlow?.enabled === true);
-  const servicesOn = usePlatformSettings((s) => s.settings?.newOrderFlow?.enabled === true);
+  const servicesOn = usePlatformSettings((s) => agreedRequestsOn(s.settings));
   const { items, loading, error, refresh, readIds, markManyRead, markAllRead } =
     useNotifications();
 
@@ -77,7 +79,9 @@ export function NotificationInbox() {
   const applicationSentBack = useSession((state) => businessApplicationSentBack(state.user));
   const accountType = useSession((state) => state.user?.accountType);
   const applicationNoticeId = openApplicationNoticeId(items, applicationSentBack);
-  const { needYou, updates } = partitionInbox(items, { applicationNoticeId });
+  const requests = usePendingRequests();
+  const waitingRequests = new Set(requests.filter((row) => row.actionBy === "client").map((row) => row.id));
+  const { needYou, updates } = partitionInbox(items, { applicationNoticeId, waitingRequests });
   const splitInbox = needYou.length > 0 && updates.length > 0;
 
   function renderRow(group: NotificationGroup) {

@@ -17,7 +17,12 @@ import { EXPRESS_LIMIT_BYTES, isOverLimit, tooLargeLine, uploadLimitBytes } from
 import { useExpressGroup } from "@/store/expressGroup";
 import { Action, Bar, ErrorLine, fileDetails, Mark, Steps } from "./Common";
 
-export function Files({ flow, job }: { flow: Flow; job: Job }) {
+export function Files({ flow, job, missingLink = false, done }: {
+  flow: Flow; job: Job;
+  /** A link pasted before the app closed, which is never kept. */
+  missingLink?: boolean;
+  done?: () => void;
+}) {
   const colors = useThemeColors();
   const [saved, setSaved] = useState<api.SavedFilesPage | null>(null);
   const [link, setLink] = useState<string | null>(null);
@@ -79,7 +84,8 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
       const limit = uploadLimitBytes("artwork", asset, service.express ? EXPRESS_LIMIT_BYTES : null);
       if (limit && isOverLimit(size, limit)) return flow.setError(tooLargeLine(size, limit));
       upload.current = api.uploadFile(asset, "artwork");
-      const file = await upload.current.done;
+      flow.setUploading(true);
+      const file = await upload.current.done.finally(() => flow.setUploading(false));
       if (live()) keep(file);
     });
   }
@@ -118,7 +124,7 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
           <Action
             title={busy ? "Checking…" : "Continue"}
             disabled={!!reason}
-            onPress={() => flow.go(flow.bigForm ? "big" : "preview")}
+            onPress={() => { done?.(); flow.go(flow.bigForm ? "big" : "preview"); }}
           />
         </Bar>
       }
@@ -241,6 +247,7 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
         </>
       )}
       <ErrorLine text={flow.error} />
+      {missingLink && <ErrorLine text="Paste your design link again, or continue without it." />}
       <Text className="text-body text-text-muted">
         {formats.map((f) => f.displayName).join(", ")}. The map only shows shops that accept your file or link.
       </Text>

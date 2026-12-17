@@ -9,14 +9,16 @@ import { dateWords } from "@/lib/serviceOrder";
 import { Choices } from "./Controls";
 
 export function When({ calendar, timing, choose, fresh }: {
-  calendar?: Calendar; timing: Timing; choose: (value: Timing) => void; fresh: boolean;
+  calendar?: Calendar; /** Undefined until the calendar says whether this can print now. */ timing?: Timing; choose: (value: Timing) => void; fresh: boolean;
 }) {
   const c = useThemeColors();
   const [page, go] = useState("");
-  const dated = timing.mode === "dated";
+  const dated = timing?.mode === "dated";
   const selected = dated ? timing.date : "";
   const date = calendar?.days.find(d => d.day === selected);
-  const days = calendar ? fortnight(calendar, page || selected || calendar.today) : [];
+  // Opens on this week, so rush days before the chosen day are in sight.
+  const near = calendar && (!selected || fortnight(calendar, calendar.today).some(d => d.day === selected));
+  const days = calendar ? fortnight(calendar, page || (near ? calendar.today : selected)) : [];
   const month = (day: string) => new Date(day).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
   const secured = calendar?.earliestSecuredDay;
   const start = days[0]?.day;
@@ -27,7 +29,7 @@ export function When({ calendar, timing, choose, fresh }: {
     <View className="gap-2">
       <Text className="text-caption font-bold uppercase tracking-widest text-rating-ink">New · When do you need it?</Text>
       <Choices segmented options={[
-        { id: "now", label: "Print now", selected: !dated },
+        { id: "now", label: "Print now", selected: timing?.mode === "now" },
         { id: "dated", label: "Pick a date", selected: dated },
       ]} choose={id => {
         go("");
@@ -64,9 +66,9 @@ export function When({ calendar, timing, choose, fresh }: {
                     accessibilityState={{ selected: active, disabled: !available || !fresh }}
                     className="min-h-11 flex-1 items-center justify-center" onPress={() => choose({ mode: "dated", date: d.day })}>
                     <View className="min-h-9 w-full max-w-10 items-center justify-center rounded-pill border"
-                      style={{ backgroundColor: !available ? c.surfaceVariant : rush ? "#E84749" : active ? c.actionYellow : "#FFFFFF",
+                      style={{ backgroundColor: !available ? c.surfaceVariant : rush ? c.dayRush : active ? c.actionYellow : c.dayOpen,
                         borderColor: active && rush ? c.textPrimary : c.outline }}>
-                      <Text className="text-caption font-bold" style={{ color: !available ? c.textMuted : rush ? "#FFFFFF" : c.actionYellowOn }}>
+                      <Text className="text-caption font-bold" style={{ color: !available ? c.textMuted : rush ? c.dayOpen : c.actionYellowOn }}>
                         {Number(d.day.slice(-2))}
                       </Text>
                     </View>

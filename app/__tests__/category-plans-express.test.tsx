@@ -9,6 +9,7 @@ import { useCart } from "@/store/cart";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { usePriorities } from "@/store/priorities";
 import { PLANS_BOARD, PLANS_SHOP, PLANS_TREE } from "@/test/plansCategoryFixtures";
+import { setFlows } from "@/test/flowSwitches";
 
 const mockPush = jest.fn();
 
@@ -115,4 +116,13 @@ describe("Specialized & Prototyping plan cards (35BF569B)", () => {
     expect(mockPush).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: "/express" }));
     expect(mockPush).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: "/request/how-soon" }));
   });
+});
+
+it("opens plans in the one order flow from a plan card", async () => {
+  setFlows({ one: true });
+  await renderInSafeArea(<CategoryScreen />);
+
+  await fireEvent.press(await screen.findByLabelText(/^Digital Blueprint \(Blue paper\), Express/));
+  expect(mockPush).toHaveBeenCalledTimes(1);
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/services", params: { category: "specialized_prototyping", product: "ap_plans" } });
 });

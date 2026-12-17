@@ -1,4 +1,4 @@
-import { oneOrderOn } from "@/lib/oneOrder";
+import { oneOrderOn, oneStartHref } from "@/lib/oneOrder";
 import { useCallback } from "react";
 import { useRouter } from "expo-router";
 
@@ -61,7 +61,7 @@ export function useStartPrintJob() {
   return useCallback(
     (categoryCode: string, subcategoryCode: string) => {
       if (oneOrderOn(usePlatformSettings.getState().settings)) {
-        router.push({ pathname: "/services", params: { category: categoryCode } });
+        router.push(oneStartHref(categoryCode, subcategoryCode));
         return;
       }
       if (asksHowSoon(categoryCode, subcategoryCode)) {

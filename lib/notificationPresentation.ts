@@ -561,11 +561,13 @@ export type PresentOptions = {
   surveyRewardMinor?: number;
   /** The same job's other rows: a replacement refund is told apart only by the refusal beside it. */
   jobRows?: Notification[];
+  /** Requests now waiting for this client: an offer to answer, or a price to pay. */
+  waitingRequests?: ReadonlySet<string>;
 };
 
 export function presentNotification(
   notification: Notification,
-  { showServiceFee = false, applicationNoticeId = null, surveyRewardEligible = null, surveyRewardProgram = null, surveyRewardMinor, jobRows = [] }: PresentOptions = {},
+  { showServiceFee = false, applicationNoticeId = null, surveyRewardEligible = null, surveyRewardProgram = null, surveyRewardMinor, jobRows = [], waitingRequests }: PresentOptions = {},
 ): PresentedNotification {
   const applicationAsk = notification.type === "approval_rejected" && notification.id === applicationNoticeId;
   const eventState = notification.eventState ?? notification.orderState;
@@ -640,6 +642,7 @@ export function presentNotification(
     (isDeliveryPinAsk(notification.type) && calloutFor(notification, false, false) != null) ||
     (isChangeAsk(notification.type) && calloutFor(notification, false, false) != null) ||
     applicationAsk ||
+    (!!notification.orderFlowRequestId && !!waitingRequests?.has(notification.orderFlowRequestId)) ||
     (!superseded && priceNoticeNeedsYou(notification.type, notification.orderState));
 
   const railKind = eventState
@@ -818,15 +821,19 @@ export function isGroupUnread(
 /** Split the grouped inbox by what the job's newest row asks of the client. */
 export function partitionInbox(
   items: Notification[],
-  options: Pick<PresentOptions, "applicationNoticeId"> = {},
+  { waitingRequests, ...options }: Pick<PresentOptions, "applicationNoticeId" | "waitingRequests"> = {},
 ): {
   needYou: NotificationGroup[];
   updates: NotificationGroup[];
 } {
   const needYou: NotificationGroup[] = [];
   const updates: NotificationGroup[] = [];
+  // Only a request's newest notice asks. The ones it followed are history.
+  const waiting = new Set(waitingRequests);
   for (const group of groupInbox(items)) {
-    if (presentNotification(group.latest, { ...options, jobRows: group.items }).lane === "need_you") needYou.push(group);
+    const presented = presentNotification(group.latest, { ...options, waitingRequests: waiting, jobRows: group.items });
+    if (group.latest.orderFlowRequestId) waiting.delete(group.latest.orderFlowRequestId);
+    if (presented.lane === "need_you") needYou.push(group);
     else updates.push(group);
   }
   return { needYou, updates };

@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react-native";
 
 import DocsScreen from "@/app/(tabs)/docs";
 import { renderScreen } from "@/test/renderScreen";
+import { setFlows } from "@/test/flowSwitches";
 
 const mockPush = jest.fn();
 
@@ -42,4 +43,14 @@ it("asks how soon from the pinned row before the Express upload", async () => {
 
   fireEvent.press(await screen.findByTestId("docs-express"));
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/request/how-soon", params: {} });
+});
+
+it("opens Documents in the one order flow from the pinned row", async () => {
+  mockPush.mockClear();
+  setFlows({ one: true });
+  await renderScreen(<DocsScreen />);
+
+  await fireEvent.press(await screen.findByTestId("docs-express"));
+  expect(mockPush).toHaveBeenCalledTimes(1);
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/services", params: { category: "document_publication", product: "ap_document_printing" } });
 });

@@ -51,7 +51,7 @@ import { expressChoiceWaiting, orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
 import { homeCategoryHref } from "@/lib/docsPage";
-import { oneOrderOn } from "@/lib/oneOrder";
+import { documentsHref, oneOrderOn } from "@/lib/oneOrder";
 import { orderFlowOn } from "@/lib/serviceOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { type ProductCategory } from "@/lib/productCategories";
@@ -577,6 +577,7 @@ export default function HomeScreen() {
                         minHeight={bottomRowMinHeight}
                         onIntrinsicHeight={setReorderTileHeight}
                         onPress={() => {
+                          if (oneOrderOn(usePlatformSettings.getState().settings)) return router.push(documentsHref());
                           useHowSoon.getState().open();
                           router.push(howSoonHref());
                         }}
