@@ -215,7 +215,22 @@ export function payInstruction(code: InstallmentCode): string {
     : "Use the same GRIDGO QR to pay the remaining balance. Upload your receipt, then check or correct the reference read from it.";
 }
 
-export function afterPayCopy(code: InstallmentCode): string {
+/**
+ * Whether GRIDGO let the shop start before checking the receipt: a small
+ * Express receipt does. After a rejection, a shop that had not begun waits.
+ */
+function startedBeforeCheck(order: Pick<Order, "state" | "expressOrder">): boolean {
+  const release = order.expressOrder?.payment?.release;
+  if (!release || order.state === "initial_payment_review") return false;
+  // An earlier shop's cash choice (`cash_at_pickup`) does not release a receipt.
+  if (order.state === "payment_authorized") return release.kind === "receipt_under_limit" && !release.receiptRejected;
+  return true;
+}
+
+export function afterPayCopy(code: InstallmentCode, order?: Pick<Order, "state" | "expressOrder">): string {
+  if (code === "downpayment" && order && startedBeforeCheck(order)) {
+    return "Your supplier was allowed to start production before this check.";
+  }
   return code === "downpayment"
     ? "Your supplier starts production once Operations confirms this."
     : "Final handover is allowed once Operations confirms this.";

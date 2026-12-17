@@ -1,0 +1,99 @@
+import type { AcknowledgementReceiptPayment, Order } from "@/lib/api";
+import { receiptPaidWords } from "@/lib/acknowledgementReceipt";
+import { paymentStatusLabel } from "@/lib/copy";
+import { orderPaymentLabel } from "@/lib/orderState";
+import { afterPayCopy } from "@/lib/payment";
+
+const paid = (over: Partial<AcknowledgementReceiptPayment> = {}): AcknowledgementReceiptPayment => ({
+  code: "initial", type: "digital", method: "qr_manual", reference: "QR-1", amountMinor: 10350, amountReceivedMinor: null, changeMinor: null, ...over,
+});
+const cash = paid({ type: "cash", method: "cash", reference: null, amountReceivedMinor: 10350, changeMinor: 0 });
+const order = (over: object): Order => ({ state: "payment_authorized", fulfillmentMode: "pickup", balanceMinor: 0, ...over }) as Order;
+
+describe("what the acknowledgement receipt says was paid", () => {
+  const online = { listed: "what you paid at checkout", closing: "Paid at checkout. There is nothing to pay the rider." };
+
+  it("keeps the checkout words for an order paid online", () => {
+    expect(receiptPaidWords([paid()], null)).toEqual(online);
+    expect(receiptPaidWords([paid({ method: "gridgo_voucher", type: "unknown" })], order({}))).toEqual(online);
+  });
+
+  it("says a collected cash order was paid to the rider, with or without the order", () => {
+    const words = { listed: "what you paid the rider in cash", closing: "Paid in cash to the rider. There is nothing more to pay the rider." };
+    expect(receiptPaidWords([cash], order({ cash: { method: "cash", status: "collected" } }))).toEqual(words);
+    expect(receiptPaidWords([cash], null)).toEqual(words);
+  });
+
+  it("says a missed cash delivery was repaid online, never at checkout or to the rider", () => {
+    const words = { listed: "what you paid online", closing: "Paid online after a missed delivery. There is nothing to pay the rider." };
+    expect(receiptPaidWords([paid()], order({ cash: { method: "cash", status: "no_show_repaid" } }))).toEqual(words);
+    expect(receiptPaidWords([paid(), paid({ code: "redelivery", amountMinor: 5000 })], null)).toEqual(words);
+  });
+
+  it("claims neither for a receipt that mixes cash and online", () => {
+    expect(receiptPaidWords([paid(), { ...cash, code: "final_cash" }], null)).toEqual({
+      listed: "what you paid",
+      closing: "Paid in full. There is nothing more to pay the rider.",
+    });
+  });
+});
+
+describe("payment status labels", () => {
+  it.each([
+    ["cash_due", "Cash not paid yet"],
+    ["initial_payment_pending", "Downpayment being checked"],
+    ["initial_payment_confirmed", "Downpayment confirmed"],
+    ["final_online_pending", "Balance being checked"],
+    ["cash_debt", "Online repayment required"],
+    ["cancelled_unpaid", "Nothing to pay"],
+    ["something_new", "Payment update"],
+  ])("%s reads %s", (status, label) => {
+    expect(paymentStatusLabel(status)).toBe(label);
+  });
+
+  it("never calls a paid-in-full order's one payment a downpayment", () => {
+    expect(paymentStatusLabel("initial_payment_pending", true)).toBe("Payment being checked");
+    expect(paymentStatusLabel("initial_payment_confirmed", true)).toBe("Paid in full");
+  });
+
+  it("agrees with the chip when the summary has gone back to unpaid", () => {
+    const express = (payment: object) => order({ paymentStatus: "unpaid", payments: { initial: { status: "not_submitted", amountMinor: 1000, rejectedAt: "x" } }, expressOrder: { payment } });
+    expect(orderPaymentLabel(express({ release: { receiptRejected: { at: "x" } } }))).toBe("Payment not confirmed");
+    expect(orderPaymentLabel(express({ lateReceipt: { at: "x" } }))).toBe("Payment being checked");
+    expect(orderPaymentLabel(order({ paymentStatus: "unpaid", payments: { initial: { status: "not_submitted", amountMinor: 1000 } } }))).toBe("Nothing paid yet");
+  });
+
+  it("asks no cash for a cancelled order", () => {
+    expect(orderPaymentLabel(order({ state: "cancelled", paymentStatus: "cash_due" }))).toBe("Nothing to pay");
+    expect(orderPaymentLabel(order({ paymentStatus: "cash_due" }))).toBe("Cash not paid yet");
+  });
+});
+
+describe("what happens after a payment is sent", () => {
+  const waits = "Your supplier starts production once Operations confirms this.";
+  const allowed = "Your supplier was allowed to start production before this check.";
+  const released = (state: string, over: object = {}) =>
+    order({ state, expressOrder: { payment: { release: { method: "qr_ph", kind: "receipt_under_limit", at: "x", ...over } } } });
+
+  it.each(["payment_authorized", "production", "ready_for_dispatch", "issue_window_open"])("says the shop could start, at %s", (state) => {
+    expect(afterPayCopy("downpayment", released(state))).toBe(allowed);
+  });
+
+  it("keeps today's text when the shop waits for the check", () => {
+    expect(afterPayCopy("downpayment")).toBe(waits);
+    expect(afterPayCopy("downpayment", order({ state: "initial_payment_review" }))).toBe(waits);
+    // An earlier shop's cash choice releases nothing for a receipt under review.
+    expect(afterPayCopy("downpayment", released("initial_payment_review", { method: "cash_at_pickup", kind: "cash_at_pickup" }))).toBe(waits);
+    expect(afterPayCopy("downpayment", released("payment_authorized", { method: "cash_at_pickup", kind: "cash_at_pickup" }))).toBe(waits);
+  });
+
+  it("after a rejected receipt, only a shop that had not begun waits", () => {
+    const rejected = { receiptRejected: { at: "x", resubmittedAt: "y" } };
+    expect(afterPayCopy("downpayment", released("payment_authorized", rejected))).toBe(waits);
+    expect(afterPayCopy("downpayment", released("production", rejected))).toBe(allowed);
+  });
+
+  it("leaves the balance text alone", () => {
+    expect(afterPayCopy("balance", released("production"))).toBe("Final handover is allowed once Operations confirms this.");
+  });
+});

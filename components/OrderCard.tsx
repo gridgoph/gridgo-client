@@ -10,8 +10,6 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp, type Order } from "@/lib/api";
 import { groupTag } from "@/lib/basketGroups";
-import { paymentStatusLabel } from "@/lib/copy";
-import { paysInFull } from "@/lib/payment";
 import { orderReferenceSpoken } from "@/lib/orderReference";
 import { orderReadyAt } from "@/lib/orderTracker";
 import { expressSpecLine, readyLine } from "@/lib/express";
@@ -21,6 +19,7 @@ import { shopRecoveryHeadline, shopRecoveryRefundId, shopRecoveryView } from "@/
 import { EMPTY_TAXONOMY, taxonomyLabel } from "@/lib/taxonomy";
 import {
   formatPriceRange,
+  orderPaymentLabel,
   orderStateMeta,
   orderTotalMinor,
   orderWaitingOn,
@@ -79,7 +78,7 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
   const moneyNote = cancelledByReplacement
     ? "Refund in progress"
     : exactTotal != null
-      ? paymentStatusLabel(order.paymentStatus, paysInFull(order))
+      ? orderPaymentLabel(order)
       : "Estimate";
   const sampleLink = orderSampleLink(order);
   const sampleTag = sampleLink?.tag ?? null;

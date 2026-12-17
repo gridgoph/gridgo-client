@@ -16,10 +16,9 @@
 
 import type { Issue, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
-import { paymentStatusLabel } from "@/lib/copy";
 import { isInstallmentConfirmed, paymentInstallment, paysInFull } from "@/lib/payment";
 import { GRIDGO_OFFICE_LABEL } from "@/lib/gridgoOffice";
-import { collectsAtOffice, orderTotalMinor } from "@/lib/orderState";
+import { collectsAtOffice, orderPaymentLabel, orderTotalMinor } from "@/lib/orderState";
 import { receiptDateLabel } from "@/lib/receipt";
 import type { PaidComplaint } from "@/lib/refunds";
 import { formatTimelineStamp } from "@/lib/relativeTime";
@@ -142,7 +141,7 @@ export function summarizeJobComplete(
 
   facts.push({
     label: "Payment",
-    value: paid && total != null ? `Paid in full, ${formatPhp(total)}` : paymentStatusLabel(order.paymentStatus, paysInFull(order)),
+    value: paid && total != null ? `Paid in full, ${formatPhp(total)}` : orderPaymentLabel(order),
   });
 
   if (order.rated) {
