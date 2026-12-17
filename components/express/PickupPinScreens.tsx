@@ -44,7 +44,8 @@ type Props = {
  * An Express pickup that hands over with the "I'm on my way" PIN (report
  * 83C6494A): Order received while the shop prints (2.4), Your print is
  * ready with I'm on my way (2.5), then the PIN (2.6). Each fits one phone
- * screen; the map stays behind the bottom panel and nothing scrolls.
+ * screen at the usual text size; the map stays behind the bottom panel, which
+ * scrolls when larger text makes it taller than the screen.
  */
 export function PickupPinScreen({ order, stage, now, onResult }: Props) {
   const shop = useShopFacts(order);
@@ -56,7 +57,7 @@ export function PickupPinScreen({ order, stage, now, onResult }: Props) {
       <Stack.Screen options={{ title: stage === "ready" ? "Ready for pickup" : "On my way" }} />
       {/* Pay is done only once GRIDGO confirmed the money or nothing is due (counterPay.paid). */}
       <SentStepLine current={counterPay(order).paid ? "done" : "pay"} />
-      <View className="min-h-0 flex-1">
+      <View className="min-h-4 flex-1">
         <RequestMap order={order} requestId={requestId} />
       </View>
       <BottomPanel>

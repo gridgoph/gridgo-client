@@ -1,6 +1,7 @@
 import { Check } from "lucide-react-native";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { HeaderHeightContext } from "expo-router/react-navigation";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Platform, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
@@ -9,6 +10,7 @@ import { Pressable } from "@/components/Pressable";
 import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import { CLOCK_CHECKING, moneyBoxRowsMaxHeight, type MoneyRow } from "@/lib/acceptFirst";
+import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 import { serverClockKnown } from "@/lib/serverClock";
 
 const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
@@ -203,10 +205,10 @@ export function StepList({ steps }: { steps: { label: string; state: StepState }
 }
 
 /**
- * Printing, fee, delivery and the total, in one quiet box. The panel under
- * the map never scrolls, so a long list (up to 20 agreed extras) scrolls
- * inside the box instead: the total stays in view and the payment controls
- * below it stay on screen (7AF18935, second review).
+ * Printing, fee, delivery and the total, in one quiet box. A long list (up
+ * to 20 agreed extras) scrolls inside the box, not the panel: the total stays
+ * in view and the payment controls below it stay on screen (7AF18935, second
+ * review).
  */
 export function MoneyBox({ rows }: { rows: MoneyRow[] }) {
   const { height } = useWindowDimensions();
@@ -261,25 +263,64 @@ function MoneyLine({ row }: { row: MoneyRow }) {
   );
 }
 
+/** Kept between the field being typed in and the edge of the panel's scroll. */
+const FIELD_GAP = 12;
+
 /**
- * The bottom panel over the map. It holds the whole state, so the screen
- * never scrolls; the keyboard lifts it when a receipt reference is typed.
+ * The bottom panel over the map. It is as tall as its content until the screen
+ * runs out (larger text, a small phone, an open keyboard), then it scrolls, so
+ * its last button can always be reached. The screen above keeps at least 16pt of
+ * map (`min-h-4`) for the panel's rounded top to sit on.
  */
 export function BottomPanel({ children }: { children: ReactNode }) {
   // These screens own the bottom edge: the last button sits above Android's
   // navigation bar, never under it (prodqa 1206).
   const insets = useSafeAreaInsets();
+  // The avoiding view measures itself below the header, so it needs the header's height (#128).
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const scroll = useRef<ScrollView>(null);
+  const content = useRef<View>(null);
+  const offset = useRef(0);
+  // The keyboard takes height from the panel: the field being typed in stays in what is left.
+  const keepFieldInView = (viewport: number) => {
+    // A browser scrolls to its own focused field.
+    if (Platform.OS === "web") return;
+    const field = TextInput.State.currentlyFocusedInput();
+    if (!field || !content.current) return;
+    field.measureLayout(content.current, (_x, top, _width, height) => {
+      const below = top + height + FIELD_GAP - (offset.current + viewport);
+      if (below > 0) scroll.current?.scrollTo({ y: offset.current + below, animated: false });
+      else if (top < offset.current) scroll.current?.scrollTo({ y: Math.max(0, top - FIELD_GAP), animated: false });
+    });
+  };
   return (
-    <KeyboardAvoidingView behavior="padding">
+    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={{ flexShrink: 1 }}>
       <View
         testID="express-bottom-panel"
-        className="-mt-4 gap-3 bg-surface px-4 pt-2"
+        className="-mt-4 shrink bg-surface pt-2"
         style={{ borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: Math.max(insets.bottom, 12) }}
       >
-        <View className="items-center pb-1">
+        <View className="items-center pb-4">
           <View className="h-1 w-10 rounded-pill bg-outline" />
         </View>
-        {children}
+        <ScrollView
+          ref={scroll}
+          testID="express-bottom-panel-scroll"
+          style={{ flexGrow: 0, flexShrink: 1 }}
+          alwaysBounceVertical={false}
+          persistentScrollbar
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={KEYBOARD_DISMISS_MODE}
+          scrollEventThrottle={16}
+          onScroll={(event) => {
+            offset.current = event.nativeEvent.contentOffset.y;
+          }}
+          onLayout={(event) => keepFieldInView(event.nativeEvent.layout.height)}
+        >
+          <View ref={content} collapsable={false} className="gap-3 px-4">
+            {children}
+          </View>
+        </ScrollView>
       </View>
     </KeyboardAvoidingView>
   );

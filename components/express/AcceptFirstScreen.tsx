@@ -198,7 +198,8 @@ export function shopOf(
  * Accept-first Express after Send (report DCF1099B): the map stays behind
  * and one bottom panel says where the request is — waiting for the shop,
  * moving on, asking about a higher price, three shops tried, accepted and
- * paying, or GRIDGO checking the receipt. The screen never scrolls.
+ * paying, or GRIDGO checking the receipt. The map gives way first; a panel
+ * taller than the screen scrolls (`BottomPanel`).
  */
 export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, openReceipt = false, fresh = true, readFailed = false, onRead, onDetails, onFollow, replacementCard, focused = true }: Props) {
   const express = order.expressOrder as api.ExpressOrder;
@@ -228,7 +229,7 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
     <View className="flex-1 bg-canvas">
       <Stack.Screen options={{ title }} />
       <SentStepLine current={stageStep(stage)} />
-      <View className="min-h-0 flex-1">
+      <View className="min-h-4 flex-1">
         <MapBackdrop order={order} context={context} pickupPoint={express.pickupPoint ?? null} />
       </View>
       <BottomPanel>
