@@ -39,7 +39,7 @@ import { ApiError } from "@/lib/api";
 import { parseDeadline } from "@/lib/deadline";
 import { dayKeyOfDeadline } from "@/lib/deadlineCalendar";
 import { userFacingError } from "@/lib/copy";
-import { getOrderStateMeta, type OrderStateMeta } from "@/lib/orderState";
+import { getOrderStateMeta, startsBeforeCash, type OrderStateMeta } from "@/lib/orderState";
 import { memberPerkOf } from "@/lib/memberships";
 import { organizationDiscountOf } from "@/lib/organization";
 import { voucherDiscountOf } from "@/lib/vouchers";
@@ -513,10 +513,10 @@ export function basketMatchContext(
 
 /** A group's chip, in the same words and tones as every other order chip. */
 export function groupStateMeta(
-  group: Pick<BasketGroup, "state">,
+  group: Pick<BasketGroup, "state" | "order">,
   fulfillmentMode?: string | null,
 ): OrderStateMeta {
-  return getOrderStateMeta(group.state, fulfillmentMode, true);
+  return getOrderStateMeta(group.state, fulfillmentMode, true, !!group.order && startsBeforeCash(group.order));
 }
 
 /**

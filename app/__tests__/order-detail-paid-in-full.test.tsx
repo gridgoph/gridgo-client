@@ -249,6 +249,20 @@ describe("OrderDetailScreen, paid in full", () => {
     expect(screen.queryByText("Show payment QR")).toBeNull();
   });
 
+  it("keeps ordinary cash due to the rider after the shop accepts, with the new flow off", async () => {
+    api.getSettings.mockResolvedValue({ oneOrderFlow: { enabled: false } });
+    api.getOrder.mockResolvedValue(paidInFull("payment_authorized", "not_submitted", {
+      fulfillmentMode: "delivery",
+      cash: { method: "cash", status: "due", version: 1 },
+      timeline: [{ at: baseOrder.updatedAt, state: "payment_authorized", by: "user_shop", note: "" }],
+    }));
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect(await screen.findByText("The shop starts your job next. Pay the rider in cash.")).toBeTruthy();
+    expect(screen.getAllByText("Ready for production").length).toBeGreaterThan(1);
+    expect(screen.getAllByText(/Cash on delivery · not collected yet/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/payment (is )?confirmed/i)).toBeNull();
+  });
+
   it("asks for the whole total once, as a payment in full", async () => {
     api.getOrder.mockResolvedValue(paidInFull("awaiting_initial_payment", "not_submitted"));
     await renderInSafeArea(<OrderDetailScreen />);

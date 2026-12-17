@@ -540,15 +540,38 @@ describe("waiting after an agreed price", () => {
     expect(orderWaitingOn({ ...paid, state }, true)).toBe(message);
   });
 
-  it("only asks for cash on an enabled agreement with cash still due at delivery", () => {
+  it("asks for cash at delivery while it is due, whatever the order flow switch says", () => {
     const cash = pricedOrder({ ...agreed, state: "payment_authorized", fulfillmentMode: "delivery",
       cash: { method: "cash", status: "due", version: 1 } });
-    expect(orderStateMeta(cash, true).label).toBe("Ready for production");
-    expect(orderStateMeta(cash, false).label).toBe("Downpayment confirmed");
-    expect(orderWaitingOn(cash, false)).not.toContain("Pay the rider");
-    expect(orderWaitingOn({ ...cash, scheduling: null }, true)).not.toContain("Pay the rider");
+    const ready = { label: "Ready for production", tone: "info", icon: "clock" };
+    const line = "The shop starts your job next. Pay the rider in cash.";
+    for (const order of [cash, { ...cash, scheduling: null }, { ...cash, downpaymentPercent: 100, balanceMinor: 0 }]) {
+      for (const enabled of [true, false]) {
+        expect(orderStateMeta(order, enabled)).toEqual(ready);
+        expect(orderWaitingOn(order, enabled)).toBe(line);
+      }
+    }
     expect(orderWaitingOn({ ...cash, fulfillmentMode: "pickup" }, true)).not.toContain("Pay the rider");
-    expect(orderWaitingOn({ ...cash, cash: { method: "cash", status: "collected", version: 2 } }, true)).not.toContain("Pay the rider");
+    expect(orderWaitingOn({ ...cash, refundHold: true })).toMatch(/paused while Operations reviews/);
+  });
+
+  it.each(["collected", "online_repayment_required", "no_show_repaid", "cancelled", "work_stopped"])(
+    "does not ask for cash once its status is %s", status => {
+      const cash = pricedOrder({ ...agreed, state: "payment_authorized", fulfillmentMode: "delivery",
+        cash: { method: "cash", status, version: 2 } });
+      expect(orderWaitingOn(cash, true)).not.toContain("Pay the rider");
+      expect(orderWaitingOn(cash, false)).not.toContain("Pay the rider");
+    });
+
+  it("names the shop, not a rider, for Express cash due at the counter", () => {
+    const counter = (status: string) => ({
+      ...withPayments(agreed, status, "not_required"), scheduling: null, state: "payment_authorized", fulfillmentMode: "pickup",
+      expressOrder: { status: "accepted", payment: { method: "cash_at_pickup", status, release: null, review: null, options: null } },
+    }) as unknown as Order;
+    expect(orderStateMeta(counter("not_submitted")).label).toBe("Ready for production");
+    expect(orderWaitingOn(counter("not_submitted"))).toBe("The shop starts your job next. Pay the shop in cash when you collect.");
+    expect(orderStateMeta(counter("confirmed")).label).toBe("Payment confirmed");
+    expect(orderWaitingOn(counter("confirmed"))).toContain("Your payment is confirmed");
   });
 
   it("keeps the old flow, ordinary matches and unconfirmed payments distinct", () => {

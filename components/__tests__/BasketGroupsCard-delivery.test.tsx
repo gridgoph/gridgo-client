@@ -36,3 +36,16 @@ it("leaves a shop delivering once as it was", async () => {
   expect(screen.getByText("Shop A")).toBeTruthy();
   expect(screen.queryByText(/delivery \d of \d/)).toBeNull();
 });
+
+it("says cash is paid to each rider, never that the order is already paid", async () => {
+  const cash = { method: "cash" as const, status: "due", version: 1 };
+  const placed = placedBasket(["payment_authorized", "payment_authorized", "payment_authorized"]);
+  const order = refundOrder({ id: "ord_a", basketId: placed.id, groupLabel: "Shop A", state: "payment_authorized", fulfillmentMode: "delivery", cash });
+  const basket = { ...placed, groups: placed.groups.map((group) => ({ ...group, order: { ...order, id: group.orderId } })) };
+
+  await render(<BasketGroupsCard order={order} basket={basket} onSelect={jest.fn()} />);
+
+  expect(screen.getByText(/You pay each rider in cash\./)).toBeTruthy();
+  expect(screen.getAllByText("Ready for production")).toHaveLength(3);
+  expect(screen.queryByText(/You paid|Payment confirmed/)).toBeNull();
+});

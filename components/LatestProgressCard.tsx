@@ -21,7 +21,7 @@ import { packingPhotos, withPackingUpdates } from "@/lib/packingProgress";
 import { historyRows } from "@/lib/orderHistory";
 import { countLabel, photosByHistoryRow } from "@/lib/orderSections";
 import { fulfilmentRailKind, orderStageIndex } from "@/lib/orderStages";
-import { agreedCashDelivery, orderStateMeta } from "@/lib/orderState";
+import { orderStateMeta, startsBeforeCash } from "@/lib/orderState";
 import { paysInFull } from "@/lib/payment";
 import { readyEarlyLabel } from "@/lib/readyTime";
 import {
@@ -68,7 +68,7 @@ export function LatestProgressCard({ order, note, oneOrderEnabled = false }: Pro
     plainNotes: hasPlainHistory(order),
     fulfillmentMode: order.fulfillmentMode,
     paidInFull: paysInFull(order),
-    cashDelivery: agreedCashDelivery(order, oneOrderEnabled),
+    beforeCash: startsBeforeCash(order, oneOrderEnabled),
   });
   const { packingProgress } = order;
   const packed = useMemo(

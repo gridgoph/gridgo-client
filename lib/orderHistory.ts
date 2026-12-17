@@ -46,13 +46,14 @@ type Options = {
   plainNotes: boolean;
   fulfillmentMode?: string | null;
   paidInFull?: boolean;
-  cashDelivery?: boolean;
+  /** The shop starts before any cash is collected: `startsBeforeCash`. */
+  beforeCash?: boolean;
 };
 
 /** Oldest first, as the payload stores it. */
 export function historyRows(
   timeline: readonly HistoryEntry[] | null | undefined,
-  { plainNotes, fulfillmentMode, paidInFull = false, cashDelivery = false }: Options,
+  { plainNotes, fulfillmentMode, paidInFull = false, beforeCash = false }: Options,
 ): HistoryRow[] {
   const rows: HistoryRow[] = [];
   for (const entry of Array.isArray(timeline) ? timeline : []) {
@@ -60,7 +61,7 @@ export function historyRows(
     const state = entry.state === "payout_released" ? "completed" : entry.state;
     if (rows.at(-1)?.state === state) continue;
 
-    const label = getOrderStateMeta(state, fulfillmentMode, paidInFull, cashDelivery).label;
+    const label = getOrderStateMeta(state, fulfillmentMode, paidInFull, beforeCash).label;
     const modeSpecific = label !== getOrderStateMeta(state, null, paidInFull).label;
     const note = plainNotes && !modeSpecific ? entry.note?.trim() : "";
     rows.push({

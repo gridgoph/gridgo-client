@@ -16,6 +16,7 @@ import {
   groupStoppedNote,
   placedGroupsTitle,
 } from "@/lib/basketGroups";
+import { isCashOrder } from "@/lib/cash";
 
 type Props = {
   order: Order;
@@ -47,8 +48,8 @@ export function BasketGroupsCard({ order, basket, onSelect }: Props) {
       <View className="gap-1 px-4 pb-3 pt-4">
         <Text className="text-body-lg font-medium text-text-primary">{placedGroupsTitle(dated)}</Text>
         <Text className="text-caption text-text-muted">
-          Each part prints and delivers on its own date, with its own rider. You paid once for all
-          of them.
+          Each part prints and delivers on its own date, with its own rider.{" "}
+          {isCashOrder(order) ? "You pay each rider in cash." : "You paid once for all of them."}
         </Text>
       </View>
 
