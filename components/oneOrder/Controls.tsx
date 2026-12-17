@@ -52,7 +52,7 @@ function Counter({ label, value, unit, update, min = 0, step = 1, dimension = fa
       <View className="flex-row items-center gap-1">
         {dimension && <Text className="text-body font-bold text-text-primary">{label[0]}</Text>}
         <TextInput accessibilityLabel={label} selectTextOnFocus keyboardType={dimension ? "decimal-pad" : "number-pad"}
-          style={{ width: (Math.max(1, shown.length) * 11 + 8) * fontScale }} className="min-h-12 min-w-6 text-center text-body font-bold text-text-primary" maxLength={9}
+          style={{ width: (Math.max(1, shown.length) * 11 + 8) * fontScale, textAlign: "center" }} className="min-h-12 min-w-6 text-body font-bold text-text-primary" maxLength={9}
           value={shown}
           onBlur={() => setTyped(null)}
           onChangeText={text => {
