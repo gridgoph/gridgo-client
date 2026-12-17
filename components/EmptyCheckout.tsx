@@ -6,11 +6,10 @@ import { FormScreen } from "@/components/FormScreen";
 import { Pressable } from "@/components/Pressable";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { images } from "@/constants/images";
-import { motion, spacing } from "@/constants/theme";
+import { motion } from "@/constants/theme";
 import { useThemeName } from "@/hooks/useTheme";
 
 const enter = FadeInDown.duration(motion.slow)
-  .withInitialValues({ opacity: 0, transform: [{ translateY: spacing.sm }] })
   .easing(Easing.out(Easing.cubic))
   .reduceMotion(ReduceMotion.System);
 
