@@ -31,6 +31,7 @@ import { deliveryPinNextAction } from "@/lib/deliveryPin";
 import { changeNextAction, changeWaitingOn } from "@/lib/orderChanges";
 import { shopRecoveryNextAction, shopRecoveryRefundId, shopRecoveryView, shopRecoveryWaitingOn } from "@/lib/shopRecovery";
 import { refundStatusMeta } from "@/lib/refunds";
+import { RECEIPT_NOT_CONFIRMED, resendWaitLine } from "@/lib/expressResend";
 import { orderPrintingMinor } from "@/lib/serviceFee";
 
 export type OrderStatusTone = "success" | "warning" | "error" | "info" | "neutral";
@@ -132,32 +133,59 @@ const FALLBACK: OrderStateMeta = {
   icon: "clock",
 };
 
-type CashFields = Pick<Order, "cash" | "fulfillmentMode" | "payments"> & Partial<Pick<Order, "scheduling" | "expressOrder">>;
-
-/** Who takes the cash this order still owes: the rider at delivery, or the Express shop at its counter. */
-function cashDueTo(order: CashFields): "rider" | "shop" | null {
-  if (isCashOrder(order)) return order.cash?.status === "due" && order.fulfillmentMode !== "pickup" ? "rider" : null;
-  const payment = order.expressOrder?.payment;
-  return payment?.method === "cash_at_pickup" && payment.status !== "confirmed" &&
-    !isInstallmentConfirmed(paymentInstallment(order, "downpayment")) ? "shop" : null;
-}
+type PaymentFields = Pick<Order, "payments"> & Partial<Pick<Order, "cash" | "expressOrder" | "paymentStatus">>;
 
 /**
- * Cash authorizes production before it is collected, so `payment_authorized`
- * must not read as a confirmed payment, whatever the order flow switch says.
+ * What the order's own payment record says about the up-front payment.
+ * `open`: nothing confirmed and nothing being checked, as with cash not collected yet.
  */
-export function startsBeforeCash(order: CashFields, oneOrderEnabled = false): boolean {
-  return cashDueTo(order) !== null ||
-    (oneOrderEnabled && order.scheduling?.source === "agreement" && order.fulfillmentMode !== "pickup" && isCashOrder(order));
+export type UpfrontPayment = "confirmed" | "checking" | "rejected" | "open";
+
+/**
+ * Cash and small Express receipts let the shop start before the money is
+ * confirmed, so `payment_authorized` alone never proves a payment.
+ */
+export function upfrontPayment(order: PaymentFields): UpfrontPayment {
+  if (isCashOrder(order)) return ["collected", "no_show_repaid"].includes(order.cash?.status ?? "") ? "confirmed" : "open";
+  const installment = paymentInstallment(order, "downpayment");
+  const payment = order.expressOrder?.payment;
+  const status = installment?.status ?? payment?.status;
+  // A voucher that covers everything leaves nothing to pay.
+  if (isInstallmentConfirmed(installment) || status === "confirmed" || status === "not_required" || installment?.amountMinor === 0) return "confirmed";
+  if (status === "pending_confirmation") return "checking";
+  if (status === "rejected" || installment?.rejectedAt || payment?.release?.receiptRejected) return "rejected";
+  if (status) return "open";
+  // No payment detail: an older order, which reads as paid unless its summary says otherwise.
+  if (order.paymentStatus === "initial_payment_pending") return "checking";
+  return order.paymentStatus === "cash_due" ? "open" : "confirmed";
 }
+
+const UNCONFIRMED_META: Record<Exclude<UpfrontPayment, "confirmed">, OrderStateMeta> = {
+  checking: STATE_META.initial_payment_review,
+  rejected: { label: "Payment not confirmed", tone: "warning", icon: "triangle-alert" },
+  open: { label: "Ready for production", tone: "info", icon: "clock" },
+};
+
+/** The line under an authorized order whose payment is not confirmed. */
+function unconfirmedLine(order: Order, payment: Exclude<UpfrontPayment, "confirmed">): string {
+  if (payment === "checking") return "We are checking your payment.";
+  if (payment === "rejected") return `${RECEIPT_NOT_CONFIRMED} ${resendWaitLine(order)}`;
+  if (order.cash?.status === "due" && order.fulfillmentMode !== "pickup") return CASH_TO_RIDER;
+  if (order.expressOrder?.payment?.method === "cash_at_pickup" || (!order.cash && order.paymentStatus === "cash_due")) {
+    return "The shop starts your job next. Cash at pickup: pay at the shop counter.";
+  }
+  return "The shop starts your job next.";
+}
+
+const CASH_TO_RIDER = "The shop starts your job next. Pay the rider in cash.";
 
 export function getOrderStateMeta(
   state: string,
   fulfillmentMode?: string | null,
   paidInFull = false,
-  beforeCash = false,
+  payment: UpfrontPayment = "confirmed",
 ): OrderStateMeta {
-  if (beforeCash && state === "payment_authorized") return { label: "Ready for production", tone: "info", icon: "clock" };
+  if (payment !== "confirmed" && state === "payment_authorized") return UNCONFIRMED_META[payment];
   // Never surface snake_case API states. Unknown → neutral "In progress".
   if (fulfillmentMode === "pickup" && COLLECT_META[state]) return COLLECT_META[state];
   if (paidInFull && PAID_IN_FULL_META[state]) return PAID_IN_FULL_META[state];
@@ -167,8 +195,7 @@ export function getOrderStateMeta(
 /** An order's own chip: its state, its route, and its payment plan. */
 export function orderStateMeta(
   order: Pick<Order, "state" | "fulfillmentMode" | "payments"> &
-    Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder" | "heldPayment" | "cash" | "scheduling">>,
-  oneOrderEnabled = false,
+    Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder" | "heldPayment" | "cash" | "paymentStatus">>,
 ): OrderStateMeta {
   if (order.heldPayment?.status === "disputed") return { label: "Issue under review", tone: "info", icon: "clock" };
   if (order.heldPayment?.status === "refund_pending") return { label: "Refund pending", tone: "info", icon: "clock" };
@@ -195,7 +222,7 @@ export function orderStateMeta(
   if (orderReviewView(order)) {
     return { label: waitingForReviewLabel(order.review), tone: "info", icon: "clock" };
   }
-  return getOrderStateMeta(order.state, order.fulfillmentMode, paysInFull(order), startsBeforeCash(order, oneOrderEnabled));
+  return getOrderStateMeta(order.state, order.fulfillmentMode, paysInFull(order), upfrontPayment(order));
 }
 
 const EXPRESS_PICKUP_READY_META: OrderStateMeta = { label: "Ready for pickup", tone: "success", icon: "circle-check" };
@@ -489,12 +516,9 @@ export function orderWaitingOn(order: Order, oneOrderEnabled = false): string | 
   }
   const agreed = oneOrderEnabled && order.scheduling?.source === "agreement" &&
     (order.state === "supplier_assigned" || order.state === "payment_authorized");
-  const cashTo = cashDueTo(order);
-  if (cashTo && (agreed || order.state === "payment_authorized")) {
-    return cashTo === "shop"
-      ? "The shop starts your job next. Pay the shop in cash when you collect."
-      : "The shop starts your job next. Pay the rider in cash.";
-  }
+  if (agreed && order.cash?.status === "due" && order.fulfillmentMode !== "pickup") return CASH_TO_RIDER;
+  const payment = upfrontPayment(order);
+  if (order.state === "payment_authorized" && payment !== "confirmed") return unconfirmedLine(order, payment);
   if (agreed && inFull && isInstallmentConfirmed(paymentInstallment(order, "downpayment"))) {
     return "Your payment is confirmed. The shop starts your job next.";
   }

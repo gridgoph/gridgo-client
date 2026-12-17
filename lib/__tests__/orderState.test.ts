@@ -497,7 +497,7 @@ describe("an order paid in full up front", () => {
   });
 
   it("leaves a legacy order's words alone", () => {
-    expect(orderStateMeta(pricedOrder({ state: "payment_authorized" })).label).toBe(
+    expect(orderStateMeta(withPayments(pricedOrder({ state: "payment_authorized" }), "confirmed", "not_submitted")).label).toBe(
       "Downpayment confirmed",
     );
     expect(orderNextAction(pricedOrder({ state: "awaiting_downpayment" }))?.title).toBe(
@@ -547,7 +547,7 @@ describe("waiting after an agreed price", () => {
     const line = "The shop starts your job next. Pay the rider in cash.";
     for (const order of [cash, { ...cash, scheduling: null }, { ...cash, downpaymentPercent: 100, balanceMinor: 0 }]) {
       for (const enabled of [true, false]) {
-        expect(orderStateMeta(order, enabled)).toEqual(ready);
+        expect(orderStateMeta(order)).toEqual(ready);
         expect(orderWaitingOn(order, enabled)).toBe(line);
       }
     }
@@ -563,22 +563,64 @@ describe("waiting after an agreed price", () => {
       expect(orderWaitingOn(cash, false)).not.toContain("Pay the rider");
     });
 
-  it("names the shop, not a rider, for Express cash due at the counter", () => {
-    const counter = (status: string) => ({
-      ...withPayments(agreed, status, "not_required"), scheduling: null, state: "payment_authorized", fulfillmentMode: "pickup",
-      expressOrder: { status: "accepted", payment: { method: "cash_at_pickup", status, release: null, review: null, options: null } },
-    }) as unknown as Order;
-    expect(orderStateMeta(counter("not_submitted")).label).toBe("Ready for production");
-    expect(orderWaitingOn(counter("not_submitted"))).toBe("The shop starts your job next. Pay the shop in cash when you collect.");
-    expect(orderStateMeta(counter("confirmed")).label).toBe("Payment confirmed");
-    expect(orderWaitingOn(counter("confirmed"))).toContain("Your payment is confirmed");
-  });
-
   it("keeps the old flow, ordinary matches and unconfirmed payments distinct", () => {
     expect(orderWaitingOn(paid)).toContain("set the price");
     expect(orderWaitingOn({ ...paid, scheduling: null }, true)).toContain("set the price");
     expect(orderWaitingOn(withPayments(agreed, "pending_confirmation", "not_required"), true)).toContain("checking your payment");
     expect(orderWaitingOn(withPayments(agreed, "not_submitted", "not_required"), true)).not.toBe(message);
     expect(orderWaitingOn(withPayments(agreed, "confirmed", "not_submitted"), true)).not.toBe(message);
+  });
+});
+
+describe("payment_authorized alone never proves a payment", () => {
+  const CONFIRMED = /payment (is )?confirmed/i;
+  const express = (status: string, patch: Partial<Order> = {}, payment: object = {}, initial: object = {}) => {
+    const base = withPayments(pricedOrder({ state: "payment_authorized", fulfillmentMode: "pickup" }), status, "not_required");
+    return {
+      ...base, payments: { ...base.payments, downpayment: { ...base.payments!.downpayment!, ...initial } },
+      expressOrder: { status: "accepted", payment: { method: "qr_ph", status, release: null, review: null, options: null, ...payment } },
+      ...patch,
+    } as unknown as Order;
+  };
+
+  it("says Express cash is paid at the shop counter, never to a rider", () => {
+    const order = express("not_submitted", { paymentStatus: "cash_due" }, { method: "cash_at_pickup" });
+    expect(orderStateMeta(order).label).toBe("Ready for production");
+    expect(orderWaitingOn(order)).toBe("The shop starts your job next. Cash at pickup: pay at the shop counter.");
+  });
+
+  it("says an Express QR receipt is being checked until Operations confirms it", () => {
+    const order = express("pending_confirmation", { paymentStatus: "initial_payment_pending" });
+    expect(orderStateMeta(order)).toEqual({ label: "Checking your payment", tone: "info", icon: "clock" });
+    expect(orderWaitingOn(order)).toMatch(/^We are checking your payment\./);
+    // A client who chose cash and then sent a QR receipt is being checked too.
+    expect(orderStateMeta(express("pending_confirmation", {}, { method: "cash_at_pickup" })).label).toBe("Checking your payment");
+  });
+
+  it("never reads a rejected receipt as confirmed", () => {
+    const at = "2026-12-18T01:00:00Z";
+    const order = express("not_submitted", { paymentStatus: "unpaid" },
+      { release: { method: "qr_ph", kind: "receipt_under_limit", at, receiptRejected: { at } } }, { rejectedAt: at });
+    expect(orderStateMeta(order)).toEqual({ label: "Payment not confirmed", tone: "warning", icon: "triangle-alert" });
+    expect(orderWaitingOn(order)).toBe(
+      "GRIDGO could not confirm your payment. The shop is working on it. Pickup waits until GRIDGO confirms your payment.",
+    );
+  });
+
+  it("claims nothing for a payment that is simply not submitted", () => {
+    const order = pricedOrder({ state: "payment_authorized" });
+    expect(orderStateMeta(order).label).toBe("Ready for production");
+    expect(orderWaitingOn(order)).not.toMatch(CONFIRMED);
+  });
+
+  it.each([
+    ["a confirmed payment", express("confirmed")],
+    ["a legacy confirmed payment", express("legacy_confirmed")],
+    ["counter cash the shop confirmed", express("confirmed", {}, { method: "cash_at_pickup" })],
+    ["a voucher that covers the whole order", express("not_submitted", { totalMinor: 0 }, {}, { amountMinor: 0 })],
+    ["an older order with no payment detail", order({ state: "payment_authorized", balanceMinor: 0 })],
+  ])("still reads %s as confirmed", (_name, paid) => {
+    expect(orderStateMeta(paid).label).toBe("Payment confirmed");
+    expect(orderWaitingOn(paid)).toMatch(CONFIRMED);
   });
 });

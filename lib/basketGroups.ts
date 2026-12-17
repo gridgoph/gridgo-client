@@ -39,7 +39,7 @@ import { ApiError } from "@/lib/api";
 import { parseDeadline } from "@/lib/deadline";
 import { dayKeyOfDeadline } from "@/lib/deadlineCalendar";
 import { userFacingError } from "@/lib/copy";
-import { getOrderStateMeta, startsBeforeCash, type OrderStateMeta } from "@/lib/orderState";
+import { getOrderStateMeta, upfrontPayment, type OrderStateMeta } from "@/lib/orderState";
 import { memberPerkOf } from "@/lib/memberships";
 import { organizationDiscountOf } from "@/lib/organization";
 import { voucherDiscountOf } from "@/lib/vouchers";
@@ -516,7 +516,7 @@ export function groupStateMeta(
   group: Pick<BasketGroup, "state" | "order">,
   fulfillmentMode?: string | null,
 ): OrderStateMeta {
-  return getOrderStateMeta(group.state, fulfillmentMode, true, !!group.order && startsBeforeCash(group.order));
+  return getOrderStateMeta(group.state, fulfillmentMode, true, group.order ? upfrontPayment(group.order) : undefined);
 }
 
 /**

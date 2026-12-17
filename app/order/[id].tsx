@@ -607,7 +607,6 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     <>
       <LatestProgressCard
         order={order}
-        oneOrderEnabled={oneOrderEnabled}
         note={
           !nextAction && !underReview && !finished && !shopDecision && !groupStopped && !reviewWait && !changeView
             ? (waitingOn ?? "This job is in progress.")

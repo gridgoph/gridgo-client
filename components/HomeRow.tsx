@@ -158,9 +158,8 @@ function HomeRow({ headline, onPress, accessibilityLabel, leading, children }: R
  * on `OrderNextAction` for why those are not the same fact.
  */
 export function HomeActionRow({ order, onPress, updating = false }: { order: Order; onPress: () => void; updating?: boolean }) {
-  const oneOrderEnabled = usePlatformSettings(s => oneOrderOn(s.settings));
   const action = orderNextAction(order);
-  const meta = orderStateMeta(order, oneOrderEnabled);
+  const meta = orderStateMeta(order);
   const headline = updating ? "Updating order status…" : action?.title ?? meta.label;
 
   return (
@@ -200,7 +199,7 @@ export function HomeActionRow({ order, onPress, updating = false }: { order: Ord
 export function HomeJobRow({ order, onPress }: { order: Order; onPress: () => void }) {
   const oneOrderEnabled = usePlatformSettings(s => oneOrderOn(s.settings));
   const colors = useThemeColors();
-  const meta = orderStateMeta(order, oneOrderEnabled);
+  const meta = orderStateMeta(order);
   const kind = fulfilmentRailKind(order.fulfillmentMode);
   const stage = orderStageIndex(order.state, order.fulfillmentMode);
   const moved = order.updatedAt ? formatRelativeTime(order.updatedAt) : null;

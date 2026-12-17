@@ -263,6 +263,23 @@ describe("OrderDetailScreen, paid in full", () => {
     expect(screen.queryByText(/payment (is )?confirmed/i)).toBeNull();
   });
 
+  it.each([
+    ["cash_at_pickup", "not_submitted", "cash_due", "Ready for production"],
+    ["qr_ph", "pending_confirmation", "initial_payment_pending", "Checking your payment"],
+  ])("never calls an Express %s pickup paid before its payment is confirmed", async (method, status, paymentStatus, label) => {
+    api.getOrder.mockResolvedValue(paidInFull("payment_authorized", status, {
+      fulfillmentMode: "pickup",
+      orderType: "express",
+      paymentStatus,
+      expressOrder: { status: "accepted", payment: { method, status, release: null, review: null, options: null } } as unknown as Order["expressOrder"],
+      timeline: [{ at: baseOrder.updatedAt, state: "payment_authorized", by: "user_client", note: "" }],
+    }));
+    await renderInSafeArea(<OrderDetailScreen />);
+    // The chip and the history row.
+    expect((await screen.findAllByText(label)).length).toBeGreaterThan(1);
+    expect(screen.queryByText(/payment (is )?confirmed|pay the rider/i)).toBeNull();
+  });
+
   it("asks for the whole total once, as a payment in full", async () => {
     api.getOrder.mockResolvedValue(paidInFull("awaiting_initial_payment", "not_submitted"));
     await renderInSafeArea(<OrderDetailScreen />);
