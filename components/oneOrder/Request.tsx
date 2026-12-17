@@ -1,11 +1,12 @@
 import { Redirect, Stack, useRouter } from "expo-router";
 import { Send } from "lucide-react-native";
 import { rememberOrder } from "@/store/oneOrders";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormScreen } from "@/components/FormScreen";
 import { Action, Bar, ErrorLine, Steps } from "@/components/orderFlow/Common";
+import { RequestEnd } from "@/components/orderFlow/RequestEntry";
 import { useOneRequest } from "@/hooks/useOneRequest";
 import { useThemeColors } from "@/hooks/useTheme";
 import { messageLine, openPrice, type Detail } from "@/lib/oneRequest";
@@ -18,8 +19,8 @@ import type { Destination, Method, Placed } from "@/lib/onePay";
 import { Pay } from "./Pay";
 import { Label } from "./Controls";
 
-export function Request({ id, initial, next, settings, preferred }: { settings: PlatformSettings; preferred: Destination; id: string; initial?: Detail; next: (detail: Detail) => void }) {
-  const { detail, error, timer, elapsed, answer, busy, refresh } = useOneRequest(id, initial);
+export function Request({ id, initial, next, settings, preferred, gone: onGone }: { gone?: () => void; settings: PlatformSettings; preferred: Destination; id: string; initial?: Detail; next: (detail: Detail) => void }) {
+  const { detail, gone, error, timer, elapsed, answer, busy, refresh } = useOneRequest(id, initial);
   const router = useRouter();
   const c = useThemeColors();
   const [text, type] = useState("");
@@ -32,6 +33,10 @@ export function Request({ id, initial, next, settings, preferred }: { settings: 
   useEffect(() => {
     if (orderId) rememberOrder(orderId, id);
   }, [id, orderId]);
+  const ended = useRef(onGone);
+  useEffect(() => { ended.current = onGone; });
+  useEffect(() => { if (gone) ended.current?.(); }, [gone]);
+  if (gone) return <RequestEnd title="Request unavailable." />;
   const title = <Stack.Screen options={{ title: "Order request" }} />;
   const failure = <ErrorLine text={error} retry={refresh} />;
   if (!detail) return <FormScreen>{title}{failure}{!error && <Text className="gg-page text-body text-text-secondary">Checking request…</Text>}</FormScreen>;

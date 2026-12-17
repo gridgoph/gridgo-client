@@ -79,7 +79,8 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
       const limit = uploadLimitBytes("artwork", asset, service.express ? EXPRESS_LIMIT_BYTES : null);
       if (limit && isOverLimit(size, limit)) return flow.setError(tooLargeLine(size, limit));
       upload.current = api.uploadFile(asset, "artwork");
-      const file = await upload.current.done;
+      flow.setUploading(true);
+      const file = await upload.current.done.finally(() => flow.setUploading(false));
       if (live()) keep(file);
     });
   }

@@ -36,7 +36,7 @@ function details(shop: Printer) {
 
 export function PrinterStep({ job, timing, filters, update, destination, prefer, fallback, send, admin, busy, error, clearError }: MapProps) {
   const c = useThemeColors();
-  const { height } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
   const [selected, select] = useState("");
   const [previous, remember] = useState<Printer>();
   const [panel, show] = useState<"priority" | "list" | "method" | null>(null);
@@ -133,11 +133,12 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
                     <View className="h-12 w-12 items-center justify-center rounded-pill bg-surface-high">
                       <Text className="text-body font-bold text-text-secondary">{shop.name.split(" ").map(s => s[0]).join("").slice(0,2)}</Text>
                     </View>
-                    <View className="min-w-24 flex-1">
+                    {/* Too narrow for a whole word beside the price: the price takes its own line. */}
+                    <View className="flex-1" style={{ minWidth: 120 * fontScale }}>
                       <Text className="text-h3 font-bold text-text-primary">{shop.name}</Text>
                       <Text className="text-caption text-text-secondary">{details(shop)}</Text>
                     </View>
-                    {canRequest(shop, timing.mode) && <View className="items-end">
+                    {canRequest(shop, timing.mode) && <View className="ml-auto items-end">
                       <Text className="text-h3 text-rating-ink">{pinPesos(shop.price!.totalMinor)}</Text>
                       <Text className="text-caption text-text-secondary">Ready {readyTime(shop.readyAt!)}</Text>
                     </View>}

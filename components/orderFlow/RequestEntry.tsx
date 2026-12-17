@@ -11,7 +11,7 @@ export function PausedRequest() {
   return <RequestEnd title="This request is paused." detail="Nothing was charged." />;
 }
 
-function RequestEnd({ title, detail }: { title: string; detail?: string }) {
+export function RequestEnd({ title, detail }: { title: string; detail?: string }) {
   const router = useRouter();
   return (
     <Screen>

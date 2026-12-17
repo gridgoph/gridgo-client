@@ -17,6 +17,7 @@ import {
   dealExpired,
   editable,
   matchingShops,
+  orderFlowOn,
   orderedQuantity,
   paymentMethods,
   serviceRate,
@@ -86,6 +87,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }, [checkoutResult, received?.orderId, job?.service.express]);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [approved, approve] = useState(false);
   const [owner] = useState(liveGeneration);
   const mounted = useRef(false);
@@ -111,8 +113,10 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     };
   }, []);
 
+  // A big order opened with the older flow off has no service list to read.
+  const noServices = !!requestId && !orderFlowOn(settings);
   useEffect(() => {
-    if (unified || step !== "services") return;
+    if (unified || step !== "services" || noServices) return;
     let active = true;
     flow
       .services(canonicalCategoryCode(category))
@@ -137,7 +141,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     return () => {
       active = false;
     };
-  }, [big, category, retry, step, unified]);
+  }, [big, category, noServices, retry, step, unified]);
 
   const limit = big ? limits.find((l) => l.serviceId === job?.service.serviceId)?.bigOrderLimit : null;
   const quantity = job && orderedQuantity(job);
@@ -271,6 +275,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     } catch (failure) {
       if (!current()) return;
       const code = apiErrorCode(failure);
+      if (unified && step === "big" && code === "not_found")
+        return setError("GRIDGO can’t take this big order right now. Return to Preview to lower the quantity.");
       if (code === "not_found") return setPaused(true);
       if (unified && step === "big") {
         if (code === "order_flow_target_changed") return setError("The quantity no longer needs GRIDGO review. Return to Preview to choose a shop.");
@@ -592,6 +598,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     back,
     // A raised limit can start page polling inside findShops. Keep Preview editable while it waits.
     busy: busy && !preparing,
+    uploading,
+    setUploading,
     error,
     setError,
     retry: () => {

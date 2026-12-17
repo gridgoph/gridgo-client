@@ -29,6 +29,8 @@ import {
   type DocsRow,
 } from "@/lib/docsPage";
 import { howSoonHref } from "@/lib/howSoon";
+import { documentsHref, oneOrderOn } from "@/lib/oneOrder";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { defaultPlaceDeps, resolveDefaultPlace, savedPlaceFrom } from "@/lib/expressPlace";
 import { unitLine } from "@/lib/listing";
 import { findCategory, type ProductCategory } from "@/lib/productCategories";
@@ -143,6 +145,7 @@ export default function DocsScreen() {
             readyLine={expressReadyLine(express)}
             loading={!boards && !error}
             onPress={() => {
+              if (oneOrderOn(usePlatformSettings.getState().settings)) return router.push(documentsHref());
               useHowSoon.getState().open();
               router.push(howSoonHref());
             }}

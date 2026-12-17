@@ -4,9 +4,14 @@ import { useRouter } from "expo-router";
 import { beginPrintJob, whenHref } from "@/hooks/useStartPrintJob";
 import * as api from "@/lib/api";
 import { expressCarry, NO_CARRIED_ANSWERS, regularSwitchBlocked } from "@/lib/howSoon";
+import { oneOrderOn, oneStart } from "@/lib/oneOrder";
+import { startingDraft } from "@/lib/orderDraft";
 import { abandonExpressDraft, useExpress } from "@/store/express";
 import { useHowSoon } from "@/store/howSoon";
+import { useOrderResume } from "@/store/orderResume";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useReorderJob } from "@/store/reorderJob";
+import { useSession } from "@/store/session";
 
 /**
  * "Order the regular way" on the Express map: the same product in the regular
@@ -36,6 +41,17 @@ export function useOrderRegular(): {
     const fromQuestion = express.openedFrom === "how-soon";
     abandonExpressDraft();
     express.leave();
+    const owner = useSession.getState().user?.id;
+    if (owner && oneOrderOn(usePlatformSettings.getState().settings)) {
+      const start = oneStart(carry.target.category, carry.target.subcategory, carry.plan);
+      const draft = start.product && startingDraft({ category: start.category, product: start.product, name: start.product }, carry.file ? [carry.file.fileId] : []);
+      if (draft) useOrderResume.getState().prepare(owner, draft);
+      requestAnimationFrame(() => {
+        if (fromQuestion) router.dismiss(1);
+        router.replace({ pathname: "/services", params: draft ? { category: start.category, resume: "1" } : start });
+      });
+      return;
+    }
     beginPrintJob(carry.target);
     useReorderJob.getState().start({
       subcategory: carry.target.subcategory,

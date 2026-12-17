@@ -41,8 +41,10 @@ function Counter({ label, value, unit, update, min = 0, step = 1, dimension = fa
 }) {
   const c = useThemeColors();
   const [typed, setTyped] = useState<string | null>(null);
+  const { fontScale } = useWindowDimensions();
+  const shown = typed ?? (value ? String(dimension ? value / 1000 : value) : "");
   return (
-    <View style={{ flexBasis: dimension ? 150 : undefined }} className="min-h-12 grow flex-row items-center justify-between rounded-pill border border-outline bg-surface">
+    <View style={{ flexBasis: dimension ? 150 * fontScale : undefined }} className="min-h-12 grow flex-row items-center justify-between rounded-pill border border-outline bg-surface">
       <Pressable accessibilityRole="button" accessibilityLabel={"Decrease " + label} disabled={value <= min}
         className="min-h-12 min-w-11 items-center justify-center" onPress={() => update(Math.max(min, value - step))}>
         <Minus size={16} color={value <= min ? c.textMuted : c.textPrimary} />
@@ -50,8 +52,8 @@ function Counter({ label, value, unit, update, min = 0, step = 1, dimension = fa
       <View className="flex-row items-center gap-1">
         {dimension && <Text className="text-body font-bold text-text-primary">{label[0]}</Text>}
         <TextInput accessibilityLabel={label} selectTextOnFocus keyboardType={dimension ? "decimal-pad" : "number-pad"}
-          style={{ width: Math.max(22, String(dimension ? value / 1000 : value).length * 9) }} className="min-h-12 min-w-6 text-center text-body font-bold text-text-primary" maxLength={9}
-          value={typed ?? (value ? String(dimension ? value / 1000 : value) : "")}
+          style={{ width: (Math.max(1, shown.length) * 11 + 8) * fontScale }} className="min-h-12 min-w-6 text-center text-body font-bold text-text-primary" maxLength={9}
+          value={shown}
           onBlur={() => setTyped(null)}
           onChangeText={text => {
             if (dimension && /^\d*(\.\d{0,3})?$/.test(text)) {

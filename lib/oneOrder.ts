@@ -1,11 +1,31 @@
 import { request, type BigOrderTrigger, type PlatformSettings, type StoredFile } from "@/lib/api";
 import { availableOptions, minimumQuantity } from "@/lib/serviceOptions";
-import { orderedQuantity, positive, type Job, type PrintService } from "@/lib/serviceOrder";
+import { orderedQuantity, orderFlowOn, positive, type Job, type PrintService } from "@/lib/serviceOrder";
 import { jobBody, type PendingRequest } from "@/lib/serviceOrderApi";
 
 export const oneBase = "/me/one-order-flow";
 export const oneOrderOn = (settings?: Pick<PlatformSettings, "oneOrderFlow"> | null) =>
   settings?.oneOrderFlow?.enabled === true;
+type Flows = Pick<PlatformSettings, "oneOrderFlow" | "newOrderFlow" | "bigOrders"> | null;
+/** Big orders go to Operations from either flow. */
+export const bigOrdersOn = (settings?: Flows) =>
+  settings?.bigOrders?.enabled === true && (oneOrderOn(settings) || orderFlowOn(settings));
+/** Whether requests of the 5 December flow open: its own switch, or big orders sent from this one. */
+export const agreedRequestsOn = (settings?: Flows) => orderFlowOn(settings) || bigOrdersOn(settings);
+
+const DOCUMENTS = { category: "document_publication", product: "ap_document_printing" };
+const PLANS = { category: "specialized_prototyping", product: "ap_plans" };
+
+/** Where a product starts in the one flow: on its files when its service is known, else on its category. */
+export function oneStart(category: string, subcategory?: string | null, plan = false): { category: string; product?: string } {
+  if (plan || subcategory === "blueprint_cad_plotting") return PLANS;
+  if (subcategory === "document_printing") return DOCUMENTS;
+  return { category };
+}
+export function oneStartHref(category: string, subcategory?: string | null, plan = false) {
+  return { pathname: "/services" as const, params: oneStart(category, subcategory, plan) };
+}
+export const documentsHref = () => oneStartHref(DOCUMENTS.category, "document_printing");
 
 export function oneServices(category: string, query = "", signal?: AbortSignal) {
   const search = query.trim() ? "q=" + encodeURIComponent(query.trim()) : "categoryCode=" + encodeURIComponent(category);

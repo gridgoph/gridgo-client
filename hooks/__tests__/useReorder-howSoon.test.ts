@@ -6,6 +6,9 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { useHowSoon } from "@/store/howSoon";
 import { useReorderJob } from "@/store/reorderJob";
 import { CURRENT_FLOW_ORDER, REORDER_TREE, resetReorder } from "@/test/reorderFixtures";
+import { setFlows } from "@/test/flowSwitches";
+import { placeFor, useOrderResume } from "@/store/orderResume";
+import { useSession } from "@/store/session";
 
 const mockPush = jest.fn();
 
@@ -78,4 +81,28 @@ it("only restores a linked request when the unified flow is enabled", async () =
   } finally {
     usePlatformSettings.setState({ settings: before });
   }
+});
+
+describe("an older order reordered in the one order flow", () => {
+  beforeEach(() => {
+    useOrderResume.getState().reset();
+    setFlows({ one: true });
+  });
+  afterEach(() => setFlows({}));
+
+  it("starts Documents with the files of that order, for this client only", async () => {
+    await reorder({ ...DOCS_ORDER, id: "ord_before_the_flow" });
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/services", params: { category: "document_publication", resume: "1" } });
+    const place = placeFor(useSession.getState().user!.id);
+    expect(place).toMatchObject({ draft: { product: "ap_document_printing", step: "files" } });
+    expect(place && "draft" in place && place.draft.fileIds.length).toBeGreaterThan(0);
+    expect(placeFor("someone_else")).toBeNull();
+  });
+
+  it("opens the category for any other product, never the date step", async () => {
+    await reorder(CURRENT_FLOW_ORDER as never);
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/services", params: { category: "marketing_collateral" } });
+  });
 });

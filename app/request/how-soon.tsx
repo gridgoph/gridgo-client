@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { CalendarDays, Check, ChevronRight, FileText, Zap, type LucideIcon } from "lucide-react-native";
 import { ScrollView, Text, View } from "react-native";
 import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
@@ -10,8 +10,10 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { HOW_SOON_CHOICES, HOW_SOON_TITLE, readHowSoonParams, regularTarget, type HowSoonAnswer } from "@/lib/howSoon";
+import { documentsHref, oneOrderOn, oneStartHref } from "@/lib/oneOrder";
 import { expressPlanHref } from "@/lib/planExpress";
 import { useHowSoon } from "@/store/howSoon";
+import { usePlatformSettings } from "@/store/platformSettings";
 
 const ICONS: Record<HowSoonAnswer, LucideIcon> = { soon: Zap, regular: CalendarDays };
 
@@ -26,8 +28,15 @@ const ICONS: Record<HowSoonAnswer, LucideIcon> = { soon: Zap, regular: CalendarD
  * "Plan it for later" continues the order it started.
  */
 export default function HowSoonScreen() {
-  const router = useRouter();
   const { plan, target } = readHowSoonParams(useLocalSearchParams());
+  // The one order flow asks this on Preview. Settings can arrive after the tap.
+  const one = usePlatformSettings((s) => oneOrderOn(s.settings));
+  if (one) return <Redirect href={plan || target ? oneStartHref(target?.category ?? "", target?.subcategory, !!plan) : documentsHref()} />;
+  return <HowSoonQuestion plan={plan} target={target} />;
+}
+
+function HowSoonQuestion({ plan, target }: ReturnType<typeof readHowSoonParams>) {
+  const router = useRouter();
   const answer = useHowSoon((state) => state.answer);
   const reducedMotion = useReducedMotion();
 

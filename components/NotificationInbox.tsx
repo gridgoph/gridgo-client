@@ -1,4 +1,5 @@
 import { requestAlertPath } from "@/lib/serviceRequests";
+import { agreedRequestsOn } from "@/lib/oneOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback } from "react";
@@ -61,7 +62,7 @@ import { useSession } from "@/store/session";
 export function NotificationInbox() {
   const router = useRouter();
   const one = usePlatformSettings(s => s.settings?.oneOrderFlow?.enabled === true);
-  const servicesOn = usePlatformSettings((s) => s.settings?.newOrderFlow?.enabled === true);
+  const servicesOn = usePlatformSettings((s) => agreedRequestsOn(s.settings));
   const { items, loading, error, refresh, readIds, markManyRead, markAllRead } =
     useNotifications();
 

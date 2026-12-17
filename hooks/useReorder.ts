@@ -13,11 +13,16 @@ import {
   reorderTarget,
   type ReorderTarget,
 } from "@/lib/reorder";
+import { startingDraft } from "@/lib/orderDraft";
+import { oneOrderOn, oneStart } from "@/lib/oneOrder";
 import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useHowSoon } from "@/store/howSoon";
 import { useJobFulfilment } from "@/store/jobFulfilment";
 import { useListingDraft } from "@/store/listingDraft";
 import { reorderRequest } from "@/store/oneOrders";
+import { useOrderResume } from "@/store/orderResume";
+import { usePlatformSettings } from "@/store/platformSettings";
+import { useSession } from "@/store/session";
 import { useReorderJob, type ReorderFile } from "@/store/reorderJob";
 
 /**
@@ -72,6 +77,17 @@ export function useReorder() {
       if (!ticketIsCurrent(ticket)) return;
       if (!target) {
         router.push("/request/category");
+        return;
+      }
+      if (oneOrderOn(usePlatformSettings.getState().settings)) {
+        const start = oneStart(target.category, target.subcategory);
+        const owner = useSession.getState().user?.id;
+        // Documents and plans keep their files. GRIDGO names no product for the rest, so the client picks it.
+        if (start.product && owner) {
+          useOrderResume.getState().prepare(owner, startingDraft(
+            { category: start.category, product: start.product, name: order.title }, reorderArtworkFileIds(order)));
+          router.push({ pathname: "/services", params: { category: start.category, resume: "1" } });
+        } else router.push({ pathname: "/services", params: start });
         return;
       }
       useBasketGroupTarget.getState().clear();

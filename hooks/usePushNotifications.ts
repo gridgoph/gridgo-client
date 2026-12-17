@@ -1,3 +1,5 @@
+import { agreedRequestsOn, oneOrderOn } from "@/lib/oneOrder";
+import { requestIsOpen, requestInPath } from "@/store/orderResume";
 import { requestAlertPath } from "@/lib/serviceRequests";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { appInstallChannel } from "@/lib/buildDistribution";
@@ -69,7 +71,7 @@ async function resolvePushDestination(data: PushData, target: string): Promise<s
       const settings = state.settings?.newOrderFlow?.enabled || state.settings?.oneOrderFlow?.enabled ? state.settings : await state.load({ refresh: true });
       if (!settings?.newOrderFlow?.enabled && !settings?.oneOrderFlow?.enabled) return target;
       const row = await markNotificationRead(data.notificationId);
-      if (!(row.oneOrderFlow ? settings.oneOrderFlow : settings.newOrderFlow)?.enabled) return target;
+      if (!(row.oneOrderFlow ? oneOrderOn(settings) : agreedRequestsOn(settings))) return target;
       return requestAlertPath(row) ?? target;
     } catch {
       return target;
@@ -318,7 +320,9 @@ export function usePushNotifications(): void {
       if (data.type === CALL_INCOMING_TYPE && data.orderId) useCall.getState().checkOrder(data.orderId);
       const destination = await resolvePushDestination(data, pushTargetRoute(data));
       if (cancelled || !current()) return;
-      router.push(destination as Href);
+      // The launch may have put the client back on this very request already.
+      const request = requestInPath(destination);
+      if (!request || !requestIsOpen(request)) router.push(destination as Href);
       setPending(null);
       void useNotifications.getState().refresh();
       void getNotificationsNative()?.clearLastNotificationResponseAsync?.().catch(() => undefined);

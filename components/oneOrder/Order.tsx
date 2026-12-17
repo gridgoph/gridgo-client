@@ -9,38 +9,48 @@ import { ErrorLine } from "@/components/orderFlow/Common";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { userFacingError } from "@/lib/copy";
 import { liveGeneration } from "@/lib/live";
-import type { Timing } from "@/lib/oneOrder";
+import { useKeepPlace } from "@/hooks/useKeepPlace";
+import type { OrderDraft, OrderPlace } from "@/store/orderResume";
+import { bigOrdersOn, type Timing } from "@/lib/oneOrder";
 import type { Filters, Printer } from "@/lib/onePrinter";
 import { readRequest, submission, type Detail } from "@/lib/oneRequest";
-import { dateWords, orderFlowOn } from "@/lib/serviceOrder";
+import { restoreDraft, draftOf } from "@/lib/orderDraft";
+import { dateWords } from "@/lib/serviceOrder";
 import { serviceHeaderRight } from "@/components/orderFlow/ServiceHeaderActions";
 import { BigNotice, BigOrder } from "@/components/orderFlow/BigOrder";
 import { ShopMap } from "@/components/orderFlow/ShopMap";
 import { Payment } from "@/components/orderFlow/Payment";
 import { ExpressHeaderTitle, ExpressPill } from "@/components/express/ExpressChrome";
+import { PausedRequest } from "@/components/orderFlow/RequestEntry";
 import { Request } from "./Request";
 import { OrderStart } from "./Start";
 import { ServicePill } from "./Preview";
 import { PrinterStep, type Destination } from "./Printer";
 import type { Start } from "./Services";
 
-export function Order({ settings, start, requestId, repeat }: { settings: PlatformSettings; start: Start; requestId?: string; repeat?: string }) {
+export function Order({ settings, start, requestId, repeat, saved }: { settings: PlatformSettings; start: Start; requestId?: string; repeat?: string; saved?: OrderDraft }) {
   const flow = useServiceOrder(start.category, settings, undefined, true);
   const { job, step, deal } = flow;
   const [choice, choose] = useState<Timing>();
   const timing = choice ?? { mode: "now" as const };
   const { width, fontScale } = useWindowDimensions();
-  const compact = width / fontScale < 360;
+  // The date pill, bell and theme switch leave no room for the title on a
+  // narrow phone or with larger text. The pill then sits under the header.
+  const compact = width / fontScale < 390;
   const [focus, focusWhen] = useState(false);
-  const [destination, prefer] = useState<Destination>("pickup");
-  const [filters, update] = useState<Filters>({ place: null, verifiedOnly: false });
+  const [destination, prefer] = useState<Destination>(saved?.destination ?? "pickup");
+  const [filters, update] = useState<Filters>({
+    place: null, verifiedOnly: saved?.verifiedOnly ?? false, previousRequestId: saved?.previousRequestId,
+  });
   const [resuming, resume] = useState(requestId);
+  const [restoring, restored] = useState(saved);
+  const [gone, lose] = useState(false);
   const [detail, show] = useState<Detail>();
   const [busy, wait] = useState(false);
   const lock = useRef(false);
   const last = useRef<ReturnType<typeof submission> | null>(null);
   const [owner] = useState(liveGeneration);
-  usePreventRemove(!resuming && !detail && step !== "services" && !flow.placed && !deal, () => {
+  usePreventRemove(!resuming && !restoring && !detail && step !== "services" && !flow.placed && !deal, () => {
     if (!lock.current) flow.back();
   });
 
@@ -70,7 +80,8 @@ export function Order({ settings, start, requestId, repeat }: { settings: Platfo
 
   const [reload, retry] = useState(0);
   const [repeatError, report] = useState("");
-  const { restoreJob, go } = flow;
+  const [missing, unavailable] = useState(false);
+  const { restoreJob, go, setError } = flow;
   useEffect(() => {
     if (!repeat || !resuming) return;
     let current = true;
@@ -91,13 +102,43 @@ export function Order({ settings, start, requestId, repeat }: { settings: Platfo
     return () => { current = false; };
   }, [repeat, resuming, owner, go, restoreJob, reload]);
 
-  if (repeat && resuming) return <View className="gg-page">
+  // A kept draft is rebuilt from GRIDGO's answers before anything is drawn.
+  useEffect(() => {
+    if (!restoring) return;
+    let current = true;
+    const live = () => current && owner === liveGeneration();
+    void restoreDraft(restoring).then(answer => {
+      if (!live()) return;
+      if (answer) {
+        restoreJob(answer.job);
+        choose(answer.timing);
+        go(answer.step);
+        setError(answer.notice);
+      }
+      unavailable(!answer);
+      restored(undefined);
+    }, () => { if (live()) report("Couldn’t reopen your order. Check your connection and try again."); });
+    return () => { current = false; };
+  }, [restoring, owner, go, restoreJob, setError, reload]);
+
+  const sent = detail?.deal.id ?? resuming;
+  let place: OrderPlace | null = null;
+  if (sent) place = gone || repeat && resuming ? null : { request: sent };
+  else if (deal) place = { request: deal.id, big: true, category: start.category };
+  else if (job && step !== "payment") place = { draft: draftOf(job, step === "big" ? "preview" : step, {
+    category: start.category, q: start.q, timing: choice, destination, verifiedOnly: filters.verifiedOnly,
+    previousRequestId: filters.previousRequestId, uploading: flow.uploading || undefined,
+  }) };
+  useKeepPlace(restoring ? undefined : place);
+
+  if (flow.paused) return <PausedRequest />;
+  if (restoring || (repeat && resuming)) return <View className="gg-page">
     <Stack.Screen options={{ title: "Your files" }} />
-    <ErrorLine text={repeatError} retry={() => retry(n => n + 1)} />
+    <ErrorLine text={repeatError} retry={() => { report(""); retry(n => n + 1); }} />
     {!repeatError && <Text className="text-body text-text-primary">Checking your files…</Text>}
   </View>;
   const id = detail?.deal.id ?? resuming;
-  if (id) return <Request settings={settings} preferred={destination} key={id} id={id} initial={detail} next={({ request, deal }) => {
+  if (id) return <Request settings={settings} preferred={destination} key={id} id={id} initial={detail} gone={() => lose(true)} next={({ request, deal }) => {
     last.current = null;
     flow.restoreJob(request.job);
     choose(deal.mode === "now" ? { mode: "now" } : { mode: "dated", date: request.date });
@@ -106,9 +147,13 @@ export function Order({ settings, start, requestId, repeat }: { settings: Platfo
     resume(undefined);
     show(undefined);
   }} />;
-  if (job && step === "big") return <BigOrder flow={flow} job={job} initialDate={choice?.mode === "dated" ? choice.date : undefined} />;
+  const bigHeader = <Stack.Screen options={{ title: "Big order", headerRight: serviceHeaderRight }} />;
+  if (job && step === "big") return <>
+    {bigHeader}
+    <BigOrder flow={flow} job={job} initialDate={choice?.mode === "dated" ? choice.date : undefined} />
+  </>;
   if (job && deal && step === "payment") return <Payment flow={flow} deal={deal} />;
-  if (job && step === "map" && deal) return <ShopMap flow={flow} job={job} />;
+  if (job && step === "map" && deal) return <>{bigHeader}<ShopMap flow={flow} job={job} /></>;
   if (job && step === "map") return (
     <>
       {/* The stack calls headerTitle inline. Mount the stateful title as a component. */}
@@ -124,7 +169,7 @@ export function Order({ settings, start, requestId, repeat }: { settings: Platfo
       <PrinterStep clearError={() => flow.setError("")} job={job} timing={timing} filters={filters} update={update} destination={destination} prefer={prefer}
         send={send} busy={busy} error={flow.error}
         admin={hit => {
-          if (settings.bigOrders?.enabled && orderFlowOn(settings)) flow.setTrigger(hit);
+          if (bigOrdersOn(settings)) flow.setTrigger(hit);
           else flow.setError("This quantity needs GRIDGO review. Try a smaller quantity.");
         }}
         fallback={date => {
@@ -135,6 +180,6 @@ export function Order({ settings, start, requestId, repeat }: { settings: Platfo
       {flow.trigger && <BigNotice flow={flow} hit={flow.trigger} />}
     </>
   );
-  return <OrderStart flow={flow} start={start} timing={choice} choose={choose} focusWhen={focus}
+  return <OrderStart flow={flow} start={start} missing={missing} timing={choice} choose={choose} focusWhen={focus}
     proceed={() => { focusWhen(false); update({ ...filters, previousRequestId: undefined }); flow.go("map"); }} />;
 }

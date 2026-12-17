@@ -2,13 +2,14 @@ import { listRequests } from "@/lib/oneRequest";
 import { useState } from "react";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
+import { agreedRequestsOn } from "@/lib/oneOrder";
 import { liveGeneration } from "@/lib/live";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { openRequests, type PendingRequest } from "@/lib/serviceOrderApi";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 export function usePendingRequests() {
-  const enabled = usePlatformSettings((s) => s.settings?.newOrderFlow?.enabled === true);
+  const enabled = usePlatformSettings((s) => agreedRequestsOn(s.settings));
   const one = usePlatformSettings(s => s.settings?.oneOrderFlow?.enabled === true);
   const owner = liveGeneration();
   const [snapshot, setSnapshot] = useState<{ owner: number; rows: PendingRequest[] }>();

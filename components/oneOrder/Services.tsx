@@ -19,12 +19,17 @@ export function serviceHref(query: string, service: PrintService, box?: string) 
 export type PickService = (service: PrintService, box?: string) => void;
 
 function rows(services: PrintService[]) {
-  return services.flatMap<{ service: PrintService; box?: string; title: string }>(service => {
+  const all = services.flatMap<{ service: PrintService; box?: string; title: string }>(service => {
     const box = service.controls.find(c => c.key === "box");
     if (box && service.serviceId.startsWith("listing_"))
       return availableOptions(box).map(o => ({ service, box: o.id, title: o.label }));
     return [{ service, title: service.name }];
   });
+  // GRIDGO can list one product twice: a template with no shops yet, and the
+  // shops' own live listings. Only the one a client can order is drawn.
+  const same = (title: string) => title.trim().toLowerCase();
+  const live = new Set(all.filter(row => canChoose(row.service)).map(row => same(row.title)));
+  return all.filter(row => canChoose(row.service) || !live.has(same(row.title)));
 }
 
 export function Services({ start, pick }: { start: Start; pick: PickService }) {

@@ -6,12 +6,14 @@ import { userFacingError } from "@/lib/copy";
 import { liveGeneration } from "@/lib/live";
 import { active, answerAttempt, openPrice, readRequest, remaining, type Answer, type Detail } from "@/lib/oneRequest";
 import { serverClockKnown } from "@/lib/serverClock";
+import { apiErrorCode } from "@/lib/whoPrints";
 
 export function useOneRequest(id: string, initial?: Detail) {
   const [detail, set] = useState(initial);
   const [failure, report] = useState<{ version: number; status: string; text: string }>();
   const [busy, wait] = useState(false);
   const [offline, lost] = useState(false);
+  const [gone, end] = useState(false);
   const [owner] = useState(liveGeneration);
   const lock = useRef(false);
   const seq = useRef(0);
@@ -35,14 +37,17 @@ export function useOneRequest(id: string, initial?: Detail) {
       if (ticket !== seq.current || owner !== liveGeneration() || result.deal.id !== id) return;
       set(prior => prior && prior.deal.version > result.deal.version ? prior : result);
       lost(false);
-    } catch {
-      if (ticket === seq.current && owner === liveGeneration()) lost(true);
+    } catch (cause) {
+      if (ticket !== seq.current || owner !== liveGeneration()) return;
+      // Not this client's request, or no longer kept. Asking again won't help.
+      if (apiErrorCode(cause) === "request_not_found") end(true);
+      else lost(true);
     } finally {
       if (reading.current === ticket) reading.current = null;
     }
   }, [id, owner]);
   useLiveRefresh(["notifications"], refresh, { refreshOnFocus: true, focusDelayMs: 0 });
-  const poll = foreground && (!deal || live);
+  const poll = foreground && !gone && (!deal || live);
   useEffect(() => {
     if (!poll) return;
     const resume = setTimeout(refresh, 0);
@@ -80,6 +85,6 @@ export function useOneRequest(id: string, initial?: Detail) {
       wait(false);
     }
   }
-  return { detail, timer, refresh, answer, busy, elapsed,
+  return { detail, gone, timer, refresh, answer, busy, elapsed,
     error: offline ? "Waiting for an update. Reconnecting…" : error };
 }
