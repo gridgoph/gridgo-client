@@ -2,7 +2,7 @@ import { Hash } from "lucide-react-native";
 import { Text, View } from "react-native";
 
 import { useThemeColors } from "@/hooks/useTheme";
-import { orderReference, orderReferenceSpoken } from "@/lib/orderReference";
+import { isLongOrderReference, orderReference, orderReferenceSpoken } from "@/lib/orderReference";
 
 type Props = {
   id: string | null | undefined;
@@ -32,7 +32,7 @@ export function OrderReference({ id }: Props) {
     inside itself when even one is wider than a narrow column (Schedule's job row, 2.0). A grouped reference is the pill
     it always was.
   */
-  const long = reference.length > LONGEST_GROUPED;
+  const long = isLongOrderReference(id);
   return (
     <View
       className={`max-w-full flex-row items-center gap-1 self-start border border-outline-subtle bg-surface-variant px-2 py-0.5 ${long ? "rounded-md" : "rounded-pill"}`}
@@ -52,6 +52,3 @@ export function OrderReference({ id }: Props) {
     </View>
   );
 }
-
-/** "3FF0-128E-105A-77C1": the longest a grouped id runs in practice. */
-const LONGEST_GROUPED = 19;

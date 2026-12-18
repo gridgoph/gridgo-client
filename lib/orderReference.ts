@@ -27,3 +27,15 @@ export function orderReferenceSpoken(id: string | null | undefined): string | nu
   const reference = orderReference(id);
   return reference ? `Order reference ${reference.replace(/-/g, " ")}` : null;
 }
+
+/** "3FF0-128E-105A-77C1": the longest a grouped id runs in practice. */
+const LONGEST_GROUPED = 19;
+
+/**
+ * True for a reference longer than any grouped one: a full UUID id, which is not plain hex
+ * and so reaches the screen whole ("3F2C1A9E-1B2C-4D5E-8F90-123456789ABC"). It wraps in its
+ * chip, so wherever the chip shares a line it needs a line of its own.
+ */
+export function isLongOrderReference(id: string | null | undefined): boolean {
+  return (orderReference(id)?.length ?? 0) > LONGEST_GROUPED;
+}
