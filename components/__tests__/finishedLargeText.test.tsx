@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 
 import { LatestProgressCard } from "@/components/LatestProgressCard";
 import type { Order } from "@/lib/api";
@@ -15,13 +15,11 @@ const SHOP_NAMES = ["Order", "Printing", "Ready", "Collected"];
 
 /** Lays the card's rail out `railWidth` wide, with every stage name `nameWidth` wide on one line. */
 async function layRail(label: string, railWidth: number, nameWidth: number) {
-  await act(async () => {
-    fireEvent(screen.getByLabelText(label), "layout", layout(railWidth));
-    for (const name of SHOP_NAMES) {
-      const copies = screen.getAllByText(name, { includeHiddenElements: true });
-      fireEvent(copies.at(-1)!.parent!, "layout", layout(nameWidth));
-    }
-  });
+  await fireEvent(screen.getByLabelText(label), "layout", layout(railWidth));
+  for (const name of SHOP_NAMES) {
+    const copies = screen.getAllByText(name, { includeHiddenElements: true });
+    await fireEvent(copies.at(-1)!.parent!, "layout", layout(nameWidth));
+  }
 }
 
 // Combined with #683: an Express pickup is collected at the shop, and its stage names stay whole
@@ -87,4 +85,55 @@ it("lets the time move under the status chip instead of colliding with it", asyn
   expect(row.props.className).toContain("flex-wrap");
   const chips = row.props.children[0];
   expect(chips.props.className).not.toMatch(/\bflex-1\b/);
+});
+
+// Astra's retest of #684: at text 2.0 on 320, "Order completed" broke mid-word beside the photo.
+describe("the latest photo beside the headline", () => {
+  const AT = "2026-10-27T01:00:00Z";
+  const withPhoto = {
+    id: "ord_b221f4541c63", state: "completed", fulfillmentMode: "delivery", payments: {},
+    timeline: [{ at: "2026-10-26T08:00:00Z", state: "production", note: "" }, { at: AT, state: "completed", note: "" }],
+    productionProgress: null,
+    packingProgress: {
+      status: "photos_available",
+      photos: [{
+        fileId: "packed", contentType: "image/jpeg", at: "2026-10-27T00:59:00Z",
+        downloadUrl: "https://storage.test/packed.jpg",
+        downloadUrlExpiresAt: new Date(Date.now() + 300000).toISOString(),
+      }],
+    },
+  } as unknown as Order;
+
+  /** Lays the top out `top` wide, with every headline word `word` wide and the whole `whole`. */
+  async function lay(top: number, word: number, whole: number) {
+    await fireEvent(screen.getByTestId("latest-progress-top"), "layout", layout(top));
+    const hidden = { includeHiddenElements: true };
+    await fireEvent(screen.getByTestId("latest-progress-headline-measure-whole", hidden), "layout", layout(whole));
+    for (const node of screen.getAllByTestId(/^latest-progress-headline-measure-word-/, hidden)) {
+      await fireEvent(node, "layout", layout(word));
+    }
+  }
+  const top = () => screen.getByTestId("latest-progress-top");
+
+  beforeEach(() => useOrderSections.setState({ open: { ...ORDER_SECTIONS_FOLDED, history: false } }));
+
+  it("goes under the headline at text 2.0 on 320, where a word would not fit beside it", async () => {
+    await render(<LatestProgressCard order={withPhoto} />);
+    // 320 at 2.0: a 256 dp top leaves 164 beside the photo; "Completed" needs about 200.
+    await lay(256, 200, 200);
+    expect(top().props.className).not.toContain("flex-row");
+    expect(within(top()).getByTestId("latest-progress-photo")).toBeTruthy();
+    const headline = screen.getAllByText("Completed").filter((node) => String(node.props.className).includes("text-h3"));
+    expect(headline).toHaveLength(1);
+  });
+
+  it("stays beside the headline at text 1.0 on 360 and 320, and at text 2.0 on 360 when the words fit", async () => {
+    await render(<LatestProgressCard order={withPhoto} />);
+    await lay(296, 100, 100); // 360 at 1.0
+    expect(top().props.className).toContain("flex-row");
+    await lay(256, 100, 100); // 320 at 1.0
+    expect(top().props.className).toContain("flex-row");
+    await lay(296, 190, 190); // 360 at 2.0: 204 beside the photo
+    expect(top().props.className).toContain("flex-row");
+  });
 });
