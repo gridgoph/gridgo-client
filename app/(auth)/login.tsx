@@ -2,14 +2,16 @@ import { useAuth, useClerk, useSignIn } from "@clerk/expo";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AuthDivider } from "@/components/auth/AuthDivider";
 import { ProviderButtons } from "@/components/auth/ProviderButtons";
 import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
 import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRedirect";
 import { ErrorState } from "@/components/ErrorState";
-import { FormScreen } from "@/components/FormScreen";
+import { FormScreen, KEYBOARD_CARET_GAP } from "@/components/FormScreen";
 import { SessionWait } from "@/components/SessionWait";
 import { FormField } from "@/components/form/FormField";
 import { PasswordField } from "@/components/form/PasswordField";
@@ -38,6 +40,7 @@ import {
 } from "@/lib/clerkSignIn";
 import { clientEmailUnavailableMessage } from "@/lib/copy";
 import { PASSWORD_RULE, newPasswordProblem } from "@/lib/signup";
+import { submitClearance, type Span } from "@/lib/panelKeyboard";
 import { loginVerifyCopy } from "@/lib/verifyCode";
 import { useLoginFlow } from "@/store/loginFlow";
 import { useFacebookOffered } from "@/hooks/useFacebookOffered";
@@ -53,6 +56,26 @@ export default function LoginScreen() {
   const sessionError = useSession((state) => state.error);
   const sessionWait = useSession((state) => state.sessionWait);
   const landing = useAuthLanding();
+  // Sign In stays above the keyboard with the field being typed in (Android QA, 18 Dec: with the
+  // password focused, Gboard hid Sign In). Where each sits in the form, measured as it lays out.
+  const [typing, setTyping] = useState<"email" | "password" | null>(null);
+  const [fieldsTop, setFieldsTop] = useState(0);
+  const [fieldSpans, setFieldSpans] = useState<{ email: Span | null; password: Span | null }>({ email: null, password: null });
+  const [signInSpan, setSignInSpan] = useState<Span | null>(null);
+  const keyboardHeight = useKeyboardState((state) => state.height);
+  const { height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const typedSpan = typing ? fieldSpans[typing] : null;
+  const caretGap = submitClearance({
+    field: typedSpan ? { top: fieldsTop + typedSpan.top, bottom: fieldsTop + typedSpan.bottom } : null,
+    action: signInSpan,
+    visible: keyboardHeight > 0 ? windowHeight - keyboardHeight - insets.top : 0,
+    fallback: KEYBOARD_CARET_GAP,
+  });
+  const fieldLayout = (name: "email" | "password") => (event: LayoutChangeEvent) => {
+    const { y, height } = event.nativeEvent.layout;
+    setFieldSpans((spans) => ({ ...spans, [name]: { top: y, bottom: y + height } }));
+  };
   const {
     step,
     code,
@@ -489,6 +512,7 @@ export default function LoginScreen() {
     <FormScreen
       edges={["bottom"]}
       contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
+      bottomOffset={caretGap}
     >
       <View className="gg-page gap-7 py-8">
         {step !== "verifyCode" ? (
@@ -523,32 +547,40 @@ export default function LoginScreen() {
           />
         ) : step === "credentials" ? (
           <>
-            <View className="gap-4">
-              <FormField label="Email">
-                <TextField
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="you@email.com"
-                  accessibilityLabel="Email"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="email-address"
-                  textContentType="emailAddress"
-                  returnKeyType="next"
-                />
-              </FormField>
+            <View className="gap-4" onLayout={(event) => setFieldsTop(event.nativeEvent.layout.y)}>
+              <View onLayout={fieldLayout("email")}>
+                <FormField label="Email">
+                  <TextField
+                    onFocus={() => setTyping("email")}
+                    onBlur={() => setTyping((field) => (field === "email" ? null : field))}
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="you@email.com"
+                    accessibilityLabel="Email"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    textContentType="emailAddress"
+                    returnKeyType="next"
+                  />
+                </FormField>
+              </View>
 
-              <FormField label="Password">
-                <PasswordField
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="Enter your password"
-                  accessibilityLabel="Password"
-                  textContentType="password"
-                  returnKeyType="go"
-                  onSubmitEditing={() => void signInWithPassword()}
-                />
-              </FormField>
+              <View onLayout={fieldLayout("password")}>
+                <FormField label="Password">
+                  <PasswordField
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="Enter your password"
+                    accessibilityLabel="Password"
+                    textContentType="password"
+                    returnKeyType="go"
+                    onSubmitEditing={() => void signInWithPassword()}
+                    onFocus={() => setTyping("password")}
+                    onBlur={() => setTyping((field) => (field === "password" ? null : field))}
+                  />
+                </FormField>
+              </View>
 
               <Pressable
                 accessibilityRole="button"
@@ -575,11 +607,18 @@ export default function LoginScreen() {
               GRIDGO sync: both can hang, and a hung one used to make this
               button permanently untappable.
             */}
-            <PrimaryButton
-              label={busy || clerkLoading ? "Signing in…" : "Sign In"}
-              disabled={!email.trim() || !password || busy}
-              onPress={() => void signInWithPassword()}
-            />
+            <View
+              onLayout={(event) => {
+                const { y, height } = event.nativeEvent.layout;
+                setSignInSpan({ top: y, bottom: y + height });
+              }}
+            >
+              <PrimaryButton
+                label={busy || clerkLoading ? "Signing in…" : "Sign In"}
+                disabled={!email.trim() || !password || busy}
+                onPress={() => void signInWithPassword()}
+              />
+            </View>
 
             <AuthDivider />
             <ProviderButtons

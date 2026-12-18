@@ -1,4 +1,4 @@
-import { actionBelow, keepInViewOffset } from "@/lib/panelKeyboard";
+import { actionBelow, keepInViewOffset, submitClearance } from "@/lib/panelKeyboard";
 
 // dev-androidfixes-extras-20261218, item 3: with Gboard open the reference
 // field showed and Send did not (text 1.0), Send was clipped (1.35), and after
@@ -38,5 +38,21 @@ describe("actionBelow", () => {
     const far = { top: 900, bottom: 948 };
     expect(actionBelow(field, [far, above, null, send])).toEqual(send);
     expect(actionBelow(field, [above])).toBeNull();
+  });
+});
+
+describe("submitClearance", () => {
+  const field = { top: 180, bottom: 250 };
+  it("keeps room for the submit button under the field being typed", () => {
+    expect(submitClearance({ field, action: { top: 350, bottom: 394 }, visible: 500, fallback: 28 })).toBe(156);
+  });
+  it("never pushes the field off the top of what the keyboard leaves", () => {
+    // 200pt above the keyboard: the 70pt field and a 12pt gap leave 118.
+    expect(submitClearance({ field, action: { top: 350, bottom: 394 }, visible: 200, fallback: 28 })).toBe(118);
+  });
+  it("keeps the usual gap until both are measured, or when the button is above", () => {
+    expect(submitClearance({ field: null, action: { top: 350, bottom: 394 }, visible: 500, fallback: 28 })).toBe(28);
+    expect(submitClearance({ field, action: null, visible: 500, fallback: 28 })).toBe(28);
+    expect(submitClearance({ field, action: { top: 0, bottom: 44 }, visible: 500, fallback: 28 })).toBe(28);
   });
 });

@@ -20,11 +20,14 @@ export function PrimaryButton({ label, onPress, disabled }: Props) {
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled) }}
+      // At large text a label that wraps takes the lines it needs instead of losing its second
+      // line to the fixed 44pt height ("Already have an" at 2.0). One line stays 44pt.
+      style={GROWS_WITH_LABEL}
       className={disabled ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
     >
       {({ pressed }) => (
         <>
-          <Text className="text-button text-action-yellow-on">{label}</Text>
+          <Text className="shrink text-center text-button text-action-yellow-on">{label}</Text>
           {/* 8% pressed overlay, per the interaction spec. */}
           {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-field" /> : null}
         </>
@@ -32,3 +35,6 @@ export function PrimaryButton({ label, onPress, disabled }: Props) {
     </Pressable>
   );
 }
+
+/** 44pt as before for one line at every text size (a 40pt line at 2.0 plus 2+2); taller only for a second line. */
+const GROWS_WITH_LABEL = { height: "auto", minHeight: 44, paddingVertical: 2 } as const;

@@ -50,3 +50,31 @@ export function actionBelow(field: Span, actions: (Span | null)[]): Span | null 
   }
   return nearest;
 }
+
+/**
+ * How far above the keyboard a keyboard-aware form keeps the caret so the
+ * field being typed in *and* the button that submits the form stay in view:
+ * the distance from the field's bottom to the button's bottom, plus a gap.
+ * Capped so the field itself never scrolls off the top of what is left
+ * (`visible`, the height above the keyboard). With nothing measured yet it
+ * keeps the form's usual gap. Sign-in hid Sign In under Gboard while the
+ * password was typed (Android QA, 18 Dec).
+ */
+export function submitClearance({
+  field,
+  action,
+  visible,
+  fallback,
+  gap = FIELD_GAP,
+}: {
+  field: Span | null;
+  action: Span | null;
+  visible: number;
+  fallback: number;
+  gap?: number;
+}): number {
+  if (!field || !action || action.bottom <= field.bottom) return fallback;
+  const wanted = action.bottom - field.bottom + gap;
+  const room = visible > 0 ? visible - (field.bottom - field.top) - gap : wanted;
+  return Math.max(fallback, Math.min(wanted, room));
+}
