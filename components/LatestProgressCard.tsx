@@ -155,8 +155,12 @@ export function LatestProgressCard({ order, note }: Props) {
       >
         <View className="flex-row gap-3">
           <View className="min-w-0 flex-1 gap-2">
-            <View className="flex-row items-center justify-between gap-3">
-              <View className="min-w-0 flex-1 flex-row flex-wrap gap-2">
+            {/* The time drops under the chip when both do not fit, rather than the two colliding. */}
+            <View
+              className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1"
+              testID="latest-progress-status"
+            >
+              <View className="min-w-0 max-w-full shrink flex-row flex-wrap gap-2">
                 <StatusChip
                   tone={meta.tone}
                   label={meta.label}
@@ -204,12 +208,20 @@ export function LatestProgressCard({ order, note }: Props) {
         />
 
         <View className="flex-row items-center gap-2 border-t border-outline-subtle pt-3">
-          <Text className="flex-1 text-body font-medium text-text-primary">
-            {open ? "Hide full history" : "Full history"}
-          </Text>
-          {counts ? (
-            <Text className="text-caption text-text-muted">{counts}</Text>
-          ) : null}
+          {/* The counts sit beside the label while they fit and wrap under it when they do not:
+              at text 2.0 on 360 "Full history" broke into six short lines, and on 320 it vanished
+              beside a tall column of counts (Astra, dev-finished-20261218). */}
+          <View
+            className="min-w-0 flex-1 flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+            testID="history-toggle-text"
+          >
+            <Text className="max-w-full text-body font-medium text-text-primary">
+              {open ? "Hide full history" : "Full history"}
+            </Text>
+            {counts ? (
+              <Text className="max-w-full shrink text-caption text-text-muted">{counts}</Text>
+            ) : null}
+          </View>
           <View
             style={open ? { transform: [{ rotate: "180deg" }] } : undefined}
           >
