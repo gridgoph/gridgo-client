@@ -7,6 +7,7 @@ import { pinPesos } from "@/lib/printerMap";
 import { serverNow } from "@/lib/serverClock";
 import { dateWords } from "@/lib/serviceOrder";
 import { shopChatOf, shopChatRoute } from "@/lib/shopChat";
+import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 import { Label } from "./Controls";
 
 export function OrderSummary({ order, request, otp }: { order: Order; request: string; otp?: string }) {
@@ -15,7 +16,9 @@ export function OrderSummary({ order, request, otp }: { order: Order; request: s
   const delivery = order.fulfillmentMode === "delivery";
   const done = isJobComplete(order.state);
   const express = order.expressOrder;
-  const code = !delivery && !done && (express ?
+  // Cannot be paid in cash: no code, no PIN hint, no cash line, only GRIDGO's message.
+  const blocked = voucherCashBlocked(order);
+  const code = !delivery && !done && !blocked && (express ?
     express.status === "ready" && !express.handedOver && (usesPickupPin(order) ? express.pickupPin : express.pickupCode)
     : order.state === "awaiting_collection" && otp);
   const steps = tracker?.steps.filter(s => s.key !== "accepted" || s.status === "current") ?? [];
@@ -56,9 +59,10 @@ export function OrderSummary({ order, request, otp }: { order: Order; request: s
         </View>
       </View>}
       {!done && !!tracker && <View className="gap-1 rounded-card bg-surface-variant p-4">
-        <Text className="text-body font-bold text-text-primary">Get your order, save time</Text>
+        <Text className="text-body font-bold text-text-primary">{blocked ? "This order cannot be paid in cash" : "Get your order, save time"}</Text>
         <Text className="text-caption text-text-secondary">
-          {usesPickupPin(order) && !code && !express?.handedOver ? "Your PIN appears after you tap “I’m on my way”." :
+          {blocked ? blocked.message :
+            usesPickupPin(order) && !code && !express?.handedOver ? "Your PIN appears after you tap “I’m on my way”." :
             tracker.readyBy && !code && Date.parse(tracker.readyBy) > now ? "Ready " + dateWords(tracker.readyBy, true) : "When it’s done, rate the shop and reorder in one tap."}
         </Text>
       </View>}

@@ -27,6 +27,8 @@ type Props = {
   shop: string | null;
   /** The pickup is handed over with the PIN shown after I'm on my way. */
   pin: boolean;
+  /** GRIDGO's message for an order that cannot be paid in cash (`lib/voucherCashBlocked.ts`). */
+  cashBlockedMessage?: string | null;
   now: number;
 };
 
@@ -48,7 +50,7 @@ function headline(tracker: Tracker, now: number): { overline: string; time: stri
  * each with who did it and when, as GRIDGO recorded it. Every step pushes,
  * so the client is told they need not keep it open. Fits one phone screen.
  */
-export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop, pin, now }: Props) {
+export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop, pin, cashBlockedMessage = null, now }: Props) {
   const colors = useThemeColors();
   const router = useRouter();
   const [calling, setCalling] = useState(false);
@@ -73,6 +75,12 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
             </Text>
           ) : null}
         </View>
+        {cashBlockedMessage ? (
+          <View className="gap-1 rounded-card border border-outline px-4 py-3" accessibilityLiveRegion="polite" testID="tracker-cash-blocked">
+            <Text className="text-body-lg font-bold text-text-primary">This order cannot be paid in cash</Text>
+            <Text className="text-body text-text-secondary">{cashBlockedMessage}</Text>
+          </View>
+        ) : null}
         <View>
           {tracker.steps.map((step, index) => (
             <StepRow

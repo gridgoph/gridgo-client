@@ -16,6 +16,7 @@ import { expressSpecLine, readyLine } from "@/lib/express";
 import { readyByDate, readyEarlyLabel, READY_TIME_EXPLANATION } from "@/lib/readyTime";
 import { orderSampleLink } from "@/lib/sampleFirst";
 import { shopRecoveryHeadline, shopRecoveryRefundId, shopRecoveryView } from "@/lib/shopRecovery";
+import { voucherCashBlockedLine } from "@/lib/voucherCashBlocked";
 import { EMPTY_TAXONOMY, taxonomyLabel } from "@/lib/taxonomy";
 import {
   formatPriceRange,
@@ -58,7 +59,9 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
   // The shop cancelled an Express job (finding N1): while the client chooses, and once they chose the
   // refund, say so rather than a ready time.
   const recoveryHeld = express && order.shopRecovery && (shopRecoveryView(order) != null || shopRecoveryRefundId(order) != null);
-  const recoveryLine = recoveryHeld && order.shopRecovery ? shopRecoveryHeadline(order.shopRecovery) : null;
+  // Cash cannot be taken for it (voucherCashBlocked): what happens next, never a ready time to come for.
+  const recoveryLine = voucherCashBlockedLine(order)
+    ?? (recoveryHeld && order.shopRecovery ? shopRecoveryHeadline(order.shopRecovery) : null);
   const expressReady =
     express && !recoveryLine && !cancelledByReplacement && order.state !== "cancelled" && order.state !== "supplier_assigned"
       ? readyLine(orderReadyAt(order))

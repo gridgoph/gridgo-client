@@ -34,6 +34,12 @@ import { shopRecoveryNextAction, shopRecoveryRefundId, shopRecoveryView, shopRec
 import { refundStatusMeta } from "@/lib/refunds";
 import { RECEIPT_KEPT, RECEIPT_NOT_CONFIRMED, receiptRejection } from "@/lib/expressResend";
 import { orderPrintingMinor } from "@/lib/serviceFee";
+import {
+  VOUCHER_CASH_BLOCKED_PAY,
+  VOUCHER_CASH_BLOCKED_TITLE,
+  voucherCashBlocked,
+  voucherCashClosable,
+} from "@/lib/voucherCashBlocked";
 
 export type OrderStatusTone = "success" | "warning" | "error" | "info" | "neutral";
 export type OrderStatusIcon =
@@ -191,6 +197,8 @@ export function orderPaymentLabel(order: PaymentFields & Pick<Order, "state"> & 
   const inFull = paysInFull(order);
   // An Express order cancelled before its counter cash was paid keeps `cash_due`.
   if (order.state === "cancelled" && order.paymentStatus === "cash_due") return paymentStatusLabel("cancelled_unpaid");
+  // Cash cannot be taken for it, so "Cash not paid yet" would send the client to the counter.
+  if (voucherCashBlocked(order)) return VOUCHER_CASH_BLOCKED_PAY;
   if (order.paymentStatus === "unpaid") {
     const payment = upfrontPayment(order);
     if (payment === "checking") return paymentStatusLabel("initial_payment_pending", inFull);
@@ -201,6 +209,8 @@ export function orderPaymentLabel(order: PaymentFields & Pick<Order, "state"> & 
 
 /** The line under an authorized order whose payment is not confirmed. */
 function unconfirmedLine(order: Order, payment: Exclude<UpfrontPayment, "confirmed">): string {
+  const blocked = voucherCashBlocked(order);
+  if (blocked) return blocked.message;
   if (payment === "checking") return order.expressOrder?.payment?.lateReceipt ? `${RECEIPT_KEPT.title}.` : "We are checking your payment.";
   if (payment === "rejected") {
     // A released receipt has no deadline, so the clock does not matter here.
@@ -241,6 +251,9 @@ export function orderStateMeta(
   // so ahead of every fulfilment label the chip says what holds it — the client's choice, or the
   // refund they chose, in the refund's own words — until GRIDGO closes the order.
   if (order.state !== "cancelled") {
+    // Cash was chosen before it closed for this voucher: not "Ready for pickup", and ahead of the
+    // GRIDGO recovery that closes it, which the client finishes from this order.
+    if (voucherCashBlocked(order)) return VOUCHER_CASH_BLOCKED_META;
     if (shopChangeStopsJob(order)) return PAUSED_META;
     const refundId = shopRecoveryRefundId(order);
     if (refundId) return refundStatusMeta(order.shopRecovery?.status === "refunded" ? "paid" : "requested");
@@ -263,6 +276,7 @@ export function orderStateMeta(
   return getOrderStateMeta(order.state, order.fulfillmentMode, paysInFull(order), upfrontPayment(order));
 }
 
+const VOUCHER_CASH_BLOCKED_META: OrderStateMeta = { label: VOUCHER_CASH_BLOCKED_TITLE, tone: "warning", icon: "triangle-alert" };
 const EXPRESS_PICKUP_READY_META: OrderStateMeta = { label: "Ready for pickup", tone: "success", icon: "circle-check" };
 const REPLACEMENT_CANCELLED_META: OrderStateMeta = { label: "Cancelled · refund in progress", tone: "error", icon: "circle-x" };
 const FILE_CHANGE_META: OrderStateMeta = { label: "File change in progress", tone: "info", icon: "clock" };
@@ -397,6 +411,13 @@ export function orderNextAction(order: Order): OrderNextAction | null {
   // the client until it is made.
   if (order.refundHold || order.heldPayment?.status === "disputed" || order.heldPayment?.status === "refund_pending") return null;
   if (isIssueWindowState(order.state) && order.heldPayment && order.heldPayment.status !== "held") return null;
+  // An order that cannot be paid in cash asks only for closing it, once GRIDGO opened the recovery.
+  const blocked = voucherCashBlocked(order);
+  if (blocked) {
+    return voucherCashClosable(blocked)
+      ? { title: "Close this order", body: blocked.message, tone: "warning", icon: "triangle-alert" }
+      : null;
+  }
   if (cashDebtOutstanding(order)) return { title: "Review your cash order", body: "Open the cash status for online repayment or Operations’ review. Cash stays unavailable until repayment is confirmed.", tone: "warning", icon: "wallet" };
   // The shop could not take the job, or asked for more time: the order is
   // stopped on the client's decision, so that decision comes before anything
@@ -512,6 +533,8 @@ export function orderWaitingOn(order: Order, oneOrderEnabled = false): string | 
   // Ahead of the refund hold: GRIDGO raised this refund, the client asked for nothing, nothing is paused.
   const replacementLine = replacementCancelledLine(order);
   if (replacementLine) return replacementLine;
+  const blocked = voucherCashBlocked(order);
+  if (blocked) return blocked.message;
   if (cashDebtOutstanding(order)) return "Cash is unavailable until Operations confirms online repayment of this order and its delivery fare. Redelivery is at your cost.";
   if (order.refundDisposition === "cancelled") {
     return "This job was cancelled for your refund. Open the refund to see when the money is sent.";

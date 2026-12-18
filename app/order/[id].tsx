@@ -56,6 +56,8 @@ import { ProofDecision } from "@/components/ProofDecision";
 import { RefundEntryRow, RefundOrderCard } from "@/components/refund/RefundOrderCard";
 import { RescheduleCard } from "@/components/RescheduleCard";
 import { ShopRecoveryCard } from "@/components/ShopRecoveryCard";
+import { VoucherCashBlockedCard } from "@/components/express/VoucherCashBlocked";
+import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 import { SurveyCard } from "@/components/survey/SurveyCard";
 import { DeliveryTrackingScreen } from "@/components/tracking/DeliveryTrackingScreen";
 import { PushEnableCard } from "@/components/PushEnableCard";
@@ -434,6 +436,9 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     the client's decision (gridgo-supplier#101/#102). That decision is the
     action zone until it is made; once a refund is chosen, the refund is.
   */
+  // Cash was chosen before it closed for this voucher: GRIDGO's message, and closing the order once
+  // its recovery is open, take the place of the recovery card's own choices.
+  const cashBlocked = voucherCashBlocked(order);
   const recovery = shopRecoveryView(order);
   const reschedule = recovery ? null : rescheduleView(order);
   // The shop asked to change the job while printing it (report F9FCD485).
@@ -443,6 +448,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     ? "refund"
     : order.refundHold
       ? null
+      : cashBlocked
+        ? "voucher_cash"
       : recovery
         ? "recovery"
         : reschedule
@@ -494,7 +501,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   const shopChat = shopChatOf(order);
   const shopChatEntryShown = showsShopChatEntry(shopChat) ? shopChat : null;
   // A refund hold pauses tracking even before GRIDGO creates the refund request.
-  const shopDecision = Boolean(order.refundHold) || actionZone === "recovery" || actionZone === "reschedule";
+  const shopDecision = Boolean(order.refundHold) || actionZone === "recovery" || actionZone === "reschedule" || actionZone === "voucher_cash";
   /*
     While a rider is bringing it to them, the map is the screen and the order
     rides in the panel under it (gridgo-client#232). A collected job is not
@@ -644,6 +651,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
           onRepay={() => router.push({ pathname: "/order/cash-repayment", params: { orderId: order.id } })} />
       ) : actionZone === "refund" && existingRefund ? (
         <RefundOrderCard refund={existingRefund} order={order} onOpen={openRefund} />
+      ) : actionZone === "voucher_cash" && cashBlocked ? (
+        <VoucherCashBlockedCard order={order} blocked={cashBlocked} onChanged={() => void load()} />
       ) : actionZone === "recovery" && recovery ? (
         <ShopRecoveryCard order={order} view={recovery} onChanged={() => void load()} />
       ) : actionZone === "reschedule" && reschedule ? (
