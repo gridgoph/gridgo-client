@@ -1,8 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { ScrollView, StyleSheet, Text, TextInput } from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { BottomPanel } from "@/components/express/AcceptFirstParts";
+import { BottomPanel, PrimaryButton } from "@/components/express/AcceptFirstParts";
 import { renderScreen } from "@/test/renderScreen";
 
 // dev-paymentlabels-20261218, item 5: at 1.35 text the reference and "Send new
@@ -59,5 +59,29 @@ describe("when the keyboard takes height from the panel", () => {
     focusFieldAt(100);
     await layout(200);
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  // dev-androidfixes-extras-20261218, item 3: the field showed, Send stayed under Gboard.
+  it("keeps Send in view with the field, not only the field", async () => {
+    await renderScreen(
+      <HeaderHeightContext.Provider value={80}>
+        <BottomPanel>
+          <TextInput accessibilityLabel="Reference number" />
+          <PrimaryButton label="Send receipt" onPress={() => undefined} />
+        </BottomPanel>
+      </HeaderHeightContext.Provider>,
+    );
+    // Send's host view sits at 520–568 in the panel's content.
+    jest.spyOn(View.prototype as unknown as { measureLayout: View["measureLayout"] }, "measureLayout").mockImplementation(function (
+      this: { props: { accessibilityRole?: string } },
+      _root: unknown,
+      done: (x: number, y: number, width: number, height: number) => void,
+    ) {
+      if (this.props.accessibilityRole === "button") done(16, 520, 328, 48);
+    } as View["measureLayout"]);
+    focusFieldAt(400);
+    await layout(200);
+    // 568 + the 12pt gap, less the 200 still showing; the field (400–448) shows too.
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 380, animated: false });
   });
 });

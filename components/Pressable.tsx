@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Pressable as NativePressable, type GestureResponderEvent, type PressableProps } from "react-native";
+import { useState, type Ref } from "react";
+import { Pressable as NativePressable, type GestureResponderEvent, type PressableProps, type View } from "react-native";
 
 /**
  * React Native's `Pressable`, for any pressable that carries a `className`
@@ -21,7 +21,7 @@ import { Pressable as NativePressable, type GestureResponderEvent, type Pressabl
  * `components/__tests__/pressableStyle.test.ts` fails if a pressable imported
  * from `react-native` pairs `className` with a style function again.
  */
-export function Pressable({ style, onPressIn, onPressOut, ...rest }: PressableProps) {
+export function Pressable({ style, onPressIn, onPressOut, ...rest }: PressableProps & { ref?: Ref<View> }) {
   const [pressed, setPressed] = useState(false);
 
   if (typeof style !== "function") {
