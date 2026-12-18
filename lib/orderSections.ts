@@ -15,6 +15,7 @@ import { formatDeadline, parseDeadline } from "@/lib/deadline";
 import type { HistoryRow } from "@/lib/orderHistory";
 import { formatPriceRange, orderTotalMinor } from "@/lib/orderState";
 import { describeQuantity } from "@/lib/quantity";
+import { VOUCHER_CASH_BLOCKED_TITLE, voucherCashBlocked } from "@/lib/voucherCashBlocked";
 
 /** Every part of the screen that folds. Remembered per section, per phone. */
 export type OrderSectionKey = "history" | "specifications" | "artwork" | "payment" | "approval";
@@ -126,6 +127,8 @@ export function artworkSummary({
  */
 export function paymentSummary(order: Order): string {
   const total = orderTotalMinor(order);
+  // Cannot be paid in cash: said while folded, never a cash or "not paid" line.
+  if (voucherCashBlocked(order)) return `${VOUCHER_CASH_BLOCKED_TITLE}${total != null ? ` · ${formatPhp(total)}` : ""}`;
   const cash = cashOrderLine(order);
   if (cash) return `${cash}${total != null ? ` · ${formatPhp(total)}` : ""}`;
   if (total != null) return `Total ${formatPhp(total)}`;

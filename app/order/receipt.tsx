@@ -45,6 +45,7 @@ import {
 } from "@/lib/receipt";
 import { formatTimelineStamp } from "@/lib/relativeTime";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
+import { VOUCHER_CASH_BLOCKED_TITLE } from "@/lib/voucherCashBlocked";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 /**
@@ -248,7 +249,14 @@ export default function OrderReceiptScreen() {
           {view.issuedAt ? (
             <SpecRow label="Issued" value={formatTimelineStamp(view.issuedAt)} />
           ) : null}
-          {view.cashLine ? (
+          {view.cashBlockedLine ? (
+            <>
+              <SpecRow label="Payment" value={VOUCHER_CASH_BLOCKED_TITLE} />
+              <Text className="pb-1 text-body text-text-secondary" testID="receipt-cash-blocked">
+                {view.cashBlockedLine}
+              </Text>
+            </>
+          ) : view.cashLine ? (
             <SpecRow label="Payment" value={view.cashLine} />
           ) : view.paymentReference ? (
             <SpecRow label="Payment reference" value={view.paymentReference} />

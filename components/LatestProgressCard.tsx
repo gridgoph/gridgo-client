@@ -30,6 +30,7 @@ import {
   WAITING_FOR_PHOTO,
 } from "@/lib/productionProgress";
 import { formatRelativeTime } from "@/lib/relativeTime";
+import { voucherCashBlockedLine } from "@/lib/voucherCashBlocked";
 import { useOrderSections } from "@/store/orderSections";
 
 const NO_PHOTOS: ProductionPhoto[] = [];
@@ -76,6 +77,10 @@ export function LatestProgressCard({ order, note }: Props) {
   );
   const rows = withPackingUpdates(history, packed);
   const latest = rows.at(-1) ?? null;
+  // Cannot be paid in cash: the newest step ("Waiting for payment", "Ready for pickup") is not
+  // what the client does next. GRIDGO's instruction leads instead; the history keeps the steps.
+  const blockedLine = voucherCashBlockedLine(order);
+  const headline = blockedLine ?? latest?.title ?? null;
 
   // Keyed on the fields it reads, so a live refresh that changes nothing does
   // not hand the photo links a new list to re-sign.
@@ -120,7 +125,7 @@ export function LatestProgressCard({ order, note }: Props) {
     "Latest progress",
     meta.label,
     early,
-    latest && latest.title !== meta.label ? latest.title : null,
+    headline && headline !== meta.label ? headline : null,
     when,
     note,
     progress?.kind === "waiting" ? WAITING_FOR_PHOTO : null,
@@ -163,8 +168,8 @@ export function LatestProgressCard({ order, note }: Props) {
                 </Text>
               ) : null}
             </View>
-            {latest ? (
-              <Text className="text-h3 text-text-primary">{latest.title}</Text>
+            {headline ? (
+              <Text className="text-h3 text-text-primary">{headline}</Text>
             ) : null}
             {note ? (
               <Text className="text-body text-text-secondary">{note}</Text>

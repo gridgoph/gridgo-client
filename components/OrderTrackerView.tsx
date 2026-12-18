@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
-import { Bell, Check } from "lucide-react-native";
+import { Bell, Check, TriangleAlert } from "lucide-react-native";
 import { useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -14,6 +14,7 @@ import {
   type Tracker,
   type TrackerStep,
 } from "@/lib/orderTracker";
+import { VOUCHER_CASH_ON_HOLD } from "@/lib/voucherCashBlocked";
 
 export const TRACKER_CALL_SOON = "Calls come in a later update. Message the shop for now.";
 
@@ -32,14 +33,26 @@ type Props = {
   now: number;
 };
 
-/** The headline: when it will be ready, or when it was. */
-function headline(tracker: Tracker, now: number): { overline: string; time: string | null } {
+/**
+ * The footer's two buttons sit side by side only while both labels fit whole;
+ * at larger text or on a narrow phone they stack, so "Message the shop" and
+ * "Call in app" are never cut to "Message" and "Call in".
+ */
+export function trackerFooterStacks(width: number, fontScale: number): boolean {
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  // Each button gets half of the row less the page padding and the gap; the longer label needs ~150 pt at 1×.
+  return (width - 40) / 2 < 150 * scale;
+}
+
+/** The headline: when it will be ready, or when it was. A held order has no ready time to promise. */
+function headline(tracker: Tracker, now: number, held: boolean): { overline: string; time: string | null } {
   const ready = tracker.steps.find((step) => step.key === "ready");
   const last = tracker.steps.find((step) => step.key === "picked_up" || step.key === "delivered");
   if (tracker.status === "cancelled") return { overline: "CANCELLED", time: null };
   if (last?.status === "done") {
     return { overline: last.key === "delivered" ? "DELIVERED AT" : "PICKED UP AT", time: readyByLabel(last.at, now) };
   }
+  if (held) return { overline: VOUCHER_CASH_ON_HOLD.toUpperCase(), time: null };
   if (ready?.status === "done" || ready?.status === "current") return { overline: "READY SINCE", time: readyByLabel(ready.at, now) };
   return { overline: "READY BY ABOUT", time: readyByLabel(tracker.readyBy, now) };
 }
@@ -54,7 +67,10 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
   const colors = useThemeColors();
   const router = useRouter();
   const [calling, setCalling] = useState(false);
-  const top = headline(tracker, now);
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = trackerFooterStacks(width, fontScale);
+  const held = Boolean(cashBlockedMessage);
+  const top = headline(tracker, now, held);
   return (
     <View className="flex-1 bg-canvas">
       {/* Scrolls when larger text (or the cash-blocked message) makes it taller than the screen. */}
@@ -83,16 +99,21 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
           </View>
         ) : null}
         <View>
-          {tracker.steps.map((step, index) => (
+          {tracker.steps.map((step, index) => {
+            // Cannot be paid in cash: the printed job waits for GRIDGO, never "Ready for pickup".
+            const onHold = held && step.key === "ready" && step.status !== "upcoming";
+            return (
             <StepRow
               key={step.key}
               step={step}
-              title={stepTitle(step, { delivery, shop })}
-              detail={stepDetail(step, { pin, now })}
+              held={onHold}
+              title={onHold ? VOUCHER_CASH_ON_HOLD : stepTitle(step, { delivery, shop })}
+              detail={onHold ? null : stepDetail(step, { pin, now })}
               nextDone={tracker.steps[index + 1]?.status === "done" || tracker.steps[index + 1]?.status === "current"}
               last={index === tracker.steps.length - 1}
             />
-          ))}
+            );
+          })}
         </View>
         <View className="flex-row gap-2 rounded-card border border-outline px-4 py-3">
           <Bell size={16} color={colors.brand} strokeWidth={2} aria-hidden />
@@ -107,16 +128,22 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
             {TRACKER_CALL_SOON}
           </Text>
         ) : null}
-        <View className="flex-row gap-2">
+        <View className={stacked ? "gap-2" : "flex-row gap-2"} testID={stacked ? "tracker-footer-stacked" : "tracker-footer-row"}>
           <Pressable
             onPress={() => router.push({ pathname: "/order/shop-chat", params: { orderId } })}
             accessibilityRole="button"
-            className="gg-btn-secondary flex-1"
+            className={stacked ? "gg-btn-secondary" : "gg-btn-secondary flex-1"}
+            style={FOOTER_BUTTON}
           >
-            <Text className="text-button text-text-primary">Message the shop</Text>
+            <Text className="text-center text-button text-text-primary">Message the shop</Text>
           </Pressable>
-          <Pressable onPress={() => setCalling(true)} accessibilityRole="button" className="gg-btn-secondary flex-1">
-            <Text className="text-button text-text-primary">Call in app</Text>
+          <Pressable
+            onPress={() => setCalling(true)}
+            accessibilityRole="button"
+            className={stacked ? "gg-btn-secondary" : "gg-btn-secondary flex-1"}
+            style={FOOTER_BUTTON}
+          >
+            <Text className="text-center text-button text-text-primary">Call in app</Text>
           </Pressable>
         </View>
       </View>
@@ -124,13 +151,18 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
   );
 }
 
+/** A label that wraps grows its button rather than being cut by the fixed 44 pt height. */
+const FOOTER_BUTTON = { height: "auto", minHeight: 44, paddingVertical: 10 } as const;
+
 function StepRow({
   step,
   title,
   detail,
   nextDone,
   last,
+  held = false,
 }: {
+  held?: boolean;
   step: TrackerStep;
   title: string;
   detail: string | null;
@@ -139,12 +171,16 @@ function StepRow({
 }) {
   const colors = useThemeColors();
   const done = step.status === "done";
-  const current = step.status === "current";
-  const state = done ? "done" : current ? "now" : step.status === "cancelled" ? "cancelled" : "not yet";
+  const current = step.status === "current" && !held;
+  const state = held ? "on hold" : done ? "done" : current ? "now" : step.status === "cancelled" ? "cancelled" : "not yet";
   return (
     <View className="flex-row gap-3" accessible accessibilityLabel={[title, state, detail].filter(Boolean).join(", ")}>
       <View className="w-8 items-center">
-        {done ? (
+        {held ? (
+          <View className="h-7 w-7 items-center justify-center rounded-pill border-2 border-warning" testID={`tracker-held-${step.key}`}>
+            <TriangleAlert size={14} color={colors.warning} strokeWidth={2.5} aria-hidden />
+          </View>
+        ) : done ? (
           <View className="h-7 w-7 items-center justify-center rounded-pill bg-success">
             <Check size={15} color={colors.printerMarkInk} strokeWidth={3} aria-hidden />
           </View>
@@ -161,7 +197,7 @@ function StepRow({
       </View>
       <View className={last ? "min-w-0 flex-1 gap-0.5" : "min-w-0 flex-1 gap-0.5 pb-4"}>
         <Text
-          className={done || current ? "text-body-lg font-bold text-text-primary" : "text-body-lg font-medium text-text-secondary"}
+          className={held || done || current ? "text-body-lg font-bold text-text-primary" : "text-body-lg font-medium text-text-secondary"}
           testID={`tracker-step-${step.key}`}
         >
           {title}

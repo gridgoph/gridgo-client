@@ -57,7 +57,7 @@ import { RefundEntryRow, RefundOrderCard } from "@/components/refund/RefundOrder
 import { RescheduleCard } from "@/components/RescheduleCard";
 import { ShopRecoveryCard } from "@/components/ShopRecoveryCard";
 import { VoucherCashBlockedCard } from "@/components/express/VoucherCashBlocked";
-import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
+import { VOUCHER_CASH_BLOCKED_TITLE, voucherCashBlocked, voucherCashBlockedLine } from "@/lib/voucherCashBlocked";
 import { SurveyCard } from "@/components/survey/SurveyCard";
 import { DeliveryTrackingScreen } from "@/components/tracking/DeliveryTrackingScreen";
 import { PushEnableCard } from "@/components/PushEnableCard";
@@ -1168,11 +1168,12 @@ function MoneyDetails({
     );
   }
 
-  const cash = isCashOrder(order);
-  const downpayment = cash ? undefined : paymentInstallment(order, "downpayment");
+  const blockedLine = voucherCashBlockedLine(order);
+  const cash = !blockedLine && isCashOrder(order);
+  const downpayment = cash || blockedLine ? undefined : paymentInstallment(order, "downpayment");
   // A paid-in-full order has no balance step: its `not_required` row is not
   // something the client owes, so it is not drawn at all.
-  const balance = cash || paysInFull(order) ? undefined : paymentInstallment(order, "balance");
+  const balance = cash || blockedLine || paysInFull(order) ? undefined : paymentInstallment(order, "balance");
   const showFee = showsServiceFee(order) && serviceFeeVisibleToClient(settings);
   const physicalInvoice = physicalInvoiceEntry(order, physicalInvoiceRequestsEnabled(settings));
   // The saved total less the saved fulfilment charge: both GRIDGO's figures.
@@ -1258,6 +1259,13 @@ function MoneyDetails({
         })}
         {showFee && !express ? (
           <ServiceFeeRow explainOnly rateBps={order.serviceFeeRateBps ?? null} />
+        ) : null}
+        {/* Cannot be paid in cash: no installment, no cash line, nothing that reads as owed. */}
+        {blockedLine ? (
+          <>
+            <SpecRow label="Payment" value={VOUCHER_CASH_BLOCKED_TITLE} />
+            <Text className="pb-1 text-body text-text-secondary" testID="payment-cash-blocked">{blockedLine}</Text>
+          </>
         ) : null}
         {cash ? <Text className="text-body text-text-secondary">{cashOrderLine(order)}</Text> : null}
         {downpayment ? (
