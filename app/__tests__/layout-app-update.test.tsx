@@ -131,3 +131,27 @@ describe("root layout, forced update check in Expo Go", () => {
     expect(useAppUpdate.getState()).toMatchObject({ promptOpen: true, dismissed: null });
   });
 });
+
+// dev-client-layout-20261218: a welcome laid out before Expo Go had Satoshi was measured in the
+// fallback face and drawn in Satoshi, cut short ("Sign", "GRIDG"). Nothing lays out until then.
+describe("root layout before the fonts are in", () => {
+  const { useAppFonts } = jest.requireMock("@/hooks/useAppFonts") as { useAppFonts: jest.Mock };
+  afterEach(() => useAppFonts.mockReturnValue(true));
+
+  it("lays out no screen on a phone until Satoshi is registered", async () => {
+    useAppFonts.mockReturnValue(false);
+    await render(createElement(RootLayout));
+    expect(screen.queryByTestId("root-stack")).toBeNull();
+
+    useAppFonts.mockReturnValue(true);
+    await screen.rerender(createElement(RootLayout));
+    expect(screen.getByTestId("root-stack")).toBeTruthy();
+  });
+
+  it("does not wait on the web, which reflows when a font arrives", async () => {
+    jest.replaceProperty(Platform, "OS", "web");
+    useAppFonts.mockReturnValue(false);
+    await render(createElement(RootLayout));
+    expect(screen.getByTestId("root-stack")).toBeTruthy();
+  });
+});

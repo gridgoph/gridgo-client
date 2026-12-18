@@ -87,7 +87,9 @@ export function ServiceFeeRow({
           {showInfoIcon ? <Info size={14} color={colors.textMuted} strokeWidth={2} aria-hidden /> : null}
         </View>
         {value != null ? (
-          <View className="shrink flex-row items-baseline gap-1.5">
+          // An amount is never broken: at text 2.0 "₱7.50" read "₱7.5" over a lone "0"
+          // (dev-client-layout-20261218). The label beside it wraps instead.
+          <View testID="service-fee-amount" className="shrink-0 flex-row items-baseline gap-1.5">
             {wasText ? (
               <Text
                 className="text-body text-text-muted"
@@ -97,7 +99,7 @@ export function ServiceFeeRow({
                 {wasText}
               </Text>
             ) : null}
-            <Text className="shrink text-body text-text-primary">{value}</Text>
+            <Text className="text-body text-text-primary">{value}</Text>
           </View>
         ) : explainOnly ? (
           <Text className="shrink text-button text-text-primary">{moreLabel}</Text>

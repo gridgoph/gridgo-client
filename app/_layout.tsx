@@ -174,6 +174,15 @@ function AppNavigation() {
   const introReady = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   usePlayUpdateCheck(!introPlaying && fontsReady);
 
+  // Nothing is laid out until Satoshi is registered (the splash is still up). Android measures a
+  // Text once, with whatever face its family name resolves to at that moment, and keeps the
+  // measurement for the same string and width: a welcome mounted while Expo Go was still
+  // fetching the fonts was measured in the fallback face and then drawn in the wider Satoshi,
+  // so "Sign Up" read "Sign", "GRIDGO" read "GRIDG", and Back to it did not help
+  // (dev-client-layout-20261218). A browser reflows when a font arrives, and the static web
+  // render already reports the fonts loaded, so web never waits.
+  if (!fontsReady && Platform.OS !== "web") return null;
+
   return (
     /*
       Insets synchronously, from the native module, on the very first frame.

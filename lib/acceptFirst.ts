@@ -133,7 +133,7 @@ export function acceptFirstStage(
 }
 
 /** The header's title for a stage, exactly as the report's screens say it. */
-export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home: boolean; method: "cash_at_pickup" | "qr_ph" | null }): string {
+export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home: boolean; method: "cash_at_pickup" | "qr_ph" | null; compact?: boolean }): string {
   switch (stage) {
     case "waiting":
       return "Waiting for the shop";
@@ -155,13 +155,17 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
     case "pay_expired":
       return "Time to pay ran out";
     case "checking_payment":
-      return "Checking payment";
+      // From text 1.3 the header has room for one word beside the back arrow, bolt and bell:
+      // "Checking payment" ended in an ellipsis at 1.35 and 2.0 (dev-client-layout-20261218).
+      // The panel's own heading says what is being checked.
+      return input.compact ? "Checking" : "Checking payment";
     case "printing_receipt":
       return "Printing";
     case "resend_receipt":
-      return "Send a new receipt";
+      // Longer than "Checking payment", so it is cut at large text the same way.
+      return input.compact ? "New receipt" : "Send a new receipt";
     case "resend_checking":
-      return "Checking payment";
+      return input.compact ? "Checking" : "Checking payment";
     case "resend_closed":
       return "Payment not confirmed";
     case "receipt_kept":

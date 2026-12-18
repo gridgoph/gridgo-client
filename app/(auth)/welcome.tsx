@@ -63,14 +63,16 @@ export default function WelcomeScreen() {
             <View className="items-center gap-3">
               {/* Display type is already large: at text 2.0 "anything." filled the line and was
                   cut. Up to 1.5x it still grows, and every word fits a 320pt phone. */}
+              {/* The full column, centred: a box as wide as Android measured the words cut the last
+                  one ("rest.") when the drawn face came out a fraction wider. */}
               <Text
-                className="max-w-80 text-center text-display font-black text-text-primary"
+                className="w-full max-w-80 text-center text-display font-black text-text-primary"
                 accessibilityRole="header"
                 maxFontSizeMultiplier={1.5}
               >
                 Print anything.{"\n"}We’ll handle the rest.
               </Text>
-              <Text className="max-w-80 text-center text-body-lg text-text-secondary">
+              <Text className="w-full max-w-80 text-center text-body-lg text-text-secondary">
                 Send a file, pick a shop near you, pick it up.
               </Text>
             </View>
