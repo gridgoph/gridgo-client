@@ -25,6 +25,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { OrderReference } from "@/components/OrderReference";
+import { isLongOrderReference } from "@/lib/orderReference";
 import { OrderStageRail } from "@/components/OrderStageRail";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -299,7 +300,28 @@ export function NotificationCard({ group, read, onOpen, onMarkRead, applicationN
                           name. The tag is what a client quotes back to Operations,
                           so it is the same shape as on the order.
                         */}
-                        {presented.reference || presented.jobLine || onOpen ? (
+                        {/*
+                          A full UUID reference wraps in its chip and would take the whole line,
+                          leaving the job's name and the chevron no width at all (review of
+                          gridgo-client#689). It gets a line of its own above them; a grouped
+                          reference stays on the line as it always has.
+                        */}
+                        {presented.reference && isLongOrderReference(notification.orderId) ? (
+                          <View className="gap-2" testID="notification-job-long-reference">
+                            <OrderReference id={notification.orderId} />
+                            <View className="flex-row items-center gap-2">
+                              <Text
+                                className="min-w-0 flex-1 text-caption text-text-secondary"
+                                numberOfLines={1}
+                              >
+                                {presented.jobLine ?? ""}
+                              </Text>
+                              {onOpen ? (
+                                <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} />
+                              ) : null}
+                            </View>
+                          </View>
+                        ) : presented.reference || presented.jobLine || onOpen ? (
                           <View className="flex-row items-center gap-2">
                             {presented.reference ? (
                               <OrderReference id={notification.orderId} />
