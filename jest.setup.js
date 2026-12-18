@@ -7,6 +7,9 @@ jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
 );
 
+// Expo Go and development builds have no native update channel.
+jest.mock("expo-updates", () => ({ __esModule: true, channel: null }));
+
 // The map is Leaflet inside a WebView, so there is no JS-only implementation.
 // What the map draws is decided by lib/mapHtml and lib/tracking, which are
 // unit-tested directly; here the WebView is a host view that must render.
