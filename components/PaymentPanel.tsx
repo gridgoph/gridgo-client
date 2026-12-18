@@ -188,7 +188,7 @@ export function PaymentUnderReviewCard({
       <View className="gg-panel">
         <SpecRow label={submittedAmountLabel(installment, order)} value={
           sentMinor != null ? formatPhp(sentMinor) : "—"
-        } />
+        } whole />
         {order.basketId && basket ? (
           <SpecRow label="Covers" value={capitalize(allGroupsPhrase(basket))} />
         ) : null}

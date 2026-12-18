@@ -1,28 +1,28 @@
 import { ChevronDown, Zap, type LucideIcon } from "lucide-react-native";
 import { HeaderTitle } from "expo-router/react-navigation";
 import { useState, type ReactNode } from "react";
-import { Platform, StyleSheet, Text, View, type TextStyle } from "react-native";
+import { Platform, StyleSheet, Text, useWindowDimensions, View, type TextStyle } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { HEADER_TITLE_GAP, headerTitleScale, HEADER_TITLE_WRAP_SCALE } from "@/lib/headerTitle";
+import { expressPillCompact, HEADER_TITLE_GAP, headerTitleScale, HEADER_TITLE_WRAP_SCALE } from "@/lib/headerTitle";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressStep } from "@/store/express";
 
 /** The header's mark: this is Express, not a custom print. */
-export function ExpressPill() {
+export function ExpressPill({ compact = false }: { compact?: boolean }) {
   const colors = useThemeColors();
   return (
     <View
       accessible
       accessibilityLabel="Express"
-      className="flex-row items-center gap-1 rounded-pill bg-action-yellow px-2.5 py-1"
+      className={compact ? "items-center justify-center rounded-pill bg-action-yellow px-2 py-1.5" : "flex-row items-center gap-1 rounded-pill bg-action-yellow px-2.5 py-1"}
     >
-      <Zap size={12} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} aria-hidden />
-      <Text className="text-caption font-bold text-action-yellow-on">EXPRESS</Text>
+      <Zap size={compact ? 16 : 12} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} aria-hidden />
+      {compact ? null : <Text className="text-caption font-bold text-action-yellow-on">EXPRESS</Text>}
     </View>
   );
 }
@@ -110,13 +110,25 @@ export const expressHeaderOptions = {
 };
 
 /**
+ * The header's pill. At large text the word EXPRESS took most of the header:
+ * "On my way" read "On …" at 2.0 (dev-androidfixes-extras-20261218, item 3).
+ * The yellow bolt alone still says Express, aloud as well.
+ */
+export function ExpressHeaderPill() {
+  const { fontScale } = useWindowDimensions();
+  return <ExpressPill compact={expressPillCompact(fontScale)} />;
+}
+
+/**
  * The Express header's right side: the pill, then the bell every pushed
  * screen carries (#230) — and on Android the theme switch beside it.
  */
 export function ExpressHeaderActions() {
+  // No hooks here: the stack calls headerRight inline, so a hook would join the header's own
+  // and break it when a screen swaps header options. The pill is its own component.
   return (
     <View className="flex-row items-center gap-2">
-      <ExpressPill />
+      <ExpressHeaderPill />
       {Platform.OS === "android" ? <PushedHeaderActions /> : <HeaderNotificationBell />}
     </View>
   );

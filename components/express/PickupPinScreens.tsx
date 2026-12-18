@@ -2,7 +2,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { Stack, useRouter } from "expo-router";
 import { Check, MessageSquare, Phone, PersonStanding } from "lucide-react-native";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { OrderNotices } from "@/components/OrderNotices";
@@ -26,6 +26,7 @@ import {
   type PinStage,
   type TrackerQuickMessage,
 } from "@/lib/orderTracker";
+import { expressPillCompact } from "@/lib/headerTitle";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { useExpressRequest } from "@/store/expressRequest";
 import { useExpressShops } from "@/store/expressShops";
@@ -49,12 +50,13 @@ type Props = {
  */
 export function PickupPinScreen({ order, stage, now, onResult }: Props) {
   const shop = useShopFacts(order);
+  const { fontScale } = useWindowDimensions();
   if (stage === "received") return <OrderReceived order={order} shop={shop} now={now} />;
   const express = order.expressOrder as api.ExpressOrder;
   const requestId = express.request?.requestId ?? order.id;
   return (
     <View className="flex-1 bg-canvas">
-      <Stack.Screen options={{ title: stage === "ready" ? "Ready for pickup" : "On my way" }} />
+      <Stack.Screen options={{ title: pinTitle(stage, fontScale) }} />
       {/* Pay is done only once GRIDGO confirmed the money or nothing is due (counterPay.paid). */}
       <SentStepLine current={counterPay(order).paid ? "done" : "pay"} />
       <View className="min-h-4 flex-1">
@@ -70,6 +72,16 @@ export function PickupPinScreen({ order, stage, now, onResult }: Props) {
       </BottomPanel>
     </View>
   );
+}
+
+/**
+ * The header's title. At large text "Ready for pickup" did not fit beside the
+ * back button and the Express mark, so it says "Ready"; the panel below says
+ * the rest ("Your print is ready!").
+ */
+export function pinTitle(stage: "ready" | "on_my_way", fontScale: number): string {
+  if (stage === "on_my_way") return "On my way";
+  return expressPillCompact(fontScale) ? "Ready" : "Ready for pickup";
 }
 
 function RequestMap({ order, requestId }: { order: api.Order; requestId: string }) {
@@ -183,11 +195,10 @@ function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts
 function PayRow({ order }: { order: api.Order }) {
   const pay = counterPay(order);
   return (
-    <View className="flex-row items-center justify-between gap-3 rounded-card bg-surface-variant px-4 py-3">
-      <Text className="min-w-0 shrink text-body-lg text-text-secondary" numberOfLines={1}>
-        {pay.label}
-      </Text>
-      <Text className="text-body-lg font-bold text-text-primary">{pay.value}</Text>
+    // At large text the amount drops below the label rather than cut it ("Pay at the…" at 1.35).
+    <View className="flex-row flex-wrap items-center justify-between gap-x-3 rounded-card bg-surface-variant px-4 py-3">
+      <Text className="min-w-0 shrink text-body-lg text-text-secondary">{pay.label}</Text>
+      <Text className="ml-auto text-right text-body-lg font-bold text-text-primary">{pay.value}</Text>
     </View>
   );
 }
@@ -355,7 +366,10 @@ function ReadyPanel({
         accessibilityRole="button"
         accessibilityLabel="I'm on my way. Padulong na ko"
         accessibilityState={{ disabled: busy, busy }}
-        className={busy ? "gg-btn-primary gg-disabled flex-row gap-3 py-3" : "gg-btn-primary flex-row gap-3 py-3"}
+        className={busy ? "gg-btn-primary gg-disabled flex-row gap-3" : "gg-btn-primary flex-row gap-3"}
+        // Two lines of label: the button grows with them at large text instead of letting them
+        // spill over its edges. At the usual size it stays the 44pt it always was.
+        style={{ height: "auto", minHeight: 44, paddingVertical: 1 }}
       >
         <PersonStanding size={22} color={colors.actionYellowOn} strokeWidth={2.25} aria-hidden />
         <View className="items-center">

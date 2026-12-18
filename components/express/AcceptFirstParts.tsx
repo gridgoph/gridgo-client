@@ -9,7 +9,7 @@ import Svg, { Circle } from "react-native-svg";
 import { Pressable } from "@/components/Pressable";
 import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { useThemeColors } from "@/hooks/useTheme";
-import { CLOCK_CHECKING, moneyBoxRowsMaxHeight, type MoneyRow } from "@/lib/acceptFirst";
+import { CLOCK_CHECKING, moneyBoxRowsMaxHeight, stepLabelScale, type MoneyRow } from "@/lib/acceptFirst";
 import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 import { actionBelow, keepInViewOffset, type Span } from "@/lib/panelKeyboard";
 import { serverClockKnown } from "@/lib/serverClock";
@@ -20,10 +20,17 @@ const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
  * Files · Preview · Printer · Pay as four rules, once the request is sent:
  * nothing to tap back to. Done and current rules are yellow; the current
  * label is the one bold word, in ink (12 px amber reads at about 2.2:1).
+ * At large text the four labels shrink together until each fits its quarter
+ * (`stepLabelScale`), rather than one ending in an ellipsis.
  */
 export function SentStepLine({ current }: { current: "printer" | "pay" | "done" }) {
   // "done": every rule yellow and no label singled out — the order is in (83C6494A, 2.4).
   const index = current === "printer" ? 2 : current === "pay" ? 3 : 4;
+  const [room, setRoom] = useState(0);
+  const [natural, setNatural] = useState<number[]>([0, 0, 0, 0]);
+  const scale = stepLabelScale(room, natural);
+  const labelClass = (stop: number) =>
+    stop === index ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted";
   return (
     <View
       className="flex-row gap-2 border-b border-outline-subtle bg-surface px-4 pb-2.5 pt-1"
@@ -31,16 +38,37 @@ export function SentStepLine({ current }: { current: "printer" | "pay" | "done" 
       accessibilityLabel={index > 3 ? "All 4 steps done" : `Step ${index + 1} of 4: ${STEP_LABELS[index as 0 | 1 | 2 | 3]}`}
     >
       {STEP_LABELS.map((label, stop) => (
-        <View key={label} className="flex-1 gap-1">
+        <View
+          key={label}
+          className="flex-1 gap-1"
+          onLayout={stop === 0 ? (event) => setRoom(Math.floor(event.nativeEvent.layout.width)) : undefined}
+        >
           <View className={stop <= index ? "h-1 rounded-pill bg-action-yellow" : "h-1 rounded-pill bg-outline"} />
-          <Text
-            className={stop === index ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted"}
-            numberOfLines={1}
-          >
+          <Text className={labelClass(stop)} style={scale < 1 ? { fontSize: 12 * scale } : undefined} numberOfLines={1}>
             {label}
           </Text>
         </View>
       ))}
+      {/*
+        Unconstrained copies, never seen: their widths are what the labels need
+        at full size. The zero-size clip keeps them out of the page width.
+      */}
+      <View pointerEvents="none" aria-hidden style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "hidden" }}>
+        <View style={{ position: "absolute", left: 0, top: 0, width: 2000, opacity: 0, alignItems: "flex-start" }}>
+          {STEP_LABELS.map((label, stop) => (
+            <Text
+              key={label}
+              className={labelClass(stop)}
+              onLayout={(event) => {
+                const width = Math.ceil(event.nativeEvent.layout.width);
+                setNatural((widths) => (widths[stop] === width ? widths : widths.map((old, at) => (at === stop ? width : old))));
+              }}
+            >
+              {label}
+            </Text>
+          ))}
+        </View>
+      </View>
     </View>
   );
 }

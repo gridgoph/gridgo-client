@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
 import { SentStepLine } from "@/components/express/AcceptFirstParts";
@@ -41,4 +41,23 @@ it("draws the sent step line's current label in ink too", async () => {
   await renderScreen(<SentStepLine current="printer" />);
   expect(screen.getByText("Printer").props.className).toContain("text-text-primary");
   expect(screen.getByText("Printer").props.className).not.toContain("text-brand");
+});
+
+// dev-androidfixes-extras-20261218, item 3: at text 2.0 the pickup PIN screen read "Previe…".
+it("shrinks the sent step labels together rather than cut one short", async () => {
+  await renderScreen(<SentStepLine current="done" />);
+  const visible = screen.getByText("Preview");
+  expect(StyleSheet.flatten(visible.props.style)?.fontSize).toBeUndefined();
+  const layout = (node: Parameters<typeof fireEvent>[0], width: number) =>
+    fireEvent(node, "layout", { nativeEvent: { layout: { x: 0, y: 0, width, height: 16 } } });
+  // Each label's quarter of a 360pt line, then what each needs at text 2.0.
+  await layout(screen.getByText("Files").parent!, 76);
+  const widths: Record<string, number> = { Files: 52, Preview: 91, Printer: 85, Pay: 45 };
+  for (const [label, width] of Object.entries(widths)) {
+    const copies = screen.getAllByText(label, { includeHiddenElements: true });
+    await layout(copies[copies.length - 1], width);
+  }
+  for (const label of Object.keys(widths)) {
+    expect(StyleSheet.flatten(screen.getByText(label).props.style)?.fontSize).toBeCloseTo(12 * (74 / 91));
+  }
 });
