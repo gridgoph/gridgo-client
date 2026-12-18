@@ -1,4 +1,4 @@
-import { ExpressPill, expressHeaderRightItemsIOS } from "@/components/express/ExpressChrome";
+import { ExpressHeaderPill, expressHeaderRightItemsIOS } from "@/components/express/ExpressChrome";
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
@@ -11,7 +11,8 @@ jest.mock("expo-router/react-navigation", () => ({ HeaderTitle: () => null }));
 it("gives the iPhone header the pill on its own and the bell in its usual button", () => {
   const [pill, bell] = expressHeaderRightItemsIOS();
   expect(pill).toMatchObject({ type: "custom", hidesSharedBackground: true });
-  expect(pill.element.type).toBe(ExpressPill);
+  // The pill that shrinks to its bolt at large text, as on the other platforms.
+  expect(pill.element.type).toBe(ExpressHeaderPill);
   expect(bell.type).toBe("custom");
   expect(bell.element.type).toBe(HeaderNotificationBell);
   expect(bell).not.toHaveProperty("hidesSharedBackground");

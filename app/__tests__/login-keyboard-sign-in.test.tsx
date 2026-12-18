@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
+import { Platform } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -96,6 +97,7 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("expo-router/react-navigation", () => ({
+  ...jest.requireActual("expo-router/react-navigation"),
   usePreventRemove: jest.fn(),
 }));
 
@@ -136,6 +138,12 @@ beforeEach(() => {
   });
 });
 
+// Each test that opens the keyboard puts the closed keyboard back afterwards.
+const closedKeyboard = jest.mocked(useKeyboardState).getMockImplementation();
+afterEach(() => {
+  if (closedKeyboard) jest.mocked(useKeyboardState).mockImplementation(closedKeyboard);
+});
+
 type Node = { props: Record<string, unknown>; parent: Node | null };
 
 /** The nearest view above `node` that reports its layout. */
@@ -172,7 +180,8 @@ describe("Sign In above the keyboard", () => {
 
     let scroll: Node | null = password;
     while (scroll && scroll.props.bottomOffset === undefined) scroll = scroll.parent;
-    // Sign In's bottom (394) less the field's bottom (250), plus the 12pt gap.
-    await waitFor(() => expect(scroll?.props.bottomOffset).toBe(156));
+    // Sign In's bottom (394) less the field's bottom (250), plus where the caret ends
+    // inside the field, plus the 12pt gap.
+    await waitFor(() => expect(scroll?.props.bottomOffset).toBe(144 + (Platform.OS === "ios" ? 16 : 4) + 12));
   });
 });

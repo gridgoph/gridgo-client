@@ -7,6 +7,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
+import { StepLabelMeasurer, useStepLabelFit } from "@/components/express/StepLabelFit";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { expressPillCompact, HEADER_TITLE_GAP, headerTitleScale, HEADER_TITLE_WRAP_SCALE } from "@/lib/headerTitle";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -87,7 +88,7 @@ export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allow
  */
 export function expressHeaderRightItemsIOS() {
   return [
-    { type: "custom" as const, element: <ExpressPill />, hidesSharedBackground: true },
+    { type: "custom" as const, element: <ExpressHeaderPill />, hidesSharedBackground: true },
     { type: "custom" as const, element: <HeaderNotificationBell /> },
   ];
 }
@@ -166,6 +167,10 @@ export function ExpressStepBar({
 }) {
   const steps = STEPS.filter((entry) => (only ? only.includes(entry.key) : withPrinter || entry.key !== "printer"));
   const currentIndex = steps.findIndex((entry) => entry.key === step);
+  const labels = steps.map((entry) => entry.label);
+  const fit = useStepLabelFit(labels);
+  const labelClass = (label: string) =>
+    label === steps[currentIndex]?.label ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted";
   return (
     <View className="flex-row gap-2 px-4" accessibilityRole="tablist">
       {steps.map((entry, index) => {
@@ -185,17 +190,16 @@ export function ExpressStepBar({
             accessibilityState={{ selected: current, disabled: !enabled && !current }}
             aria-selected={current}
             className="gg-touch flex-1 justify-center gap-1"
+            onLayout={index === 0 ? fit.onRoom : undefined}
           >
             <View testID={`express-step-rule-${entry.key}`} className={lit ? "h-1 rounded-pill bg-action-yellow" : "h-1 rounded-pill bg-outline"} />
-            <Text
-              className={current ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted"}
-              numberOfLines={1}
-            >
+            <Text className={labelClass(entry.label)} style={fit.style} numberOfLines={1}>
               {entry.label}
             </Text>
           </Pressable>
         );
       })}
+      <StepLabelMeasurer labels={labels} classFor={labelClass} onNatural={fit.onNatural} />
     </View>
   );
 }

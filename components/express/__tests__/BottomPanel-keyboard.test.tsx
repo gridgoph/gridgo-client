@@ -19,12 +19,36 @@ const panel = (
   </SafeAreaProvider>
 );
 
+// Each test that opens the keyboard puts the closed keyboard back afterwards.
+const closedKeyboard = jest.mocked(useKeyboardState).getMockImplementation();
+afterEach(() => {
+  if (closedKeyboard) jest.mocked(useKeyboardState).mockImplementation(closedKeyboard);
+});
+
 it("looks again once the keyboard has finished opening", async () => {
   await render(panel);
   expect(KeyboardEvents.addListener).toHaveBeenCalledWith("keyboardDidShow", expect.any(Function));
 });
 
-// Last in the file: it leaves the keyboard open for anything after it.
+// Review of #678: the order screen re-renders every second and on every keystroke; the
+// listener is set up once, not torn down and added again each time.
+it("listens once, however often the panel renders", async () => {
+  jest.mocked(KeyboardEvents.addListener).mockClear();
+  const tick = (second: number) => (
+    <SafeAreaProvider
+      initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 873 }, insets: { top: 24, left: 0, right: 0, bottom: 48 } }}
+    >
+      <BottomPanel>
+        <Text>{`Send receipt ${second}`}</Text>
+      </BottomPanel>
+    </SafeAreaProvider>
+  );
+  const view = await render(tick(0));
+  await view.rerender(tick(1));
+  await view.rerender(tick(2));
+  expect(jest.mocked(KeyboardEvents.addListener).mock.calls.filter(([event]) => event === "keyboardDidShow")).toHaveLength(1);
+});
+
 it("drops the navigation-bar inset while the keyboard is open", async () => {
   jest.mocked(useKeyboardState).mockImplementation(((select: (state: { isVisible: boolean }) => unknown) =>
     select({ isVisible: true })) as typeof useKeyboardState);

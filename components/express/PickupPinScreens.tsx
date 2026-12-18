@@ -372,9 +372,10 @@ function ReadyPanel({
         style={{ height: "auto", minHeight: 44, paddingVertical: 1 }}
       >
         <PersonStanding size={22} color={colors.actionYellowOn} strokeWidth={2.25} aria-hidden />
-        <View className="items-center">
-          <Text className="text-h3 font-bold text-action-yellow-on">{busy ? "Telling the shop…" : "I'm on my way"}</Text>
-          <Text className="text-caption text-action-yellow-on">Padulong na ko</Text>
+        {/* Shrinks beside the icon and wraps, so neither line runs past the button's edges at 2.0. */}
+        <View className="min-w-0 shrink items-center">
+          <Text className="text-center text-h3 font-bold text-action-yellow-on">{busy ? "Telling the shop…" : "I'm on my way"}</Text>
+          <Text className="text-center text-caption text-action-yellow-on">Padulong na ko</Text>
         </View>
       </Pressable>
       {error ? (

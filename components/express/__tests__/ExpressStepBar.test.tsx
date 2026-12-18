@@ -61,3 +61,20 @@ it("shrinks the sent step labels together rather than cut one short", async () =
     expect(StyleSheet.flatten(screen.getByText(label).props.style)?.fontSize).toBeCloseTo(12 * (74 / 91));
   }
 });
+
+// Review of #678: the step bar before sending has the same four labels, and cut "Preview" the same way.
+it("shrinks the step bar's labels together before sending too", async () => {
+  await renderScreen(<ExpressStepBar step="preview" canGo={() => true} onStep={() => undefined} />);
+  const layout = (node: Parameters<typeof fireEvent>[0], width: number) =>
+    fireEvent(node, "layout", { nativeEvent: { layout: { x: 0, y: 0, width, height: 16 } } });
+  await layout(screen.getByRole("tab", { name: "Files" }), 76);
+  const widths: Record<string, number> = { Files: 52, Preview: 91, Printer: 85, Pay: 45 };
+  for (const [label, width] of Object.entries(widths)) {
+    const copies = screen.getAllByText(label, { includeHiddenElements: true });
+    await layout(copies[copies.length - 1], width);
+  }
+  for (const label of Object.keys(widths)) {
+    expect(StyleSheet.flatten(screen.getByText(label).props.style)?.fontSize).toBeCloseTo(12 * (74 / 91));
+  }
+});
+

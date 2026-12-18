@@ -37,4 +37,4 @@ export function PrimaryButton({ label, onPress, disabled }: Props) {
 }
 
 /** 44pt as before for one line at every text size (a 40pt line at 2.0 plus 2+2); taller only for a second line. */
-const GROWS_WITH_LABEL = { height: "auto", minHeight: 44, paddingVertical: 2 } as const;
+export const GROWS_WITH_LABEL = { height: "auto", minHeight: 44, paddingVertical: 2 } as const;

@@ -127,6 +127,7 @@ jest.mock("expo-router", () => {
 
 const mockPreventRemove = jest.fn();
 jest.mock("expo-router/react-navigation", () => ({
+  ...jest.requireActual("expo-router/react-navigation"),
   usePreventRemove: (prevent: boolean, callback: () => void) => mockPreventRemove(prevent, callback),
 }));
 

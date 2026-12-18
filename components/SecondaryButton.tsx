@@ -1,5 +1,7 @@
 import { Pressable, Text, View, type PressableProps } from "react-native";
 
+import { GROWS_WITH_LABEL } from "@/components/PrimaryButton";
+
 type Props = {
   label: string;
   onPress?: PressableProps["onPress"];
@@ -32,6 +34,3 @@ export function SecondaryButton({ label, onPress, disabled }: Props) {
     </Pressable>
   );
 }
-
-/** 44pt as before for one line at every text size (a 40pt line at 2.0 plus 2+2); taller only for a second line. */
-const GROWS_WITH_LABEL = { height: "auto", minHeight: 44, paddingVertical: 2 } as const;

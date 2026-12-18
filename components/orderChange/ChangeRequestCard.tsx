@@ -143,7 +143,7 @@ export function ChangeRequestCard({ order, view, primary, onChanged }: Props) {
 
       {view.kind === "checking" && change.payment ? (
         <View className="gg-panel">
-          <SpecRow label="Amount sent" value={formatPhp(change.totalMinor)} />
+          <SpecRow label="Amount sent" value={formatPhp(change.totalMinor)} whole />
           <SpecRow label="Reference you sent" value={change.payment.reference} />
           <SpecRow label="Sent" value={formatTimelineStamp(change.payment.submittedAt)} />
         </View>

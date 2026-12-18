@@ -55,4 +55,9 @@ describe("submitClearance", () => {
     expect(submitClearance({ field, action: null, visible: 500, fallback: 28 })).toBe(28);
     expect(submitClearance({ field, action: { top: 0, bottom: 44 }, visible: 500, fallback: 28 })).toBe(28);
   });
+  it("allows for the caret ending above the field's bottom, still inside what shows", () => {
+    expect(submitClearance({ field, action: { top: 350, bottom: 394 }, visible: 500, fallback: 28, caretInset: 16 })).toBe(172);
+    // 200pt between header and keyboard: the field's 54pt above the caret and a 12pt gap leave 134.
+    expect(submitClearance({ field, action: { top: 350, bottom: 394 }, visible: 200, fallback: 28, caretInset: 16 })).toBe(134);
+  });
 });

@@ -54,27 +54,32 @@ export function actionBelow(field: Span, actions: (Span | null)[]): Span | null 
 /**
  * How far above the keyboard a keyboard-aware form keeps the caret so the
  * field being typed in *and* the button that submits the form stay in view:
- * the distance from the field's bottom to the button's bottom, plus a gap.
- * Capped so the field itself never scrolls off the top of what is left
- * (`visible`, the height above the keyboard). With nothing measured yet it
- * keeps the form's usual gap. Sign-in hid Sign In under Gboard while the
- * password was typed (Android QA, 18 Dec).
+ * the distance from the caret to the button's bottom, plus a gap. The caret
+ * ends `caretInset` above the field's bottom. Capped so the field itself never
+ * goes above what the keyboard leaves (`visible`, the height between the header
+ * and the keyboard). With nothing measured it keeps the form's usual gap.
+ * Sign-in hid Sign In under Gboard while the password was typed (Android QA,
+ * 18 Dec).
  */
 export function submitClearance({
   field,
   action,
   visible,
   fallback,
+  caretInset = 0,
   gap = FIELD_GAP,
 }: {
   field: Span | null;
   action: Span | null;
   visible: number;
   fallback: number;
+  caretInset?: number;
   gap?: number;
 }): number {
   if (!field || !action || action.bottom <= field.bottom) return fallback;
-  const wanted = action.bottom - field.bottom + gap;
-  const room = visible > 0 ? visible - (field.bottom - field.top) - gap : wanted;
+  const wanted = action.bottom - field.bottom + caretInset + gap;
+  // The caret at `offset` above the keyboard puts the field's top at
+  // offset + (field height - caretInset) above it; keep that inside `visible`.
+  const room = visible - (field.bottom - field.top - caretInset) - gap;
   return Math.max(fallback, Math.min(wanted, room));
 }
