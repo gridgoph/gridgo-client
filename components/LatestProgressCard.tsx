@@ -30,7 +30,7 @@ import {
   WAITING_FOR_PHOTO,
 } from "@/lib/productionProgress";
 import { formatRelativeTime } from "@/lib/relativeTime";
-import { voucherCashBlockedLine } from "@/lib/voucherCashBlocked";
+import { voucherCashBlockedHistory, voucherCashBlockedLine } from "@/lib/voucherCashBlocked";
 import { useOrderSections } from "@/store/orderSections";
 
 const NO_PHOTOS: ProductionPhoto[] = [];
@@ -81,6 +81,8 @@ export function LatestProgressCard({ order, note }: Props) {
   // what the client does next. GRIDGO's instruction leads instead; the history keeps the steps.
   const blockedLine = voucherCashBlockedLine(order);
   const headline = blockedLine ?? latest?.title ?? null;
+  // Expanded, the history leads with the hold too, and its payment step reads as past.
+  const blockedHistory = voucherCashBlockedHistory(order);
 
   // Keyed on the fields it reads, so a live refresh that changes nothing does
   // not hand the photo links a new list to re-sign.
@@ -227,6 +229,8 @@ export function LatestProgressCard({ order, note }: Props) {
           <OrderTimeline
             rows={rows}
             currentState={order.state}
+            lead={blockedHistory?.lead}
+            pastNote={blockedHistory?.pastNote}
             renderBelow={(row) => {
               const packingPhoto = packed.find(
                 (photo) => row.key === `packing:${photo.fileId}`,

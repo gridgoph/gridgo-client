@@ -45,7 +45,9 @@ export function FoldSection({ section, title, summary, divided = false, children
       >
         <View className="min-w-0 flex-1 gap-0.5">
           <Text className="text-body-lg font-medium text-text-primary">{title}</Text>
-          <Text className="text-caption text-text-muted" numberOfLines={1}>
+          {/* The summary wraps: cut to one line at large text it lost the amount at its end
+              ("Cannot be paid in cash …", dev-vouchercash-20261218b). */}
+          <Text testID={`fold-summary-${section}`} className="text-caption text-text-muted">
             {summary}
           </Text>
         </View>
