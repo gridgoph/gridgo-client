@@ -26,6 +26,7 @@ import {
   receiptAdjustments,
   receiptPaidWords,
   receiptReadError,
+  receiptSigningWords,
   receiptStage,
 } from "@/lib/acknowledgementReceipt";
 import { deliveryLabel, groupTag } from "@/lib/basketGroups";
@@ -40,8 +41,9 @@ type Read =
 /**
  * The delivery acknowledgement receipt (gridgo-rider#152): what GRIDGO
  * delivered to the client's door and what they paid, numbered in
- * GRIDGO's one AR series. The rider's paper copy is the one both sides sign;
- * this is the client's own copy, with a PDF to keep. It is never an official
+ * GRIDGO's one AR series, signed on the rider's phone at the door (or, for an
+ * older delivery, on the rider's paper copy). This is the client's own copy,
+ * with a PDF to keep. It is never an official
  * receipt, and GRIDGO's note saying so is always drawn as sent.
  */
 export default function AcknowledgementReceiptScreen() {
@@ -147,6 +149,7 @@ export default function AcknowledgementReceiptScreen() {
   const { receipt, order } = read;
   const group = order ? groupTag(order) : null;
   const paidWords = receiptPaidWords(receipt.payments, order);
+  const signing = receiptSigningWords(receipt, order);
 
   const download = async () => {
     setSaving(true);
@@ -165,7 +168,7 @@ export default function AcknowledgementReceiptScreen() {
           </Text>
           <Text className="text-body text-text-secondary">
             {NOT_OFFICIAL_RECEIPT} It lists what is on this delivery and {paidWords.listed}.
-            The paper copy from your rider is the one you both sign.
+            {signing.line ? ` ${signing.line}` : ""}
           </Text>
         </View>
 
@@ -251,7 +254,7 @@ export default function AcknowledgementReceiptScreen() {
           </Text>
         ) : (
           <Text className="text-center text-caption text-text-muted">
-            The PDF carries the same figures, with blank lines for the paper signatures.
+            {signing.pdf}
           </Text>
         )}
       </View>

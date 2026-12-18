@@ -197,3 +197,41 @@ it("fails honestly when neither the receipt nor the order loads", async () => {
   expect(await screen.findByText("Order not found")).toBeTruthy();
   expect(screen.queryByText("Delivered before receipts began")).toBeNull();
 });
+
+/*
+  Astra QA, 19 Dec (order 99AB-6CD5-356F): a receipt signed on the rider's phone still
+  said "The paper copy from your rider is the one you both sign" and promised blank
+  paper signature lines in the PDF. The words now follow the PDF's own rules.
+*/
+describe("how the receipt is signed", () => {
+  it("names who signed on the rider's phone, and never mentions paper", async () => {
+    api.getAcknowledgementReceipt.mockResolvedValue({
+      ...issuedReceipt(),
+      signature: { signerName: "Ana Cruz", signedAt: "2026-10-21T01:05:00.000Z" },
+    });
+    await renderScreen(<AcknowledgementReceiptScreen />);
+
+    expect(await screen.findByText(/Signed on your rider's phone by Ana Cruz on 21 Oct 2026, 9:05 AM\./)).toBeTruthy();
+    expect(screen.getByText("The PDF carries the same figures and who signed it.")).toBeTruthy();
+    expect(screen.queryByText(/paper/i)).toBeNull();
+  });
+
+  it("says it is signed on the rider's phone while the order is still on its way", async () => {
+    api.getOrder.mockResolvedValue(refundOrder({ state: "out_for_delivery", riderId: "user_rider" }));
+    api.getAcknowledgementReceipt.mockResolvedValue(issuedReceipt());
+    await renderScreen(<AcknowledgementReceiptScreen />);
+
+    expect(await screen.findByText(/You sign it on your rider's phone at your door\./)).toBeTruthy();
+    expect(screen.getByText("The PDF carries the same figures.")).toBeTruthy();
+    expect(screen.queryByText(/paper/i)).toBeNull();
+  });
+
+  it("keeps the paper copy only for a delivery finished without a digital signature", async () => {
+    api.getAcknowledgementReceipt.mockResolvedValue(issuedReceipt());
+    await renderScreen(<AcknowledgementReceiptScreen />);
+
+    expect(await screen.findByText(/This delivery was signed on your rider's paper copy\./)).toBeTruthy();
+    expect(screen.getByText("The PDF carries the same figures, with blank lines for the paper signatures.")).toBeTruthy();
+    expect(screen.queryByText(/one you both sign/)).toBeNull();
+  });
+});

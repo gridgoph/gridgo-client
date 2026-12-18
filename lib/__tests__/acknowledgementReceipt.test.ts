@@ -10,6 +10,8 @@ import {
   receiptAbsence,
   receiptAdjustments,
   receiptReadError,
+  receiptSigning,
+  receiptSigningWords,
   receiptStage,
   receiptSummaryLine,
   RECEIPT_DOWNLOAD_NEEDS_REBUILD,
@@ -69,6 +71,44 @@ describe("which orders have a receipt", () => {
     expect(receiptAbsence({ fulfillmentMode: "delivery", state: "out_for_delivery" }).title).toBe("Not issued yet");
     expect(receiptAbsence({ fulfillmentMode: "delivery", state: "production" }).body).toMatch(/reaches your door/);
     expect(receiptAbsence({ fulfillmentMode: "delivery", state: "cancelled" }).title).toBe("No acknowledgement receipt");
+  });
+});
+
+describe("how the receipt is signed (the PDF's rules)", () => {
+  const door = { fulfillmentMode: "delivery" as const, state: "out_for_delivery" };
+  const delivered = { fulfillmentMode: "delivery" as const, state: "completed" };
+  const signature = { signerName: "Ana Cruz", signedAt: "2026-10-21T01:05:00.000Z" };
+
+  it("signed on the rider's phone, whatever the state", () => {
+    expect(receiptSigning({ signature }, delivered)).toBe("signed");
+    expect(receiptSigning({ signature }, door)).toBe("signed");
+    expect(receiptSigning({ signature }, null)).toBe("signed");
+    const words = receiptSigningWords({ signature }, delivered);
+    expect(words.line).toBe("Signed on your rider's phone by Ana Cruz on 21 Oct 2026, 9:05 AM.");
+    expect(`${words.line} ${words.pdf}`).not.toMatch(/paper/i);
+  });
+
+  it("not signed yet while the handover is still to come: on the rider's phone at the door", () => {
+    expect(receiptSigning({ signature: null }, door)).toBe("unsigned");
+    expect(receiptSigning({}, { fulfillmentMode: "delivery", state: "picked_up" })).toBe("unsigned");
+    const words = receiptSigningWords({ signature: null }, door);
+    expect(words.line).toBe("You sign it on your rider's phone at your door.");
+    expect(`${words.line} ${words.pdf}`).not.toMatch(/paper/i);
+  });
+
+  it("paper only for a delivery finished without a digital signature", () => {
+    for (const state of ["delivered", "issue_window_open", "completed"]) {
+      expect(receiptSigning({ signature: null }, { fulfillmentMode: "delivery", state })).toBe("paper");
+    }
+    expect(receiptSigningWords({}, delivered)).toEqual({
+      line: "This delivery was signed on your rider's paper copy.",
+      pdf: "The PDF carries the same figures, with blank lines for the paper signatures.",
+    });
+  });
+
+  it("says nothing about signing when the order is unknown or the handover never finished", () => {
+    expect(receiptSigningWords({}, null)).toEqual({ line: null, pdf: "The PDF carries the same figures." });
+    expect(receiptSigning({}, { fulfillmentMode: "delivery", state: "cancelled" })).toBe("unknown");
   });
 });
 

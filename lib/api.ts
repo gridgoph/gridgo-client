@@ -5405,7 +5405,23 @@ export type AcknowledgementReceipt = {
   grandTotalMinor: number;
   payments: AcknowledgementReceiptPayment[];
   note: string;
+  /**
+   * Who signed it on the rider's phone, from the response beside the receipt.
+   * Null until then, and for a delivery signed on paper. Never part of the
+   * frozen receipt.
+   */
+  signature?: AcknowledgementSignature | null;
 };
+
+/** The digital signature's record: the signer's name and when they signed. */
+export type AcknowledgementSignature = { signerName: string; signedAt: string };
+
+function acknowledgementSignature(value: unknown): AcknowledgementSignature | null {
+  if (!value || typeof value !== "object") return null;
+  const { signerName, signedAt } = value as Record<string, unknown>;
+  if (typeof signerName !== "string" || !signerName.trim() || typeof signedAt !== "string") return null;
+  return { signerName: signerName.trim(), signedAt };
+}
 
 /**
  * `GET /orders/:id/acknowledgement-receipt`. Null when GRIDGO has not issued
@@ -5415,10 +5431,10 @@ export type AcknowledgementReceipt = {
  */
 export async function getAcknowledgementReceipt(orderId: string): Promise<AcknowledgementReceipt | null> {
   try {
-    const result = await request<{ receipt: AcknowledgementReceipt }>(
+    const result = await request<{ receipt: AcknowledgementReceipt; signature?: unknown }>(
       `/orders/${encodeURIComponent(orderId)}/acknowledgement-receipt`,
     );
-    return result.receipt;
+    return { ...result.receipt, signature: acknowledgementSignature(result.signature) };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404 && error.message === "acknowledgement_receipt_not_found") {
       return null;
