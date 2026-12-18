@@ -112,6 +112,7 @@ import {
 } from "@/lib/orderSections";
 import { canRate } from "@/lib/rating";
 import { readyEarlyLabel } from "@/lib/readyTime";
+import { orderFinish } from "@/lib/orderFinish";
 import { approvalSummaryLine } from "@/lib/approvalProof";
 import { fileChangeEntry } from "@/lib/expressReplacement";
 import { currentRefund, refundEntry } from "@/lib/refunds";
@@ -801,7 +802,12 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         )}
         <SpecRow label="Area" value={zoneName(zones, order.zone)} />
         <View className="pt-3">
-          <ReadyTime promiseBy={order.promiseBy ?? order.scheduling?.readyBy} early={readyEarlyLabel(order)} />
+          {/* Past its ready time: when it was delivered, collected or cancelled instead. */}
+          {orderFinish(order) ? (
+            <Text className="text-body text-text-primary" testID="order-finished-at">{orderFinish(order)!.label}</Text>
+          ) : (
+            <ReadyTime promiseBy={order.promiseBy ?? order.scheduling?.readyBy} early={readyEarlyLabel(order)} />
+          )}
         </View>
         <ChangeHistory order={order} />
       </FoldSection>
