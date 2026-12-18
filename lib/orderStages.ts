@@ -18,14 +18,16 @@ export type OrderStageKey =
   | "dispatch"
   | "delivered"
   | "to_office"
-  | "counter";
+  | "counter"
+  | "ready"
+  | "collected";
 
 export type OrderStage = {
   key: OrderStageKey;
   label: string;
 };
 
-export type FulfilmentRailKind = "delivery" | "collect";
+export type FulfilmentRailKind = "delivery" | "collect" | "shop";
 
 export const ORDER_STAGES: OrderStage[] = [
   { key: "order", label: "Order" },
@@ -40,6 +42,17 @@ export const COLLECT_STAGES: OrderStage[] = [
   { key: "printing", label: "Printing" },
   { key: "to_office", label: "To office" },
   { key: "counter", label: "Counter" },
+];
+
+/**
+ * An Express pickup never leaves the shop that printed it: no rider, no
+ * office. It is ready there, and the client collects it there.
+ */
+export const SHOP_STAGES: OrderStage[] = [
+  { key: "order", label: "Order" },
+  { key: "printing", label: "Printing" },
+  { key: "ready", label: "Ready" },
+  { key: "collected", label: "Collected" },
 ];
 
 /**
@@ -87,15 +100,34 @@ const COLLECT_STAGE_BY_STATE: Record<string, OrderStageKey> = {
   payout_released: "counter",
 };
 
+const SHOP_STAGE_BY_STATE: Record<string, OrderStageKey> = {
+  ...STAGE_BY_STATE,
+  ready_for_dispatch: "ready",
+  delivered: "collected",
+  issue_window_open: "collected",
+  completed: "collected",
+  payout_released: "collected",
+};
+
+/** `atShop`: `collectsAtShop(order)`, an Express pickup. */
 export function fulfilmentRailKind(
   fulfillmentMode?: string | null,
+  atShop = false,
 ): FulfilmentRailKind {
-  return fulfillmentMode === "pickup" ? "collect" : "delivery";
+  if (fulfillmentMode !== "pickup") return "delivery";
+  return atShop ? "shop" : "collect";
 }
 
 export function stagesForRail(kind: FulfilmentRailKind): OrderStage[] {
+  if (kind === "shop") return SHOP_STAGES;
   return kind === "collect" ? COLLECT_STAGES : ORDER_STAGES;
 }
+
+const STAGE_MAPS: Record<FulfilmentRailKind, Record<string, OrderStageKey>> = {
+  delivery: STAGE_BY_STATE,
+  collect: COLLECT_STAGE_BY_STATE,
+  shop: SHOP_STAGE_BY_STATE,
+};
 
 /**
  * How far along an order is, or null when the state is not one this app
@@ -104,10 +136,11 @@ export function stagesForRail(kind: FulfilmentRailKind): OrderStage[] {
 export function orderStageIndex(
   state: string | null | undefined,
   fulfillmentMode?: string | null,
+  atShop = false,
 ): number | null {
   if (!state) return null;
-  const kind = fulfilmentRailKind(fulfillmentMode);
-  const key = kind === "collect" ? COLLECT_STAGE_BY_STATE[state] : STAGE_BY_STATE[state];
+  const kind = fulfilmentRailKind(fulfillmentMode, atShop);
+  const key = STAGE_MAPS[kind][state];
   if (!key) return null;
   const index = stagesForRail(kind).findIndex((stage) => stage.key === key);
   return index >= 0 ? index : null;

@@ -18,7 +18,7 @@ import type { Issue, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { isInstallmentConfirmed, paymentInstallment, paysInFull } from "@/lib/payment";
 import { GRIDGO_OFFICE_LABEL } from "@/lib/gridgoOffice";
-import { collectsAtOffice, orderPaymentLabel, orderTotalMinor } from "@/lib/orderState";
+import { collectsAtOffice, collectsAtShop, orderPaymentLabel, orderTotalMinor } from "@/lib/orderState";
 import { receiptDateLabel } from "@/lib/receipt";
 import type { PaidComplaint } from "@/lib/refunds";
 import { formatTimelineStamp } from "@/lib/relativeTime";
@@ -81,7 +81,8 @@ export function summarizeJobComplete(
   issues: Issue[] | null | undefined,
   paidComplaint: PaidComplaint | null = null,
 ): JobCompleteSummary {
-  const collect = collectsAtOffice(order);
+  const atShop = collectsAtShop(order);
+  const collect = atShop || collectsAtOffice(order);
   // Refunds have no issue id. Never settle an open report made after
   // Operations decided this refund, or one with a different remedy.
   const separateReport = paidComplaint && issues?.some((issue) =>
@@ -98,7 +99,7 @@ export function summarizeJobComplete(
   const total = orderTotalMinor(order);
 
   // An Express pick-up is fetched from the shop that printed it, never from the office.
-  const handover = collect ? `collected at ${order.expressOrder ? "the shop" : GRIDGO_OFFICE_LABEL}` : "delivered";
+  const handover = collect ? `collected at ${atShop ? "the shop" : GRIDGO_OFFICE_LABEL}` : "delivered";
   const settled = paid ? " Your payment is settled in full." : "";
 
   let body: string;
