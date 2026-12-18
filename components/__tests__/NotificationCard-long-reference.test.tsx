@@ -6,7 +6,7 @@ import type { Notification } from "@/lib/api";
 
 const classes = (node: { props: { className?: string } } | null | undefined) => String(node?.props.className ?? "").split(" ");
 
-function update(orderId: string): Notification {
+function update(orderId: string, orderTitle = "Standard flyer"): Notification {
   return {
     id: `ntf_${orderId}`,
     userId: "user_client",
@@ -14,15 +14,15 @@ function update(orderId: string): Notification {
     at: "2026-12-19T01:05:00.000Z",
     type: "order_ready",
     orderId,
-    orderTitle: "Standard flyer",
+    orderTitle,
     orderState: "ready_for_dispatch",
     title: "Your order is ready",
     body: "Collect it at the shop.",
   } as Notification;
 }
 
-const card = (orderId: string) => {
-  const latest = update(orderId);
+const card = (orderId: string, orderTitle?: string) => {
+  const latest = update(orderId, orderTitle);
   return (
     <NotificationCard
       group={{ key: orderId, orderId, latest, items: [latest] }}
@@ -61,18 +61,24 @@ it("gives a full UUID reference its own line, above the job's name", async () =>
 const layout = (width: number) => ({ nativeEvent: { layout: { width, height: 20, x: 0, y: 0 } } });
 const hidden = { includeHiddenElements: true };
 
-/** Lays the job's line out `line` wide with the chip `chip` wide, and "Standard" / "flyer" / the whole name. */
-async function lay(line: number, chip: number, [standard, flyer, whole]: [number, number, number]) {
+/**
+ * Lays the job's line out `line` wide with the chip at its own width `chip`, and the name's
+ * words and its whole single line at the given widths (the last number is the whole line).
+ */
+async function lay(line: number, chip: number, widths: number[]) {
+  const words = widths.slice(0, -1);
+  const whole = widths[widths.length - 1];
   await fireEvent(screen.getByTestId("notification-job-line"), "layout", layout(line));
   await fireEvent(screen.getByTestId("notification-job-reference"), "layout", layout(chip));
   await fireEvent(screen.getByTestId("notification-job-name-measure-whole", hidden), "layout", layout(whole));
-  await fireEvent(screen.getByTestId("notification-job-name-measure-word-0", hidden), "layout", layout(standard));
-  await fireEvent(screen.getByTestId("notification-job-name-measure-word-1", hidden), "layout", layout(flyer));
+  for (const [index, width] of words.entries()) {
+    await fireEvent(screen.getByTestId(`notification-job-name-measure-word-${index}`, hidden), "layout", layout(width));
+  }
 }
 
 /** True when the reference shares the name's row, as it always did at 1x. */
-function sharesRow(reference: string): boolean {
-  const row = screen.getByText("Standard flyer").parent!;
+function sharesRow(reference: string, name = "Standard flyer"): boolean {
+  const row = screen.getByText(name).parent!;
   return classes(row).includes("flex-row") && within(row).queryByText(reference) != null;
 }
 
@@ -87,7 +93,8 @@ it("gives a grouped reference its own line at 2.0 on 320 and 360, where the name
   await lay(254, 190, [94, 46, 140]);
   expect(sharesRow("3FF0-128E-105A")).toBe(false);
   const name = screen.getByText("Standard flyer");
-  expect(name.props.numberOfLines).toBeUndefined();
+  // Whole on its own line, wrapping between words up to two lines.
+  expect(name.props.numberOfLines).toBe(2);
   // The name's row is the name and the chevron.
   expect(name.parent!.children).toHaveLength(2);
   // 360 at 2.0: 294 dp leaves 70, still short of the name.
@@ -103,6 +110,33 @@ it("keeps a grouped reference on the job's line at 1.0, on 360 and on 320", asyn
   await lay(254, 110, [47, 23, 70]);
   expect(sharesRow("3FF0-128E-105A")).toBe(true);
   expect(screen.getByText("Standard flyer").props.numberOfLines).toBe(1);
+});
+
+it("puts the reference back on the name's row when the line has room again", async () => {
+  await render(card("ord_3ff0128e105a"));
+  await lay(254, 190, [94, 46, 140]);
+  expect(sharesRow("3FF0-128E-105A")).toBe(false);
+  // On its own line the chip keeps its own width, so what it measures is still the chip and
+  // not the line (stretched, it measured the line and the row never came back).
+  expect(classes(screen.getByTestId("notification-job-reference"))).toEqual(
+    expect.arrayContaining(["self-start", "max-w-full"]),
+  );
+  // Wider, or back at 1.0: the name fits beside the chip again.
+  await lay(860, 110, [47, 23, 70]);
+  expect(sharesRow("3FF0-128E-105A")).toBe(true);
+  // On the row the wrapper adds nothing, so the chip stays centred as before.
+  expect(screen.getByTestId("notification-job-reference").props.className).toBeUndefined();
+});
+
+it("keeps a long job name on the reference's row at 1.0, cut to one line as before", async () => {
+  const title = "Thesis hardbound copies for Maria Santos, 3 sets";
+  await render(card("ord_3ff0128e105a", title));
+  // 320 at 1.0: a 110 dp chip leaves 110 beside it; the longest word, "hardbound", is 58.
+  await lay(254, 110, [38, 58, 44, 18, 32, 44, 8, 26, 290]);
+  expect(sharesRow("3FF0-128E-105A", title)).toBe(true);
+  expect(screen.getByText(title).props.numberOfLines).toBe(1);
+  await lay(294, 110, [38, 58, 44, 18, 32, 44, 8, 26, 290]);
+  expect(sharesRow("3FF0-128E-105A", title)).toBe(true);
 });
 
 it("keeps a grouped reference on the job's line until it is measured", async () => {

@@ -26,7 +26,6 @@ import Animated, {
 
 import { OrderReference } from "@/components/OrderReference";
 import { TextMeasure, type TextWidths } from "@/components/TextMeasure";
-import { fitsBeside } from "@/lib/fitsBeside";
 import { isLongOrderReference } from "@/lib/orderReference";
 import { OrderStageRail } from "@/components/OrderStageRail";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -498,11 +497,12 @@ const CHEVRON_WIDTH = 18;
  * Which job a notification is about: its reference as a tag, then its name, then the chevron.
  *
  * The tag is what a client quotes back to Operations, so it is the same shape as on the
- * order. It shares the line with the name while the name fits there whole, and takes a line
- * of its own above the name and the chevron when it does not: a full UUID reference wraps
- * in its chip and left the name and the chevron no width at all (review of
- * gridgo-client#689), and at text 2.0 even a grouped one squeezed "Standard flyer" to "S."
- * on 360 and to nothing on 320. Decided by measuring; until then, the line is as it was.
+ * order. It shares the line with the name while every word of the name fits beside it, and
+ * takes a line of its own above the name and the chevron when one does not. A full UUID
+ * reference always does: it wraps in its chip and left the name and the chevron no width at
+ * all (review of gridgo-client#689). At text 2.0 even a grouped one squeezed "Standard flyer"
+ * to "S." on 360 and to nothing on 320. Decided by measuring; until then, the line is as it
+ * was.
  */
 function NotificationJobLine({
   orderId,
@@ -520,14 +520,24 @@ function NotificationJobLine({
   const [chipWidth, setChipWidth] = useState(0);
   const [nameWidths, setNameWidths] = useState<TextWidths | null>(null);
   const beside = lineWidth - chipWidth - LINE_GAP - (chevron ? CHEVRON_WIDTH + LINE_GAP : 0);
+  // Off the name's row only when a word of the name cannot fit beside the chip: that is when
+  // it was squeezed to "S." or to nothing. A long name whose words fit keeps the row and its
+  // one line, cut short as it always was, so text 1.0 looks as before.
   const ownLine =
     reference &&
     (isLongOrderReference(orderId) ||
       (name !== "" && lineWidth > 0 && chipWidth > 0 && nameWidths != null &&
-        !fitsBeside({ space: beside, ...nameWidths, lines: 1 })));
+        nameWidths.longestWord > beside));
 
   const chip = reference ? (
-    <View onLayout={(event) => setChipWidth(event.nativeEvent.layout.width)} testID="notification-job-reference">
+    <View
+      // On its own line the wrapper keeps the chip's own width: stretched across the line, it
+      // measured the line, left no room "beside" it, and the row never came back when the card
+      // got wider or the name shorter (review of #690). Only there, so the row's centring holds.
+      className={ownLine ? "max-w-full self-start" : undefined}
+      onLayout={(event) => setChipWidth(event.nativeEvent.layout.width)}
+      testID="notification-job-reference"
+    >
       <OrderReference id={orderId} />
     </View>
   ) : null;
@@ -546,8 +556,10 @@ function NotificationJobLine({
       <View className="gap-2" onLayout={onLayout} testID="notification-job-line">
         {chip}
         <View className="flex-row items-center gap-2">
-          {/* The whole line is the name's now: it wraps between words rather than being cut. */}
-          <Text className="min-w-0 flex-1 text-caption text-text-secondary">{name}</Text>
+          {/* The whole line is the name's now: it wraps between words, up to two lines. */}
+          <Text className="min-w-0 flex-1 text-caption text-text-secondary" numberOfLines={2}>
+            {name}
+          </Text>
           {chevron}
         </View>
         {measure}
