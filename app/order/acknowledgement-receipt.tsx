@@ -172,11 +172,13 @@ export default function AcknowledgementReceiptScreen() {
           </Text>
         </View>
 
+        {/* Every row keeps its value whole: at large text the value drops under its label
+            instead of clipping an AR number, an order reference or an amount. */}
         <View className="gg-card" testID="ack-receipt-facts">
-          <SpecRow label="AR number" value={receipt.arNumber} />
-          <SpecRow label="Order number" value={orderReference(receipt.orderNumber) ?? receipt.orderNumber} />
-          <SpecRow label="Date issued" value={issuedStamp(receipt.issuedAt)} />
-          <SpecRow label="Issued to" value={receipt.issuedTo} />
+          <SpecRow label="AR number" value={receipt.arNumber} whole />
+          <SpecRow label="Order number" value={orderReference(receipt.orderNumber) ?? receipt.orderNumber} whole />
+          <SpecRow label="Date issued" value={issuedStamp(receipt.issuedAt)} whole />
+          <SpecRow label="Issued to" value={receipt.issuedTo} whole />
         </View>
 
         <View className="gap-3">
@@ -197,7 +199,7 @@ export default function AcknowledgementReceiptScreen() {
               </View>
             ))}
             {receiptAdjustments(receipt).map((row) => (
-              <SpecRow key={row.label} label={row.label} value={row.value} />
+              <SpecRow key={row.label} label={row.label} value={row.value} whole />
             ))}
             <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 pt-3">
               <Text className="text-body-lg text-text-secondary">Grand total</Text>
@@ -218,7 +220,7 @@ export default function AcknowledgementReceiptScreen() {
                     </Text>
                   ) : null}
                   {paymentRows(payment).map((row) => (
-                    <SpecRow key={row.label} label={row.label} value={row.value} />
+                    <SpecRow key={row.label} label={row.label} value={row.value} whole />
                   ))}
                 </View>
               ))}
