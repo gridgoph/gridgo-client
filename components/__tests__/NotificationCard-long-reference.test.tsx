@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { Dimensions } from "react-native";
 
 import { NotificationCard } from "@/components/NotificationCard";
@@ -47,7 +47,8 @@ beforeEach(() => {
 it("gives a full UUID reference its own line, above the job's name", async () => {
   await render(card("3f2c1a9e-1b2c-4d5e-8f90-123456789abc"));
 
-  const block = screen.getByTestId("notification-job-long-reference");
+  const block = screen.getByTestId("notification-job-line");
+  expect(String(block.props.className)).not.toContain("flex-row");
   expect(within(block).getByText("3F2C1A9E-1B2C-4D5E-8F90-123456789ABC")).toBeTruthy();
   const name = within(block).getByText("Standard flyer");
   // The name's row holds the name and the chevron, never the reference.
@@ -57,12 +58,54 @@ it("gives a full UUID reference its own line, above the job's name", async () =>
   expect(classes(name)).toEqual(expect.arrayContaining(["min-w-0", "flex-1"]));
 });
 
-it("keeps a grouped reference on the job's line, as before", async () => {
-  await render(card("ord_3ff0128e105a"));
+const layout = (width: number) => ({ nativeEvent: { layout: { width, height: 20, x: 0, y: 0 } } });
+const hidden = { includeHiddenElements: true };
 
-  expect(screen.queryByTestId("notification-job-long-reference")).toBeNull();
+/** Lays the job's line out `line` wide with the chip `chip` wide, and "Standard" / "flyer" / the whole name. */
+async function lay(line: number, chip: number, [standard, flyer, whole]: [number, number, number]) {
+  await fireEvent(screen.getByTestId("notification-job-line"), "layout", layout(line));
+  await fireEvent(screen.getByTestId("notification-job-reference"), "layout", layout(chip));
+  await fireEvent(screen.getByTestId("notification-job-name-measure-whole", hidden), "layout", layout(whole));
+  await fireEvent(screen.getByTestId("notification-job-name-measure-word-0", hidden), "layout", layout(standard));
+  await fireEvent(screen.getByTestId("notification-job-name-measure-word-1", hidden), "layout", layout(flyer));
+}
+
+/** True when the reference shares the name's row, as it always did at 1x. */
+function sharesRow(reference: string): boolean {
   const row = screen.getByText("Standard flyer").parent!;
-  expect(classes(row)).toContain("flex-row");
-  // The reference chip sits on the same row as the name.
-  expect(within(row).getByText("3FF0-128E-105A")).toBeTruthy();
+  return classes(row).includes("flex-row") && within(row).queryByText(reference) != null;
+}
+
+/*
+  The same row with a grouped reference, at text 2.0: the chip left "Standard flyer" a
+  sliver, read as "S." on 360 and nothing at all on 320. Measured, the reference takes its
+  own line when the name does not fit beside it whole.
+*/
+it("gives a grouped reference its own line at 2.0 on 320 and 360, where the name does not fit beside it", async () => {
+  await render(card("ord_3ff0128e105a"));
+  // 320 at 2.0: a 254 dp line, a 190 dp chip and the chevron leave 30 for a 140 dp name.
+  await lay(254, 190, [94, 46, 140]);
+  expect(sharesRow("3FF0-128E-105A")).toBe(false);
+  const name = screen.getByText("Standard flyer");
+  expect(name.props.numberOfLines).toBeUndefined();
+  // The name's row is the name and the chevron.
+  expect(name.parent!.children).toHaveLength(2);
+  // 360 at 2.0: 294 dp leaves 70, still short of the name.
+  await lay(294, 190, [94, 46, 140]);
+  expect(sharesRow("3FF0-128E-105A")).toBe(false);
+});
+
+it("keeps a grouped reference on the job's line at 1.0, on 360 and on 320", async () => {
+  await render(card("ord_3ff0128e105a"));
+  // 1.0: a 110 dp chip and a 70 dp name.
+  await lay(294, 110, [47, 23, 70]);
+  expect(sharesRow("3FF0-128E-105A")).toBe(true);
+  await lay(254, 110, [47, 23, 70]);
+  expect(sharesRow("3FF0-128E-105A")).toBe(true);
+  expect(screen.getByText("Standard flyer").props.numberOfLines).toBe(1);
+});
+
+it("keeps a grouped reference on the job's line until it is measured", async () => {
+  await render(card("ord_3ff0128e105a"));
+  expect(sharesRow("3FF0-128E-105A")).toBe(true);
 });
