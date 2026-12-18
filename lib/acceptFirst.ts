@@ -162,7 +162,8 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
     case "printing_receipt":
       return "Printing";
     case "resend_receipt":
-      return "Send a new receipt";
+      // Longer than "Checking payment", so it is cut at large text the same way.
+      return input.compact ? "New receipt" : "Send a new receipt";
     case "resend_checking":
       return input.compact ? "Checking" : "Checking payment";
     case "resend_closed":

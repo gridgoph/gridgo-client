@@ -31,7 +31,7 @@ beforeEach(() => {
 
 it("instant receipt rejected while printing: the reason and the QR receipt form, no cash and no countdown", async () => {
   await renderScreen(screenFor(releasedRejection("production")));
-  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "Send a new receipt" });
+  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "New receipt" });
   expect(screen.getByText("GRIDGO could not confirm your payment.")).toBeTruthy();
   expect(screen.getByText(`Reason: ${REASON}`)).toBeTruthy();
   expect(screen.getByText("The shop is working on it. Pickup waits until GRIDGO confirms your payment.")).toBeTruthy();
@@ -73,7 +73,7 @@ it("the order closed before a new receipt: says so and who sorts it out, with no
 
 it("checked receipt rejected: the Pay panel says why, with the time left to send a new one", async () => {
   await renderScreen(screenFor(checkedRejection()));
-  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "Send a new receipt" });
+  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "New receipt" });
   expect(screen.getAllByText("Send a new receipt").length).toBeGreaterThan(0);
   expect(screen.getByText(`Reason: ${REASON}`)).toBeTruthy();
   expect(screen.getByText(/^Send within/)).toBeTruthy();

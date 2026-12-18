@@ -95,6 +95,8 @@ describe("titles", () => {
     expect(stageTitle("checking_payment", { shop: "X", home: false, method: null, compact: true })).toBe("Checking");
     expect(stageTitle("resend_checking", { shop: "X", home: false, method: null, compact: true })).toBe("Checking");
     expect(stageTitle("resend_checking", { shop: "X", home: false, method: null })).toBe("Checking payment");
+    expect(stageTitle("resend_receipt", { shop: "X", home: false, method: null, compact: true })).toBe("New receipt");
+    expect(stageTitle("resend_receipt", { shop: "X", home: false, method: null })).toBe("Send a new receipt");
   });
 });
 

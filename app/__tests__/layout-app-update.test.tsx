@@ -136,6 +136,7 @@ describe("root layout, forced update check in Expo Go", () => {
 // fallback face and drawn in Satoshi, cut short ("Sign", "GRIDG"). Nothing lays out until then.
 describe("root layout before the fonts are in", () => {
   const { useAppFonts } = jest.requireMock("@/hooks/useAppFonts") as { useAppFonts: jest.Mock };
+  afterEach(() => useAppFonts.mockReturnValue(true));
 
   it("lays out no screen on a phone until Satoshi is registered", async () => {
     useAppFonts.mockReturnValue(false);
@@ -152,6 +153,5 @@ describe("root layout before the fonts are in", () => {
     useAppFonts.mockReturnValue(false);
     await render(createElement(RootLayout));
     expect(screen.getByTestId("root-stack")).toBeTruthy();
-    useAppFonts.mockReturnValue(true);
   });
 });

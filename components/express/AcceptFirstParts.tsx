@@ -440,7 +440,7 @@ export function PrimaryButton({
       style={GROWS_WITH_LABEL}
       className={off ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
     >
-      <Text className="shrink text-center text-button text-action-yellow-on">{label}</Text>
+      <Text className="grow shrink text-center text-button text-action-yellow-on">{label}</Text>
     </Pressable>
   );
 }

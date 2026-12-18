@@ -34,6 +34,7 @@ import {
   TitleMark,
 } from "@/components/express/AcceptFirstParts";
 import { PrinterMap } from "@/components/express/PrinterMap";
+import { QR_BOX_WIDTH, QrAmountCard } from "@/components/express/QrAmountCard";
 import { TextField } from "@/components/form/TextField";
 import { Pressable } from "@/components/Pressable";
 import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
@@ -222,7 +223,8 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
   const resending = stage === "pay" && receiptRejection(order, now)?.status === "send";
   const method = home || order.payments?.initial?.simulated || resending ? availableQr : selected;
   const { fontScale } = useWindowDimensions();
-  const title = resending ? "Send a new receipt" : stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method, compact: expressPillCompact(fontScale) });
+  const compact = expressPillCompact(fontScale);
+  const title = resending ? (compact ? "New receipt" : "Send a new receipt") : stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method, compact });
   const router = useRouter();
   // An older GRIDGO's answer, a refusal or a failure lasts only this visit to Pay.
   useEffect(() => () => useExpressPayStart.getState().leave(order.id), [order.id]);
@@ -1682,33 +1684,29 @@ function ReceiptForm({
           <Text className="text-body text-text-secondary">Review order. Use a sample receipt and reference. No money moves.</Text>
         </View>
       ) : (
-        <View className="flex-row gap-3 rounded-card bg-surface-variant p-3">
-          <View className="items-center justify-center rounded-field bg-white p-1" style={{ width: 104, height: 120 }}>
-            <Image
-              source={paymentQrImageSource(qr?.imageUrl)}
-              style={{ width: 96, height: 112 }}
-              resizeMode="contain"
-              accessibilityLabel="GRIDGO payment QR"
-            />
-          </View>
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Text className="text-caption text-text-secondary">Pay GRIDGO</Text>
-            {/* One line, scaled to the column: beside the QR at 320 wide and text 2.0 "₱43.50"
-                broke after "₱43.5" (dev-client-layout-20261218). */}
-            <Text className="text-h2 font-bold text-text-primary" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
-              {api.formatPhp(amount)}
-            </Text>
-            <Text className="text-caption text-text-secondary">Any bank or e-wallet app</Text>
-            <Pressable
-              onPress={() => void savePaymentQrToPhotos(qr?.imageUrl).then((result) => setSaveNote(saveQrMessage(result)))}
-              accessibilityRole="button"
-              accessibilityLabel={SAVE_QR_A11Y}
-              className="mt-1 min-h-11 self-start justify-center rounded-pill border border-outline px-4"
-            >
-              <Text className="text-button text-text-primary">{SAVE_QR_LABEL}</Text>
-            </Pressable>
-          </View>
-        </View>
+        <QrAmountCard
+          amount={api.formatPhp(amount)}
+          qr={
+            <View className="items-center justify-center rounded-field bg-white p-1" style={{ width: QR_BOX_WIDTH, height: 120 }}>
+              <Image
+                source={paymentQrImageSource(qr?.imageUrl)}
+                style={{ width: 96, height: 112 }}
+                resizeMode="contain"
+                accessibilityLabel="GRIDGO payment QR"
+              />
+            </View>
+          }
+        >
+          <Text className="text-caption text-text-secondary">Any bank or e-wallet app</Text>
+          <Pressable
+            onPress={() => void savePaymentQrToPhotos(qr?.imageUrl).then((result) => setSaveNote(saveQrMessage(result)))}
+            accessibilityRole="button"
+            accessibilityLabel={SAVE_QR_A11Y}
+            className="mt-1 min-h-11 self-start justify-center rounded-pill border border-outline px-4"
+          >
+            <Text className="text-button text-text-primary">{SAVE_QR_LABEL}</Text>
+          </Pressable>
+        </QrAmountCard>
       )}
       {!simulated && saveNote ? <Text className="text-caption text-text-secondary">{saveNote}</Text> : null}
       <View className="flex-row items-center gap-3 rounded-card bg-surface-variant p-3">
