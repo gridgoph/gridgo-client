@@ -78,3 +78,29 @@ export function blockedOrder({
     },
   );
 }
+
+/**
+ * Astra's device check dev-vouchercash-20261218: the blocked order as GRIDGO answers it, with
+ * a QR payment plan (`paymentPlan.method: qr_manual`) whose one installment was never sent, a
+ * plain history that ends at "Waiting for payment", and an issued invoice.
+ */
+export function qaBlockedOrder(options: Parameters<typeof blockedOrder>[0] = {}): Order {
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  return blockedOrder({
+    ...options,
+    overrides: {
+      totalMinor: 2350,
+      deliveryFeeMinor: 0,
+      voucherDiscountMinor: 2000,
+      downpaymentPercent: 100,
+      invoiceNumber: "INV-2026-0042",
+      payments: { downpayment: { status: "not_submitted", amountMinor: 2350, reference: null } },
+      productionProgress: {},
+      timeline: [
+        { at: ago(3_600_000), state: "submitted", note: "Order submitted" },
+        { at: ago(3_500_000), state: "awaiting_initial_payment", note: "Waiting for payment" },
+      ],
+      ...options.overrides,
+    } as Partial<Order>,
+  });
+}

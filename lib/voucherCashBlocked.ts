@@ -83,11 +83,24 @@ export function voucherCashClosable(blocked: VoucherCashBlocked | null): blocked
   return blocked?.nextStep === "client_closes_order" && blocked.recovery != null;
 }
 
-/** The Orders row's one line: what happens next, in a few words. Null when the order is not blocked. */
+/** What happens next while GRIDGO has not opened the recovery: wait, and do not pay. */
+export const VOUCHER_CASH_WAIT_LINE = "Do not go to the shop to pay. GRIDGO will contact you.";
+/** What happens next once the client can close the order. */
+export const VOUCHER_CASH_CLOSE_LINE = "Open the order to close it. You pay nothing.";
+/** The pickup step's name while blocked: the job is printed, but nobody may collect it. */
+export const VOUCHER_CASH_ON_HOLD = "On hold";
+
+/** The next step for this blocked state, in a few words. */
+export function voucherCashNextLine(blocked: VoucherCashBlocked): string {
+  return voucherCashClosable(blocked) ? VOUCHER_CASH_CLOSE_LINE : VOUCHER_CASH_WAIT_LINE;
+}
+
+/**
+ * The one line every place that would name a payment or a pickup says instead:
+ * Orders row, Latest progress, Payment details, the receipt and the tracker.
+ * Null when the order is not blocked.
+ */
 export function voucherCashBlockedLine(order: BlockedOrder | null | undefined): string | null {
   const blocked = voucherCashBlocked(order);
-  if (!blocked) return null;
-  return voucherCashClosable(blocked)
-    ? "Open the order to close it. You pay nothing."
-    : "Do not go to the shop to pay. GRIDGO will contact you.";
+  return blocked ? voucherCashNextLine(blocked) : null;
 }

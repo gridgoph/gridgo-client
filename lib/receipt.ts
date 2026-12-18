@@ -28,6 +28,7 @@ import { FULL_PAYMENT_PERCENT, isInstallmentConfirmed, paysInFull } from "@/lib/
 import { memberPerkLabel, memberPerkOf } from "@/lib/memberships";
 import { organizationDiscountOf } from "@/lib/organization";
 import { voucherDiscountOf } from "@/lib/vouchers";
+import { VOUCHER_CASH_BLOCKED_TITLE, voucherCashBlockedLine } from "@/lib/voucherCashBlocked";
 import { orderPrintingMinor, printingMinor, showsServiceFee } from "@/lib/serviceFee";
 
 export const RECEIPT_HEADLINE = "Order receipt";
@@ -177,7 +178,19 @@ export type ReceiptView = {
   paymentStatus: ReceiptPaymentStatus;
   /** Cash status stays separate from the digital installment ladder. */
   cashLine?: string;
+  /**
+   * Cannot be paid in cash (`lib/voucherCashBlocked.ts`): GRIDGO's next step,
+   * said in place of every payment line, so the receipt never asks for a QR
+   * receipt or cash the client must not send.
+   */
+  cashBlockedLine?: string;
 };
+
+/** The order's blocked line for the receipt, when it has one. */
+function cashBlockedPart(order: Order | null | undefined): Pick<ReceiptView, "cashBlockedLine"> {
+  const line = voucherCashBlockedLine(order);
+  return line ? { cashBlockedLine: line } : {};
+}
 
 /** The QR reference the client sent, from either payment half. */
 export function paymentReferenceOf(
@@ -319,6 +332,7 @@ export function receiptFromInvoice(invoice: Invoice, order?: Order | null): Rece
     paidInFull: invoicePaidInFull(invoice) || (order ? paysInFull(order) : false),
     paymentStatus: paymentStatusOf(order?.payments),
     ...(invoice.paymentPlan.method === "cash" && invoice.groups?.length ? { cashLine: "Cash on delivery · collected separately for each delivery" } : order && isCashOrder(order) ? { cashLine: cashOrderLine(order)! } : invoice.paymentPlan.method === "cash" ? { cashLine: "Cash on delivery · not collected yet" } : {}),
+    ...cashBlockedPart(order),
   };
 }
 
@@ -380,8 +394,9 @@ export function placedReceiptFor(orderId: string | null | undefined): ReceiptVie
  * is not paying, and the client sits in "being checked" for real.
  */
 export function receiptPaymentLine(
-  view: Pick<ReceiptView, "paidInFull" | "paymentStatus" | "cashLine">,
+  view: Pick<ReceiptView, "paidInFull" | "paymentStatus" | "cashLine" | "cashBlockedLine">,
 ): string | null {
+  if (view.cashBlockedLine) return `${VOUCHER_CASH_BLOCKED_TITLE}. ${view.cashBlockedLine}`;
   if (view.cashLine) return view.cashLine;
   if (view.paymentStatus === "none") return null;
   if (view.paymentStatus === "voucher") {
@@ -450,6 +465,7 @@ export function receiptFromOrder(order: Order): ReceiptView | null {
     paidInFull: paysInFull(order),
     paymentStatus: paymentStatusOf(order.payments),
     ...(isCashOrder(order) ? { cashLine: cashOrderLine(order)! } : {}),
+    ...cashBlockedPart(order),
   };
 }
 

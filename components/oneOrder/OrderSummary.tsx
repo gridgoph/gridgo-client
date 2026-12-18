@@ -7,7 +7,7 @@ import { pinPesos } from "@/lib/printerMap";
 import { serverNow } from "@/lib/serverClock";
 import { dateWords } from "@/lib/serviceOrder";
 import { shopChatOf, shopChatRoute } from "@/lib/shopChat";
-import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
+import { VOUCHER_CASH_ON_HOLD, voucherCashBlocked } from "@/lib/voucherCashBlocked";
 import { Label } from "./Controls";
 
 export function OrderSummary({ order, request, otp }: { order: Order; request: string; otp?: string }) {
@@ -38,19 +38,21 @@ export function OrderSummary({ order, request, otp }: { order: Order; request: s
         <Label>Track your order</Label>
         <View>
           {steps.map((s, i) => {
-            const lit = s.status === "current" || s.status === "done";
-            const label = s.key === "sent" ? "Order placed" : !delivery && s.key === "ready" ? "Ready for pick up" :
+            // Cannot be paid in cash: the printed job waits for GRIDGO, never "Ready for pick up".
+            const held = !!blocked && s.key === "ready" && s.status !== "upcoming";
+            const lit = !held && (s.status === "current" || s.status === "done");
+            const label = held ? VOUCHER_CASH_ON_HOLD : s.key === "sent" ? "Order placed" : !delivery && s.key === "ready" ? "Ready for pick up" :
               s.key === (delivery ? "delivered" : "picked_up") ? "Done" : stepTitle(s, { delivery, shop: null });
-            const line = s.key === "sent" && amount != null ? pinPesos(amount) + (cash ? " · cash on counter at pickup" : "") :
+            const line = held ? null : s.key === "sent" && amount != null ? pinPesos(amount) + (cash ? " · cash on counter at pickup" : "") :
               s.key === "ready" && code ? "Show your code at the counter" : stepDetail(s, { pin: false, now });
             return (
-              <View key={s.key} className="flex-row gap-3" accessible accessibilityLabel={[label, s.status, line].filter(Boolean).join(", ")}>
+              <View key={s.key} className="flex-row gap-3" accessible accessibilityLabel={[label, held ? "on hold" : s.status, line].filter(Boolean).join(", ")}>
                 <View className="items-center">
-                  <View className={lit ? "h-5 w-5 rounded-pill bg-action-yellow" : "h-5 w-5 rounded-pill bg-outline"} />
+                  <View className={held ? "h-5 w-5 rounded-pill border-2 border-warning bg-surface" : lit ? "h-5 w-5 rounded-pill bg-action-yellow" : "h-5 w-5 rounded-pill bg-outline"} testID={held ? `summary-held-${s.key}` : undefined} />
                   {i < steps.length - 1 && <View className={s.status === "done" ? "w-0.5 flex-1 bg-action-yellow" : "w-0.5 flex-1 bg-outline"} />}
                 </View>
                 <View className="min-h-12 flex-1 pb-3">
-                  <Text className={lit ? "text-body-lg font-bold text-text-primary" : "text-body-lg font-bold text-text-muted"}>{label}</Text>
+                  <Text className={lit || held ? "text-body-lg font-bold text-text-primary" : "text-body-lg font-bold text-text-muted"}>{label}</Text>
                   {!!line && <Text className="text-caption text-text-secondary">{line}</Text>}
                 </View>
               </View>
