@@ -25,6 +25,11 @@ const MAKING_STATES = ["production", "supplier_self_qc"];
 /**
  * Past the press. A job only gets here without a photo when Operations moved it
  * on, or from before photos were required. Still waiting, said plainly.
+ *
+ * A closed job (`completed`, `payout_released`) is not here: once it is over,
+ * "Waiting for a progress photo" beside "Order completed" read as work still
+ * pending (Astra, dev-layout-20261219). It says nothing about photos instead,
+ * and a job that has photos still shows them.
  */
 const AFTER_STATES = [
   "ready_for_dispatch",
@@ -34,8 +39,6 @@ const AFTER_STATES = [
   "awaiting_collection",
   "delivered",
   "issue_window_open",
-  "completed",
-  "payout_released",
 ];
 
 export type ProgressView =
