@@ -19,8 +19,11 @@ export function withPackingUpdates(
   photos: ProductionPhoto[],
 ): HistoryRow[] {
   if (!photos.length) return rows;
+  // Photos go first so that, on an equal time, the order's own step sorts after the photo
+  // and leads: a completed order whose packing photo carries the completion's timestamp
+  // reads "Order completed", not "packed and waiting for the rider" (Astra,
+  // dev-finished-20261218). The photo keeps its place in the history. The sort is stable.
   return [
-    ...rows,
     ...photos.map((photo): HistoryRow => ({
       key: `packing:${photo.fileId}`,
       at: photo.at ?? "",
@@ -28,5 +31,6 @@ export function withPackingUpdates(
       title: PACKED_UPDATE,
       actor: null,
     })),
+    ...rows,
   ].sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
 }
