@@ -14,6 +14,7 @@ import { orderReferenceSpoken } from "@/lib/orderReference";
 import { orderReadyAt } from "@/lib/orderTracker";
 import { expressSpecLine, readyLine } from "@/lib/express";
 import { readyByDate, readyEarlyLabel, READY_TIME_EXPLANATION } from "@/lib/readyTime";
+import { orderFinish } from "@/lib/orderFinish";
 import { orderSampleLink } from "@/lib/sampleFirst";
 import { shopRecoveryHeadline, shopRecoveryRefundId, shopRecoveryView } from "@/lib/shopRecovery";
 import { voucherCashBlockedLine } from "@/lib/voucherCashBlocked";
@@ -62,11 +63,15 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
   // Cash cannot be taken for it (voucherCashBlocked): what happens next, never a ready time to come for.
   const recoveryLine = voucherCashBlockedLine(order)
     ?? (recoveryHeld && order.shopRecovery ? shopRecoveryHeadline(order.shopRecovery) : null);
+  // Delivered, collected or completed: when it happened, never a ready time still to come (Astra, 885C-48C8-B10B).
+  // A cancelled order says when only if nothing about its refund or recovery speaks first.
+  const finished = orderFinish(order);
+  const finishLine = finished && !(finished.kind === "cancelled" && (recoveryLine || cancelledByReplacement)) ? finished.label : null;
   const expressReady =
-    express && !recoveryLine && !cancelledByReplacement && order.state !== "cancelled" && order.state !== "supplier_assigned"
+    express && !recoveryLine && !cancelledByReplacement && !finished && order.state !== "supplier_assigned"
       ? readyLine(orderReadyAt(order))
       : null;
-  const readyBy = express || order.state === "cancelled" ? null : readyByDate(order.promiseBy);
+  const readyBy = express || finished ? null : readyByDate(order.promiseBy);
   // Before a supplier accepts there is no exact price, so the card carries the
   // platform's range and marks it as one. It must never round an estimate into
   // a figure the client could hold GRIDGO to.
@@ -102,7 +107,7 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
         disabled={updating}
         accessibilityState={{ busy: updating, disabled: updating }}
         accessibilityRole="button"
-        accessibilityLabel={updating ? `${order.title}, ${orderReferenceSpoken(order.id) ?? order.id}. Updating order` : `${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : recoveryLine ? `. ${recoveryLine}` : ""}`}
+        accessibilityLabel={updating ? `${order.title}, ${orderReferenceSpoken(order.id) ?? order.id}. Updating order` : `${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : recoveryLine ? `. ${recoveryLine}` : ""}${finishLine ? `. ${finishLine}` : ""}`}
         accessibilityHint={updating ? undefined : orderWaitingOn(order, oneOrderEnabled) ?? undefined}
         className="p-4"
       >
@@ -138,6 +143,11 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
             </Text>
             {recoveryLine ? (
               <Text className="mt-3 text-body text-text-primary">{recoveryLine}</Text>
+            ) : null}
+            {finishLine ? (
+              <Text className="mt-3 text-body text-text-secondary" testID="order-card-finished">
+                {updating ? "Checking…" : finishLine}
+              </Text>
             ) : null}
             {readyBy || expressReady ? (
               <View className="mt-3">

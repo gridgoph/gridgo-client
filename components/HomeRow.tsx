@@ -31,6 +31,7 @@ import {
 import { fulfilmentRailKind, orderStageIndex } from "@/lib/orderStages";
 import { formatRelativeTime } from "@/lib/relativeTime";
 import { readyByDate, readyEarlyLabel } from "@/lib/readyTime";
+import { isPastReady } from "@/lib/orderFinish";
 
 /**
  * The icons a docket row draws an action with, keyed by their name.
@@ -204,8 +205,8 @@ export function HomeJobRow({ order, onPress }: { order: Order; onPress: () => vo
   const stage = orderStageIndex(order.state, order.fulfillmentMode);
   const moved = order.updatedAt ? formatRelativeTime(order.updatedAt) : null;
   const next = orderWaitingOn(order, oneOrderEnabled);
-  // A cancelled job will not be ready, so it carries no ready date.
-  const promised = order.state === "cancelled" ? null : readyByDate(order.promiseBy);
+  // A cancelled, delivered or completed job is past its ready date, so it carries none.
+  const promised = isPastReady(order) ? null : readyByDate(order.promiseBy);
   const StateIcon = ICONS[meta.icon];
 
   return (

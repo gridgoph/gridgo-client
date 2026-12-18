@@ -14,6 +14,7 @@ import { formatPhp } from "@/lib/api";
 import { formatDeadline, parseDeadline } from "@/lib/deadline";
 import type { HistoryRow } from "@/lib/orderHistory";
 import { formatPriceRange, orderTotalMinor } from "@/lib/orderState";
+import { FINISH_WORD, orderFinish } from "@/lib/orderFinish";
 import { describeQuantity } from "@/lib/quantity";
 import { VOUCHER_CASH_BLOCKED_TITLE, voucherCashBlocked } from "@/lib/voucherCashBlocked";
 
@@ -81,9 +82,17 @@ function shortDate(value: string | null | undefined): string | null {
   });
 }
 
-/** What the job is and when it is wanted, in one line. */
+/**
+ * What the job is and when it is wanted, in one line. A finished order is no
+ * longer wanted by a date: it says when it was delivered, collected or
+ * cancelled instead (`lib/orderFinish.ts`).
+ */
 export function specificationsSummary(
-  order: Pick<Order, "quantity" | "size" | "deadline" | "productionItems">,
+  order: Pick<Order, "quantity" | "size" | "deadline" | "productionItems"> &
+    Partial<Pick<Order, "state" | "timeline" | "issueWindowOpenedAt" | "fulfillmentMode" | "tracker">> & {
+      expressOrder?: unknown;
+      cancelledAt?: string | null;
+    },
   unit: string,
 ): string {
   const items = order.productionItems ?? [];
@@ -99,8 +108,14 @@ export function specificationsSummary(
     if (quantity !== "—") parts.push(quantity);
     if (!items.length && order.size) parts.push(order.size);
   }
-  const due = shortDate(order.deadline);
-  if (due) parts.push(`Due ${due}`);
+  const finish = order.state ? orderFinish({ ...order, state: order.state }) : null;
+  if (finish) {
+    const day = shortDate(finish.at);
+    parts.push(day ? `${FINISH_WORD[finish.kind]} ${day}` : FINISH_WORD[finish.kind]);
+  } else {
+    const due = shortDate(order.deadline);
+    if (due) parts.push(`Due ${due}`);
+  }
   return parts.join(" · ") || "Order details and deadline";
 }
 

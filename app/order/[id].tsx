@@ -112,6 +112,7 @@ import {
 } from "@/lib/orderSections";
 import { canRate } from "@/lib/rating";
 import { readyEarlyLabel } from "@/lib/readyTime";
+import { orderFinish } from "@/lib/orderFinish";
 import { approvalSummaryLine } from "@/lib/approvalProof";
 import { fileChangeEntry } from "@/lib/expressReplacement";
 import { currentRefund, refundEntry } from "@/lib/refunds";
@@ -392,6 +393,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   // GRIDGO reviews the artwork, so the docket does not say it twice.
   const reviewWait = orderReviewView(order);
   const unit = order.unit || product?.unit || "";
+  // Delivered, collected or cancelled: said in place of the ready time (Specifications).
+  const finishLine = orderFinish(order);
   const family = product?.family ?? null;
   const materialLabel = taxonomyLabel(taxonomy, order.material);
   const finishLabel = order.finish ? taxonomyLabel(taxonomy, order.finish) : null;
@@ -801,7 +804,12 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         )}
         <SpecRow label="Area" value={zoneName(zones, order.zone)} />
         <View className="pt-3">
-          <ReadyTime promiseBy={order.promiseBy ?? order.scheduling?.readyBy} early={readyEarlyLabel(order)} />
+          {/* Past its ready time: when it was delivered, collected or cancelled instead. */}
+          {finishLine ? (
+            <Text className="text-body text-text-primary" testID="order-finished-at">{finishLine.label}</Text>
+          ) : (
+            <ReadyTime promiseBy={order.promiseBy ?? order.scheduling?.readyBy} early={readyEarlyLabel(order)} />
+          )}
         </View>
         <ChangeHistory order={order} />
       </FoldSection>

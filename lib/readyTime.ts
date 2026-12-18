@@ -1,4 +1,5 @@
 import { parseDeadline } from "@/lib/deadline";
+import { isPastReady } from "@/lib/orderFinish";
 
 export const READY_TIME_EXPLANATION = "Includes artwork review, jobs ahead and opening hours.";
 
@@ -25,11 +26,13 @@ export function readyByDate(promiseBy: string | null | undefined): string | null
 /**
  * "Ready early" — the API's own words — once printing finished before the
  * shop's deadline (gridgo-api#219). Never worked out here: the client never
- * receives that deadline. It does not mean the job is on its way.
+ * receives that deadline. It does not mean the job is on its way. Once the
+ * order is delivered, collected, completed or cancelled it is past every ready
+ * time, and its finished time speaks instead (`lib/orderFinish.ts`).
  */
 export function readyEarlyLabel(
   order: { readyEarly?: boolean | null; readyLabel?: string | null; state?: string } | null | undefined,
 ): string | null {
-  if (!order || order.readyEarly !== true || order.state === "cancelled") return null;
+  if (!order || order.readyEarly !== true || isPastReady({ state: order.state ?? "" })) return null;
   return order.readyLabel?.trim() || "Ready early";
 }
