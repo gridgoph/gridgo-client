@@ -1,16 +1,19 @@
 import {
   MapPin,
+  PackageCheck,
   Printer,
   ShoppingBag,
   Store,
   Truck,
   type LucideIcon,
 } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { useState } from "react";
+import { Text, View, type LayoutChangeEvent } from "react-native";
 
 import { useThemeColors } from "@/hooks/useTheme";
 import {
   stagesForRail,
+  type OrderStage,
   type FulfilmentRailKind,
   type OrderStageKey,
 } from "@/lib/orderStages";
@@ -22,12 +25,14 @@ const ICONS: Record<OrderStageKey, LucideIcon> = {
   delivered: MapPin,
   to_office: Truck,
   counter: Store,
+  ready: Store,
+  collected: PackageCheck,
 };
 
 type Props = {
   /** Index into the rail for `kind`. Nothing renders for null. */
   currentIndex: number | null;
-  /** Collect jobs use Counter, not Delivered. */
+  /** Office collect jobs use Counter, shop pickups Collected, not Delivered. */
   kind?: FulfilmentRailKind;
   /**
    * `full` is the notification rail — icon discs and a connector.
@@ -41,7 +46,8 @@ type Props = {
 
 /**
  * Where a job has got to — delivery (Order · Printing · Dispatch · Delivered)
- * or collect (Order · Printing · To office · Counter).
+ * office collect (Order · Printing · To office · Counter) or shop pickup
+ * (Order · Printing · Ready · Collected).
  *
  * Carried over from the legacy GRIDGO notification, which is where the idea
  * earns its place — a notification that shows the job's position tells you
@@ -89,36 +95,7 @@ export function OrderStageRail({ currentIndex, kind = "delivery", variant = "ful
   }
 
   if (variant === "compact") {
-    return (
-      <View className="flex-row gap-1.5" accessibilityRole="progressbar" accessibilityLabel={label}>
-        {stages.map((stage, index) => {
-          const reached = index <= currentIndex;
-          const here = index === currentIndex;
-
-          return (
-            <View key={stage.key} className="flex-1 gap-1.5">
-              {/* Segments carry the position; the labels under them say what
-                  the position means. Filled versus outlined, never colour
-                  alone, so the bar reads the same in greyscale. */}
-              <View className={reached ? "h-1 rounded-pill bg-accent" : "h-1 rounded-pill bg-outline"} />
-              <Text
-                numberOfLines={1}
-                maxFontSizeMultiplier={1.3}
-                className={
-                  here
-                    ? "text-caption font-medium text-text-primary"
-                    : reached
-                      ? "text-caption text-text-secondary"
-                      : "text-caption text-text-muted"
-                }
-              >
-                {stage.label}
-              </Text>
-            </View>
-          );
-        })}
-      </View>
-    );
+    return <CompactRail stages={stages} currentIndex={currentIndex} label={label} />;
   }
 
   return (
@@ -185,6 +162,94 @@ export function OrderStageRail({ currentIndex, kind = "delivery", variant = "ful
           </View>
         );
       })}
+    </View>
+  );
+}
+
+/** Tailwind `gap-1.5`, between the compact rail's columns. */
+const COMPACT_GAP = 6;
+
+const compactLabelClass = (reached: boolean, here: boolean) =>
+  here
+    ? "text-caption font-medium text-text-primary"
+    : reached
+      ? "text-caption text-text-secondary"
+      : "text-caption text-text-muted";
+
+/**
+ * Four segments, each named under it, while every name fits its column.
+ *
+ * At large text on a narrow phone they do not: "To office" was cut to
+ * "To offi…", and wrapped it broke "Printing" mid-word (QA
+ * dev-voucherhistory-20261218). The names are measured on one line, out of
+ * sight; when any is wider than its column, the segments stay and the stage
+ * the job is at is named once beneath them, whole, with its place in the four.
+ */
+function CompactRail({ stages, currentIndex, label }: { stages: OrderStage[]; currentIndex: number; label: string }) {
+  const [railWidth, setRailWidth] = useState(0);
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const column = (railWidth - COMPACT_GAP * (stages.length - 1)) / stages.length;
+  const measured = railWidth > 0 && stages.every((stage) => widths[stage.key] != null);
+  const fits = !measured || stages.every((stage) => widths[stage.key] <= column + 0.5);
+  const current = stages[currentIndex];
+
+  const measure = (key: string) => (event: LayoutChangeEvent) => {
+    const width = Math.ceil(event.nativeEvent.layout.width);
+    setWidths((previous) => (previous[key] === width ? previous : { ...previous, [key]: width }));
+  };
+
+  return (
+    <View
+      className="gap-1.5"
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      onLayout={(event) => setRailWidth(event.nativeEvent.layout.width)}
+    >
+      <View className="flex-row gap-1.5">
+        {stages.map((stage, index) => {
+          const reached = index <= currentIndex;
+          return (
+            <View key={stage.key} className="flex-1 gap-1.5">
+              {/* Segments carry the position; the labels under them say what
+                  the position means. Filled versus outlined, never colour
+                  alone, so the bar reads the same in greyscale. */}
+              <View className={reached ? "h-1 rounded-pill bg-accent" : "h-1 rounded-pill bg-outline"} />
+              {fits ? (
+                <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className={compactLabelClass(reached, index === currentIndex)}>
+                  {stage.label}
+                </Text>
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
+      {fits ? null : (
+        <View className="flex-row flex-wrap items-baseline gap-x-2">
+          <Text maxFontSizeMultiplier={1.3} className={compactLabelClass(true, true)}>
+            {current.label}
+          </Text>
+          <Text maxFontSizeMultiplier={1.3} className="text-caption text-text-muted">
+            {`Step ${currentIndex + 1} of ${stages.length}`}
+          </Text>
+        </View>
+      )}
+      {/* Each name at its natural width, out of sight and out of the accessibility tree. */}
+      <View
+        pointerEvents="none"
+        aria-hidden
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="absolute left-0 top-0 flex-row opacity-0"
+      >
+        {stages.map((stage) => (
+          // Measured on a box around the name: the web build reports a scaled name's own width unscaled.
+          <View key={stage.key} onLayout={measure(stage.key)}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="text-caption font-medium">
+              {stage.label}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }

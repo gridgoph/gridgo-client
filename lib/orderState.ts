@@ -102,9 +102,21 @@ const COLLECT_META: Record<string, OrderStateMeta> = {
   issue_window_open: { label: "Check your order", tone: "warning", icon: "triangle-alert" },
 };
 
+type RouteFields = Pick<Order, "fulfillmentMode"> & Partial<Pick<Order, "orderType" | "expressOrder">>;
+
+/**
+ * True when the client collects at the shop that printed it: an Express
+ * pickup. No rider is ever called and nothing goes to GRIDGO Office, so the
+ * client must never be told to wait for one or go there (QA
+ * dev-voucherhistory-20261218). gridgo-api's `collectedAtShop` is the same rule.
+ */
+export function collectsAtShop(order: RouteFields): boolean {
+  return order.fulfillmentMode === "pickup" && (order.orderType === "express" || !!order.expressOrder);
+}
+
 /** True when the client fetches this order from the GRIDGO Office counter. */
-export function collectsAtOffice(order: Pick<Order, "fulfillmentMode">): boolean {
-  return order.fulfillmentMode === "pickup";
+export function collectsAtOffice(order: RouteFields): boolean {
+  return order.fulfillmentMode === "pickup" && !collectsAtShop(order);
 }
 
 /**
@@ -467,7 +479,8 @@ export function orderNextAction(order: Order): OrderNextAction | null {
   // The shop asked to change the job (report F9FCD485): only open while it prints.
   const change = changeNextAction(order);
   if (change) return change;
-  if (collectsAtOffice(order)) return COLLECT_STATE_ACTIONS[order.state] ?? STATE_ACTIONS[order.state] ?? null;
+  // Either counter: what the client checks is what they collected.
+  if (order.fulfillmentMode === "pickup") return COLLECT_STATE_ACTIONS[order.state] ?? STATE_ACTIONS[order.state] ?? null;
   return deliveryPinNextAction(order) ?? STATE_ACTIONS[order.state] ?? null;
 }
 
@@ -517,6 +530,14 @@ const COLLECT_WAITING_ON: Record<string, string> = {
   delivered: "Collected. Operations closes the job once the issue window passes.",
   completed: "Job complete. Collected, closed, and nothing more is needed from you.",
   payout_released: "Job complete. Collected, closed, and nothing more is needed from you.",
+};
+
+/** An Express pickup: ready at the shop, and the client walks over to collect it. */
+const SHOP_WAITING_ON: Record<string, string> = {
+  ready_for_dispatch: "Your order is ready at the shop. Collect it at the shop's counter.",
+  delivered: COLLECT_WAITING_ON.delivered,
+  completed: COLLECT_WAITING_ON.completed,
+  payout_released: COLLECT_WAITING_ON.payout_released,
 };
 
 /** The payment waits, for an order paid in full: one payment, no balance. */
@@ -583,6 +604,7 @@ export function orderWaitingOn(order: Order, oneOrderEnabled = false): string | 
   if (agreed && inFull && isInstallmentConfirmed(paymentInstallment(order, "downpayment"))) {
     return "Your payment is confirmed. The shop starts your job next.";
   }
+  if (collectsAtShop(order) && SHOP_WAITING_ON[order.state]) return SHOP_WAITING_ON[order.state];
   if (collectsAtOffice(order) && COLLECT_WAITING_ON[order.state]) return COLLECT_WAITING_ON[order.state];
   if (inFull && PAID_IN_FULL_WAITING_ON[order.state]) return PAID_IN_FULL_WAITING_ON[order.state];
   return WAITING_ON[order.state] ?? null;

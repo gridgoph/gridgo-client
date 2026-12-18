@@ -78,6 +78,7 @@ import { shopChatOf, shopChatRoute, showsShopChatEntry } from "@/lib/shopChat";
 import { callWindowOpen, orderHasCalls } from "@/lib/orderCalls";
 import {
   collectsAtOffice,
+  collectsAtShop,
   formatPriceRange,
   isAwaitingCollectionState,
   isClientCorrectionState,
@@ -561,10 +562,13 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       {request && !shopDecision && !cashDebt && !order.refundHold && (finished || order.state === "awaiting_collection" || order.state === "production") &&
         <OrderSummary order={order} request={request} otp={handover !== "error" && isHubHandover(handover) ? handover.otp : undefined} />}
       <Text className="text-h1 text-text-primary">{order.title}</Text>
-      <View className="flex-row items-center justify-between gap-3">
+      {/* Wraps: at large text on a 320 dp phone the reference and its actions do not fit on
+          one line, and Receipt was clipped (QA dev-voucherhistory-20261218). The actions then
+          sit under the reference, whole. */}
+      <View testID="order-heading-row" className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <OrderReference id={order.id} />
         {receiptButton || shareButton ? (
-          <View className="flex-row items-center gap-2">
+          <View testID="order-heading-actions" className="flex-row flex-wrap items-center gap-2">
             {receiptButton}
             {shareButton}
           </View>
@@ -799,6 +803,9 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
             for something sitting on our counter. */}
         {!cashDebt && collectsAtOffice(order) ? (
           <SpecRow label="Collect at" value="GRIDGO Office" />
+        ) : !cashDebt && collectsAtShop(order) ? (
+          // An Express pickup is collected where it was printed, never at the office.
+          <SpecRow label="Collect at" value={order.shopName?.trim() || "The print shop"} />
         ) : (
           <SpecRow label="Deliver to" value={order.address || "—"} />
         )}

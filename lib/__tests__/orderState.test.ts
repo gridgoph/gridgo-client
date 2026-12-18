@@ -2,6 +2,7 @@ import type { Order } from "@/lib/api";
 import { FILE_CHECK_AFTER_PAYMENT } from "@/lib/checkout";
 import {
   collectsAtOffice,
+  collectsAtShop,
   formatPriceRange,
   getOrderStateMeta,
   isAwaitingCollectionState,
@@ -648,5 +649,31 @@ describe("payment_authorized alone never proves a payment", () => {
   ])("still reads %s as confirmed", (_name, paid) => {
     expect(orderStateMeta(paid).label).toBe("Payment confirmed");
     expect(orderWaitingOn(paid)).toMatch(CONFIRMED);
+  });
+});
+
+// QA dev-voucherhistory-20261218: a ready Express pickup told its client to wait for a rider to
+// bring the job to the office. It is collected at the shop that printed it.
+describe("Express pickup is collected at the shop", () => {
+  const ready = (overrides: Partial<Order>) =>
+    ({ id: "o", title: "Flyers", state: "ready_for_dispatch", fulfillmentMode: "pickup", payments: {}, ...overrides }) as Order;
+
+  it.each([
+    ["orderType", { orderType: "express" }],
+    ["the Express projection alone", { expressOrder: {} as Order["expressOrder"] }],
+  ])("by %s", (_name, fields) => {
+    const order = ready(fields as Partial<Order>);
+    expect(collectsAtShop(order)).toBe(true);
+    expect(collectsAtOffice(order)).toBe(false);
+    expect(orderWaitingOn(order)).toBe("Your order is ready at the shop. Collect it at the shop's counter.");
+  });
+
+  it("leaves GRIDGO Office pickup and delivery as they were", () => {
+    expect(collectsAtShop(ready({}))).toBe(false);
+    expect(collectsAtOffice(ready({}))).toBe(true);
+    expect(orderWaitingOn(ready({}))).toBe("The job is packed and waiting for a rider to bring it to the office.");
+    const delivery = ready({ fulfillmentMode: "delivery", orderType: "express" });
+    expect(collectsAtShop(delivery)).toBe(false);
+    expect(orderWaitingOn(delivery)).toBe("The job is packed and waiting for a rider.");
   });
 });

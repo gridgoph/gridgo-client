@@ -21,6 +21,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { Order } from "@/lib/api";
 import {
+  collectsAtShop,
   orderStateMeta,
   orderNextAction,
   orderWaitingOn,
@@ -201,8 +202,9 @@ export function HomeJobRow({ order, onPress }: { order: Order; onPress: () => vo
   const oneOrderEnabled = usePlatformSettings(s => oneOrderOn(s.settings));
   const colors = useThemeColors();
   const meta = orderStateMeta(order);
-  const kind = fulfilmentRailKind(order.fulfillmentMode);
-  const stage = orderStageIndex(order.state, order.fulfillmentMode);
+  const atShop = collectsAtShop(order);
+  const kind = fulfilmentRailKind(order.fulfillmentMode, atShop);
+  const stage = orderStageIndex(order.state, order.fulfillmentMode, atShop);
   const moved = order.updatedAt ? formatRelativeTime(order.updatedAt) : null;
   const next = orderWaitingOn(order, oneOrderEnabled);
   // A cancelled, delivered or completed job is past its ready date, so it carries none.

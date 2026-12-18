@@ -1,4 +1,4 @@
-import { COLLECT_STAGES, ORDER_STAGES, orderStageIndex } from "@/lib/orderStages";
+import { COLLECT_STAGES, ORDER_STAGES, SHOP_STAGES, fulfilmentRailKind, orderStageIndex } from "@/lib/orderStages";
 
 describe("ORDER_STAGES", () => {
   it("is the legacy GRIDGO four, in order", () => {
@@ -58,5 +58,29 @@ describe("orderStageIndex", () => {
     expect(orderStageIndex("something_new")).toBeNull();
     expect(orderStageIndex(undefined)).toBeNull();
     expect(orderStageIndex(null)).toBeNull();
+  });
+});
+
+// An Express pickup never goes to the office (QA dev-voucherhistory-20261218).
+describe("SHOP_STAGES", () => {
+  it("is ready at the shop, then collected there", () => {
+    expect(SHOP_STAGES.map((stage) => stage.label)).toEqual(["Order", "Printing", "Ready", "Collected"]);
+    expect(fulfilmentRailKind("pickup", true)).toBe("shop");
+    expect(fulfilmentRailKind("pickup")).toBe("collect");
+    expect(fulfilmentRailKind("delivery", true)).toBe("delivery");
+  });
+
+  it.each([
+    ["production", 1],
+    ["ready_for_dispatch", 2],
+    ["delivered", 3],
+    ["issue_window_open", 3],
+    ["completed", 3],
+  ])("places %s at %i", (state, index) => {
+    expect(orderStageIndex(state, "pickup", true)).toBe(index);
+  });
+
+  it("leaves the office rail at To office for a ready job", () => {
+    expect(COLLECT_STAGES[orderStageIndex("ready_for_dispatch", "pickup")!].label).toBe("To office");
   });
 });

@@ -21,7 +21,7 @@ import { packingPhotos, withPackingUpdates } from "@/lib/packingProgress";
 import { historyRows } from "@/lib/orderHistory";
 import { countLabel, photosByHistoryRow } from "@/lib/orderSections";
 import { fulfilmentRailKind, orderStageIndex } from "@/lib/orderStages";
-import { orderStateMeta, startedBeforePayment } from "@/lib/orderState";
+import { collectsAtShop, orderStateMeta, startedBeforePayment } from "@/lib/orderState";
 import { paysInFull } from "@/lib/payment";
 import { readyEarlyLabel } from "@/lib/readyTime";
 import {
@@ -64,11 +64,13 @@ export function LatestProgressCard({ order, note }: Props) {
   const toggle = useOrderSections((state) => state.toggle);
 
   const meta = orderStateMeta(order);
+  const atShop = collectsAtShop(order);
   const history = historyRows(order.timeline, {
     plainNotes: hasPlainHistory(order),
     fulfillmentMode: order.fulfillmentMode,
     paidInFull: paysInFull(order),
     beforePayment: startedBeforePayment(order),
+    atShop,
   });
   const { packingProgress } = order;
   const packed = useMemo(
@@ -112,7 +114,7 @@ export function LatestProgressCard({ order, note }: Props) {
         latest)
       : null;
 
-  const stage = orderStageIndex(order.state, order.fulfillmentMode);
+  const stage = orderStageIndex(order.state, order.fulfillmentMode, atShop);
   const when = latest ? formatRelativeTime(latest.at) : null;
   const counts = [
     rows.length ? countLabel(rows.length, "update", "updates") : null,
@@ -197,7 +199,7 @@ export function LatestProgressCard({ order, note }: Props) {
 
         <OrderStageRail
           currentIndex={stage}
-          kind={fulfilmentRailKind(order.fulfillmentMode)}
+          kind={fulfilmentRailKind(order.fulfillmentMode, atShop)}
           variant="compact"
         />
 
