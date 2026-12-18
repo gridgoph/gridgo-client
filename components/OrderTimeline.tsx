@@ -11,6 +11,14 @@ type Props = {
   currentState: string;
   /** What sits under a step: the photos taken during it, say. */
   renderBelow?: (row: HistoryRow) => ReactNode;
+  /**
+   * Where the order stands now when no history row says it: an order that cannot
+   * be paid in cash is on hold, which the server records as a field, not a step.
+   * It leads the list as the current entry; the rows under it are all past.
+   */
+  lead?: { title: string; body: string } | null;
+  /** A row that no longer applies says so under its time; its own words stay. */
+  pastNote?: (row: HistoryRow) => string | null;
 };
 
 /**
@@ -21,8 +29,8 @@ type Props = {
  * status word. What a row may say is `lib/orderHistory.ts`: never a shop's
  * payout, a milestone or an internal code.
  */
-export function OrderTimeline({ rows, currentState, renderBelow }: Props) {
-  if (!rows.length) {
+export function OrderTimeline({ rows, currentState, renderBelow, lead = null, pastNote }: Props) {
+  if (!rows.length && !lead) {
     return (
       <Text className="text-body text-text-muted">
         Nothing has happened on this job yet. Every step, and who took it, appears here.
@@ -36,9 +44,22 @@ export function OrderTimeline({ rows, currentState, renderBelow }: Props) {
 
   return (
     <View className="gap-0">
+      {lead ? (
+        <View testID="order-timeline-lead" className="flex-row gap-3">
+          <View className="items-center pt-1.5">
+            <View className="h-3 w-3 rounded-pill bg-accent" />
+            {entries.length ? <View className="w-px flex-1 bg-outline" /> : null}
+          </View>
+          <View className={entries.length ? "flex-1 pb-5" : "flex-1 pb-0"}>
+            <Text className="text-body-lg font-medium text-text-primary">{lead.title}</Text>
+            <Text className="mt-0.5 text-caption text-text-secondary">Now · {lead.body}</Text>
+          </View>
+        </View>
+      ) : null}
       {entries.map((entry, index) => {
-        const isCurrent = index === 0 && entry.state === current;
+        const isCurrent = !lead && index === 0 && entry.state === current;
         const isLast = index === entries.length - 1;
+        const past = pastNote?.(entry) ?? null;
 
         return (
           <View key={entry.key} className="flex-row gap-3">
@@ -64,7 +85,9 @@ export function OrderTimeline({ rows, currentState, renderBelow }: Props) {
                 className={
                   isCurrent
                     ? "text-body-lg font-medium text-text-primary"
-                    : "text-body-lg text-text-primary"
+                    : past
+                      ? "text-body-lg text-text-secondary"
+                      : "text-body-lg text-text-primary"
                 }
               >
                 {entry.title}
@@ -73,6 +96,11 @@ export function OrderTimeline({ rows, currentState, renderBelow }: Props) {
                 {entry.actor ? `${entry.actor} · ` : ""}
                 {formatTimelineStamp(entry.at)} · {formatRelativeTime(entry.at)}
               </Text>
+              {past ? (
+                <Text testID={`order-timeline-past-${entry.key}`} className="mt-0.5 text-caption text-text-muted">
+                  {past}
+                </Text>
+              ) : null}
               {renderBelow ? renderBelow(entry) : null}
             </View>
           </View>

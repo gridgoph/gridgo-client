@@ -104,3 +104,29 @@ export function voucherCashBlockedLine(order: BlockedOrder | null | undefined): 
   const blocked = voucherCashBlocked(order);
   return blocked ? voucherCashNextLine(blocked) : null;
 }
+
+/** History rows that asked the client to pay. While the order is blocked they are past steps. */
+const PAYMENT_STEP_STATES = new Set([
+  "awaiting_checkout",
+  "awaiting_initial_payment",
+  "awaiting_downpayment",
+]);
+/** What a past payment step says under its time while the order cannot be paid in cash. */
+export const VOUCHER_CASH_PAST_PAYMENT = "Earlier step. Replaced by the hold: nothing to pay now.";
+
+/**
+ * The full history of a blocked order (dev-vouchercash-20261218b): the hold leads as where
+ * the order stands, and a step that asked for payment is marked as past. Every row the
+ * server sent stays, in its own words. Null when the order is not blocked.
+ */
+export function voucherCashBlockedHistory(order: BlockedOrder | null | undefined): {
+  lead: { title: string; body: string };
+  pastNote: (row: { state: string }) => string | null;
+} | null {
+  const blocked = voucherCashBlocked(order);
+  if (!blocked) return null;
+  return {
+    lead: { title: VOUCHER_CASH_BLOCKED_TITLE, body: voucherCashNextLine(blocked) },
+    pastNote: (row) => (PAYMENT_STEP_STATES.has(row.state) ? VOUCHER_CASH_PAST_PAYMENT : null),
+  };
+}
