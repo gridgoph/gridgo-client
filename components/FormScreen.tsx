@@ -33,6 +33,11 @@ type Props = {
   overlay?: ReactNode;
   /** A commit bar that stays below the scroll, inside the safe area. */
   footer?: ReactNode;
+  /**
+   * Room kept between the caret and the keyboard, when a form needs more than
+   * the usual gap to keep its submit button in view too (`submitClearance`).
+   */
+  bottomOffset?: number;
   /** Lets a long form jump to the first missing field. */
   scrollRef?: Ref<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>;
 };
@@ -73,6 +78,7 @@ export function FormScreen({
   overlay,
   footer,
   scrollRef,
+  bottomOffset = KEYBOARD_CARET_GAP,
 }: Props) {
   const colors = useThemeColors();
 
@@ -82,7 +88,7 @@ export function FormScreen({
         ref={scrollRef as never}
         style={{ flex: 1, backgroundColor: colors.canvas }}
         contentContainerStyle={contentContainerStyle}
-        bottomOffset={KEYBOARD_CARET_GAP}
+        bottomOffset={bottomOffset}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={KEYBOARD_DISMISS_MODE}
       >

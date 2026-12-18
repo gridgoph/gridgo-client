@@ -6,7 +6,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 
 type Props = Pick<
   TextInputProps,
-  "onBlur" | "onSubmitEditing" | "returnKeyType" | "textContentType"
+  "onBlur" | "onFocus" | "onSubmitEditing" | "returnKeyType" | "textContentType"
 > & {
   value: string;
   onChangeText: (value: string) => void;
@@ -21,6 +21,7 @@ export function PasswordField({
   accessibilityLabel,
   placeholder,
   onBlur,
+  onFocus,
   onSubmitEditing,
   returnKeyType,
   textContentType,
@@ -50,6 +51,7 @@ export function PasswordField({
         returnKeyType={returnKeyType}
         onSubmitEditing={onSubmitEditing}
         onBlur={onBlur}
+        onFocus={onFocus}
       />
       <Pressable
         accessibilityRole="button"

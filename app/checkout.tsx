@@ -1416,17 +1416,19 @@ export default function CheckoutScreen() {
             {totals.downpaymentMinor != null ? (
               totals.downpaymentPercent >= FULL_PAYMENT_PERCENT ? (
                 <View className="gg-card gap-1">
-                  <SpecRow label="Pay in full now" value={formatPhp(totals.downpaymentMinor)} />
+                  <SpecRow label="Pay in full now" value={formatPhp(totals.downpaymentMinor)} whole />
                 </View>
               ) : (
                 <View className="gg-card gap-1">
                   <SpecRow
                     label={`Send now (${totals.downpaymentPercent}%)`}
                     value={formatPhp(totals.downpaymentMinor)}
+                    whole
                   />
                   <SpecRow
                     label={`Before delivery (${FULL_PAYMENT_PERCENT - totals.downpaymentPercent}%)`}
                     value={totals.balanceMinor == null ? "—" : formatPhp(totals.balanceMinor)}
+                    whole
                   />
                 </View>
               )

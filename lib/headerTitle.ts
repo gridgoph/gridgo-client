@@ -15,3 +15,10 @@ export function headerTitleScale(room: number, natural: number): number {
   if (room <= 0 || natural <= fits) return 1;
   return Math.max(HEADER_TITLE_MIN_SCALE, fits / natural);
 }
+
+/** From this text size the header's Express pill is its bolt alone, leaving the title its room. */
+export const EXPRESS_PILL_COMPACT_FONT_SCALE = 1.3;
+
+export function expressPillCompact(fontScale: number): boolean {
+  return fontScale >= EXPRESS_PILL_COMPACT_FONT_SCALE;
+}

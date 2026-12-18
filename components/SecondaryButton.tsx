@@ -1,5 +1,7 @@
 import { Pressable, Text, View, type PressableProps } from "react-native";
 
+import { GROWS_WITH_LABEL } from "@/components/PrimaryButton";
+
 type Props = {
   label: string;
   onPress?: PressableProps["onPress"];
@@ -18,11 +20,14 @@ export function SecondaryButton({ label, onPress, disabled }: Props) {
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled) }}
+      // At large text a label that wraps takes the lines it needs instead of losing its second
+      // line to the fixed 44pt height ("Already have an" at 2.0). One line stays 44pt.
+      style={GROWS_WITH_LABEL}
       className={disabled ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
     >
       {({ pressed }) => (
         <>
-          <Text className="text-button text-text-primary">{label}</Text>
+          <Text className="shrink text-center text-button text-text-primary">{label}</Text>
           {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-field" /> : null}
         </>
       )}

@@ -1,16 +1,19 @@
 import { Check } from "lucide-react-native";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { KeyboardAvoidingView, KeyboardEvents, useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 
+import { GROWS_WITH_LABEL } from "@/components/PrimaryButton";
 import { Pressable } from "@/components/Pressable";
 import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { useThemeColors } from "@/hooks/useTheme";
+import { StepLabelMeasurer, useStepLabelFit } from "@/components/express/StepLabelFit";
 import { CLOCK_CHECKING, moneyBoxRowsMaxHeight, type MoneyRow } from "@/lib/acceptFirst";
 import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
+import { actionBelow, keepInViewOffset, type Span } from "@/lib/panelKeyboard";
 import { serverClockKnown } from "@/lib/serverClock";
 
 const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
@@ -19,10 +22,15 @@ const STEP_LABELS = ["Files", "Preview", "Printer", "Pay"] as const;
  * Files · Preview · Printer · Pay as four rules, once the request is sent:
  * nothing to tap back to. Done and current rules are yellow; the current
  * label is the one bold word, in ink (12 px amber reads at about 2.2:1).
+ * At large text the four labels shrink together until each fits its quarter
+ * (`stepLabelScale`), rather than one ending in an ellipsis.
  */
 export function SentStepLine({ current }: { current: "printer" | "pay" | "done" }) {
   // "done": every rule yellow and no label singled out — the order is in (83C6494A, 2.4).
   const index = current === "printer" ? 2 : current === "pay" ? 3 : 4;
+  const fit = useStepLabelFit(STEP_LABELS);
+  const labelClass = (stop: number) =>
+    stop === index ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted";
   return (
     <View
       className="flex-row gap-2 border-b border-outline-subtle bg-surface px-4 pb-2.5 pt-1"
@@ -30,16 +38,18 @@ export function SentStepLine({ current }: { current: "printer" | "pay" | "done" 
       accessibilityLabel={index > 3 ? "All 4 steps done" : `Step ${index + 1} of 4: ${STEP_LABELS[index as 0 | 1 | 2 | 3]}`}
     >
       {STEP_LABELS.map((label, stop) => (
-        <View key={label} className="flex-1 gap-1">
+        <View
+          key={label}
+          className="flex-1 gap-1"
+          onLayout={stop === 0 ? fit.onRoom : undefined}
+        >
           <View className={stop <= index ? "h-1 rounded-pill bg-action-yellow" : "h-1 rounded-pill bg-outline"} />
-          <Text
-            className={stop === index ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted"}
-            numberOfLines={1}
-          >
+          <Text className={labelClass(stop)} style={fit.style} numberOfLines={1}>
             {label}
           </Text>
         </View>
       ))}
+      <StepLabelMeasurer labels={STEP_LABELS} classFor={(label) => labelClass(STEP_LABELS.indexOf(label as (typeof STEP_LABELS)[number]))} onNatural={fit.onNatural} />
     </View>
   );
 }
@@ -223,6 +233,8 @@ export function MoneyBox({ rows }: { rows: MoneyRow[] }) {
         style={{ maxHeight, flexGrow: 0 }}
         contentContainerStyle={{ gap: 6 }}
         nestedScrollEnabled
+        // Inside the panel's scroll: the fee's info button opens on the first tap with the keyboard up.
+        keyboardShouldPersistTaps="handled"
         persistentScrollbar
         showsVerticalScrollIndicator={overflows}
         onContentSizeChange={(_, contentHeight) => setOverflows(contentHeight > maxHeight + 1)}
@@ -263,42 +275,99 @@ function MoneyLine({ row }: { row: MoneyRow }) {
   );
 }
 
-/** Kept between the field being typed in and the edge of the panel's scroll. */
-const FIELD_GAP = 12;
+/**
+ * The panel's actions (`PrimaryButton`), so the panel can keep the one a field
+ * leads to (Send) above the keyboard together with the field.
+ */
+const PanelActions = createContext<Set<View> | null>(null);
+
+/** A ref that registers its view as one of the enclosing `BottomPanel`'s actions. */
+export function usePanelAction() {
+  const actions = useContext(PanelActions);
+  return useCallback(
+    (node: View | null) => {
+      if (!node || !actions) return;
+      actions.add(node);
+      return () => {
+        actions.delete(node);
+      };
+    },
+    [actions],
+  );
+}
+
+/** Where `node` sits in `root`'s content, or null when it cannot be measured. */
+function spanIn(node: Measurable, root: View) {
+  return new Promise<Span | null>((resolve) => {
+    if (typeof node.measureLayout !== "function") return resolve(null);
+    node.measureLayout(
+      root,
+      (_x, top, _width, height) => resolve({ top, bottom: top + height }),
+      () => resolve(null),
+    );
+  });
+}
+
+type Measurable = { measureLayout?: View["measureLayout"] };
 
 /**
  * The bottom panel over the map. It is as tall as its content until the screen
  * runs out (larger text, a small phone, an open keyboard), then it scrolls, so
  * its last button can always be reached. The screen above keeps at least 16pt of
  * map (`min-h-4`) for the panel's rounded top to sit on.
+ *
+ * While a field is being typed in, the panel keeps the field and the action
+ * below it (Send) above the keyboard: on first focus, when the keyboard grows
+ * (Gboard's suggestion strip), and on refocus after the keyboard was put away.
  */
 export function BottomPanel({ children }: { children: ReactNode }) {
   // These screens own the bottom edge: the last button sits above Android's
-  // navigation bar, never under it (prodqa 1206).
+  // navigation bar, never under it (prodqa 1206). With the keyboard open the
+  // avoiding view already pads by the keyboard's full height, navigation bar
+  // included (edge-to-edge), so the inset would only waste a strip above it.
   const insets = useSafeAreaInsets();
+  const keyboardOpen = useKeyboardState((state) => state.isVisible);
   // The avoiding view measures itself below the header, so it needs the header's height (#128).
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const [actions] = useState(() => new Set<View>());
   const scroll = useRef<ScrollView>(null);
   const content = useRef<View>(null);
   const offset = useRef(0);
-  // The keyboard takes height from the panel: the field being typed in stays in what is left.
-  const keepFieldInView = (viewport: number) => {
-    // A browser scrolls to its own focused field.
+  const viewport = useRef(0);
+  const contentHeight = useRef(0);
+  // The offset the scroll view can really be at. When the keyboard goes and the panel grows,
+  // the scroll view pulls its offset back without an onScroll on Android; an offset kept past
+  // that made a refocus think Send already showed, and leave it under the keyboard.
+  const reachable = useCallback(
+    (y: number) => (contentHeight.current > 0 ? Math.min(y, Math.max(0, contentHeight.current - viewport.current)) : y),
+    [],
+  );
+  const keepFieldInView = useCallback(() => {
+    // A browser scrolls to its own focused field, and has no soft keyboard.
     if (Platform.OS === "web") return;
-    const field = TextInput.State.currentlyFocusedInput();
-    if (!field || !content.current) return;
-    field.measureLayout(content.current, (_x, top, _width, height) => {
-      const below = top + height + FIELD_GAP - (offset.current + viewport);
-      if (below > 0) scroll.current?.scrollTo({ y: offset.current + below, animated: false });
-      else if (top < offset.current) scroll.current?.scrollTo({ y: Math.max(0, top - FIELD_GAP), animated: false });
+    const field = TextInput.State.currentlyFocusedInput() as Measurable | null;
+    const root = content.current;
+    if (!field || !root) return;
+    void Promise.all([spanIn(field, root), ...[...actions].map((action) => spanIn(action, root))]).then(([fieldSpan, ...spans]) => {
+      if (!fieldSpan) return;
+      const y = keepInViewOffset({ offset: reachable(offset.current), viewport: viewport.current, field: fieldSpan, action: actionBelow(fieldSpan, spans) });
+      if (y == null) return;
+      offset.current = reachable(y);
+      scroll.current?.scrollTo({ y, animated: false });
     });
-  };
+  }, [actions, reachable]);
+  // The panel's last layout can come before the keyboard has settled; look again once it has.
+  // Subscribed once: the order screen re-renders every second and on every keystroke.
+  useEffect(() => {
+    const shown = KeyboardEvents.addListener("keyboardDidShow", () => keepFieldInView());
+    return () => shown.remove();
+  }, [keepFieldInView]);
   return (
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={{ flexShrink: 1 }}>
       <View
         testID="express-bottom-panel"
         className="-mt-4 shrink bg-surface pt-2"
-        style={{ borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: Math.max(insets.bottom, 12) }}
+        style={{ borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: keyboardOpen ? 8 : Math.max(insets.bottom, 12) }}
       >
         <View className="items-center pb-4">
           <View className="h-1 w-10 rounded-pill bg-outline" />
@@ -315,11 +384,22 @@ export function BottomPanel({ children }: { children: ReactNode }) {
           onScroll={(event) => {
             offset.current = event.nativeEvent.contentOffset.y;
           }}
-          onLayout={(event) => keepFieldInView(event.nativeEvent.layout.height)}
+          // The keyboard takes height from the panel: what is typed in, and Send, stay in what is left.
+          onContentSizeChange={(_width, height) => {
+            contentHeight.current = height;
+            offset.current = reachable(offset.current);
+          }}
+          onLayout={(event) => {
+            viewport.current = event.nativeEvent.layout.height;
+            offset.current = reachable(offset.current);
+            keepFieldInView();
+          }}
         >
-          <View ref={content} collapsable={false} className="gap-3 px-4">
-            {children}
-          </View>
+          <PanelActions.Provider value={actions}>
+            <View ref={content} collapsable={false} className="gap-3 px-4">
+              {children}
+            </View>
+          </PanelActions.Provider>
         </ScrollView>
       </View>
     </KeyboardAvoidingView>
@@ -339,15 +419,19 @@ export function PrimaryButton({
   busy?: boolean;
 }) {
   const off = disabled || busy;
+  const action = usePanelAction();
   return (
     <Pressable
+      ref={action}
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy }}
+      // At large text a label that wraps ("Send new receipt" at 2.0) takes its lines; one line stays 44pt.
+      style={GROWS_WITH_LABEL}
       className={off ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
     >
-      <Text className="text-button text-action-yellow-on">{label}</Text>
+      <Text className="shrink text-center text-button text-action-yellow-on">{label}</Text>
     </Pressable>
   );
 }
