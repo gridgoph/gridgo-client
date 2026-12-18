@@ -31,3 +31,9 @@ it("drops Ready early once the order is delivered, completed, paid out or cancel
   }
   expect(readyEarlyLabel({ readyEarly: true, state: "ready_for_dispatch" })).toBe("Ready early");
 });
+
+it("falls back when the tracker's time is malformed", () => {
+  expect(
+    orderFinish({ state: "completed", issueWindowOpenedAt: AT, tracker: { steps: [{ key: "delivered", status: "done", at: "not a time" }] } })?.at,
+  ).toBe(AT);
+});

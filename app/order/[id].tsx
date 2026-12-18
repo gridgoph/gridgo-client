@@ -393,6 +393,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   // GRIDGO reviews the artwork, so the docket does not say it twice.
   const reviewWait = orderReviewView(order);
   const unit = order.unit || product?.unit || "";
+  // Delivered, collected or cancelled: said in place of the ready time (Specifications).
+  const finishLine = orderFinish(order);
   const family = product?.family ?? null;
   const materialLabel = taxonomyLabel(taxonomy, order.material);
   const finishLabel = order.finish ? taxonomyLabel(taxonomy, order.finish) : null;
@@ -803,8 +805,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         <SpecRow label="Area" value={zoneName(zones, order.zone)} />
         <View className="pt-3">
           {/* Past its ready time: when it was delivered, collected or cancelled instead. */}
-          {orderFinish(order) ? (
-            <Text className="text-body text-text-primary" testID="order-finished-at">{orderFinish(order)!.label}</Text>
+          {finishLine ? (
+            <Text className="text-body text-text-primary" testID="order-finished-at">{finishLine.label}</Text>
           ) : (
             <ReadyTime promiseBy={order.promiseBy ?? order.scheduling?.readyBy} early={readyEarlyLabel(order)} />
           )}

@@ -58,7 +58,7 @@ export function finishedAtLabel(iso: string): string {
   return `${day} · ${clock}`;
 }
 
-const WORD: Record<OrderFinish["kind"], string> = {
+export const FINISH_WORD: Record<OrderFinish["kind"], string> = {
   delivered: "Delivered",
   collected: "Collected",
   finished: "Finished",
@@ -66,7 +66,7 @@ const WORD: Record<OrderFinish["kind"], string> = {
 };
 
 function finish(kind: OrderFinish["kind"], at: string | null): OrderFinish {
-  return { kind, at, label: at ? `${WORD[kind]} ${finishedAtLabel(at)}` : WORD[kind] };
+  return { kind, at, label: at ? `${FINISH_WORD[kind]} ${finishedAtLabel(at)}` : FINISH_WORD[kind] };
 }
 
 /** The finished line, or null while the order is still on its way. */
@@ -77,7 +77,7 @@ export function orderFinish(order: FinishShape | null | undefined): OrderFinish 
   }
   if (!DONE_STATES.has(order.state)) return null;
   const last = trackerOf(order)?.steps.at(-1);
-  const trackerAt = last && (last.key === "delivered" || last.key === "picked_up") ? last.at : null;
+  const trackerAt = last && (last.key === "delivered" || last.key === "picked_up") ? time(last.at) : null;
   const express = order.expressOrder && typeof order.expressOrder === "object" ? (order.expressOrder as { pickedUpAt?: unknown }) : null;
   const at = trackerAt ?? time(express?.pickedUpAt) ?? time(order.issueWindowOpenedAt) ?? firstTimeline(order, DONE_STATES);
   const kind: OrderFinish["kind"] =

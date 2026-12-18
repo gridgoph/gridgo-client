@@ -26,6 +26,7 @@ import {
   emptyResultBody,
   filterLabel,
   filterCounts,
+  isDoneOrder,
   orderDetailPath,
   visibleOrders,
   type OrderFilter,
@@ -117,7 +118,17 @@ function OrdersList() {
   */
   const splitByOwner = filter !== "needs_you" && filter !== "payment_due";
   const needsClient = splitByOwner ? visible.filter((o) => needsClientNow(o, clock)) : [];
-  const everythingElse = splitByOwner ? visible.filter((o) => !needsClientNow(o, clock)) : visible;
+  const notWaiting = splitByOwner ? visible.filter((o) => !needsClientNow(o, clock)) : visible;
+  /*
+    On All, finished work (completed, paid out, cancelled) sits under its own
+    heading after what is still moving, as the shop's All jobs does (Astra,
+    885C-48C8-B10B). Delivered and check-window orders stay with the active
+    ones: the client can still report. The Active and Done filters already
+    mean one side, so they are not split again.
+  */
+  const separateDone = filter === "all";
+  const everythingElse = separateDone ? notWaiting.filter((o) => !isDoneOrder(o)) : notWaiting;
+  const finishedOrders = separateDone ? notWaiting.filter(isDoneOrder) : [];
   const showControls = orders.length >= ORDER_CONTROLS_MIN;
   // No filter bar under four jobs, but Home's shortcut can still leave a filter on: say so, and undo it.
   const requestsOnly = filter === "needs_you" && requests.length > 0 && !visible.length;
@@ -213,6 +224,21 @@ function OrdersList() {
                 {needsClient.length ? "EVERYTHING ELSE" : "YOUR JOBS"}
               </Text>
               {everythingElse.map((o) => (
+                <OrderCard
+                  key={o.id}
+                  order={o}
+                  onPress={() => router.push(orderDetailPath(o))}
+                  updating={updating}
+                  onReorder={() => void reorder(o)}
+                />
+              ))}
+            </View>
+          ) : null}
+
+          {!loading && finishedOrders.length ? (
+            <View className="mt-8 gap-3" testID="orders-finished">
+              <Text className="text-overline text-text-muted">FINISHED</Text>
+              {finishedOrders.map((o) => (
                 <OrderCard
                   key={o.id}
                   order={o}
