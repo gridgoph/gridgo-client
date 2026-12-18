@@ -7624,6 +7624,18 @@ export type ExpressFileReplacement = {
   refund?: { id: string; status: string; amountMinor: number; simulated?: boolean };
 };
 
+/**
+ * gridgo-api's `voucherCashBlocked` as it arrives. `nextStep` is an open
+ * string: `wait_for_gridgo | client_closes_order` for the client today.
+ */
+export type VoucherCashBlockedField = {
+  reason?: string;
+  code?: string;
+  nextStep?: string;
+  recovery?: { id: string; status: string } | null;
+  message?: string;
+};
+
 export type ExpressOrder = {
   /** Set at checkout. Older requests keep their existing discussion rules. */
   priceMode?: "fixed" | "discussion";
@@ -7663,6 +7675,12 @@ export type ExpressOrder = {
   onMyWay?: { at: string; updatedAt?: string; walkMinutes: number | null; clientLabel?: string | null } | null;
   /** When and how the shop handed it over. */
   handedOver?: { at: string; method: string; cashReceived: boolean } | null;
+  /**
+   * Cash was chosen before it was closed for this order's voucher: it cannot be
+   * paid or handed over (gridgo-api `docs/EXPRESS_API.md#voucher-cash-blocked`).
+   * Read through `lib/voucherCashBlocked.ts`.
+   */
+  voucherCashBlocked?: VoucherCashBlockedField | null;
   /** A home printer's first name, only for this client, only after it accepted and until pickup. */
   homePrinterFirstName?: string | null;
   /** Extras the shop added after agreeing them in chat (2F969819); committed when it accepts. */

@@ -27,6 +27,7 @@ import {
   type TrackerQuickMessage,
 } from "@/lib/orderTracker";
 import { expressPillCompact } from "@/lib/headerTitle";
+import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { useExpressRequest } from "@/store/expressRequest";
 import { useExpressShops } from "@/store/expressShops";
@@ -317,7 +318,33 @@ function SuccessMark() {
   );
 }
 
+/** GRIDGO's words for an order that cannot be paid in cash: no tap, PIN or amount beside them. */
+function BlockedNotice({ message }: { message: string }) {
+  return (
+    <View className="gap-1 rounded-card border border-outline px-4 py-3" accessibilityLiveRegion="polite" testID="voucher-cash-blocked">
+      <Text className="text-body-lg font-bold text-text-primary">This order cannot be paid in cash</Text>
+      <Text className="text-body text-text-secondary">{message}</Text>
+    </View>
+  );
+}
+
 function ReadyPanel({
+  order,
+  shop,
+  now,
+  onResult,
+}: {
+  order: api.Order;
+  shop: ShopFacts;
+  now: number;
+  onResult: (result: api.ExpressActionResult) => void;
+}) {
+  const blocked = voucherCashBlocked(order);
+  if (blocked) return <BlockedNotice message={blocked.message} />;
+  return <ReadyActions order={order} shop={shop} now={now} onResult={onResult} />;
+}
+
+function ReadyActions({
   order,
   shop,
   now,
@@ -390,6 +417,13 @@ function ReadyPanel({
 }
 
 function OnMyWayPanel({ order, shop, now }: { order: api.Order; shop: ShopFacts; now: number }) {
+  // A PIN issued before the order was blocked is not shown, and no reset follows from it.
+  const blocked = voucherCashBlocked(order);
+  if (blocked) return <BlockedNotice message={blocked.message} />;
+  return <OnMyWayDetails order={order} shop={shop} now={now} />;
+}
+
+function OnMyWayDetails({ order, shop, now }: { order: api.Order; shop: ShopFacts; now: number }) {
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
   const groups = pinGroups(express.pickupPin);

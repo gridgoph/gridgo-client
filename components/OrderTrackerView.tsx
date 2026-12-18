@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { Bell, Check } from "lucide-react-native";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -27,6 +27,8 @@ type Props = {
   shop: string | null;
   /** The pickup is handed over with the PIN shown after I'm on my way. */
   pin: boolean;
+  /** GRIDGO's message for an order that cannot be paid in cash (`lib/voucherCashBlocked.ts`). */
+  cashBlockedMessage?: string | null;
   now: number;
 };
 
@@ -48,14 +50,15 @@ function headline(tracker: Tracker, now: number): { overline: string; time: stri
  * each with who did it and when, as GRIDGO recorded it. Every step pushes,
  * so the client is told they need not keep it open. Fits one phone screen.
  */
-export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop, pin, now }: Props) {
+export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop, pin, cashBlockedMessage = null, now }: Props) {
   const colors = useThemeColors();
   const router = useRouter();
   const [calling, setCalling] = useState(false);
   const top = headline(tracker, now);
   return (
     <View className="flex-1 bg-canvas">
-      <View className="min-h-0 flex-1 gap-4 px-4 pt-3">
+      {/* Scrolls when larger text (or the cash-blocked message) makes it taller than the screen. */}
+      <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }}>
         <View className="gap-0.5 rounded-card bg-surface-variant px-4 py-3" accessible accessibilityRole="summary">
           <Text className="text-overline font-medium text-text-secondary">{top.overline}</Text>
           {top.time ? (
@@ -73,6 +76,12 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
             </Text>
           ) : null}
         </View>
+        {cashBlockedMessage ? (
+          <View className="gap-1 rounded-card border border-outline px-4 py-3" accessibilityLiveRegion="polite" testID="tracker-cash-blocked">
+            <Text className="text-body-lg font-bold text-text-primary">This order cannot be paid in cash</Text>
+            <Text className="text-body text-text-secondary">{cashBlockedMessage}</Text>
+          </View>
+        ) : null}
         <View>
           {tracker.steps.map((step, index) => (
             <StepRow
@@ -91,7 +100,7 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
             We notify you at every step. You don&apos;t need to keep this open.
           </Text>
         </View>
-      </View>
+      </ScrollView>
       <View className="gap-2 px-4 pb-3 pt-2">
         {calling ? (
           <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">

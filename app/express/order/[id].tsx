@@ -17,6 +17,7 @@ import { SentStepLine } from "@/components/express/AcceptFirstParts";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import { PickupPinScreen, useShopFacts } from "@/components/express/PickupPinScreens";
+import { VoucherCashBlockedScreen } from "@/components/express/VoucherCashBlocked";
 import { RatingPrompt } from "@/components/express/ShopRating";
 import { FormScreen } from "@/components/FormScreen";
 import {
@@ -44,6 +45,7 @@ import { acceptCountdown, expressView } from "@/lib/expressOrder";
 import { expressOrderLinks } from "@/lib/expressDesignLinks";
 import { serverClockKnown } from "@/lib/serverClock";
 import { pinGroups, pinStage, trackerOf } from "@/lib/orderTracker";
+import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 import { homePickupPlace, isHomePrinter, mappablePickup, printerPhrase } from "@/lib/homePrinter";
 import { HOME_TAB } from "@/lib/receipt";
 import { refundEntry } from "@/lib/refunds";
@@ -306,6 +308,21 @@ function ExpressOrderScreen() {
           <SkeletonLine width="w-1/2" height="h-5" />
         </View>
       </Screen>
+    );
+  }
+
+  // Cash was chosen before it closed for this voucher: no stage panel may ask for cash, the
+  // on-the-way tap or a PIN. Its recovery is closed from here, so this outranks the recovery card.
+  const blocked = voucherCashBlocked(order);
+  if (blocked) {
+    return (
+      <VoucherCashBlockedScreen
+        order={order}
+        blocked={blocked}
+        onChanged={() => void load()}
+        onDetails={details}
+        headerEscape={headerEscape}
+      />
     );
   }
 
