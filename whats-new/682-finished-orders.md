@@ -1,2 +1,2 @@
 Kind: fix
-- Finished orders show when they were delivered or collected, not Ready early or a ready time still to come.
+- Finished orders get their own section in Orders and show when they were delivered, not a ready time still to come.
