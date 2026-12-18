@@ -37,9 +37,12 @@ describe("Welcome at large text", () => {
       expect(style.minHeight).toBe(44);
       expect(style.height).toBe("auto");
       expect(String(screen.getByText(name).props.className)).toContain("shrink");
+      // The label spans the button rather than a box as wide as Android measured it.
+      expect(String(screen.getByText(name).props.className)).toContain("grow");
     }
 
     expect(screen.getByRole("header").props.maxFontSizeMultiplier).toBe(1.5);
+    expect(String(screen.getByRole("header").props.className)).toContain("w-full");
 
     expect(screen.getByText("GRID").props.allowFontScaling).toBe(false);
     expect(screen.getByText("GO").props.allowFontScaling).toBe(false);

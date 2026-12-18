@@ -27,7 +27,10 @@ export function PrimaryButton({ label, onPress, disabled }: Props) {
     >
       {({ pressed }) => (
         <>
-          <Text className="shrink text-center text-button text-action-yellow-on">{label}</Text>
+          {/* The label spans the button, centred, rather than sitting in a box as wide as Android
+              measured it: a fraction short of the drawn width wrapped its last word out of a
+              one-line box ("Sign" for "Sign Up", dev-client-layout-20261218). */}
+          <Text className="grow shrink text-center text-button text-action-yellow-on">{label}</Text>
           {/* 8% pressed overlay, per the interaction spec. */}
           {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-field" /> : null}
         </>

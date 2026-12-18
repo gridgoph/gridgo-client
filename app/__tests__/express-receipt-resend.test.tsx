@@ -54,7 +54,8 @@ it("ready for pickup still takes the new receipt: handover waits for it", async 
 
 it("after the new receipt is sent: being checked, and pickup waits", async () => {
   await renderScreen(screenFor(releasedResent()));
-  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "Checking payment" });
+  // The test window's text size is past 1.3, where the header keeps one word (dev-client-layout-20261218).
+  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "Checking" });
   expect(screen.getByText("GRIDGO is checking your new receipt")).toBeTruthy();
   expect(screen.getByText("Pickup waits until it is confirmed.")).toBeTruthy();
   expect(screen.getByLabelText("New receipt sent · Ref 1234567890, done")).toBeTruthy();

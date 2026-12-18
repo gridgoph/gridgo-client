@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react-native";
 import { Dimensions, StyleSheet } from "react-native";
 
-import { MoneyBox } from "@/components/express/AcceptFirstParts";
+import { MoneyBox, StepList } from "@/components/express/AcceptFirstParts";
 import { moneyBoxRowsMaxHeight, type MoneyRow } from "@/lib/acceptFirst";
 
 // 7AF18935 second review, red 1: 20 agreed extras pushed Pay GRIDGO, the receipt
@@ -28,4 +28,20 @@ it("scrolls a long breakdown inside its box and keeps the total outside the scro
   expect(within(rows).queryByText("Total")).toBeNull();
   expect(screen.getByText("Total")).toBeTruthy();
   expect(screen.getByText("₱158.50")).toBeTruthy();
+});
+
+// dev-client-layout-20261218: at text 2.0 the fee read "₱7.5" with its last zero alone below, and
+// the steps under review ended in ellipses. Jest has no text layout: this pins the rules.
+it("never lets the fee amount shrink, and lets its label wrap", async () => {
+  await render(<MoneyBox rows={[{ label: "GRIDGO service fee", value: "₱7.50", explainer: "What GRIDGO charges." }, { label: "Total", value: "₱43.50", strong: true }]} />);
+  const amount = screen.getByText("₱7.50");
+  expect(String(amount.props.className)).not.toContain("shrink");
+  expect(String(screen.getByTestId("service-fee-amount").props.className)).toContain("shrink-0");
+  expect(screen.getByText("GRIDGO service fee").props.numberOfLines).toBeUndefined();
+});
+
+it("wraps a step label rather than cutting it", async () => {
+  await render(<StepList steps={[{ label: "GRIDGO checks payment", state: "current" }, { label: "Shop prints", state: "next" }]} />);
+  expect(screen.getByText("GRIDGO checks payment").props.numberOfLines).toBeUndefined();
+  expect(screen.getByText("Shop prints").props.numberOfLines).toBeUndefined();
 });

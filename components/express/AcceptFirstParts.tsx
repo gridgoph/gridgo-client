@@ -204,7 +204,6 @@ export function StepList({ steps }: { steps: { label: string; state: StepState }
                   ? "min-w-0 flex-1 text-body text-text-primary"
                   : "min-w-0 flex-1 text-body text-text-muted"
             }
-            numberOfLines={1}
           >
             {step.label}
           </Text>
@@ -320,7 +319,7 @@ type Measurable = { measureLayout?: View["measureLayout"] };
  * below it (Send) above the keyboard: on first focus, when the keyboard grows
  * (Gboard's suggestion strip), and on refocus after the keyboard was put away.
  */
-export function BottomPanel({ children }: { children: ReactNode }) {
+export function BottomPanel({ children, stage }: { children: ReactNode; /** A change is a new panel: it opens at its top. */ stage?: string }) {
   // These screens own the bottom edge: the last button sits above Android's
   // navigation bar, never under it (prodqa 1206). With the keyboard open the
   // avoiding view already pads by the keyboard's full height, navigation bar
@@ -356,6 +355,16 @@ export function BottomPanel({ children }: { children: ReactNode }) {
       scroll.current?.scrollTo({ y, animated: false });
     });
   }, [actions, reachable]);
+  // After a receipt is sent the form gives way to the review, which kept the form's scroll offset
+  // and opened with its heading scrolled away (dev-client-layout-20261218). A new stage starts at
+  // the top; the first one is already there.
+  const shownStage = useRef(stage);
+  useEffect(() => {
+    if (shownStage.current === stage) return;
+    shownStage.current = stage;
+    offset.current = 0;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [stage]);
   // The panel's last layout can come before the keyboard has settled; look again once it has.
   // Subscribed once: the order screen re-renders every second and on every keystroke.
   useEffect(() => {
