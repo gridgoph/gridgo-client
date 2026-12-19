@@ -3,6 +3,7 @@ import { requestAlertPath } from "@/lib/serviceRequests";
 import { agreedRequestsOn } from "@/lib/oneOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { useRowsInSteps } from "@/hooks/useRowsInSteps";
 import { useCallback } from "react";
 import { Linking, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -61,7 +62,7 @@ import { useSession } from "@/store/session";
  * and the lane all follow the job's newest row; opening or swiping a card
  * marks every row in it read.
  */
-export function NotificationInbox() {
+export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
   const router = useRouter();
   const one = usePlatformSettings(s => s.settings?.oneOrderFlow?.enabled === true);
   const servicesOn = usePlatformSettings((s) => agreedRequestsOn(s.settings));
@@ -84,6 +85,12 @@ export function NotificationInbox() {
   const waitingRequests = new Set(requests.filter((row) => row.actionBy === "client").map((row) => row.id));
   const { needYou, updates } = partitionInbox(items, { applicationNoticeId, waitingRequests });
   const splitInbox = needYou.length > 0 && updates.length > 0;
+  // A long inbox is drawn top first (`useRowsInSteps`); the two lanes are one
+  // list, cut where the drawing has reached. A parent that does not say
+  // whether its scroll view has moved gets every card, in steps.
+  const rows = useRowsInSteps(needYou.length + updates.length, "inbox", scrolled);
+  const needYouDrawn = needYou.slice(0, rows.count);
+  const updatesDrawn = updates.slice(0, Math.max(0, rows.count - needYou.length));
 
   function renderRow(group: NotificationGroup) {
     const notification = group.latest;
@@ -267,14 +274,14 @@ export function NotificationInbox() {
       {needYou.length ? (
         <View className="gap-3">
           <SectionHead label="NEEDS YOU" count={needYou.length} />
-          {needYou.map(renderRow)}
+          {needYouDrawn.map(renderRow)}
         </View>
       ) : null}
 
-      {updates.length ? (
+      {updatesDrawn.length ? (
         <View className="gap-3">
           {splitInbox ? <SectionHead label="UPDATES" /> : null}
-          {updates.map(renderRow)}
+          {updatesDrawn.map(renderRow)}
         </View>
       ) : null}
 

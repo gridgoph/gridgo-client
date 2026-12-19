@@ -2,6 +2,7 @@
 const os = require("os");
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativewind } = require("nativewind/metro");
+const { phoneStandIn } = require("./scripts/metro-phone-modules");
 
 /** @type {import('expo/metro-config').MetroConfig} */
 const base = getDefaultConfig(__dirname);
@@ -42,6 +43,10 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
       filePath: require.resolve(moduleName, { paths: [__dirname] }),
     };
   }
+
+  // The browser renderer has no place in a phone bundle (scripts/metro-phone-modules.js).
+  const standIn = phoneStandIn(moduleName, platform);
+  if (standIn) return { type: "sourceFile", filePath: standIn };
 
   // Fallback for lucide-react-native's broken ESM exports where it looks for non-existent .mjs files
   if (/^lucide-react-native($|\/)/.test(moduleName)) {
