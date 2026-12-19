@@ -688,10 +688,12 @@ export type Order = {
    * vocabulary changes: nothing is ever "out for delivery" to a client who is
    * coming to fetch it themselves.
    */
-  /** `express` on an Express document order (gridgo-api `docs/EXPRESS_API.md`); absent otherwise. */
-  orderType?: "express" | (string & {});
+  /** `express` on an Express document order; `scan_copy` on a Scan and copy paper-original order. */
+  orderType?: "express" | "scan_copy" | (string & {});
   /** The Express projection; present only when `orderType` is `express`. */
   expressOrder?: ExpressOrder | null;
+  /** The Scan and copy projection; present only when `orderType` is `scan_copy`. */
+  scanCopy?: ScanCopyOrder | null;
   fulfillmentMode?: FulfilmentMode | null;
   /** Supplier shop, once a supplier is assigned. Where the client collects. */
   pickup?: OrderPoint | null;
@@ -859,6 +861,8 @@ export type BigOrderTrigger = {
 
 /** Platform-wide operational settings. The issue window is one of them. */
 export type PlatformSettings = {
+  /** Scan and copy (paper-original drop-off orders, gridgo-api `docs/SCAN_AND_COPY_API.md`). Default off. */
+  scanAndCopy?: { enabled: boolean; minimumScanFeeMinor: number };
   fixedPriceExpress?: { enabled: boolean };
   heldPayments?: { enabled: boolean };
   /** Services through agreement and payment. No opt-in on older deployments. */
@@ -7400,6 +7404,8 @@ export type ExpressPrinterFacts = {
   knock?: ExpressCardKnock | null;
   /** The shop's week on a knockable closed card (S7); null for a home printer. */
   weeklyHours?: ExpressWeeklyHours[] | null;
+  /** Attached when this shop card came from `POST /scan-copy/shops` (paper-original pricing). */
+  scanCopy?: ScanCopyShopMeta | null;
 };
 
 export type ExpressKnockStatus = "waiting" | "accepted" | "declined" | "expired" | "withdrawn" | (string & {});
@@ -8632,4 +8638,242 @@ export async function reviewExpressGroup(
     body: JSON.stringify(body),
   });
   return result.review;
+}
+
+// ---------------------------------------------------------------------------
+// Scan and copy (paper-original drop-off orders) — docs/SCAN_AND_COPY_API.md
+// ---------------------------------------------------------------------------
+
+export type ScanCopyOriginalSize = "a4" | "a3" | "a1" | "20x30" | "24x36" | "other";
+
+export type ScanCopyStep = {
+  key: "paid" | "dropoff" | "scanning" | "ready" | "returned" | (string & {});
+  label: string;
+  state: "done" | "current" | "upcoming" | (string & {});
+};
+
+export type ScanCopyCorrection = {
+  id: string;
+  status: "pending_client" | "awaiting_topup" | "applied" | "declined" | (string & {});
+  reason?: string | null;
+  fromSize: ScanCopyOriginalSize | (string & {});
+  fromSizeLabel: string;
+  fromSheets: number;
+  toSize: ScanCopyOriginalSize | (string & {});
+  toSizeLabel: string;
+  toSheets: number;
+  oldTotalMinor: number;
+  newTotalMinor: number;
+  differenceMinor: number;
+  direction: "increase" | "decrease" | "none" | (string & {});
+  changeRequestId?: string | null;
+  refundRequestId?: string | null;
+  refundStatus?: string | null;
+  proposedAt?: string | null;
+  answeredAt?: string | null;
+  appliedAt?: string | null;
+};
+
+export type ScanCopyShopSummary = {
+  supplierId: string;
+  name: string;
+  address: string;
+  location: OrderPoint | null;
+  hoursLabel: string | null;
+  openUntil: string | null;
+};
+
+export type ScanCopyOrder = {
+  isPaperOriginal: true;
+  badge: "DROP-OFF" | (string & {});
+  ticketLabel?: string;
+  status:
+    | "awaiting_payment"
+    | "awaiting_dropoff"
+    | "correction_pending"
+    | "scanning_and_printing"
+    | "ready"
+    | "completed"
+    | "cancelled"
+    | (string & {});
+  originalSize: ScanCopyOriginalSize | (string & {});
+  originalSizeLabel: string;
+  customWidthMm?: number | null;
+  sheets: number;
+  copies: number;
+  totalPrints: number;
+  printPaper: string;
+  colour: "bw" | "colour" | (string & {});
+  sides: "one" | "two" | (string & {});
+  planType?: string | null;
+  timingMode: "asap" | "scheduled" | (string & {});
+  scheduledDate?: string | null;
+  walletProvider?: string | null;
+  paidAt?: string | null;
+  dropOffDeadlineAt?: string | null;
+  originalVerifiedAt?: string | null;
+  originalReceivedAt?: string | null;
+  readyAt?: string | null;
+  readyBy?: string | null;
+  originalReturned: boolean;
+  originalReturnedAt?: string | null;
+  originalReturnMethod?: string | null;
+  returnInSamePackage?: boolean;
+  scanDeletedAt?: string | null;
+  pricing?: {
+    sheets: number;
+    copies: number;
+    totalPrints: number;
+    clientTotalMinor: number;
+    deliveryFeeMinor: number;
+  };
+  pendingCorrection?: ScanCopyCorrection | null;
+  corrections?: ScanCopyCorrection[];
+  steps?: ScanCopyStep[];
+  shop?: ScanCopyShopSummary | null;
+  dropOffCode?: string | null;
+  noDropOff?: {
+    deadlineAt?: string | null;
+    reminder1SentAt?: string | null;
+    reminder2SentAt?: string | null;
+    autoCancelledAt?: string | null;
+    refundRequestId?: string | null;
+  } | null;
+  unclaimed?: {
+    readyAt?: string | null;
+    keepUntilAt?: string | null;
+    reminder7SentAt?: string | null;
+    reminder21SentAt?: string | null;
+    retentionEndedNotifiedAt?: string | null;
+  } | null;
+};
+
+export type ScanCopyShopMeta = {
+  supplierServiceId: string;
+  catalogItemId: string;
+  maxScanWidthMm: number;
+  hoursLabel: string | null;
+  openUntil: string | null;
+  readyNote: string;
+  sheets: number;
+  copies: number;
+  totalPrints: number;
+  clientItemSubtotalMinor: number;
+  deliveryFeeMinor: number;
+  totalMinor: number;
+};
+
+export type ScanCopyShop = {
+  supplierId: string;
+  supplierServiceId: string;
+  catalogItemId: string;
+  verified: boolean;
+  verificationLevel: "verified" | "starter" | (string & {});
+  printerType: "shop" | (string & {});
+  name: string;
+  address: string;
+  location: OrderPoint | null;
+  hoursLabel: string | null;
+  openUntil: string | null;
+  distanceMeters: number;
+  distanceZone: { key: string; label: string } | null;
+  zone: { code: "A" | "B" | "C" | null; key: string; label: string } | null;
+  deliveryFeeMinor: number | null;
+  walkingTimeMinutes: number | null;
+  maxScanWidthMm: number;
+  isOpenNow: boolean;
+  selectable: boolean;
+  rating: { average: number; count: number } | null;
+  jobsAhead: number;
+  readyNote: string;
+  quote: {
+    status: string;
+    sheets: number;
+    copies: number;
+    totalPrints: number;
+    clientItemSubtotalMinor: number;
+    deliveryFeeMinor: number;
+    totalMinor: number;
+  };
+  price: {
+    printingMinor: number;
+    deliveryFeeMinor: number;
+    totalMinor: number;
+  };
+};
+
+export type ScanCopyShopsBody = {
+  originalSize: ScanCopyOriginalSize;
+  customWidthMm?: number | null;
+  sheets: number;
+  copies: number;
+  printPaper: string;
+  colour: "bw" | "colour";
+  sides: "one" | "two";
+  planType?: string | null;
+  fulfillmentMode: "pickup" | "delivery";
+  location: { lat: number; lng: number; label?: string };
+  dropoff?: { lat: number; lng: number; label: string } | null;
+  scheduledDate?: string | null;
+  timingMode: "asap" | "scheduled";
+  sort?: "nearest" | "cheapest" | "top_rated";
+};
+
+export type ScanCopyShopsRead = {
+  shops: ScanCopyShop[];
+  timingMode: "asap" | "scheduled";
+  scheduledDate: string | null;
+  originalSize: ScanCopyOriginalSize;
+  originalSizeLabel: string;
+  sheets: number;
+  copies: number;
+};
+
+export type CreateScanCopyOrderBody = ScanCopyShopsBody & {
+  supplierId: string;
+  expectedTotalMinor?: number;
+  note?: string;
+  payment?: {
+    method: "qr_manual";
+    reference: string;
+    proofFileId: string;
+    walletProvider?: string;
+  } | null;
+  artworkRights?: ArtworkRightsBody | null;
+};
+
+export async function readScanCopyShops(
+  body: ScanCopyShopsBody,
+  signal?: AbortSignal,
+): Promise<ScanCopyShopsRead> {
+  return request<ScanCopyShopsRead>("/scan-copy/shops", {
+    method: "POST",
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+export async function createScanCopyOrder(
+  body: CreateScanCopyOrderBody,
+  idempotencyKey?: string,
+): Promise<{ order: Order }> {
+  return request<{ order: Order }>("/scan-copy/orders", {
+    method: "POST",
+    ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
+    body: JSON.stringify(body),
+  });
+}
+
+export async function respondScanCopyCorrection(
+  orderId: string,
+  body: {
+    correctionId: string;
+    expectedVersion?: number;
+    decision: "approve" | "decline";
+  },
+): Promise<{ order: Order }> {
+  return request<{ order: Order }>(`/orders/${encodeURIComponent(orderId)}/scan-copy/correction/respond`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }

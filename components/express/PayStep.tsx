@@ -50,6 +50,7 @@ import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
 import { expressChoices, expressFlow, useExpress } from "@/store/express";
+import { originalSizeLabel, scanCopyRequestBody } from "@/lib/scanCopy";
 import { requestContext, useExpressRequest } from "@/store/expressRequest";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useSession } from "@/store/session";
@@ -61,7 +62,9 @@ export const EXPRESS_PAYMENT_OWNER = "express";
 
 function useExpressPay() {
   const prints = useExpress((state) => state.prints);
+  const paperOriginal = useExpress((state) => state.paperOriginal);
   const supplierId = useExpress((state) => state.supplierId);
+  const chosenShop = useExpress((state) => state.chosenShop);
   const fareLimit = useExpress((state) => state.fareLimit);
   const fulfilment = useExpress((state) => state.fulfilment);
   const place = useExpress((state) => state.place);
@@ -72,40 +75,48 @@ function useExpressPay() {
   const links = useExpress((state) => state.links);
   const choices = expressChoices({ prints, supplierId, fulfilment, place, fareLimit, shopsOnly, verifiedOnly, links });
   const key = choicesKey(choices);
-  const draft = draftState.status === "ready" && draftState.key === key ? draftState.draft : null;
+  const draft = paperOriginal ? null : (draftState.status === "ready" && draftState.key === key ? draftState.draft : null);
   const settings = usePlatformSettings((state) => state.settings);
   const user = useSession((state) => state.user);
-  const quote = draft?.quote ?? null;
+  const quote = paperOriginal ? (chosenShop?.quote ?? null) : (draft?.quote ?? null);
   const cash = cashCheckoutChoice(
     settings,
     user,
     quote ? ({ fulfillmentMode: fulfilment, clientQuote: quote } as unknown as api.Cart) : null,
   );
   const method = useExpressPayment((state) => state.method);
-  // A3: checkout takes no payment; the client pays once the shop accepts.
-  const payLater = draft?.paymentTiming === "after_acceptance" && !voucherSettlesUpFront(quote);
-  const noCash = voucherSettlesUpFront(quote);
+  // A3: checkout takes no payment; the client pays once the shop accepts. Paper originals always pay upfront.
+  const payLater = !paperOriginal && draft?.paymentTiming === "after_acceptance" && !voucherSettlesUpFront(quote);
+  const noCash = !paperOriginal && voucherSettlesUpFront(quote);
   const shops = useExpress((state) => state.shops);
   const whoPrints = useExpress((state) => state.whoPrints);
-  const amountMinor = payableMinor(quote);
+  const amountMinor = paperOriginal ? (quote?.totalMinor ?? null) : payableMinor(quote);
   // No shop, no quote, no amount: nothing on this step may ask for money (9BA29059).
-  const payBlocker = expressPayBlocker({
-    place: place != null,
-    fulfilment,
-    withPrinter: whoPrints === "on",
-    shopCount: shops ? shops.length : null,
-    shopChosen: supplierId != null || (whoPrints === "on" && fareLimit != null),
-    draft: draftState.status === "idle" || draftState.key !== key ? "idle" : draftState.status,
-    draftMessage: draftState.status === "error" ? draftState.message : null,
-    amountMinor,
-    asksPayment: !noCash && !payLater,
-  });
+  const payBlocker = paperOriginal
+    ? (!place || (fulfilment === "delivery" && !place.addressId)
+        ? { kind: "stop" as const, line: fulfilment === "delivery" ? "Choose a saved place to deliver to." : "Choose where you are first." }
+        : !chosenShop || amountMinor == null
+          ? { kind: "no_shop" as const, line: "Choose a Scan and copy shop first." }
+          : null)
+    : expressPayBlocker({
+        place: place != null,
+        fulfilment,
+        withPrinter: whoPrints === "on",
+        shopCount: shops ? shops.length : null,
+        shopChosen: supplierId != null || (whoPrints === "on" && fareLimit != null),
+        draft: draftState.status === "idle" || draftState.key !== key ? "idle" : draftState.status,
+        draftMessage: draftState.status === "error" ? draftState.message : null,
+        amountMinor,
+        asksPayment: !noCash && !payLater,
+      });
   return {
+    paperOriginal,
+    chosenShop,
     draft,
     draftState,
     quote,
-    cash: payLater ? { ...cash, eligible: false } : cash,
-    cashSelected: !payLater && cash.eligible && method === "cash",
+    cash: payLater || paperOriginal ? { ...cash, eligible: false } : cash,
+    cashSelected: !payLater && !paperOriginal && cash.eligible && method === "cash",
     noCash,
     payLater,
     amountMinor,
@@ -342,7 +353,7 @@ export function PayStep() {
   const place = useExpress((state) => state.place);
   const method = useExpressPayment((state) => state.method);
   const proofState = useExpressPayment((state) => state.proof);
-  const { draft, draftState, quote, cash, noCash, payLater, amountMinor, payBlocker } = useExpressPay();
+  const { paperOriginal, chosenShop, draft, draftState, quote, cash, noCash, payLater, amountMinor, payBlocker } = useExpressPay();
   const withPrinter = useExpress((state) => state.whoPrints === "on");
   const [sheet, setSheet] = useState<"shop" | "place" | "pay" | "qr" | null>(null);
   // A sheet reports its close once its slide-out ends. By then "Show the QR to
@@ -429,7 +440,19 @@ export function PayStep() {
           open={totalOpen}
           onToggle={() => setTotalOpen((open) => !open)}
         >
-          {draft && quote ? (
+          {paperOriginal && quote ? (
+            <View className="gap-1">
+              <MoneyLine
+                label={`Scan & printing (${paperOriginal.sheets} ${originalSizeLabel(paperOriginal.size)} ${paperOriginal.sheets === 1 ? "sheet" : "sheets"}${chosenShop?.scanCopy ? ` · ${chosenShop.scanCopy.totalPrints} ${chosenShop.scanCopy.totalPrints === 1 ? "print" : "prints"}` : ""})`}
+                value={quote.clientItemSubtotalMinor != null ? api.formatPhp(quote.clientItemSubtotalMinor) : "—"}
+              />
+              {fulfilment === "delivery" ? (
+                <MoneyLine label="Delivery" value={quote.deliveryFeeMinor != null ? api.formatPhp(quote.deliveryFeeMinor) : "—"} />
+              ) : null}
+              <View className="my-1 h-px bg-outline-subtle" />
+              <MoneyLine label="Total" value={quote.totalMinor != null ? api.formatPhp(quote.totalMinor) : "—"} strong />
+            </View>
+          ) : draft && quote ? (
             <Breakdown quote={quote} cartId={draft.cartId} delivery={fulfilment === "delivery"} />
           ) : (
             <Text className="text-caption text-text-muted">
@@ -508,9 +531,10 @@ function useCheckoutError(error: string | PaymentRefusal | null, quote: api.Expr
 
 export function PayFooter() {
   const router = useRouter();
-  const { draft, quote, cashSelected, noCash, payLater, ticked, payBlocker } = useExpressPay();
+  const { paperOriginal, chosenShop, draft, quote, cashSelected, noCash, payLater, ticked, payBlocker } = useExpressPay();
   const fulfilment = useExpress((state) => state.fulfilment);
   const place = useExpress((state) => state.place);
+  const prints = useExpress((state) => state.prints);
   const proof = useExpressPayment((state) => state.proof);
   const reference = useExpressPayment((state) => state.reference);
   const rights = useArtworkRights((state) => state.agreed[EXPRESS_RIGHTS_SCOPE] === true);
@@ -539,7 +563,7 @@ export function PayFooter() {
 
   const paid = noCash || payLater || cashSelected || (proof.phase === "stored" && Boolean(proof.fileId) && checkPaymentReference(reference).ok);
   const blocker = payBlocker?.line ?? blockerLine({
-    draft: Boolean(draft),
+    draft: paperOriginal ? Boolean(chosenShop && quote?.totalMinor != null) : Boolean(draft),
     ticked,
     delivery: fulfilment === "delivery",
     addressOk: Boolean(place?.addressId),
@@ -551,6 +575,64 @@ export function PayFooter() {
     // How to order's sample is never placed.
     if (useExpress.getState().sample) return;
     setAttempted(true);
+    if (paperOriginal) {
+      const print = prints[0];
+      if (blocker || !chosenShop || !place || !print || !quote?.totalMinor || busy) return;
+      setBusy(true);
+      setError(null);
+      setPlacedNote(null);
+      const flow = expressFlow();
+      const current = () => expressFlow() === flow;
+      const scanKey = `scan_copy_${chosenShop.supplierId}_${paperOriginal.size}_${paperOriginal.sheets}_${print.copies}_${quote.totalMinor}`;
+      try {
+        const artworkRights = await artworkRightsPayload();
+        if (!current() || useExpress.getState().leaving) return;
+        const base = scanCopyRequestBody({
+          paperOriginal,
+          print,
+          fulfilment,
+          place,
+          sort: useExpress.getState().printerSort,
+        });
+        const { order } = await api.createScanCopyOrder(
+          {
+            ...base,
+            supplierId: chosenShop.supplierId,
+            expectedTotalMinor: quote.totalMinor,
+            ...(print.note.trim() ? { note: print.note.trim() } : {}),
+            payment: {
+              method: "qr_manual",
+              reference: reference.trim(),
+              proofFileId: proof.fileId as string,
+            },
+            artworkRights,
+          },
+          checkoutKey(scanKey),
+        );
+        settleCheckoutKey(scanKey);
+        if (!current()) return;
+        placed.current = true;
+        useExpress.getState().leave();
+        requestAnimationFrame(() => router.replace({ pathname: "/order/[id]", params: { id: order.id } }));
+      } catch (failure) {
+        settleCheckoutKey(scanKey);
+        const code = apiErrorCode(failure);
+        if (code === "scan_copy_shop_unavailable" || code === "scan_copy_price_changed") {
+          void useExpress.getState().loadPrinters();
+          setError(
+            code === "scan_copy_price_changed"
+              ? "The shop's price updated. Review the refreshed price and try again."
+              : "That shop is no longer available for this size. Choose another shop.",
+          );
+          useExpress.getState().goTo("printer");
+        } else {
+          setError(userFacingError(failure, "Your order was not placed. Try again."));
+        }
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (blocker || !draft || busy) return;
     setBusy(true);
     setError(null);

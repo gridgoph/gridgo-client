@@ -55,6 +55,15 @@ import {
   usesShopPrices,
 } from "@/lib/whoPrints";
 import { cardTotal, isAskPrice, isExpressUnavailable, isPricePending, mapSort, NO_FILTERS, paymentOpening, sortShops, type ExpressPaymentOpening, type MapFilters } from "@/lib/printerMap";
+import {
+  clampScanCopySheets,
+  PAPER_ORIGINAL_FILE_ID,
+  paperOriginalDefaultPrint,
+  paperOriginalSyntheticFile,
+  scanCopyRequestBody,
+  scanCopyShopToExpressShop,
+  type PaperOriginal,
+} from "@/lib/scanCopy";
 
 /** "printer" is "Who prints it?" — shown only when the API offers the printer choice. */
 export type ExpressStep = "files" | "preview" | "printer" | "pay";
@@ -274,9 +283,18 @@ type ExpressState = {
   previewView: "settings" | "pages";
   /** "From" totals by `fromKey`: the cheapest near-you checkout total for those exact settings. */
   fromPrices: Record<string, FromPrice>;
+  /** Paper original added on the Files step (Scan and copy). Null for normal digital orders. */
+  paperOriginal: PaperOriginal | null;
+  /** Optional YYYY-MM-DD when opened from "Plan it for later". Kept on paper-original drop-off. */
+  scheduledDate: string | null;
 
   /** Fills the flow with the guide's sample file, shop and price. */
   startSample: () => void;
+  setScheduledDate: (date: string | null) => void;
+  addPaperOriginal: (size?: api.ScanCopyOriginalSize) => void;
+  setPaperSize: (size: api.ScanCopyOriginalSize) => void;
+  setPaperSheets: (sheets: number) => void;
+  removePaperOriginal: () => void;
 
   leave: () => void;
   goTo: (step: ExpressStep) => void;
@@ -534,6 +552,8 @@ const INITIAL = {
   previewError: null as string | null,
   previewView: "settings" as "settings" | "pages",
   fromPrices: {} as Record<string, FromPrice>,
+  paperOriginal: null as PaperOriginal | null,
+  scheduledDate: null as string | null,
 };
 
 /** A prepared result for this print's exact settings, if GRIDGO has answered. */
@@ -542,7 +562,8 @@ export function previewFor(state: Pick<ExpressState, "previews">, print: Express
 }
 
 /** Every file prepared (or failed to the original-file fallback): the map and draft can quote. */
-export function previewsSettled(state: Pick<ExpressState, "previews" | "printVersion">, prints: ExpressPrint[]): boolean {
+export function previewsSettled(state: Pick<ExpressState, "previews" | "printVersion"> & { paperOriginal?: PaperOriginal | null }, prints: ExpressPrint[]): boolean {
+  if (state.paperOriginal != null) return true;
   if (state.printVersion !== 2) return true;
   return prints.every((print) => {
     const status = previewFor(state, print)?.status;
@@ -551,7 +572,10 @@ export function previewsSettled(state: Pick<ExpressState, "previews" | "printVer
 }
 
 /** What a printer read is bound to: every file's print settings and copies. Sort, filters and place refresh in place. */
-export function printsKey(prints: ExpressPrint[]): string {
+export function printsKey(prints: ExpressPrint[], paperOriginal?: PaperOriginal | null): string {
+  if (paperOriginal) {
+    return JSON.stringify(["scan_copy", paperOriginal.size, paperOriginal.sheets, paperOriginal.scheduledDate, prints.map((print) => [specKey(print), print.product, print.copies])]);
+  }
   return JSON.stringify(prints.map((print) => [specKey(print), print.product, print.copies]));
 }
 
@@ -575,7 +599,7 @@ export function printerQuery(
 
 /** Whether `printers` answers the map as it is now asked (gridgo-client#546). */
 export function printersAnswered(
-  state: Pick<ExpressState, "printers" | "printersFor" | "printersQuery" | "shops" | "prints" | "place" | "fulfilment" | "printerSort" | "rerouteFor">,
+  state: Pick<ExpressState, "printers" | "printersFor" | "printersQuery" | "shops" | "prints" | "place" | "fulfilment" | "printerSort" | "rerouteFor"> & { paperOriginal?: PaperOriginal | null },
 ): boolean {
   if (!currentPrinters(state).printers) return false;
   return state.printersQuery == null || state.printersQuery === printerQuery(state);
@@ -586,10 +610,10 @@ export type PrinterRequest = { key: string; status: "pending" | "failed"; error:
 
 /** Everything a printer read answers for: where, how, the sort, and the prints. */
 export function printerRequestKey(
-  state: Pick<ExpressState, "place" | "fulfilment" | "printerSort" | "rerouteFor" | "prints">,
+  state: Pick<ExpressState, "place" | "fulfilment" | "printerSort" | "rerouteFor" | "prints"> & { paperOriginal?: PaperOriginal | null },
 ): string | null {
   const query = printerQuery(state);
-  return query == null ? null : JSON.stringify([query, printsKey(state.prints)]);
+  return query == null ? null : JSON.stringify([query, printsKey(state.prints, state.paperOriginal)]);
 }
 
 /**
@@ -619,9 +643,9 @@ export const PRINTERS_READ_TIMEOUT_MS = 20_000;
 export const PRINTERS_SLOW = "Finding printers is taking too long. Check your connection and try again.";
 
 export function currentPrinters(
-  state: Pick<ExpressState, "printers" | "printersFor" | "shops" | "prints">,
+  state: Pick<ExpressState, "printers" | "printersFor" | "shops" | "prints"> & { paperOriginal?: PaperOriginal | null },
 ): { printers: api.ExpressPrintersRead | null; shops: ExpressShop[] | null; stale: boolean } {
-  const stale = state.printers != null && state.printersFor != null && state.printersFor !== printsKey(state.prints);
+  const stale = state.printers != null && state.printersFor != null && state.printersFor !== printsKey(state.prints, state.paperOriginal);
   return stale ? { printers: null, shops: null, stale } : { printers: state.printers, shops: state.shops, stale };
 }
 
@@ -1124,8 +1148,8 @@ async function readScopedPrinters(orderId: string): Promise<void> {
  * "Finding price…" after a change is held until the priced read lands.
  */
 /** Whether the chosen card was read for these prints (or was never bound to any). */
-export function pickCurrent(state: Pick<ExpressState, "chosenFor" | "prints">): boolean {
-  return state.chosenFor == null || state.chosenFor === printsKey(state.prints);
+export function pickCurrent(state: Pick<ExpressState, "chosenFor" | "prints"> & { paperOriginal?: PaperOriginal | null }): boolean {
+  return state.chosenFor == null || state.chosenFor === printsKey(state.prints, state.paperOriginal);
 }
 
 /**
@@ -1136,7 +1160,7 @@ export function pickCurrent(state: Pick<ExpressState, "chosenFor" | "prints">): 
  * (`loadPrinters`); the priced read follows when they settle.
  */
 export function readsPrintersOnPreview(
-  state: Pick<ExpressState, "whoPrints" | "supplierId" | "chosenFor" | "chosenShop" | "shops" | "prints" | "printers" | "printersFor">,
+  state: Pick<ExpressState, "whoPrints" | "supplierId" | "chosenFor" | "chosenShop" | "shops" | "prints" | "printers" | "printersFor"> & { paperOriginal?: PaperOriginal | null },
 ): boolean {
   if (state.whoPrints === "off") return false;
   if (state.whoPrints === "unknown" || state.printers?.pricesPending || currentPrinters(state).stale) return true;
@@ -1146,7 +1170,7 @@ export function readsPrintersOnPreview(
 }
 
 export function printerPickReady(
-  state: Pick<ExpressState, "fareLimit" | "supplierId" | "chosenShop" | "chosenFor" | "shops" | "prints" | "previews" | "printVersion">,
+  state: Pick<ExpressState, "fareLimit" | "supplierId" | "chosenShop" | "chosenFor" | "shops" | "prints" | "previews" | "printVersion"> & { paperOriginal?: PaperOriginal | null },
 ): boolean {
   // A print still being prepared has no price anywhere yet (UX review of #529).
   if (!previewsSettled(state, state.prints)) return false;
@@ -1182,6 +1206,88 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   presetPlan: (planType, target = null) => set({ planPreset: planType, planTarget: planType ? target : null }),
   setOpenedFrom: (from) => set({ openedFrom: from }),
+  setScheduledDate: (scheduledDate) => {
+    const current = get().paperOriginal;
+    set({
+      scheduledDate,
+      ...(current ? { paperOriginal: { ...current, scheduledDate } } : {}),
+    });
+  },
+  addPaperOriginal: (size = "a4") => {
+    const state = get();
+    if (state.sample || state.group) return;
+    if (state.files.length > 0 || state.uploads.length > 0 || state.links.length > 0) return;
+    const paperOriginal: PaperOriginal = {
+      size,
+      sheets: 1,
+      scheduledDate: state.scheduledDate,
+    };
+    const print = paperOriginalDefaultPrint(paperOriginal);
+    set({
+      paperOriginal,
+      prints: [print],
+      activeFileId: PAPER_ORIGINAL_FILE_ID,
+      removed: null,
+      linkOpen: false,
+      whoPrints: "on",
+      supplierId: null,
+      chosenShop: null,
+      chosenFor: null,
+      printers: null,
+      printersFor: null,
+      printersQuery: null,
+      shops: null,
+      shopsError: null,
+      tickedKey: null,
+    });
+  },
+  setPaperSize: (size) => {
+    const state = get();
+    if (!state.paperOriginal || state.paperOriginal.size === size) return;
+    const paperOriginal: PaperOriginal = { ...state.paperOriginal, size };
+    const prior = state.prints.find((row) => row.fileId === PAPER_ORIGINAL_FILE_ID) ?? null;
+    const print = paperOriginalDefaultPrint(paperOriginal, prior);
+    set({
+      paperOriginal,
+      prints: [print],
+      tickedKey: null,
+      supplierId: null,
+      chosenShop: null,
+      chosenFor: null,
+    });
+  },
+  setPaperSheets: (sheets) => {
+    const state = get();
+    if (!state.paperOriginal) return;
+    const next = clampScanCopySheets(sheets);
+    if (next === state.paperOriginal.sheets) return;
+    set({
+      paperOriginal: { ...state.paperOriginal, sheets: next },
+      tickedKey: null,
+      supplierId: null,
+      chosenShop: null,
+      chosenFor: null,
+    });
+  },
+  removePaperOriginal: () => {
+    const state = get();
+    if (!state.paperOriginal) return;
+    set({
+      paperOriginal: null,
+      prints: [],
+      activeFileId: null,
+      supplierId: null,
+      chosenShop: null,
+      chosenFor: null,
+      printers: null,
+      printersFor: null,
+      printersQuery: null,
+      shops: null,
+      shopsError: null,
+      tickedKey: null,
+      step: "files",
+    });
+  },
   beginExpressCheckout: (cartId, at) => {
     const kept = get().checkouts[cartId];
     set({ checkouts: { ...get().checkouts, [cartId]: { at: kept?.at ?? at, open: true } } });
@@ -1341,7 +1447,10 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   changePrint: (fileId, change) => {
     const state = get();
-    const file = state.files.find((row) => row.fileId === fileId);
+    const file =
+      state.paperOriginal && fileId === PAPER_ORIGINAL_FILE_ID
+        ? paperOriginalSyntheticFile(state.paperOriginal)
+        : state.files.find((row) => row.fileId === fileId);
     if (!file) return;
     set({ prints: state.prints.map((print) => (print.fileId === fileId ? changePrint(file, print, change) : print)) });
   },
@@ -1434,7 +1543,77 @@ export const useExpress = create<ExpressState>((set, get) => ({
   loadPrinters: async () => {
     const state = get();
     if (state.rerouteFor?.scoped) return loadScopedPrinters(state.rerouteFor.orderId);
-    if (state.sample || state.group || state.whoPrints === "off") return;
+    if (state.sample || state.group) return;
+    if (state.paperOriginal) {
+      const print = state.prints[0];
+      const place = state.place;
+      if (!print || !place) return;
+      if (state.fulfilment === "delivery" && !place.addressId) return;
+      const body = scanCopyRequestBody({
+        paperOriginal: state.paperOriginal,
+        print,
+        fulfilment: state.fulfilment,
+        place,
+        sort: state.printerSort,
+      });
+      const key = `scan_copy:${JSON.stringify(body)}`;
+      if (key === printerRead?.key) return;
+      printerRead?.controller.abort();
+      const controller = new AbortController();
+      printerRead = { key, controller };
+      const readFor = printsKey(state.prints, state.paperOriginal);
+      const query = printerQuery(state);
+      const requestKey = printerRequestKey(state);
+      const seq = ++printersSeq;
+      const stillCurrent = () => seq === printersSeq && printerRequestKey(get()) === requestKey;
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, PRINTERS_READ_TIMEOUT_MS);
+      set({ printersLoading: true, shopsError: null, printerRequest: requestKey ? { key: requestKey, status: "pending", error: null } : null });
+      const fail = (message: string) =>
+        set({ printersLoading: false, shopsError: message, printerRequest: requestKey ? { key: requestKey, status: "failed", error: message } : null });
+      try {
+        const read = await api.readScanCopyShops(body, controller.signal);
+        if (!stillCurrent()) return;
+        const available = read.shops.map(scanCopyShopToExpressShop);
+        useExpressShops.getState().remember(available);
+        const current = get();
+        const fresh = current.supplierId ? available.find((row) => row.supplierId === current.supplierId) : undefined;
+        const lost = current.supplierId != null && !fresh;
+        set({
+          whoPrints: "on",
+          printers: {
+            shops: available,
+            sort: mapSort(current.printerSort),
+            expanded: false,
+            expandedZones: [],
+            expansionReason: null,
+            fareBands: [],
+          },
+          printersFor: readFor,
+          printersQuery: query,
+          printerRequest: null,
+          shops: available,
+          printersLoading: false,
+          ...(fresh ? { chosenShop: fresh, chosenFor: readFor } : {}),
+          ...(lost ? { supplierId: null, chosenShop: null, chosenFor: null } : {}),
+        });
+      } catch (error) {
+        if (!stillCurrent()) return;
+        if (timedOut) {
+          fail(PRINTERS_SLOW);
+          return;
+        }
+        fail(userFacingError(error, "Printers could not load. Try again."));
+      } finally {
+        clearTimeout(timer);
+        if (printerRead?.controller === controller) printerRead = null;
+      }
+      return;
+    }
+    if (state.whoPrints === "off") return;
     const body = printersBody(state);
     if (!body) return;
     // Every preview poll changes the previews; the pending read is sent once
@@ -1614,8 +1793,8 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   refreshDraft: async () => {
     const state = get();
-    // Picking for a waiting request sends through the reroute route: no new order, no draft.
-    if (state.sample || state.group || state.rerouteFor) return;
+    // Picking for a waiting request sends through the reroute route; Scan & Copy books via POST /scan-copy/orders.
+    if (state.sample || state.group || state.rerouteFor || state.paperOriginal) return;
     const body = draftBody(state);
     if (!body) {
       if (state.draft.status !== "idle") set({ draft: { status: "idle" } });
@@ -1691,7 +1870,10 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const state = get();
     set({
       prints: state.prints.map((print) => {
-        const file = state.files.find((row) => row.fileId === print.fileId);
+        const file =
+          state.paperOriginal && print.fileId === PAPER_ORIGINAL_FILE_ID
+            ? paperOriginalSyntheticFile(state.paperOriginal)
+            : state.files.find((row) => row.fileId === print.fileId);
         const next = {
           ...print,
           product,
@@ -1717,7 +1899,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   preparePreview: async (options) => {
     const state = get();
-    if (state.leaving || state.sample || state.group || state.printVersion !== 2 || !state.prints.length) return;
+    if (state.leaving || state.sample || state.group || state.paperOriginal || state.printVersion !== 2 || !state.prints.length) return;
     if (state.files.some((file) => expressFileProblem(file))) return;
     const prints = state.prints;
     // A failed file counts as settled, so Try again on it used to return here
@@ -1773,7 +1955,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   loadFromPrice: async (prints) => {
     const state = get();
-    if ((state.step !== "files" && state.step !== "preview") || state.leaving || state.sample || state.group || state.printVersion !== 2 || state.whoPrints === "off" || !prints.length) return;
+    if ((state.step !== "files" && state.step !== "preview") || state.leaving || state.sample || state.group || state.paperOriginal || state.printVersion !== 2 || state.whoPrints === "off" || !prints.length) return;
     const where = placeBody(state);
     if (!where) return;
     if (prints.length !== state.prints.length || prints.some((print, index) => print.fileId !== state.prints[index].fileId)) return;
@@ -1888,7 +2070,7 @@ useExpress.subscribe((state, previous) => {
   // A printer read still out was asked for the previous prints (a file
   // added or removed changes them too): its answer must not land, nor touch
   // the pick. The screen asks again for these prints.
-  if (state.prints !== previous.prints) {
+  if (state.prints !== previous.prints || state.paperOriginal !== previous.paperOriginal) {
     if (preparationKey(state.prints) !== preparationKey(previous.prints)) previewRead?.abort();
     cancelPrinterRead();
     // The pending read it dropped is no longer sent: back on the same print, it is asked again.

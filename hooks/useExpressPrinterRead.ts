@@ -11,6 +11,7 @@ import { previewsSettled, readsPrintersOnPreview, useExpress } from "@/store/exp
 export function useExpressPrinterRead(enabled: boolean, focused = true) {
   const step = useExpress((state) => state.step);
   const prints = useExpress((state) => state.prints);
+  const paperOriginal = useExpress((state) => state.paperOriginal);
   const prepared = useExpress((state) => previewsSettled(state, state.prints));
   const previewReads = useExpress(readsPrintersOnPreview);
   const place = useExpress((state) => state.place);
@@ -29,5 +30,5 @@ export function useExpressPrinterRead(enabled: boolean, focused = true) {
     }
     const timer = setTimeout(() => void useExpress.getState().loadPrinters(), 450);
     return () => clearTimeout(timer);
-  }, [reads, prints, prepared, place, fulfilment, sort]);
+  }, [reads, prints, paperOriginal, prepared, place, fulfilment, sort]);
 }

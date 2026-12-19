@@ -11,7 +11,7 @@ import { StepLabelMeasurer, useStepLabelFit } from "@/components/express/StepLab
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { expressPillCompact, HEADER_TITLE_GAP, headerTitleScale, HEADER_TITLE_WRAP_SCALE } from "@/lib/headerTitle";
 import { useThemeColors } from "@/hooks/useTheme";
-import type { ExpressStep } from "@/store/express";
+import { useExpress, type ExpressStep } from "@/store/express";
 
 /** The header's mark: this is Express, not a custom print. */
 export function ExpressPill({ compact = false }: { compact?: boolean }) {
@@ -24,6 +24,23 @@ export function ExpressPill({ compact = false }: { compact?: boolean }) {
     >
       <Zap size={compact ? 16 : 12} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} aria-hidden />
       {compact ? null : <Text className="text-caption font-bold text-action-yellow-on">EXPRESS</Text>}
+    </View>
+  );
+}
+
+/**
+ * The header's mark when a paper original is added (Scan and copy):
+ * white pill with dark bold text in dark mode, inverted monochrome ink pill in light mode.
+ */
+export function DropOffPill() {
+  return (
+    <View
+      testID="dropoff-pill"
+      accessible
+      accessibilityLabel="Drop-off"
+      className="flex-row items-center justify-center rounded-pill bg-accent px-2.5 py-1"
+    >
+      <Text className="text-caption font-bold text-accent-on">DROP-OFF</Text>
     </View>
   );
 }
@@ -117,6 +134,8 @@ export const expressHeaderOptions = {
  */
 export function ExpressHeaderPill() {
   const { fontScale } = useWindowDimensions();
+  const isPaperOriginal = useExpress((state) => state.paperOriginal != null);
+  if (isPaperOriginal) return <DropOffPill />;
   return <ExpressPill compact={expressPillCompact(fontScale)} />;
 }
 

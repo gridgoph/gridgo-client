@@ -59,6 +59,7 @@ import { pinPesos } from "@/lib/printerMap";
 import { usesShopPrices } from "@/lib/whoPrints";
 import { liveGeneration } from "@/lib/live";
 import { cancelFromPriceReads, expressChoices, fromKey, previewFor, previewsSettled, useExpress, type FromPrice } from "@/store/express";
+import { formatScheduledDay, paperOriginalSyntheticFile } from "@/lib/scanCopy";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 type RowKey = "pages" | "paper" | "printAs" | "layout" | "note";
@@ -423,6 +424,7 @@ export function PreviewStep({ focused = true }: { focused?: boolean }) {
 function OneScreenPreview({ focused }: { focused: boolean }) {
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
+  const paperOriginal = useExpress((state) => state.paperOriginal);
   const activeFileId = useExpress((state) => state.activeFileId);
   const previews = useExpress((state) => state.previews);
   const previewError = useExpress((state) => state.previewError);
@@ -430,20 +432,20 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
   const fulfilment = useExpress((state) => state.fulfilment);
   const fromPrices = useExpress((state) => state.fromPrices);
   const sample = useExpress((state) => state.sample);
-  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
+  const offersA3 = useExpress((state) => !state.group && !state.sample && !state.paperOriginal && state.whoPrints !== "off");
   const lightMaxBps = usePlatformSettings((state) => state.settings?.expressLightColourMaxBps) ?? LIGHT_MAX_BPS_DEFAULT;
   const [viewer, setViewer] = useState<{ index: number } | null>(null);
-  const index = Math.max(0, files.findIndex((row) => row.fileId === activeFileId));
-  const file = files[index];
+  const index = paperOriginal ? 0 : Math.max(0, files.findIndex((row) => row.fileId === activeFileId));
+  const file = paperOriginal ? paperOriginalSyntheticFile(paperOriginal) : files[index];
   const print = prints.find((row) => row.fileId === file?.fileId);
-  const askA3 = file != null && print != null && needsA3Choice(file, print, offersA3);
-  const views = usePageViews(file, print);
+  const askA3 = !paperOriginal && file != null && print != null && needsA3Choice(file, print, offersA3);
+  const views = usePageViews(paperOriginal ? undefined : file, paperOriginal ? undefined : print);
 
   // Compare alternatives once the active print is prepared. Otherwise this
   // effect starts a second poll for the same pages and competes with the map.
-  const prepared = previewsSettled({ previews, printVersion: 2 }, prints);
+  const prepared = previewsSettled({ previews, printVersion: 2, paperOriginal }, prints);
   useEffect(() => {
-    if (!focused || !file || !prepared) return;
+    if (!focused || !file || !prepared || paperOriginal) return;
     const owner = liveGeneration();
     const timer = setTimeout(() => {
       const store = useExpress.getState();
@@ -462,7 +464,7 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
       clearTimeout(timer);
       cancelFromPriceReads();
     };
-  }, [focused, prepared, prints, file, activeFileId, place, fulfilment, askA3]);
+  }, [focused, prepared, paperOriginal, prints, file, activeFileId, place, fulfilment, askA3]);
 
   if (!file || !print) return null;
   const variants = priceVariants(prints, file.fileId, askA3);
@@ -474,8 +476,8 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
     ? { a3: fromPrices[fromKey(variants.a3.a3, where)], a4: fromPrices[fromKey(variants.a3.a4, where)] }
     : null;
   const allBwPrice = variants.allBw ? fromPrices[fromKey(variants.allBw, where)] : fromPrices[fromKey(prints, where)];
-  const result = previewFor({ previews }, print);
-  const thumbPrepared = readyPreviewForThumbnails(previews, print);
+  const result = paperOriginal ? null : previewFor({ previews }, print);
+  const thumbPrepared = paperOriginal ? null : readyPreviewForThumbnails(previews, print);
   const fallback = result?.status === "failed" && result.fallback ? PREVIEW_FALLBACK : null;
   // Failed with nothing to print from instead: said in the pages' place, and Try again asks afresh.
   const retryPreview = previewNotPrepared(result) ? () => void useExpress.getState().preparePreview({ retry: true }) : null;
@@ -485,8 +487,9 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
       <PreviewSettings
         file={file}
         print={print}
+        paperOriginal={paperOriginal}
         index={index}
-        count={files.length}
+        count={paperOriginal ? 1 : files.length}
         views={views}
         prepared={thumbPrepared}
         planPrices={planPrices}
@@ -495,10 +498,14 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
         lightMaxBps={lightMaxBps}
         fallback={fallback}
         onRetryPreview={retryPreview}
-        onExpand={() => setViewer({ index: 0 })}
-        onOpenPage={(page) => setViewer({ index: Math.max(0, views?.findIndex((row) => row.page === page) ?? page - 1) })}
+        onExpand={() => {
+          if (!paperOriginal) setViewer({ index: 0 });
+        }}
+        onOpenPage={(page) => {
+          if (!paperOriginal) setViewer({ index: Math.max(0, views?.findIndex((row) => row.page === page) ?? page - 1) });
+        }}
       />
-      {previewError ? (
+      {previewError && !paperOriginal ? (
         <View className="flex-row items-center gap-2">
           <Text className="min-w-0 flex-1 text-caption text-error" accessibilityRole="alert">
             {previewError}
@@ -508,16 +515,18 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
           </Pressable>
         </View>
       ) : null}
-      <FileViewer
-        open={viewer != null}
-        onClose={() => setViewer(null)}
-        file={file}
-        print={print}
-        views={views}
-        prepared={result}
-        sample={sample}
-        startIndex={viewer?.index ?? 0}
-      />
+      {paperOriginal ? null : (
+        <FileViewer
+          open={viewer != null}
+          onClose={() => setViewer(null)}
+          file={file}
+          print={print}
+          views={views}
+          prepared={result}
+          sample={sample}
+          startIndex={viewer?.index ?? 0}
+        />
+      )}
     </View>
   );
 }
@@ -560,19 +569,21 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
   const colors = useThemeColors();
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
+  const paperOriginal = useExpress((state) => state.paperOriginal);
   const tickedKey = useExpress((state) => state.tickedKey);
   const activeFileId = useExpress((state) => state.activeFileId);
   const fromPrices = useExpress((state) => state.fromPrices);
   const place = useExpress((state) => state.place);
   const fulfilment = useExpress((state) => state.fulfilment);
   const choosesPrinter = useExpress((state) => state.whoPrints !== "off");
-  const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
+  const offersA3 = useExpress((state) => !state.group && !state.sample && !state.paperOriginal && state.whoPrints !== "off");
+  const effectiveFiles = paperOriginal ? [paperOriginalSyntheticFile(paperOriginal)] : files;
   const ticked = looksRightHolds(tickedKey, { prints });
-  const a3Pending = offersA3 && prints.some((print) => {
-    const file = files.find((row) => row.fileId === print.fileId);
+  const a3Pending = !paperOriginal && offersA3 && prints.some((print) => {
+    const file = effectiveFiles.find((row) => row.fileId === print.fileId);
     return file != null && needsA3Choice(file, print, true);
   });
-  const tickable = canTickLooksRight(files, prints, offersA3);
+  const tickable = paperOriginal != null || canTickLooksRight(effectiveFiles, prints, offersA3);
   const active = prints.find((row) => row.fileId === activeFileId) ?? prints[0];
   const plans = prints.some((print) => print.product === "plans");
   const where = { place, fulfilment };
@@ -586,12 +597,23 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
   const nowMinor = now?.status === "ready" ? now.minor : null;
   const beforeMinor = before?.status === "ready" ? before.minor : null;
   const livePrice =
-    !plans && nowMinor != null
+    !plans && !paperOriginal && nowMinor != null
       ? beforeMinor != null && beforeMinor !== nowMinor
         ? `From ${pinPesos(nowMinor)} · was ${pinPesos(beforeMinor)}`
         : `From ${pinPesos(nowMinor)} nearby`
       : null;
-  const findingPrice = !plans && now?.status === "loading";
+  const findingPrice = !plans && !paperOriginal && now?.status === "loading";
+  const looksRightSubtitle = !tickable
+    ? a3Pending
+      ? "Choose A3 or A4 first"
+      : "Fix or keep the warning first"
+    : paperOriginal
+      ? paperOriginal.scheduledDate
+        ? `Drop off your original; ready ${formatScheduledDay(paperOriginal.scheduledDate)}`
+        : "Drop off your original; shop sets ready time then"
+      : choosesPrinter
+        ? "Shops accept or decline in 60 s"
+        : "Your files print as set here";
 
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
@@ -615,23 +637,19 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
           </View>
           <View className="min-w-0 flex-1">
             <Text className="text-body-lg font-bold text-text-primary">Looks right</Text>
-            <Text className="text-caption text-text-secondary" numberOfLines={1}>
-              {tickable
-                ? choosesPrinter
-                  ? "Shops accept or decline in 60 s"
-                  : "Your files print as set here"
-                : a3Pending
-                  ? "Choose A3 or A4 first"
-                  : "Fix or keep the warning first"}
+            <Text testID="preview-looks-right-subtitle" className="text-caption text-text-secondary" numberOfLines={2}>
+              {looksRightSubtitle}
             </Text>
           </View>
         </Pressable>
         <View className="items-end">
-          <Text className="text-caption text-text-secondary">{pagesLine(files, prints)}</Text>
+          <Text className="text-caption text-text-secondary">{pagesLine(effectiveFiles, prints)}</Text>
           {livePrice ? (
             <Text className="text-caption font-bold text-text-primary">{livePrice}</Text>
           ) : (
-            <Text className="text-caption text-text-secondary">{findingPrice ? "Finding prices…" : plans ? "Each shop prices it" : "Priced next"}</Text>
+            <Text className="text-caption text-text-secondary">
+              {paperOriginal ? "Scan + print next" : findingPrice ? "Finding prices…" : plans ? "Each shop prices it" : "Priced next"}
+            </Text>
           )}
         </View>
       </View>
