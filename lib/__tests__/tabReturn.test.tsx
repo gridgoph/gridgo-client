@@ -1,6 +1,6 @@
 import { act } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
-import { router, Stack, Tabs, useNavigationContainerRef, useRootNavigationState, useSegments } from "expo-router";
+import { router, Stack, Tabs, useNavigationContainerRef, useRootNavigationState, useSegments, type Href } from "expo-router";
 import { useEffect } from "react";
 import { Text } from "react-native";
 
@@ -44,7 +44,7 @@ function openTabName() {
 
 async function open(...hrefs: string[]) {
   await renderRouter(app, { initialUrl: hrefs[0] });
-  for (const href of hrefs.slice(1)) await act(async () => router.push(href));
+  for (const href of hrefs.slice(1)) await act(async () => router.push(href as Href));
 }
 
 describe("going back to a tab from a pushed screen", () => {
