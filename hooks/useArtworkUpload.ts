@@ -11,6 +11,7 @@ import {
   attachErrorMessage,
   artworkStateFromStoredFile,
   normalizeFileName,
+  wrongTypeRefusal,
   type ArtworkUploadState,
 } from "@/lib/artworkUpload";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
@@ -189,7 +190,9 @@ export function useArtworkUpload(
         phase: "failed",
         fileName: asset.name,
         error: artworkErrorMessage(error),
-        refusal: tooBig ? "size" : null,
+        // A wrong kind of file is refused again however often it is sent:
+        // the card offers another file, as it does for one refused here.
+        refusal: tooBig ? "size" : wrongTypeRefusal(error) ? "format" : null,
       });
     } finally {
       handleRef.current = null;

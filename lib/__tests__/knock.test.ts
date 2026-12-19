@@ -275,6 +275,21 @@ describe("knockFailure", () => {
   it("a shop whose app cannot answer a knock hides Knock quietly (gridgo-api#646)", () => {
     expect(knockFailure(new ApiError(409, { error: "shop_app_outdated" }))).toEqual({ line: null, hide: true, reloadMap: true, limits: null, retry: false });
   });
+  // Redmi check, 19 Dec 2026: a PNG on a Documents order read "This shop can't be knocked right now".
+  it("a file type the shop's listing does not take is named, with what to add instead", () => {
+    const refusal = new ApiError(409, { error: "artwork_file_format_not_accepted", message: "Choose an artwork file type accepted by this listing.", fileId: "file_1", field: "artwork" });
+    const files = [{ fileId: "file_1", detectedContentType: "image/png" }];
+    expect(knockFailure(refusal, { product: "documents", files })).toEqual({
+      line: "This shop doesn't take PNG files. Add a PDF or a Word file instead, or try another shop.",
+      hide: true, reloadMap: false, limits: null, retry: false,
+    });
+    expect(knockFailure(refusal, { product: "plans", files }).line).toBe("This shop doesn't take PNG files. Add a PDF instead, or try another shop.");
+    // Without the order's files the type is not guessed.
+    expect(knockFailure(refusal).line).toBe("This shop doesn't take that type of file. Add a PDF, a Word file or a photo instead, or try another shop.");
+  });
+  it("every other refusal keeps its own words", () => {
+    expect(knockFailure(new ApiError(409, { error: "express_listing_unavailable" }), { product: "documents", files: [] }).line).toBe(KNOCK_NOT_POSSIBLE);
+  });
   it("a server error is a retry line", () => {
     expect(knockFailure(new ApiError(503, { error: "unavailable" }))).toMatchObject({ retry: true, hide: false });
   });

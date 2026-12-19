@@ -197,8 +197,14 @@ export function artworkErrorMessage(error: unknown): string {
       maxBytes?: number;
       size?: number;
       purpose?: string;
+      reason?: string;
     } | null;
-    const code = typeof body?.error === "string" ? body.error : "";
+    const raw = typeof body?.error === "string" ? body.error : "";
+    // GRIDGO answers a wrong kind of file as `invalid_file_type` and puts the
+    // precise cause in `reason` (`content_type_not_allowed`, …). Read on its
+    // own, that code fell to "The upload did not finish. Pick the file and try
+    // again", which sent people round the same refusal.
+    const code = raw === "invalid_file_type" && typeof body?.reason === "string" && body.reason ? body.reason : raw;
 
     switch (code) {
       case "file_empty":
@@ -213,6 +219,7 @@ export function artworkErrorMessage(error: unknown): string {
         return "GRIDGO is still saving this file from your last try. Wait a moment, then try again — it will not be saved twice.";
       case "heic_not_supported":
         return "iPhone HEIC photos cannot be printed from. In Settings › Camera, choose Most Compatible, or export the image as JPEG first.";
+      case "invalid_file_type":
       case "content_type_not_allowed":
       case "purpose_media_type_not_allowed":
       case "file_type_mismatch":
@@ -255,6 +262,26 @@ export function artworkErrorMessage(error: unknown): string {
   }
 
   return "The upload did not finish. Pick the file and try again.";
+}
+
+/** Storage answers that mean "this kind of file": the same file is refused again, only another helps. */
+const WRONG_TYPE_CODES = new Set([
+  "invalid_file_type",
+  "content_type_not_allowed",
+  "purpose_media_type_not_allowed",
+  "file_type_mismatch",
+  "heic_not_supported",
+]);
+
+/**
+ * Whether GRIDGO refused the file for its kind, and whether it was an iPhone
+ * HEIC photo (which has its own way out). Reads `error` and its `reason`.
+ */
+export function wrongTypeRefusal(error: unknown): { heic: boolean } | null {
+  const body = (error as { body?: { error?: unknown; reason?: unknown } | null } | null)?.body;
+  const codes = [body?.error, body?.reason].filter((code): code is string => typeof code === "string");
+  if (!codes.some((code) => WRONG_TYPE_CODES.has(code))) return null;
+  return { heic: codes.includes("heic_not_supported") };
 }
 
 /**

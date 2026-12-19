@@ -143,3 +143,37 @@ it("keeps a grouped reference on the job's line until it is measured", async () 
   await render(card("ord_3ff0128e105a"));
   expect(sharesRow("3FF0-128E-105A")).toBe(true);
 });
+
+/*
+  Review of gridgo-client#690, F3: a 19-character grouped reference at text 2.0. Its chip is
+  wider than the 320 line, so it takes its own line, and there it wraps instead of being cut.
+*/
+it("gives the longest grouped reference its own line at 2.0 and lets it wrap there", async () => {
+  await render(card("ord_3ff0128e105a77c1"));
+  await lay(254, 300, [94, 46, 140]);
+  expect(sharesRow("3FF0-128E-105A-77C1")).toBe(false);
+  const reference = screen.getByText("3FF0-128E-105A-77C1");
+  expect(reference.props.numberOfLines).toBeUndefined();
+  // The wrapper is no wider than the line, so the chip's own max-w-full holds it in the card.
+  expect(classes(screen.getByTestId("notification-job-reference"))).toEqual(expect.arrayContaining(["self-start", "max-w-full"]));
+});
+
+it("keeps the longest grouped reference on the job's line at 1.0, where it fits", async () => {
+  await render(card("ord_3ff0128e105a77c1"));
+  // 360 at 1.0: a 150 dp chip leaves 110 beside it for a 70 dp name.
+  await lay(294, 150, [47, 23, 70]);
+  expect(sharesRow("3FF0-128E-105A-77C1")).toBe(true);
+});
+
+it("lets a reference wider than the row shrink and wrap there when the job has no name", async () => {
+  const latest = { ...update("ord_3ff0128e105a77c1"), orderTitle: undefined } as Notification;
+  await render(
+    <NotificationCard group={{ key: "k", orderId: latest.orderId!, latest, items: [latest] }} read={false} onOpen={() => {}} onMarkRead={() => {}} />,
+  );
+  await fireEvent(screen.getByTestId("notification-job-line"), "layout", layout(254));
+  await fireEvent(screen.getByTestId("notification-job-reference"), "layout", layout(220));
+  // No name to make room for: it keeps the row, held inside it.
+  expect(classes(screen.getByTestId("notification-job-line"))).toContain("flex-row");
+  expect(classes(screen.getByTestId("notification-job-reference"))).toEqual(expect.arrayContaining(["min-w-0", "shrink"]));
+  expect(screen.getByText("3FF0-128E-105A-77C1").props.numberOfLines).toBeUndefined();
+});

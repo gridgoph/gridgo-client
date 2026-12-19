@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import { AskPriceCard, HomeCard, ShopCard } from "@/components/express/PrinterCard";
+import { AskPriceCard, HomeCard, ShopCard, UnavailableCard } from "@/components/express/PrinterCard";
 import type { ExpressShop } from "@/lib/api";
 import { EXPRESS_SERVICE_FEE_INCLUDED_LABEL, EXPRESS_SERVICE_FEE_LABEL, SERVICE_FEE_EXPLAINER } from "@/lib/serviceFee";
 import { expectNoServiceFee, setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
@@ -217,5 +217,20 @@ describe("Express printer card fixes", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: `${EXPRESS_SERVICE_FEE_LABEL}, ₱0.50` }));
     expect(screen.getByText(SERVICE_FEE_EXPLAINER)).toBeTruthy();
+  });
+});
+
+// Phone check, 19 Dec 2026: "Dara Bluepr…" on a 320 dp phone. A shop the client is about to
+// knock or ask keeps its whole name, and the Ask price card its distance, on up to two lines.
+describe("names that are not cut", () => {
+  it("lets a closed shop's name wrap on its card", async () => {
+    await render(
+      <UnavailableCard
+        card={{ ...printerCard({ name: "Dara Blueprint and Plans" }), expressAvailable: false, selectable: false, unavailableReason: "closed_now" }}
+        onRegular={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByText("Dara Blueprint and Plans").props.numberOfLines).toBe(2);
   });
 });
