@@ -57,6 +57,18 @@ describe("file and deadline pickers must not load at import time", () => {
     expect(source).toContain("ExponentFileSystem");
     expect(source).toContain("ExpoMediaLibrary");
     expect(source).toContain("ExpoLocation");
+    expect(source).toContain("ExpoScreenCapture");
+  });
+
+  it("member card screen capture is probed, never imported at load", () => {
+    for (const relative of [
+      "../nativeModules.ts",
+      "../../hooks/usePreventScreenCaptureOnFocus.ts",
+      "../../app/my-orgs/card.tsx",
+    ]) {
+      const source = readFileSync(join(__dirname, relative), "utf8");
+      expect(source).not.toMatch(/import\s+[^;]*from\s+["']expo-screen-capture["']/);
+    }
   });
 
   it("importing the order screen does not throw when the pickers are absent", () => {
@@ -67,7 +79,11 @@ describe("file and deadline pickers must not load at import time", () => {
       jest.doMock("@react-native-community/datetimepicker", () => {
         throw new Error(MISSING_DATE);
       });
+      jest.doMock("expo-screen-capture", () => {
+        throw new Error("Cannot find native module 'ExpoScreenCapture'");
+      });
       jest.doMock("expo-modules-core", () => ({
+        ...jest.requireActual("expo-modules-core"),
         requireOptionalNativeModule: () => null,
       }));
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -76,6 +92,10 @@ describe("file and deadline pickers must not load at import time", () => {
       expect(() => require("@/components/form/DateTimeField")).not.toThrow();
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       expect(() => require("@/components/CorrectionCard")).not.toThrow();
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      expect(() => require("@/hooks/usePreventScreenCaptureOnFocus")).not.toThrow();
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      expect(() => require("@/app/my-orgs/card")).not.toThrow();
     });
   });
 });

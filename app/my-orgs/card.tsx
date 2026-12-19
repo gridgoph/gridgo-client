@@ -8,6 +8,7 @@ import { Pressable } from "@/components/Pressable";
 import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { claimSlip } from "@/constants/theme";
+import { usePreventScreenCaptureOnFocus } from "@/hooks/usePreventScreenCaptureOnFocus";
 import { ApiError } from "@/lib/api";
 import { canShowCard, currentMemberships, isMonthly, leftLine, memberSinceLabel, orgName, percentOff, upToLine } from "@/lib/memberships";
 import { issueMemberCard, type Membership } from "@/lib/membershipsApi";
@@ -158,6 +159,7 @@ function LiveCard({ membership }: { membership: Membership }) {
 }
 
 export default function MemberCardScreen() {
+  usePreventScreenCaptureOnFocus("member-card");
   const memberships = useOwnMemberships();
   const [selected, select] = useState<string>();
   const error = useMemberships((s) => s.error);
