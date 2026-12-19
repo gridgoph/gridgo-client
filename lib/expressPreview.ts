@@ -20,6 +20,20 @@ import type {
 
 export type PageTier = "bw" | "light" | "full";
 
+/**
+ * Said where the pages would be when GRIDGO answers that it could not prepare
+ * a file and gave nothing to print from instead. The step used to go on saying
+ * "Checking colour on 10 pages…" for good; Try again beside it asks GRIDGO to
+ * prepare the file afresh.
+ */
+export const PREVIEW_NOT_PREPARED =
+  "GRIDGO could not prepare these pages. Try again, or save the file again as a PDF and add that.";
+
+/** A file GRIDGO could not prepare and cannot print from the original either. */
+export function previewNotPrepared(result: Pick<ExpressPreviewFile, "status" | "fallback"> | null | undefined): boolean {
+  return result?.status === "failed" && !result.fallback;
+}
+
 export const COLOUR_MODE_OPTIONS: { value: ExpressColourMode; label: string }[] = [
   { value: "auto", label: "Auto" },
   { value: "all_bw", label: "All B&W" },

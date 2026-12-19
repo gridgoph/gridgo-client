@@ -140,6 +140,7 @@ function AddButton({
   onPress,
   disabled,
   fill = true,
+  primary = false,
 }: {
   icon: typeof Smartphone;
   label: string;
@@ -147,18 +148,23 @@ function AddButton({
   disabled: boolean;
   /** Off when a wrapper already takes the row's share. */
   fill?: boolean;
+  /** The step's one yellow button: where to start while nothing is added yet. */
+  primary?: boolean;
 }) {
   const colors = useThemeColors();
+  const look = primary ? "gg-btn-primary" : "gg-btn-secondary";
+  // Yellow carries black type in both themes; a neutral button follows the theme.
+  const ink = primary ? colors.actionYellowOn : colors.textPrimary;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      className={[disabled ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary", fill ? "flex-1" : ""].join(" ")}
+      className={[disabled ? `${look} gg-disabled` : look, fill ? "flex-1" : ""].join(" ")}
     >
-      <Icon size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-      <Text className="text-button text-text-primary">{label}</Text>
+      <Icon size={18} color={ink} strokeWidth={2} aria-hidden />
+      <Text className="text-button" style={{ color: ink }}>{label}</Text>
     </Pressable>
   );
 }
@@ -319,7 +325,8 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
 
       <View className="flex-row gap-2">
         <GuideTarget step="express.upload" className="flex-1">
-          <AddButton icon={Smartphone} label="This phone" onPress={() => void pickFromPhone()} disabled={full} fill={false} />
+          {/* Yellow until something is added; after that Continue is the step's one yellow button. */}
+          <AddButton icon={Smartphone} label="This phone" onPress={() => void pickFromPhone()} disabled={full} fill={false} primary={empty} />
         </GuideTarget>
         <AddButton
           icon={FolderOpen}
