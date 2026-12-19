@@ -155,6 +155,7 @@ describe("pushed route layout contract", () => {
         );
       }
       if (signedIn) {
+        expect(screen.getByTestId("route:inbox").props.options.title).toBe("Alerts");
         expect(screen.getByTestId("route:request/category").props.options.title).toBe("New request");
         // GRIDGO matches the job; the client never chooses the shop.
         expect(screen.getByTestId("route:request/match").props.options.title).toBe("Your match");

@@ -590,7 +590,7 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="inbox"
-                  options={pushedScreenOptions("Notifications", { bell: false })}
+                  options={pushedScreenOptions("Alerts", { bell: false })}
                 />
                 <Stack.Screen name="whats-new" options={pushedScreenOptions("What's new")} />
                 {/*

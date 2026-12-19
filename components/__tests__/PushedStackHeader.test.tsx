@@ -87,7 +87,7 @@ describe("PushedStackHeader", () => {
         <PushedStackHeader options={pushedScreenOptions("Order")} route={{ name: "order/[id]" }} />,
       );
 
-      expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeOnTheScreen();
+      expect(screen.getByRole("button", { name: "Alerts, 1 unread" })).toBeOnTheScreen();
       expect(screen.getByRole("button", { name: "Choose theme" })).toBeOnTheScreen();
     } finally {
       useSession.setState({ user: null });
