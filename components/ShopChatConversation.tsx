@@ -16,6 +16,7 @@ import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
+import { useAppActive } from "@/hooks/useAppActive";
 import { useChatTranscriptEnd } from "@/hooks/useChatTranscriptEnd";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -147,15 +148,17 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
   // A message lands as an `orders` invalidate on the notification stream.
   useLiveRefresh(["notifications", "orders"], load, { refreshOnFocus: false });
 
+  const foreground = useAppActive();
   useFocusEffect(
     useCallback(() => {
+      if (!foreground) return;
       void load();
       const timer = setInterval(() => void load(), SHOP_CHAT_POLL_MS);
       return () => {
         sequence.current++;
         clearInterval(timer);
       };
-    }, [load]),
+    }, [foreground, load]),
   );
 
   const pickFiles = useCallback(async () => {
