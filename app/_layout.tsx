@@ -329,6 +329,12 @@ function AppNavigation() {
                 <Stack.Screen name="(tabs)" options={tabShellOptions} />
                 <Stack.Screen name="services" options={serviceScreenOptions()} />
                 {/*
+                  Home's Docs circle. A pushed screen like every other, never a
+                  hidden tab: it slides in, carries the stack's Back and header,
+                  and Back or the swipe returns to Home.
+                */}
+                <Stack.Screen name="docs" options={pushedScreenOptions("Docs")} />
+                {/*
                   Choosing what to print: two screens of one flow, so the band
                   names the flow rather than the screen. Neither title repeats the
                   heading below it — "New request" says what picking a category

@@ -13,6 +13,7 @@ import { themeHeaderRight } from "@/lib/navigationHeaders";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { PushedStackHeader } from "@/components/PushedStackHeader";
 import { clearLegalGate } from "@/test/legalGate";
+import { TABS } from "@/constants/tabs";
 import { colors, typography } from "@/constants/theme";
 
 let mockUser: { id: string } | null = null;
@@ -108,6 +109,25 @@ describe("pushed route layout contract", () => {
     } finally {
       jest.restoreAllMocks();
     }
+  });
+
+  it("opens Home's Docs circle as an ordinary pushed screen, never a hidden tab", async () => {
+    // As a tab it swapped in with no slide, kept the tab bar, drew its own back
+    // arrow and had no iPhone swipe back: unlike every screen it leads to.
+    mockUser = { id: "client" };
+    await render(createElement(RootLayout));
+    const docs = screen.getByTestId("route:docs").props.options;
+    expect(docs.title).toBe("Docs");
+    expect(docs.headerShown).not.toBe(false);
+    expect(docs.presentation).toBeUndefined();
+    expect(docs.animation).toBeUndefined();
+    expect(docs.headerBackButtonDisplayMode).toBe("minimal");
+
+    const { existsSync } = jest.requireActual<typeof import("node:fs")>("node:fs");
+    const { join } = jest.requireActual<typeof import("node:path")>("node:path");
+    expect(existsSync(join(__dirname, "../../app/docs.tsx"))).toBe(true);
+    expect(existsSync(join(__dirname, "../../app/(tabs)/docs.tsx"))).toBe(false);
+    expect(TABS.map((tab) => tab.name)).not.toContain("docs");
   });
 
   it.each([false, true])("configures reachable headers with signedIn=%s", async (signedIn) => {
