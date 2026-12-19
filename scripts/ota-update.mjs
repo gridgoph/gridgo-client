@@ -17,10 +17,9 @@
  * build made before this release is running the same native code. Otherwise
  * native code changed and the release needs a full build.
  *
- * The Play bundle listens on its own channel. It is bundled with
- * EXPO_PUBLIC_APP_DISTRIBUTION=play, which turns off the side-load update
- * prompt and download links (lib/buildDistribution.ts); the side-load bundle
- * reaching a Play install would put them back.
+ * Play builds have a dedicated native channel and a JS distribution flag.
+ * metro.config.js keeps each distribution's transforms separate when the
+ * same job exports both Android bundles.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';

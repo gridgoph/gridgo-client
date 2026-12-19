@@ -13,6 +13,10 @@ const config = withNativewind(base, {
   inlineVariables: false,
 });
 
+// The OTA job exports the APK and Play bundles in one checkout. Metro caches
+// the transformed JS, including the inlined distribution, across exports.
+config.cacheVersion = `${config.cacheVersion}:${process.env.EXPO_PUBLIC_APP_DISTRIBUTION ?? "sideload"}`;
+
 /**
  * Resolve zustand through its CommonJS build on web.
  *
