@@ -39,3 +39,12 @@ const LONGEST_GROUPED = 19;
 export function isLongOrderReference(id: string | null | undefined): boolean {
   return (orderReference(id)?.length ?? 0) > LONGEST_GROUPED;
 }
+
+/**
+ * True for a reference that may not fit its chip on one line: a full UUID, and the longest
+ * grouped one. "3FF0-128E-105A-77C1" kept the one-line pill and read "3FF0-128E-105A-77…" at
+ * text 2.0 (review of #690). It wraps at a hyphen instead; where it fits, it is one line as before.
+ */
+export function orderReferenceWraps(id: string | null | undefined): boolean {
+  return (orderReference(id)?.length ?? 0) >= LONGEST_GROUPED;
+}
