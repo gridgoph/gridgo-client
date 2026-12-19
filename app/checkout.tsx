@@ -1,3 +1,4 @@
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { CartBigOrderNotice } from "@/components/BigOrderNotice";
 import { CashCheckoutChoice, CashCheckoutNote } from "@/components/CashCheckoutChoice";
@@ -1238,24 +1239,20 @@ export default function CheckoutScreen() {
                 make.
               */}
               {sampleBasket ? null : (
-                <Pressable
-                  onPress={() => addToRun(run)}
-                  accessibilityRole="button"
+                <SecondaryButton
+                  label={
+                    runs.length === 1
+                      ? addMoreFromLabel(SINGLE_GROUP_LABEL)
+                      : `Add more to ${run.runLabel.toLowerCase()}`
+                  }
                   accessibilityLabel={
                     runs.length === 1
                       ? addMoreFromLabel(SINGLE_GROUP_LABEL)
                       : `Add more to ${run.runLabel.toLowerCase()}`
                   }
-                  className="gg-btn-secondary"
-                  style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-                >
-                  <Plus size={16} color={colors.textPrimary} strokeWidth={2.5} />
-                  <Text className="text-button text-text-primary">
-                    {runs.length === 1
-                      ? addMoreFromLabel(SINGLE_GROUP_LABEL)
-                      : `Add more to ${run.runLabel.toLowerCase()}`}
-                  </Text>
-                </Pressable>
+                  icon={<Plus size={16} color={colors.textPrimary} strokeWidth={2.5} />}
+                  onPress={() => addToRun(run)}
+                />
               )}
             </View>
           ))}

@@ -1,3 +1,4 @@
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { choiceGroups, minimumQuantity, quantityUnit, selectOption } from "@/lib/serviceOptions";
 import { Image } from "expo-image";
 import { Check, Keyboard, Maximize2, Minus, Plus, X } from "lucide-react-native";
@@ -81,9 +82,7 @@ export function ArtworkPreview({ file }: { file: StoredFile }) {
           </Pressable>
           {picture}
           <ErrorLine text={art.openError ?? ""} />
-          <Pressable accessibilityRole="button" className="gg-btn-secondary m-4" onPress={art.openFile}>
-            <Text className="text-button text-text-primary">Open original file</Text>
-          </Pressable>
+          <SecondaryButton label="Open original file" onPress={art.openFile} className="m-4" />
         </Screen>
       </Modal>
     </View>

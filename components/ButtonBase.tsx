@@ -9,7 +9,7 @@ export type ButtonProps = {
   /** A clear verb. "Approve & Continue", not "Submit". */
   label: string;
   onPress?: PressableProps["onPress"];
-  disabled?: boolean;
+  disabled?: boolean | null;
   /** A glyph drawn before the label. Decorative: the label names the action. */
   icon?: ReactNode;
   /**

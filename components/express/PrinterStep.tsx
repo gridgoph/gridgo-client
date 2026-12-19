@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AccessibilityInfo, BackHandler, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { ExpressBigOrderNotice } from "@/components/BigOrderNotice";
 import { PlaceSheet } from "@/components/express/PaySheets";
 import { EXPRESS_RIGHTS_SCOPE } from "@/components/express/PayStep";
@@ -185,18 +187,8 @@ function SpotPanel({
           <Text className="text-center text-caption text-text-muted">Deliveries go to a saved place. You name this one next.</Text>
         ) : null}
       </View>
-      <Pressable
-        onPress={onUse}
-        disabled={outside}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: outside }}
-        className={outside ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-      >
-        <Text className="text-button text-action-yellow-on">{delivering ? "Save this spot" : "Use this spot"}</Text>
-      </Pressable>
-      <Pressable onPress={onCancel} accessibilityRole="button" className="gg-btn-secondary">
-        <Text className="text-button text-text-primary">Cancel</Text>
-      </Pressable>
+      <PrimaryButton label={delivering ? "Save this spot" : "Use this spot"} disabled={outside} onPress={onUse} />
+      <SecondaryButton label="Cancel" onPress={onCancel} />
     </View>
   );
 }
@@ -658,9 +650,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
               : "Set where you are to see printers near you."}
         </Text>
         {placeNote && !delivering ? <Text className="text-center text-caption text-text-muted">{placeNote}</Text> : null}
-        <Pressable onPress={() => setPanel("place")} accessibilityRole="button" className="gg-btn-primary">
-          <Text className="text-button text-action-yellow-on">Choose a place</Text>
-        </Pressable>
+        <PrimaryButton label="Choose a place" onPress={() => setPanel("place")} />
       </View>
     );
   } else if (failed) {
@@ -669,9 +659,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       <View className="gap-3">
         <Text className="text-center text-h3 text-text-primary">Printers not loaded</Text>
         <Text className="text-center text-body text-text-secondary">{searchError}</Text>
-        <Pressable onPress={() => void retryPrinters()} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Try again</Text>
-        </Pressable>
+        <SecondaryButton label="Try again" onPress={() => void retryPrinters()} />
       </View>
     );
   } else if (priceTrouble) {
@@ -682,9 +670,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       <View className="gap-3">
         <Text className="text-center text-h3 text-text-primary">{visible.length ? "Prices not ready yet" : "Printers not loaded"}</Text>
         <Text className="text-center text-body text-text-secondary">{priceTrouble}</Text>
-        <Pressable onPress={retryPrices} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Try again</Text>
-        </Pressable>
+        <SecondaryButton label="Try again" onPress={retryPrices} />
       </View>
     );
   } else if (failedNow) {
@@ -694,9 +680,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
       <View className="gap-3">
         <Text className="text-center text-h3 text-text-primary">Printers not updated</Text>
         <Text className="text-center text-body text-text-secondary">{searchError}</Text>
-        <Pressable onPress={() => void retryPrinters()} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Try again</Text>
-        </Pressable>
+        <SecondaryButton label="Try again" onPress={() => void retryPrinters()} />
       </View>
     );
   } else if (!answered || refreshing) {
@@ -730,9 +714,10 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
           <Text className="text-center text-h3 text-text-primary">No printer matches your filters</Text>
           <Text className="text-center text-body text-text-secondary">{filtersHideAllLine(filters)}</Text>
         </View>
-        <Pressable onPress={() => setFilters(NO_FILTERS)} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">{names.length === 1 ? `Turn off ${names[0]}` : "Clear all filters"}</Text>
-        </Pressable>
+        <SecondaryButton
+          label={names.length === 1 ? `Turn off ${names[0]}` : "Clear all filters"}
+          onPress={() => setFilters(NO_FILTERS)}
+        />
       </View>
     );
   } else if (printers && !visible.length && greyed.length) {
@@ -745,16 +730,12 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         </View>
         {/* Pick up is not promised: switching shows which shops can take it now. A placed delivery keeps its mode. */}
         {pause && delivering && !rerouting ? (
-          <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-text-primary">Switch to Pick up</Text>
-          </Pressable>
+          <SecondaryButton label="Switch to Pick up" onPress={() => chooseFulfilment("pickup")} />
         ) : null}
         {regular.blocked ? (
           <RegularWait {...regularWait} center />
         ) : (
-          <Pressable onPress={orderRegular} accessibilityRole="button" className="gg-btn-primary">
-            <Text className="text-button text-action-yellow-on">Order the regular way</Text>
-          </Pressable>
+          <PrimaryButton label="Order the regular way" onPress={orderRegular} />
         )}
       </View>
     );
@@ -769,9 +750,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         <Text className="text-center text-body text-text-secondary">{emptyNotice.body}</Text>
         {/* A real zero is not a dead end (UX review of #547). */}
         {offerPickup ? (
-          <Pressable onPress={() => chooseFulfilment("pickup")} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-text-primary">Switch to Pick up</Text>
-          </Pressable>
+          <SecondaryButton label="Switch to Pick up" onPress={() => chooseFulfilment("pickup")} />
         ) : null}
         <Pressable onPress={() => void retryPrinters()} accessibilityRole="button" className={offerPickup ? "gg-touch items-center justify-center" : "gg-btn-secondary"}>
           <Text className={offerPickup ? "text-body-lg font-medium text-text-secondary underline" : "text-button text-text-primary"}>Try again</Text>

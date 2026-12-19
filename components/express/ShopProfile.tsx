@@ -11,6 +11,7 @@ import {
   type DeliveryMinimumWays,
   type RegularWaitProps,
 } from "@/components/express/PrinterCard";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { KnockBlock, KnockRefusal, useKnockView } from "@/components/express/KnockBlock";
 import {
   PhotoRows,
@@ -294,9 +295,7 @@ export function ClosedShopAction({
   const regular = regularWait?.blocked ? (
     <RegularWait {...regularWait} />
   ) : (
-    <Pressable onPress={onRegular} accessibilityRole="button" className="gg-btn-secondary">
-      <Text className="text-button text-text-primary">Order the regular way</Text>
-    </Pressable>
+    <SecondaryButton label="Order the regular way" onPress={onRegular} />
   );
   const paused = deliveryOff(card, pause) ? `${deliveryPauseLine(pause)} ${SWITCH_TO_PICKUP_LINE}` : null;
   return (
@@ -656,9 +655,7 @@ export function ShopProfilePanel({
               <Text className="text-body text-text-secondary" accessibilityRole="alert">
                 {entry.error}
               </Text>
-              <Pressable onPress={onRetry} accessibilityRole="button" className="gg-btn-secondary">
-                <Text className="text-button text-text-primary">Try again</Text>
-              </Pressable>
+              <SecondaryButton label="Try again" onPress={onRetry} />
             </View>
           ) : !profile ? (
             <View className="gap-3 py-2" accessibilityRole="progressbar" accessibilityLabel="Loading the shop">

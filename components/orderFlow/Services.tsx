@@ -1,6 +1,7 @@
 import { RequestRow } from "./RequestRow";
 import { useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { ServiceSymbol } from "@/components/express/ShopProfileParts";
 import { useThemeColors } from "@/hooks/useTheme";
 import { FormScreen } from "@/components/FormScreen";
@@ -44,13 +45,10 @@ export function Services({ flow }: { flow: Flow }) {
       {!flow.services && !flow.error && <ActivityIndicator />}
       <ErrorLine text={empty ? "No services available yet." : flow.error} retry={flow.retry} />
       {(empty || !!flow.error) && (
-        <Pressable
-          accessibilityRole="button"
+        <SecondaryButton
+          label="Use existing order flow"
           onPress={() => router.replace(categoryHref(flow.category))}
-          className="gg-btn-secondary"
-        >
-          <Text className="text-button text-text-primary">Use existing order flow</Text>
-        </Pressable>
+        />
       )}
       {rows.map(
         ({ service, rate, page, fee }) =>

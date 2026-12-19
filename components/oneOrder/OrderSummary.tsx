@@ -1,5 +1,6 @@
 import { Stack, useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import type { Order } from "@/lib/api";
 import { isJobComplete } from "@/lib/jobComplete";
 import { counterPay, stepDetail, stepTitle, trackerOf, usesPickupPin } from "@/lib/orderTracker";
@@ -68,10 +69,10 @@ export function OrderSummary({ order, request, otp }: { order: Order; request: s
             tracker.readyBy && !code && Date.parse(tracker.readyBy) > now ? "Ready " + dateWords(tracker.readyBy, true) : "When it’s done, rate the shop and reorder in one tap."}
         </Text>
       </View>}
-      {done && <Pressable accessibilityRole="button" className="gg-btn-secondary"
-        onPress={() => router.push({ pathname: "/services", params: { requestId: request, one: "1", repeat: order.id } })}>
-        <Text className="text-button text-text-primary">Reorder</Text>
-      </Pressable>}
+      {done && <SecondaryButton
+   label="Reorder"
+   onPress={() => router.push({ pathname: "/services", params: { requestId: request, one: "1", repeat: order.id } })}
+ />}
       {express && chat?.status === "open" && <Pressable accessibilityRole="button" className="gg-btn-secondary rounded-pill"
         onPress={() => router.push(shopChatRoute(order.id))}>
         <Text className="text-button text-text-primary">Message {order.shopName || "the shop"}</Text>
