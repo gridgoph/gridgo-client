@@ -159,6 +159,52 @@ describe("presentNotification", () => {
     expect(view.hint).toMatch(/pay/i);
   });
 
+  it("stamps a cancelled pickup job as CANCELLED instead of COLLECT AT GRIDGO OFFICE", () => {
+    const view = presentNotification(
+      note({
+        title: "Your job was cancelled",
+        body: "This order is no longer going ahead.",
+        type: "order_cancelled",
+        orderId: "ord_1",
+        orderTitle: "Event flyers",
+        orderState: "cancelled",
+        fulfillmentMode: "pickup",
+      }),
+    );
+
+    expect(view.stamp).toBe("CANCELLED");
+    expect(view.title).toBe("Your job was cancelled");
+    expect(view.body).toBe("This order is no longer going ahead.");
+    expect(view.stageIndex).toBeNull();
+    expect(view.lane).toBe("update");
+  });
+
+  it("stamps a cancelled delivery job and a stateless order_cancelled notice as CANCELLED", () => {
+    const delivery = presentNotification(
+      note({
+        title: "Your job was cancelled",
+        body: "This order is no longer going ahead.",
+        type: "order_cancelled",
+        orderId: "ord_2",
+        orderState: "cancelled",
+        fulfillmentMode: "delivery",
+      }),
+    );
+    expect(delivery.stamp).toBe("CANCELLED");
+    expect(delivery.stageIndex).toBeNull();
+
+    const legacy = presentNotification(
+      note({
+        title: "Your job was cancelled",
+        body: "This order is no longer going ahead.",
+        type: "order_cancelled",
+        orderId: "ord_3",
+        fulfillmentMode: "pickup",
+      }),
+    );
+    expect(legacy.stamp).toBe("CANCELLED");
+  });
+
   it("leaves a door delivery on the delivery rail", () => {
     const view = presentNotification(
       note({

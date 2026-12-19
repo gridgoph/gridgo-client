@@ -9,7 +9,7 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useListScrolled } from "@/hooks/useRowsInSteps";
 import { refreshInboxOnPull } from "@/store/notifications";
 
-/** The Notifications tab: the inbox under the tab header. */
+/** The Alerts tab: the inbox under the tab header. */
 export default function NotificationsScreen() {
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
   // The inbox draws its top first and the rest once this is scrolled.
@@ -26,7 +26,7 @@ export default function NotificationsScreen() {
         testID="inbox-scroll"
       >
         <View className="gg-page gap-4 pt-4" style={{ paddingBottom: tabPad }}>
-          <ScreenHeader title="Notifications" />
+          <ScreenHeader title="Alerts" />
           <NotificationInbox scrolled={list.scrolled} />
         </View>
       </ScrollView>
