@@ -68,6 +68,12 @@ export type WhoPrints = "unknown" | "on" | "off";
 
 /** How long the Files step offers Undo after a file is removed. */
 export const REMOVED_FILE_UNDO_MS = 6000;
+/** Longer Undo window when a screen reader (TalkBack or VoiceOver) is on. */
+export const REMOVED_FILE_UNDO_SCREEN_READER_MS = 15_000;
+
+export function removedFileUndoMs(screenReaderEnabled: boolean): number {
+  return screenReaderEnabled ? REMOVED_FILE_UNDO_SCREEN_READER_MS : REMOVED_FILE_UNDO_MS;
+}
 
 /**
  * The file the client last removed, kept so one stray tap on its X does not

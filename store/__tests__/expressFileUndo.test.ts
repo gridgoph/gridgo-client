@@ -1,6 +1,6 @@
 import * as api from "@/lib/api";
 import { EXPRESS_TYPE_REFUSAL, defaultPrintV2 } from "@/lib/express";
-import { REMOVED_FILE_UNDO_MS, useExpress } from "@/store/express";
+import { REMOVED_FILE_UNDO_MS, REMOVED_FILE_UNDO_SCREEN_READER_MS, removedFileUndoMs, useExpress } from "@/store/express";
 
 jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), uploadFile: jest.fn() }));
 
@@ -79,6 +79,9 @@ describe("removing a file on the Files step", () => {
       useExpress.getState().forgetRemoved("file_menu");
       expect(useExpress.getState().removed?.file.fileId).toBe("file_poster");
       expect(REMOVED_FILE_UNDO_MS).toBeGreaterThanOrEqual(5000);
+      expect(removedFileUndoMs(false)).toBe(REMOVED_FILE_UNDO_MS);
+      expect(removedFileUndoMs(true)).toBe(REMOVED_FILE_UNDO_SCREEN_READER_MS);
+      expect(REMOVED_FILE_UNDO_SCREEN_READER_MS).toBeGreaterThan(REMOVED_FILE_UNDO_MS);
       useExpress.getState().forgetRemoved("file_poster");
       expect(useExpress.getState().removed).toBeNull();
       // Nothing to undo any more: the order stays as the client left it.
