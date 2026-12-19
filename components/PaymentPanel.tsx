@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image, Modal, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -8,6 +8,7 @@ import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
 import { PaymentProofRow } from "@/components/PaymentProofRow";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { QrPaySheet, paymentQrFromSettings } from "@/components/QrPaySheet";
 import { SpecRow } from "@/components/SpecRow";
@@ -143,12 +144,7 @@ function PaymentForm({ order, installment, basket, onSubmitted, expressResume = 
         body={`Amount: ${dueMinor !== null ? formatPhp(dueMinor) : "—"}. Reference: ${reference.trim()}. Confirm that this matches your receipt. Operations still needs to verify the transfer.`}
         confirmLabel="Send receipt for checking" cancelLabel="Edit details" busy={busy}
         onConfirm={() => void submit()} onCancel={() => { if (!busy) setConfirming(false); }} />
-      <Modal visible={viewingProof} transparent={false} onRequestClose={() => setViewingProof(false)}>
-        <View className="flex-1 gap-4 bg-canvas px-4 pb-8 pt-12">
-          <SecondaryButton label="Close receipt" onPress={() => setViewingProof(false)} />
-          {proof.state.localUri ? <Image source={{ uri: proof.state.localUri }} accessibilityLabel="Payment receipt" resizeMode="contain" style={{ flex: 1, width: "100%" }} /> : null}
-        </View>
-      </Modal>
+      <ReceiptProofViewer visible={viewingProof} uri={proof.state.localUri} label="Payment receipt" onClose={() => setViewingProof(false)} />
     </View>
   );
 }
