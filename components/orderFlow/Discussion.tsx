@@ -1,4 +1,6 @@
 import { RequestDate } from "./RequestDate";
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { useAppActive } from "@/hooks/useAppActive";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import { serverClockKnown } from "@/lib/serverClock";
@@ -126,25 +128,21 @@ export function Discussion({ deal, job, flow, name }: { deal: Deal; job: Job; fl
               {event.status === "accepted" && <Text className="text-body font-bold text-success">Accepted ✓</Text>}
               {active && (
                 <View className="flex-row gap-2">
-                  <Pressable
-                    accessibilityRole="button"
+                  <PrimaryButton
+                    label="Accept"
                     disabled={flow.busy || (deal.supplierId === null && !destination)}
-                    className="gg-btn-primary flex-1"
                     onPress={() => flow.reply({ action: "accept", offerId: event.id })}
-                  >
-                    <Text className="text-button text-action-yellow-on">Accept</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    className="gg-btn-secondary flex-1"
+                    className="flex-1"
+                  />
+                  <SecondaryButton
+                    label="Counter"
                     onPress={() => {
                       counter(offerId === event.id ? "" : event.id);
                       setAmount("");
                       setDate(dateInput(event.readyAt));
                     }}
-                  >
-                    <Text className="text-button text-text-primary">Counter</Text>
-                  </Pressable>
+                    className="flex-1"
+                  />
                 </View>
               )}
               {active && offerId === event.id && (

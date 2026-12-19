@@ -3,6 +3,7 @@ import { Banknote, Check, Clock, LocateFixed, MapPin, Plus, QrCode } from "lucid
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
@@ -329,9 +330,7 @@ export function PayWithSheet({
             <Text className="min-w-0 flex-1 text-caption text-text-muted">{cash.reason}</Text>
           </View>
         ) : null}
-        <Pressable onPress={onClose} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Done</Text>
-        </Pressable>
+        <SecondaryButton label="Done" onPress={onClose} />
       </View>
     </Sheet>
   );

@@ -6,6 +6,9 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 
+import { DangerButton } from "@/components/DangerButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 type Props = {
@@ -114,45 +117,24 @@ export function ConfirmDialog({
           </Text>
           <Text className="text-body text-text-secondary">{body}</Text>
           <View className="gap-3 pt-1">
+            {/* Named explicitly: the same verb can appear on the screen behind the dialog, and the
+                answer to the question has to be reachable without counting matches. */}
             {tone === "destructive" ? (
-              <Pressable
-                accessibilityRole="button"
-                // Named explicitly: the same verb can appear on the screen
-                // behind the dialog, and the answer to the question has to be
-                // reachable without counting matches.
+              <DangerButton
+                label={confirmLabel}
                 accessibilityLabel={confirmLabel}
-                accessibilityState={{ disabled: Boolean(busy) }}
                 disabled={busy}
                 onPress={onConfirm}
-                className={
-                  busy
-                    ? "gg-btn-secondary gg-disabled border-error"
-                    : "gg-btn-secondary border-error"
-                }
-              >
-                <Text className="text-button text-error">{confirmLabel}</Text>
-              </Pressable>
+              />
             ) : (
-              <Pressable
-                accessibilityRole="button"
+              <PrimaryButton
+                label={confirmLabel}
                 accessibilityLabel={confirmLabel}
-                accessibilityState={{ disabled: Boolean(busy) }}
                 disabled={busy}
                 onPress={onConfirm}
-                className={busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-              >
-                <Text className="text-button text-action-yellow-on">{confirmLabel}</Text>
-              </Pressable>
+              />
             )}
-            <Pressable
-              ref={focusSafeAnswer}
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={onCancel}
-              className={busy ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-            >
-              <Text className="text-button text-text-primary">{cancelLabel}</Text>
-            </Pressable>
+            <SecondaryButton ref={focusSafeAnswer} label={cancelLabel} disabled={busy} onPress={onCancel} />
           </View>
         </Animated.View>
       </View>

@@ -1,3 +1,4 @@
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { oneOrderOn } from "@/lib/oneOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { ServiceResults, serviceHref } from "@/components/oneOrder/Services";
@@ -239,13 +240,7 @@ function SearchResults({
           GRIDGO may still print it. Clear the search and read the four categories — the
           examples under each one cover more than their names do.
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onBrowse}
-          className="gg-btn-secondary self-center px-6"
-        >
-          <Text className="text-button text-text-primary">Browse the categories</Text>
-        </Pressable>
+        <SecondaryButton label="Browse the categories" onPress={onBrowse} className="self-center px-6" />
       </View>
     );
   }

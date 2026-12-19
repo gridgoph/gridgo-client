@@ -1,6 +1,7 @@
 import { Building2, CircleCheck, Clock, Info, TicketPercent } from "lucide-react-native";
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { Pressable } from "@/components/Pressable";
 
 import { StatusChip } from "@/components/StatusChip";
@@ -225,17 +226,12 @@ function VoucherChoice({
           </View>
         ) : null}
       </View>
-      <Pressable
-        onPress={onApply}
-        disabled={busy}
-        accessibilityRole="button"
+      <SecondaryButton
+        label={label}
         accessibilityLabel={`${label}: ${formatPhp(voucher.valueMinor)} voucher`}
-        accessibilityState={{ disabled: busy }}
-        className={busy ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-        style={({ pressed }) => (pressed && !busy ? { opacity: 0.7 } : undefined)}
-      >
-        <Text className="text-button text-text-primary">{label}</Text>
-      </Pressable>
+        disabled={busy}
+        onPress={onApply}
+      />
     </View>
   );
 }

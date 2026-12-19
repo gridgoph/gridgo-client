@@ -2,6 +2,7 @@ import { Stack, useRouter } from "expo-router";
 import { Clock, MapPin } from "lucide-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { CheckoutApproval } from "@/components/approval/CheckoutApproval";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
 import { FormScreen } from "@/components/FormScreen";
@@ -94,9 +95,7 @@ export function Pay(props: Props) {
           className="min-h-12 justify-center" onPress={() => { select(p.id); edit(false); }}>
           <Text className="text-body text-text-primary">{p.label} · {p.addressLine}</Text>
         </Pressable>)}
-        <Pressable className="gg-btn-secondary" accessibilityRole="button" disabled={locked} onPress={() => router.push("/saved-places")}>
-          <Text className="text-button text-text-primary">Manage saved places</Text>
-        </Pressable>
+        <SecondaryButton label="Manage saved places" disabled={locked} onPress={() => router.push("/saved-places")} />
       </>}
       {point && <View className="flex-row items-center gap-3">
         <Clock color={c.info} size={20} />

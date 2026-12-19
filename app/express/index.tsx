@@ -1,4 +1,5 @@
 import { usePreventRemove } from "expo-router/react-navigation";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { documentsHref, oneOrderOn, oneStartHref } from "@/lib/oneOrder";
 import { Redirect, Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect } from "react";
@@ -216,15 +217,11 @@ function ExpressDraft() {
             {groupError}
           </Text>
         ) : null}
-        <Pressable
-          onPress={() => void saveToGroup(true)}
+        <SecondaryButton
+          label={groupBusy ? "Saving…" : "Save with no files"}
           disabled={groupBusy}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: groupBusy }}
-          className={groupBusy ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-        >
-          <Text className="text-button text-text-primary">{groupBusy ? "Saving…" : "Save with no files"}</Text>
-        </Pressable>
+          onPress={() => void saveToGroup(true)}
+        />
       </View>
     ) : group && step === "preview" ? (
       <PreviewFooter

@@ -2,7 +2,8 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Camera, ImageUp, PenLine } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Image, ScrollView, Text, View } from "react-native";
-import { Pressable } from "@/components/Pressable";
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 
 import { ApprovalReviewList } from "@/components/approval/ApprovalReviewList";
 import { SignaturePreview } from "@/components/approval/SignaturePreview";
@@ -209,17 +210,12 @@ export default function ApproveSampleScreen() {
       </ScrollView>
 
       <View className="gap-2 border-t border-outline bg-surface px-4 pb-2 pt-3">
-        <Pressable
-          onPress={() => void approve()}
-          disabled={!ready || busy}
-          accessibilityRole="button"
+        <PrimaryButton
+          label={busy ? "Approving…" : "Approve & continue"}
           accessibilityLabel="Approve and continue"
-          accessibilityState={{ disabled: !ready || busy }}
-          className={!ready || busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-          style={({ pressed }) => (pressed && ready && !busy ? { opacity: 0.9 } : undefined)}
-        >
-          <Text className="text-button text-action-yellow-on">{busy ? "Approving…" : "Approve & continue"}</Text>
-        </Pressable>
+          disabled={!ready || busy}
+          onPress={() => void approve()}
+        />
         <Text className="text-center text-caption text-text-muted">
           {ready
             ? "GRIDGO keeps your signature, the photo and this order together."
@@ -245,17 +241,12 @@ function ActionRow({
 }) {
   const colors = useThemeColors();
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
+    <SecondaryButton
+      label={label}
       accessibilityLabel={label}
-      accessibilityState={{ disabled: Boolean(disabled) }}
-      className={disabled ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-      style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-    >
-      <Icon size={16} color={colors.textPrimary} strokeWidth={2.5} aria-hidden />
-      <Text className="text-button text-text-primary">{label}</Text>
-    </Pressable>
+      icon={<Icon size={16} color={colors.textPrimary} strokeWidth={2.5} />}
+      disabled={disabled}
+      onPress={onPress}
+    />
   );
 }

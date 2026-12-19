@@ -1,3 +1,4 @@
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { Minus, Plus, TriangleAlert } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1173,17 +1174,13 @@ export default function ListingScreen() {
           )}
         </View>
 
-        <Pressable
-          onPress={() => void add(sampleLeads ? "sample" : "batch")}
-          disabled={blocked}
-          accessibilityRole="button"
+        <PrimaryButton
+          label={primaryLabel}
           accessibilityLabel={editing ? "Save this change" : sampleLeads ? "Order a sample" : "Add to my order"}
-          accessibilityState={{ disabled: blocked }}
-          className={blocked ? "gg-btn-primary gg-disabled mt-3" : "gg-btn-primary mt-3"}
-          style={({ pressed }) => (pressed && !blocked ? { opacity: 0.9 } : undefined)}
-        >
-          <Text className="text-button text-action-yellow-on">{primaryLabel}</Text>
-        </Pressable>
+          disabled={blocked}
+          onPress={() => void add(sampleLeads ? "sample" : "batch")}
+          className="mt-3"
+        />
 
         {offer ? (
           <View className="mt-2 gap-1">

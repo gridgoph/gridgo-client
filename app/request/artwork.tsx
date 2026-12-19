@@ -1,7 +1,7 @@
 import { CircleAlert, FileCheck, Lightbulb, Palette } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Image, Text, TextInput, View } from "react-native";
-import { Pressable } from "@/components/Pressable";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useLocalSearchParams, useRouter } from "expo-router";
 
@@ -1092,19 +1092,13 @@ export default function ArtworkScreen() {
         ) : null}
 
         {hasArtwork ? (
-          <Pressable
-            onPress={() => void goToCheckout()}
-            disabled={!checkoutReady}
-            accessibilityRole="button"
+          <PrimaryButton
+            label={saving || listSaving || coverSaving ? "Saving…" : linkChecking || savedLinkChecking ? "Checking your link…" : "Go to checkout"}
             accessibilityLabel="Go to checkout"
-            accessibilityState={{ disabled: !checkoutReady }}
-            className={!checkoutReady ? "gg-btn-primary gg-disabled mt-4" : "gg-btn-primary mt-4"}
-            style={({ pressed }) => (pressed && checkoutReady ? { opacity: 0.9 } : undefined)}
-          >
-            <Text className="text-button text-action-yellow-on">
-              {saving || listSaving || coverSaving ? "Saving…" : linkChecking || savedLinkChecking ? "Checking your link…" : "Go to checkout"}
-            </Text>
-          </Pressable>
+            disabled={!checkoutReady}
+            onPress={() => void goToCheckout()}
+            className="mt-4"
+          />
         ) : null}
         {hasArtwork && (linkBlocked || fileProblem) ? (
           <Text className="mt-2 text-center text-caption text-error">

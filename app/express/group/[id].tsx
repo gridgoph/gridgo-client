@@ -3,6 +3,8 @@ import { ChevronLeft, CircleX, MapPin, Store, UserMinus } from "lucide-react-nat
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DeliveryMap } from "@/components/DeliveryMap";
 import { ErrorState } from "@/components/ErrorState";
@@ -45,29 +47,13 @@ const OPEN_REFRESH_MS = 15_000;
 
 function PrimaryAction({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      className={disabled ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-    >
-      <Text className="text-button text-action-yellow-on">{label}</Text>
-    </Pressable>
+    <PrimaryButton label={label} disabled={disabled} onPress={onPress} />
   );
 }
 
 function SecondaryAction({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      className={disabled ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-    >
-      <Text className="text-button text-text-primary">{label}</Text>
-    </Pressable>
+    <SecondaryButton label={label} disabled={disabled} onPress={onPress} />
   );
 }
 
@@ -233,9 +219,7 @@ export default function GroupScreen() {
             <Text className="text-center text-h3 font-bold text-text-primary">Not in this group</Text>
             <Text className="text-center text-body text-text-secondary">{gone}</Text>
           </View>
-          <Pressable onPress={() => router.replace("/express")} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-text-primary">Print on your own</Text>
-          </Pressable>
+          <SecondaryButton label="Print on your own" onPress={() => router.replace("/express")} />
         </View>
       </Screen>
     );
