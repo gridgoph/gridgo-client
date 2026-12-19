@@ -51,6 +51,7 @@ import {
   PLAN_TYPES,
   readyPages,
   type PageView,
+  previewNotPrepared,
 } from "@/lib/expressPreview";
 import { a3PaperVariants } from "@/lib/expressA3";
 import { readyPreviewForThumbnails } from "@/lib/expressPageThumbs";
@@ -476,6 +477,8 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
   const result = previewFor({ previews }, print);
   const thumbPrepared = readyPreviewForThumbnails(previews, print);
   const fallback = result?.status === "failed" && result.fallback ? PREVIEW_FALLBACK : null;
+  // Failed with nothing to print from instead: said in the pages' place, and Try again asks afresh.
+  const retryPreview = previewNotPrepared(result) ? () => void useExpress.getState().preparePreview({ retry: true }) : null;
 
   return (
     <View className="gap-3">
@@ -491,6 +494,7 @@ function OneScreenPreview({ focused }: { focused: boolean }) {
         allBwPrice={allBwPrice}
         lightMaxBps={lightMaxBps}
         fallback={fallback}
+        onRetryPreview={retryPreview}
         onExpand={() => setViewer({ index: 0 })}
         onOpenPage={(page) => setViewer({ index: Math.max(0, views?.findIndex((row) => row.page === page) ?? page - 1) })}
       />

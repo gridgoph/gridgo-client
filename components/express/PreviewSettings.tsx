@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
 import { SecondaryButton } from "@/components/SecondaryButton";
-import { ColourPages } from "@/components/express/ColourPages";
+import { ColourPages, PreviewNotPrepared } from "@/components/express/ColourPages";
 import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { LockedChoice, Overline, PanelButton, PreviewFileCard, Segmented, type SegmentOption } from "@/components/express/PreviewParts";
 import { TextField } from "@/components/form/TextField";
@@ -408,6 +408,7 @@ export function PreviewSettings({
   allBwPrice,
   lightMaxBps = LIGHT_MAX_BPS_DEFAULT,
   fallback = null,
+  onRetryPreview = null,
   onExpand,
   onOpenPage,
 }: {
@@ -427,6 +428,8 @@ export function PreviewSettings({
   lightMaxBps?: number;
   /** Said in the help line's place when GRIDGO could not prepare the file page by page. */
   fallback?: string | null;
+  /** Set when GRIDGO could not prepare this file's pages: asks it to prepare them again. */
+  onRetryPreview?: (() => void) | null;
   onExpand: () => void;
   /** Opens the full-screen viewer directly at the tapped 1-based page. */
   onOpenPage?: (page: number) => void;
@@ -557,6 +560,7 @@ export function PreviewSettings({
             </View>
           </View>
           <HelpLine fallback={fallback}>{planHelp(print)}</HelpLine>
+          {onRetryPreview ? <PreviewNotPrepared onRetry={onRetryPreview} /> : null}
           {plansShort ? null : (
             <View className="gap-1">
               <Overline>Orientation</Overline>
@@ -593,10 +597,12 @@ export function PreviewSettings({
             </View>
           </View>
           {fallback || !multiPageDoc ? <HelpLine fallback={fallback}>{colourHelp(print, views)}</HelpLine> : null}
+          {onRetryPreview ? <PreviewNotPrepared onRetry={onRetryPreview} /> : null}
           {multiPageDoc ? (
             <ColourPages
               file={file}
               print={print}
+              checking={!onRetryPreview}
               views={views}
               lightMaxBps={lightMaxBps}
               allBwPrice={allBwPrice}

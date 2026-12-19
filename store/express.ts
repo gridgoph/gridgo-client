@@ -319,7 +319,8 @@ type ExpressState = {
   startGroupFiles: (groupId: string, saved: api.ExpressGroupFile[]) => Promise<string | null>;
   adoptQuote: (cartId: string, quote: api.ExpressQuote) => void;
   /** Prepares the current prints (and polls while GRIDGO works). */
-  preparePreview: () => Promise<void>;
+  /** `retry`: ask GRIDGO to prepare afresh the files it said it could not prepare. */
+  preparePreview: (options?: { retry?: boolean }) => Promise<void>;
   /** The cheapest near-you total for these exact prints, read once per settings. */
   loadFromPrice: (prints: ExpressPrint[]) => Promise<void>;
   setPreviewView: (view: "settings" | "pages") => void;
@@ -632,11 +633,13 @@ async function prepareUntilSettled(
   store: { get: () => ExpressState; set: (partial: Partial<ExpressState>) => void },
   alive: () => boolean,
   signal?: AbortSignal,
+  /** The first call asks GRIDGO to prepare failed files again; the polls after it only read. */
+  retry = false,
 ): Promise<api.ExpressPreviewFile[] | "stalled" | null> {
   const body = { productType: orderProduct(prints), files: prints.map((print) => previewFile(print)) };
   for (let attempt = 0; attempt < PREVIEW_POLL_LIMIT; attempt++) {
     if (!alive()) return null;
-    const files = await api.prepareExpressPreview(body, signal);
+    const files = await api.prepareExpressPreview(retry && attempt === 0 ? { ...body, retry: true } : body, signal);
     if (!alive()) return null;
     const previews = { ...store.get().previews };
     const measures = { ...store.get().measures };
@@ -1604,19 +1607,36 @@ export const useExpress = create<ExpressState>((set, get) => ({
     });
   },
 
-  preparePreview: async () => {
+  preparePreview: async (options) => {
     const state = get();
     if (state.leaving || state.sample || state.group || state.printVersion !== 2 || !state.prints.length) return;
     if (state.files.some((file) => expressFileProblem(file))) return;
     const prints = state.prints;
-    if (previewsSettled(state, prints)) return;
+    // A failed file counts as settled, so Try again on it used to return here
+    // and do nothing. Asked for, it is prepared afresh.
+    const failed = options?.retry ? prints.filter((print) => previewFor(state, print)?.status === "failed") : [];
+    const retry = failed.length > 0;
+    if (!retry && previewsSettled(state, prints)) return;
     previewRead?.abort();
     const controller = new AbortController();
     previewRead = controller;
     const current = () => !controller.signal.aborted;
-    set({ previewError: null });
+    if (retry) {
+      // Back to waiting at once: the step says it is checking while GRIDGO tries again.
+      const previews = { ...state.previews };
+      for (const print of failed) {
+        const held = previewFor(state, print);
+        if (!held) continue;
+        const waiting: api.ExpressPreviewFile = { ...held, status: "pending" };
+        delete waiting.fallback;
+        previews[specKey(print)] = waiting;
+      }
+      set({ previews, previewError: null });
+    } else {
+      set({ previewError: null });
+    }
     try {
-      const settled = await prepareUntilSettled(prints, { get, set }, current, controller.signal);
+      const settled = await prepareUntilSettled(prints, { get, set }, current, controller.signal, retry);
       // Still pending after every poll: the steps say so and offer Try again,
       // never a map that reads as no printers.
       if (settled === "stalled" && current()) set({ previewError: PREVIEW_STALLED });
