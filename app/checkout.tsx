@@ -84,7 +84,8 @@ import {
 import { noteCheckoutVisit } from "@/lib/checkoutExit";
 import { unpricedLineReason } from "@/lib/clientPrice";
 import { lineArtworkLinks, lineArtworkSummary, lineHasArtwork } from "@/lib/designLink";
-import { holdPlacedReceipt, openReceiptAfterCheckout, receiptFromCheckout, withBasket } from "@/lib/receipt";
+import { HOME_TAB, holdPlacedReceipt, openReceiptAfterCheckout, receiptFromCheckout, withBasket } from "@/lib/receipt";
+import { leaveToTab } from "@/lib/tabReturn";
 import { PLACE_HUSH_MS } from "@/lib/receiptPrint";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { clearOrderFlow, orderFlowNow } from "@/lib/orderFlow";
@@ -940,7 +941,7 @@ export default function CheckoutScreen() {
     return (
       <EmptyCheckout
         onStart={() => router.replace("/request/category")}
-        onHome={() => router.replace("/(tabs)/home")}
+        onHome={() => leaveToTab(router, HOME_TAB)}
       />
     );
   }
@@ -1010,7 +1011,7 @@ export default function CheckoutScreen() {
           </View>
           <View className="flex-row items-center gap-2">
             <Pressable
-              onPress={() => router.replace("/(tabs)/home")}
+              onPress={() => leaveToTab(router, HOME_TAB)}
               accessibilityRole="button"
               accessibilityLabel="Go to Home and keep this order"
               className="gg-btn-secondary h-12 w-12 items-center justify-center px-0"

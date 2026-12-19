@@ -1,0 +1,83 @@
+import { act } from "@testing-library/react-native";
+import { renderRouter } from "expo-router/testing-library";
+import { router, Stack, Tabs, useNavigationContainerRef } from "expo-router";
+import { useEffect } from "react";
+import { Text } from "react-native";
+
+import { leaveToTab, openTab } from "@/lib/tabReturn";
+
+type Route = { name: string; state?: { index?: number; routes: Route[] } };
+const navigation: { ref: { getRootState: () => unknown } | null } = { ref: null };
+const rootState = () => navigation.ref?.getRootState() as { routes: Route[] };
+
+function Root() {
+  const ref = useNavigationContainerRef();
+  useEffect(() => {
+    navigation.ref = ref;
+  }, [ref]);
+  return <Stack />;
+}
+const Leaf = () => <Text>leaf</Text>;
+const app = {
+  _layout: Root,
+  "(tabs)/_layout": () => <Tabs />,
+  "(tabs)/home": Leaf,
+  "(tabs)/orders": Leaf,
+  "order/[id]": Leaf,
+  checkout: Leaf,
+};
+
+/** The root stack, bottom first. */
+function stack(): Route[] {
+  const top = rootState().routes;
+  return top[0]?.state?.routes ?? top;
+}
+const names = () => stack().map((route) => route.name);
+/** The tab in front on the shell at the top of the stack. */
+function openTabName() {
+  const shell = stack().at(-1)?.state;
+  return shell?.routes[shell.index ?? 0]?.name;
+}
+
+async function open(...hrefs: string[]) {
+  await renderRouter(app, { initialUrl: hrefs[0] });
+  for (const href of hrefs.slice(1)) await act(async () => router.push(href));
+}
+
+describe("going back to a tab from a pushed screen", () => {
+  it("is why this module exists: replace and navigate stack a second tab shell", async () => {
+    await open("/(tabs)/home", "/order/1", "/checkout");
+    await act(async () => router.replace("/(tabs)/home"));
+    expect(names()).toEqual(["(tabs)", "order/[id]", "(tabs)"]);
+    await act(async () => router.navigate("/(tabs)/orders"));
+    expect(names()).toEqual(["(tabs)", "order/[id]", "(tabs)"]);
+  });
+
+  it("leaveToTab pops to the one shell and opens the tab on it", async () => {
+    await open("/(tabs)/home", "/order/1", "/checkout");
+    await act(async () => leaveToTab(router, "/(tabs)/orders"));
+    expect(names()).toEqual(["(tabs)"]);
+    expect(openTabName()).toBe("orders");
+  });
+
+  it("leaveToTab takes the place of a screen a link opened alone", async () => {
+    await open("/checkout");
+    await act(async () => leaveToTab(router, "/(tabs)/home"));
+    expect(names()).toEqual(["(tabs)"]);
+    expect(openTabName()).toBe("home");
+  });
+
+  it("openTab pops to the shell from a pushed screen", async () => {
+    await open("/(tabs)/home", "/order/1");
+    await act(async () => openTab(router, "/(tabs)/orders"));
+    expect(names()).toEqual(["(tabs)"]);
+    expect(openTabName()).toBe("orders");
+  });
+
+  it("openTab switches tab when it is already on the shell", async () => {
+    await open("/(tabs)/home");
+    await act(async () => openTab(router, "/(tabs)/orders"));
+    expect(names()).toEqual(["(tabs)"]);
+    expect(openTabName()).toBe("orders");
+  });
+});

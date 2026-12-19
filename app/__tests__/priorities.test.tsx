@@ -10,7 +10,8 @@ const mockBack = jest.fn();
 let mockParams: Record<string, string> = {};
 
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ replace: mockReplace, back: mockBack, push: jest.fn() }),
+  // Nothing above the tab shell: a stale link opened this screen alone.
+  useRouter: () => ({ replace: mockReplace, back: mockBack, push: jest.fn(), canDismiss: () => false, dismissTo: jest.fn() }),
   useLocalSearchParams: () => mockParams,
 }));
 
