@@ -1,5 +1,5 @@
 import { Zap } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { CATEGORY_ICONS } from "@/components/HomeCategoryRow";
@@ -25,6 +25,22 @@ const BADGE = 22;
 /** The round button's edge: comfortably over the 44pt touch floor. */
 export const CATEGORY_CIRCLE = 56;
 
+/** The page's side padding (`gg-page`), the room the row does not have. */
+const PAGE_PADDING = 16;
+/** The least air between two circles. */
+const CIRCLE_GAP = 8;
+
+/**
+ * The circle's edge on this phone. Five 56pt circles need 312pt with their
+ * gaps; a 320pt-wide phone has 288, and the circles touched. They give up a
+ * few points there and stay 56 everywhere else. The whole column, label
+ * included, is the button, so the touch target does not shrink with it.
+ */
+export function categoryCircleSize(windowWidth: number): number {
+  const column = (windowWidth - PAGE_PADDING * 2) / 5;
+  return Math.max(44, Math.min(CATEGORY_CIRCLE, Math.floor(column - CIRCLE_GAP)));
+}
+
 /**
  * The product families as one row of round buttons (client#335).
  *
@@ -35,6 +51,8 @@ export const CATEGORY_CIRCLE = 56;
  */
 export function HomeCategoryCircles({ categories, onPress, expressBadge = false }: Props) {
   const colors = useThemeColors();
+  const { width } = useWindowDimensions();
+  const circle = categoryCircleSize(width);
   return (
     <View className="flex-row justify-between">
       {categories.slice(0, 5).map((category) => {
@@ -51,7 +69,7 @@ export function HomeCategoryCircles({ categories, onPress, expressBadge = false 
             >
               <View
                 className="items-center justify-center rounded-pill border border-outline bg-surface"
-                style={{ width: CATEGORY_CIRCLE, height: CATEGORY_CIRCLE }}
+                style={{ width: circle, height: circle }}
               >
                 <Icon size={22} color={colors.textPrimary} strokeWidth={1.75} />
               </View>
@@ -71,7 +89,7 @@ export function HomeCategoryCircles({ categories, onPress, expressBadge = false 
                   height: BADGE,
                   top: -4,
                   left: "50%",
-                  marginLeft: CATEGORY_CIRCLE / 2 - BADGE / 2 - 2,
+                  marginLeft: circle / 2 - BADGE / 2 - 2,
                   borderWidth: 2,
                   borderColor: colors.canvas,
                 }}
