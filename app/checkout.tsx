@@ -38,6 +38,7 @@ import { VoucherCoveredPayment } from "@/components/VoucherCoveredPayment";
 import { VoucherDiscountRow } from "@/components/VoucherDiscountRow";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
+import { ProofTearLine, ProofTicket, useProofTicketColors } from "@/components/ProofTicket";
 import { paymentQrFromSettings, QrPaySheet } from "@/components/QrPaySheet";
 import { PaymentProofRow } from "@/components/PaymentProofRow";
 import { FormField } from "@/components/form/FormField";
@@ -209,6 +210,7 @@ const COLOUR_POLL_MS = 4000;
 export default function CheckoutScreen() {
   const router = useRouter();
   const colors = useThemeColors();
+  const ticket = useProofTicketColors();
 
   const cart = useCart((state) => state.cart);
   const cartId = useCart((state) => state.cartId);
@@ -1003,101 +1005,118 @@ export default function CheckoutScreen() {
         <TourTarget
           step="checkout"
           testID="checkout-footer"
-          className="gap-3 border-t border-outline bg-surface px-4 pb-2 pt-3"
+          className="border-t border-outline-subtle bg-canvas px-3 pb-2 pt-2"
         >
-          <View className="flex-row items-baseline justify-between gap-3">
-            <Text className="text-body text-text-secondary">Total</Text>
-            <Text className="text-h3 text-text-primary">
-              {totals.totalMinor == null ? "Not yet" : formatPhp(totals.totalMinor)}
-            </Text>
-          </View>
-          <View className="flex-row items-center gap-2">
-            <Pressable
-              onPress={() => leaveToTab(router, HOME_TAB)}
-              accessibilityRole="button"
-              accessibilityLabel="Go to Home and keep this order"
-              className="gg-btn-secondary h-12 w-12 items-center justify-center px-0"
-              style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-            >
-              <Home
-                size={20}
-                color={colors.textPrimary}
-                strokeWidth={2}
-                aria-hidden
+          <ProofTicket testID="checkout-ticket" compact>
+            <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <Text className="text-body" style={{ color: ticket.inkMuted }}>
+                Total
+              </Text>
+              <Text className="text-h2 font-bold" style={{ color: ticket.ink }}>
+                {totals.totalMinor == null ? "Not yet" : formatPhp(totals.totalMinor)}
+              </Text>
+            </View>
+            <ProofTearLine spacing={10} />
+            <View className="flex-row items-center gap-2.5">
+              <Pressable
+                onPress={() => leaveToTab(router, HOME_TAB)}
+                accessibilityRole="button"
+                accessibilityLabel="Go to Home and keep this order"
+                style={({ pressed }) => ({
+                  height: 48,
+                  width: 48,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: ticket.controlBorder,
+                  backgroundColor: ticket.controlFill,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  opacity: pressed ? 0.75 : 1,
+                })}
+              >
+                <Home
+                  size={20}
+                  color={ticket.ink}
+                  strokeWidth={2}
+                  aria-hidden
+                />
+              </Pressable>
+              <PrimaryButton
+                label={
+                  placeStatus === "placed"
+                    ? "Opening your order…"
+                    : placeStatus === "checking"
+                      ? "Checking your order…"
+                      : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : "Place order"
+                }
+                accessibilityLabel="Place this order"
+                disabled={placeLocked}
+                onPress={commit}
+                className="min-w-0 flex-1"
               />
-            </Pressable>
-            <PrimaryButton
-              label={
-                placeStatus === "placed"
-                  ? "Opening your order…"
-                  : placeStatus === "checking"
-                    ? "Checking your order…"
-                    : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : "Place order"
-              }
-              accessibilityLabel="Place this order"
-              disabled={placeLocked}
-              onPress={commit}
-              className="min-w-0 flex-1"
-            />
-          </View>
+            </View>
 
-          <Text
-            className={placeStatus === "placed"
-              ? "text-center text-caption text-success"
-              : placeStatus === "checking"
-                ? "text-center text-caption text-text-secondary"
-                : placeError || (missingShown && blockers.length) || shopClosed.length
-                  ? "text-center text-caption text-error"
-                  : "text-center text-caption text-text-muted"}
-            accessibilityLiveRegion="polite"
-          >
-            {placeStatus === "placed"
-              ? CHECKOUT_PLACED_LATE
-              : placeStatus === "checking"
-                ? "GRIDGO is taking longer than usual. Checking whether your order went through…"
-                : placeError || (ocrReading
-              ? OCR_READING
-              : blockers.length
-                ? blockers[0] === "reference" && proof.ocr.status === "unreadable"
-                  ? OCR_UNREADABLE
-                  : blockerLine(
-                      blockers[0],
-                      blockers[0] === "shop_closed"
-                        ? shopClosed.length === 1
-                          ? lineName(shopClosed[0])
-                          : undefined
-                        : blockers[0] === "price"
-                        ? unpriced.length === 1
-                          ? lineName(unpriced[0])
-                          : undefined
-                        : blockers[0] === "artwork_problem"
-                          ? artworkProblem.length === 1
-                            ? lineName(artworkProblem[0])
+            <Text
+              className="mt-2.5 text-center text-caption"
+              style={{
+                color: placeStatus === "placed"
+                  ? ticket.success
+                  : placeStatus === "checking"
+                    ? ticket.inkMuted
+                    : placeError || (missingShown && blockers.length) || shopClosed.length
+                      ? ticket.error
+                      : ticket.inkMuted,
+              }}
+              accessibilityLiveRegion="polite"
+            >
+              {placeStatus === "placed"
+                ? CHECKOUT_PLACED_LATE
+                : placeStatus === "checking"
+                  ? "GRIDGO is taking longer than usual. Checking whether your order went through…"
+                  : placeError || (ocrReading
+                ? OCR_READING
+                : blockers.length
+                  ? blockers[0] === "reference" && proof.ocr.status === "unreadable"
+                    ? OCR_UNREADABLE
+                    : blockerLine(
+                        blockers[0],
+                        blockers[0] === "shop_closed"
+                          ? shopClosed.length === 1
+                            ? lineName(shopClosed[0])
                             : undefined
-                        : blockers[0] === "layout"
-                          ? missingLayout.length === 1
-                            ? lineName(missingLayout[0])
+                          : blockers[0] === "price"
+                          ? unpriced.length === 1
+                            ? lineName(unpriced[0])
                             : undefined
-                        : blockers[0] === "colour"
-                          ? colourUnready.length === 1
-                            ? lineName(colourUnready[0])
-                            : undefined
-                        : blockers[0] === "colour_price_check"
-                          ? colourPriceCheck.length === 1
-                            ? lineName(colourPriceCheck[0])
-                            : undefined
-                        : blockers[0] === "cover_spine"
-                          ? missingCoverSpine.length === 1
-                            ? lineName(missingCoverSpine[0])
-                            : undefined
-                        : missingArtwork.length === 1
-                          ? lineName(missingArtwork[0])
-                          : undefined,
-                    )
-                : afterHours?.reviewAt
-                  ? `GRIDGO checks your file ${afterHours.reviewAt}, before the shop starts.`
-                  : "GRIDGO checks your file before the shop starts.")}
-          </Text>
+                          : blockers[0] === "artwork_problem"
+                            ? artworkProblem.length === 1
+                              ? lineName(artworkProblem[0])
+                              : undefined
+                            : blockers[0] === "layout"
+                              ? missingLayout.length === 1
+                                ? lineName(missingLayout[0])
+                                : undefined
+                              : blockers[0] === "colour"
+                                ? colourUnready.length === 1
+                                  ? lineName(colourUnready[0])
+                                  : undefined
+                                : blockers[0] === "colour_price_check"
+                                  ? colourPriceCheck.length === 1
+                                    ? lineName(colourPriceCheck[0])
+                                    : undefined
+                                  : blockers[0] === "cover_spine"
+                                    ? missingCoverSpine.length === 1
+                                      ? lineName(missingCoverSpine[0])
+                                      : undefined
+                                    : missingArtwork.length === 1
+                                      ? lineName(missingArtwork[0])
+                                      : undefined,
+                      )
+                  : afterHours?.reviewAt
+                    ? `GRIDGO checks your file ${afterHours.reviewAt}, before the shop starts.`
+                    : "GRIDGO checks your file before the shop starts.")}
+            </Text>
+          </ProofTicket>
         </TourTarget>
       }
       /* Beside the scroll, never inside it — see `FormScreen`'s `overlay`. */

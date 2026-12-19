@@ -367,3 +367,39 @@ export const fileViewer = {
   bluePaper: "#7FB2E5",
   blueInk: "#1D4FA3",
 } as const;
+
+/**
+ * The "Proof" job ticket (approved 19 Dec 2026): one plate-black ticket per
+ * screen on a light page (white paper ticket in Dark) framed by print crop
+ * marks and a dotted tear line. Every foreground pair meets WCAG AA
+ * (>= 4.5:1 for text, >= 3:1 for controls, tear dots and crop marks) in both
+ * themes — asserted in `components/__tests__/ProofTicket.test.tsx`.
+ */
+export const proofTicket = {
+  light: {
+    surface: "#141414",
+    ink: "#FFFFFF",
+    inkMuted: "#B8B8B8",
+    controlFill: "#242424",
+    controlBorder: "#737373",
+    tearDot: "#737373",
+    cropMark: "#6B6B6B",
+    spot: "#FFDE58",
+    success: "#81C784",
+    error: "#FF8A80",
+    warning: "#FFD54F",
+  },
+  dark: {
+    surface: "#FFFFFF",
+    ink: "#141414",
+    inkMuted: "#575757",
+    controlFill: "#F0F0F0",
+    controlBorder: "#737373",
+    tearDot: "#737373",
+    cropMark: "#8C8C8C",
+    spot: "#141414",
+    success: "#1B5E20",
+    error: "#B71C1C",
+    warning: "#945600",
+  },
+} as const;
