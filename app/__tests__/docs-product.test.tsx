@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 
-import DocsScreen from "@/app/(tabs)/docs";
+import DocsScreen from "@/app/docs";
 import { renderScreen } from "@/test/renderScreen";
 
 const mockPush = jest.fn();
