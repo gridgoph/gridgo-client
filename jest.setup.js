@@ -106,6 +106,22 @@ jest.mock("react-native-keyboard-controller", () =>
   require("react-native-keyboard-controller/jest"),
 );
 
+// Screen capture protection is a native window flag (Android FLAG_SECURE / iOS
+// SecureWindowCanvas + app-switcher blur). Tests of the member card's capture
+// lifecycle assert against these mocks directly.
+jest.mock("expo-screen-capture", () => ({
+  __esModule: true,
+  isAvailableAsync: jest.fn(async () => true),
+  preventScreenCaptureAsync: jest.fn(async () => undefined),
+  allowScreenCaptureAsync: jest.fn(async () => undefined),
+  enableAppSwitcherProtectionAsync: jest.fn(async () => undefined),
+  disableAppSwitcherProtectionAsync: jest.fn(async () => undefined),
+  usePreventScreenCapture: jest.fn(),
+  addScreenshotListener: jest.fn(() => ({ remove: jest.fn() })),
+  removeScreenshotListener: jest.fn(),
+  useScreenshotListener: jest.fn(),
+}));
+
 // A stray Nominatim / OSRM / API fetch is how the suite finished then sat
 // until GitHub cancelled the job (run 34213849490). Tests that need a
 // response spy on `global.fetch` themselves.

@@ -245,3 +245,27 @@ export function getCameraNative(): CameraNative | null {
     return null;
   }
 }
+
+type ScreenCaptureNative = typeof import("expo-screen-capture");
+let screenCaptureNative: ScreenCaptureNative | null | undefined;
+
+/**
+ * expo-screen-capture: blanks the recent-apps thumbnail and blocks screen
+ * capture while Member card is focused. A binary built before it was added
+ * (or web) has no `ExpoScreenCapture`, so the screen still renders cleanly.
+ */
+export function getScreenCaptureNative(): ScreenCaptureNative | null {
+  if (screenCaptureNative !== undefined) return screenCaptureNative;
+  if (canPickOnWeb() || (!inJest() && !optionalNative("ExpoScreenCapture"))) {
+    screenCaptureNative = null;
+    return null;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    screenCaptureNative = require("expo-screen-capture") as ScreenCaptureNative;
+    return screenCaptureNative;
+  } catch {
+    screenCaptureNative = null;
+    return null;
+  }
+}
