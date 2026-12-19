@@ -27,6 +27,16 @@ export function tileIntrinsicHeight(bodyHeight: number): number {
 }
 
 /**
+ * Stack Home's lower Smart and Promo/Express tiles into one full-width column
+ * when enlarged text would force mid-word breaks ("FOUN / DING / USER",
+ * "Davao / Go") inside a half-width tile. At 1.0x (and 1.35x on ordinary
+ * phones) the two-column row stays untouched.
+ */
+export function homeTilesStack(windowWidth: number, fontScale: number): boolean {
+  return fontScale >= 1.5 || (fontScale > 1.25 && windowWidth < 360);
+}
+
+/**
  * Where a 6pt pager row sits so it aligns with the 6pt progress bar pinned to
  * the bottom of `tile-slot-footer`, strictly below the subtitle slot.
  */
