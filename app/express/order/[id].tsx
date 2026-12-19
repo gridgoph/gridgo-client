@@ -142,9 +142,13 @@ function ExpressOrderScreen() {
     try {
       const current = await api.getOrder(id);
       if (sequence !== readSequence.current) return;
-      // Not (or no longer) an Express order: the full order screen has it all.
+      // Not (or no longer) an Express order: paper originals open their Drop-off card, others full details.
       if (!current.expressOrder) {
-        router.replace({ pathname: "/order/[id]", params: { id: current.id, full: "1" } });
+        if (current.orderType === "scan_copy") {
+          router.replace({ pathname: "/order/[id]", params: { id: current.id } });
+        } else {
+          router.replace({ pathname: "/order/[id]", params: { id: current.id, full: "1" } });
+        }
         return;
       }
       setOrder(current);

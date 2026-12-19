@@ -69,6 +69,7 @@ import {
   deliveryMinimumWords,
 } from "@/lib/printerMap";
 import { usesShopPrices } from "@/lib/whoPrints";
+import { originalSizeLabel } from "@/lib/scanCopy";
 import {
   claimMapSend,
   currentPrinters,
@@ -294,12 +295,13 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const locating = useExpress((state) => state.locating);
   const placeNote = useExpress((state) => state.placeNote);
   const prints = useExpress((state) => state.prints);
+  const paperOriginal = useExpress((state) => state.paperOriginal);
   const perPage = useExpress((state) => state.printVersion === 2);
   // A read for the previous print is not this print's list: absent until the new one lands.
   const readShops = useExpress((state) => state.shops);
   const readPrinters = useExpress((state) => state.printers);
   const printersFor = useExpress((state) => state.printersFor);
-  const { shops, printers } = currentPrinters({ shops: readShops, printers: readPrinters, printersFor, prints });
+  const { shops, printers } = currentPrinters({ shops: readShops, printers: readPrinters, printersFor, prints, paperOriginal });
   // A list read for another place, Pick up or Deliver, or sort is not this
   // map's answer: the sheet keeps looking until this one lands (gridgo-client#546).
   const answered = useExpress(printersAnswered);
@@ -348,7 +350,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
   const [locatingMe, setLocatingMe] = useState(false);
   const locateTap = useRef(0);
 
-  const shopPrices = usesShopPrices(prints);
+  const shopPrices = !paperOriginal && usesShopPrices(prints);
   const delivering = fulfilment === "delivery";
   // Riders deliver only in GRIDGO's hours: on Deliver outside them, delivery
   // is not running, and when it opens if the schedule says (finding C12).
@@ -621,7 +623,12 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
     },
   };
 
-  const emptyNotice = noShopNotice({ greyed, pause, canSwitch: delivering && !rerouting });
+  const emptyNotice = paperOriginal
+    ? {
+        title: "No Scan and copy shop fits this size",
+        body: `No nearby shop has Scan and copy turned on for ${originalSizeLabel(paperOriginal.size)} right now.`,
+      }
+    : noShopNotice({ greyed, pause, canSwitch: delivering && !rerouting });
   const totalAvailable = openFilterable.length;
   const panelNoShopSummary =
     settled && totalAvailable === 0

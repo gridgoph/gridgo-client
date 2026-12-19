@@ -6,6 +6,8 @@ import { SecondaryButton } from "@/components/SecondaryButton";
 import { ColourPages, PreviewNotPrepared } from "@/components/express/ColourPages";
 import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { LockedChoice, Overline, PanelButton, PreviewFileCard, Segmented, type SegmentOption } from "@/components/express/PreviewParts";
+import { PaperOriginalPreviewCard } from "@/components/express/PaperOriginalCard";
+import type { PaperOriginal } from "@/lib/scanCopy";
 import { TextField } from "@/components/form/TextField";
 import { Sheet } from "@/components/Sheet";
 import { fileViewer } from "@/constants/theme";
@@ -353,25 +355,49 @@ function NoteSheet({ print, open, onClose }: { print: ExpressPrint; open: boolea
 }
 
 /** Pages, copies and the note on one row; pages and the note open bottom panels. */
-function PagesCopiesNote({ file, print }: { file: StoredFile; print: ExpressPrint }) {
+function PagesCopiesNote({
+  file,
+  print,
+  paperOriginal = null,
+}: {
+  file: StoredFile;
+  print: ExpressPrint;
+  paperOriginal?: PaperOriginal | null;
+}) {
   const colors = useThemeColors();
   const [panel, setPanel] = useState<"pages" | "note" | null>(null);
-  const total = filePageCount(file) ?? 1;
-  const pagesLabel = print.pageRange ? `Pages: ${print.pageRange}` : `Pages: All ${total}`;
+  const total = paperOriginal ? paperOriginal.sheets : (filePageCount(file) ?? 1);
+  const pagesLabel = paperOriginal
+    ? `Pages: ${total}`
+    : print.pageRange
+      ? `Pages: ${print.pageRange}`
+      : `Pages: All ${total}`;
   const noted = print.note.trim().length > 0;
   return (
     <View className="flex-row gap-2">
-      <Pressable
-        onPress={() => setPanel("pages")}
-        accessibilityRole="button"
-        accessibilityLabel={`${pagesLabel}. Change pages`}
-        className="min-h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-card border border-outline bg-surface px-2"
-      >
-        <Text className="shrink text-body-lg font-medium text-text-primary" numberOfLines={1}>
-          {pagesLabel}
-        </Text>
-        <ChevronDown size={16} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
-      </Pressable>
+      {paperOriginal ? (
+        <View
+          accessible
+          accessibilityLabel={`${total} ${total === 1 ? "sheet" : "sheets"} in your paper original`}
+          className="min-h-12 flex-1 flex-row items-center justify-center rounded-card border border-outline bg-surface-variant px-2"
+        >
+          <Text className="shrink text-body-lg font-medium text-text-secondary" numberOfLines={1}>
+            {pagesLabel}
+          </Text>
+        </View>
+      ) : (
+        <Pressable
+          onPress={() => setPanel("pages")}
+          accessibilityRole="button"
+          accessibilityLabel={`${pagesLabel}. Change pages`}
+          className="min-h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-card border border-outline bg-surface px-2"
+        >
+          <Text className="shrink text-body-lg font-medium text-text-primary" numberOfLines={1}>
+            {pagesLabel}
+          </Text>
+          <ChevronDown size={16} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
+        </Pressable>
+      )}
       <CopiesStepper print={print} />
       <Pressable
         onPress={() => setPanel("note")}
@@ -385,7 +411,9 @@ function PagesCopiesNote({ file, print }: { file: StoredFile; print: ExpressPrin
       >
         <MessageSquareText size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
       </Pressable>
-      <PagesSheet key={`${print.fileId}:${panel === "pages"}`} file={file} print={print} open={panel === "pages"} onClose={() => setPanel(null)} />
+      {paperOriginal ? null : (
+        <PagesSheet key={`${print.fileId}:${panel === "pages"}`} file={file} print={print} open={panel === "pages"} onClose={() => setPanel(null)} />
+      )}
       <NoteSheet print={print} open={panel === "note"} onClose={() => setPanel(null)} />
     </View>
   );
@@ -399,6 +427,7 @@ function PagesCopiesNote({ file, print }: { file: StoredFile; print: ExpressPrin
 export function PreviewSettings({
   file,
   print,
+  paperOriginal = null,
   index,
   count,
   views,
@@ -414,6 +443,7 @@ export function PreviewSettings({
 }: {
   file: StoredFile;
   print: ExpressPrint;
+  paperOriginal?: PaperOriginal | null;
   index: number;
   count: number;
   /** Every printed page's colour, once GRIDGO has measured them. */
@@ -452,10 +482,10 @@ export function PreviewSettings({
   };
   const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
   const plans = print.product === "plans";
-  const askA3 = needsA3Choice(file, print, offersA3);
-  const pages = filePageCount(file) ?? 1;
-  const multiPageDoc = !plans && pages > 1;
-  const thumbs = useExpressPageThumbs(prepared, multiPageDoc ? pages : 1, multiPageDoc ? thumbWindow : 1, !sample);
+  const askA3 = !paperOriginal && needsA3Choice(file, print, offersA3);
+  const pages = paperOriginal ? paperOriginal.sheets : (filePageCount(file) ?? 1);
+  const multiPageDoc = !plans && !paperOriginal && pages > 1;
+  const thumbs = useExpressPageThumbs(prepared, multiPageDoc ? pages : 1, multiPageDoc ? thumbWindow : 1, !sample && !paperOriginal);
   // A GRIDGO that cannot turn a plan yet keeps Auto, which still follows each page.
   const orientationLocked = plans && !planOrientation;
   const orientationChoices = (
@@ -496,16 +526,20 @@ export function PreviewSettings({
 
   return (
     <View className={plans ? "gap-1.5" : "gap-2"}>
-      <PreviewFileCard
-        file={file}
-        print={print}
-        index={index}
-        count={count}
-        a3Prices={a3Prices}
-        pageOneUri={pageOne.uri}
-        pageOneCacheKey={pageOne.cacheKey}
-        onExpand={onExpand}
-      />
+      {paperOriginal ? (
+        <PaperOriginalPreviewCard paperOriginal={paperOriginal} />
+      ) : (
+        <PreviewFileCard
+          file={file}
+          print={print}
+          index={index}
+          count={count}
+          a3Prices={a3Prices}
+          pageOneUri={pageOne.uri}
+          pageOneCacheKey={pageOne.cacheKey}
+          onExpand={onExpand}
+        />
+      )}
       <Segmented label="Product" options={PRODUCTS} value={print.product} onChange={(product) => useExpress.getState().setProduct(product)} />
       {plans ? (
         <>
@@ -581,7 +615,20 @@ export function PreviewSettings({
           <View className="flex-row gap-3">
             <View className="flex-[1.7] gap-1">
               <Overline>Colour</Overline>
-              <Segmented label="Colour" compact options={COLOUR_MODE_OPTIONS} value={print.colourMode} onChange={setColourMode} />
+              <Segmented
+                label="Colour"
+                compact
+                options={
+                  paperOriginal
+                    ? [
+                        { value: "all_bw" as ExpressColourMode, label: "B&W" },
+                        { value: "auto" as ExpressColourMode, label: "Colour" },
+                      ]
+                    : COLOUR_MODE_OPTIONS
+                }
+                value={print.colourMode === "choose" && paperOriginal ? "auto" : print.colourMode}
+                onChange={setColourMode}
+              />
             </View>
             <View className="flex-1 gap-1">
               <Overline>Sides</Overline>
@@ -633,7 +680,7 @@ export function PreviewSettings({
           {layoutChoices}
         </View>
       )}
-      <PagesCopiesNote file={file} print={print} />
+      <PagesCopiesNote file={file} print={print} paperOriginal={paperOriginal} />
       <Sheet
         open={panel === "orientation"}
         onClose={() => setPanel(null)}
