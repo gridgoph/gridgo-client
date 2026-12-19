@@ -124,3 +124,22 @@ describe("correctionReason", () => {
     ).toBe("Text runs into the trim");
   });
 });
+
+// QA dev-voucherhistory-20261218: an API from before route-aware notes sent every Express
+// order's ready step as "Ready for rider pickup". An Express pickup never meets a rider.
+describe("an Express pickup's ready step", () => {
+  const timeline = [
+    { at: "2026-12-18T01:00:00Z", state: "production", note: "In production" },
+    { at: "2026-12-18T02:00:00Z", state: "ready_for_dispatch", note: "Ready for rider pickup" },
+  ];
+
+  it("reads as ready at the shop, whatever the server's note", () => {
+    const rows = historyRows(timeline, { plainNotes: true, fulfillmentMode: "pickup", atShop: true });
+    expect(rows.map((row) => row.title)).toEqual(["In production", "Ready for pickup at the shop"]);
+  });
+
+  it.each(["pickup", "delivery"])("keeps the server's rider note for %s by GRIDGO", (fulfillmentMode) => {
+    const rows = historyRows(timeline, { plainNotes: true, fulfillmentMode });
+    expect(rows.at(-1)?.title).toBe("Ready for rider pickup");
+  });
+});

@@ -2,7 +2,8 @@ import { ChevronDown, MessageSquareText, Minus, Plus, RectangleHorizontal, Recta
 import { useState } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
-import { ColourPages } from "@/components/express/ColourPages";
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { ColourPages, PreviewNotPrepared } from "@/components/express/ColourPages";
 import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { LockedChoice, Overline, PanelButton, PreviewFileCard, Segmented, type SegmentOption } from "@/components/express/PreviewParts";
 import { TextField } from "@/components/form/TextField";
@@ -328,9 +329,7 @@ function PagesSheet({ file, print, open, onClose }: { file: StoredFile; print: E
             {error ? <Text className="text-caption text-error">{error}</Text> : null}
           </View>
         ) : null}
-        <Pressable onPress={onClose} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Done</Text>
-        </Pressable>
+        <SecondaryButton label="Done" onPress={onClose} />
       </View>
     </Sheet>
   );
@@ -347,9 +346,7 @@ function NoteSheet({ print, open, onClose }: { print: ExpressPrint; open: boolea
           accessibilityLabel="Note for the shop"
           maxLength={EXPRESS_NOTE_MAX}
         />
-        <Pressable onPress={onClose} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Done</Text>
-        </Pressable>
+        <SecondaryButton label="Done" onPress={onClose} />
       </View>
     </Sheet>
   );
@@ -411,6 +408,7 @@ export function PreviewSettings({
   allBwPrice,
   lightMaxBps = LIGHT_MAX_BPS_DEFAULT,
   fallback = null,
+  onRetryPreview = null,
   onExpand,
   onOpenPage,
 }: {
@@ -430,6 +428,8 @@ export function PreviewSettings({
   lightMaxBps?: number;
   /** Said in the help line's place when GRIDGO could not prepare the file page by page. */
   fallback?: string | null;
+  /** Set when GRIDGO could not prepare this file's pages: asks it to prepare them again. */
+  onRetryPreview?: (() => void) | null;
   onExpand: () => void;
   /** Opens the full-screen viewer directly at the tapped 1-based page. */
   onOpenPage?: (page: number) => void;
@@ -560,6 +560,7 @@ export function PreviewSettings({
             </View>
           </View>
           <HelpLine fallback={fallback}>{planHelp(print)}</HelpLine>
+          {onRetryPreview ? <PreviewNotPrepared onRetry={onRetryPreview} /> : null}
           {plansShort ? null : (
             <View className="gap-1">
               <Overline>Orientation</Overline>
@@ -596,10 +597,12 @@ export function PreviewSettings({
             </View>
           </View>
           {fallback || !multiPageDoc ? <HelpLine fallback={fallback}>{colourHelp(print, views)}</HelpLine> : null}
+          {onRetryPreview ? <PreviewNotPrepared onRetry={onRetryPreview} /> : null}
           {multiPageDoc ? (
             <ColourPages
               file={file}
               print={print}
+              checking={!onRetryPreview}
               views={views}
               lightMaxBps={lightMaxBps}
               allBwPrice={allBwPrice}
@@ -639,25 +642,19 @@ export function PreviewSettings({
       >
         <View className="gap-3 px-4 pb-2 pt-4">
           {orientationChoices}
-          <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-text-primary">Done</Text>
-          </Pressable>
+          <SecondaryButton label="Done" onPress={() => setPanel(null)} />
         </View>
       </Sheet>
       <Sheet open={panel === "size"} onClose={() => setPanel(null)} title="Size" subtitle="Each shop prices sizes.">
         <View className="gap-3 px-4 pb-2 pt-4">
           {sizeChoices}
-          <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-text-primary">Done</Text>
-          </Pressable>
+          <SecondaryButton label="Done" onPress={() => setPanel(null)} />
         </View>
       </Sheet>
       <Sheet open={panel === "layout"} onClose={() => setPanel(null)} title="Layout">
         <View className="gap-3 px-4 pb-2 pt-4">
           {layoutChoices}
-          <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-text-primary">Done</Text>
-          </Pressable>
+          <SecondaryButton label="Done" onPress={() => setPanel(null)} />
         </View>
       </Sheet>
     </View>

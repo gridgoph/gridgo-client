@@ -1,3 +1,7 @@
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { oneOrderOn } from "@/lib/oneOrder";
+import { usePlatformSettings } from "@/store/platformSettings";
+import { ServiceResults, serviceHref } from "@/components/oneOrder/Services";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { Search, X } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -45,6 +49,7 @@ export default function ChooseCategoryScreen() {
   const router = useRouter();
   const colors = useThemeColors();
   const startJob = useStartPrintJob();
+  const unified = usePlatformSettings(s => oneOrderOn(s.settings));
 
   const [categories, setCategories] = useState<ProductCategory[]>(() => api.productCategoriesNow());
   // Home's dropdown hands its query over through "See all".
@@ -142,7 +147,9 @@ export default function ChooseCategoryScreen() {
           ) : null}
         </View>
 
-        {searching ? (
+        {searching && unified ? (
+          <View className="mt-4"><ServiceResults query={query} category="" pick={(service, box) => router.push(serviceHref(query, service, box))} /></View>
+        ) : searching ? (
           <SearchResults
             hits={hits}
             query={query.trim()}
@@ -157,7 +164,7 @@ export default function ChooseCategoryScreen() {
                 <CategoryCard
                   key={category.code}
                   category={category}
-                  onPress={() => router.push(categoryHref(category.code))}
+                  onPress={() => router.push(unified ? { pathname: "/services", params: { category: category.code } } : categoryHref(category.code))}
                 />
               );
               return index === 0 ? (
@@ -233,13 +240,7 @@ function SearchResults({
           GRIDGO may still print it. Clear the search and read the four categories — the
           examples under each one cover more than their names do.
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onBrowse}
-          className="gg-btn-secondary self-center px-6"
-        >
-          <Text className="text-button text-text-primary">Browse the categories</Text>
-        </Pressable>
+        <SecondaryButton label="Browse the categories" onPress={onBrowse} className="self-center px-6" />
       </View>
     );
   }

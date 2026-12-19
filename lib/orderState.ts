@@ -1,4 +1,4 @@
-import { cashDebtOutstanding } from "@/lib/cash";
+import { cashDebtOutstanding, isCashOrder } from "@/lib/cash";
 /**
  * Client-facing order state vocabulary.
  *
@@ -13,6 +13,7 @@ import { cashDebtOutstanding } from "@/lib/cash";
  */
 
 import { replacementCancelled, replacementCancelledLine } from "@/lib/replacementCancel";
+import { paymentStatusLabel } from "@/lib/copy";
 import { FILE_CHECK_AFTER_PAYMENT } from "@/lib/checkout";
 import type { Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
@@ -20,6 +21,7 @@ import {
   balanceDue,
   downpaymentDue,
   installmentUnderReview,
+  isInstallmentConfirmed,
   payActionTitle,
   paymentInstallment,
   paysInFull,
@@ -30,7 +32,14 @@ import { deliveryPinNextAction } from "@/lib/deliveryPin";
 import { changeNextAction, changeWaitingOn } from "@/lib/orderChanges";
 import { shopRecoveryNextAction, shopRecoveryRefundId, shopRecoveryView, shopRecoveryWaitingOn } from "@/lib/shopRecovery";
 import { refundStatusMeta } from "@/lib/refunds";
+import { RECEIPT_KEPT, RECEIPT_NOT_CONFIRMED, receiptRejection } from "@/lib/expressResend";
 import { orderPrintingMinor } from "@/lib/serviceFee";
+import {
+  VOUCHER_CASH_BLOCKED_PAY,
+  VOUCHER_CASH_BLOCKED_TITLE,
+  voucherCashBlocked,
+  voucherCashClosable,
+} from "@/lib/voucherCashBlocked";
 
 export type OrderStatusTone = "success" | "warning" | "error" | "info" | "neutral";
 export type OrderStatusIcon =
@@ -93,9 +102,21 @@ const COLLECT_META: Record<string, OrderStateMeta> = {
   issue_window_open: { label: "Check your order", tone: "warning", icon: "triangle-alert" },
 };
 
+type RouteFields = Pick<Order, "fulfillmentMode"> & Partial<Pick<Order, "orderType" | "expressOrder">>;
+
+/**
+ * True when the client collects at the shop that printed it: an Express
+ * pickup. No rider is ever called and nothing goes to GRIDGO Office, so the
+ * client must never be told to wait for one or go there (QA
+ * dev-voucherhistory-20261218). gridgo-api's `collectedAtShop` is the same rule.
+ */
+export function collectsAtShop(order: RouteFields): boolean {
+  return order.fulfillmentMode === "pickup" && (order.orderType === "express" || !!order.expressOrder);
+}
+
 /** True when the client fetches this order from the GRIDGO Office counter. */
-export function collectsAtOffice(order: Pick<Order, "fulfillmentMode">): boolean {
-  return order.fulfillmentMode === "pickup";
+export function collectsAtOffice(order: RouteFields): boolean {
+  return order.fulfillmentMode === "pickup" && !collectsAtShop(order);
 }
 
 /**
@@ -131,11 +152,100 @@ const FALLBACK: OrderStateMeta = {
   icon: "clock",
 };
 
+type PaymentFields = Pick<Order, "payments"> & Partial<Pick<Order, "cash" | "expressOrder" | "paymentStatus">>;
+
+/**
+ * What the order's own payment record says about the up-front payment.
+ * `open`: nothing confirmed and nothing being checked, as with cash not collected yet.
+ */
+export type UpfrontPayment = "confirmed" | "checking" | "rejected" | "open";
+
+/**
+ * Cash and small Express receipts let the shop start before the money is
+ * confirmed, so `payment_authorized` alone never proves a payment.
+ */
+export function upfrontPayment(order: PaymentFields): UpfrontPayment {
+  if (isCashOrder(order)) return ["collected", "no_show_repaid"].includes(order.cash?.status ?? "") ? "confirmed" : "open";
+  const installment = paymentInstallment(order, "downpayment");
+  const payment = order.expressOrder?.payment;
+  const status = installment?.status ?? payment?.status;
+  // A voucher that covers everything leaves nothing to pay.
+  if (["confirmed", "legacy_confirmed", "not_required"].includes(status ?? "") || installment?.amountMinor === 0) return "confirmed";
+  // A receipt kept for Operations outranks the rejection before it.
+  if (status === "pending_confirmation" || payment?.lateReceipt) return "checking";
+  if (status === "rejected") return "rejected";
+  if (status === "not_submitted") return installment?.rejectedAt || payment?.release?.receiptRejected ? "rejected" : "open";
+  // A status this build does not know, or no payment detail: the order's own summary decides.
+  if (order.paymentStatus === "initial_payment_pending") return "checking";
+  if (status) return PAID_SUMMARIES.includes(order.paymentStatus ?? "") ? "confirmed" : "open";
+  // Older orders carry no detail, and read as paid.
+  return order.paymentStatus === "cash_due" ? "open" : "confirmed";
+}
+
+const PAID_SUMMARIES = ["paid", "initial_payment_confirmed", "downpayment_confirmed", "authorized"];
+
+/**
+ * Whether the shop was let in before the money was confirmed: cash, or an
+ * Express release. It stays true after the payment is settled or rejected, so
+ * the history keeps saying what was true at that step.
+ */
+export function startedBeforePayment(order: PaymentFields): boolean {
+  const payment = order.expressOrder?.payment;
+  return isCashOrder(order) || !!payment?.release || payment?.method === "cash_at_pickup" || upfrontPayment(order) !== "confirmed";
+}
+
+const UNCONFIRMED_META: Record<Exclude<UpfrontPayment, "confirmed">, OrderStateMeta> = {
+  checking: STATE_META.initial_payment_review,
+  rejected: { label: "Payment not confirmed", tone: "warning", icon: "triangle-alert" },
+  open: { label: "Ready for production", tone: "info", icon: "clock" },
+};
+
+/**
+ * The payment words beside an order's price. GRIDGO's summary goes back to
+ * `unpaid` when a receipt is rejected, so the payment record says the rest and
+ * the words agree with the chip.
+ */
+export function orderPaymentLabel(order: PaymentFields & Pick<Order, "state"> & Partial<Pick<Order, "balanceMinor" | "downpaymentPercent">>): string {
+  const inFull = paysInFull(order);
+  // An Express order cancelled before its counter cash was paid keeps `cash_due`.
+  if (order.state === "cancelled" && order.paymentStatus === "cash_due") return paymentStatusLabel("cancelled_unpaid");
+  // Cash cannot be taken for it, so "Cash not paid yet" would send the client to the counter.
+  if (voucherCashBlocked(order)) return VOUCHER_CASH_BLOCKED_PAY;
+  if (order.paymentStatus === "unpaid") {
+    const payment = upfrontPayment(order);
+    if (payment === "checking") return paymentStatusLabel("initial_payment_pending", inFull);
+    if (payment === "rejected") return UNCONFIRMED_META.rejected.label;
+  }
+  return paymentStatusLabel(order.paymentStatus, inFull);
+}
+
+/** The line under an authorized order whose payment is not confirmed. */
+function unconfirmedLine(order: Order, payment: Exclude<UpfrontPayment, "confirmed">): string {
+  const blocked = voucherCashBlocked(order);
+  if (blocked) return blocked.message;
+  if (payment === "checking") return order.expressOrder?.payment?.lateReceipt ? `${RECEIPT_KEPT.title}.` : "We are checking your payment.";
+  if (payment === "rejected") {
+    // A released receipt has no deadline, so the clock does not matter here.
+    const takesNew = receiptRejection(order, 0, false)?.status === "send";
+    return `${RECEIPT_NOT_CONFIRMED} ${takesNew ? "Open the order to send a new receipt." : "Message GRIDGO with your receipt."}`;
+  }
+  const cashDue = order.cash ? order.cash.status === "due"
+    : order.paymentStatus === "cash_due" || order.expressOrder?.payment?.method === "cash_at_pickup";
+  if (cashDue && order.fulfillmentMode !== "pickup") return CASH_TO_RIDER;
+  // Only an Express pickup is collected, and paid for, at the shop.
+  if (cashDue && order.expressOrder) return "The shop starts your job next. Cash at pickup: pay at the shop counter.";
+  return "The shop starts your job next.";
+}
+
+const CASH_TO_RIDER = "The shop starts your job next. Pay the rider in cash.";
+
 export function getOrderStateMeta(
   state: string,
   fulfillmentMode?: string | null,
   paidInFull = false,
+  payment: UpfrontPayment = "confirmed",
 ): OrderStateMeta {
+  if (payment !== "confirmed" && state === "payment_authorized") return UNCONFIRMED_META[payment];
   // Never surface snake_case API states. Unknown → neutral "In progress".
   if (fulfillmentMode === "pickup" && COLLECT_META[state]) return COLLECT_META[state];
   if (paidInFull && PAID_IN_FULL_META[state]) return PAID_IN_FULL_META[state];
@@ -145,7 +255,7 @@ export function getOrderStateMeta(
 /** An order's own chip: its state, its route, and its payment plan. */
 export function orderStateMeta(
   order: Pick<Order, "state" | "fulfillmentMode" | "payments"> &
-    Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder" | "heldPayment">>,
+    Partial<Pick<Order, "balanceMinor" | "downpaymentPercent" | "shopRecovery" | "rescheduleRequest" | "review" | "expressOrder" | "heldPayment" | "cash" | "paymentStatus">>,
 ): OrderStateMeta {
   if (order.heldPayment?.status === "disputed") return { label: "Issue under review", tone: "info", icon: "clock" };
   if (order.heldPayment?.status === "refund_pending") return { label: "Refund pending", tone: "info", icon: "clock" };
@@ -153,6 +263,9 @@ export function orderStateMeta(
   // so ahead of every fulfilment label the chip says what holds it — the client's choice, or the
   // refund they chose, in the refund's own words — until GRIDGO closes the order.
   if (order.state !== "cancelled") {
+    // Cash was chosen before it closed for this voucher: not "Ready for pickup", and ahead of the
+    // GRIDGO recovery that closes it, which the client finishes from this order.
+    if (voucherCashBlocked(order)) return VOUCHER_CASH_BLOCKED_META;
     if (shopChangeStopsJob(order)) return PAUSED_META;
     const refundId = shopRecoveryRefundId(order);
     if (refundId) return refundStatusMeta(order.shopRecovery?.status === "refunded" ? "paid" : "requested");
@@ -172,9 +285,10 @@ export function orderStateMeta(
   if (orderReviewView(order)) {
     return { label: waitingForReviewLabel(order.review), tone: "info", icon: "clock" };
   }
-  return getOrderStateMeta(order.state, order.fulfillmentMode, paysInFull(order));
+  return getOrderStateMeta(order.state, order.fulfillmentMode, paysInFull(order), upfrontPayment(order));
 }
 
+const VOUCHER_CASH_BLOCKED_META: OrderStateMeta = { label: VOUCHER_CASH_BLOCKED_TITLE, tone: "warning", icon: "triangle-alert" };
 const EXPRESS_PICKUP_READY_META: OrderStateMeta = { label: "Ready for pickup", tone: "success", icon: "circle-check" };
 const REPLACEMENT_CANCELLED_META: OrderStateMeta = { label: "Cancelled · refund in progress", tone: "error", icon: "circle-x" };
 const FILE_CHANGE_META: OrderStateMeta = { label: "File change in progress", tone: "info", icon: "clock" };
@@ -309,6 +423,13 @@ export function orderNextAction(order: Order): OrderNextAction | null {
   // the client until it is made.
   if (order.refundHold || order.heldPayment?.status === "disputed" || order.heldPayment?.status === "refund_pending") return null;
   if (isIssueWindowState(order.state) && order.heldPayment && order.heldPayment.status !== "held") return null;
+  // An order that cannot be paid in cash asks only for closing it, once GRIDGO opened the recovery.
+  const blocked = voucherCashBlocked(order);
+  if (blocked) {
+    return voucherCashClosable(blocked)
+      ? { title: "Close this order", body: blocked.message, tone: "warning", icon: "triangle-alert" }
+      : null;
+  }
   if (cashDebtOutstanding(order)) return { title: "Review your cash order", body: "Open the cash status for online repayment or Operations’ review. Cash stays unavailable until repayment is confirmed.", tone: "warning", icon: "wallet" };
   // The shop could not take the job, or asked for more time: the order is
   // stopped on the client's decision, so that decision comes before anything
@@ -358,7 +479,8 @@ export function orderNextAction(order: Order): OrderNextAction | null {
   // The shop asked to change the job (report F9FCD485): only open while it prints.
   const change = changeNextAction(order);
   if (change) return change;
-  if (collectsAtOffice(order)) return COLLECT_STATE_ACTIONS[order.state] ?? STATE_ACTIONS[order.state] ?? null;
+  // Either counter: what the client checks is what they collected.
+  if (order.fulfillmentMode === "pickup") return COLLECT_STATE_ACTIONS[order.state] ?? STATE_ACTIONS[order.state] ?? null;
   return deliveryPinNextAction(order) ?? STATE_ACTIONS[order.state] ?? null;
 }
 
@@ -410,6 +532,14 @@ const COLLECT_WAITING_ON: Record<string, string> = {
   payout_released: "Job complete. Collected, closed, and nothing more is needed from you.",
 };
 
+/** An Express pickup: ready at the shop, and the client walks over to collect it. */
+const SHOP_WAITING_ON: Record<string, string> = {
+  ready_for_dispatch: "Your order is ready at the shop. Collect it at the shop's counter.",
+  delivered: COLLECT_WAITING_ON.delivered,
+  completed: COLLECT_WAITING_ON.completed,
+  payout_released: COLLECT_WAITING_ON.payout_released,
+};
+
 /** The payment waits, for an order paid in full: one payment, no balance. */
 const PAID_IN_FULL_WAITING_ON: Record<string, string> = {
   awaiting_initial_payment: "Your supplier has accepted. Paying in full is next.",
@@ -417,13 +547,15 @@ const PAID_IN_FULL_WAITING_ON: Record<string, string> = {
   payment_authorized: "Your payment is confirmed. Your supplier starts production next.",
 };
 
-export function orderWaitingOn(order: Order): string | null {
+export function orderWaitingOn(order: Order, oneOrderEnabled = false): string | null {
   if (order.heldPayment?.status === "disputed") return "Operations is reviewing your report. Payment release is paused.";
   if (order.heldPayment?.status === "refund_pending") return "Open the order to check your refund.";
   if (order.heldPayment?.status === "refunded") return "GRIDGO has completed the refund.";
   // Ahead of the refund hold: GRIDGO raised this refund, the client asked for nothing, nothing is paused.
   const replacementLine = replacementCancelledLine(order);
   if (replacementLine) return replacementLine;
+  const blocked = voucherCashBlocked(order);
+  if (blocked) return blocked.message;
   if (cashDebtOutstanding(order)) return "Cash is unavailable until Operations confirms online repayment of this order and its delivery fare. Redelivery is at your cost.";
   if (order.refundDisposition === "cancelled") {
     return "This job was cancelled for your refund. Open the refund to see when the money is sent.";
@@ -464,6 +596,15 @@ export function orderWaitingOn(order: Order): string | null {
   if (order.state === "needs_qa" && order.fileCheck?.status === "pending") {
     return FILE_CHECK_AFTER_PAYMENT;
   }
+  const agreed = oneOrderEnabled && order.scheduling?.source === "agreement" &&
+    (order.state === "supplier_assigned" || order.state === "payment_authorized");
+  if (agreed && order.cash?.status === "due" && order.fulfillmentMode !== "pickup") return CASH_TO_RIDER;
+  const payment = upfrontPayment(order);
+  if (order.state === "payment_authorized" && payment !== "confirmed") return unconfirmedLine(order, payment);
+  if (agreed && inFull && isInstallmentConfirmed(paymentInstallment(order, "downpayment"))) {
+    return "Your payment is confirmed. The shop starts your job next.";
+  }
+  if (collectsAtShop(order) && SHOP_WAITING_ON[order.state]) return SHOP_WAITING_ON[order.state];
   if (collectsAtOffice(order) && COLLECT_WAITING_ON[order.state]) return COLLECT_WAITING_ON[order.state];
   if (inFull && PAID_IN_FULL_WAITING_ON[order.state]) return PAID_IN_FULL_WAITING_ON[order.state];
   return WAITING_ON[order.state] ?? null;

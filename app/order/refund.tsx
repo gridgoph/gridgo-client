@@ -198,7 +198,7 @@ export default function RefundScreen() {
               </Text>
               <RefundImage fileId={refund.payment.receiptFileId} alt="Wallet transfer evidence" />
               <View>
-                <SpecRow label="Amount sent" value={formatPhp(refund.payment.amountMinor)} />
+                <SpecRow label="Amount sent" value={formatPhp(refund.payment.amountMinor)} whole />
                 <SpecRow label="Sent" value={formatTimelineStamp(refund.payment.paidAt)} />
                 <SpecRow label="Wallet reference" value={refund.payment.reference} />
               </View>
@@ -236,7 +236,7 @@ export default function RefundScreen() {
             ) : credit ? (
               /* A credit only: the rest of the order is untouched. */
               <View className="gg-card gap-2">
-                <SpecRow label={creditCopy(refund).label} value={formatPhp(refund.settlement.totalMinor)} />
+                <SpecRow label={creditCopy(refund).label} value={formatPhp(refund.settlement.totalMinor)} whole />
                 <Text className="text-caption text-text-muted">{creditCopy(refund).explain}</Text>
               </View>
             ) : (

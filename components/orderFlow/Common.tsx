@@ -31,11 +31,11 @@ export function Mark({ icon: Icon }: { icon: LucideIcon }) {
   );
 }
 
-export function Steps({ index }: { index: number }) {
+export function Steps({ index, unified }: { index: number; unified?: boolean }) {
   return (
     <View className="gap-1 pb-1">
       <View className="flex-row gap-2">
-        {["Files", "Preview", "Shop", "Pay"].map((label, i) => (
+        {["Files", "Preview", unified ? "Printer" : "Shop", "Pay"].map((label, i) => (
           <View key={label} className="flex-1 gap-2">
             <View
               className={i <= Math.max(0, index) ? "h-1 rounded-pill bg-action-yellow" : "h-1 rounded-pill bg-outline"}

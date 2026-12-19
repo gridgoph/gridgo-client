@@ -1,5 +1,6 @@
 import { joinTokenInPath } from "@/lib/memberships";
 import { inviteTokenInPath, usePendingGroupInvite } from "@/store/pendingGroupInvite";
+import { requestInPath, useOrderResume } from "@/store/orderResume";
 import { usePendingJoin } from "@/store/pendingJoin";
 import { useSession } from "@/store/session";
 
@@ -16,6 +17,8 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
     if (token && !useSession.getState().user) usePendingGroupInvite.getState().hold(token);
     const join = joinTokenInPath(path);
     if (join && !useSession.getState().user) usePendingJoin.getState().hold(join);
+    const request = requestInPath(path);
+    if (request && !useSession.getState().user) useOrderResume.getState().hold(request);
   } catch {
     // A link is never refused because it could not be remembered.
   }

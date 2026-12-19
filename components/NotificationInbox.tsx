@@ -1,6 +1,9 @@
+import { usePendingRequests } from "@/hooks/usePendingRequests";
 import { requestAlertPath } from "@/lib/serviceRequests";
+import { agreedRequestsOn } from "@/lib/oneOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { useRowsInSteps } from "@/hooks/useRowsInSteps";
 import { useCallback } from "react";
 import { Linking, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -22,6 +25,7 @@ import { quoteNotificationRoute } from "@/lib/quoteRequests";
 import { appInstallChannel } from "@/lib/buildDistribution";
 import { openReleaseDestination, releaseNoticeDestination } from "@/lib/releasePush";
 import { RECEIPT_FROM_NOTICE } from "@/lib/receipt";
+import { openTab } from "@/lib/tabReturn";
 import { ACK_RECEIPT_NOTIFICATION_TYPE } from "@/lib/acknowledgementReceipt";
 import { userFacingError } from "@/lib/copy";
 import { PLAY_OPTIN_PUSH_TYPE, PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
@@ -58,9 +62,10 @@ import { useSession } from "@/store/session";
  * and the lane all follow the job's newest row; opening or swiping a card
  * marks every row in it read.
  */
-export function NotificationInbox() {
+export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
   const router = useRouter();
-  const servicesOn = usePlatformSettings((s) => s.settings?.newOrderFlow?.enabled === true);
+  const one = usePlatformSettings(s => s.settings?.oneOrderFlow?.enabled === true);
+  const servicesOn = usePlatformSettings((s) => agreedRequestsOn(s.settings));
   const { items, loading, error, refresh, readIds, markManyRead, markAllRead } =
     useNotifications();
 
@@ -76,8 +81,16 @@ export function NotificationInbox() {
   const applicationSentBack = useSession((state) => businessApplicationSentBack(state.user));
   const accountType = useSession((state) => state.user?.accountType);
   const applicationNoticeId = openApplicationNoticeId(items, applicationSentBack);
-  const { needYou, updates } = partitionInbox(items, { applicationNoticeId });
+  const requests = usePendingRequests();
+  const waitingRequests = new Set(requests.filter((row) => row.actionBy === "client").map((row) => row.id));
+  const { needYou, updates } = partitionInbox(items, { applicationNoticeId, waitingRequests });
   const splitInbox = needYou.length > 0 && updates.length > 0;
+  // A long inbox is drawn top first (`useRowsInSteps`); the two lanes are one
+  // list, cut where the drawing has reached. A parent that does not say
+  // whether its scroll view has moved gets every card, in steps.
+  const rows = useRowsInSteps(needYou.length + updates.length, "inbox", scrolled);
+  const needYouDrawn = needYou.slice(0, rows.count);
+  const updatesDrawn = updates.slice(0, Math.max(0, rows.count - needYou.length));
 
   function renderRow(group: NotificationGroup) {
     const notification = group.latest;
@@ -85,7 +98,7 @@ export function NotificationInbox() {
     // A message opens its conversation, as its push does (#231).
     const chatRoute = chatNotificationRoute(notification);
     // A quote notice opens its quote (gridgo-api#226).
-    const requestRoute = servicesOn && requestAlertPath(notification);
+    const requestRoute = (notification.oneOrderFlow ? one : servicesOn) && requestAlertPath(notification);
     const quoteRoute = quoteNotificationRoute(notification);
     // A group update opens the group, which carries the shared tracking.
     const groupRoute = groupNotificationRoute(notification);
@@ -107,7 +120,7 @@ export function NotificationInbox() {
             ? () => {
                 // The officer check is answered on the Organizations tab (#165).
                 markGroupRead();
-                router.navigate(ORGANIZATIONS_ROUTE);
+                openTab(router, ORGANIZATIONS_ROUTE);
               }
             : opensMyOrgs(notification)
             ? () => {
@@ -261,14 +274,14 @@ export function NotificationInbox() {
       {needYou.length ? (
         <View className="gap-3">
           <SectionHead label="NEEDS YOU" count={needYou.length} />
-          {needYou.map(renderRow)}
+          {needYouDrawn.map(renderRow)}
         </View>
       ) : null}
 
-      {updates.length ? (
+      {updatesDrawn.length ? (
         <View className="gap-3">
           {splitInbox ? <SectionHead label="UPDATES" /> : null}
-          {updates.map(renderRow)}
+          {updatesDrawn.map(renderRow)}
         </View>
       ) : null}
 

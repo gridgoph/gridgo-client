@@ -92,7 +92,7 @@ describe("useClerkApiSession", () => {
   it("does not re-join a refused identity and keep Signing you in", async () => {
     mockMe.mockResolvedValue(supplier);
     useSession.setState({
-      error: "This email is not available. Try a different email.",
+      error: "This sign-in can’t be used in this app. Open the GRIDGO app you registered with.",
     });
 
     renderHook(() => useClerkApiSession());
@@ -113,7 +113,7 @@ describe("useClerkApiSession", () => {
     await waitFor(() => expect(mockSignOut).toHaveBeenCalled());
     expect(useSession.getState().user).toBeNull();
     expect(useSession.getState().error).toBe(
-      "This email is not available. Try a different email.",
+      "This sign-in can’t be used in this app. Open the GRIDGO app you registered with.",
     );
   });
 

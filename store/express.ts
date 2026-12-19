@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import * as api from "@/lib/api";
-import { artworkErrorMessage, artworkPickRefusal, normalizeFileName } from "@/lib/artworkUpload";
+import { artworkErrorMessage, artworkPickRefusal, normalizeFileName, wrongTypeRefusal } from "@/lib/artworkUpload";
 import {
   changePrint,
   choicesKey,
@@ -11,8 +11,10 @@ import {
   EXPRESS_MAX_FILES,
   planPrint,
   previewKey,
+  EXPRESS_TYPE_REFUSAL,
   expressFileProblem,
   expressLimitProblem,
+  expressTypeProblem,
   sortExpressShops,
   type ExpressChoices,
   type ExpressFulfilment,
@@ -27,6 +29,7 @@ import { liveGeneration } from "@/lib/live";
 import { EXPRESS_LINK_FIELD, EXPRESS_MAX_LINKS, withExpressLinks } from "@/lib/expressDesignLinks";
 import { useDesignLink } from "@/store/designLink";
 import { userFacingError } from "@/lib/copy";
+import { FILE_FORMAT_NOT_ACCEPTED, fileFormatRefusalLine, refusedFile } from "@/lib/expressFileRefusal";
 import type { PreparedAsset } from "@/lib/upload/compress";
 import { EXPRESS_LIMIT_BYTES } from "@/lib/upload/limits";
 import { isLocalRefusal, startUpload, uploadErrorCode } from "@/lib/upload/send";
@@ -63,6 +66,24 @@ export type ExpressStep = "files" | "preview" | "printer" | "pay";
  */
 export type WhoPrints = "unknown" | "on" | "off";
 
+/** How long the Files step offers Undo after a file is removed. */
+export const REMOVED_FILE_UNDO_MS = 6000;
+
+/**
+ * The file the client last removed, kept so one stray tap on its X does not
+ * cost the copies, pages and paper they had set. The file itself is still
+ * stored on GRIDGO: removing it from an order deletes nothing.
+ */
+export type RemovedExpressFile = {
+  file: api.StoredFile;
+  print: ExpressPrint | null;
+  /** Where it sat in the list. */
+  index: number;
+  /** It was the file Preview was showing. */
+  wasActive: boolean;
+  at: number;
+};
+
 export type ExpressUpload = {
   key: string;
   name: string;
@@ -98,6 +119,8 @@ type ExpressState = {
   linkOpen: boolean;
   uploads: ExpressUpload[];
   prints: ExpressPrint[];
+  /** The file last removed on the Files step, while Undo is offered for it. */
+  removed: RemovedExpressFile | null;
   /** The file the Preview step is showing. */
   activeFileId: string | null;
   fulfilment: ExpressFulfilment;
@@ -257,7 +280,12 @@ type ExpressState = {
   retryUpload: (key: string) => void;
   addFile: (file: api.StoredFile) => void;
   addSavedFile: (fileId: string) => Promise<string | null>;
+  /** Take a file off the order. It can be put back for `REMOVED_FILE_UNDO_MS` (`undoRemove`). */
   removeFile: (fileId: string) => void;
+  /** Put the file `removeFile` last took off back where it was, with its print settings. */
+  undoRemove: () => void;
+  /** The Undo offer for this file ran out; a newer removal's offer is left alone. */
+  forgetRemoved: (fileId: string) => void;
   dismissUpload: (key: string) => void;
   showFile: (fileId: string) => void;
   changePrint: (fileId: string, change: Partial<ExpressPrint>) => void;
@@ -291,7 +319,8 @@ type ExpressState = {
   startGroupFiles: (groupId: string, saved: api.ExpressGroupFile[]) => Promise<string | null>;
   adoptQuote: (cartId: string, quote: api.ExpressQuote) => void;
   /** Prepares the current prints (and polls while GRIDGO works). */
-  preparePreview: () => Promise<void>;
+  /** `retry`: ask GRIDGO to prepare afresh the files it said it could not prepare. */
+  preparePreview: (options?: { retry?: boolean }) => Promise<void>;
   /** The cheapest near-you total for these exact prints, read once per settings. */
   loadFromPrice: (prints: ExpressPrint[]) => Promise<void>;
   setPreviewView: (view: "settings" | "pages") => void;
@@ -340,20 +369,29 @@ export function activeExpressUploads() {
 }
 
 let previewRead: AbortController | null = null;
-/** How often a pending preparation is read again, and for how long (about two minutes). */
+/**
+ * Short adaptive backoff while fast previews settle, then `PREVIEW_POLL_MS`
+ * for every later poll (about two minutes total).
+ */
+export const PREVIEW_POLL_BACKOFF_MS = [150, 250, 400, 750] as const;
 export const PREVIEW_POLL_MS = 1500;
 export const PREVIEW_POLL_LIMIT = 80;
 /** Said when the pages are still pending after every poll: the step offers Try again. */
 export const PREVIEW_STALLED = "Your pages are taking longer than usual to prepare.";
 
-export function waitForPreviewPoll(signal?: AbortSignal) {
+/** Wait after poll `attempt` (0-based): 150, 250, 400, 750, then 1500 ms. */
+export function previewPollDelayMs(attempt: number): number {
+  return PREVIEW_POLL_BACKOFF_MS[attempt] ?? PREVIEW_POLL_MS;
+}
+
+export function waitForPreviewPoll(signal?: AbortSignal, delayMs = PREVIEW_POLL_MS) {
   return new Promise<void>((resolve) => {
     const finish = () => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", finish);
       resolve();
     };
-    const timer = setTimeout(finish, PREVIEW_POLL_MS);
+    const timer = setTimeout(finish, delayMs);
     if (signal?.aborted) finish();
     else signal?.addEventListener("abort", finish);
   });
@@ -440,6 +478,7 @@ const INITIAL = {
   links: [] as api.ArtworkLink[],
   linkOpen: false,
   uploads: [],
+  removed: null as RemovedExpressFile | null,
   prints: [],
   activeFileId: null,
   fulfilment: "pickup" as ExpressFulfilment,
@@ -594,11 +633,13 @@ async function prepareUntilSettled(
   store: { get: () => ExpressState; set: (partial: Partial<ExpressState>) => void },
   alive: () => boolean,
   signal?: AbortSignal,
+  /** The first call asks GRIDGO to prepare failed files again; the polls after it only read. */
+  retry = false,
 ): Promise<api.ExpressPreviewFile[] | "stalled" | null> {
   const body = { productType: orderProduct(prints), files: prints.map((print) => previewFile(print)) };
   for (let attempt = 0; attempt < PREVIEW_POLL_LIMIT; attempt++) {
     if (!alive()) return null;
-    const files = await api.prepareExpressPreview(body, signal);
+    const files = await api.prepareExpressPreview(retry && attempt === 0 ? { ...body, retry: true } : body, signal);
     if (!alive()) return null;
     const previews = { ...store.get().previews };
     const measures = { ...store.get().measures };
@@ -610,7 +651,7 @@ async function prepareUntilSettled(
     });
     store.set({ previews, measures });
     if (!files.some((row) => row.status === "pending")) return files;
-    await waitForPreviewPoll(signal);
+    await waitForPreviewPoll(signal, previewPollDelayMs(attempt));
     if (!alive()) return null;
   }
   return "stalled";
@@ -906,11 +947,15 @@ function sendExpressUpload(key: string) {
       if (handles.get(key) !== handle) return;
       handles.delete(key);
       const code = uploadErrorCode(error);
-      const refused = isLocalRefusal(error) || code === "file_too_large" || code === api.UPLOAD_PROXY_TOO_LARGE;
+      // GRIDGO read the bytes and they are not a kind Express prints: the
+      // same file would be refused again, so the row offers another file.
+      const wrongType = wrongTypeRefusal(error);
+      const refused = wrongType != null || isLocalRefusal(error) || code === "file_too_large" || code === api.UPLOAD_PROXY_TOO_LARGE;
       if (refused) forgetPick(key);
+      const message = wrongType && !wrongType.heic ? EXPRESS_TYPE_REFUSAL : artworkErrorMessage(error);
       store.setState({
         uploads: store.getState().uploads.map((row) =>
-          row.key === key ? { ...row, progress: null, error: artworkErrorMessage(error), refused } : row,
+          row.key === key ? { ...row, progress: null, error: message, refused } : row,
         ),
       });
     });
@@ -1069,8 +1114,12 @@ export const useExpress = create<ExpressState>((set, get) => ({
     }
     const key = `upload_${++uploadSeq}`;
     const name = normalizeFileName(asset.name);
-    // Over 64 MB is said on the row at once, with both sizes; nothing is sent.
-    const refusal = artworkPickRefusal({ name, mimeType: asset.mimeType, size: asset.size }, undefined, EXPRESS_LIMIT_BYTES);
+    // A kind Express cannot print, or a file over 64 MB, is said on the row
+    // at once (the size with both figures); nothing is sent.
+    const wrongType = expressTypeProblem(name, asset.mimeType);
+    const refusal = wrongType
+      ? { error: wrongType }
+      : artworkPickRefusal({ name, mimeType: asset.mimeType, size: asset.size }, undefined, EXPRESS_LIMIT_BYTES);
     if (refusal?.error) {
       discardPickerCopy(asset.uri);
       set({ uploads: [...get().uploads, { key, name, progress: null, error: refusal.error, refused: true }] });
@@ -1124,12 +1173,53 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   removeFile: (fileId) => {
     const state = get();
+    const index = state.files.findIndex((row) => row.fileId === fileId);
+    if (index < 0) return;
     const files = state.files.filter((row) => row.fileId !== fileId);
     set({
       files,
       prints: state.prints.filter((row) => row.fileId !== fileId),
       activeFileId: state.activeFileId === fileId ? (files[0]?.fileId ?? null) : state.activeFileId,
+      removed: {
+        file: state.files[index],
+        print: state.prints.find((row) => row.fileId === fileId) ?? null,
+        index,
+        wasActive: state.activeFileId === fileId,
+        at: Date.now(),
+      },
     });
+  },
+
+  undoRemove: () => {
+    const state = get();
+    const removed = state.removed;
+    if (!removed) return;
+    set({ removed: null });
+    const { file, print } = removed;
+    if (state.sample || state.files.some((row) => row.fileId === file.fileId)) return;
+    // The order filled up while the offer stood: nothing is pushed out for it.
+    if (state.files.length + state.uploads.length >= EXPRESS_MAX_FILES) return;
+    if (!print) {
+      get().addFile(file);
+      return;
+    }
+    // One order is one product: a file put back follows what the order is now.
+    const product = state.prints[0]?.product ?? print.product;
+    const restored = product === print.product ? print : { ...print, product, switchedToPlans: false };
+    const at = Math.min(removed.index, state.files.length);
+    // Prints are kept in file order; the file goes back between its old neighbours.
+    const printAt = at >= state.files.length
+      ? state.prints.length
+      : Math.max(0, state.prints.findIndex((row) => row.fileId === state.files[at].fileId));
+    set({
+      files: [...state.files.slice(0, at), file, ...state.files.slice(at)],
+      prints: [...state.prints.slice(0, printAt), restored, ...state.prints.slice(printAt)],
+      activeFileId: removed.wasActive || !state.activeFileId ? file.fileId : state.activeFileId,
+    });
+  },
+
+  forgetRemoved: (fileId) => {
+    if (get().removed?.file.fileId === fileId) set({ removed: null });
   },
 
   dismissUpload: (key) => {
@@ -1462,6 +1552,17 @@ export const useExpress = create<ExpressState>((set, get) => ({
         set({ draft: { status: "error", key, code, message: NO_PRINTER_WITHIN_LIMIT } });
       } else if (code === "express_manual_selection_required") {
         set({ draft: { status: "error", key, code, message: A3_PICK_YOURSELF } });
+      } else if (code === FILE_FORMAT_NOT_ACCEPTED) {
+        // A shop's listing does not take one of the files: name the type and what to add instead.
+        const refused = error instanceof api.ApiError && typeof error.body === "object" && error.body
+          ? (error.body as { fileId?: unknown }).fileId
+          : null;
+        const message = fileFormatRefusalLine({
+          product: state.prints[0]?.product,
+          file: refusedFile(state.files, refused),
+          shop: "supplierId" in body,
+        });
+        set({ draft: { status: "error", key, code, message } });
       } else if (code === "express_shop_unavailable") {
         void (get().whoPrints === "off" ? get().loadShops() : get().loadPrinters());
       }
@@ -1506,19 +1607,36 @@ export const useExpress = create<ExpressState>((set, get) => ({
     });
   },
 
-  preparePreview: async () => {
+  preparePreview: async (options) => {
     const state = get();
-    if (state.sample || state.group || state.printVersion !== 2 || !state.prints.length) return;
+    if (state.leaving || state.sample || state.group || state.printVersion !== 2 || !state.prints.length) return;
     if (state.files.some((file) => expressFileProblem(file))) return;
     const prints = state.prints;
-    if (previewsSettled(state, prints)) return;
+    // A failed file counts as settled, so Try again on it used to return here
+    // and do nothing. Asked for, it is prepared afresh.
+    const failed = options?.retry ? prints.filter((print) => previewFor(state, print)?.status === "failed") : [];
+    const retry = failed.length > 0;
+    if (!retry && previewsSettled(state, prints)) return;
     previewRead?.abort();
     const controller = new AbortController();
     previewRead = controller;
     const current = () => !controller.signal.aborted;
-    set({ previewError: null });
+    if (retry) {
+      // Back to waiting at once: the step says it is checking while GRIDGO tries again.
+      const previews = { ...state.previews };
+      for (const print of failed) {
+        const held = previewFor(state, print);
+        if (!held) continue;
+        const waiting: api.ExpressPreviewFile = { ...held, status: "pending" };
+        delete waiting.fallback;
+        previews[specKey(print)] = waiting;
+      }
+      set({ previews, previewError: null });
+    } else {
+      set({ previewError: null });
+    }
     try {
-      const settled = await prepareUntilSettled(prints, { get, set }, current, controller.signal);
+      const settled = await prepareUntilSettled(prints, { get, set }, current, controller.signal, retry);
       // Still pending after every poll: the steps say so and offer Try again,
       // never a map that reads as no printers.
       if (settled === "stalled" && current()) set({ previewError: PREVIEW_STALLED });
@@ -1657,6 +1775,7 @@ useExpress.subscribe((state, previous) => {
       state.fulfilment !== previous.fulfilment || state.shopsOnly !== previous.shopsOnly || state.verifiedOnly !== previous.verifiedOnly) {
     cancelFromPriceReads();
   }
+  if (state.leaving && !previous.leaving) previewRead?.abort();
   // A printer read still out was asked for the previous prints (a file
   // added or removed changes them too): its answer must not land, nor touch
   // the pick. The screen asks again for these prints.

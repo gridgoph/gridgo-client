@@ -1,10 +1,4 @@
-import { Pressable, Text, View, type PressableProps } from "react-native";
-
-type Props = {
-  label: string;
-  onPress?: PressableProps["onPress"];
-  disabled?: boolean;
-};
+import { ButtonBase, type ButtonProps } from "@/components/ButtonBase";
 
 /**
  * The button for an action that cannot be undone.
@@ -14,27 +8,6 @@ type Props = {
  * label, which keeps the meaning legible in greyscale. Same component as the
  * supplier and rider apps' `DangerButton`.
  */
-export function DangerButton({ label, onPress, disabled }: Props) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: Boolean(disabled) }}
-      className={
-        disabled
-          ? "gg-btn gg-disabled border border-error bg-surface"
-          : "gg-btn border border-error bg-surface"
-      }
-    >
-      {({ pressed }) => (
-        <>
-          <Text className="text-button text-error">{label}</Text>
-          {pressed ? (
-            <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-field" />
-          ) : null}
-        </>
-      )}
-    </Pressable>
-  );
+export function DangerButton(props: ButtonProps) {
+  return <ButtonBase tone="danger" {...props} />;
 }

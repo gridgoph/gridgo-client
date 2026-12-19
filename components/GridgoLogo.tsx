@@ -214,6 +214,8 @@ export function GridgoLogo({ size = 28, role }: LogoProps) {
       accessible
       accessibilityRole="image"
       accessibilityLabel={gridgoLogoAccessibilityLabel(role)}
+      // A logo, drawn at its own size: the mark does not grow with the text setting, so the
+      // words do not either, or the lockup clips and stops matching its mark (welcome at 2.0).
       className="flex-row items-center self-start"
       style={{ gap: metrics.gap }}
     >
@@ -226,6 +228,7 @@ export function GridgoLogo({ size = 28, role }: LogoProps) {
           // light canvas where `#FFDE58` type was not.
           <View className="flex-row items-center">
             <Text
+              allowFontScaling={false}
               className="font-brand text-text-primary"
               style={{ fontSize: metrics.wordmarkFontSize, lineHeight: metrics.wordmarkLineHeight }}
             >
@@ -240,6 +243,7 @@ export function GridgoLogo({ size = 28, role }: LogoProps) {
               }}
             >
               <Text
+                allowFontScaling={false}
                 className="font-brand text-action-yellow-on"
                 style={{ fontSize: metrics.wordmarkFontSize, lineHeight: metrics.wordmarkLineHeight }}
               >
@@ -249,6 +253,7 @@ export function GridgoLogo({ size = 28, role }: LogoProps) {
           </View>
         ) : (
           <Text
+            allowFontScaling={false}
             className="font-brand text-text-primary"
             style={{ fontSize: metrics.wordmarkFontSize, lineHeight: metrics.wordmarkLineHeight }}
           >
@@ -269,6 +274,7 @@ export function GridgoLogo({ size = 28, role }: LogoProps) {
                 style={{ height: metrics.roleLineHeight }}
               >
                 <Text
+                  allowFontScaling={false}
                   className="font-medium text-action-yellow-on"
                   style={{ fontSize: metrics.roleFontSize }}
                 >
@@ -277,6 +283,7 @@ export function GridgoLogo({ size = 28, role }: LogoProps) {
               </View>
             ) : (
               <Text
+                allowFontScaling={false}
                 className="font-normal text-text-primary"
                 style={{ fontSize: metrics.roleFontSize, lineHeight: metrics.roleLineHeight }}
               >

@@ -20,7 +20,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -60,10 +60,21 @@ import {
 import { hasActiveSession } from "@/lib/sessionGuard";
 import { legalGateFor, useLegalConsent } from "@/store/legalConsent";
 import { useSession } from "@/store/session";
+import { requestInPath, useOrderResume } from "@/store/orderResume";
 // Side-effect: rehydrate persisted theme preference from AsyncStorage.
 import "@/store/theme";
 
 SplashScreen.preventAutoHideAsync();
+
+// A browser opens every address signed out and lands on Home, so a request
+// link is held the way `+native-intent` holds one on a phone.
+if (Platform.OS === "web" && typeof window !== "undefined") {
+  const request = requestInPath(window.location.pathname + window.location.search);
+  if (request) useOrderResume.getState().hold(request);
+}
+
+// Hydration is a one-time transition, with no later changes to subscribe to.
+const subscribeToHydration = () => () => {};
 
 /** React Navigation reads plain colours, so it gets them from the token file. */
 function navigationTheme(scheme: ThemeName): Theme {
@@ -158,7 +169,19 @@ function AppNavigation() {
   // once, so the flag is the whole gate — no route, no back-stack entry, and
   // nothing about where the launch lands is decided here.
   const [introPlaying, setIntroPlaying] = useState(true);
+  // The static renderer has a zero-size window. Mount the animated dots
+  // once the browser knows the viewport, before the first client paint.
+  const introReady = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   usePlayUpdateCheck(!introPlaying && fontsReady);
+
+  // Nothing is laid out until Satoshi is registered (the splash is still up). Android measures a
+  // Text once, with whatever face its family name resolves to at that moment, and keeps the
+  // measurement for the same string and width: a welcome mounted while Expo Go was still
+  // fetching the fonts was measured in the fallback face and then drawn in the wider Satoshi,
+  // so "Sign Up" read "Sign", "GRIDGO" read "GRIDG", and Back to it did not help
+  // (dev-client-layout-20261218). A browser reflows when a font arrives, and the static web
+  // render already reports the fonts loaded, so web never waits.
+  if (!fontsReady && Platform.OS !== "web") return null;
 
   return (
     /*
@@ -305,6 +328,12 @@ function AppNavigation() {
                 */}
                 <Stack.Screen name="(tabs)" options={tabShellOptions} />
                 <Stack.Screen name="services" options={serviceScreenOptions()} />
+                {/*
+                  Home's Docs circle. A pushed screen like every other, never a
+                  hidden tab: it slides in, carries the stack's Back and header,
+                  and Back or the swipe returns to Home.
+                */}
+                <Stack.Screen name="docs" options={pushedScreenOptions("Docs")} />
                 {/*
                   Choosing what to print: two screens of one flow, so the band
                   names the flow rather than the screen. Neither title repeats the
@@ -725,7 +754,7 @@ function AppNavigation() {
             </OverlayErrorBoundary>
           </SessionShell>
             <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-            {introPlaying ? <BrandIntro onDone={() => setIntroPlaying(false)} /> : null}
+            {introReady && introPlaying ? <BrandIntro onDone={() => setIntroPlaying(false)} /> : null}
         </ThemeProvider>
       </KeyboardProvider>
     </SafeAreaProvider>

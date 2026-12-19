@@ -1,7 +1,7 @@
 import { useAuth, useClerk, useSignUp } from "@clerk/expo";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { AuthDivider } from "@/components/auth/AuthDivider";
 import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
@@ -14,10 +14,11 @@ import { InviteCodeField } from "@/components/InviteCodeField";
 import { PasswordField } from "@/components/form/PasswordField";
 import { TextField } from "@/components/form/TextField";
 import { SignupConsentFields } from "@/components/legal/SignupConsentFields";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { useFacebookOffered } from "@/hooks/useFacebookOffered";
 import { shouldPreventAuthLeave, staysOnAuthScreen } from "@/lib/authLanding";
-import { signupVerifyCopy } from "@/lib/verifyCode";
+import { maskedSignupEmail, signupVerifyCopy } from "@/lib/verifyCode";
 import {
   clerkDuplicateEmailError,
   clerkErrorMessage,
@@ -33,19 +34,19 @@ import {
   clerkSignOutRetryLabel,
   releaseClerkSession,
 } from "@/lib/clerkSignIn";
-import { continuationAfterSignUp } from "@/lib/clerkSignUp";
+import { continuationAfterSignUp, pendingSignupCode } from "@/lib/clerkSignUp";
 import { enrollmentConsentBody, signupConsentProblem, signupDocuments } from "@/lib/legal";
 import { legalContext } from "@/lib/legalContext";
 import { PASSWORD_RULE, newPasswordProblem } from "@/lib/signup";
 import { useEnrollmentConsent } from "@/store/enrollmentConsent";
 import { useLegalLibrary } from "@/store/legalLibrary";
 import { useSession } from "@/store/session";
-import { useSignupFlow } from "@/store/signupFlow";
+import { markSignupPending, signupInterrupted, useSignupFlow } from "@/store/signupFlow";
 import { useSocialFinish } from "@/store/socialFinish";
 
 export default function SignupScreen() {
   const { signUp, fetchStatus } = useSignUp();
-  const { isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
   const { setActive, signOut } = useClerk();
   const landing = useAuthLanding();
   const sessionError = useSession((state) => state.error);
@@ -53,6 +54,7 @@ export default function SignupScreen() {
   const facebook = useFacebookOffered();
   const providerBusy = useSocialFinish((state) => state.providerBusy);
 
+  const [interrupted, setInterrupted] = useState<boolean | null>(null);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -75,9 +77,14 @@ export default function SignupScreen() {
   const verifying = step === "emailCode";
 
   useEffect(() => {
+    let active = true;
+    void signupInterrupted().then((pending) => {
+      if (active) setInterrupted(pending);
+    });
     void useLegalLibrary.getState().load();
     useSocialFinish.getState().reset();
     return () => {
+      active = false;
       useSignupFlow.getState().reset();
       // The boxes belonged to this form. A later Google sign-in on this phone
       // agrees for itself on Finish signing up.
@@ -85,21 +92,34 @@ export default function SignupScreen() {
     };
   }, []);
 
+  const startOver = () => {
+    setInterrupted(false);
+    markSignupPending(false);
+    useEnrollmentConsent.getState().clear();
+    resetSignupFlow();
+    setError(null);
+    void signUp?.reset();
+  };
+
   // Verification stays on this screen; the platform back would otherwise
   // pop to welcome and lose the in-progress sign-up.
   // Disarm once landing is Home / complete-profile so adopt can leave.
-  usePreventRemove(shouldPreventAuthLeave(landing, verifying), () => {
-    resetSignupFlow();
-    setError(null);
-  });
+  usePreventRemove(shouldPreventAuthLeave(landing, verifying), startOver);
 
   if (!staysOnAuthScreen(landing)) return <AuthLandingRedirect landing={landing} />;
+  // Clerk can restore an attempt even after Start over. The phone's flag
+  // decides whether this person still wants to continue it.
+  if (interrupted === null || (interrupted && !isLoaded)) return null;
 
   const busy = fetchStatus === "fetching" || adoptLoading || providerBusy;
   // Versions to name, or an API with no legal library at all.
   const consentReady = Boolean(documents) || libraryStatus === "unsupported";
   const consentProblem = signupConsentProblem(consent);
-  const verifyCopy = signupVerifyCopy(email);
+  const recovery = interrupted && !isSignedIn && !verifying
+    ? pendingSignupCode(signUp)
+    : null;
+  const savedEmail = maskedSignupEmail(signUp?.emailAddress);
+  const verifyCopy = signupVerifyCopy(email || savedEmail);
   const signOutRetry = clerkSignOutRetryLabel(sessionError, error);
 
   const settleClerkForSignUp = async (alreadySignedIn: boolean) => {
@@ -138,6 +158,7 @@ export default function SignupScreen() {
       throw new Error("You're currently logged in.");
     }
     if (next.kind === "complete") {
+      markSignupPending(false);
       await completeClerkAuth({
         sessionId: signUp.createdSessionId,
         finalize: () => signUp.finalize(),
@@ -155,6 +176,7 @@ export default function SignupScreen() {
       }
       const sent = await signUp.verifications.sendEmailCode();
       if (sent.error) throw sent.error;
+      markSignupPending(true);
       enterEmailCode();
       return;
     }
@@ -179,20 +201,10 @@ export default function SignupScreen() {
     setError(clerkErrorMessage(caught, fallback));
   };
 
-  const createAccount = async () => {
-    if (!signUp || !fullName.trim() || !email.trim() || !password) return;
-    setPasswordError(null);
-    setError(null);
-    checkPassword();
-    if (newPasswordProblem(password)) return;
-    const mismatch = passwordConfirmationError(password, confirmPassword);
-    if (mismatch) {
-      setError(mismatch);
-      return;
-    }
+  const holdAgreement = async () => {
     if (consentProblem || !consentReady) {
       setError(consentProblem ?? "GRIDGO's terms have not loaded yet. Try again in a moment.");
-      return;
+      return false;
     }
     // GRIDGO enrolls this account after Clerk's emailed code, from the shared
     // bridge. What was ticked here waits for it, naming the exact versions.
@@ -209,6 +221,40 @@ export default function SignupScreen() {
         : { kind: "legacy" },
     );
 
+    return true;
+  };
+
+  const resumeSignup = async () => {
+    if (!signUp || busy || pendingSignupCode(signUp) === "restart" || !(await holdAgreement())) return;
+    setError(null);
+    useSession.getState().finishSigningOut();
+    useSession.getState().clearError();
+    if (pendingSignupCode(signUp) === "resend") {
+      try {
+        const sent = await signUp.verifications.sendEmailCode();
+        if (sent.error) throw sent.error;
+      } catch (caught) {
+        reportSignUpFailure(caught, "Could not send a new code. Try again.");
+        return;
+      }
+    }
+    setInterrupted(false);
+    enterEmailCode();
+  };
+
+  const createAccount = async () => {
+    if (!signUp || !fullName.trim() || !email.trim() || !password) return;
+    setPasswordError(null);
+    setError(null);
+    checkPassword();
+    if (newPasswordProblem(password)) return;
+    const mismatch = passwordConfirmationError(password, confirmPassword);
+    if (mismatch) {
+      setError(mismatch);
+      return;
+    }
+    if (!(await holdAgreement())) return;
+    setInterrupted(false);
     useSession.getState().finishSigningOut();
     useSession.getState().clearError();
     try {
@@ -272,6 +318,17 @@ export default function SignupScreen() {
     }
   };
 
+  const agreement = (
+    <SignupConsentFields
+      consent={consent}
+      onChange={setConsent}
+      documents={documents}
+      status={libraryStatus}
+      onRetry={() => void useLegalLibrary.getState().load({ force: true })}
+      disabled={busy}
+    />
+  );
+
   return (
     <FormScreen
       edges={["bottom"]}
@@ -279,26 +336,57 @@ export default function SignupScreen() {
     >
       <View className="gg-page gap-7 py-8">
         {verifying ? (
-          <OtpCodeStep
-            heading={verifyCopy.heading}
-            body={verifyCopy.body}
-            code={code}
-            onChangeCode={setCode}
-            onSubmit={() => void verifyEmail()}
-            onResend={() => void resendEmailCode()}
-            busy={busy}
-            submitLabel="Verify email"
-            error={
-              (error ?? sessionError) ? (
-                <ErrorState
-                  label="Could not verify email"
-                  body={(error ?? sessionError)!}
-                  retryLabel={signOutRetry}
-                  onRetry={signOutRetry ? () => void abandonClerkSession() : undefined}
-                />
-              ) : null
-            }
-          />
+          <>
+            <OtpCodeStep
+              heading={verifyCopy.heading}
+              body={verifyCopy.body}
+              code={code}
+              onChangeCode={setCode}
+              onSubmit={() => void verifyEmail()}
+              onResend={() => void resendEmailCode()}
+              busy={busy}
+              submitLabel="Verify email"
+              error={
+                (error ?? sessionError) ? (
+                  <ErrorState
+                    label="Could not verify email"
+                    body={(error ?? sessionError)!}
+                    retryLabel={signOutRetry}
+                    onRetry={signOutRetry ? () => void abandonClerkSession() : undefined}
+                  />
+                ) : null
+              }
+            />
+            {!email ? <SecondaryButton label="Start over" disabled={busy} onPress={startOver} /> : null}
+          </>
+        ) : recovery === "continue" || recovery === "resend" ? (
+          <>
+            <View className="gap-2">
+              <Text className="text-h2 text-text-primary" accessibilityRole="header">
+                Continue signing up?
+              </Text>
+              <Text className="text-body text-text-secondary">
+                {recovery === "resend"
+                  ? `Your code expired. Review the terms to get a new code at ${savedEmail}.`
+                  : `We sent a code to ${savedEmail}. Review the terms again to continue.`}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={startOver}
+                className="gg-touch self-start justify-center"
+              >
+                <Text className="text-button text-brand">Start over</Text>
+              </Pressable>
+            </View>
+            {agreement}
+            {error ? <ErrorState label="Could not continue" body={error} /> : null}
+            <PrimaryButton
+              label={recovery === "resend" ? "Send a new code" : "Continue with code"}
+              disabled={Boolean(consentProblem) || !consentReady || busy}
+              onPress={() => void resumeSignup()}
+            />
+          </>
         ) : (
           <>
             <View className="gap-2">
@@ -306,7 +394,9 @@ export default function SignupScreen() {
                 Create Account
               </Text>
               <Text className="text-body-lg text-text-secondary">
-                Your GRIDGO client account starts here.
+                {recovery === "restart"
+                  ? "Your sign-up expired. Enter your details again to get a new code."
+                  : "Your GRIDGO client account starts here."}
               </Text>
             </View>
             {/*
@@ -385,14 +475,7 @@ export default function SignupScreen() {
               <InviteCodeField disabled={busy} />
             </View>
 
-            <SignupConsentFields
-              consent={consent}
-              onChange={setConsent}
-              documents={documents}
-              status={libraryStatus}
-              onRetry={() => void useLegalLibrary.getState().load({ force: true })}
-              disabled={busy}
-            />
+            {agreement}
 
             {/* Clerk's smart bot protection mounts its challenge here only when needed. */}
             <View nativeID="clerk-captcha" />

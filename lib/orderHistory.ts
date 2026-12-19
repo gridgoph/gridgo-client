@@ -46,12 +46,26 @@ type Options = {
   plainNotes: boolean;
   fulfillmentMode?: string | null;
   paidInFull?: boolean;
+  /** `startedBeforePayment`: the step never claims a payment, whatever happened to it later. */
+  beforePayment?: boolean;
+  /** `collectsAtShop`: an Express pickup, which no rider ever carries. */
+  atShop?: boolean;
+};
+
+/**
+ * An Express pickup's ready step, in the client's own words. An API from
+ * before gridgo-api's route-aware notes called it "Ready for rider pickup",
+ * and the stored history keeps that, so the client never draws the server's
+ * note for it (QA dev-voucherhistory-20261218).
+ */
+const SHOP_PICKUP_TITLES: Record<string, string> = {
+  ready_for_dispatch: "Ready for pickup at the shop",
 };
 
 /** Oldest first, as the payload stores it. */
 export function historyRows(
   timeline: readonly HistoryEntry[] | null | undefined,
-  { plainNotes, fulfillmentMode, paidInFull = false }: Options,
+  { plainNotes, fulfillmentMode, paidInFull = false, beforePayment = false, atShop = false }: Options,
 ): HistoryRow[] {
   const rows: HistoryRow[] = [];
   for (const entry of Array.isArray(timeline) ? timeline : []) {
@@ -59,14 +73,14 @@ export function historyRows(
     const state = entry.state === "payout_released" ? "completed" : entry.state;
     if (rows.at(-1)?.state === state) continue;
 
-    const label = getOrderStateMeta(state, fulfillmentMode, paidInFull).label;
+    const label = getOrderStateMeta(state, fulfillmentMode, paidInFull, beforePayment ? "open" : "confirmed").label;
     const modeSpecific = label !== getOrderStateMeta(state, null, paidInFull).label;
     const note = plainNotes && !modeSpecific ? entry.note?.trim() : "";
     rows.push({
       key: `${entry.at}-${state}-${rows.length}`,
       at: entry.at,
       state,
-      title: note || label,
+      title: (atShop ? SHOP_PICKUP_TITLES[state] : undefined) ?? (note || label),
       actor: entry.by ? actorLabel(entry.by) : null,
     });
   }

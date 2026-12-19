@@ -18,6 +18,7 @@ jest.mock("@/components/form/TextField", () => ({ TextField: "TextField" }));
 jest.mock("@/components/PaymentProofRow", () => ({ PaymentProofRow: "PaymentProofRow" }));
 jest.mock("@/components/PrimaryButton", () => ({ PrimaryButton: "PrimaryButton" }));
 jest.mock("@/components/SecondaryButton", () => ({ SecondaryButton: "SecondaryButton" }));
+jest.mock("@/components/ReceiptProofViewer", () => ({ ReceiptProofViewer: "ReceiptProofViewer" }));
 jest.mock("@/components/QrPaySheet", () => ({ QrPaySheet: "QrPaySheet", paymentQrFromSettings: (settings) => settings?.paymentQr }));
 jest.mock("@/components/SpecRow", () => ({ SpecRow: "SpecRow" }));
 let view;
@@ -85,4 +86,13 @@ it("reads the canonical reference while pending without presenting another payme
   expect(view.root.findAllByType("PrimaryButton")).toHaveLength(0);
   expect(view.root.findAllByType("SpecRow").find((row) => row.props.label === "Reference you sent").props.value).toBe("9876543210000");
   expect(view.root.findAllByType("SpecRow").some((row) => row.props.label === "Balance submitted")).toBe(true);
+});
+it("says the shop could start before the check only when it was allowed to", async () => {
+  const pending = { ...order, state: "production", payments: { initial: { status: "pending_confirmation", amountMinor: 10350 } }, expressOrder: { payment: { release: { kind: "receipt_under_limit" } } } };
+  const text = () => JSON.stringify(view.toJSON());
+  await act(async () => view.update(React.createElement(PaymentUnderReviewCard, { order: pending, installment: "downpayment" })));
+  expect(text()).toContain("Your supplier was allowed to start production before this check.");
+  expect(text()).not.toContain("starts production once");
+  await act(async () => view.update(React.createElement(PaymentUnderReviewCard, { order: { ...pending, state: "initial_payment_review", expressOrder: undefined }, installment: "downpayment" })));
+  expect(text()).toContain("Your supplier starts production once Operations confirms this.");
 });

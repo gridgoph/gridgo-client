@@ -154,3 +154,23 @@ describe("the received view (report 5A28D524)", () => {
     );
   });
 });
+
+describe("specificationsSummary on a finished order (review of #682)", () => {
+  const base = { quantity: 100, size: "A5", deadline: "2026-12-19T08:00:00+08:00", productionItems: [] } as unknown as Order;
+  it("says when it was delivered, not the date it was due", () => {
+    const summary = specificationsSummary(
+      { ...base, state: "payout_released", tracker: { steps: [{ key: "delivered", status: "done", at: "2026-12-18T06:36:00.000Z" }] } },
+      "",
+    );
+    expect(summary).toBe("Quantity 100 · A5 · Delivered Dec 18");
+    expect(summary).not.toMatch(/Due/);
+  });
+  it("says Cancelled on a cancelled order", () => {
+    expect(specificationsSummary({ ...base, state: "cancelled", cancelledAt: "2026-12-16T02:00:00.000Z" } as never, "")).toBe(
+      "Quantity 100 · A5 · Cancelled Dec 16",
+    );
+  });
+  it("keeps the due date while the order is on its way", () => {
+    expect(specificationsSummary({ ...base, state: "production" }, "")).toBe("Quantity 100 · A5 · Due Dec 19");
+  });
+});

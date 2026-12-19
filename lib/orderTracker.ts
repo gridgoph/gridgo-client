@@ -16,6 +16,11 @@ import { metresLine } from "@/lib/acceptFirst";
 import { pickupWalkWords } from "@/lib/express";
 import { orderLine } from "@/lib/printerMap";
 import { paymentInstallment, paysInFull } from "@/lib/payment";
+import {
+  VOUCHER_CASH_BLOCKED_PAY,
+  voucherCashBlocked,
+  type VoucherCashBlocked,
+} from "@/lib/voucherCashBlocked";
 
 export type TrackerStepKey = "sent" | "accepted" | "printing" | "ready" | "picked_up" | "delivered";
 export type TrackerStepStatus = "done" | "current" | "upcoming" | "cancelled";
@@ -40,7 +45,14 @@ export type Tracker = {
   readyBy: string | null;
   steps: TrackerStep[];
   /** Express pickup only: the hand-over this order uses and the walk estimate once tapped. */
-  pickup: { handover: string | null; onMyWayAvailable: boolean; onMyWayAt: string | null; walkMinutes: number | null } | null;
+  pickup: {
+    handover: string | null;
+    onMyWayAvailable: boolean;
+    onMyWayAt: string | null;
+    walkMinutes: number | null;
+    /** The order cannot be paid in cash or handed over (`lib/voucherCashBlocked.ts`). */
+    voucherCashBlocked: VoucherCashBlocked | null;
+  } | null;
   quickMessages: TrackerQuickMessage[];
   ratingDue: boolean;
 };
@@ -109,6 +121,8 @@ export function trackerOf(order: { tracker?: unknown } | null | undefined): Trac
   const steps = raw.steps.map(readStep).filter((step): step is TrackerStep => step != null);
   if (!steps.length) return null;
   const pickup = obj(raw.pickup);
+  // A blocked order offers no on-the-way tap and keeps no walk, whatever else came with it.
+  const blocked = pickup ? voucherCashBlocked({ tracker: raw }) : null;
   const quick = Array.isArray(raw.quickMessages) ? raw.quickMessages : [];
   return {
     status: str(raw.status) ?? "",
@@ -117,9 +131,10 @@ export function trackerOf(order: { tracker?: unknown } | null | undefined): Trac
     pickup: pickup
       ? {
           handover: str(pickup.handover),
-          onMyWayAvailable: pickup.onMyWayAvailable === true,
-          onMyWayAt: str(pickup.onMyWayAt),
-          walkMinutes: num(pickup.walkMinutes),
+          onMyWayAvailable: pickup.onMyWayAvailable === true && !blocked,
+          onMyWayAt: blocked ? null : str(pickup.onMyWayAt),
+          walkMinutes: blocked ? null : num(pickup.walkMinutes),
+          voucherCashBlocked: blocked,
         }
       : null,
     quickMessages: quick.flatMap((entry) => {
@@ -232,11 +247,12 @@ export type PinStage =
   | "ready"
   /** Tapped: the PIN is on screen. */
   | "on_my_way"
-  /** Handed over, cancelled or anything else: the order screen as before. */
+  /** Handed over, cancelled, blocked or anything else: the order screen as before. */
   | "other";
 
 export function pinStage(order: PinOrder): PinStage {
-  if (!usesPickupPin(order)) return "other";
+  // An order that cannot be paid in cash is never on the way and shows no PIN (voucherCashBlocked).
+  if (!usesPickupPin(order) || voucherCashBlocked(order)) return "other";
   const express = order.expressOrder as ExpressOrder;
   switch (express.status) {
     case "accepted":
@@ -311,8 +327,14 @@ export function paidInFull(
   return paysInFull(order) || paymentInstallment(order, "balance")?.status === "confirmed";
 }
 
-export function counterPay(order: Pick<Order, "totalMinor" | "expressOrder" | "payments">): CounterPay {
+export function counterPay(
+  order: Pick<Order, "totalMinor" | "expressOrder" | "payments"> & Partial<Pick<Order, "state">> & { tracker?: unknown },
+): CounterPay {
   const express = order.expressOrder;
+  // Checked before the stored method: a copy read before GRIDGO dropped it still says cash.
+  if (voucherCashBlocked(order)) {
+    return { label: "Pay", value: VOUCHER_CASH_BLOCKED_PAY, summary: VOUCHER_CASH_BLOCKED_PAY, cash: false, paid: false };
+  }
   const dueMinor = express?.money?.totalMinor ?? order.totalMinor ?? 0;
   const amount = formatPhp(dueMinor);
   const confirmed = paymentConfirmed(order);
@@ -386,6 +408,8 @@ export function onMyWayErrorLine(code: string | null): string {
       return "This order uses the pickup code instead. Show it at the counter.";
     case "quick_message_unavailable":
       return "That message can't be sent right now.";
+    case "express_voucher_cash_unavailable":
+      return "This order cannot be paid in cash because the voucher pays part of the printing. Do not go to the shop to pay. GRIDGO will contact you.";
     default:
       return "That did not go through. Try again.";
   }

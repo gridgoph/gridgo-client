@@ -5,7 +5,8 @@ import { getOrder } from "@/lib/api";
 import { useLegalConsent } from "@/store/legalConsent";
 import { clearLegalGate } from "@/test/legalGate";
 import { useSession } from "@/store/session";
-const mockRouter = { push: jest.fn() };
+// On a tab with nothing above it: a notice that opens a tab switches to it.
+const mockRouter = { push: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), canDismiss: () => false };
 let mockSegments = ["(auth)", "login"];
 type PushResponse = { notification: { request: { identifier: string; content: { data: unknown; title?: string } } } };
 let mockTap: (value: PushResponse) => void;

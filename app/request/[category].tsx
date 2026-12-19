@@ -27,6 +27,8 @@ import { userFacingError } from "@/lib/copy";
 import { DOCS_CATEGORY_CODE } from "@/lib/docsPage";
 import { canonicalCategoryCode, findCategory, type ProductCategory, type ProductSubcategory } from "@/lib/productCategories";
 import { howSoonHref } from "@/lib/howSoon";
+import { oneOrderOn, oneStartHref } from "@/lib/oneOrder";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { planExpressFor, showsOperationsQuotes } from "@/lib/planExpress";
 import { isQuotedProduct, newQuoteHref } from "@/lib/quoteRequests";
 import {
@@ -132,6 +134,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
   const openPlan = (subcategory: ProductSubcategory) => {
     const plan = category ? planExpressFor(category.code, subcategory) : null;
     if (!plan || !category) return;
+    if (oneOrderOn(usePlatformSettings.getState().settings)) return router.push(oneStartHref(category.code, subcategory.code, true));
     useHowSoon.getState().open();
     router.push(howSoonHref({ plan: plan.planType, category: category.code, subcategory: subcategory.code }));
   };

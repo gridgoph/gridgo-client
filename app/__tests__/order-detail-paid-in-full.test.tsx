@@ -9,6 +9,8 @@ import { useOrderSections } from "@/store/orderSections";
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 const mockCanGoBack = jest.fn(() => true);
+// `full=1` opens the whole record of an Express order, which otherwise has its own screen.
+const mockParams: { id: string; full?: string } = { id: "ord_demo_1" };
 const mockStackOptions = jest.fn((_options: unknown) => null);
 
 jest.mock("expo-router", () => ({
@@ -24,7 +26,7 @@ jest.mock("expo-router", () => ({
     Screen: ({ options }: { options: unknown }) =>
       mockStackOptions(options) ?? null,
   },
-  useLocalSearchParams: () => ({ id: "ord_demo_1" }),
+  useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void) => {
     // Required inside the factory: jest.mock is hoisted above imports.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -52,6 +54,7 @@ jest.mock("@/lib/api", () => {
   return {
     ...actual,
     getOrder: jest.fn(),
+    getOrderCash: jest.fn(async () => ({ status: "due" })),
     // No handover credential: an order made ready before the switch (gridgo-api#125).
     getOrderHandover: jest.fn(async () => null),
     getTaxonomy: jest.fn(async () => ({
@@ -202,6 +205,7 @@ describe("OrderDetailScreen, paid in full", () => {
     useOrderSections.setState({
       open: { history: true, specifications: true, artwork: true, payment: true, approval: true },
     });
+    delete mockParams.full;
     mockStackOptions.mockClear();
     mockCanGoBack.mockReturnValue(true);
     api.listCatalog.mockResolvedValue([]);
@@ -221,6 +225,104 @@ describe("OrderDetailScreen, paid in full", () => {
       coordinates: [],
       statusLabel: null,
     });
+  });
+
+  it("keeps the agreed price settled when reopening a confirmed order", async () => {
+    api.getSettings.mockResolvedValue({ oneOrderFlow: { enabled: true } });
+    api.getOrder.mockResolvedValue(paidInFull("supplier_assigned", "confirmed", {
+      scheduling: { source: "agreement", status: "secured" },
+    }));
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect(await screen.findByText("Your payment is confirmed. The shop starts your job next.")).toBeTruthy();
+    expect(screen.queryByText(/set the price/)).toBeNull();
+    expect(screen.queryByText("Show payment QR")).toBeNull();
+  });
+
+  it.each(["supplier_assigned", "payment_authorized"])("keeps agreed cash due to the rider at %s", async state => {
+    api.getSettings.mockResolvedValue({ oneOrderFlow: { enabled: true } });
+    api.getOrder.mockResolvedValue(paidInFull(state, "not_submitted", {
+      scheduling: { source: "agreement", status: "secured" },
+      fulfillmentMode: "delivery",
+      cash: { method: "cash", status: "due", version: 1 },
+      timeline: [{ at: baseOrder.updatedAt, state, by: "system", note: "" }],
+    }));
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect(await screen.findByText("The shop starts your job next. Pay the rider in cash.")).toBeTruthy();
+    expect(screen.queryByText(/payment (is )?confirmed|set the price/i)).toBeNull();
+    expect(screen.queryByText("Show payment QR")).toBeNull();
+  });
+
+  it("keeps ordinary cash due to the rider after the shop accepts, with the new flow off", async () => {
+    api.getSettings.mockResolvedValue({ oneOrderFlow: { enabled: false } });
+    api.getOrder.mockResolvedValue(paidInFull("payment_authorized", "not_submitted", {
+      fulfillmentMode: "delivery",
+      cash: { method: "cash", status: "due", version: 1 },
+      timeline: [{ at: baseOrder.updatedAt, state: "payment_authorized", by: "user_shop", note: "" }],
+    }));
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect(await screen.findByText("The shop starts your job next. Pay the rider in cash.")).toBeTruthy();
+    expect(screen.getAllByText("Ready for production").length).toBeGreaterThan(1);
+    expect(screen.getAllByText(/Cash on delivery · not collected yet/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/payment (is )?confirmed/i)).toBeNull();
+  });
+
+  it.each([
+    ["cash_at_pickup", "not_submitted", "cash_due", "Ready for production"],
+    ["qr_ph", "pending_confirmation", "initial_payment_pending", "Checking your payment"],
+  ])("never calls an Express %s pickup paid before its payment is confirmed", async (method, status, paymentStatus, label) => {
+    mockParams.full = "1";
+    api.getOrder.mockResolvedValue(paidInFull("payment_authorized", status, {
+      fulfillmentMode: "pickup",
+      orderType: "express",
+      paymentStatus,
+      expressOrder: { status: "accepted", payment: { method, status, release: null, review: null, options: null } } as unknown as Order["expressOrder"],
+      timeline: [{ at: baseOrder.updatedAt, state: "payment_authorized", by: "user_client", note: "" }],
+    }));
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect((await screen.findAllByText(label)).length).toBeGreaterThan(0);
+    // The history says what was true at that step, whatever happens to the payment later.
+    expect(screen.getAllByText("Ready for production").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/payment (is )?confirmed|pay the rider/i)).toBeNull();
+  });
+
+  const at = "2026-12-18T01:00:00Z";
+  const release = (method: string, extra = {}) => ({ method, kind: method, at, ...extra });
+  const expressWith = (status: string, payment: object) => ({
+    orderType: "express", fulfillmentMode: "pickup",
+    expressOrder: { status: "printing", acceptFlow: 2, payment: { method: "qr_ph", status, review: null, options: null, ...payment } },
+  }) as unknown as Partial<Order>;
+
+  it.each([
+    ["collected cash", "confirmed", { fulfillmentMode: "delivery", cash: { method: "cash", status: "collected", version: 2 } } as Partial<Order>, "Ready for production"],
+    ["collected counter cash", "confirmed", expressWith("confirmed", { method: "cash_at_pickup", release: release("cash_at_pickup") }), "Ready for production"],
+    ["a receipt rejected later", "not_submitted", expressWith("not_submitted", { release: release("qr_ph", { receiptRejected: { at } }) }), "Ready for production"],
+    ["a payment confirmed before the shop started", "confirmed", {}, "Payment confirmed"],
+  ])("keeps the history step as it was for %s", async (_name, status, patch, title) => {
+    mockParams.full = "1";
+    api.getOrder.mockResolvedValue(paidInFull("production", status, {
+      ...patch,
+      timeline: [
+        { at, state: "payment_authorized", by: "user_shop", note: "" },
+        { at: "2026-12-18T02:00:00Z", state: "production", by: "user_shop", note: "" },
+      ],
+    }));
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect((await screen.findAllByText(title)).length).toBe(1);
+    const other = title === "Payment confirmed" ? "Ready for production" : "Payment confirmed";
+    expect(screen.queryByText(other)).toBeNull();
+  });
+
+  it("says once that a receipt was not confirmed, in the card that takes a new one", async () => {
+    mockParams.full = "1";
+    const order = paidInFull("payment_authorized", "not_submitted", {
+      ...expressWith("not_submitted", { release: release("qr_ph", { receiptRejected: { at } }) }),
+      timeline: [{ at, state: "payment_authorized", by: "user_client", note: "" }],
+    });
+    order.payments!.initial!.rejectedAt = at;
+    api.getOrder.mockResolvedValue(order);
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect(await screen.findByText("Send a new receipt")).toBeTruthy();
+    expect(screen.getAllByText(/GRIDGO could not confirm your payment/)).toHaveLength(1);
   });
 
   it("asks for the whole total once, as a payment in full", async () => {

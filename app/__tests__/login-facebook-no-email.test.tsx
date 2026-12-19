@@ -11,7 +11,10 @@ jest.mock("@clerk/expo/apple", () => ({
   useSignInWithApple: () => ({ startAppleAuthenticationFlow: jest.fn() }),
 }));
 jest.mock("expo-router", () => require("@/test/facebookSignIn").routerMock);
-jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: jest.fn() }));
+jest.mock("expo-router/react-navigation", () => ({
+  ...jest.requireActual("expo-router/react-navigation"),
+  usePreventRemove: jest.fn(),
+}));
 jest.mock("@/lib/api", () => require("@/test/facebookSignIn").apiMock());
 /* eslint-enable @typescript-eslint/no-require-imports */
 

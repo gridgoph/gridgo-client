@@ -133,7 +133,7 @@ export function acceptFirstStage(
 }
 
 /** The header's title for a stage, exactly as the report's screens say it. */
-export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home: boolean; method: "cash_at_pickup" | "qr_ph" | null }): string {
+export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home: boolean; method: "cash_at_pickup" | "qr_ph" | null; compact?: boolean }): string {
   switch (stage) {
     case "waiting":
       return "Waiting for the shop";
@@ -155,13 +155,17 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
     case "pay_expired":
       return "Time to pay ran out";
     case "checking_payment":
-      return "Checking payment";
+      // From text 1.3 the header has room for one word beside the back arrow, bolt and bell:
+      // "Checking payment" ended in an ellipsis at 1.35 and 2.0 (dev-client-layout-20261218).
+      // The panel's own heading says what is being checked.
+      return input.compact ? "Checking" : "Checking payment";
     case "printing_receipt":
       return "Printing";
     case "resend_receipt":
-      return "Send a new receipt";
+      // Longer than "Checking payment", so it is cut at large text the same way.
+      return input.compact ? "New receipt" : "Send a new receipt";
     case "resend_checking":
-      return "Checking payment";
+      return input.compact ? "Checking" : "Checking payment";
     case "resend_closed":
       return "Payment not confirmed";
     case "receipt_kept":
@@ -304,6 +308,23 @@ function pesos(minor: number): string {
  */
 export function moneyBoxRowsMaxHeight(windowHeight: number): number {
   return Math.max(112, Math.round(windowHeight * 0.2));
+}
+
+/** The smallest the step labels shrink to before one is cut: 12pt becomes about 8.5pt. */
+export const STEP_LABEL_MIN_SCALE = 0.7;
+
+/**
+ * How far the four step labels shrink, together, so each fits its quarter of
+ * the line (`room`) when they need `natural` at full size: 1 at the usual text
+ * size. At text 2.0 "Preview" needed more than a quarter of a 360pt phone and
+ * read "Previe…" (dev-androidfixes-extras-20261218, item 3). Leaves 2pt of
+ * slack, as a scaled face is not exactly proportional.
+ */
+export function stepLabelScale(room: number, natural: readonly number[]): number {
+  const widest = Math.max(0, ...natural);
+  const fits = room - 2;
+  if (room <= 0 || widest <= fits) return 1;
+  return Math.max(STEP_LABEL_MIN_SCALE, fits / widest);
 }
 
 export type MoneyRow = {

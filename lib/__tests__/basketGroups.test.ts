@@ -253,4 +253,14 @@ describe("after checkout", () => {
     expect(groupStateMeta({ state: "cancelled" })).toEqual({ label: "Cancelled", tone: "neutral", icon: "circle-x" });
     expect(groupStateMeta({ state: "delivered" }, "pickup").label).toBe("Collected");
   });
+
+  it("never calls a group paid while its own cash is still due", () => {
+    const group = (status: string) => ({
+      state: "payment_authorized",
+      order: order({ state: "payment_authorized", fulfillmentMode: "delivery", cash: { method: "cash", status, version: 1 } }),
+    });
+    expect(groupStateMeta(group("due"), "delivery").label).toBe("Ready for production");
+    expect(groupStateMeta(group("collected"), "delivery").label).toBe("Payment confirmed");
+    expect(groupStateMeta({ state: "payment_authorized" }).label).toBe("Payment confirmed");
+  });
 });

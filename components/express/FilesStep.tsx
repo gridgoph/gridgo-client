@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { CircleAlert, CircleCheck, FileText, FolderOpen, Image as ImageIcon, Link2, Smartphone, X } from "lucide-react-native";
+import { CircleAlert, CircleCheck, FileText, FolderOpen, Image as ImageIcon, Link2, Smartphone, Undo2, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -28,7 +28,7 @@ import { usePickerResume } from "@/store/pickerResume";
 import { liveGeneration } from "@/lib/live";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { measureFileSize } from "@/lib/upload/fileSize";
-import { activeExpressUploads, cancelFromPriceReads, fromKey, previewsSettled, useExpress } from "@/store/express";
+import { activeExpressUploads, cancelFromPriceReads, fromKey, previewsSettled, REMOVED_FILE_UNDO_MS, useExpress } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boolean; offersA3: boolean }) {
@@ -93,12 +93,54 @@ function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boole
   );
 }
 
+/**
+ * "Removed menu.pdf" with Undo, for a few seconds after a file's X is tapped.
+ *
+ * The X sits beside every row and takes the file's copies, pages and paper
+ * with it, so one stray tap used to mean choosing the file and setting it up
+ * again. The offer ends by itself; nothing was deleted from GRIDGO either way.
+ */
+function RemovedFileNotice() {
+  const colors = useThemeColors();
+  const removed = useExpress((state) => state.removed);
+  const fileId = removed?.file.fileId ?? null;
+  const at = removed?.at ?? null;
+  useEffect(() => {
+    if (!fileId || at == null) return;
+    // Counted from the tap, so coming back to this step never restarts it.
+    const timer = setTimeout(
+      () => useExpress.getState().forgetRemoved(fileId),
+      Math.max(0, at + REMOVED_FILE_UNDO_MS - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [fileId, at]);
+  if (!removed) return null;
+  const name = removed.file.originalFilename;
+  return (
+    <View className="flex-row items-center gap-2 rounded-card border border-outline bg-surface-variant pl-4 pr-1">
+      <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1} accessibilityLiveRegion="polite">
+        Removed {name}
+      </Text>
+      <Pressable
+        onPress={() => useExpress.getState().undoRemove()}
+        accessibilityRole="button"
+        accessibilityLabel={`Undo removing ${name}`}
+        className="gg-touch flex-row items-center justify-center gap-1 px-3"
+      >
+        <Undo2 size={16} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+        <Text className="text-button text-text-primary">Undo</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function AddButton({
   icon: Icon,
   label,
   onPress,
   disabled,
   fill = true,
+  primary = false,
 }: {
   icon: typeof Smartphone;
   label: string;
@@ -106,18 +148,23 @@ function AddButton({
   disabled: boolean;
   /** Off when a wrapper already takes the row's share. */
   fill?: boolean;
+  /** The step's one yellow button: where to start while nothing is added yet. */
+  primary?: boolean;
 }) {
   const colors = useThemeColors();
+  const look = primary ? "gg-btn-primary" : "gg-btn-secondary";
+  // Yellow carries black type in both themes; a neutral button follows the theme.
+  const ink = primary ? colors.actionYellowOn : colors.textPrimary;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      className={[disabled ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary", fill ? "flex-1" : ""].join(" ")}
+      className={[disabled ? `${look} gg-disabled` : look, fill ? "flex-1" : ""].join(" ")}
     >
-      <Icon size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-      <Text className="text-button text-text-primary">{label}</Text>
+      <Icon size={18} color={ink} strokeWidth={2} aria-hidden />
+      <Text className="text-button" style={{ color: ink }}>{label}</Text>
     </Pressable>
   );
 }
@@ -230,13 +277,20 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
   return (
     <View className="gap-3">
       {empty ? (
-        <View className="items-center gap-2 rounded-card border border-dashed border-outline bg-surface px-6 py-10">
+        // The panel is the biggest thing on an empty step, so it opens the
+        // phone's files itself: what nearly everyone came here to do.
+        <Pressable
+          onPress={() => void pickFromPhone()}
+          accessibilityRole="button"
+          accessibilityLabel={plan ? "Add your plans from this phone" : "Add your documents from this phone"}
+          className="items-center gap-2 rounded-card border border-dashed border-outline bg-surface px-6 py-10"
+        >
           <FileText size={36} color={colors.textMuted} strokeWidth={1.5} aria-hidden />
           <Text className="text-h3 font-bold text-text-primary">{plan ? "Add your plans" : "Add your documents"}</Text>
           <Text className="text-center text-body text-text-secondary">
-            {plan ? planFilesLine(plan) : "PDF, Word or photos. We count the pages."}
+            {plan ? planFilesLine(plan) : "PDF, Word or photos, up to 64 MB each. We count the pages."}
           </Text>
-        </View>
+        </Pressable>
       ) : (
         <View className="gg-card-flush">
           {files.map((file, index) => (
@@ -267,10 +321,12 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
           ))}
         </View>
       )}
+      <RemovedFileNotice />
 
       <View className="flex-row gap-2">
         <GuideTarget step="express.upload" className="flex-1">
-          <AddButton icon={Smartphone} label="This phone" onPress={() => void pickFromPhone()} disabled={full} fill={false} />
+          {/* Yellow until something is added; after that Continue is the step's one yellow button. */}
+          <AddButton icon={Smartphone} label="This phone" onPress={() => void pickFromPhone()} disabled={full} fill={false} primary={empty} />
         </GuideTarget>
         <AddButton
           icon={FolderOpen}

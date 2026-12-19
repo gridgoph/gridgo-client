@@ -13,6 +13,7 @@ import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import { orderReference } from "@/lib/orderReference";
 import { trackerOf, trackerProductLine, usesPickupPin } from "@/lib/orderTracker";
+import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 
 const POLL_MS = 15000;
 
@@ -99,6 +100,7 @@ function TrackerBody({ order, now, onRetry }: { order: api.Order; now: number; o
   const express = Boolean(order.expressOrder);
   const shopName = express && shop.name !== "the shop" ? shop.name : null;
   const distance = express && !shop.home ? (shop.card?.distanceMeters ?? null) : null;
+  const blocked = voucherCashBlocked(order);
   return (
     <OrderTrackerView
       orderId={order.id}
@@ -106,7 +108,8 @@ function TrackerBody({ order, now, onRetry }: { order: api.Order; now: number; o
       productLine={trackerProductLine(order, express ? { name: shopName, distanceMeters: distance } : null)}
       delivery={order.fulfillmentMode === "delivery"}
       shop={shopName}
-      pin={usesPickupPin(order)}
+      pin={usesPickupPin(order) && !blocked}
+      cashBlockedMessage={blocked?.message ?? null}
       now={now}
     />
   );

@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react-native";
 
-import DocsScreen from "@/app/(tabs)/docs";
+import DocsScreen from "@/app/docs";
 import * as api from "@/lib/api";
 import * as nativeModules from "@/lib/nativeModules";
 import { renderScreen } from "@/test/renderScreen";

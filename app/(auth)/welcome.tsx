@@ -1,5 +1,6 @@
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
 import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRedirect";
@@ -9,6 +10,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { staysOnAuthScreen } from "@/lib/authLanding";
 import { useSession } from "@/store/session";
+import { signupInterrupted } from "@/store/signupFlow";
 
 const login = "/(auth)/login" as const;
 
@@ -22,6 +24,14 @@ export default function WelcomeScreen() {
   const router = useRouter();
   const landing = useAuthLanding();
   const error = useSession((state) => state.error);
+  const [interrupted, setInterrupted] = useState(false);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void signupInterrupted().then((pending) => {
+      if (active) setInterrupted(pending);
+    });
+    return () => { active = false; };
+  }, []));
 
   if (!staysOnAuthScreen(landing)) return <AuthLandingRedirect landing={landing} />;
   if (error) {
@@ -51,19 +61,27 @@ export default function WelcomeScreen() {
 
           <View className="gap-6 pb-2">
             <View className="items-center gap-3">
+              {/* Display type is already large: at text 2.0 "anything." filled the line and was
+                  cut. Up to 1.5x it still grows, and every word fits a 320pt phone. */}
+              {/* The full column, centred: a box as wide as Android measured the words cut the last
+                  one ("rest.") when the drawn face came out a fraction wider. */}
               <Text
-                className="max-w-80 text-center text-display font-black text-text-primary"
+                className="w-full max-w-80 text-center text-display font-black text-text-primary"
                 accessibilityRole="header"
+                maxFontSizeMultiplier={1.5}
               >
                 Print anything.{"\n"}We’ll handle the rest.
               </Text>
-              <Text className="max-w-80 text-center text-body-lg text-text-secondary">
+              <Text className="w-full max-w-80 text-center text-body-lg text-text-secondary">
                 Send a file, pick a shop near you, pick it up.
               </Text>
             </View>
 
             <View className="gap-3">
-              <PrimaryButton label="Sign Up" onPress={() => router.push("/(auth)/signup")} />
+              <PrimaryButton
+                label={interrupted ? "Finish signing up" : "Sign Up"}
+                onPress={() => router.push("/(auth)/signup")}
+              />
               <SecondaryButton
                 label="Already have an account"
                 onPress={() => router.push("/(auth)/login")}

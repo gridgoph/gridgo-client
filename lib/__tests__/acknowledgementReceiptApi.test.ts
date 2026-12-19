@@ -21,6 +21,18 @@ describe("GET /orders/:id/acknowledgement-receipt", () => {
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/orders\/ord_1\/acknowledgement-receipt$/);
   });
 
+  it("carries the digital signature beside the receipt, and null for none or a malformed one", async () => {
+    answer(200, { receipt: { arNumber: "AR-1" }, signature: { signerName: " Ana Cruz ", signedAt: "2026-10-21T01:05:00.000Z", fileId: "fil_1" } });
+    await expect(getAcknowledgementReceipt("ord_1")).resolves.toMatchObject({
+      arNumber: "AR-1",
+      signature: { signerName: "Ana Cruz", signedAt: "2026-10-21T01:05:00.000Z" },
+    });
+    answer(200, { receipt: { arNumber: "AR-1" }, signature: null });
+    await expect(getAcknowledgementReceipt("ord_1")).resolves.toMatchObject({ signature: null });
+    answer(200, { receipt: { arNumber: "AR-1" }, signature: { signerName: "" } });
+    await expect(getAcknowledgementReceipt("ord_1")).resolves.toMatchObject({ signature: null });
+  });
+
   it("reads 'none issued' as no receipt", async () => {
     answer(404, { error: "acknowledgement_receipt_not_found" });
     await expect(getAcknowledgementReceipt("ord_1")).resolves.toBeNull();

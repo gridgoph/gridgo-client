@@ -89,6 +89,15 @@ describe("titles", () => {
     expect(stageTitle("pay", { shop: "Home printer", home: true, method: "qr_ph" })).toBe("Printer accepted");
     expect(stageTitle("checking_payment", { shop: "X", home: false, method: null })).toBe("Checking payment");
   });
+
+  // dev-client-layout-20261218: from text 1.3 "Checking payment" ended in an ellipsis in the header.
+  it("keeps the checking title to one word at large text", () => {
+    expect(stageTitle("checking_payment", { shop: "X", home: false, method: null, compact: true })).toBe("Checking");
+    expect(stageTitle("resend_checking", { shop: "X", home: false, method: null, compact: true })).toBe("Checking");
+    expect(stageTitle("resend_checking", { shop: "X", home: false, method: null })).toBe("Checking payment");
+    expect(stageTitle("resend_receipt", { shop: "X", home: false, method: null, compact: true })).toBe("New receipt");
+    expect(stageTitle("resend_receipt", { shop: "X", home: false, method: null })).toBe("Send a new receipt");
+  });
 });
 
 describe("money", () => {

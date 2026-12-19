@@ -29,3 +29,10 @@ it("reads a refused replacement order as cancelled with a refund in progress", a
   expect(screen.getByText("Refund in progress")).toBeTruthy();
   expect(screen.queryByText(/Paid in full|Payment confirmed|^Ready/)).toBeNull();
 });
+
+it("says beside the price that cash is still to be paid", async () => {
+  const order = acceptFirstOrder({ state: "payment_authorized", paymentStatus: "cash_due", balanceMinor: 0, totalMinor: 3250 } as Partial<Order>, { status: "accepted" });
+  await render(<OrderCard order={order} onPress={() => undefined} />);
+  expect(screen.getByText("Cash not paid yet")).toBeTruthy();
+  expect(screen.queryByText("Payment update")).toBeNull();
+});

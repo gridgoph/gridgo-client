@@ -1,15 +1,14 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { ArrowLeft, Award, Book, FileText, IdCard, Image as ImageIcon, Layers, Notebook, Zap, type LucideIcon } from "lucide-react-native";
+import { Award, Book, FileText, IdCard, Image as ImageIcon, Layers, Notebook, Zap, type LucideIcon } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ErrorState } from "@/components/ErrorState";
-import { tabScreenContentPadding } from "@/components/GridgoTabBar";
+import { HomeEscape } from "@/components/HomeEscape";
 import { GridgoPrice } from "@/components/GridgoPrice";
 import { Pressable } from "@/components/Pressable";
 import { SkeletonBlock } from "@/components/Skeleton";
-import { TabScreen } from "@/components/TabScreen";
+import { Screen } from "@/components/Screen";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useStartPrintJob } from "@/hooks/useStartPrintJob";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -18,7 +17,6 @@ import { userFacingError } from "@/lib/copy";
 import {
   DOCS_CATEGORY_CODE,
   DOCS_LINE,
-  DOCS_TITLE,
   EXPRESS_DOCS,
   docsRows,
   expressDocsSummary,
@@ -29,6 +27,8 @@ import {
   type DocsRow,
 } from "@/lib/docsPage";
 import { howSoonHref } from "@/lib/howSoon";
+import { documentsHref, oneOrderOn } from "@/lib/oneOrder";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { defaultPlaceDeps, resolveDefaultPlace, savedPlaceFrom } from "@/lib/expressPlace";
 import { unitLine } from "@/lib/listing";
 import { findCategory, type ProductCategory } from "@/lib/productCategories";
@@ -68,8 +68,6 @@ async function nearPoint(): Promise<{ lat: number; lng: number } | null> {
 export default function DocsScreen() {
   const router = useRouter();
   const startJob = useStartPrintJob();
-  const colors = useThemeColors();
-  const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
 
   const [categories, setCategories] = useState<ProductCategory[]>(() => api.productCategoriesNow());
   const [boards, setBoards] = useState<api.ShopBoard[] | null>(null);
@@ -111,27 +109,16 @@ export default function DocsScreen() {
   const rows = boards ? docsRows(findCategory(categories, DOCS_CATEGORY_CODE), boards) : [];
   const express = expressDocsSummary(shops, boards ?? [], now);
 
-  const goBack = () => (router.canGoBack() ? router.back() : router.navigate("/(tabs)/home"));
-
   return (
-    <TabScreen>
-      <ScrollView className="gg-screen" contentContainerStyle={{ paddingBottom: tabPad }}>
-        <View className="gg-page gap-2.5 pt-1">
-          <View className="flex-row items-center gap-3">
-            <Pressable
-              onPress={goBack}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-              hitSlop={8}
-              className="h-11 w-11 items-center justify-center"
-              style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
-            >
-              <ArrowLeft size={24} color={colors.textPrimary} strokeWidth={2} />
-            </Pressable>
-            <Text className="text-h1 text-text-primary" accessibilityRole="header">
-              {DOCS_TITLE}
-            </Text>
-          </View>
+    /*
+      An ordinary pushed screen: the stack header names it and carries Back,
+      so it slides in, swipes back on iPhone and answers Android Back like
+      every other screen. Bottom only: the header has cleared the status bar.
+    */
+    <Screen edges={["bottom"]}>
+      <HomeEscape />
+      <ScrollView className="gg-screen" contentContainerStyle={{ paddingBottom: 32 }}>
+        <View className="gg-page gap-2.5 pt-4">
           <Text className="text-body text-text-secondary">{DOCS_LINE}</Text>
 
           {error ? (
@@ -143,6 +130,7 @@ export default function DocsScreen() {
             readyLine={expressReadyLine(express)}
             loading={!boards && !error}
             onPress={() => {
+              if (oneOrderOn(usePlatformSettings.getState().settings)) return router.push(documentsHref());
               useHowSoon.getState().open();
               router.push(howSoonHref());
             }}
@@ -165,7 +153,7 @@ export default function DocsScreen() {
           ))}
         </View>
       </ScrollView>
-    </TabScreen>
+    </Screen>
   );
 }
 

@@ -49,7 +49,10 @@ it("never promises money back on a voucher-only order", () => {
 });
 
 it("leaves an order with no replacement refund as before", () => {
-  const plain = acceptFirstOrder({ state: "payment_authorized" }, { status: "accepted" });
+  const plain = acceptFirstOrder(
+    { state: "payment_authorized", payments: { initial: { amountMinor: 4350, method: "qr_manual", status: "confirmed" } } } as Partial<Order>,
+    { status: "accepted" },
+  );
   expect(orderStateMeta(plain).label).toBe("Downpayment confirmed");
   expect(orderWaitingOn(plain)).toMatch(/starts production next/);
 });

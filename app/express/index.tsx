@@ -1,5 +1,7 @@
 import { usePreventRemove } from "expo-router/react-navigation";
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { documentsHref, oneOrderOn, oneStartHref } from "@/lib/oneOrder";
+import { Redirect, Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -50,6 +52,14 @@ const DRAFT_SETTLE_MS = 450;
  * How to order draws its sample on this same route (`sample`).
  */
 export default function ExpressScreen() {
+  const enabled = usePlatformSettings(s => oneOrderOn(s.settings));
+  const special = useExpress(s => !!(s.group || s.sample || s.rerouteFor || s.files.length));
+  const { plan } = useLocalSearchParams<{ plan?: string }>();
+  if (enabled && !special) return <Redirect href={planTypeParam(plan) ? oneStartHref("", null, true) : documentsHref()} />;
+  return <ExpressDraft />;
+}
+
+function ExpressDraft() {
   const step = useExpress((state) => state.step);
   const files = useExpress((state) => state.files);
   const uploads = useExpress((state) => state.uploads);
@@ -207,15 +217,11 @@ export default function ExpressScreen() {
             {groupError}
           </Text>
         ) : null}
-        <Pressable
-          onPress={() => void saveToGroup(true)}
+        <SecondaryButton
+          label={groupBusy ? "Saving…" : "Save with no files"}
           disabled={groupBusy}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: groupBusy }}
-          className={groupBusy ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-        >
-          <Text className="text-button text-text-primary">{groupBusy ? "Saving…" : "Save with no files"}</Text>
-        </Pressable>
+          onPress={() => void saveToGroup(true)}
+        />
       </View>
     ) : group && step === "preview" ? (
       <PreviewFooter

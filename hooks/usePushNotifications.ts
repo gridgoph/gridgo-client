@@ -1,3 +1,5 @@
+import { agreedRequestsOn, oneOrderOn } from "@/lib/oneOrder";
+import { requestIsOpen, requestInPath } from "@/store/orderResume";
 import { requestAlertPath } from "@/lib/serviceRequests";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { appInstallChannel } from "@/lib/buildDistribution";
@@ -9,7 +11,6 @@ import {
   useRouter,
   useRootNavigationState,
   useSegments,
-  type Href,
 } from "expo-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
@@ -27,6 +28,7 @@ import {
   type PushData,
 } from "@/lib/push";
 import { hasActiveSession } from "@/lib/sessionGuard";
+import { openFromNotification, pathInFront } from "@/lib/tabReturn";
 import { CALL_INCOMING_TYPE, callPushOrder } from "@/lib/orderCalls";
 import { useCall } from "@/store/call";
 import { useNotifications } from "@/store/notifications";
@@ -66,9 +68,11 @@ async function resolvePushDestination(data: PushData, target: string): Promise<s
   if (data.type === "order_flow_update" && data.notificationId) {
     try {
       const state = usePlatformSettings.getState();
-      const settings = state.settings?.newOrderFlow?.enabled ? state.settings : await state.load({ refresh: true });
-      if (!settings?.newOrderFlow?.enabled) return target;
-      return requestAlertPath(await markNotificationRead(data.notificationId)) ?? target;
+      const settings = state.settings?.newOrderFlow?.enabled || state.settings?.oneOrderFlow?.enabled ? state.settings : await state.load({ refresh: true });
+      if (!settings?.newOrderFlow?.enabled && !settings?.oneOrderFlow?.enabled) return target;
+      const row = await markNotificationRead(data.notificationId);
+      if (!(row.oneOrderFlow ? oneOrderOn(settings) : agreedRequestsOn(settings))) return target;
+      return requestAlertPath(row) ?? target;
     } catch {
       return target;
     }
@@ -136,9 +140,13 @@ export function usePushNotifications(): void {
     !(segments[0] === "legal" && segments[1] === "review"),
   );
   const readyRef = useRef(protectedReady);
+  // The screen in front when a tap is routed, so a notice about it does not open it twice.
+  const inFront = pathInFront(segments, navigation);
+  const inFrontRef = useRef(inFront);
   useLayoutEffect(() => {
     readyRef.current = protectedReady;
-  }, [protectedReady]);
+    inFrontRef.current = inFront;
+  }, [protectedReady, inFront]);
 
   /**
    * A tap that arrived before there was anywhere to send it.
@@ -316,7 +324,9 @@ export function usePushNotifications(): void {
       if (data.type === CALL_INCOMING_TYPE && data.orderId) useCall.getState().checkOrder(data.orderId);
       const destination = await resolvePushDestination(data, pushTargetRoute(data));
       if (cancelled || !current()) return;
-      router.push(destination as Href);
+      // The launch may have put the client back on this very request already.
+      const request = requestInPath(destination);
+      if (!request || !requestIsOpen(request.requestId)) openFromNotification(router, destination, inFrontRef.current);
       setPending(null);
       void useNotifications.getState().refresh();
       void getNotificationsNative()?.clearLastNotificationResponseAsync?.().catch(() => undefined);

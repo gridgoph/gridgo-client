@@ -1,7 +1,8 @@
 import { fireEvent, screen, within } from "@testing-library/react-native";
 
-import DocsScreen from "@/app/(tabs)/docs";
+import DocsScreen from "@/app/docs";
 import { renderScreen } from "@/test/renderScreen";
+import { setFlows } from "@/test/flowSwitches";
 
 const mockPush = jest.fn();
 
@@ -9,12 +10,14 @@ jest.mock("expo-router", () => jest.requireActual("@/test/docsScreenHarness").do
 jest.mock("@/lib/api", () => jest.requireActual("@/test/docsScreenHarness").docsApiMock());
 jest.mock("@/lib/shopBoards", () => jest.requireActual("@/test/docsScreenHarness").docsBoardsMock());
 
-// 32D616D3: the header and line, Express Documents pinned with the bolt, the
+// 32D616D3: the line, Express Documents pinned with the bolt, the
 // other document products after it with no bolt.
 it("draws Express Documents first with the bolt, and the other products without it", async () => {
   await renderScreen(<DocsScreen />);
 
-  expect(screen.getByText("Docs")).toBeTruthy();
+  // The stack header names the screen and carries Back; the screen draws neither.
+  expect(screen.queryByText("Docs")).toBeNull();
+  expect(screen.queryByLabelText("Back")).toBeNull();
   expect(screen.getByText("Everything for documents. The bolt means ready in minutes.")).toBeTruthy();
   expect(await screen.findByText("Ready in ~10 min · 2 shops near you")).toBeTruthy();
 
@@ -42,4 +45,14 @@ it("asks how soon from the pinned row before the Express upload", async () => {
 
   fireEvent.press(await screen.findByTestId("docs-express"));
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/request/how-soon", params: {} });
+});
+
+it("opens Documents in the one order flow from the pinned row", async () => {
+  mockPush.mockClear();
+  setFlows({ one: true });
+  await renderScreen(<DocsScreen />);
+
+  await fireEvent.press(await screen.findByTestId("docs-express"));
+  expect(mockPush).toHaveBeenCalledTimes(1);
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/services", params: { category: "document_publication", product: "ap_document_printing" } });
 });

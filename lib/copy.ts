@@ -25,14 +25,26 @@ export function paymentStatusLabel(status: string | null | undefined, paidInFull
     case "unpaid":
       return "Nothing paid yet";
     case "downpayment_pending":
+    case "initial_payment_pending":
       return paidInFull ? "Payment being checked" : "Downpayment being checked";
     case "downpayment_confirmed":
+    case "initial_payment_confirmed":
       return paidInFull ? "Paid in full" : "Downpayment confirmed";
     case "paid":
       return "Paid in full";
     // Migrated orders that cleared under the single-authorization model.
     case "authorized":
       return "Downpayment confirmed";
+    case "final_online_pending":
+      return "Balance being checked";
+    // Paid to the rider or at the shop's counter, so it names neither.
+    case "cash_due":
+      return "Cash not paid yet";
+    // A missed cash delivery. It stays so until Operations confirms the repayment.
+    case "cash_debt":
+      return "Online repayment required";
+    case "cancelled_unpaid":
+      return "Nothing to pay";
     default:
       return status ? "Payment update" : "Nothing paid yet";
   }
@@ -80,7 +92,7 @@ export function roleAppLabel(role: string | null | undefined): string {
  * Never name the other app — that would confirm who this email belongs to.
  */
 export const clientEmailUnavailableMessage =
-  "This email is not available. Try a different email.";
+  "This sign-in can’t be used in this app. Open the GRIDGO app you registered with.";
 
 /**
  * Timeline actor: who did this, in roles the client understands.

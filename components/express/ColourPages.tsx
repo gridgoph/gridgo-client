@@ -14,6 +14,7 @@ import {
   lightLimitPercent,
   normalColourPages,
   parsePageList,
+  PREVIEW_NOT_PREPARED,
   tierCounts,
   tierTag,
   togglePage,
@@ -160,6 +161,25 @@ export function priceWords(price: FromPrice | undefined): string | null {
  * horizontal strip; Auto and All B&W show the measured breakdown and B&W
  * switch, while Choose adds per-page CLR | B&W toggles and a page-number input.
  */
+/** The pages could not be prepared: said plainly, with a way to ask again. */
+export function PreviewNotPrepared({ onRetry }: { onRetry: () => void }) {
+  return (
+    <View className="items-start gap-1 rounded-card bg-surface-variant px-4 pb-2 pt-4">
+      <Text className="text-body text-error" accessibilityRole="alert">
+        {PREVIEW_NOT_PREPARED}
+      </Text>
+      <Pressable
+        onPress={onRetry}
+        accessibilityRole="button"
+        accessibilityLabel="Try preparing the pages again"
+        className="min-h-11 justify-center"
+      >
+        <Text className="text-body font-bold text-text-primary underline">Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function ColourPages({
   file,
   print,
@@ -171,10 +191,13 @@ export function ColourPages({
   windowEnd,
   onExtendWindow,
   onOpenPage,
+  checking = true,
 }: {
   file: StoredFile;
   print: ExpressPrint;
   views: PageView[] | null;
+  /** Off once GRIDGO said it could not prepare the pages: nothing is being checked any more. */
+  checking?: boolean;
   lightMaxBps: number;
   allBwPrice: FromPrice | undefined;
   thumbFor: (index: number) => ThumbView;
@@ -262,7 +285,7 @@ export function ColourPages({
             );
           })}
         </ScrollView>
-      ) : (
+      ) : !checking ? null : (
         <View className="items-center justify-center rounded-card bg-surface-variant px-4 py-6" accessibilityLiveRegion="polite">
           <Text className="text-body text-text-secondary">
             Checking colour on {total} {total === 1 ? "page" : "pages"}…

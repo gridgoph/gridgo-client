@@ -127,6 +127,7 @@ jest.mock("expo-router", () => {
 
 const mockPreventRemove = jest.fn();
 jest.mock("expo-router/react-navigation", () => ({
+  ...jest.requireActual("expo-router/react-navigation"),
   usePreventRemove: (prevent: boolean, callback: () => void) => mockPreventRemove(prevent, callback),
 }));
 
@@ -198,10 +199,10 @@ describe("LoginScreen password verification code", () => {
 
   it("collects the email code after password, then adopts the client home", async () => {
     useSession.setState({
-      error: "This email is not available. Try a different email.",
+      error: "This sign-in can’t be used in this app. Open the GRIDGO app you registered with.",
     });
     await renderInSafeArea(<LoginScreen />);
-    expect(screen.getByText("This email is not available. Try a different email.")).toBeTruthy();
+    expect(screen.getByText("This sign-in can’t be used in this app. Open the GRIDGO app you registered with.")).toBeTruthy();
     fireEvent.changeText(screen.getByLabelText("Email"), "client@gridgo.ph");
     fireEvent.changeText(screen.getByLabelText("Password"), "fixture-password");
     await waitFor(() =>
@@ -215,7 +216,7 @@ describe("LoginScreen password verification code", () => {
     await waitFor(() => expect(screen.getByText("Enter the code")).toBeTruthy());
     expect(mockSendEmailCode).toHaveBeenCalled();
     expect(screen.getByLabelText("Verification code")).toBeTruthy();
-    expect(screen.queryByText("This email is not available. Try a different email.")).toBeNull();
+    expect(screen.queryByText("This sign-in can’t be used in this app. Open the GRIDGO app you registered with.")).toBeNull();
     expect(screen.queryByText("Recovery code")).toBeNull();
     expect(screen.queryByLabelText("Recovery code")).toBeNull();
     expect(screen.queryByText("Check your email")).toBeNull();

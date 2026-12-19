@@ -12,12 +12,14 @@ export function orderFlowOn(settings?: Pick<PlatformSettings, "newOrderFlow"> | 
 }
 
 export type Control = {
+  optional?: boolean;
   key: string;
   label: string;
   options: { id: string; label: string; detail?: string; minimumOrderPieces?: number }[];
 };
 
 export type PrintService = {
+  measureUnit?: "mm" | "cm" | "m" | "in" | "ft" | null;
   serviceId: string;
   name: string;
   symbol: string;
@@ -56,6 +58,10 @@ export function serviceRate(category: string, service: PrintService) {
 
 export type Artwork = { file: StoredFile; formatCode: string };
 export type Job = {
+  measurement?: { width: number; height: number };
+  sizeOverrideFileIds?: string[];
+  sizeCounts?: Record<string, number>;
+  specialInstructions?: string;
   service: PrintService;
   files: Artwork[];
   links: ArtworkLink[];
@@ -79,7 +85,7 @@ export function positive(value: number) {
 }
 
 export function jobSummary(job: Job) {
-  return job.service.controls.map((c) => c.options.find((o) => o.id === job.specs[c.key])?.label).join(" · ");
+  return job.service.controls.map((c) => c.options.find((o) => o.id === job.specs[c.key])?.label).filter(Boolean).join(" · ");
 }
 
 /** Quantity on this preview is pieces (including whole packs), or copies for page jobs. */

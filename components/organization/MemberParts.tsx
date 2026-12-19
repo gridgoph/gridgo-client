@@ -8,6 +8,7 @@ import { MemberChip } from "@/components/MemberParts";
 import { Pressable } from "@/components/Pressable";
 import { OptionPicker } from "@/components/form/OptionPicker";
 import { useThemeColors } from "@/hooks/useTheme";
+import { openTab } from "@/lib/tabReturn";
 import {
   memberMonthOptions,
   memberYearOptions,
@@ -238,7 +239,7 @@ export function PartnerGate({ children }: { children: ReactNode }) {
         title="For GRIDGO partner organizations"
         body="Members, the member perk and liquidation records open here while your organization is a GRIDGO partner with a verified officer. Message GRIDGO if you think this is wrong."
         actionLabel="Go to Account"
-        onAction={() => router.navigate("/(tabs)/account")}
+        onAction={() => openTab(router, "/(tabs)/account")}
       />
     </View>
   );

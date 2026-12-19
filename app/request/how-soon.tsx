@@ -1,17 +1,22 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { CalendarDays, Check, ChevronRight, FileText, Zap, type LucideIcon } from "lucide-react-native";
+import { CalendarDays, Check, ChevronRight, Zap, type LucideIcon } from "lucide-react-native";
+import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
 
 import { Pressable } from "@/components/Pressable";
 import { Screen } from "@/components/Screen";
+import { fontFamily } from "@/constants/fonts";
 import { beginPrintJob, whenHref } from "@/hooks/useStartPrintJob";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { HOW_SOON_CHOICES, HOW_SOON_TITLE, readHowSoonParams, regularTarget, type HowSoonAnswer } from "@/lib/howSoon";
+import { CarryOver } from "@/components/oneOrder/CarryOver";
+import { oneOrderOn } from "@/lib/oneOrder";
 import { expressPlanHref } from "@/lib/planExpress";
 import { useHowSoon } from "@/store/howSoon";
+import { usePlatformSettings } from "@/store/platformSettings";
 
 const ICONS: Record<HowSoonAnswer, LucideIcon> = { soon: Zap, regular: CalendarDays };
 
@@ -26,8 +31,17 @@ const ICONS: Record<HowSoonAnswer, LucideIcon> = { soon: Zap, regular: CalendarD
  * "Plan it for later" continues the order it started.
  */
 export default function HowSoonScreen() {
-  const router = useRouter();
   const { plan, target } = readHowSoonParams(useLocalSearchParams());
+  // The one order flow asks this on Preview. Settings can arrive after the tap.
+  const one = usePlatformSettings((s) => oneOrderOn(s.settings));
+  const prepared = useHowSoon((s) => s.prepared);
+  if (one) return <CarryOver carried={!!prepared} plan={!!plan} category={target?.category ?? ""}
+    subcategory={target ? target.subcategory : plan ? undefined : "document_printing"} />;
+  return <HowSoonQuestion plan={plan} target={target} />;
+}
+
+function HowSoonQuestion({ plan, target }: ReturnType<typeof readHowSoonParams>) {
+  const router = useRouter();
   const answer = useHowSoon((state) => state.answer);
   const reducedMotion = useReducedMotion();
 
@@ -53,7 +67,7 @@ export default function HowSoonScreen() {
   return (
     <Screen edges={["bottom"]}>
       <ScrollView className="gg-screen flex-1" contentContainerClassName="gg-page grow pb-4 pt-4">
-        <View className="min-h-32 flex-1 items-center justify-center py-6" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View className="min-h-32 flex-1 py-4" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <ChoiceMark reducedMotion={reducedMotion} />
         </View>
 
@@ -84,26 +98,132 @@ export default function HowSoonScreen() {
 }
 
 /**
- * The picture over the question: a page between the two ways to get it, the
- * bolt and the calendar, built from the app's own icons and tokens. Pops in
- * once; still under reduced motion.
+ * The picture over the question: the two answers as two printed sheets. A
+ * yellow one, bolt and "Now", lies over a calendar one marked "Later" with one
+ * day picked. The same bolt, calendar and yellow sit on the choices below, so
+ * the picture says what the question is about before a word is read.
+ *
+ * Views and tokens only (no image to load). It is drawn at one size and scaled
+ * as a whole to the room above the question, so it fills a tall phone and
+ * shrinks on a short one or at large text without ever moving the choices;
+ * its words are part of the drawing and do not follow the phone's text size.
+ * Pops in once; still under reduced motion.
  */
 function ChoiceMark({ reducedMotion }: { reducedMotion: boolean }) {
   const colors = useThemeColors();
+  const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
+  const scale = room
+    ? Math.max(0.35, Math.min(1.15, room.width / SCENE_WIDTH, room.height / SCENE_HEIGHT))
+    : 1;
+
   return (
-    <Animated.View entering={reducedMotion ? undefined : ZoomIn.duration(240)} className="h-28 w-28 items-center justify-center">
-      <View className="h-24 w-24 items-center justify-center rounded-pill bg-surface-variant">
-        <FileText size={40} color={colors.textPrimary} strokeWidth={1.75} />
-      </View>
-      <View className="absolute right-0 top-1 h-10 w-10 items-center justify-center rounded-pill bg-action-yellow">
-        <Zap size={18} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} />
-      </View>
-      <View className="absolute bottom-1 left-0 h-10 w-10 items-center justify-center rounded-pill border border-outline bg-surface">
-        <CalendarDays size={18} color={colors.textPrimary} strokeWidth={2} />
-      </View>
-    </Animated.View>
+    <View
+      className="flex-1 self-stretch items-center justify-center"
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setRoom((held) => (held && held.width === width && held.height === height ? held : { width, height }));
+      }}
+    >
+      {room ? (
+        <Animated.View
+          testID="how-soon-picture"
+          entering={reducedMotion ? undefined : ZoomIn.duration(240)}
+          style={{ position: "absolute", width: SCENE_WIDTH, height: SCENE_HEIGHT }}
+        >
+          <View className="flex-1" style={{ transform: [{ scale }] }}>
+            {/* Later: the calendar sheet, underneath. */}
+            <View
+              className="absolute rounded-card border border-outline bg-surface p-3.5"
+              style={{ left: 164, top: 6, width: 166, height: 216, transform: [{ rotate: "4deg" }] }}
+            >
+              <View className="flex-row items-center justify-between">
+                <Text
+                  allowFontScaling={false}
+                  className="text-text-primary"
+                  style={{ fontFamily: fontFamily.black, fontSize: 24, lineHeight: 28 }}
+                >
+                  Later
+                </Text>
+                <CalendarDays size={24} color={colors.textPrimary} strokeWidth={2} />
+              </View>
+              <View className="mt-3 flex-row justify-between">
+                {WEEKDAYS.map((day, index) => (
+                  <Text
+                    key={index}
+                    allowFontScaling={false}
+                    className="text-center font-medium text-text-muted"
+                    style={{ width: DAY_DOT + 4, fontSize: 12, lineHeight: 14 }}
+                  >
+                    {day}
+                  </Text>
+                ))}
+              </View>
+              <View className="mt-3.5 flex-1 justify-between pb-1.5">
+                {CALENDAR_WEEKS.map((week, row) => (
+                  <View key={row} className="flex-row justify-between">
+                    {week.map((day, column) => (
+                      <View
+                        key={column}
+                        className="items-center justify-center"
+                        style={{ width: DAY_DOT + 4, height: DAY_DOT }}
+                      >
+                        {day === "picked" ? (
+                          <View
+                            className="absolute rounded-pill bg-action-yellow"
+                            style={{ width: 26, height: 26, borderWidth: 2, borderColor: colors.textPrimary }}
+                          />
+                        ) : (
+                          <View
+                            className="rounded-pill bg-outline"
+                            style={{ width: DAY_DOT, height: DAY_DOT, opacity: day === "before" ? 0.45 : 1 }}
+                          />
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* Now: the yellow sheet, on top. */}
+            <View
+              className="absolute justify-between rounded-card bg-action-yellow px-6 pb-7 pt-6"
+              style={{ left: 10, top: 24, width: 150, height: 204, transform: [{ rotate: "-6deg" }] }}
+            >
+              <Zap size={72} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={1.5} />
+              <View>
+                <Text
+                  allowFontScaling={false}
+                  className="text-action-yellow-on"
+                  style={{ fontFamily: fontFamily.black, fontSize: 38, lineHeight: 42 }}
+                >
+                  Now
+                </Text>
+                <View className="mt-1.5 gap-1.5">
+                  <View className="h-1 rounded-pill bg-action-yellow-on" style={{ width: 102 }} />
+                  <View className="h-1 rounded-pill bg-action-yellow-on" style={{ width: 70 }} />
+                </View>
+              </View>
+            </View>
+          </View>
+        </Animated.View>
+      ) : null}
+    </View>
   );
 }
+
+const SCENE_WIDTH = 340;
+const SCENE_HEIGHT = 236;
+const DAY_DOT = 11;
+const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
+
+/** Four weeks on the calendar sheet: last month's tail, then one day picked. */
+const CALENDAR_WEEKS: readonly (readonly ("before" | "day" | "picked")[])[] = [
+  ["before", "before", "before", "day", "day", "day", "day"],
+  ["day", "day", "day", "day", "day", "day", "day"],
+  ["day", "day", "day", "day", "picked", "day", "day"],
+  ["day", "day", "day", "day", "day", "day", "day"],
+];
 
 function ChoiceCard({
   answer,

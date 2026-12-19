@@ -47,7 +47,7 @@ describe("progressView", () => {
   });
 
   it("still says a photo is missing on a job Operations moved on without one", () => {
-    for (const state of ["ready_for_dispatch", "awaiting_collection", "delivered", "completed"]) {
+    for (const state of ["ready_for_dispatch", "awaiting_collection", "delivered", "issue_window_open"]) {
       const view = progressView({
         state,
         productionProgress: { status: "waiting_for_photo", photos: [] },
@@ -55,6 +55,21 @@ describe("progressView", () => {
       expect(view?.kind).toBe("waiting");
       // Past the press, the copy stops promising the job waits on it.
       expect(view?.kind === "waiting" && view.body).toMatch(/No photo came in/);
+    }
+  });
+
+  // Astra, dev-layout-20261219: a collected Express job read "Order completed", "Collected,
+  // Step 4 of 4" and "Waiting for a progress photo", as if work were still pending.
+  it("says nothing about a missing photo once the job is closed, and still shows photos it has", () => {
+    for (const state of ["completed", "payout_released"]) {
+      expect(
+        progressView({ state, productionProgress: { status: "waiting_for_photo", photos: [] } }),
+      ).toBeNull();
+      const view = progressView({
+        state,
+        productionProgress: { status: "photos_available", photos: [{ fileId: "file_1", at: "2026-12-18T01:00:00.000Z" }] },
+      } as Slice);
+      expect(view).toMatchObject({ kind: "photos", photos: [{ fileId: "file_1" }] });
     }
   });
 

@@ -50,6 +50,7 @@ it("shows only the selected card and retires its QR by the server deadline, even
   await renderScreen(<MemberCardScreen />);
   expect(await screen.findByLabelText("Member QR for Sample Guild")).toBeTruthy();
   expect(screen.getByText("10% OFF")).toBeTruthy();
+  expect(screen.getByText("3 of 4 left this month")).toBeTruthy();
   expect(screen.getByText(/Member ID mem_1/)).toBeTruthy();
   expect(screen.queryByText(issued.card.token)).toBeNull();
   await act(async () => { await jest.advanceTimersByTimeAsync(60000); });
@@ -79,6 +80,13 @@ it("clears on background and refreshes on resume and early expiry", async () => 
   expect(changes.size).toBe(0);
   await act(async () => { await jest.advanceTimersByTimeAsync(60000); });
   expect(issue).toHaveBeenCalledTimes(3);
+});
+
+it("names a member's one organization once, on the card, with no picker under it", async () => {
+  await renderScreen(<MemberCardScreen />);
+  expect(await screen.findByLabelText("Member QR for Sample Guild")).toBeTruthy();
+  expect(screen.getAllByText("Sample Guild")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Sample Guild" })).toBeNull();
 });
 
 it("replaces the card when the member picks a different organization", async () => {

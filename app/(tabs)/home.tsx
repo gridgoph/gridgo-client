@@ -51,6 +51,7 @@ import { expressChoiceWaiting, orderNextAction } from "@/lib/orderState";
 import { smartTileView } from "@/lib/homeSummary";
 import { bannersToShow, davaoToday } from "@/lib/seasonWindows";
 import { homeCategoryHref } from "@/lib/docsPage";
+import { documentsHref, oneOrderOn } from "@/lib/oneOrder";
 import { orderFlowOn } from "@/lib/serviceOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { type ProductCategory } from "@/lib/productCategories";
@@ -93,9 +94,11 @@ import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 
 /** How long surplus notice room takes to ease away once the notice is known. */
 const NOTICE_EASE_MS = 250;
+/** How young Home's last full read must be for a return to Home to reuse it (`useLiveRefresh`). */
+const HOME_FRESH_MS = 10_000;
 export default function HomeScreen() {
   const requests = usePendingRequests();
-  const servicesOn = usePlatformSettings(s => orderFlowOn(s.settings));
+  const servicesOn = usePlatformSettings(s => orderFlowOn(s.settings) || oneOrderOn(s.settings));
   const user = useSession((s) => s.user);
   const router = useRouter();
   const refreshNotifications = useNotifications((s) => s.refresh);
@@ -135,6 +138,8 @@ export default function HomeScreen() {
     // stamp its count on whoever signed in since (review of UX finding C-25).
     const askedFor = useSession.getState().user?.id ?? null;
     setOrdersFailed(false);
+    // A read that failed here leaves Home not fresh: the next focus reads again.
+    let failed = false;
     const ordersRead = refreshRecentOrders()
       .then((list) => {
         if (list === null || sequence !== loadSequence.current) return;
@@ -144,6 +149,7 @@ export default function HomeScreen() {
       })
       .catch(() => {
         // Home still starts a print; the waiting line and Reorder wait.
+        failed = true;
         if (sequence === loadSequence.current) setOrdersFailed(true);
       });
     const featuredRead = api
@@ -157,6 +163,7 @@ export default function HomeScreen() {
         }
       })
       .catch(() => {
+        failed = true;
         if (sequence === loadSequence.current) setSamples((current) => current ?? []);
       });
     const categoriesRead = api
@@ -167,6 +174,7 @@ export default function HomeScreen() {
       })
       .catch(() => {
         // Seed already on screen.
+        failed = true;
       });
     const userId = useSession.getState().user?.id ?? null;
     const reads = [
@@ -185,7 +193,8 @@ export default function HomeScreen() {
         .then(() => useTesterProgram.getState().load(userId)),
       // How to order's flags: the mission popup and the guide (client#441).
       useExpressGuide.getState().load(userId),
-      refreshNotifications(),
+      // Shares the inbox read the live stream starts as the app opens.
+      refreshNotifications({ joinPending: true }),
       // Coming back from checkout must re-read GRIDGO's basket count.
       loadCart(),
       loadSeasons(),
@@ -200,10 +209,16 @@ export default function HomeScreen() {
     }
     // Each panel applies its own answer above; refresh stays busy until every
     // read settles, even if one fails, so invalidations queue one follow-up.
-    await Promise.allSettled(reads);
+    const settled = await Promise.allSettled(reads);
+    return !failed && !useHomeSummary.getState().failed && settled.every((read) => read.status === "fulfilled");
   }, [refreshNotifications, loadCart, loadSeasons, refreshAccount]);
 
-  useLiveRefresh(["orders", "catalog", "identity", "settings", "credits"], load, { focusDelayMs: 0 });
+  // Back on Home within seconds of a full read, having sent GRIDGO nothing and
+  // with no hint for what Home shows: the same answers are not asked for again.
+  useLiveRefresh(["orders", "catalog", "identity", "settings", "credits"], load, {
+    focusDelayMs: 0,
+    freshForMs: HOME_FRESH_MS,
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -576,6 +591,7 @@ export default function HomeScreen() {
                         minHeight={bottomRowMinHeight}
                         onIntrinsicHeight={setReorderTileHeight}
                         onPress={() => {
+                          if (oneOrderOn(usePlatformSettings.getState().settings)) return router.push(documentsHref());
                           useHowSoon.getState().open();
                           router.push(howSoonHref());
                         }}

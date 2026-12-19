@@ -31,7 +31,7 @@ beforeEach(() => {
 
 it("instant receipt rejected while printing: the reason and the QR receipt form, no cash and no countdown", async () => {
   await renderScreen(screenFor(releasedRejection("production")));
-  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "Send a new receipt" });
+  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "New receipt" });
   expect(screen.getByText("GRIDGO could not confirm your payment.")).toBeTruthy();
   expect(screen.getByText(`Reason: ${REASON}`)).toBeTruthy();
   expect(screen.getByText("The shop is working on it. Pickup waits until GRIDGO confirms your payment.")).toBeTruthy();
@@ -54,7 +54,8 @@ it("ready for pickup still takes the new receipt: handover waits for it", async 
 
 it("after the new receipt is sent: being checked, and pickup waits", async () => {
   await renderScreen(screenFor(releasedResent()));
-  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "Checking payment" });
+  // The test window's text size is past 1.3, where the header keeps one word (dev-client-layout-20261218).
+  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "Checking" });
   expect(screen.getByText("GRIDGO is checking your new receipt")).toBeTruthy();
   expect(screen.getByText("Pickup waits until it is confirmed.")).toBeTruthy();
   expect(screen.getByLabelText("New receipt sent · Ref 1234567890, done")).toBeTruthy();
@@ -72,7 +73,7 @@ it("the order closed before a new receipt: says so and who sorts it out, with no
 
 it("checked receipt rejected: the Pay panel says why, with the time left to send a new one", async () => {
   await renderScreen(screenFor(checkedRejection()));
-  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "Send a new receipt" });
+  expect(mockStackOptions).toHaveBeenLastCalledWith({ title: "New receipt" });
   expect(screen.getAllByText("Send a new receipt").length).toBeGreaterThan(0);
   expect(screen.getByText(`Reason: ${REASON}`)).toBeTruthy();
   expect(screen.getByText(/^Send within/)).toBeTruthy();

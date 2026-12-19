@@ -12,7 +12,7 @@
 import { isAlreadySignedInError } from "@/lib/clerkAuth";
 import { invalidateClerkGridgoSync, syncClerkToGridgo } from "@/lib/clerkGridgoSync";
 import type { ClerkBridgeResult } from "@/lib/clerkSessionBridge";
-import type { ClerkGetToken, ClerkTokenWait } from "@/lib/clerkSignIn";
+import type { ClerkGetToken, ClerkSignOut, ClerkTokenWait } from "@/lib/clerkSignIn";
 
 /** Clerk's flow methods answer with an error rather than throwing. */
 export type ClerkFlowResult = { error?: unknown } | void | null;
@@ -24,7 +24,7 @@ export type CompleteClerkAuthDeps = {
   existingSessionId?: string | null;
   setActive: (args: { session: string }) => Promise<unknown>;
   getToken: ClerkGetToken;
-  signOut: () => Promise<unknown>;
+  signOut: ClerkSignOut;
   /** Known Clerk session id, when the caller has one that is still current. */
   sessionId?: string | null;
   /** Override the short JWT wait. Google's native return needs a longer one. */

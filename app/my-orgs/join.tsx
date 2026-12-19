@@ -3,6 +3,7 @@ import { Camera, ImageUp, Lock, QrCode } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Linking, Text, View } from "react-native";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { FormScreen } from "@/components/FormScreen";
 import { TextField } from "@/components/form/TextField";
 import { Pressable } from "@/components/Pressable";
@@ -121,16 +122,13 @@ export default function JoinOrgScreen() {
           <Text className="text-center text-body text-text-secondary">{joinQrCardLine(camera !== null)}</Text>
         </View>
         {camera ? (
-          <Pressable
-            onPress={() => void scan()}
+          <SecondaryButton
+            label="Scan the QR"
+            icon={<Camera size={18} color={colors.textPrimary} strokeWidth={2} />}
             disabled={picture !== null}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: picture !== null }}
-            className={picture ? "gg-btn-secondary gg-disabled w-full" : "gg-btn-secondary w-full"}
-          >
-            <Camera size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            <Text className="text-button text-text-primary">Scan the QR</Text>
-          </Pressable>
+            onPress={() => void scan()}
+            className="w-full"
+          />
         ) : null}
         {cameraError ? (
           <View className="items-center gap-1">
@@ -148,16 +146,13 @@ export default function JoinOrgScreen() {
             ) : null}
           </View>
         ) : null}
-        <Pressable
-          onPress={() => void choosePicture()}
+        <SecondaryButton
+          label={picture ? "Reading the QR…" : "Choose a picture of the QR"}
+          icon={<ImageUp size={18} color={colors.textPrimary} strokeWidth={2} />}
           disabled={picture !== null}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: picture !== null }}
-          className={picture ? "gg-btn-secondary gg-disabled w-full" : "gg-btn-secondary w-full"}
-        >
-          <ImageUp size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-          <Text className="text-button text-text-primary">{picture ? "Reading the QR…" : "Choose a picture of the QR"}</Text>
-        </Pressable>
+          onPress={() => void choosePicture()}
+          className="w-full"
+        />
         {pictureError ? (
           <Text className="text-center text-caption text-error" accessibilityRole="alert">
             {pictureError}

@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
-import { Pressable } from "@/components/Pressable";
+import { Text, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 
 import { TextField } from "@/components/form/TextField";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -26,7 +26,6 @@ export function VoucherCodeField({
   onSubmit: (code: string) => Promise<boolean>;
   label?: string;
 }) {
-  const colors = useThemeColors();
   const [code, setCode] = useState("");
   const busy = useVouchers((state) => state.codeBusy);
   const notice = useVouchers((state) => state.codeNotice);
@@ -58,18 +57,14 @@ export function VoucherCodeField({
             onSubmitEditing={() => void submit()}
           />
         </View>
-        <Pressable
-          onPress={() => void submit()}
-          disabled={blocked}
-          accessibilityRole="button"
+        <SecondaryButton
+          label={busy ? "Checking" : "Add"}
           accessibilityLabel="Add code"
-          accessibilityState={{ disabled: blocked, busy }}
-          className={blocked ? "gg-btn-secondary gg-disabled h-12" : "gg-btn-secondary h-12"}
-          style={({ pressed }) => (pressed && !blocked ? { opacity: 0.7 } : undefined)}
-        >
-          {busy ? <ActivityIndicator size="small" color={colors.textPrimary} /> : null}
-          <Text className="text-button text-text-primary">{busy ? "Checking" : "Add"}</Text>
-        </Pressable>
+          disabled={blocked}
+          busy={busy}
+          tall
+          onPress={() => void submit()}
+        />
       </View>
 
       {locked ? (

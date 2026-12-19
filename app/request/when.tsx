@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { CarryOver } from "@/components/oneOrder/CarryOver";
+import { oneOrderOn } from "@/lib/oneOrder";
+import { usePlatformSettings } from "@/store/platformSettings";
 
 import { DeadlineCalendar, DeadlineCalendarSkeleton } from "@/components/DeadlineCalendar";
 import { MatchPrepNote } from "@/components/MatchPrepNote";
@@ -88,6 +91,15 @@ export { OrderFlowErrorBoundary as ErrorBoundary } from "@/components/OrderFlowE
  * product). That writes the date to those lines and comes back.
  */
 export default function WhenScreen() {
+  const { category, subcategory, mode } = useLocalSearchParams<{ category?: string; subcategory?: string; mode?: string }>();
+  // The one order flow asks for the day on Preview. A basket from before it
+  // still moves its groups to another date here.
+  const one = usePlatformSettings((s) => oneOrderOn(s.settings));
+  if (one && mode !== "group") return category ? <CarryOver carried category={category} subcategory={subcategory} /> : <Redirect href="/request/category" />;
+  return <WhenStep />;
+}
+
+function WhenStep() {
   const router = useRouter();
   const { subcategory, category, mode, lineIds, label, current } = useLocalSearchParams<{
     subcategory?: string;

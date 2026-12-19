@@ -26,7 +26,10 @@ import { useOrderRanking } from "@/store/orderRanking";
 import { setLiveOwner } from "@/lib/live";
 import { clearRecentOrders } from "@/lib/recentOrders";
 import { useInviteClaim } from "@/store/inviteClaim";
+import { useOrderLinks } from "@/store/oneOrderLinks";
+import { useOrderResume } from "@/store/orderResume";
 import { usePickerResume } from "@/store/pickerResume";
+import { markSignupPending } from "@/store/signupFlow";
 import { usePriorities } from "@/store/priorities";
 import { clearRequestStepPrefetch } from "@/lib/requestStepPrefetch";
 import { useLegalConsent } from "@/store/legalConsent";
@@ -473,6 +476,10 @@ useSession.subscribe((state, previous) => {
   // the same person signing in again still finds them.
   if ((state.signingOut && !previous.signingOut) || (previous.source && !state.source))
     forgetAppleRevocation();
+  // So does the order a client was on: the next person never opens it.
+  if (state.signingOut && !previous.signingOut) useOrderResume.getState().reset();
+  // And which request each finished order came from.
+  if (state.signingOut && !previous.signingOut) useOrderLinks.getState().reset();
   // A step saved behind a picker belongs to the person who opened it (gridgo-client#548).
   if (state.signingOut && !previous.signingOut) usePickerResume.getState().signedOut();
   // What a client was shown to pay is kept per account across launches (review of #558): a real
@@ -494,6 +501,7 @@ useSession.subscribe((state, previous) => {
   // The launch hook resets on sign-out. A direct account swap skips that leg.
   if (id && previous.user) usePriorities.getState().reset();
   if (id) {
+    markSignupPending(false);
     useQrShown.getState().forAccount(id);
     useCart.getState().claim(id);
     claimAppleRevocation(id);

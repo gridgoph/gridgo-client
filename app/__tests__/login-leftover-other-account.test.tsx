@@ -113,6 +113,7 @@ jest.mock("expo-router", () => {
 });
 
 jest.mock("expo-router/react-navigation", () => ({
+  ...jest.requireActual("expo-router/react-navigation"),
   usePreventRemove: jest.fn(),
 }));
 
@@ -172,7 +173,7 @@ describe("LoginScreen leftover Clerk session of a different account", () => {
       }),
     );
     await waitFor(() =>
-      expect(screen.getByText("This email is not available. Try a different email.")).toBeTruthy(),
+      expect(screen.getByText("This sign-in can’t be used in this app. Open the GRIDGO app you registered with.")).toBeTruthy(),
     );
     expect(screen.queryByRole("button", { name: "Sign out and try again" })).toBeNull();
     expect(useSession.getState().user).toBeNull();

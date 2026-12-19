@@ -27,4 +27,14 @@ describe("StatusChip", () => {
       await unmount();
     }
   });
+
+  // dev-paymentwording-20261218, item 2: at text 2.0 "Downpayment confirmed" ran past the order card's edge.
+  it("stays inside what holds it, the label wrapping inside the chip", async () => {
+    await render(<StatusChip tone="success" label="Downpayment confirmed" icon="circle-check" />);
+
+    const label = screen.getByText("Downpayment confirmed");
+    expect(label.props.className.split(" ")).toContain("shrink");
+    expect(label.parent?.props.className.split(" ")).toContain("max-w-full");
+  });
 });
+

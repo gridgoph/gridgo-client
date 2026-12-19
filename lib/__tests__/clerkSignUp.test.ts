@@ -1,6 +1,7 @@
 import {
   continuationAfterSignUp,
   missingSignUpFieldsMessage,
+  pendingSignupCode,
 } from "@/lib/clerkSignUp";
 
 describe("continuationAfterSignUp", () => {
@@ -52,5 +53,26 @@ describe("missingSignUpFieldsMessage", () => {
 
   it("never leaks a raw Clerk field name", () => {
     expect(missingSignUpFieldsMessage(["something_new"])).not.toMatch(/something_new/);
+  });
+});
+
+describe("pendingSignupCode", () => {
+  const open = {
+    status: "missing_requirements",
+    unverifiedFields: ["email_address"],
+    verifications: { emailAddress: { strategy: "email_code", status: "unverified" } },
+  };
+  it("only resumes a pending email code", () => {
+    expect(pendingSignupCode(open)).toBe("continue");
+    expect(pendingSignupCode(null)).toBe("restart");
+    expect(pendingSignupCode({ ...open, status: "complete" })).toBe("restart");
+    expect(pendingSignupCode({ ...open, missingFields: ["password"] })).toBe("restart");
+    expect(pendingSignupCode({ ...open, existingSession: { sessionId: "other" } })).toBe("restart");
+  });
+  it("offers a new code after expiry", () => {
+    expect(pendingSignupCode({
+      ...open,
+      verifications: { emailAddress: { ...open.verifications.emailAddress, expireAt: new Date(0) } },
+    })).toBe("resend");
   });
 });

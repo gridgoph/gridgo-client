@@ -13,6 +13,7 @@ import { useCheckoutPayment } from "@/store/checkoutPayment";
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockNavigate = jest.fn();
+const mockDismissTo = jest.fn();
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({
@@ -20,6 +21,9 @@ jest.mock("expo-router", () => ({
     replace: mockReplace,
     navigate: mockNavigate,
     back: jest.fn(),
+    // Checkout sits above the tab shell, so going Home pops to it.
+    canDismiss: () => true,
+    dismissTo: mockDismissTo,
   }),
   useFocusEffect: (effect: () => void) => {
     // Required inside the factory: jest.mock is hoisted above imports.
@@ -468,7 +472,8 @@ describe("CheckoutScreen", () => {
 
     await fireEvent.press(screen.getByLabelText("Go to Home and keep this order"));
 
-    expect(mockReplace).toHaveBeenCalledWith("/(tabs)/home");
+    expect(mockDismissTo).toHaveBeenCalledWith("/(tabs)/home");
+    expect(mockReplace).not.toHaveBeenCalledWith("/(tabs)/home");
     // The basket is GRIDGO's, and leaving does not spend it.
     expect(useCart.getState().cartId).toBe("cart_1");
   });
@@ -567,7 +572,8 @@ describe("CheckoutScreen", () => {
     await renderInSafeArea(<CheckoutScreen />);
 
     await fireEvent.press(await screen.findByRole("button", { name: "Go to Home" }));
-    expect(mockReplace).toHaveBeenCalledWith("/(tabs)/home");
+    expect(mockDismissTo).toHaveBeenCalledWith("/(tabs)/home");
+    expect(mockReplace).not.toHaveBeenCalledWith("/(tabs)/home");
   });
 
   it("does not paint the Pay sheet while an empty basket is still loading", async () => {

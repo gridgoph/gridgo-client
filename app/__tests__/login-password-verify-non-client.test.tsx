@@ -118,6 +118,7 @@ jest.mock("expo-router", () => {
 });
 
 jest.mock("expo-router/react-navigation", () => ({
+  ...jest.requireActual("expo-router/react-navigation"),
   usePreventRemove: jest.fn(),
 }));
 
@@ -173,7 +174,7 @@ describe("LoginScreen refuses a non-client before any verification code", () => 
     fireEvent.press(screen.getByRole("button", { name: "Sign In" }));
 
     await waitFor(() =>
-      expect(screen.getByText("This email is not available. Try a different email.")).toBeTruthy(),
+      expect(screen.getByText("This sign-in can’t be used in this app. Open the GRIDGO app you registered with.")).toBeTruthy(),
     );
     expect(mockPassword).toHaveBeenCalled();
     expect(mockClientEmailAvailable).toHaveBeenCalledWith("mddprado00290@usep.edu.ph");

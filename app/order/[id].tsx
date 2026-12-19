@@ -46,6 +46,9 @@ import { DesignLinkRow } from "@/components/DesignLinkRow";
 import { ExactColoursRecord } from "@/components/ExactColoursRecord";
 import { ApprovalRecordSummary } from "@/components/approval/ApprovalRecordSummary";
 import { FoldSection } from "@/components/FoldSection";
+import { OrderSummary } from "@/components/oneOrder/OrderSummary";
+import { oneOrderOn } from "@/lib/oneOrder";
+import { useOrderRequest } from "@/store/oneOrders";
 import { LatestProgressCard } from "@/components/LatestProgressCard";
 import { CoverSpineRecord } from "@/components/CoverSpineRecord";
 import { NoteRow, ProductionSpecifications } from "@/components/ProductionSpecifications";
@@ -53,6 +56,8 @@ import { ProofDecision } from "@/components/ProofDecision";
 import { RefundEntryRow, RefundOrderCard } from "@/components/refund/RefundOrderCard";
 import { RescheduleCard } from "@/components/RescheduleCard";
 import { ShopRecoveryCard } from "@/components/ShopRecoveryCard";
+import { VoucherCashBlockedCard } from "@/components/express/VoucherCashBlocked";
+import { VOUCHER_CASH_BLOCKED_TITLE, voucherCashBlocked, voucherCashBlockedLine } from "@/lib/voucherCashBlocked";
 import { SurveyCard } from "@/components/survey/SurveyCard";
 import { DeliveryTrackingScreen } from "@/components/tracking/DeliveryTrackingScreen";
 import { PushEnableCard } from "@/components/PushEnableCard";
@@ -73,6 +78,7 @@ import { shopChatOf, shopChatRoute, showsShopChatEntry } from "@/lib/shopChat";
 import { callWindowOpen, orderHasCalls } from "@/lib/orderCalls";
 import {
   collectsAtOffice,
+  collectsAtShop,
   formatPriceRange,
   isAwaitingCollectionState,
   isClientCorrectionState,
@@ -107,6 +113,7 @@ import {
 } from "@/lib/orderSections";
 import { canRate } from "@/lib/rating";
 import { readyEarlyLabel } from "@/lib/readyTime";
+import { orderFinish } from "@/lib/orderFinish";
 import { approvalSummaryLine } from "@/lib/approvalProof";
 import { fileChangeEntry } from "@/lib/expressReplacement";
 import { currentRefund, refundEntry } from "@/lib/refunds";
@@ -202,6 +209,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     routerRef.current = router;
   });
   const loadSettings = usePlatformSettings((state) => state.load);
+  const request = useOrderRequest(id);
   const platformSettings = usePlatformSettings((state) => state.settings);
   const readReceipt = useCallback(async (current: api.Order, sequence: number) => {
     if (!readsAcknowledgementReceipt(current)) return;
@@ -380,11 +388,14 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   }
 
   const nextAction = orderNextAction(order);
-  const waitingOn = orderWaitingOn(order);
+  const oneOrderEnabled = oneOrderOn(platformSettings);
+  const waitingOn = orderWaitingOn(order, oneOrderEnabled);
   // Out of hours, or held by a closure: the card under the docket says when
   // GRIDGO reviews the artwork, so the docket does not say it twice.
   const reviewWait = orderReviewView(order);
   const unit = order.unit || product?.unit || "";
+  // Delivered, collected or cancelled: said in place of the ready time (Specifications).
+  const finishLine = orderFinish(order);
   const family = product?.family ?? null;
   const materialLabel = taxonomyLabel(taxonomy, order.material);
   const finishLabel = order.finish ? taxonomyLabel(taxonomy, order.finish) : null;
@@ -429,6 +440,9 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     the client's decision (gridgo-supplier#101/#102). That decision is the
     action zone until it is made; once a refund is chosen, the refund is.
   */
+  // Cash was chosen before it closed for this voucher: GRIDGO's message, and closing the order once
+  // its recovery is open, take the place of the recovery card's own choices.
+  const cashBlocked = voucherCashBlocked(order);
   const recovery = shopRecoveryView(order);
   const reschedule = recovery ? null : rescheduleView(order);
   // The shop asked to change the job while printing it (report F9FCD485).
@@ -438,6 +452,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     ? "refund"
     : order.refundHold
       ? null
+      : cashBlocked
+        ? "voucher_cash"
       : recovery
         ? "recovery"
         : reschedule
@@ -489,7 +505,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   const shopChat = shopChatOf(order);
   const shopChatEntryShown = showsShopChatEntry(shopChat) ? shopChat : null;
   // A refund hold pauses tracking even before GRIDGO creates the refund request.
-  const shopDecision = Boolean(order.refundHold) || actionZone === "recovery" || actionZone === "reschedule";
+  const shopDecision = Boolean(order.refundHold) || actionZone === "recovery" || actionZone === "reschedule" || actionZone === "voucher_cash";
   /*
     While a rider is bringing it to them, the map is the screen and the order
     rides in the panel under it (gridgo-client#232). A collected job is not
@@ -543,11 +559,16 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
 
   const heading = (
     <View className="gap-2">
+      {request && !shopDecision && !cashDebt && !order.refundHold && (finished || order.state === "awaiting_collection" || order.state === "production") &&
+        <OrderSummary order={order} request={request} otp={handover !== "error" && isHubHandover(handover) ? handover.otp : undefined} />}
       <Text className="text-h1 text-text-primary">{order.title}</Text>
-      <View className="flex-row items-center justify-between gap-3">
+      {/* Wraps: at large text on a 320 dp phone the reference and its actions do not fit on
+          one line, and Receipt was clipped (QA dev-voucherhistory-20261218). The actions then
+          sit under the reference, whole. */}
+      <View testID="order-heading-row" className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <OrderReference id={order.id} />
         {receiptButton || shareButton ? (
-          <View className="flex-row items-center gap-2">
+          <View testID="order-heading-actions" className="flex-row flex-wrap items-center gap-2">
             {receiptButton}
             {shareButton}
           </View>
@@ -601,19 +622,16 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       <LatestProgressCard
         order={order}
         note={
-          !nextAction && !underReview && !finished && !shopDecision && !groupStopped && !reviewWait && !changeView
+          !nextAction && !underReview && !finished && !shopDecision && !groupStopped && !reviewWait && !changeView && actionZone !== "express_receipt"
             ? (waitingOn ?? "This job is in progress.")
             : null
         }
       />
       {trackable ? (
-        <Pressable
+        <SecondaryButton
+          label="Track order"
           onPress={() => router.push({ pathname: "/order/tracker", params: { id: order.id } })}
-          accessibilityRole="button"
-          className="gg-btn-secondary"
-        >
-          <Text className="text-button text-text-primary">Track order</Text>
-        </Pressable>
+        />
       ) : null}
     </>
   );
@@ -637,6 +655,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
           onRepay={() => router.push({ pathname: "/order/cash-repayment", params: { orderId: order.id } })} />
       ) : actionZone === "refund" && existingRefund ? (
         <RefundOrderCard refund={existingRefund} order={order} onOpen={openRefund} />
+      ) : actionZone === "voucher_cash" && cashBlocked ? (
+        <VoucherCashBlockedCard order={order} blocked={cashBlocked} onChanged={() => void load()} />
       ) : actionZone === "recovery" && recovery ? (
         <ShopRecoveryCard order={order} view={recovery} onChanged={() => void load()} />
       ) : actionZone === "reschedule" && reschedule ? (
@@ -780,12 +800,20 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
             for something sitting on our counter. */}
         {!cashDebt && collectsAtOffice(order) ? (
           <SpecRow label="Collect at" value="GRIDGO Office" />
+        ) : !cashDebt && collectsAtShop(order) ? (
+          // An Express pickup is collected where it was printed, never at the office.
+          <SpecRow label="Collect at" value={order.shopName?.trim() || "The print shop"} />
         ) : (
           <SpecRow label="Deliver to" value={order.address || "—"} />
         )}
         <SpecRow label="Area" value={zoneName(zones, order.zone)} />
         <View className="pt-3">
-          <ReadyTime promiseBy={order.promiseBy ?? order.scheduling?.readyBy} early={readyEarlyLabel(order)} />
+          {/* Past its ready time: when it was delivered, collected or cancelled instead. */}
+          {finishLine ? (
+            <Text className="text-body text-text-primary" testID="order-finished-at">{finishLine.label}</Text>
+          ) : (
+            <ReadyTime promiseBy={order.promiseBy ?? order.scheduling?.readyBy} early={readyEarlyLabel(order)} />
+          )}
         </View>
         <ChangeHistory order={order} />
       </FoldSection>
@@ -1152,11 +1180,12 @@ function MoneyDetails({
     );
   }
 
-  const cash = isCashOrder(order);
-  const downpayment = cash ? undefined : paymentInstallment(order, "downpayment");
+  const blockedLine = voucherCashBlockedLine(order);
+  const cash = !blockedLine && isCashOrder(order);
+  const downpayment = cash || blockedLine ? undefined : paymentInstallment(order, "downpayment");
   // A paid-in-full order has no balance step: its `not_required` row is not
   // something the client owes, so it is not drawn at all.
-  const balance = cash || paysInFull(order) ? undefined : paymentInstallment(order, "balance");
+  const balance = cash || blockedLine || paysInFull(order) ? undefined : paymentInstallment(order, "balance");
   const showFee = showsServiceFee(order) && serviceFeeVisibleToClient(settings);
   const physicalInvoice = physicalInvoiceEntry(order, physicalInvoiceRequestsEnabled(settings));
   // The saved total less the saved fulfilment charge: both GRIDGO's figures.
@@ -1242,6 +1271,13 @@ function MoneyDetails({
         })}
         {showFee && !express ? (
           <ServiceFeeRow explainOnly rateBps={order.serviceFeeRateBps ?? null} />
+        ) : null}
+        {/* Cannot be paid in cash: no installment, no cash line, nothing that reads as owed. */}
+        {blockedLine ? (
+          <>
+            <SpecRow label="Payment" value={VOUCHER_CASH_BLOCKED_TITLE} />
+            <Text className="pb-1 text-body text-text-secondary" testID="payment-cash-blocked">{blockedLine}</Text>
+          </>
         ) : null}
         {cash ? <Text className="text-body text-text-secondary">{cashOrderLine(order)}</Text> : null}
         {downpayment ? (

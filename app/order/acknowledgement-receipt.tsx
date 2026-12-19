@@ -24,7 +24,9 @@ import {
   paymentRows,
   receiptAbsence,
   receiptAdjustments,
+  receiptPaidWords,
   receiptReadError,
+  receiptSigningWords,
   receiptStage,
 } from "@/lib/acknowledgementReceipt";
 import { deliveryLabel, groupTag } from "@/lib/basketGroups";
@@ -38,9 +40,10 @@ type Read =
 
 /**
  * The delivery acknowledgement receipt (gridgo-rider#152): what GRIDGO
- * delivered to the client's door and what they paid at checkout, numbered in
- * GRIDGO's one AR series. The rider's paper copy is the one both sides sign;
- * this is the client's own copy, with a PDF to keep. It is never an official
+ * delivered to the client's door and what they paid, numbered in
+ * GRIDGO's one AR series, signed on the rider's phone at the door (or, for an
+ * older delivery, on the rider's paper copy). This is the client's own copy,
+ * with a PDF to keep. It is never an official
  * receipt, and GRIDGO's note saying so is always drawn as sent.
  */
 export default function AcknowledgementReceiptScreen() {
@@ -145,6 +148,8 @@ export default function AcknowledgementReceiptScreen() {
 
   const { receipt, order } = read;
   const group = order ? groupTag(order) : null;
+  const paidWords = receiptPaidWords(receipt.payments, order);
+  const signing = receiptSigningWords(receipt, order);
 
   const download = async () => {
     setSaving(true);
@@ -162,16 +167,18 @@ export default function AcknowledgementReceiptScreen() {
             {ACK_RECEIPT_TITLE}
           </Text>
           <Text className="text-body text-text-secondary">
-            {NOT_OFFICIAL_RECEIPT} It lists what is on this delivery and what you paid at checkout.
-            The paper copy from your rider is the one you both sign.
+            {NOT_OFFICIAL_RECEIPT} It lists what is on this delivery and {paidWords.listed}.
+            {signing.line ? ` ${signing.line}` : ""}
           </Text>
         </View>
 
+        {/* Every row keeps its value whole: at large text the value drops under its label
+            instead of clipping an AR number, an order reference or an amount. */}
         <View className="gg-card" testID="ack-receipt-facts">
-          <SpecRow label="AR number" value={receipt.arNumber} />
-          <SpecRow label="Order number" value={orderReference(receipt.orderNumber) ?? receipt.orderNumber} />
-          <SpecRow label="Date issued" value={issuedStamp(receipt.issuedAt)} />
-          <SpecRow label="Issued to" value={receipt.issuedTo} />
+          <SpecRow label="AR number" value={receipt.arNumber} whole />
+          <SpecRow label="Order number" value={orderReference(receipt.orderNumber) ?? receipt.orderNumber} whole />
+          <SpecRow label="Date issued" value={issuedStamp(receipt.issuedAt)} whole />
+          <SpecRow label="Issued to" value={receipt.issuedTo} whole />
         </View>
 
         <View className="gap-3">
@@ -192,7 +199,7 @@ export default function AcknowledgementReceiptScreen() {
               </View>
             ))}
             {receiptAdjustments(receipt).map((row) => (
-              <SpecRow key={row.label} label={row.label} value={row.value} />
+              <SpecRow key={row.label} label={row.label} value={row.value} whole />
             ))}
             <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 pt-3">
               <Text className="text-body-lg text-text-secondary">Grand total</Text>
@@ -213,12 +220,12 @@ export default function AcknowledgementReceiptScreen() {
                     </Text>
                   ) : null}
                   {paymentRows(payment).map((row) => (
-                    <SpecRow key={row.label} label={row.label} value={row.value} />
+                    <SpecRow key={row.label} label={row.label} value={row.value} whole />
                   ))}
                 </View>
               ))}
               <Text className="pt-3 text-caption text-text-muted">
-                Paid at checkout. There is nothing to pay the rider.
+                {paidWords.closing}
               </Text>
             </View>
           </View>
@@ -249,7 +256,7 @@ export default function AcknowledgementReceiptScreen() {
           </Text>
         ) : (
           <Text className="text-center text-caption text-text-muted">
-            The PDF carries the same figures, with blank lines for the paper signatures.
+            {signing.pdf}
           </Text>
         )}
       </View>

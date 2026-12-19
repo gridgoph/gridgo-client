@@ -6,6 +6,7 @@ import { GroupOrderCard } from "@/components/express/GroupOrderCard";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { Flow } from "@/hooks/useServiceOrder";
 import * as api from "@/lib/api";
+import { artworkErrorMessage } from "@/lib/artworkUpload";
 import { checkedLink, designLinkFormats, linkLabel, linkVerdict, parseDesignLink } from "@/lib/designLink";
 import { expressFileProblem } from "@/lib/express";
 import { EXPRESS_MAX_LINKS, expressLinksOffered } from "@/lib/expressDesignLinks";
@@ -17,7 +18,12 @@ import { EXPRESS_LIMIT_BYTES, isOverLimit, tooLargeLine, uploadLimitBytes } from
 import { useExpressGroup } from "@/store/expressGroup";
 import { Action, Bar, ErrorLine, fileDetails, Mark, Steps } from "./Common";
 
-export function Files({ flow, job }: { flow: Flow; job: Job }) {
+export function Files({ flow, job, missingLink = false, done }: {
+  flow: Flow; job: Job;
+  /** A link pasted before the app closed, which is never kept. */
+  missingLink?: boolean;
+  done?: () => void;
+}) {
   const colors = useThemeColors();
   const [saved, setSaved] = useState<api.SavedFilesPage | null>(null);
   const [link, setLink] = useState<string | null>(null);
@@ -79,7 +85,16 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
       const limit = uploadLimitBytes("artwork", asset, service.express ? EXPRESS_LIMIT_BYTES : null);
       if (limit && isOverLimit(size, limit)) return flow.setError(tooLargeLine(size, limit));
       upload.current = api.uploadFile(asset, "artwork");
-      const file = await upload.current.done;
+      flow.setUploading(true);
+      let file: api.StoredFile;
+      try {
+        file = await upload.current.done.finally(() => flow.setUploading(false));
+      } catch (error) {
+        // The reason and what to do about it. "Check your connection" for a
+        // wrong kind of file or one too big sent people round the same refusal.
+        if (live()) flow.setError(artworkErrorMessage(error));
+        return;
+      }
       if (live()) keep(file);
     });
   }
@@ -107,20 +122,23 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
     });
   }
 
+  const reason = busy ? "Checking…" : allowLinks && link?.trim() ? "Add or clear the link." :
+    !files.length ? "Add a file to continue." : !orderedQuantity(job) ? "Check your file and quantity." : "";
   return (
     <FormScreen
       contentContainerStyle={{ padding: 16, gap: 12 }}
       footer={
         <Bar>
+          {flow.unified && !busy && !!reason && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">{reason}</Text>}
           <Action
             title={busy ? "Checking…" : "Continue"}
-            disabled={busy || !orderedQuantity(job) || (allowLinks && !!link?.trim())}
-            onPress={() => flow.go(flow.bigForm ? "big" : "preview")}
+            disabled={!!reason}
+            onPress={() => { done?.(); flow.go(flow.bigForm ? "big" : "preview"); }}
           />
         </Bar>
       }
     >
-      <Steps index={0} />
+      <Steps index={0} unified={flow.unified} />
       {[
         ...files.map(({ file }) => ({
           name: file.originalFilename,
@@ -238,6 +256,7 @@ export function Files({ flow, job }: { flow: Flow; job: Job }) {
         </>
       )}
       <ErrorLine text={flow.error} />
+      {missingLink && <ErrorLine text="Paste your design link again, or continue without it." />}
       <Text className="text-body text-text-muted">
         {formats.map((f) => f.displayName).join(", ")}. The map only shows shops that accept your file or link.
       </Text>

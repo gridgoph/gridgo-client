@@ -2,6 +2,8 @@ import { Check, ChevronDown } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { Sheet } from "@/components/Sheet";
 import { TextField } from "@/components/form/TextField";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -175,24 +177,8 @@ function OptionSheet({
               returnKeyType="done"
             />
             <View className="flex-row gap-3">
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setCustomMode(false)}
-                className="gg-btn-secondary flex-1"
-              >
-                <Text className="text-button text-text-primary">Back to list</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !customText.trim() }}
-                disabled={!customText.trim()}
-                onPress={commitCustom}
-                className={
-                  customText.trim() ? "gg-btn-primary flex-1" : "gg-btn-primary gg-disabled flex-1"
-                }
-              >
-                <Text className="text-button text-action-yellow-on">Use this</Text>
-              </Pressable>
+              <SecondaryButton label="Back to list" onPress={() => setCustomMode(false)} className="flex-1" />
+              <PrimaryButton label="Use this" disabled={!customText.trim()} onPress={commitCustom} className="flex-1" />
             </View>
           </View>
         ) : (

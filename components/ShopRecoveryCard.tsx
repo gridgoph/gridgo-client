@@ -253,7 +253,7 @@ export function ShopRecoveryCard({ order, view, onChanged, settingsSource }: Pro
         />
       ) : view.kind === "top_up" && checking && change?.payment ? (
         <View className="gg-panel">
-          <SpecRow label="Amount sent" value={formatPhp(change.totalMinor)} />
+          <SpecRow label="Amount sent" value={formatPhp(change.totalMinor)} whole />
           <SpecRow label="Reference you sent" value={change.payment.reference} />
           <SpecRow label="Sent" value={formatTimelineStamp(change.payment.submittedAt)} />
         </View>
@@ -335,11 +335,11 @@ function PriceComparisonPanel({ order, pricing }: { order: Order; pricing: ShopM
     <View className="gg-panel gap-2" testID="shop-move-price">
       {changed ? (
         <>
-          <SpecRow label="Your printing now" value={formatPhp(comparison.wasMinor as number)} />
-          <SpecRow label="With the new shop" value={formatPhp(comparison.nowMinor as number)} />
+          <SpecRow label="Your printing now" value={formatPhp(comparison.wasMinor as number)} whole />
+          <SpecRow label="With the new shop" value={formatPhp(comparison.nowMinor as number)} whole />
         </>
       ) : comparison.wasMinor != null ? (
-        <SpecRow label="Your printing" value={formatPhp(comparison.wasMinor)} />
+        <SpecRow label="Your printing" value={formatPhp(comparison.wasMinor)} whole />
       ) : null}
       {comparison.rows.map((row) => (
         <SpecRow key={row.label} label={row.label} value={row.value} />

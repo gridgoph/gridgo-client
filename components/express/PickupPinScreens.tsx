@@ -1,8 +1,9 @@
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { Stack, useRouter } from "expo-router";
 import { Check, MessageSquare, Phone, PersonStanding } from "lucide-react-native";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { OrderNotices } from "@/components/OrderNotices";
@@ -26,6 +27,8 @@ import {
   type PinStage,
   type TrackerQuickMessage,
 } from "@/lib/orderTracker";
+import { expressPillCompact } from "@/lib/headerTitle";
+import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { useExpressRequest } from "@/store/expressRequest";
 import { useExpressShops } from "@/store/expressShops";
@@ -44,19 +47,21 @@ type Props = {
  * An Express pickup that hands over with the "I'm on my way" PIN (report
  * 83C6494A): Order received while the shop prints (2.4), Your print is
  * ready with I'm on my way (2.5), then the PIN (2.6). Each fits one phone
- * screen; the map stays behind the bottom panel and nothing scrolls.
+ * screen at the usual text size; the map stays behind the bottom panel, which
+ * scrolls when larger text makes it taller than the screen.
  */
 export function PickupPinScreen({ order, stage, now, onResult }: Props) {
   const shop = useShopFacts(order);
+  const { fontScale } = useWindowDimensions();
   if (stage === "received") return <OrderReceived order={order} shop={shop} now={now} />;
   const express = order.expressOrder as api.ExpressOrder;
   const requestId = express.request?.requestId ?? order.id;
   return (
     <View className="flex-1 bg-canvas">
-      <Stack.Screen options={{ title: stage === "ready" ? "Ready for pickup" : "On my way" }} />
+      <Stack.Screen options={{ title: pinTitle(stage, fontScale) }} />
       {/* Pay is done only once GRIDGO confirmed the money or nothing is due (counterPay.paid). */}
       <SentStepLine current={counterPay(order).paid ? "done" : "pay"} />
-      <View className="min-h-0 flex-1">
+      <View className="min-h-4 flex-1">
         <RequestMap order={order} requestId={requestId} />
       </View>
       <BottomPanel>
@@ -69,6 +74,16 @@ export function PickupPinScreen({ order, stage, now, onResult }: Props) {
       </BottomPanel>
     </View>
   );
+}
+
+/**
+ * The header's title. At large text "Ready for pickup" did not fit beside the
+ * back button and the Express mark, so it says "Ready"; the panel below says
+ * the rest ("Your print is ready!").
+ */
+export function pinTitle(stage: "ready" | "on_my_way", fontScale: number): string {
+  if (stage === "on_my_way") return "On my way";
+  return expressPillCompact(fontScale) ? "Ready" : "Ready for pickup";
 }
 
 function RequestMap({ order, requestId }: { order: api.Order; requestId: string }) {
@@ -160,13 +175,10 @@ function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts
         </View>
       </View>
       <View className="gap-1 border-t border-outline-subtle px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
-        <Pressable
+        <PrimaryButton
+          label="Track order"
           onPress={() => router.push({ pathname: "/order/tracker", params: { id: order.id } })}
-          accessibilityRole="button"
-          className="gg-btn-primary"
-        >
-          <Text className="text-button text-action-yellow-on">Track order</Text>
-        </Pressable>
+        />
         <Pressable
           onPress={() => router.dismissTo("/(tabs)/home")}
           accessibilityRole="button"
@@ -182,11 +194,10 @@ function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts
 function PayRow({ order }: { order: api.Order }) {
   const pay = counterPay(order);
   return (
-    <View className="flex-row items-center justify-between gap-3 rounded-card bg-surface-variant px-4 py-3">
-      <Text className="min-w-0 shrink text-body-lg text-text-secondary" numberOfLines={1}>
-        {pay.label}
-      </Text>
-      <Text className="text-body-lg font-bold text-text-primary">{pay.value}</Text>
+    // At large text the amount drops below the label rather than cut it ("Pay at the…" at 1.35).
+    <View className="flex-row flex-wrap items-center justify-between gap-x-3 rounded-card bg-surface-variant px-4 py-3">
+      <Text className="min-w-0 shrink text-body-lg text-text-secondary">{pay.label}</Text>
+      <Text className="ml-auto text-right text-body-lg font-bold text-text-primary">{pay.value}</Text>
     </View>
   );
 }
@@ -305,7 +316,33 @@ function SuccessMark() {
   );
 }
 
+/** GRIDGO's words for an order that cannot be paid in cash: no tap, PIN or amount beside them. */
+function BlockedNotice({ message }: { message: string }) {
+  return (
+    <View className="gap-1 rounded-card border border-outline px-4 py-3" accessibilityLiveRegion="polite" testID="voucher-cash-blocked">
+      <Text className="text-body-lg font-bold text-text-primary">This order cannot be paid in cash</Text>
+      <Text className="text-body text-text-secondary">{message}</Text>
+    </View>
+  );
+}
+
 function ReadyPanel({
+  order,
+  shop,
+  now,
+  onResult,
+}: {
+  order: api.Order;
+  shop: ShopFacts;
+  now: number;
+  onResult: (result: api.ExpressActionResult) => void;
+}) {
+  const blocked = voucherCashBlocked(order);
+  if (blocked) return <BlockedNotice message={blocked.message} />;
+  return <ReadyActions order={order} shop={shop} now={now} onResult={onResult} />;
+}
+
+function ReadyActions({
   order,
   shop,
   now,
@@ -354,12 +391,16 @@ function ReadyPanel({
         accessibilityRole="button"
         accessibilityLabel="I'm on my way. Padulong na ko"
         accessibilityState={{ disabled: busy, busy }}
-        className={busy ? "gg-btn-primary gg-disabled flex-row gap-3 py-3" : "gg-btn-primary flex-row gap-3 py-3"}
+        className={busy ? "gg-btn-primary gg-disabled flex-row gap-3" : "gg-btn-primary flex-row gap-3"}
+        // Two lines of label: the button grows with them at large text instead of letting them
+        // spill over its edges. At the usual size it stays the 44pt it always was.
+        style={{ height: "auto", minHeight: 44, paddingVertical: 1 }}
       >
         <PersonStanding size={22} color={colors.actionYellowOn} strokeWidth={2.25} aria-hidden />
-        <View className="items-center">
-          <Text className="text-h3 font-bold text-action-yellow-on">{busy ? "Telling the shop…" : "I'm on my way"}</Text>
-          <Text className="text-caption text-action-yellow-on">Padulong na ko</Text>
+        {/* Shrinks beside the icon and wraps, so neither line runs past the button's edges at 2.0. */}
+        <View className="min-w-0 shrink items-center">
+          <Text className="text-center text-h3 font-bold text-action-yellow-on">{busy ? "Telling the shop…" : "I'm on my way"}</Text>
+          <Text className="text-center text-caption text-action-yellow-on">Padulong na ko</Text>
         </View>
       </Pressable>
       {error ? (
@@ -374,6 +415,13 @@ function ReadyPanel({
 }
 
 function OnMyWayPanel({ order, shop, now }: { order: api.Order; shop: ShopFacts; now: number }) {
+  // A PIN issued before the order was blocked is not shown, and no reset follows from it.
+  const blocked = voucherCashBlocked(order);
+  if (blocked) return <BlockedNotice message={blocked.message} />;
+  return <OnMyWayDetails order={order} shop={shop} now={now} />;
+}
+
+function OnMyWayDetails({ order, shop, now }: { order: api.Order; shop: ShopFacts; now: number }) {
   const colors = useThemeColors();
   const express = order.expressOrder as api.ExpressOrder;
   const groups = pinGroups(express.pickupPin);

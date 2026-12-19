@@ -1,6 +1,6 @@
 import { PenLine } from "lucide-react-native";
 import { Text, View } from "react-native";
-import { Pressable } from "@/components/Pressable";
+import { SecondaryButton } from "@/components/SecondaryButton";
 
 import { ApprovalReviewList } from "@/components/approval/ApprovalReviewList";
 import { SignaturePreview } from "@/components/approval/SignaturePreview";
@@ -76,18 +76,13 @@ export function CheckoutApproval({ method, lines, items, status, signature, onTa
               </Text>
             </View>
           ) : null}
-          <Pressable
-            onPress={onSign}
-            disabled={disabled}
-            accessibilityRole="button"
+          <SecondaryButton
+            label={given ? "Sign again" : "Sign to approve"}
             accessibilityLabel={given ? "Sign again" : "Sign to approve this order"}
-            accessibilityState={{ disabled }}
-            className={disabled ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-            style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-          >
-            <PenLine size={16} color={colors.textPrimary} strokeWidth={2.5} aria-hidden />
-            <Text className="text-button text-text-primary">{given ? "Sign again" : "Sign to approve"}</Text>
-          </Pressable>
+            icon={<PenLine size={16} color={colors.textPrimary} strokeWidth={2.5} />}
+            disabled={disabled}
+            onPress={onSign}
+          />
         </View>
       )}
 

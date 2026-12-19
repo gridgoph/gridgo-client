@@ -2,10 +2,10 @@
  * The delivery acknowledgement receipt (gridgo-rider#152, gridgo-api
  * `docs/ACKNOWLEDGEMENT_RECEIPTS_API.md`).
  *
- * During the pilot a door delivery comes with a paper acknowledgement receipt
- * the rider hands over and both sides sign. GRIDGO issues the same receipt
- * from the order — one number in one running AR series — and the client reads
- * and keeps it here. It is never an official receipt: the app says so, and
+ * GRIDGO issues the receipt from the order at the client's door — one number
+ * in one running AR series — and the client signs it on the rider's phone.
+ * Deliveries made before that (or by an older rider build) were signed on a
+ * paper copy. The client reads and keeps the receipt here. It is never an official receipt: the app says so, and
  * always shows GRIDGO's own note.
  *
  * Every figure is drawn as GRIDGO froze it. A line's subtotal is the stored
@@ -48,6 +48,52 @@ export function receiptStage(order: Pick<Order, "fulfillmentMode" | "state">): R
   if (AT_DOOR_STATES.has(order.state)) return "at_door";
   if (DELIVERED_STATES.has(order.state) || isJobComplete(order.state)) return "delivered";
   return "before_door";
+}
+
+/**
+ * How this receipt is signed, by the rules the PDF follows (gridgo-api
+ * `acknowledgementPdf`). `signed`: on the rider's phone. `unsigned`: the
+ * handover is still to come, and it is signed on the rider's phone at the door.
+ * `paper`: the order was delivered with no digital signature, so the rider's
+ * paper copy carries it. `unknown`: the order did not load, or the handover
+ * never finished, so nothing is said about signing.
+ */
+export type ReceiptSigning = "signed" | "unsigned" | "paper" | "unknown";
+
+export function receiptSigning(
+  receipt: Pick<AcknowledgementReceipt, "signature">,
+  order: Pick<Order, "fulfillmentMode" | "state"> | null,
+): ReceiptSigning {
+  if (receipt.signature) return "signed";
+  if (!order) return "unknown";
+  const stage = receiptStage(order);
+  if (stage === "at_door" || stage === "before_door") return "unsigned";
+  if (stage === "delivered") return "paper";
+  return "unknown";
+}
+
+/** The screen's sentence on signing, and the line under the PDF button. */
+export function receiptSigningWords(
+  receipt: Pick<AcknowledgementReceipt, "signature">,
+  order: Pick<Order, "fulfillmentMode" | "state"> | null,
+): { line: string | null; pdf: string } {
+  const signature = receipt.signature;
+  switch (receiptSigning(receipt, order)) {
+    case "signed":
+      return {
+        line: `Signed on your rider's phone by ${signature!.signerName} on ${issuedStamp(signature!.signedAt)}.`,
+        pdf: "The PDF carries the same figures and who signed it.",
+      };
+    case "unsigned":
+      return { line: "You sign it on your rider's phone at your door.", pdf: "The PDF carries the same figures." };
+    case "paper":
+      return {
+        line: "This delivery was signed on your rider's paper copy.",
+        pdf: "The PDF carries the same figures, with blank lines for the paper signatures.",
+      };
+    default:
+      return { line: null, pdf: "The PDF carries the same figures." };
+  }
 }
 
 /**
@@ -215,6 +261,27 @@ export function paymentRows(payment: AcknowledgementReceiptPayment): { label: st
     );
   }
   return rows;
+}
+
+/**
+ * How the receipt says it was paid: cash goes to the rider at the door, and a
+ * missed cash delivery is repaid online before it goes out again. The order may
+ * not have loaded, so the receipt's own payments decide where they can. Any cash
+ * order counts: once cancelled, its status no longer says it was repaid.
+ */
+export function receiptPaidWords(
+  payments: readonly Pick<AcknowledgementReceiptPayment, "code" | "type">[],
+  order: Pick<Order, "cash"> | null,
+): { listed: string; closing: string } {
+  const inCash = payments.filter((payment) => payment.type === "cash").length;
+  if (inCash && inCash === payments.length) {
+    return { listed: "what you paid the rider in cash", closing: "Paid in cash to the rider. There is nothing more to pay the rider." };
+  }
+  if (inCash) return { listed: "what you paid", closing: "Paid in full. There is nothing more to pay the rider." };
+  if (order?.cash || payments.some((payment) => payment.code === "redelivery")) {
+    return { listed: "what you paid online", closing: "Paid online after a missed delivery. There is nothing to pay the rider." };
+  }
+  return { listed: "what you paid at checkout", closing: "Paid at checkout. There is nothing to pay the rider." };
 }
 
 /** Why a read failed, for a screen that has no receipt to draw. */

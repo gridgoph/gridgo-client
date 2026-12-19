@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react-native";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -13,6 +13,7 @@ import {
 } from "@/components/ProductionProgress";
 import { SamplePhoto } from "@/components/SamplePhoto";
 import { StatusChip } from "@/components/StatusChip";
+import { TextMeasure, type TextWidths } from "@/components/TextMeasure";
 import { useProductionPhotoLinks } from "@/hooks/useProductionPhotoLinks";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -21,7 +22,8 @@ import { packingPhotos, withPackingUpdates } from "@/lib/packingProgress";
 import { historyRows } from "@/lib/orderHistory";
 import { countLabel, photosByHistoryRow } from "@/lib/orderSections";
 import { fulfilmentRailKind, orderStageIndex } from "@/lib/orderStages";
-import { orderStateMeta } from "@/lib/orderState";
+import { collectsAtShop, orderStateMeta, startedBeforePayment } from "@/lib/orderState";
+import { fitsBeside } from "@/lib/fitsBeside";
 import { paysInFull } from "@/lib/payment";
 import { readyEarlyLabel } from "@/lib/readyTime";
 import {
@@ -30,10 +32,14 @@ import {
   WAITING_FOR_PHOTO,
 } from "@/lib/productionProgress";
 import { formatRelativeTime } from "@/lib/relativeTime";
+import { voucherCashBlockedHistory, voucherCashBlockedLine } from "@/lib/voucherCashBlocked";
 import { useOrderSections } from "@/store/orderSections";
 
 const NO_PHOTOS: ProductionPhoto[] = [];
 const MAKING_STATES = ["production", "supplier_self_qc"];
+/** Tailwind `w-20` and `gap-3`: the latest photo and the space before it. */
+const PHOTO_WIDTH = 80;
+const PHOTO_GAP = 12;
 
 type Props = {
   order: Order;
@@ -63,10 +69,13 @@ export function LatestProgressCard({ order, note }: Props) {
   const toggle = useOrderSections((state) => state.toggle);
 
   const meta = orderStateMeta(order);
+  const atShop = collectsAtShop(order);
   const history = historyRows(order.timeline, {
     plainNotes: hasPlainHistory(order),
     fulfillmentMode: order.fulfillmentMode,
     paidInFull: paysInFull(order),
+    beforePayment: startedBeforePayment(order),
+    atShop,
   });
   const { packingProgress } = order;
   const packed = useMemo(
@@ -75,6 +84,12 @@ export function LatestProgressCard({ order, note }: Props) {
   );
   const rows = withPackingUpdates(history, packed);
   const latest = rows.at(-1) ?? null;
+  // Cannot be paid in cash: the newest step ("Waiting for payment", "Ready for pickup") is not
+  // what the client does next. GRIDGO's instruction leads instead; the history keeps the steps.
+  const blockedLine = voucherCashBlockedLine(order);
+  const headline = blockedLine ?? latest?.title ?? null;
+  // Expanded, the history leads with the hold too, and its payment step reads as past.
+  const blockedHistory = voucherCashBlockedHistory(order);
 
   // Keyed on the fields it reads, so a live refresh that changes nothing does
   // not hand the photo links a new list to re-sign.
@@ -104,7 +119,15 @@ export function LatestProgressCard({ order, note }: Props) {
         latest)
       : null;
 
-  const stage = orderStageIndex(order.state, order.fulfillmentMode);
+  const [topWidth, setTopWidth] = useState(0);
+  const [headlineWidths, setHeadlineWidths] = useState<TextWidths | null>(null);
+  // Only a word wider than the column beside the photo moves the photo: the headline may
+  // take as many lines as it needs, but never splits a word.
+  const photoBelow =
+    newest != null && topWidth > 0 && headlineWidths != null &&
+    !fitsBeside({ space: topWidth - PHOTO_WIDTH - PHOTO_GAP, ...headlineWidths, lines: Number.MAX_SAFE_INTEGER });
+
+  const stage = orderStageIndex(order.state, order.fulfillmentMode, atShop);
   const when = latest ? formatRelativeTime(latest.at) : null;
   const counts = [
     rows.length ? countLabel(rows.length, "update", "updates") : null,
@@ -119,7 +142,7 @@ export function LatestProgressCard({ order, note }: Props) {
     "Latest progress",
     meta.label,
     early,
-    latest && latest.title !== meta.label ? latest.title : null,
+    headline && headline !== meta.label ? headline : null,
     when,
     note,
     progress?.kind === "waiting" ? WAITING_FOR_PHOTO : null,
@@ -143,10 +166,21 @@ export function LatestProgressCard({ order, note }: Props) {
         className="gap-4 p-4"
         style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
       >
-        <View className="flex-row gap-3">
-          <View className="min-w-0 flex-1 gap-2">
-            <View className="flex-row items-center justify-between gap-3">
-              <View className="min-w-0 flex-1 flex-row flex-wrap gap-2">
+        {/* The photo sits beside the headline while every word of it fits there, and goes
+            under it when one does not: at text 2.0 on 320, "Order completed" broke into
+            "Order co / mpleted" (Astra, dev-finished-20261218). Decided by measuring. */}
+        <View
+          className={photoBelow ? "gap-3" : "flex-row gap-3"}
+          onLayout={(event) => setTopWidth(event.nativeEvent.layout.width)}
+          testID="latest-progress-top"
+        >
+          <View className={photoBelow ? "gap-2" : "min-w-0 flex-1 gap-2"}>
+            {/* The time drops under the chip when both do not fit, rather than the two colliding. */}
+            <View
+              className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1"
+              testID="latest-progress-status"
+            >
+              <View className="min-w-0 max-w-full shrink flex-row flex-wrap gap-2">
                 <StatusChip
                   tone={meta.tone}
                   label={meta.label}
@@ -162,15 +196,23 @@ export function LatestProgressCard({ order, note }: Props) {
                 </Text>
               ) : null}
             </View>
-            {latest ? (
-              <Text className="text-h3 text-text-primary">{latest.title}</Text>
+            {headline ? (
+              <Text className="text-h3 text-text-primary">{headline}</Text>
             ) : null}
             {note ? (
               <Text className="text-body text-text-secondary">{note}</Text>
             ) : null}
           </View>
+          {headline && newest ? (
+            <TextMeasure
+              text={headline}
+              className="text-h3"
+              onMeasure={setHeadlineWidths}
+              testID="latest-progress-headline-measure"
+            />
+          ) : null}
           {newest ? (
-            <View className="w-20">
+            <View className="w-20 self-start" testID="latest-progress-photo">
               <SamplePhoto
                 url={newest.url}
                 expiresAt={newest.expiresAt}
@@ -189,17 +231,25 @@ export function LatestProgressCard({ order, note }: Props) {
 
         <OrderStageRail
           currentIndex={stage}
-          kind={fulfilmentRailKind(order.fulfillmentMode)}
+          kind={fulfilmentRailKind(order.fulfillmentMode, atShop)}
           variant="compact"
         />
 
         <View className="flex-row items-center gap-2 border-t border-outline-subtle pt-3">
-          <Text className="flex-1 text-body font-medium text-text-primary">
-            {open ? "Hide full history" : "Full history"}
-          </Text>
-          {counts ? (
-            <Text className="text-caption text-text-muted">{counts}</Text>
-          ) : null}
+          {/* The counts sit beside the label while they fit and wrap under it when they do not:
+              at text 2.0 on 360 "Full history" broke into six short lines, and on 320 it vanished
+              beside a tall column of counts (Astra, dev-finished-20261218). */}
+          <View
+            className="min-w-0 flex-1 flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+            testID="history-toggle-text"
+          >
+            <Text className="max-w-full text-body font-medium text-text-primary">
+              {open ? "Hide full history" : "Full history"}
+            </Text>
+            {counts ? (
+              <Text className="max-w-full shrink text-caption text-text-muted">{counts}</Text>
+            ) : null}
+          </View>
           <View
             style={open ? { transform: [{ rotate: "180deg" }] } : undefined}
           >
@@ -221,6 +271,8 @@ export function LatestProgressCard({ order, note }: Props) {
           <OrderTimeline
             rows={rows}
             currentState={order.state}
+            lead={blockedHistory?.lead}
+            pastNote={blockedHistory?.pastNote}
             renderBelow={(row) => {
               const packingPhoto = packed.find(
                 (photo) => row.key === `packing:${photo.fileId}`,

@@ -1,28 +1,29 @@
 import { ChevronDown, Zap, type LucideIcon } from "lucide-react-native";
 import { HeaderTitle } from "expo-router/react-navigation";
 import { useState, type ReactNode } from "react";
-import { Platform, StyleSheet, Text, View, type TextStyle } from "react-native";
+import { Platform, StyleSheet, Text, useWindowDimensions, View, type TextStyle } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
+import { StepLabelMeasurer, useStepLabelFit } from "@/components/express/StepLabelFit";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { HEADER_TITLE_GAP, headerTitleScale } from "@/lib/headerTitle";
+import { expressPillCompact, HEADER_TITLE_GAP, headerTitleScale, HEADER_TITLE_WRAP_SCALE } from "@/lib/headerTitle";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressStep } from "@/store/express";
 
 /** The header's mark: this is Express, not a custom print. */
-export function ExpressPill() {
+export function ExpressPill({ compact = false }: { compact?: boolean }) {
   const colors = useThemeColors();
   return (
     <View
       accessible
       accessibilityLabel="Express"
-      className="flex-row items-center gap-1 rounded-pill bg-action-yellow px-2.5 py-1"
+      className={compact ? "items-center justify-center rounded-pill bg-action-yellow px-2 py-1.5" : "flex-row items-center gap-1 rounded-pill bg-action-yellow px-2.5 py-1"}
     >
-      <Zap size={12} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} aria-hidden />
-      <Text className="text-caption font-bold text-action-yellow-on">EXPRESS</Text>
+      <Zap size={compact ? 16 : 12} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} aria-hidden />
+      {compact ? null : <Text className="text-caption font-bold text-action-yellow-on">EXPRESS</Text>}
     </View>
   );
 }
@@ -34,17 +35,22 @@ export function ExpressPill() {
  * 360 wide. The title keeps its face and colour and shrinks only as far as it
  * must (`headerTitleScale`); past that it ends in an ellipsis as before.
  */
-export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allowFontScaling }: Parameters<typeof HeaderTitle>[0]) {
+export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allowFontScaling, wrap = false }: Parameters<typeof HeaderTitle>[0] & {
+  /** Two lines rather than a title cut short, for a title that is a whole question. */
+  wrap?: boolean;
+}) {
   const [room, setRoom] = useState(0);
   const [natural, setNatural] = useState(0);
   const base = StyleSheet.flatten(style as TextStyle | undefined)?.fontSize ?? (Platform.OS === "android" ? 20 : 18);
   const scale = headerTitleScale(room, natural);
+  const twoLines = wrap && scale < HEADER_TITLE_WRAP_SCALE;
   return (
     <View
       style={{ flex: 1, justifyContent: "center", paddingEnd: HEADER_TITLE_GAP }}
       onLayout={(event) => setRoom(Math.floor(event.nativeEvent.layout.width))}
     >
-      <HeaderTitle tintColor={tintColor} allowFontScaling={allowFontScaling} onLayout={onLayout} style={[style, scale < 1 ? { fontSize: base * scale } : null]}>
+      <HeaderTitle tintColor={tintColor} allowFontScaling={allowFontScaling} onLayout={onLayout} numberOfLines={wrap ? 2 : 1}
+        style={[style, twoLines ? { fontSize: base * HEADER_TITLE_WRAP_SCALE } : scale < 1 ? { fontSize: base * scale } : null]}>
         {children}
       </HeaderTitle>
       {/*
@@ -82,7 +88,7 @@ export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allow
  */
 export function expressHeaderRightItemsIOS() {
   return [
-    { type: "custom" as const, element: <ExpressPill />, hidesSharedBackground: true },
+    { type: "custom" as const, element: <ExpressHeaderPill />, hidesSharedBackground: true },
     { type: "custom" as const, element: <HeaderNotificationBell /> },
   ];
 }
@@ -105,13 +111,25 @@ export const expressHeaderOptions = {
 };
 
 /**
+ * The header's pill. At large text the word EXPRESS took most of the header:
+ * "On my way" read "On …" at 2.0 (dev-androidfixes-extras-20261218, item 3).
+ * The yellow bolt alone still says Express, aloud as well.
+ */
+export function ExpressHeaderPill() {
+  const { fontScale } = useWindowDimensions();
+  return <ExpressPill compact={expressPillCompact(fontScale)} />;
+}
+
+/**
  * The Express header's right side: the pill, then the bell every pushed
  * screen carries (#230) — and on Android the theme switch beside it.
  */
 export function ExpressHeaderActions() {
+  // No hooks here: the stack calls headerRight inline, so a hook would join the header's own
+  // and break it when a screen swaps header options. The pill is its own component.
   return (
     <View className="flex-row items-center gap-2">
-      <ExpressPill />
+      <ExpressHeaderPill />
       {Platform.OS === "android" ? <PushedHeaderActions /> : <HeaderNotificationBell />}
     </View>
   );
@@ -149,6 +167,10 @@ export function ExpressStepBar({
 }) {
   const steps = STEPS.filter((entry) => (only ? only.includes(entry.key) : withPrinter || entry.key !== "printer"));
   const currentIndex = steps.findIndex((entry) => entry.key === step);
+  const labels = steps.map((entry) => entry.label);
+  const fit = useStepLabelFit(labels);
+  const labelClass = (label: string) =>
+    label === steps[currentIndex]?.label ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted";
   return (
     <View className="flex-row gap-2 px-4" accessibilityRole="tablist">
       {steps.map((entry, index) => {
@@ -168,17 +190,16 @@ export function ExpressStepBar({
             accessibilityState={{ selected: current, disabled: !enabled && !current }}
             aria-selected={current}
             className="gg-touch flex-1 justify-center gap-1"
+            onLayout={index === 0 ? fit.onRoom : undefined}
           >
             <View testID={`express-step-rule-${entry.key}`} className={lit ? "h-1 rounded-pill bg-action-yellow" : "h-1 rounded-pill bg-outline"} />
-            <Text
-              className={current ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted"}
-              numberOfLines={1}
-            >
+            <Text className={labelClass(entry.label)} style={fit.style} numberOfLines={1}>
               {entry.label}
             </Text>
           </Pressable>
         );
       })}
+      <StepLabelMeasurer labels={labels} classFor={labelClass} onNatural={fit.onNatural} />
     </View>
   );
 }

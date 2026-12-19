@@ -16,9 +16,12 @@ import { Pressable, Text, View } from "react-native";
 
 import { OrderStageRail } from "@/components/OrderStageRail";
 import { ReadyTime } from "@/components/ReadyTime";
+import { oneOrderOn } from "@/lib/oneOrder";
+import { usePlatformSettings } from "@/store/platformSettings";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { Order } from "@/lib/api";
 import {
+  collectsAtShop,
   orderStateMeta,
   orderNextAction,
   orderWaitingOn,
@@ -29,6 +32,7 @@ import {
 import { fulfilmentRailKind, orderStageIndex } from "@/lib/orderStages";
 import { formatRelativeTime } from "@/lib/relativeTime";
 import { readyByDate, readyEarlyLabel } from "@/lib/readyTime";
+import { isPastReady } from "@/lib/orderFinish";
 
 /**
  * The icons a docket row draws an action with, keyed by their name.
@@ -195,14 +199,16 @@ export function HomeActionRow({ order, onPress, updating = false }: { order: Ord
  * opens the job.
  */
 export function HomeJobRow({ order, onPress }: { order: Order; onPress: () => void }) {
+  const oneOrderEnabled = usePlatformSettings(s => oneOrderOn(s.settings));
   const colors = useThemeColors();
   const meta = orderStateMeta(order);
-  const kind = fulfilmentRailKind(order.fulfillmentMode);
-  const stage = orderStageIndex(order.state, order.fulfillmentMode);
+  const atShop = collectsAtShop(order);
+  const kind = fulfilmentRailKind(order.fulfillmentMode, atShop);
+  const stage = orderStageIndex(order.state, order.fulfillmentMode, atShop);
   const moved = order.updatedAt ? formatRelativeTime(order.updatedAt) : null;
-  const next = orderWaitingOn(order);
-  // A cancelled job will not be ready, so it carries no ready date.
-  const promised = order.state === "cancelled" ? null : readyByDate(order.promiseBy);
+  const next = orderWaitingOn(order, oneOrderEnabled);
+  // A cancelled, delivered or completed job is past its ready date, so it carries none.
+  const promised = isPastReady(order) ? null : readyByDate(order.promiseBy);
   const StateIcon = ICONS[meta.icon];
 
   return (

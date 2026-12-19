@@ -44,7 +44,10 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
 }));
 
-jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: jest.fn() }));
+jest.mock("expo-router/react-navigation", () => ({
+  ...jest.requireActual("expo-router/react-navigation"),
+  usePreventRemove: jest.fn(),
+}));
 
 async function tapSignIn() {
   await render(<LoginScreen />, {

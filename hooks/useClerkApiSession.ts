@@ -46,7 +46,7 @@ export function useClerkApiSession(): void {
     (options) => getTokenRef.current(options),
     [],
   );
-  const latestSignOut = useCallback(() => signOutRef.current(), []);
+  const latestSignOut = useCallback((onSignedOut?: () => void) => signOutRef.current(onSignedOut), []);
 
   useEffect(() => {
     // Never rejects: the session store awaits this from `logout`,

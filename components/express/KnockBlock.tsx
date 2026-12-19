@@ -2,6 +2,8 @@ import { Clock, Hand } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
@@ -84,9 +86,7 @@ export function KnockBlock({
   };
   const again = knockAgainLine(card, limits, now);
   const tryAnother = (
-    <Pressable onPress={onTryAnother} accessibilityRole="button" className="gg-btn-secondary">
-      <Text className="text-button text-text-primary">Try another shop</Text>
-    </Pressable>
+    <SecondaryButton label="Try another shop" onPress={onTryAnother} />
   );
   const knockButton = <KnockButton card={card} printersRead={printersRead} />;
   const againRow = again ? <InfoRow icon={<Clock size={16} color={colors.textSecondary} strokeWidth={2.25} aria-hidden />} line={again} /> : null;
@@ -259,8 +259,6 @@ function WaitDots({ share }: { share: number }) {
  */
 function OpenRequest({ orderId }: { orderId: string }) {
   return (
-    <Pressable onPress={() => useExpressKnock.getState().requestOpen(orderId)} accessibilityRole="button" className="gg-btn-primary">
-      <Text className="text-button text-action-yellow-on">Open your request</Text>
-    </Pressable>
+    <PrimaryButton label="Open your request" onPress={() => useExpressKnock.getState().requestOpen(orderId)} />
   );
 }

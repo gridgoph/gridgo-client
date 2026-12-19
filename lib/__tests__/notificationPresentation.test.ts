@@ -483,6 +483,15 @@ describe("partitionInbox", () => {
     expect(updates.map((group) => group.latest.id)).toEqual(["ntf_print"]);
   });
 
+  it("asks on the newest notice of a request that waits for this client, and only while it waits", () => {
+    const accepted = note({ id: "ntf_accepted", title: "Ready to pay", body: "The shop accepted.", type: "order_flow_accepted",
+      orderFlowRequestId: "ofr_1", at: "2026-09-01T03:00:00.000Z" });
+    const sent = { ...accepted, id: "ntf_sent", title: "Request sent", at: "2026-09-01T01:00:00.000Z" };
+    const waiting = partitionInbox([accepted, sent], { waitingRequests: new Set(["ofr_1"]) });
+    expect(waiting.needYou.map((group) => group.latest.id)).toEqual(["ntf_accepted"]);
+    expect(partitionInbox([accepted, sent]).needYou).toHaveLength(0);
+  });
+
   it("files a job by its newest update, not by an older step that once needed the client", () => {
     const proof = note({
       id: "ntf_proof",

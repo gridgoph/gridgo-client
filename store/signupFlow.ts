@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 
 import { EMPTY_SIGNUP_CONSENT, type SignupConsent } from "@/lib/legal";
@@ -12,6 +13,19 @@ import { EMPTY_SIGNUP_CONSENT, type SignupConsent } from "@/lib/legal";
  */
 
 export type SignupStep = "details" | "emailCode";
+
+// Only a flag survives restart. Clerk owns the attempt. No form values,
+// email, code or agreement are written to storage.
+const CODE_PENDING = "gridgo.signup.codePending";
+
+export async function signupInterrupted() {
+  return (await AsyncStorage.getItem(CODE_PENDING).catch(() => null)) === "1";
+}
+
+export function markSignupPending(pending: boolean) {
+  const write = pending ? AsyncStorage.setItem(CODE_PENDING, "1") : AsyncStorage.removeItem(CODE_PENDING);
+  void write.catch(() => undefined);
+}
 
 type SignupFlowState = {
   step: SignupStep;

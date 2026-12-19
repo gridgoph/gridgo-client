@@ -2,7 +2,7 @@ import { ConnectionError, isConnectionFailure, noteForDevelopers } from "@/lib/c
 import { noteServerDate } from "@/lib/serverClock";
 import { withRequestDeadline } from "@/lib/requestDeadline";
 import { nextAddresses } from "@/lib/requestStepPrefetch";
-import { liveGeneration, assertLiveGeneration } from "@/lib/live";
+import { liveGeneration, assertLiveGeneration, noteChangeSent } from "@/lib/live";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
@@ -863,6 +863,7 @@ export type PlatformSettings = {
   heldPayments?: { enabled: boolean };
   /** Services through agreement and payment. No opt-in on older deployments. */
   newOrderFlow?: { enabled: boolean };
+  oneOrderFlow?: { enabled: boolean };
   /** Independent per-product checks and queue (gridgo-api/docs/BIG_ORDERS_API.md). */
   bigOrders?: { enabled: boolean };
   approvalProofRequired?: boolean;
@@ -1081,6 +1082,7 @@ export type DetectedArtwork = {
   measureUnit: "mm" | null;
   /** Thousandths of a millimetre, so no float carries a measurement. */
   widthMilli: number | null;
+  printSize?: { widthInches: number; heightInches: number; widthFeet: number; heightFeet: number } | null;
   heightMilli: number | null;
   /** "A4", "Letter" — null when the size matches no name GRIDGO knows. */
   pageSize: string | null;
@@ -1348,6 +1350,7 @@ export type Notification = {
   /** The quote request a `quote_*` notice is about (gridgo-api#226). Never in push data. */
   quoteRequestId?: string;
   orderFlowRequestId?: string;
+  oneOrderFlow?: boolean;
   /** The support thread a `support_message` notice is about. Never in push data. */
   threadId?: string;
   /** Organization reminders and notices (gridgo-client#165). */
@@ -1634,8 +1637,15 @@ export function isNetworkFailure(error: unknown): boolean {
   );
 }
 
+/** Anything but a read: screens that skip a re-read of seconds-old data must not skip it after one of these. */
+function changesSomething(method: string | undefined): boolean {
+  const verb = (method ?? "GET").toUpperCase();
+  return verb !== "GET" && verb !== "HEAD";
+}
+
 /** A fetch whose failure reads the same to a client however the platform words it. */
 async function reachApi(path: string, init: RequestInit): Promise<Response> {
+  if (changesSomething(init.method)) noteChangeSent();
   try {
     return await fetch(`${getApiBase()}${path}`, init);
   } catch (error) {
@@ -1720,6 +1730,7 @@ export async function request<T>(
    */
   forceFreshToken = false,
 ): Promise<T> {
+  if (changesSomething(init.method) && !forceFreshToken) noteChangeSent();
   return withRequestDeadline(init.signal, async (signal) => {
   const generation = liveGeneration();
   const headers: Record<string, string> = {
@@ -4591,6 +4602,7 @@ export type DeadlineDayReason =
  * Every instant is a client estimate, never the shop's production deadline.
  */
 export type Scheduling = {
+  source?: string;
   version?: number;
   status: SchedulingStatus;
   reason?: DeadlineDayReason | null;
@@ -5401,7 +5413,23 @@ export type AcknowledgementReceipt = {
   grandTotalMinor: number;
   payments: AcknowledgementReceiptPayment[];
   note: string;
+  /**
+   * Who signed it on the rider's phone, from the response beside the receipt.
+   * Null until then, and for a delivery signed on paper. Never part of the
+   * frozen receipt.
+   */
+  signature?: AcknowledgementSignature | null;
 };
+
+/** The digital signature's record: the signer's name and when they signed. */
+export type AcknowledgementSignature = { signerName: string; signedAt: string };
+
+function acknowledgementSignature(value: unknown): AcknowledgementSignature | null {
+  if (!value || typeof value !== "object") return null;
+  const { signerName, signedAt } = value as Record<string, unknown>;
+  if (typeof signerName !== "string" || !signerName.trim() || typeof signedAt !== "string") return null;
+  return { signerName: signerName.trim(), signedAt };
+}
 
 /**
  * `GET /orders/:id/acknowledgement-receipt`. Null when GRIDGO has not issued
@@ -5411,10 +5439,10 @@ export type AcknowledgementReceipt = {
  */
 export async function getAcknowledgementReceipt(orderId: string): Promise<AcknowledgementReceipt | null> {
   try {
-    const result = await request<{ receipt: AcknowledgementReceipt }>(
+    const result = await request<{ receipt: AcknowledgementReceipt; signature?: unknown }>(
       `/orders/${encodeURIComponent(orderId)}/acknowledgement-receipt`,
     );
-    return result.receipt;
+    return { ...result.receipt, signature: acknowledgementSignature(result.signature) };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404 && error.message === "acknowledgement_receipt_not_found") {
       return null;
@@ -5566,6 +5594,7 @@ export function uploadFile(
   options: UploadOptions = {},
 ): UploadHandle {
   const owner = liveGeneration();
+  noteChangeSent();
   let xhr = new XMLHttpRequest();
   let cancelled = false;
 
@@ -7620,6 +7649,18 @@ export type ExpressFileReplacement = {
   refund?: { id: string; status: string; amountMinor: number; simulated?: boolean };
 };
 
+/**
+ * gridgo-api's `voucherCashBlocked` as it arrives. `nextStep` is an open
+ * string: `wait_for_gridgo | client_closes_order` for the client today.
+ */
+export type VoucherCashBlockedField = {
+  reason?: string;
+  code?: string;
+  nextStep?: string;
+  recovery?: { id: string; status: string } | null;
+  message?: string;
+};
+
 export type ExpressOrder = {
   /** Set at checkout. Older requests keep their existing discussion rules. */
   priceMode?: "fixed" | "discussion";
@@ -7659,6 +7700,12 @@ export type ExpressOrder = {
   onMyWay?: { at: string; updatedAt?: string; walkMinutes: number | null; clientLabel?: string | null } | null;
   /** When and how the shop handed it over. */
   handedOver?: { at: string; method: string; cashReceived: boolean } | null;
+  /**
+   * Cash was chosen before it was closed for this order's voucher: it cannot be
+   * paid or handed over (gridgo-api `docs/EXPRESS_API.md#voucher-cash-blocked`).
+   * Read through `lib/voucherCashBlocked.ts`.
+   */
+  voucherCashBlocked?: VoucherCashBlockedField | null;
   /** A home printer's first name, only for this client, only after it accepted and until pickup. */
   homePrinterFirstName?: string | null;
   /** Extras the shop added after agreeing them in chat (2F969819); committed when it accepts. */

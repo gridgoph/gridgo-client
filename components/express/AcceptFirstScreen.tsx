@@ -15,7 +15,7 @@ import {
   TimerOff,
 } from "lucide-react-native";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState, Image, Linking, Text, View } from "react-native";
+import { AppState, Image, Keyboard, Linking, Text, useWindowDimensions, View } from "react-native";
 
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { OrderNotices } from "@/components/OrderNotices";
@@ -34,6 +34,7 @@ import {
   TitleMark,
 } from "@/components/express/AcceptFirstParts";
 import { PrinterMap } from "@/components/express/PrinterMap";
+import { QR_BOX_WIDTH, QrAmountCard } from "@/components/express/QrAmountCard";
 import { TextField } from "@/components/form/TextField";
 import { Pressable } from "@/components/Pressable";
 import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
@@ -42,6 +43,7 @@ import { usePickerResume } from "@/store/pickerResume";
 import { useThemeColors } from "@/hooks/useTheme";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import * as api from "@/lib/api";
+import { expressPillCompact } from "@/lib/headerTitle";
 import { ASK_STEPS, ASK_WAIT_LINE, askNoDealLine, askNoDealTitle, isAskPriceOrder } from "@/lib/askPrice";
 import { isKnockOrder, knockOrderMoveLine } from "@/lib/knock";
 import {
@@ -198,7 +200,8 @@ export function shopOf(
  * Accept-first Express after Send (report DCF1099B): the map stays behind
  * and one bottom panel says where the request is — waiting for the shop,
  * moving on, asking about a higher price, three shops tried, accepted and
- * paying, or GRIDGO checking the receipt. The screen never scrolls.
+ * paying, or GRIDGO checking the receipt. The map gives way first; a panel
+ * taller than the screen scrolls (`BottomPanel`).
  */
 export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder, openReceipt = false, fresh = true, readFailed = false, onRead, onDetails, onFollow, replacementCard, focused = true }: Props) {
   const express = order.expressOrder as api.ExpressOrder;
@@ -219,7 +222,9 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
   // release the shop, whatever options a later price change brings back (gridgo-api#573).
   const resending = stage === "pay" && receiptRejection(order, now)?.status === "send";
   const method = home || order.payments?.initial?.simulated || resending ? availableQr : selected;
-  const title = resending ? "Send a new receipt" : stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method });
+  const { fontScale } = useWindowDimensions();
+  const compact = expressPillCompact(fontScale);
+  const title = resending ? (compact ? "New receipt" : "Send a new receipt") : stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method, compact });
   const router = useRouter();
   // An older GRIDGO's answer, a refusal or a failure lasts only this visit to Pay.
   useEffect(() => () => useExpressPayStart.getState().leave(order.id), [order.id]);
@@ -228,10 +233,11 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
     <View className="flex-1 bg-canvas">
       <Stack.Screen options={{ title }} />
       <SentStepLine current={stageStep(stage)} />
-      <View className="min-h-0 flex-1">
+      <View className="min-h-4 flex-1">
         <MapBackdrop order={order} context={context} pickupPoint={express.pickupPoint ?? null} />
       </View>
-      <BottomPanel>
+      {/* A new stage is a new panel: it opens at its top, not at the old one's scroll offset. */}
+      <BottomPanel stage={stage}>
         <OrderNotices order={order} compact />
         <StagePanel
           stage={stage}
@@ -1449,10 +1455,14 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, f
             <Check size={16} color={colors.surface} strokeWidth={3} aria-hidden />
           </View>
         )}
-        <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary" numberOfLines={1}>
-          {resend ? "Send a new receipt" : home ? "Home printer accepted" : `${shop.name} accepted`}
-        </Text>
-        <PayWithin payBy={payByOf(express)} now={now} lead={resend ? "Send within" : "Pay within"} />
+        {/* The countdown sits beside the shop's name while both fit and drops under it when they
+            do not: at large text the name had to end "Fixtur…" (dev-client-layout-20261218). */}
+        <View className="min-w-0 flex-1 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+          <Text className="shrink text-body-lg font-bold text-text-primary">
+            {resend ? "Send a new receipt" : home ? "Home printer accepted" : `${shop.name} accepted`}
+          </Text>
+          <PayWithin payBy={payByOf(express)} now={now} lead={resend ? "Send within" : "Pay within"} />
+        </View>
       </View>
       {resend ? <ResendIntro rejection={resend} /> : <LoweredLine order={order} />}
       {home || simulated || resend ? null : <MethodSwitch method={method} cashOpen={cash.available} onMethod={chooseMethod} />}
@@ -1629,6 +1639,10 @@ function ReceiptForm({
     }
     const store = useReceiptSends.getState();
     if (!store.begin(attemptKey, order.id)) return;
+    // Put the keyboard away while the reference field still has focus. Once GRIDGO answers, the
+    // panel swaps the form for the review and Android kept the keyboard up with nothing focused
+    // (dev-client-layout-20261218). A refused send leaves the field there to tap again.
+    Keyboard.dismiss();
     beforeSend?.();
     try {
       const result = await api.payExpress(order.id, {
@@ -1670,29 +1684,29 @@ function ReceiptForm({
           <Text className="text-body text-text-secondary">Review order. Use a sample receipt and reference. No money moves.</Text>
         </View>
       ) : (
-        <View className="flex-row gap-3 rounded-card bg-surface-variant p-3">
-          <View className="items-center justify-center rounded-field bg-white p-1" style={{ width: 104, height: 120 }}>
-            <Image
-              source={paymentQrImageSource(qr?.imageUrl)}
-              style={{ width: 96, height: 112 }}
-              resizeMode="contain"
-              accessibilityLabel="GRIDGO payment QR"
-            />
-          </View>
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Text className="text-caption text-text-secondary">Pay GRIDGO</Text>
-            <Text className="text-h2 font-bold text-text-primary">{api.formatPhp(amount)}</Text>
-            <Text className="text-caption text-text-secondary">Any bank or e-wallet app</Text>
-            <Pressable
-              onPress={() => void savePaymentQrToPhotos(qr?.imageUrl).then((result) => setSaveNote(saveQrMessage(result)))}
-              accessibilityRole="button"
-              accessibilityLabel={SAVE_QR_A11Y}
-              className="mt-1 min-h-11 self-start justify-center rounded-pill border border-outline px-4"
-            >
-              <Text className="text-button text-text-primary">{SAVE_QR_LABEL}</Text>
-            </Pressable>
-          </View>
-        </View>
+        <QrAmountCard
+          amount={api.formatPhp(amount)}
+          qr={
+            <View className="items-center justify-center rounded-field bg-white p-1" style={{ width: QR_BOX_WIDTH, height: 120 }}>
+              <Image
+                source={paymentQrImageSource(qr?.imageUrl)}
+                style={{ width: 96, height: 112 }}
+                resizeMode="contain"
+                accessibilityLabel="GRIDGO payment QR"
+              />
+            </View>
+          }
+        >
+          <Text className="text-caption text-text-secondary">Any bank or e-wallet app</Text>
+          <Pressable
+            onPress={() => void savePaymentQrToPhotos(qr?.imageUrl).then((result) => setSaveNote(saveQrMessage(result)))}
+            accessibilityRole="button"
+            accessibilityLabel={SAVE_QR_A11Y}
+            className="mt-1 min-h-11 self-start justify-center rounded-pill border border-outline px-4"
+          >
+            <Text className="text-button text-text-primary">{SAVE_QR_LABEL}</Text>
+          </Pressable>
+        </QrAmountCard>
       )}
       {!simulated && saveNote ? <Text className="text-caption text-text-secondary">{saveNote}</Text> : null}
       <View className="flex-row items-center gap-3 rounded-card bg-surface-variant p-3">
@@ -1765,7 +1779,7 @@ const PAY_TIME_CHECKING = "Checking the time left to pay with GRIDGO";
 function PayTimeChecking({ centred = false }: { centred?: boolean }) {
   return (
     <Text
-      className={centred ? "text-center text-caption text-text-secondary" : "text-body text-text-secondary"}
+      className={centred ? "text-center text-caption text-text-secondary" : "shrink text-body text-text-secondary"}
       accessibilityLiveRegion="polite"
     >
       {PAY_TIME_CHECKING}

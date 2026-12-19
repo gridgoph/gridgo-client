@@ -13,7 +13,10 @@ jest.mock("@clerk/expo", () => ({
   useClerk: () => ({}),
 }));
 jest.mock("expo-router", () => ({ useRouter: () => ({}) }));
-jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: jest.fn() }));
+jest.mock("expo-router/react-navigation", () => ({
+  ...jest.requireActual("expo-router/react-navigation"),
+  usePreventRemove: jest.fn(),
+}));
 jest.mock("@/components/auth/ProviderButtons", () => ({ ProviderButtons: () => null }));
 
 it("shows a leaked password beside the recovery field and clears it on edit", async () => {

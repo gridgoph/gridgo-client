@@ -4,6 +4,7 @@ import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useAppActive } from "@/hooks/useAppActive";
 
 import * as api from "@/lib/api";
+import { canChoose, isListing, listingDetails, newJob, reviseJob } from "@/lib/oneOrder";
 import * as flow from "@/lib/serviceOrderApi";
 import {
   activeDeal,
@@ -16,6 +17,7 @@ import {
   dealExpired,
   editable,
   matchingShops,
+  orderFlowOn,
   orderedQuantity,
   paymentMethods,
   serviceRate,
@@ -53,7 +55,7 @@ function sameRequest(prior: Deal, next: Deal) {
 export type Flow = ReturnType<typeof useServiceOrder>;
 
 /** One mounted route owns the draft. Files, map pins and messages never go into navigation or storage. */
-export function useServiceOrder(category: string, settings: api.PlatformSettings, requestId?: string) {
+export function useServiceOrder(category: string, settings: api.PlatformSettings, requestId?: string, unified = false) {
   const router = useRouter();
   const foreground = useAppActive();
   const [step, go] = useState<Step>("services");
@@ -85,6 +87,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   }, [checkoutResult, received?.orderId, job?.service.express]);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [approved, approve] = useState(false);
   const [owner] = useState(liveGeneration);
   const mounted = useRef(false);
@@ -110,8 +113,10 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     };
   }, []);
 
+  // A big order opened with the older flow off has no service list to read.
+  const noServices = !!requestId && !orderFlowOn(settings);
   useEffect(() => {
-    if (step !== "services") return;
+    if (unified || step !== "services" || noServices) return;
     let active = true;
     flow
       .services(canonicalCategoryCode(category))
@@ -136,7 +141,7 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     return () => {
       active = false;
     };
-  }, [big, category, retry, step]);
+  }, [big, category, noServices, retry, step, unified]);
 
   const limit = big ? limits.find((l) => l.serviceId === job?.service.serviceId)?.bigOrderLimit : null;
   const quantity = job && orderedQuantity(job);
@@ -187,13 +192,13 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
   );
 
   useEffect(() => {
-    if (step !== "preview" || !job || !quantity || !foreground) return;
+    if (unified || step !== "preview" || !job || !quantity || !foreground) return;
     const timer = over ? null : setTimeout(() => void readMatch(job), 350);
     return () => {
       if (timer) clearTimeout(timer);
       quoteController.current?.abort();
     };
-  }, [step, job, quantity, over, retry, readMatch, foreground]);
+  }, [step, job, quantity, over, retry, readMatch, foreground, unified]);
 
   const checkingAnswer = received?.status === "waiting" && received.priceMode === "fixed" &&
     !!job?.service.express && deal?.status === "expired";
@@ -270,7 +275,17 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     } catch (failure) {
       if (!current()) return;
       const code = apiErrorCode(failure);
+      if (unified && step === "big" && code === "not_found") {
+        // Ask whether the whole flow went off. If it did, the order pauses.
+        await usePlatformSettings.getState().load({ refresh: true }).catch(() => undefined);
+        if (!current()) return;
+        return setError("GRIDGO can’t take this big order right now. Return to Preview to lower the quantity.");
+      }
       if (code === "not_found") return setPaused(true);
+      if (unified && step === "big") {
+        if (code === "order_flow_target_changed") return setError("The quantity no longer needs GRIDGO review. Return to Preview to choose a shop.");
+        if (code === "invalid_measurement" || code === "size_confirmation_required") return setError("Return to Preview to check and confirm your print size.");
+      }
       const approval = approvalErrorMessage(code);
       const replacement = code === "express_file_replacement_acknowledgement_required";
       const paymentError = replacement ? "Tick the rule about changing your file, then try again."
@@ -360,12 +375,12 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     cancelPreparation();
     setError("");
     approve(false);
-    setJob(next);
+    setJob(unified && job ? reviseJob(job, next) : next);
   }
 
-  function pick(service: PrintService) {
-    if (lock.current || !serviceRate(category, service)) return;
-    change(startJob(service));
+  function pick(service: PrintService, box?: string) {
+    if (lock.current || !(unified ? canChoose(service) : serviceRate(category, service))) return;
+    change(unified ? newJob(service, box) : startJob(service));
     select(null);
     setDeal(null);
     setTrigger(null);
@@ -460,7 +475,10 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     )
       return;
     void run(async () => {
-      if (big) {
+      // The simple limit check only knows catalogue IDs. For a Preview
+      // listing the Admin endpoint rechecks the selected box and piece count.
+      const listing = unified && target.target === "admin" && isListing(draft);
+      if (big && !listing) {
         const hit = await flow.checkLimit(draft);
         if (!current()) return;
         if (target.target === "admin" && !hit) return setError("Below the limit. Return to Preview to choose a shop.");
@@ -471,8 +489,9 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
           return;
         }
       }
-      const key = keyFor({ target, draft: flow.jobBody(draft), replaces: deal?.id, version: deal?.version });
-      const result = await flow.submit(draft, target, deal, key);
+      const submission = listing ? { ...target, ...listingDetails(draft) } : target;
+      const key = keyFor({ target: submission, draft: flow.jobBody(draft), replaces: deal?.id, version: deal?.version });
+      const result = await flow.submit(draft, submission, deal, key);
       if (!current()) return;
       if (result.deal.supplierId !== (target.target === "shop" ? target.supplierId : null)) throw new Error();
       if (target.target === "admin") select(null);
@@ -566,6 +585,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
 
   return {
     category,
+    unified,
+    restoreJob: setJob,
     paused,
     nextShop,
     checkingAnswer,
@@ -581,6 +602,8 @@ export function useServiceOrder(category: string, settings: api.PlatformSettings
     back,
     // A raised limit can start page polling inside findShops. Keep Preview editable while it waits.
     busy: busy && !preparing,
+    uploading,
+    setUploading,
     error,
     setError,
     retry: () => {
