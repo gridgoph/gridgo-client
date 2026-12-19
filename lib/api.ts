@@ -1643,9 +1643,32 @@ function changesSomething(method: string | undefined): boolean {
   return verb !== "GET" && verb !== "HEAD";
 }
 
+/**
+ * Concurrent identical plain GET reads share one in-flight request so launch,
+ * sign-in and focus bursts do not fetch `/me`, `/orders`, `/settings` or
+ * `/notifications` twice at the same moment. Keyed on the live generation and
+ * API origin so account switches never share data, and cleared on any write
+ * or auth change so a read after a mutation always fetches fresh data.
+ */
+const inFlightGets = new Map<string, Promise<unknown>>();
+
+function canCoalesceGet(
+  init: RequestInit,
+  options: RequestOptions,
+  forceFreshToken: boolean,
+): boolean {
+  if (forceFreshToken) return false;
+  if (options.ignoreUnauthorized || options.deferUnauthorized) return false;
+  if ((init.method ?? "GET").toUpperCase() !== "GET") return false;
+  return init.body == null && init.signal == null && init.headers == null;
+}
+
 /** A fetch whose failure reads the same to a client however the platform words it. */
 async function reachApi(path: string, init: RequestInit): Promise<Response> {
-  if (changesSomething(init.method)) noteChangeSent();
+  if (changesSomething(init.method)) {
+    inFlightGets.clear();
+    noteChangeSent();
+  }
   try {
     return await fetch(`${getApiBase()}${path}`, init);
   } catch (error) {
@@ -1660,6 +1683,7 @@ function connectionFailure(path: string, init: RequestInit, error: unknown): Con
 
 export function setToken(token: string | null): void {
   tokenMemory = token;
+  inFlightGets.clear();
 }
 
 /**
@@ -1668,6 +1692,7 @@ export function setToken(token: string | null): void {
  */
 export function setTokenProvider(provider: TokenProvider | null): void {
   tokenProvider = provider;
+  inFlightGets.clear();
 }
 
 export async function getAuthToken(force = false): Promise<string | null> {
@@ -1730,7 +1755,31 @@ export async function request<T>(
    */
   forceFreshToken = false,
 ): Promise<T> {
-  if (changesSomething(init.method) && !forceFreshToken) noteChangeSent();
+  if (changesSomething(init.method) && !forceFreshToken) {
+    inFlightGets.clear();
+    noteChangeSent();
+  }
+  if (canCoalesceGet(init, options, forceFreshToken)) {
+    const key = `${liveGeneration()}:${getApiBase()}${path}`;
+    const shared = inFlightGets.get(key);
+    if (shared) return shared as Promise<T>;
+    const pending = runRequest<T>(path, init, options, forceFreshToken);
+    inFlightGets.set(key, pending);
+    const release = () => {
+      if (inFlightGets.get(key) === pending) inFlightGets.delete(key);
+    };
+    pending.then(release, release);
+    return pending;
+  }
+  return runRequest<T>(path, init, options, forceFreshToken);
+}
+
+async function runRequest<T>(
+  path: string,
+  init: RequestInit,
+  options: RequestOptions,
+  forceFreshToken: boolean,
+): Promise<T> {
   return withRequestDeadline(init.signal, async (signal) => {
   const generation = liveGeneration();
   const headers: Record<string, string> = {
