@@ -152,7 +152,7 @@ export function CategorySampleRow({ subcategory, listing, onPress, onStalePhoto,
               clientMinor={money.clientMinor}
               supplierMinor={money.supplierMinor}
               prefix="From "
-              className="text-body font-medium text-text-primary"
+              className="text-body-lg font-medium text-text-primary"
               waitingWidth="w-20"
             />
             <Text className="text-caption text-text-secondary">{money.unit}</Text>

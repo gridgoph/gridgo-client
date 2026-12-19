@@ -82,6 +82,13 @@ it("clears on background and refreshes on resume and early expiry", async () => 
   expect(issue).toHaveBeenCalledTimes(3);
 });
 
+it("names a member's one organization once, on the card, with no picker under it", async () => {
+  await renderScreen(<MemberCardScreen />);
+  expect(await screen.findByLabelText("Member QR for Sample Guild")).toBeTruthy();
+  expect(screen.getAllByText("Sample Guild")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Sample Guild" })).toBeNull();
+});
+
 it("replaces the card when the member picks a different organization", async () => {
   const other = membership({ id: "two", label: "Test Club member", logoFileId: null });
   jest.mocked(api.listMemberships).mockResolvedValue({ memberships: [monthlyEntry, other], matches: [], serverTime });

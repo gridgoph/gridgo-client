@@ -1,0 +1,1 @@
+- "How soon do you need it?" now opens with a picture of the two choices, Now and Later.
