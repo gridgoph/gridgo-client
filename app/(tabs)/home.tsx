@@ -2,7 +2,7 @@ import { usePendingRequests } from "@/hooks/usePendingRequests";
 import { RequestRow } from "@/components/orderFlow/RequestRow";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, AppState, Easing, Linking, Pressable, Text, View } from "react-native";
+import { Animated, AppState, Easing, Linking, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
 
@@ -20,6 +20,7 @@ import { InviteClaimNotice } from "@/components/InviteClaimNotice";
 import { HomeSearch } from "@/components/HomeSearch";
 import { HomeActionRow } from "@/components/HomeRow";
 import { HomeSmartTile } from "@/components/HomeSmartTile";
+import { homeTilesStack } from "@/components/HomeTileSlots";
 import { HomeTesterSlot } from "@/components/HomeTesterSlot";
 import { MemberConfirmedCard, MemberMatchCard } from "@/components/MemberMatchCard";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -29,6 +30,7 @@ import { SeasonBanner } from "@/components/SeasonBanner";
 import { TourTarget } from "@/components/TourTarget";
 import { LegalNoticeBanner, useLegalNoticeShowing } from "@/components/legal/LegalNoticeBanner";
 import { SkeletonBlock } from "@/components/Skeleton";
+import { useFontScale } from "@/hooks/useFontScale";
 import { usePhotoLinkRefresh } from "@/hooks/usePhotoLinkRefresh";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { makeInert } from "@/lib/inert";
@@ -452,7 +454,13 @@ export default function HomeScreen() {
   const [smartTileHeight, setSmartTileHeight] = useState(0);
   const [reorderTileHeight, setReorderTileHeight] = useState(0);
   const [promoTileHeight, setPromoTileHeight] = useState(0);
+  const { width: windowWidth } = useWindowDimensions();
+  const fontScale = useFontScale();
+  const stackBottomTiles = homeTilesStack(windowWidth, fontScale);
   const bottomRowMinHeight = Math.max(smartTileHeight, reorderTileHeight, promos.length ? promoTileHeight : 0);
+  const rotatingMinHeight = stackBottomTiles
+    ? Math.max(reorderTileHeight, promos.length ? promoTileHeight : 0)
+    : bottomRowMinHeight;
   const firstName = (user?.name ?? "").trim().split(/\s+/)[0];
 
   return (
@@ -574,21 +582,28 @@ export default function HomeScreen() {
                 </TourTarget>
               ) : null}
 
-              <View className="flex-row items-stretch gap-3">
+              <View
+                testID="home-bottom-tiles"
+                className={stackBottomTiles ? "flex-col gap-3" : "flex-row items-stretch gap-3"}
+              >
                 {/* A bare column: flex-basis counts a tile's own padding and border, and only the left tile carries them. */}
-                <View className="flex-1" style={{ minWidth: 0, flexBasis: 0 }}>
+                <View
+                  className={stackBottomTiles ? "w-full" : "flex-1"}
+                  style={stackBottomTiles ? { minWidth: 0 } : { minWidth: 0, flexBasis: 0 }}
+                >
                   <HomeSmartTile
                     view={tile}
                     onPress={(href) => router.push(href as Href)}
-                    minHeight={bottomRowMinHeight}
+                    minHeight={stackBottomTiles ? undefined : bottomRowMinHeight}
                     onIntrinsicHeight={setSmartTileHeight}
                   />
                 </View>
                 <HomeRotatingTile
+                  stacked={stackBottomTiles}
                   reorder={
                     <GuideTarget step="home.express" className="grow">
                       <HomeExpressTile
-                        minHeight={bottomRowMinHeight}
+                        minHeight={rotatingMinHeight}
                         onIntrinsicHeight={setReorderTileHeight}
                         onPress={() => {
                           if (oneOrderOn(usePlatformSettings.getState().settings)) return router.push(documentsHref());
@@ -602,7 +617,7 @@ export default function HomeScreen() {
                   onPromoPress={pressPromo}
                   onPromoShown={showPromo}
                   paused={openPromo !== null || quickActionsOpen}
-                  minHeight={bottomRowMinHeight}
+                  minHeight={rotatingMinHeight}
                   onIntrinsicHeight={setPromoTileHeight}
                 />
               </View>

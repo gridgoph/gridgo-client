@@ -85,15 +85,19 @@ export function HomeFeaturedPrints({ samples, loading, onPick, onSeeAll, onStale
 
   return (
     <View testID="featured-prints" style={{ flexGrow: 0, flexShrink: 0 }}>
-      <View className="flex-row items-center justify-between" style={{ minHeight: HEADING_HEIGHT }}>
-        <Text className="text-h2 text-text-primary" accessibilityRole="header">
+      <View
+        testID="featured-prints-header"
+        className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1"
+        style={{ minHeight: HEADING_HEIGHT }}
+      >
+        <Text className="shrink text-h2 text-text-primary" style={{ minWidth: 0 }} accessibilityRole="header">
           Featured prints
         </Text>
         <Pressable
           onPress={onSeeAll}
           accessibilityRole="button"
           accessibilityLabel="See all prints"
-          className="gg-touch -my-1 -mr-2 flex-row items-center gap-1 px-2"
+          className="gg-touch -my-1 -mx-2 shrink-0 flex-row items-center gap-1 px-2"
         >
           {({ pressed }) => (
             <View className="flex-row items-center gap-1" style={pressed ? { opacity: 0.6 } : undefined}>

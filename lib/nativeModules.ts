@@ -19,6 +19,7 @@ type MediaLibraryNative = typeof import("expo-media-library/legacy");
 type LocationNative = typeof import("expo-location");
 type SharingNative = typeof import("expo-sharing");
 type ImageManipulatorNative = typeof import("expo-image-manipulator");
+type ImagePickerNative = typeof import("expo-image-picker");
 
 let documentPickerNative: DocumentPickerNative | null | undefined;
 let dateTimePickerNative: DateTimePickerNative | null | undefined;
@@ -27,6 +28,7 @@ let mediaLibraryNative: MediaLibraryNative | null | undefined;
 let locationNative: LocationNative | null | undefined;
 let sharingNative: SharingNative | null | undefined;
 let imageManipulatorNative: ImageManipulatorNative | null | undefined;
+let imagePickerNative: ImagePickerNative | null | undefined;
 
 export const FILE_PICKER_NEEDS_REBUILD =
   "Choosing a file needs a rebuilt GRIDGO app on this phone. Everything else on this screen still works.";
@@ -217,6 +219,28 @@ export function getImageManipulatorNative(): ImageManipulatorNative | null {
     return imageManipulatorNative;
   } catch {
     imageManipulatorNative = null;
+    return null;
+  }
+}
+
+/**
+ * expo-image-picker: opens the system photo library on Android and iOS without
+ * requiring broad media permissions. On web (or a binary built before it was
+ * added), callers fall back to `pickImage()` (`expo-document-picker` / browser
+ * file input).
+ */
+export function getImagePickerNative(): ImagePickerNative | null {
+  if (imagePickerNative !== undefined) return imagePickerNative;
+  if (canPickOnWeb() || !optionalNative("ExponentImagePicker")) {
+    imagePickerNative = null;
+    return null;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    imagePickerNative = require("expo-image-picker") as ImagePickerNative;
+    return imagePickerNative;
+  } catch {
+    imagePickerNative = null;
     return null;
   }
 }

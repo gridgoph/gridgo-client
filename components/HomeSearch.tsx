@@ -15,6 +15,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { ServiceResults, serviceHref } from "@/components/oneOrder/Services";
 import { useFocusEffect, useRouter } from "expo-router";
 
+import { useFontScale } from "@/hooks/useFontScale";
 import { useThemeColors } from "@/hooks/useTheme";
 import { homeSearch, homeSearchAnnouncement, splitMatch } from "@/lib/homeSearch";
 import type { ProductCategory, ProductSubcategory } from "@/lib/productCategories";
@@ -71,6 +72,9 @@ export function HomeSearch({
   placeholder,
 }: Props) {
   const colors = useThemeColors();
+  const fontScale = useFontScale();
+  const largeText = fontScale > 1.25;
+  const hint = placeholder ?? "What are you printing?";
   const inputRef = useRef<TextInput>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -170,49 +174,75 @@ export function HomeSearch({
     <View ref={containerRef}>
       {/* Focus is drawn on the whole field, as on the picker's. */}
       <View
+        testID="home-search-pill"
         className={
           focused
-            ? "flex-row items-center gap-3 rounded-pill border-2 border-accent bg-surface px-4"
-            : "flex-row items-center gap-3 rounded-pill border border-outline bg-surface px-4"
+            ? `min-h-12 flex-row items-center gap-3 ${largeText ? "rounded-xl" : "rounded-pill"} border-2 border-accent bg-surface px-4`
+            : `min-h-12 flex-row items-center gap-3 ${largeText ? "rounded-xl" : "rounded-pill"} border border-outline bg-surface px-4`
         }
       >
         <Search size={18} color={colors.textMuted} strokeWidth={2} />
-        <TextInput
-          ref={inputRef}
-          className="h-12 flex-1 text-body text-text-primary"
-          style={NO_NATIVE_OUTLINE}
-          value={query}
-          onChangeText={(text) => {
-            setQuery(text);
-            setOpen(true);
-          }}
-          onFocus={() => {
-            focusedRef.current = true;
-            setFocused(true);
-            setOpen(true);
-            onActivate?.();
-          }}
-          onBlur={() => {
-            focusedRef.current = false;
-            setFocused(false);
-            // A phone only blurs the field when the keyboard goes: a tap on a
-            // result keeps it (`keyboardShouldPersistTaps`). Web closes above.
-            if (Platform.OS !== "web") setOpen(false);
-          }}
-          // Android keeps the field focused when back hides the keyboard, so a
-          // second tap raises no focus event. It still presses.
-          onPressIn={() => setOpen(true)}
-          onSubmitEditing={() => {
-            if (search.searching) openPicker(true);
-          }}
-          placeholder={placeholder ?? "What are you printing?"}
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          accessibilityLabel="Search what GRIDGO prints"
-          accessibilityHint="Matching categories appear below as you type"
-        />
+        <View className="relative min-w-0 flex-1 justify-center">
+          {/* Android EditText wraps long hints onto a clipped second line even when single-line;
+              at large text sizes draw a single-line Text hint instead while keeping 1.0x native. */}
+          {largeText && !query ? (
+            <View
+              pointerEvents="none"
+              aria-hidden
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, justifyContent: "center" }}
+            >
+              <Text
+                testID="home-search-placeholder"
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                maxFontSizeMultiplier={1.5}
+                className="text-body text-text-muted"
+              >
+                {hint}
+              </Text>
+            </View>
+          ) : null}
+          <TextInput
+            ref={inputRef}
+            className="min-h-12 min-w-0 w-full py-2.5 text-body text-text-primary"
+            style={INPUT_STYLE}
+            numberOfLines={1}
+            maxFontSizeMultiplier={largeText ? 1.5 : undefined}
+            value={query}
+            onChangeText={(text) => {
+              setQuery(text);
+              setOpen(true);
+            }}
+            onFocus={() => {
+              focusedRef.current = true;
+              setFocused(true);
+              setOpen(true);
+              onActivate?.();
+            }}
+            onBlur={() => {
+              focusedRef.current = false;
+              setFocused(false);
+              // A phone only blurs the field when the keyboard goes: a tap on a
+              // result keeps it (`keyboardShouldPersistTaps`). Web closes above.
+              if (Platform.OS !== "web") setOpen(false);
+            }}
+            // Android keeps the field focused when back hides the keyboard, so a
+            // second tap raises no focus event. It still presses.
+            onPressIn={() => setOpen(true)}
+            onSubmitEditing={() => {
+              if (search.searching) openPicker(true);
+            }}
+            placeholder={hint}
+            placeholderTextColor={largeText ? "transparent" : colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            accessibilityLabel="Search what GRIDGO prints"
+            accessibilityHint="Matching categories appear below as you type"
+          />
+        </View>
         {query ? (
           <Pressable
             accessibilityRole="button"
@@ -358,4 +388,4 @@ function Matched({ text, query, className }: { text: string; query: string; clas
  * The wrapper carries the focus ring, so the input must not draw its own.
  * `outlineStyle` is a react-native-web style with no native counterpart.
  */
-const NO_NATIVE_OUTLINE = { outlineStyle: "none" } as unknown as TextStyle;
+const INPUT_STYLE = { outlineStyle: "none", textAlignVertical: "center" } as unknown as TextStyle;

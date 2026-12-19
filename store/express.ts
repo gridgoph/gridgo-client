@@ -68,6 +68,12 @@ export type WhoPrints = "unknown" | "on" | "off";
 
 /** How long the Files step offers Undo after a file is removed. */
 export const REMOVED_FILE_UNDO_MS = 6000;
+/** Longer Undo window when a screen reader (TalkBack or VoiceOver) is on. */
+export const REMOVED_FILE_UNDO_SCREEN_READER_MS = 15_000;
+
+export function removedFileUndoMs(screenReaderEnabled: boolean): number {
+  return screenReaderEnabled ? REMOVED_FILE_UNDO_SCREEN_READER_MS : REMOVED_FILE_UNDO_MS;
+}
 
 /**
  * The file the client last removed, kept so one stray tap on its X does not
@@ -624,18 +630,34 @@ export function fromKey(prints: ExpressPrint[], state: Pick<ExpressState, "place
   return JSON.stringify([prints.map((print) => [specKey(print), print.copies]), state.place ? [state.place.lat, state.place.lng] : null, state.fulfilment]);
 }
 
+type ActivePreviewPoll = {
+  controller: AbortController;
+  waiters: number;
+  settled: boolean;
+  promise: Promise<api.ExpressPreviewFile[] | "stalled" | null>;
+};
+
 /**
- * Polls `POST /express/preview` until every file is ready or failed. Null when
- * the seq moved on; "stalled" when still pending after every poll.
+ * In-flight `POST /express/preview` polling loops keyed by live generation and
+ * `preparationKey(prints)`. Lets `preparePreview` and concurrent `loadFromPrice`
+ * reads share one polling loop instead of firing duplicate preview polls in
+ * parallel; the shared loop aborts as soon as its last waiter cancels.
  */
-async function prepareUntilSettled(
+const activePreviewPolls = new Map<string, ActivePreviewPoll>();
+
+function cancelActivePreviewPolls(): void {
+  for (const entry of activePreviewPolls.values()) entry.controller.abort();
+  activePreviewPolls.clear();
+}
+
+async function pollPreviewLoop(
   prints: ExpressPrint[],
   store: { get: () => ExpressState; set: (partial: Partial<ExpressState>) => void },
-  alive: () => boolean,
-  signal?: AbortSignal,
-  /** The first call asks GRIDGO to prepare failed files again; the polls after it only read. */
-  retry = false,
+  owner: number,
+  signal: AbortSignal,
+  retry: boolean,
 ): Promise<api.ExpressPreviewFile[] | "stalled" | null> {
+  const alive = () => !signal.aborted && owner === liveGeneration();
   const body = { productType: orderProduct(prints), files: prints.map((print) => previewFile(print)) };
   for (let attempt = 0; attempt < PREVIEW_POLL_LIMIT; attempt++) {
     if (!alive()) return null;
@@ -655,6 +677,92 @@ async function prepareUntilSettled(
     if (!alive()) return null;
   }
   return "stalled";
+}
+
+/**
+ * Polls `POST /express/preview` until every file is ready or failed, sharing
+ * one in-flight loop across concurrent callers with the same preparation key.
+ * Null when the caller is aborted or superseded; "stalled" when still pending
+ * after every poll.
+ */
+async function prepareUntilSettled(
+  prints: ExpressPrint[],
+  store: { get: () => ExpressState; set: (partial: Partial<ExpressState>) => void },
+  alive: () => boolean,
+  signal?: AbortSignal,
+  /** The first call asks GRIDGO to prepare failed files again; the polls after it only read. */
+  retry = false,
+): Promise<api.ExpressPreviewFile[] | "stalled" | null> {
+  if (!alive() || signal?.aborted) return null;
+  const owner = liveGeneration();
+  const pollKey = `${owner}:${preparationKey(prints)}`;
+  let entry = activePreviewPolls.get(pollKey);
+  if (retry && entry) {
+    // Explicit Try again must send retry: true on attempt 0 rather than join an older poll.
+    entry.controller.abort();
+    activePreviewPolls.delete(pollKey);
+    entry = undefined;
+  }
+  if (!entry) {
+    const controller = new AbortController();
+    const created: ActivePreviewPoll = {
+      controller,
+      waiters: 0,
+      settled: false,
+      promise: Promise.resolve(null),
+    };
+    const promise = pollPreviewLoop(prints, store, owner, controller.signal, retry);
+    created.promise = promise;
+    activePreviewPolls.set(pollKey, created);
+    const cleanup = () => {
+      created.settled = true;
+      if (activePreviewPolls.get(pollKey) === created) activePreviewPolls.delete(pollKey);
+    };
+    promise.then(cleanup, cleanup);
+    entry = created;
+  }
+
+  const joined = entry;
+  joined.waiters += 1;
+  let released = false;
+  const releaseWaiter = () => {
+    if (released) return;
+    released = true;
+    joined.waiters = Math.max(0, joined.waiters - 1);
+    if (!joined.settled && joined.waiters === 0) {
+      joined.controller.abort();
+      if (activePreviewPolls.get(pollKey) === joined) activePreviewPolls.delete(pollKey);
+    }
+  };
+
+  try {
+    const result = await new Promise<api.ExpressPreviewFile[] | "stalled" | null>((resolve, reject) => {
+      if (signal?.aborted) {
+        releaseWaiter();
+        resolve(null);
+        return;
+      }
+      const onAbort = () => {
+        releaseWaiter();
+        resolve(null);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      joined.promise.then(
+        (value) => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve(value);
+        },
+        (error) => {
+          signal?.removeEventListener("abort", onAbort);
+          if (signal?.aborted) resolve(null);
+          else reject(error);
+        },
+      );
+    });
+    return alive() ? result : null;
+  } finally {
+    releaseWaiter();
+  }
 }
 
 export function expressChoices(
@@ -1746,6 +1854,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     cancelPrinterRead();
     cancelFromPriceReads();
     previewRead?.abort();
+    cancelActivePreviewPolls();
     flowSeq++;
     pendingReadKey = null;
     set({ ...INITIAL, draftId: flowSeq });

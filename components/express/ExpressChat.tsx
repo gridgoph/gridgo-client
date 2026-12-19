@@ -9,6 +9,7 @@ import { NoDealSheet, PriceDiscussionBar, PriceLoweredCard, PriceOfferCard, useN
 import { Pressable } from "@/components/Pressable";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock } from "@/components/Skeleton";
+import { useAppActive } from "@/hooks/useAppActive";
 import { useChatTranscriptEnd } from "@/hooks/useChatTranscriptEnd";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -175,15 +176,17 @@ export function ExpressChat({
 
   useLiveRefresh(["notifications", "orders"], load, { refreshOnFocus: false });
 
+  const foreground = useAppActive();
   useFocusEffect(
     useCallback(() => {
+      if (!foreground) return;
       void load();
       const timer = setInterval(() => void load(), EXPRESS_CHAT_POLL_MS);
       return () => {
         sequence.current++;
         clearInterval(timer);
       };
-    }, [load]),
+    }, [foreground, load]),
   );
 
   // The call note says itself once, then steps back.

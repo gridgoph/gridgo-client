@@ -70,8 +70,8 @@ export function nudgeAnnouncement(fresh: readonly Pick<Notification, "title">[])
 
 /** The control's whole name, count included, wherever the bell is drawn. */
 export function bellLabel(unread: number): string {
-  if (unread <= 0) return "Notifications";
-  return unread === 1 ? "Notifications, 1 unread" : `Notifications, ${unread} unread`;
+  if (unread <= 0) return "Alerts";
+  return unread === 1 ? "Alerts, 1 unread" : `Alerts, ${unread} unread`;
 }
 
 /**

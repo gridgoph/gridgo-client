@@ -34,6 +34,8 @@ type Props = {
   minHeight?: number;
   /** Reports the tallest unstretched promo slide height so the row twin can match it too. */
   onIntrinsicHeight?: (height: number) => void;
+  /** Stacked in a single column at large text sizes instead of sharing a two-column row. */
+  stacked?: boolean;
 };
 
 /**
@@ -51,7 +53,14 @@ export function HomeRotatingTile(props: Props) {
   const cardMinHeight = Math.max(HOME_TILE_MIN_HEIGHT, props.minHeight ?? 0);
   if (!props.promos.length) {
     return (
-      <View className="flex-1" style={{ minHeight: cardMinHeight, minWidth: 0, flexBasis: 0 }}>
+      <View
+        className={props.stacked ? "w-full" : "flex-1"}
+        style={
+          props.stacked
+            ? { minHeight: cardMinHeight, minWidth: 0 }
+            : { minHeight: cardMinHeight, minWidth: 0, flexBasis: 0 }
+        }
+      >
         {props.reorder}
       </View>
     );
@@ -59,7 +68,16 @@ export function HomeRotatingTile(props: Props) {
   return <Rotator {...props} />;
 }
 
-function Rotator({ reorder, promos, onPromoPress, onPromoShown, paused = false, minHeight, onIntrinsicHeight }: Props) {
+function Rotator({
+  reorder,
+  promos,
+  onPromoPress,
+  onPromoShown,
+  paused = false,
+  minHeight,
+  onIntrinsicHeight,
+  stacked = false,
+}: Props) {
   const colors = useThemeColors();
   const [promoHeights, setPromoHeights] = useState<Record<string, number>>({});
   // Card images that would not load: the dots follow the card back to its colour ink.
@@ -168,9 +186,13 @@ function Rotator({ reorder, promos, onPromoPress, onPromoShown, paused = false, 
   return (
     <View
       testID="home-rotating-tile"
-      className="flex-1 overflow-hidden rounded-card"
+      className={stacked ? "w-full overflow-hidden rounded-card" : "flex-1 overflow-hidden rounded-card"}
       // minWidth 0: the pages' scroll content must not widen this column past its twin.
-      style={{ minHeight: cardMinHeight, minWidth: 0, flexBasis: 0 }}
+      style={
+        stacked
+          ? { minHeight: cardMinHeight, minWidth: 0 }
+          : { minHeight: cardMinHeight, minWidth: 0, flexBasis: 0 }
+      }
       onLayout={onLayout}
       onTouchStart={hold}
       onTouchEnd={release}

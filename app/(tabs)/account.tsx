@@ -3,7 +3,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { INVITE_FRIEND_ROW_DETAIL, inviteFriendOn } from "@/lib/inviteFriend";
 import { useUser } from "@clerk/expo";
 import { router, useFocusEffect } from "expo-router";
-import { ChevronRight, QrCode } from "lucide-react-native";
+import { Award, ChevronRight, QrCode, UserPlus } from "lucide-react-native";
 import { Children, cloneElement, isValidElement, useCallback, useState, type ReactElement, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -12,7 +12,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TabScreen } from "@/components/TabScreen";
 import { ClientMonogram } from "@/components/ClientMonogram";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { FoundingTesterCard, FoundingTesterChip } from "@/components/FoundingTesterCard";
+import { FoundingTesterChip } from "@/components/FoundingTesterCard";
+import { ProofTearLine, ProofTicket, useProofTicketColors } from "@/components/ProofTicket";
 import { useOrganizationMembers } from "@/store/organizationMembers";
 import { MemberChip, OrgTile } from "@/components/MemberParts";
 import { tabScreenContentPadding } from "@/components/GridgoTabBar";
@@ -27,8 +28,7 @@ import {
   canApplyAsBusiness,
 } from "@/lib/accountProfile";
 import type { ClientOrganization } from "@/lib/api";
-import { canInvite, foundingTesterView, INVITE_ROUTE, INVITE_TITLE } from "@/lib/foundingTester";
-import { startPrintHref } from "@/lib/startPrint";
+import { canInvite, foundingTesterView, INVITE_ROUTE, INVITE_TITLE, progressLine } from "@/lib/foundingTester";
 import { officerState, ORGANIZATIONS_ROUTE } from "@/lib/organization";
 import { MY_FILES_ROUTE } from "@/lib/myFiles";
 import { activeMemberships, canShowCard, currentMemberships, MEMBER_CARD_ROUTE, MY_ORGS_ROUTE, myOrgsLine } from "@/lib/memberships";
@@ -36,7 +36,6 @@ import { QUOTES_ROUTE } from "@/lib/quoteRequests";
 import { SAMPLES_ROUTE } from "@/lib/sampleFirst";
 import { PRIORITIES_ROUTE, priorityLabel } from "@/lib/priorities";
 import { accountTypeOption } from "@/lib/signup";
-import { cartIsOpen, useCart } from "@/store/cart";
 import { canJoinOrgs, useMemberships, useOwnMatches, useOwnMemberships } from "@/store/memberships";
 import { useIsApprovedOrganization, useOwnOrganization } from "@/store/organization";
 import { usePriorities } from "@/store/priorities";
@@ -77,6 +76,7 @@ export default function AccountScreen() {
   const refresh = useSession((s) => s.refresh);
   const ranking = usePriorities((s) => s.ranking);
   const colors = useThemeColors();
+  const ticket = useProofTicketColors();
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const approvedOrganization = useIsApprovedOrganization();
@@ -124,7 +124,6 @@ export default function AccountScreen() {
   const foundingTester = foundingTesterView(user);
   // Invites wait until GRIDGO has heard which installation this is (or failed to).
   const installationSettled = useInstallationSettled();
-  const cartOpen = useCart(cartIsOpen);
   // Clerk always serves an imageUrl, including the generated initials avatar.
   // `hasImage` is what tells a real photo from that placeholder — same rule
   // as Your details. RN Image draws it; the picker is not on this screen.
@@ -137,33 +136,29 @@ export default function AccountScreen() {
           <ScreenHeader title="Account" />
 
           {/*
-            Identity first, and the way into correcting it. This is where a
-            client reads their own name, so it is where a wrong one is noticed,
-            and a fact you can see but not reach is what sends someone to
-            Operations for a typo. The chevron is the same one every
-            destination below uses, so the card reads as a way through rather
-            than a panel that happens to respond to a tap.
+            Identity first, and the way into correcting it. Drawn directly on
+            the page with no heavy outer box (Proof, gg-client-design-1219/15).
           */}
-          <Pressable
-            onPress={() => router.push("/account-details")}
-            accessibilityRole="button"
-            // Not "Your details": the row below leads to the same screen, and
-            // two controls answering to one name is a screen reader offering a
-            // choice that is not one. The card is the account; the row is the
-            // form that changes it.
-            accessibilityLabel="Your account"
-            accessibilityHint="Opens your details — name, number and organisation name"
-            className="gg-card gap-3"
-            style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-          >
-            <View className="flex-row items-center gap-3">
+          <View className="gap-3">
+            <Pressable
+              onPress={() => router.push("/account-details")}
+              accessibilityRole="button"
+              // Not "Your details": the row below leads to the same screen, and
+              // two controls answering to one name is a screen reader offering a
+              // choice that is not one. The header is the account; the row is the
+              // form that changes it.
+              accessibilityLabel="Your account"
+              accessibilityHint="Opens your details — name, number and organisation name"
+              className="flex-row items-center gap-3 py-1"
+              style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+            >
               {approvedOrganization && (partner || officerLogo) ? (
-                <OrgTile entry={partner ?? { label: headline, logoFileId: officerLogo }} size={64} />
+                <OrgTile entry={partner ?? { label: headline, logoFileId: officerLogo }} size={56} />
               ) : (
-                <ClientMonogram name={headline} size={56} imageUrl={photoUrl} />
+                <ClientMonogram name={headline} size={52} imageUrl={photoUrl} />
               )}
               <View className="min-w-0 flex-1 gap-0.5">
-                <Text className="text-h3 text-text-primary" numberOfLines={2}>
+                <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
                   {headline}
                 </Text>
                 {subName ? (
@@ -180,20 +175,13 @@ export default function AccountScreen() {
                 color={colors.textMuted}
                 aria-hidden
               />
-            </View>
-            {/*
-              What kind of client this is, under the whole row rather than
-              beside the name — it is the standing of the account, not a label
-              on the monogram. Monochrome: it is a fact, not a status, and
-              spending a colour on it would say something is wrong or right
-              about being one kind rather than another.
-            */}
+            </Pressable>
             <View className="flex-row flex-wrap gap-2">
-              <View className="gg-chip border-outline">
+              <View className="gg-chip border-outline bg-surface">
                 <Text className="text-caption text-text-secondary">{typeLabel} account</Text>
               </View>
               {applicationPending ? (
-                <View className="gg-chip border-outline">
+                <View className="gg-chip border-outline bg-surface">
                   <Text className="text-caption text-text-secondary">Application pending</Text>
                 </View>
               ) : null}
@@ -208,32 +196,74 @@ export default function AccountScreen() {
                 <MemberChip key={membership.id} label={membership.label} logoFileId={membership.logoFileId} />
               ))}
             </View>
-          </Pressable>
+          </View>
 
           {showCards && !membershipsUnavailable ? (
-            <View className="gap-3">
-              <Text className="text-overline text-text-muted">YOUR ORGS</Text>
-              <DestinationRow
-                title="My orgs"
-                detail={myOrgsLine(orgs, memberMatches)}
-                onPress={() => router.push(MY_ORGS_ROUTE)}
-                leading={
-                  <View className="flex-row">
-                    {orgs.slice(0, 2).map((entry, i) => (
-                      <View key={entry.id} className={i ? "-ml-2 rounded-pill border-2 border-surface" : "border-2 border-surface"}>
-                        <OrgTile entry={entry} size={34} round />
-                      </View>
-                    ))}
-                  </View>
-                }
-              />
-              <DestinationRow
-                title="Member card"
-                detail="Your own QR for events and booths"
+            <ProofTicket testID="account-member-ticket" compact>
+              <Pressable
                 onPress={() => router.push(MEMBER_CARD_ROUTE)}
-                leading={<QrCode size={22} color={colors.textPrimary} aria-hidden />}
-              />
-            </View>
+                accessibilityRole="button"
+                accessibilityLabel="Member card"
+                accessibilityHint="Your own QR for events and booths"
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  minHeight: 48,
+                  opacity: pressed ? 0.75 : 1,
+                })}
+              >
+                <View className="min-w-0 flex-1 gap-0.5">
+                  <Text className="text-h3 font-bold" style={{ color: ticket.ink }}>
+                    Member card
+                  </Text>
+                  <Text className="text-caption" style={{ color: ticket.inkMuted }}>
+                    Your own QR for events and booths
+                  </Text>
+                </View>
+                <QrCode size={36} color={ticket.ink} strokeWidth={1.75} aria-hidden />
+              </Pressable>
+              <ProofTearLine spacing={10} />
+              <Pressable
+                onPress={() => router.push(MY_ORGS_ROUTE)}
+                accessibilityRole="button"
+                accessibilityLabel="My orgs"
+                accessibilityHint={myOrgsLine(orgs, memberMatches)}
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  minHeight: 44,
+                  opacity: pressed ? 0.75 : 1,
+                })}
+              >
+                <View className="flex-row">
+                  {orgs.slice(0, 2).map((entry, i) => (
+                    <View
+                      key={entry.id}
+                      style={
+                        i
+                          ? { marginLeft: -6, borderRadius: 999, borderWidth: 2, borderColor: ticket.surface }
+                          : { borderRadius: 999, borderWidth: 2, borderColor: ticket.surface }
+                      }
+                    >
+                      <OrgTile entry={entry} size={26} round />
+                    </View>
+                  ))}
+                </View>
+                <Text className="text-body font-bold" style={{ color: ticket.ink }}>
+                  My orgs
+                </Text>
+                <Text
+                  className="min-w-0 flex-1 text-caption"
+                  style={{ color: ticket.inkMuted }}
+                  numberOfLines={2}
+                >
+                  {myOrgsLine(orgs, memberMatches)}
+                </Text>
+                <ChevronRight size={18} color={ticket.inkMuted} aria-hidden />
+              </Pressable>
+            </ProofTicket>
           ) : null}
 
           {/*
@@ -246,37 +276,90 @@ export default function AccountScreen() {
             <View className="gap-2">
               <Text className="text-overline text-text-muted">YOUR ORGANIZATION</Text>
               <AccountPartnerRows />
-              {/*
-                The officer of record, on the account it answers for (#164).
-                The detail is the name itself, so a treasurer can check it
-                without opening anything; Organizations holds the rest.
-              */}
-              <DestinationRow
-                title="Officer of record"
-                detail={officerRowDetail(organization)}
-                onPress={() => router.navigate(ORGANIZATIONS_ROUTE)}
-              />
-              <DestinationRow
-                title="Organizations"
-                detail={`${organization?.name || user?.orgName || "Your organization"} · statements, the officer and notices from Operations`}
-                onPress={() => router.navigate(ORGANIZATIONS_ROUTE)}
-              />
+              <RowGroup label="Your organization">
+                {/*
+                  The officer of record, on the account it answers for (#164).
+                  The detail is the name itself, so a treasurer can check it
+                  without opening anything; Organizations holds the rest.
+                */}
+                <DestinationRow
+                  title="Officer of record"
+                  detail={officerRowDetail(organization)}
+                  onPress={() => router.navigate(ORGANIZATIONS_ROUTE)}
+                />
+                <DestinationRow
+                  title="Organizations"
+                  detail={`${organization?.name || user?.orgName || "Your organization"} · statements, the officer and notices from Operations`}
+                  onPress={() => router.navigate(ORGANIZATIONS_ROUTE)}
+                />
+              </RowGroup>
             </View>
           ) : null}
 
           {/*
-            The missions, while the account can still earn the label. Once it
-            has, the chip above is all that is left of them, and the voucher
-            sits in the wallet row below.
+            Founding User folded to one hairline row opening the full checklist
+            screen (`/founding-tester`), with Invite a friend right beneath it
+            on the first screen (Proof, gg-client-design-1219/15).
           */}
-          {foundingTester?.kind === "missions" ? (
-            <View className="gap-2">
-              <Text className="text-overline text-text-muted">FOUNDING USER</Text>
-              <FoundingTesterCard view={foundingTester} context={{ cartOpen, startHref: startPrintHref() }} />
+          {foundingTester?.kind === "missions" || (canInvite(user) && installationSettled) ? (
+            <View className="border-y border-outline-subtle">
+              {foundingTester?.kind === "missions" ? (
+                <Pressable
+                  testID="founding-tester-row"
+                  onPress={() => router.push("/founding-tester")}
+                  accessibilityRole="button"
+                  accessibilityLabel="Become a Founding User"
+                  accessibilityHint={`${progressLine(foundingTester)}. Open your Founding User steps`}
+                  className="gg-touch flex-row items-center gap-3 py-3.5"
+                  style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+                >
+                  <Award size={20} color={colors.textPrimary} strokeWidth={1.75} aria-hidden />
+                  <View className="min-w-0 flex-1 gap-1">
+                    <Text className="text-body-lg font-medium text-text-primary">
+                      Become a Founding User
+                    </Text>
+                    <View className="flex-row flex-wrap items-center gap-2">
+                      <Text className="text-caption text-text-muted">
+                        {progressLine(foundingTester)}
+                      </Text>
+                      <View className="flex-row gap-1" aria-hidden>
+                        {foundingTester.steps.map((step, i) => (
+                          <View
+                            key={step.key}
+                            style={{
+                              width: 12,
+                              height: 3,
+                              borderRadius: 2,
+                              backgroundColor:
+                                i < foundingTester.doneCount ? colors.accent : colors.outline,
+                            }}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+                  <ChevronRight size={20} color={colors.textMuted} aria-hidden />
+                </Pressable>
+              ) : null}
+              {canInvite(user) && installationSettled ? (
+                <View className={foundingTester?.kind === "missions" ? "border-t border-outline-subtle" : undefined}>
+                  <DestinationRow
+                    inset
+                    leading={<UserPlus size={20} color={colors.textPrimary} strokeWidth={1.75} aria-hidden />}
+                    title={INVITE_TITLE}
+                    detail={
+                      inviteFriendLive
+                        ? INVITE_FRIEND_ROW_DETAIL
+                        : "Share your link. When a friend finishes all five steps, you can each get a voucher"
+                    }
+                    onPress={() => router.push(INVITE_ROUTE)}
+                  />
+                </View>
+              ) : null}
             </View>
           ) : null}
 
-          <View className="gap-2">
+          <View className="gap-1">
             <Text className="text-overline text-text-muted">YOUR ACCOUNT</Text>
             <RowGroup label="Your account">
               <DestinationRow
@@ -328,22 +411,6 @@ export default function AccountScreen() {
                   title="My orgs"
                   detail={myOrgsLine(memberships ?? [], memberMatches)}
                   onPress={() => router.push(MY_ORGS_ROUTE)}
-                />
-              ) : null}
-              {/*
-                Founding Tester invites (client#323), for an account the
-                programme is open to or one that earned the label.
-              */}
-              {/* The missions card carries its own invite; one "Invite a friend" on the page (UX review C-17). */}
-              {canInvite(user) && installationSettled && foundingTester?.kind !== "missions" ? (
-                <DestinationRow
-                  title={INVITE_TITLE}
-                  detail={
-                    inviteFriendLive
-                      ? INVITE_FRIEND_ROW_DETAIL
-                      : "Share your link. When a friend finishes all five steps, you can each get a voucher"
-                  }
-                  onPress={() => router.push(INVITE_ROUTE)}
                 />
               ) : null}
               {/*
@@ -506,13 +573,13 @@ function officerRowDetail(organization: ClientOrganization | null): string {
  * without opening it.
  */
 /**
- * One inset list: the rows share a card and are divided by hairlines rather
- * than each drawing its own border (UX review C-17).
+ * Hairline-divided list on the page (Proof, gg-client-design-1219/15): rows
+ * sit directly on the canvas with quiet dividers rather than heavy boxes.
  */
 function RowGroup({ label, children }: { label: string; children: ReactNode }) {
   const rows = Children.toArray(children).filter((child) => isValidElement(child));
   return (
-    <View testID={`account-group-${label}`} className="overflow-hidden rounded-card border border-outline bg-surface">
+    <View testID={`account-group-${label}`}>
       {rows.map((row, index) => (
         <View key={(row as ReactElement).key ?? index} className={index > 0 ? "border-t border-outline-subtle" : undefined}>
           {cloneElement(row as ReactElement<{ inset?: boolean }>, { inset: true })}
@@ -533,7 +600,7 @@ function DestinationRow({
   title: string;
   detail: string;
   onPress: () => void;
-  /** Inside a `RowGroup`: the group draws the card. */
+  /** Inside a `RowGroup`: plain hairline row without its own card border. */
   inset?: boolean;
 }) {
   const colors = useThemeColors();
@@ -546,7 +613,7 @@ function DestinationRow({
       accessibilityHint={detail}
       className={
         inset
-          ? "gg-touch flex-row items-center gap-3 bg-surface px-4 py-3"
+          ? "gg-touch flex-row items-center gap-3 py-3.5"
           : "gg-touch flex-row items-center gap-3 rounded-card border border-outline bg-surface px-4 py-3"
       }
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}

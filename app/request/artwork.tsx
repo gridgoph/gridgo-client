@@ -24,6 +24,7 @@ import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock, SkeletonLine } from "@/components/Skeleton";
 import { StepTrailBar } from "@/components/StepTrail";
 import { TourTarget } from "@/components/TourTarget";
+import { useAppActive } from "@/hooks/useAppActive";
 import type { FormatGuard } from "@/hooks/useArtworkUpload";
 import {
   EMPTY_ARTWORK,
@@ -334,11 +335,12 @@ export default function ArtworkScreen() {
     if (!colourMeasuring || !cartId) return;
     void api.requestColourAnalysis(cartId).catch(() => undefined);
   }, [colourKey, colourMeasuring, cartId]);
+  const foreground = useAppActive();
   useEffect(() => {
-    if (!colourMeasuring) return;
+    if (!colourMeasuring || !foreground) return;
     const timer = setInterval(() => void useCart.getState().load(), COLOUR_POLL_MS);
     return () => clearInterval(timer);
-  }, [colourMeasuring]);
+  }, [colourMeasuring, foreground]);
   useLiveRefresh(["carts"], () => (measuresColour ? useCart.getState().load() : undefined), { refreshOnFocus: false });
 
   /** Copies or sets, and how many: saved on the tap, priced by GRIDGO. */
