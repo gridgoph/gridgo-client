@@ -2,6 +2,7 @@ import { Phone } from "lucide-react-native";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
+import { useProofTicketColors } from "@/components/ProofTicket";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useCall } from "@/store/call";
 
@@ -13,8 +14,16 @@ import { useCall } from "@/store/call";
  * While a call on this order is already live it brings that call back rather
  * than starting a second one.
  */
-export function CallRiderButton({ orderId }: { orderId: string }) {
+export function CallRiderButton({
+  orderId,
+  onTicket = false,
+}: {
+  orderId: string;
+  /** Drawn inside a `ProofTicket`: circular outlined control on the ticket surface. */
+  onTicket?: boolean;
+}) {
   const colors = useThemeColors();
+  const ticket = useProofTicketColors();
   const live = useCall((s) => s.session != null && s.session.orderId === orderId && s.session.phase !== "ended");
 
   return (
@@ -31,11 +40,29 @@ export function CallRiderButton({ orderId }: { orderId: string }) {
     >
       <View
         className="h-11 w-11 items-center justify-center rounded-pill"
-        style={{ backgroundColor: live ? colors.success : colors.accent }}
+        style={
+          onTicket
+            ? {
+                backgroundColor: live ? ticket.success : ticket.controlFill,
+                borderWidth: live ? 0 : 1,
+                borderColor: ticket.controlBorder,
+              }
+            : { backgroundColor: live ? colors.success : colors.accent }
+        }
       >
-        <Phone size={18} color={colors.accentOn} strokeWidth={2} aria-hidden />
+        <Phone
+          size={18}
+          color={onTicket ? (live ? ticket.surface : ticket.ink) : colors.accentOn}
+          strokeWidth={2}
+          aria-hidden
+        />
       </View>
-      <Text className="text-caption font-medium text-text-primary">{live ? "On call" : "Call"}</Text>
+      <Text
+        className="text-caption font-medium"
+        style={{ color: onTicket ? ticket.inkMuted : colors.textPrimary }}
+      >
+        {live ? "On call" : "Call"}
+      </Text>
     </Pressable>
   );
 }

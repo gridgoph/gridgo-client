@@ -1,7 +1,8 @@
 import { Check } from "lucide-react-native";
 import { Text, View } from "react-native";
 
-import { useThemeColors } from "@/hooks/useTheme";
+import { useProofTicketColors } from "@/components/ProofTicket";
+import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import { formatTimelineStamp } from "@/lib/relativeTime";
 import { currentMilestoneIndex, type Milestone } from "@/lib/tracking";
 
@@ -10,8 +11,17 @@ import { currentMilestoneIndex, type Milestone } from "@/lib/tracking";
  * yellow, the rest as outline. Read aloud as the step it has reached, because
  * a row of coloured segments says nothing to a screen reader.
  */
-export function MilestoneRail({ milestones }: { milestones: Milestone[] }) {
+export function MilestoneRail({
+  milestones,
+  onTicket = false,
+}: {
+  milestones: Milestone[];
+  /** Drawn inside a `ProofTicket`: uses ticket contrast tokens in both themes. */
+  onTicket?: boolean;
+}) {
   const colors = useThemeColors();
+  const theme = useThemeName();
+  const ticket = useProofTicketColors();
   const current = currentMilestoneIndex(milestones);
   const reached = milestones[current];
 
@@ -34,11 +44,17 @@ export function MilestoneRail({ milestones }: { milestones: Milestone[] }) {
           // Not `outline` for the steps ahead: in Dark it is within a shade of
           // the panel, and the bar would read as two steps long.
           style={
-            index === current
-              ? { backgroundColor: colors.actionYellow }
-              : index < current
-                ? { backgroundColor: colors.accent }
-                : { backgroundColor: colors.textMuted, opacity: 0.35 }
+            onTicket
+              ? index === current
+                ? { backgroundColor: theme === "light" ? colors.actionYellow : ticket.warning }
+                : index < current
+                  ? { backgroundColor: ticket.ink }
+                  : { backgroundColor: ticket.tearDot }
+              : index === current
+                ? { backgroundColor: colors.actionYellow }
+                : index < current
+                  ? { backgroundColor: colors.accent }
+                  : { backgroundColor: colors.textMuted, opacity: 0.35 }
           }
         />
       ))}
