@@ -12,10 +12,11 @@ import { listAddresses, type BigOrderTrigger } from "@/lib/api";
 import { distanceLabel } from "@/lib/express";
 import { defaultPlaceDeps, resolveDefaultPlace } from "@/lib/expressPlace";
 import { adminTrigger, suggestedDate, type Timing } from "@/lib/oneOrder";
-import { canRequest, earliest, mapBody, pickReason, readyTime, unavailable, type Filters, type MapResult, type Printer } from "@/lib/onePrinter";
+import { canRequest, earliest, mapBody, pickReason, queueWords, readyTime, unavailable, type Filters, type MapResult, type Printer } from "@/lib/onePrinter";
 import { MAP_SORTS, pinPesos, sortShops, type MapSort } from "@/lib/printerMap";
 import { isCompleteRanking } from "@/lib/priorities";
 import { dateWords, type Job } from "@/lib/serviceOrder";
+import { PrinterPrice } from "./PrinterPrice";
 import { Priorities } from "./Priorities";
 
 export type Destination = "pickup" | "delivery";
@@ -26,9 +27,10 @@ export type MapProps = {
   busy?: boolean; error?: string; clearError: () => void;
 };
 
-function details(shop: Printer) {
+function details(shop: Printer, mode: Timing["mode"]) {
   return [
     Number.isFinite(shop.distanceMeters) && (shop.distanceApproximate ? "About " : "") + distanceLabel(shop.distanceMeters),
+    queueWords(shop, mode),
     shop.rating && "★ " + shop.rating.average.toFixed(1),
     shop.verified && "Verified",
   ].filter(Boolean).join(" · ");
@@ -138,13 +140,14 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
                     {/* Too narrow for a whole word beside the price: the price takes its own line. */}
                     <View className="flex-1" style={{ minWidth: 120 * fontScale }}>
                       <Text className="text-h3 font-bold text-text-primary">{shop.name}</Text>
-                      <Text className="text-caption text-text-secondary">{details(shop)}</Text>
+                      <Text className="text-caption text-text-secondary">{details(shop, timing.mode)}</Text>
                     </View>
                     {canRequest(shop, timing.mode) && <View className="ml-auto items-end">
                       <Text className="text-h3 text-rating-ink">{pinPesos(shop.price!.totalMinor)}</Text>
                       <Text className="text-caption text-text-secondary">Ready {readyTime(shop.readyAt!)}</Text>
                     </View>}
                   </View>
+                  {canRequest(shop, timing.mode) && <PrinterPrice job={job} shop={shop} method={method} />}
                   {recommended && <Text className="text-caption text-text-secondary">Why: {pickReason(map?.pick ?? null)}</Text>}
                   {!shop.isOpenNow && shop.acceptStartsAt && <Text className="text-caption text-text-secondary">The 15 minutes start when the shop opens {dateWords(shop.acceptStartsAt, true)}.</Text>}
                   {canRequest(shop, timing.mode) ? !ready && !quote.error && <Text accessibilityLiveRegion="polite" className="text-caption text-text-secondary">
@@ -186,7 +189,7 @@ export function PrinterStep({ job, timing, filters, update, destination, prefer,
           {sortShops(cards, sort).map(s => <Pressable key={s.supplierId} accessibilityRole="button"
             className="min-h-16 justify-center border-b border-outline" onPress={() => { remember(undefined); select(s.supplierId); close(); }}>
             <Text className="text-body font-bold text-text-primary">{s.name} · {s.selectable && s.price ? pinPesos(s.price.totalMinor) : unavailable(s)}</Text>
-            <Text className="text-caption text-text-secondary">{details(s)}</Text>
+            <Text className="text-caption text-text-secondary">{details(s, timing.mode)}</Text>
           </Pressable>)}
         </ScrollView>
       </Sheet>

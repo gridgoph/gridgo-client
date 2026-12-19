@@ -19,24 +19,22 @@ type Issued = Awaited<ReturnType<typeof issueMemberCard>>["card"];
 
 type CardPerkDisplay = { badge: string | null; active: boolean; uses: string | null };
 
-/** What the card shows for a perk: discount badge, plus monthly cap and remaining uses when capped. */
+/**
+ * What the card shows for a perk: discount badge, plus monthly cap and remaining uses when capped.
+ * A monthly perk that is paused keeps its count, as My orgs does, and says it is paused: the
+ * badge is outlined, since a perk that will not apply today is not a call to action.
+ */
 function memberCardPerk(perk: Issued["perk"]): CardPerkDisplay | null {
   if (!perk) return null;
   if (isMonthly(perk)) {
-    const hasCount = Number.isSafeInteger(perk.left) && perk.left >= 0;
-    const active = perk.available && hasCount && perk.left > 0;
-    const exhausted = hasCount && perk.left === 0;
-    if (!active && !exhausted) return null;
+    if (!Number.isSafeInteger(perk.left) || perk.left < 0) return null;
+    const active = perk.available && perk.left > 0;
+    const paused = !perk.available && perk.left > 0;
     return {
       badge: percentOff(perk).toUpperCase(),
       active,
-      uses: leftLine(perk),
+      uses: paused ? `Paused · ${leftLine(perk)}` : leftLine(perk),
     };
-  }
-  const rateBps = (perk as { rateBps?: unknown }).rateBps;
-  if (typeof rateBps === "number" && Number.isSafeInteger(rateBps) && rateBps > 0) {
-    if (!perk.available || (perk.left != null && perk.left <= 0)) return null;
-    return { badge: percentOff({ rateBps }).toUpperCase(), active: true, uses: null };
   }
   const amountMinor = (perk as { amountMinor?: unknown }).amountMinor;
   if (

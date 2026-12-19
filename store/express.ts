@@ -27,6 +27,7 @@ import { liveGeneration } from "@/lib/live";
 import { EXPRESS_LINK_FIELD, EXPRESS_MAX_LINKS, withExpressLinks } from "@/lib/expressDesignLinks";
 import { useDesignLink } from "@/store/designLink";
 import { userFacingError } from "@/lib/copy";
+import { FILE_FORMAT_NOT_ACCEPTED, fileFormatRefusalLine, refusedFile } from "@/lib/expressFileRefusal";
 import type { PreparedAsset } from "@/lib/upload/compress";
 import { EXPRESS_LIMIT_BYTES } from "@/lib/upload/limits";
 import { isLocalRefusal, startUpload, uploadErrorCode } from "@/lib/upload/send";
@@ -1471,6 +1472,17 @@ export const useExpress = create<ExpressState>((set, get) => ({
         set({ draft: { status: "error", key, code, message: NO_PRINTER_WITHIN_LIMIT } });
       } else if (code === "express_manual_selection_required") {
         set({ draft: { status: "error", key, code, message: A3_PICK_YOURSELF } });
+      } else if (code === FILE_FORMAT_NOT_ACCEPTED) {
+        // A shop's listing does not take one of the files: name the type and what to add instead.
+        const refused = error instanceof api.ApiError && typeof error.body === "object" && error.body
+          ? (error.body as { fileId?: unknown }).fileId
+          : null;
+        const message = fileFormatRefusalLine({
+          product: state.prints[0]?.product,
+          file: refusedFile(state.files, refused),
+          shop: "supplierId" in body,
+        });
+        set({ draft: { status: "error", key, code, message } });
       } else if (code === "express_shop_unavailable") {
         void (get().whoPrints === "off" ? get().loadShops() : get().loadPrinters());
       }

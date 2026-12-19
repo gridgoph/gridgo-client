@@ -103,7 +103,8 @@ export const useExpressKnock = create<KnockState>((set, get) => ({
       const refused = error instanceof api.ApiError && error.status >= 400 && error.status < 500;
       if (cartId && refused) void api.discardExpressDraft(cartId).catch(() => undefined);
       if (!mine()) return;
-      const failure = knockFailure(error);
+      const order = useExpress.getState();
+      const failure = knockFailure(error, { product: order.prints[0]?.product, files: order.files });
       if (cartId && !refused) failure.reloadMap = true;
       const next: Partial<KnockState> = {};
       if (failure.limits) {

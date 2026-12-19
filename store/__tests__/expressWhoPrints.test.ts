@@ -295,6 +295,30 @@ describe("drafts", () => {
     expect(draft.status === "error" && draft.message).toMatch(/No open printer fits that fare limit/);
   });
 
+  // Redmi check, 19 Dec 2026: a PNG the shop's listing does not take read as a generic refusal.
+  it("says the file type is not accepted, and what to add, when the picked shop refuses it", async () => {
+    const png = { ...FILE, detectedContentType: "image/png" } as api.StoredFile;
+    seed({ whoPrints: "on", fareLimit: null, supplierId: "shop_1", chosenShop: card(), files: [png], prints: [defaultPrint(png)] });
+    jest.mocked(api.createExpressDraft).mockRejectedValue(new api.ApiError(409, {
+      error: "artwork_file_format_not_accepted", message: "Choose an artwork file type accepted by this listing.", fileId: png.fileId, field: "artwork",
+    }));
+    await useExpress.getState().refreshDraft();
+    const draft = useExpress.getState().draft;
+    expect(draft).toMatchObject({
+      status: "error", code: "artwork_file_format_not_accepted",
+      message: "This shop doesn't take PNG files. Add a PDF or a Word file instead, or try another shop.",
+    });
+  });
+
+  it("speaks of the order, not one shop, when GRIDGO was picking the printer", async () => {
+    const png = { ...FILE, detectedContentType: "image/png" } as api.StoredFile;
+    seed({ whoPrints: "on", fareLimit: "nearby", files: [png], prints: [defaultPrint(png)] });
+    jest.mocked(api.createExpressDraft).mockRejectedValue(new api.ApiError(409, { error: "artwork_file_format_not_accepted", fileId: png.fileId }));
+    await useExpress.getState().refreshDraft();
+    const draft = useExpress.getState().draft;
+    expect(draft.status === "error" && draft.message).toBe("This order can't take PNG files. Add a PDF or a Word file instead.");
+  });
+
   it("re-reads printers when a picked printer became unavailable", async () => {
     seed({ whoPrints: "on", fareLimit: null, supplierId: "shop_1", chosenShop: card() });
     jest.mocked(api.createExpressDraft).mockRejectedValue(new api.ApiError(409, { error: "express_shop_unavailable" }));

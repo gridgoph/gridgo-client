@@ -1,9 +1,10 @@
-import { ApiError, type ExpressCardKnock, type ExpressKnock, type ExpressShop, type Notification, type Order } from "@/lib/api";
+import { ApiError, type ExpressCardKnock, type ExpressKnock, type ExpressShop, type Notification, type Order, type StoredFile } from "@/lib/api";
+import { FILE_FORMAT_NOT_ACCEPTED, fileFormatRefusalLine, refusedFile } from "@/lib/expressFileRefusal";
 import { isHomePrinter } from "@/lib/homePrinter";
 import { expressView } from "@/lib/expressOrder";
 import { planSizeLabel } from "@/lib/expressPreview";
 import { closedHoursLine } from "@/lib/printerMap";
-import type { ExpressPlanSize } from "@/lib/express";
+import type { ExpressPlanSize, ExpressProduct } from "@/lib/express";
 
 /**
  * Knock a closed shop (gridgo-api#583, piece C1): a client asks one shop that
@@ -341,7 +342,13 @@ function bodyOf(error: unknown): Record<string, unknown> | null {
   return error instanceof ApiError && typeof error.body === "object" && error.body ? (error.body as Record<string, unknown>) : null;
 }
 
-export function knockFailure(error: unknown): KnockFailure {
+/** The order a knock was for: a refusal about a file names that file's type. */
+export type KnockOrder = {
+  product?: ExpressProduct | null;
+  files?: readonly Pick<StoredFile, "fileId" | "detectedContentType">[];
+};
+
+export function knockFailure(error: unknown, order: KnockOrder = {}): KnockFailure {
   if (!(error instanceof ApiError)) return { line: KNOCK_OFFLINE, hide: false, reloadMap: false, limits: null, retry: true };
   const body = bodyOf(error);
   const code = typeof body?.error === "string" ? body.error : null;
@@ -363,6 +370,16 @@ export function knockFailure(error: unknown): KnockFailure {
     case "express_delivery_minimum_not_met":
       return {
         line: typeof body?.message === "string" ? body.message : "Delivery needs the minimum printing subtotal. Switch to pickup for no minimum.",
+        hide: true,
+        reloadMap: false,
+        limits: null,
+        retry: false,
+      };
+    case FILE_FORMAT_NOT_ACCEPTED:
+      // This shop's listing does not take one of the files, so the same knock would be refused
+      // again: Knock goes, and the line says which type and what to add instead.
+      return {
+        line: fileFormatRefusalLine({ product: order.product, file: refusedFile(order.files ?? [], body?.fileId) }),
         hide: true,
         reloadMap: false,
         limits: null,

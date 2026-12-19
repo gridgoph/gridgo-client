@@ -26,7 +26,7 @@ import Animated, {
 
 import { OrderReference } from "@/components/OrderReference";
 import { TextMeasure, type TextWidths } from "@/components/TextMeasure";
-import { isLongOrderReference } from "@/lib/orderReference";
+import { isLongOrderReference, orderReferenceWraps } from "@/lib/orderReference";
 import { OrderStageRail } from "@/components/OrderStageRail";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -534,7 +534,9 @@ function NotificationJobLine({
       // On its own line the wrapper keeps the chip's own width: stretched across the line, it
       // measured the line, left no room "beside" it, and the row never came back when the card
       // got wider or the name shorter (review of #690). Only there, so the row's centring holds.
-      className={ownLine ? "max-w-full self-start" : undefined}
+      // The longest grouped reference is wider than a narrow row at text 2.0: on the row it may
+      // shrink and wrap in its chip, so it never runs past the card, name or no name.
+      className={ownLine ? "max-w-full self-start" : orderReferenceWraps(orderId) ? "min-w-0 shrink" : undefined}
       onLayout={(event) => setChipWidth(event.nativeEvent.layout.width)}
       testID="notification-job-reference"
     >
