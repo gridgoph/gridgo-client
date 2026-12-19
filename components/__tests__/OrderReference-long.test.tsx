@@ -38,3 +38,16 @@ it("leaves a grouped delivery reference the pill it was, on one line", async () 
   expect(classes(text)).not.toContain("shrink");
   expect(classes(screen.getByTestId("order-reference"))).toContain("rounded-pill");
 });
+
+/*
+  Review of gridgo-client#690, F3: the longest grouped reference, "3FF0-128E-105A-77C1", kept
+  the one-line pill and read "3FF0-128E-105A-77…" at text 2.0 on 320 and 360. It wraps at a
+  hyphen instead, as the UUID does; on one line it draws as the pill it was.
+*/
+it("lets the longest grouped reference wrap rather than lose its last digits", async () => {
+  await render(<OrderReference id="ord_3ff0128e105a77c1" />);
+  const text = screen.getByText("3FF0-128E-105A-77C1");
+  expect(text.props.numberOfLines).toBeUndefined();
+  expect(classes(text)).toEqual(expect.arrayContaining(["min-w-0", "shrink"]));
+  expect(classes(screen.getByTestId("order-reference"))).toEqual(expect.arrayContaining(["max-w-full", "rounded-md"]));
+});

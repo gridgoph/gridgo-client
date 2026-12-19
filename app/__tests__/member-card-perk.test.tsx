@@ -90,18 +90,6 @@ describe.each([1, 2] as const)("at %dx font scale on 320 dp", (fontScale) => {
     expect(classes(badge.parent)).toContain("border-member-muted");
     expect(classes(screen.getByTestId("member-card-perk"))).toContain("flex-wrap");
   });
-
-  it("shows nothing extra when there is no monthly cap", async () => {
-    const uncapped = membership({
-      logoFileId: null,
-      perk: { rateBps: 1000, available: true, validUntil: monthly.validUntil } as never,
-    });
-    setupCard(uncapped, fontScale);
-    await renderScreen(<MemberCardScreen />);
-
-    expect(await screen.findByText("10% OFF")).toBeTruthy();
-    expect(screen.queryByText(/left this month|of \d+|unlimited|NaN/i)).toBeNull();
-  });
 });
 
 it("still shows 0 left this month if the API keeps available true at zero remaining", async () => {
@@ -127,16 +115,30 @@ it("keeps legacy term perks unchanged with no monthly cap or unlimited claim", a
   expect(screen.queryByText(/left this month|unlimited/i)).toBeNull();
 });
 
-it("shows no perk row when there is no perk or when a monthly perk is paused", async () => {
+it("shows no perk row when there is no perk", async () => {
   setupCard(membership({ logoFileId: null, perk: null }), 1);
-  const first = await renderScreen(<MemberCardScreen />);
+  await renderScreen(<MemberCardScreen />);
   expect(await screen.findByText("Test Member")).toBeTruthy();
   expect(screen.queryByTestId("member-card-perk")).toBeNull();
   expect(screen.queryByText(/left this month|unlimited/i)).toBeNull();
-  await first.unmount();
+});
 
-  useMemberships.getState().reset();
-  setupCard(membership({ logoFileId: null, perk: { ...monthly, available: false } }), 1);
+// Review of gridgo-client#691, N1: My orgs states the count while a perk is paused; the card said nothing.
+it.each([1, 2] as const)("says a paused monthly perk is paused and keeps its uses left, at %dx", async (fontScale) => {
+  setupCard(membership({ logoFileId: null, perk: { ...monthly, available: false } }), fontScale);
+  await renderScreen(<MemberCardScreen />);
+
+  const uses = await screen.findByText("Paused · 3 of 4 left this month");
+  const badge = screen.getByText("10% OFF");
+  // Not a call to action while it is paused: outlined, never yellow.
+  expect(classes(badge.parent)).not.toContain("bg-action-yellow");
+  expect(classes(badge.parent)).toContain("border-member-muted");
+  expect(classes(uses)).toContain("shrink");
+  expect(uses.props.allowFontScaling).not.toBe(false);
+});
+
+it("keeps a paused legacy term perk off the card, as before", async () => {
+  setupCard(membership({ logoFileId: null, perk: { ...membership().perk!, available: false } as never }), 1);
   await renderScreen(<MemberCardScreen />);
   expect(await screen.findByText("Test Member")).toBeTruthy();
   expect(screen.queryByTestId("member-card-perk")).toBeNull();

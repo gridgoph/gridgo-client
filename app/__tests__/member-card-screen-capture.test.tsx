@@ -44,6 +44,9 @@ const allow = jest.mocked(ScreenCapture.allowScreenCaptureAsync);
 const enableSwitcher = jest.mocked(ScreenCapture.enableAppSwitcherProtectionAsync);
 const disableSwitcher = jest.mocked(ScreenCapture.disableAppSwitcherProtectionAsync);
 
+// Each visit holds protection under a tag of its own: "member-card#1", "member-card#2".
+const TAG = /^member-card#\d+$/;
+
 const serverTime = "2027-01-01T10:00:00Z";
 const issued = {
   serverTime,
@@ -89,7 +92,7 @@ it("protects the Member card screen while focused on Android and lifts protectio
   expect(await screen.findByLabelText("Member QR for Sample Guild")).toBeTruthy();
 
   expect(prevent).toHaveBeenCalledTimes(1);
-  expect(prevent).toHaveBeenCalledWith("member-card");
+  expect(prevent).toHaveBeenCalledWith(expect.stringMatching(TAG));
   expect(allow).not.toHaveBeenCalled();
   expect(enableSwitcher).not.toHaveBeenCalled();
   expect(disableSwitcher).not.toHaveBeenCalled();
@@ -99,7 +102,8 @@ it("protects the Member card screen while focused on Android and lifts protectio
     setScreenFocused(false);
   });
   expect(allow).toHaveBeenCalledTimes(1);
-  expect(allow).toHaveBeenCalledWith("member-card");
+  // What is released is the hold this visit took.
+  expect(allow).toHaveBeenCalledWith(prevent.mock.calls[0][0]);
 
   // Returning to the Member card screen re-enables protection.
   await act(async () => {
@@ -111,7 +115,7 @@ it("protects the Member card screen while focused on Android and lifts protectio
   // Navigating back (unmount) releases protection again.
   await view.unmount();
   expect(allow).toHaveBeenCalledTimes(2);
-  expect(allow).toHaveBeenLastCalledWith("member-card");
+  expect(allow).toHaveBeenLastCalledWith(expect.stringMatching(TAG));
 });
 
 it("enables capture and app-switcher protection while focused on iOS and lifts both when left", async () => {
@@ -120,7 +124,7 @@ it("enables capture and app-switcher protection while focused on iOS and lifts b
   expect(await screen.findByLabelText("Member QR for Sample Guild")).toBeTruthy();
 
   expect(prevent).toHaveBeenCalledTimes(1);
-  expect(prevent).toHaveBeenCalledWith("member-card");
+  expect(prevent).toHaveBeenCalledWith(expect.stringMatching(TAG));
   expect(enableSwitcher).toHaveBeenCalledTimes(1);
   expect(enableSwitcher).toHaveBeenCalledWith(1);
   expect(allow).not.toHaveBeenCalled();
@@ -130,7 +134,7 @@ it("enables capture and app-switcher protection while focused on iOS and lifts b
     setScreenFocused(false);
   });
   expect(allow).toHaveBeenCalledTimes(1);
-  expect(allow).toHaveBeenCalledWith("member-card");
+  expect(allow).toHaveBeenCalledWith(expect.stringMatching(TAG));
   expect(disableSwitcher).toHaveBeenCalledTimes(1);
 
   await view.unmount();
@@ -160,8 +164,8 @@ it("keeps rendering the member card when native screen-capture calls reject", as
 
   const view = await renderScreen(<MemberCardScreen />);
   expect(await screen.findByLabelText("Member QR for Sample Guild")).toBeTruthy();
-  expect(prevent).toHaveBeenCalledWith("member-card");
+  expect(prevent).toHaveBeenCalledWith(expect.stringMatching(TAG));
 
   await view.unmount();
-  expect(allow).toHaveBeenCalledWith("member-card");
+  expect(allow).toHaveBeenCalledWith(expect.stringMatching(TAG));
 });
