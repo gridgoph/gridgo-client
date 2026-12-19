@@ -50,6 +50,7 @@ it("shows only the selected card and retires its QR by the server deadline, even
   await renderScreen(<MemberCardScreen />);
   expect(await screen.findByLabelText("Member QR for Sample Guild")).toBeTruthy();
   expect(screen.getByText("10% OFF")).toBeTruthy();
+  expect(screen.getByText("3 of 4 left this month")).toBeTruthy();
   expect(screen.getByText(/Member ID mem_1/)).toBeTruthy();
   expect(screen.queryByText(issued.card.token)).toBeNull();
   await act(async () => { await jest.advanceTimersByTimeAsync(60000); });
