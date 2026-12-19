@@ -1,6 +1,8 @@
 import { CircleAlert, Receipt } from "lucide-react-native";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { useThemeColors } from "@/hooks/useTheme";
 import {
   RECEIPT_KEPT,
@@ -46,9 +48,7 @@ export function ReceiptRejectedCard({
             <Text className="text-body text-text-secondary">Pay with QR Ph and send your receipt on the Express screen.</Text>
           </View>
         </View>
-        <Pressable onPress={onSend} accessibilityRole="button" className="gg-btn-primary">
-          <Text className="text-button text-action-yellow-on">Finish paying</Text>
-        </Pressable>
+        <PrimaryButton label="Finish paying" onPress={onSend} />
       </View>
     );
   }
@@ -81,18 +81,14 @@ export function ReceiptRejectedCard({
       </View>
       {closed ? (
         rejection.lateReceiptSent ? null : (
-          <Pressable onPress={onMessage} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-text-primary">Message GRIDGO</Text>
-          </Pressable>
+          <SecondaryButton label="Message GRIDGO" onPress={onMessage} />
         )
       ) : (
         <>
           <Text className="text-body text-text-secondary">
             {rejection.payBy ? `Send a new receipt before ${formatTimelineStamp(rejection.payBy)}.` : resendWaitLine(order)}
           </Text>
-          <Pressable onPress={onSend} accessibilityRole="button" className="gg-btn-primary">
-            <Text className="text-button text-action-yellow-on">Send a new receipt</Text>
-          </Pressable>
+          <PrimaryButton label="Send a new receipt" onPress={onSend} />
         </>
       )}
     </View>

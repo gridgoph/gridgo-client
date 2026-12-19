@@ -80,7 +80,7 @@ export function HeaderIconButton({ icon: Icon, accessibilityLabel, onPress, coun
       {({ pressed }) => (
         <>
           {pressed ? (
-            <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-full" />
+            <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-pill" />
           ) : null}
           <View style={{ width: GLYPH, height: GLYPH }}>
             {swing ? (

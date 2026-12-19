@@ -1,5 +1,6 @@
 import { Redirect, Stack, useRouter } from "expo-router";
 import { Send } from "lucide-react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { rememberOrder } from "@/store/oneOrders";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -102,9 +103,7 @@ export function Request({ id, initial, next, settings, preferred, gone: onGone }
       footer={<Bar>
         {failure}
         {busy && <Text className="text-caption text-text-secondary">Sending…</Text>}
-        <Pressable accessibilityRole="button" className="gg-btn-secondary" disabled={disabled} onPress={openCancel}>
-          <Text className="text-button text-text-primary">Cancel request</Text>
-        </Pressable>
+        <SecondaryButton label="Cancel request" disabled={disabled} onPress={openCancel} />
       </Bar>}>
       {title}
       <Steps index={2} unified />
@@ -144,9 +143,12 @@ export function Request({ id, initial, next, settings, preferred, gone: onGone }
         <Text className="text-caption text-text-secondary">Ready {dateWords(offer.readyAt, true)}</Text>
         <View className="flex-row gap-2">
           <View className="flex-1"><Action title="Agree" disabled={disabled} onPress={() => void answer({ action: "accept", offerId: offer.id })} /></View>
-          <Pressable accessibilityRole="button" className="gg-btn-secondary flex-1" disabled={disabled} onPress={() => { edit(offer.id); enter(""); }}>
-            <Text className="text-button text-text-primary">Counter</Text>
-          </Pressable>
+          <SecondaryButton
+            label="Counter"
+            disabled={disabled}
+            onPress={() => { edit(offer.id); enter(""); }}
+            className="flex-1"
+          />
         </View>
         {counter === offer.id && <>
           <TextInput accessibilityLabel="Maximum printing price in pesos" keyboardType="decimal-pad" placeholder="Printing price in pesos"

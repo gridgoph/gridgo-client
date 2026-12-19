@@ -1,6 +1,7 @@
 import { CalendarDays, Plus } from "lucide-react-native";
 import { type ReactNode } from "react";
 import { Text, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { Pressable } from "@/components/Pressable";
 
 import { VOUCHER_SHARE_LABEL, voucherAmount } from "@/lib/vouchers";
@@ -214,20 +215,13 @@ export function ShopGroupSection({
         </View>
       ) : null}
 
-      <Pressable
-        onPress={onAddMore}
-        disabled={busy}
-        accessibilityRole="button"
+      <SecondaryButton
+        label={addMoreFromLabel(group.label, group.deadline)}
         accessibilityLabel={`${addMoreFromLabel(group.label, group.deadline)}. No extra delivery fee.`}
-        accessibilityState={{ disabled: busy }}
-        className={busy ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-        style={({ pressed }) => (pressed && !busy ? { opacity: 0.85 } : undefined)}
-      >
-        <Plus size={16} color={colors.textPrimary} strokeWidth={2.5} aria-hidden />
-        <Text className="min-w-0 shrink text-center text-button text-text-primary">
-          {addMoreFromLabel(group.label, group.deadline)}
-        </Text>
-      </Pressable>
+        icon={<Plus size={16} color={colors.textPrimary} strokeWidth={2.5} />}
+        disabled={busy}
+        onPress={onAddMore}
+      />
     </View>
   );
 }

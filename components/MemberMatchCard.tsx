@@ -2,6 +2,7 @@ import { CircleCheck, X } from "lucide-react-native";
 import { useState } from "react";
 import { Text, View } from "react-native";
 
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { OrgTile } from "@/components/MemberParts";
 import { Pressable } from "@/components/Pressable";
@@ -45,16 +46,13 @@ export function MemberMatchCard({ match }: { match: MembershipMatch }) {
         </Text>
       ) : null}
       <View className="flex-row items-center gap-3">
-        <Pressable
-          onPress={() => void useMemberships.getState().confirm(match.id)}
-          disabled={busy}
-          accessibilityRole="button"
+        <PrimaryButton
+          label={working ? "Confirming…" : "Tap to confirm"}
           accessibilityLabel={`Confirm you are ${withArticle(match.label)}`}
-          accessibilityState={{ disabled: busy }}
-          className={busy ? "gg-btn-primary gg-disabled flex-1" : "gg-btn-primary flex-1"}
-        >
-          <Text className="text-button text-action-yellow-on">{working ? "Confirming…" : "Tap to confirm"}</Text>
-        </Pressable>
+          disabled={busy}
+          onPress={() => void useMemberships.getState().confirm(match.id)}
+          className="flex-1"
+        />
         <Pressable
           onPress={() => setAskingNotMe(true)}
           disabled={busy}

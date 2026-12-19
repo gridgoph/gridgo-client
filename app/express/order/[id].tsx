@@ -1,3 +1,5 @@
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { OrderSummary } from "@/components/oneOrder/OrderSummary";
 import { useOrderRequest } from "@/store/oneOrders";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -376,13 +378,9 @@ function ExpressOrderScreen() {
         {headerEscape}
         <OrderNotices order={order} />
         <OrderSummary order={order} request={request} />
-        {issued && <Pressable accessibilityRole="button" className="gg-btn-secondary" onPress={() => openPickup(true)}>
-          <Text className="text-button text-text-primary">Pickup map and directions</Text>
-        </Pressable>}
+        {issued && <SecondaryButton label="Pickup map and directions" onPress={() => openPickup(true)} />}
         {replacementCard}
-        <Pressable accessibilityRole="button" className="gg-btn-secondary" onPress={details}>
-          <Text className="text-button text-text-primary">Order details</Text>
-        </Pressable>
+        <SecondaryButton label="Order details" onPress={details} />
       </FormScreen>
     );
     return (
@@ -511,17 +509,11 @@ function ExpressOrderScreen() {
       ) : null}
       {canRepick || chooseAgain ? (
         <View className="gap-2">
-          <Pressable
-            onPress={() => void repick()}
+          <PrimaryButton
+            label={repicking ? "Opening your files…" : chooseAgain ? "Choose another shop" : "Pick a printer"}
             disabled={repicking}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: repicking }}
-            className={repicking ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-          >
-            <Text className="text-button text-action-yellow-on">
-              {repicking ? "Opening your files…" : chooseAgain ? "Choose another shop" : "Pick a printer"}
-            </Text>
-          </Pressable>
+            onPress={() => void repick()}
+          />
           {repickError ? (
             <Text className="text-caption text-error" accessibilityRole="alert">
               {repickError}
@@ -556,52 +548,38 @@ function ExpressOrderScreen() {
       ) : null}
 
       {view.phase === "on_the_way" ? (
-        <Pressable onPress={details} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Track delivery</Text>
-        </Pressable>
+        <SecondaryButton label="Track delivery" onPress={details} />
       ) : null}
 
       {view.cancellable && refund?.kind === "eligible" ? (
-        <Pressable
+        <SecondaryButton
+          label="Cancel for free"
           onPress={() => router.push({ pathname: "/order/refund-request", params: { orderId: order.id } })}
-          accessibilityRole="button"
-          className="gg-btn-secondary"
-        >
-          <Text className="text-button text-text-primary">Cancel for free</Text>
-        </Pressable>
+        />
       ) : null}
 
       {view.phase === "cancelled" && express.refundRequired && !replacement?.refund && refund?.kind === "eligible" ? (
-        <Pressable
+        <SecondaryButton
+          label="Get your money back"
           onPress={() => router.push({ pathname: "/order/refund-request", params: { orderId: order.id } })}
-          accessibilityRole="button"
-          className="gg-btn-secondary"
-        >
-          <Text className="text-button text-text-primary">Get your money back</Text>
-        </Pressable>
+        />
       ) : null}
       {!replacement?.refund && refund?.kind === "open" ? (
-        <Pressable
+        <SecondaryButton
+          label="See your refund"
           onPress={() => router.push({ pathname: "/order/refund", params: { orderId: order.id, refundId: refund.refund.id } })}
-          accessibilityRole="button"
-          className="gg-btn-secondary"
-        >
-          <Text className="text-button text-text-primary">See your refund</Text>
-        </Pressable>
+        />
       ) : null}
 
       {order.heldPayment && order.state === "issue_window_open" ? (
         <IssueWindowCard order={order} onUpdated={setOrder} onRefresh={() => void load()} />
       ) : done && windowOpen && !order.heldPayment ? (
         <View className="gap-2">
-          <Pressable
-            onPress={() => setClosingAsFine(true)}
+          <SecondaryButton
+            label={confirming ? "Saving…" : "All good"}
             disabled={confirming}
-            accessibilityRole="button"
-            className="gg-btn-secondary"
-          >
-            <Text className="text-button text-text-primary">{confirming ? "Saving…" : "All good"}</Text>
-          </Pressable>
+            onPress={() => setClosingAsFine(true)}
+          />
           {closeError ? (
             <Text className="text-caption text-error" accessibilityRole="alert">
               {closeError}

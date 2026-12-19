@@ -1,3 +1,4 @@
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { Stack, useRouter } from "expo-router";
 import { Check, MessageSquare, Phone, PersonStanding } from "lucide-react-native";
@@ -174,13 +175,10 @@ function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts
         </View>
       </View>
       <View className="gap-1 border-t border-outline-subtle px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
-        <Pressable
+        <PrimaryButton
+          label="Track order"
           onPress={() => router.push({ pathname: "/order/tracker", params: { id: order.id } })}
-          accessibilityRole="button"
-          className="gg-btn-primary"
-        >
-          <Text className="text-button text-action-yellow-on">Track order</Text>
-        </Pressable>
+        />
         <Pressable
           onPress={() => router.dismissTo("/(tabs)/home")}
           accessibilityRole="button"
