@@ -3,6 +3,7 @@ import { ChevronRight, Plus, Search, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, TextInput, View, type TextStyle } from "react-native";
 
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { MemberCardScan } from "@/components/organization/MemberCardScan";
 import { ClientMonogram } from "@/components/ClientMonogram";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -309,20 +310,8 @@ function ActionButton({ label, name, onPress, disabled, strong = false }: {
   disabled: boolean;
   strong?: boolean;
 }) {
-  const shell = strong ? "gg-btn-primary" : "gg-btn-secondary";
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={`${label} ${name}`}
-      accessibilityState={{ disabled }}
-      className={disabled ? `${shell} gg-disabled` : shell}
-      style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-    >
-      <Text className={strong ? "text-button text-action-yellow-on" : "text-button text-text-primary"}>{label}</Text>
-    </Pressable>
-  );
+  const Button = strong ? PrimaryButton : SecondaryButton;
+  return <Button label={label} accessibilityLabel={`${label} ${name}`} disabled={disabled} onPress={onPress} />;
 }
 
 function DeclineDialog({ request, onClose }: { request: MemberRequest | null; onClose: () => void }) {

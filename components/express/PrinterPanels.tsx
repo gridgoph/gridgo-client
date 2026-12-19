@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { Pressable } from "@/components/Pressable";
 import { Sheet } from "@/components/Sheet";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
@@ -99,9 +100,7 @@ export function SortPanel({
         {count != null && totalAvailable === 0 && noShopSummary ? (
           <Text className="pt-2 text-body font-medium text-text-primary">{noShopSummary}</Text>
         ) : null}
-        <Pressable onPress={handleAction} accessibilityRole="button" className="gg-btn-primary mt-4">
-          <Text className="text-button text-action-yellow-on">{action.label}</Text>
-        </Pressable>
+        <PrimaryButton label={action.label} onPress={handleAction} className="mt-4" />
       </View>
     </Sheet>
   );

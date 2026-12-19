@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { replacementOutcome } from "@/lib/expressReplacement";
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { CountdownPill } from "@/components/express/AcceptFirstParts";
@@ -400,9 +401,7 @@ export function NoDealSheet({
               >
                 <Text className="text-button text-surface">{busy === "cancel" ? "Cancelling…" : "Cancel request"}</Text>
               </Pressable>
-              <Pressable onPress={() => setAsking(false)} accessibilityRole="button" className="gg-btn-secondary">
-                <Text className="text-button text-text-primary">Keep my order</Text>
-              </Pressable>
+              <SecondaryButton label="Keep my order" onPress={() => setAsking(false)} />
             </View>
           ) : !fresh ? (
             readFailed ? (
@@ -410,9 +409,7 @@ export function NoDealSheet({
                 <Text className="text-body text-error" accessibilityRole="alert">
                   Could not load your order. Check your connection.
                 </Text>
-                <Pressable onPress={onRetryRead} accessibilityRole="button" className="gg-btn-secondary">
-                  <Text className="text-button text-text-primary">Try again</Text>
-                </Pressable>
+                <SecondaryButton label="Try again" onPress={onRetryRead} />
               </View>
             ) : (
               <View className="mt-4 gap-3.5" accessibilityRole="progressbar" accessibilityLabel="Checking your order">

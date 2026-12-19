@@ -1,0 +1,55 @@
+import { render, screen } from "@testing-library/react-native";
+import { StyleSheet, Text } from "react-native";
+
+import { DangerButton } from "@/components/DangerButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { SecondaryButton } from "@/components/SecondaryButton";
+
+const styleOf = (label: string) => StyleSheet.flatten(screen.getByRole("button", { name: label }).props.style);
+
+describe("the shared buttons", () => {
+  it("grow with a wrapped label in every tone, and stay 44pt for one line", async () => {
+    await render(
+      <>
+        <PrimaryButton label="Place order" />
+        <SecondaryButton label="Track order" />
+        <DangerButton label="Delete account" />
+      </>,
+    );
+    for (const label of ["Place order", "Track order", "Delete account"]) {
+      expect(styleOf(label)).toMatchObject({ height: "auto", minHeight: 44 });
+    }
+  });
+
+  it("dim and refuse a press the same way when disabled", async () => {
+    await render(
+      <>
+        <PrimaryButton label="Place order" disabled />
+        <DangerButton label="Delete account" disabled />
+      </>,
+    );
+    for (const label of ["Place order", "Delete account"]) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button.props.accessibilityState).toEqual({ disabled: true });
+      expect(button.props.className).toContain("gg-disabled");
+    }
+  });
+
+  it("keep the caller's spoken name and place in the row", async () => {
+    await render(<PrimaryButton label="Place order" accessibilityLabel="Place this order" className="min-w-0 flex-1" />);
+    const button = screen.getByRole("button", { name: "Place this order" });
+    expect(button.props.className).toBe("gg-btn-primary min-w-0 flex-1");
+    expect(screen.getByText("Place order")).toBeTruthy();
+  });
+
+  it("say busy and swap the icon for a spinner while the press is carried out", async () => {
+    await render(<SecondaryButton label="Checking" busy disabled icon={<Text>icon</Text>} />);
+    expect(screen.getByRole("button", { name: "Checking" }).props.accessibilityState).toEqual({ disabled: true, busy: true });
+    expect(screen.queryByText("icon")).toBeNull();
+  });
+
+  it("sit level with a text field when asked", async () => {
+    await render(<SecondaryButton label="Add" tall />);
+    expect(styleOf("Add")).toMatchObject({ height: "auto", minHeight: 48 });
+  });
+});

@@ -3,6 +3,7 @@ import { ChevronLeft, Clock, Lock, Users } from "lucide-react-native";
 import { useCallback, useEffect } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock, SkeletonLine } from "@/components/Skeleton";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -91,13 +92,9 @@ export default function JoinGroupScreen() {
             <Text className="text-center text-body text-text-secondary">{read.message}</Text>
           </View>
           {closed ? (
-            <Pressable onPress={() => router.replace("/express")} accessibilityRole="button" className="gg-btn-secondary">
-              <Text className="text-button text-text-primary">Print on your own</Text>
-            </Pressable>
+            <SecondaryButton label="Print on your own" onPress={() => router.replace("/express")} />
           ) : (
-            <Pressable onPress={() => load()} accessibilityRole="button" className="gg-btn-secondary">
-              <Text className="text-button text-text-primary">Try again</Text>
-            </Pressable>
+            <SecondaryButton label="Try again" onPress={() => load()} />
           )}
         </View>
       </Screen>

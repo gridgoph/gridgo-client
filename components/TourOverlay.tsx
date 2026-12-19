@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, BackHandler, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { Pressable } from "@/components/Pressable";
 import Animated, {
   Easing,
@@ -401,25 +403,14 @@ export function TourCard({
 
         <View className="flex-row justify-end gap-3 pt-1">
           {backable ? (
-            <Pressable
-              onPress={onBack}
-              accessibilityRole="button"
-              accessibilityLabel="Back to the previous tip"
-              className="gg-btn-secondary"
-              style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-            >
-              <Text className="text-button text-text-primary">Back</Text>
-            </Pressable>
+            <SecondaryButton label="Back" accessibilityLabel="Back to the previous tip" onPress={onBack} />
           ) : null}
-          <Pressable
-            onPress={onNext}
-            accessibilityRole="button"
+          <PrimaryButton
+            label={nextText}
             accessibilityLabel={nextText === "Done" ? "Finish the tour" : nextText}
-            className="gg-btn-primary min-w-24"
-            style={({ pressed }) => (pressed ? { opacity: 0.9 } : undefined)}
-          >
-            <Text className="text-button text-action-yellow-on">{nextText}</Text>
-          </Pressable>
+            onPress={onNext}
+            className="min-w-24"
+          />
         </View>
       </View>
       {/* After the card, so it paints over the card's own border. */}

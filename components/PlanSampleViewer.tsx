@@ -4,6 +4,7 @@ import { Image, Modal, Platform, StatusBar, Text, View, useWindowDimensions } fr
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { Pressable } from "@/components/Pressable";
 import { ZoomablePhoto } from "@/components/SamplePhotoViewer";
 import { fileViewer } from "@/constants/theme";
@@ -106,17 +107,13 @@ function Stage({ title, line, uri, fileId, alt, onClose, onPrint }: Omit<Props, 
         <Text className="text-center text-body" style={{ color: fileViewer.ink }}>
           Pinch to zoom · {line}
         </Text>
-        <Pressable
-          onPress={onPrint}
+        <PrimaryButton
+          label="Print this"
           testID="plan-sample-print"
-          accessibilityRole="button"
           accessibilityLabel={`Print this: ${title}`}
-          className="gg-btn-primary flex-row gap-2"
-          style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-        >
-          <Zap size={18} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} />
-          <Text className="text-button text-action-yellow-on">Print this</Text>
-        </Pressable>
+          icon={<Zap size={18} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} />}
+          onPress={onPrint}
+        />
       </View>
     </View>
   );

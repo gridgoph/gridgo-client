@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Image, Text, useWindowDimensions, View } from "react-native";
-import { Pressable } from "@/components/Pressable";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CropMarkFrame } from "@/components/CropMarkFrame";
@@ -246,17 +246,15 @@ export function QrPaySheet({
               <Text className="text-center text-body font-medium text-text-primary" accessibilityRole="alert">
                 {QR_LOAD_FAILED}
               </Text>
-              <Pressable
+              <SecondaryButton
+                label="Try again"
+                accessibilityLabel="Load the QR again"
                 onPress={() => {
                   setPlateFailed(false);
                   setPlateTry((count) => count + 1);
                 }}
-                accessibilityRole="button"
-                accessibilityLabel="Load the QR again"
-                className="gg-btn-secondary self-stretch"
-              >
-                <Text className="text-button text-text-primary">Try again</Text>
-              </Pressable>
+                className="self-stretch"
+              />
             </View>
           ) : (
             <CropMarkFrame clip={false}>
@@ -274,19 +272,12 @@ export function QrPaySheet({
 
         <View className="gap-2">
           {plateFailed ? null : (
-            <Pressable
-              onPress={() => void onSave()}
-              disabled={saving}
-              accessibilityRole="button"
+            <SecondaryButton
+              label={saving ? "Saving…" : SAVE_QR_LABEL}
               accessibilityLabel={SAVE_QR_A11Y}
-              accessibilityState={{ disabled: saving }}
-              className={saving ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-              style={({ pressed }) => (pressed && !saving ? { opacity: 0.85 } : undefined)}
-            >
-              <Text className="text-button text-text-primary">
-                {saving ? "Saving…" : SAVE_QR_LABEL}
-              </Text>
-            </Pressable>
+              disabled={saving}
+              onPress={() => void onSave()}
+            />
           )}
           {saveNote ? (
             <Text className="text-caption text-text-muted">{saveNote}</Text>

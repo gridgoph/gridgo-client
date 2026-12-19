@@ -1,3 +1,5 @@
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { CartBigOrderNotice } from "@/components/BigOrderNotice";
 import { CashCheckoutChoice, CashCheckoutNote } from "@/components/CashCheckoutChoice";
 import { cashCheckoutChoice, cashDebtOutstanding } from "@/lib/cash";
@@ -84,7 +86,8 @@ import {
 import { noteCheckoutVisit } from "@/lib/checkoutExit";
 import { unpricedLineReason } from "@/lib/clientPrice";
 import { lineArtworkLinks, lineArtworkSummary, lineHasArtwork } from "@/lib/designLink";
-import { holdPlacedReceipt, openReceiptAfterCheckout, receiptFromCheckout, withBasket } from "@/lib/receipt";
+import { HOME_TAB, holdPlacedReceipt, openReceiptAfterCheckout, receiptFromCheckout, withBasket } from "@/lib/receipt";
+import { leaveToTab } from "@/lib/tabReturn";
 import { PLACE_HUSH_MS } from "@/lib/receiptPrint";
 import { serviceFeeVisibleToClient } from "@/lib/serviceFee";
 import { clearOrderFlow, orderFlowNow } from "@/lib/orderFlow";
@@ -940,7 +943,7 @@ export default function CheckoutScreen() {
     return (
       <EmptyCheckout
         onStart={() => router.replace("/request/category")}
-        onHome={() => router.replace("/(tabs)/home")}
+        onHome={() => leaveToTab(router, HOME_TAB)}
       />
     );
   }
@@ -1010,7 +1013,7 @@ export default function CheckoutScreen() {
           </View>
           <View className="flex-row items-center gap-2">
             <Pressable
-              onPress={() => router.replace("/(tabs)/home")}
+              onPress={() => leaveToTab(router, HOME_TAB)}
               accessibilityRole="button"
               accessibilityLabel="Go to Home and keep this order"
               className="gg-btn-secondary h-12 w-12 items-center justify-center px-0"
@@ -1023,27 +1026,19 @@ export default function CheckoutScreen() {
                 aria-hidden
               />
             </Pressable>
-            <Pressable
-              onPress={commit}
-              disabled={placeLocked}
-              accessibilityRole="button"
-              accessibilityLabel="Place this order"
-              accessibilityState={{ disabled: placeLocked }}
-              className={
-                placeLocked ? "gg-btn-primary gg-disabled min-w-0 flex-1" : "gg-btn-primary min-w-0 flex-1"
-              }
-              style={({ pressed }) =>
-                pressed && !placeLocked ? { opacity: 0.9 } : undefined
-              }
-            >
-              <Text className="text-button text-action-yellow-on">
-                {placeStatus === "placed"
+            <PrimaryButton
+              label={
+                placeStatus === "placed"
                   ? "Opening your order…"
                   : placeStatus === "checking"
                     ? "Checking your order…"
-                    : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : "Place order"}
-              </Text>
-            </Pressable>
+                    : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : "Place order"
+              }
+              accessibilityLabel="Place this order"
+              disabled={placeLocked}
+              onPress={commit}
+              className="min-w-0 flex-1"
+            />
           </View>
 
           <Text
@@ -1245,24 +1240,20 @@ export default function CheckoutScreen() {
                 make.
               */}
               {sampleBasket ? null : (
-                <Pressable
-                  onPress={() => addToRun(run)}
-                  accessibilityRole="button"
+                <SecondaryButton
+                  label={
+                    runs.length === 1
+                      ? addMoreFromLabel(SINGLE_GROUP_LABEL)
+                      : `Add more to ${run.runLabel.toLowerCase()}`
+                  }
                   accessibilityLabel={
                     runs.length === 1
                       ? addMoreFromLabel(SINGLE_GROUP_LABEL)
                       : `Add more to ${run.runLabel.toLowerCase()}`
                   }
-                  className="gg-btn-secondary"
-                  style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-                >
-                  <Plus size={16} color={colors.textPrimary} strokeWidth={2.5} />
-                  <Text className="text-button text-text-primary">
-                    {runs.length === 1
-                      ? addMoreFromLabel(SINGLE_GROUP_LABEL)
-                      : `Add more to ${run.runLabel.toLowerCase()}`}
-                  </Text>
-                </Pressable>
+                  icon={<Plus size={16} color={colors.textPrimary} strokeWidth={2.5} />}
+                  onPress={() => addToRun(run)}
+                />
               )}
             </View>
           ))}

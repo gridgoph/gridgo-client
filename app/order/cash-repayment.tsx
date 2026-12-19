@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Image, Modal, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { CashOrderCard } from "@/components/CashOrderCard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/ErrorState";
@@ -9,6 +9,7 @@ import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
 import { PaymentProofRow } from "@/components/PaymentProofRow";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { paymentQrFromSettings, QrPaySheet } from "@/components/QrPaySheet";
 import { SkeletonList } from "@/components/Skeleton";
@@ -86,12 +87,7 @@ export default function CashRepaymentScreen() {
       <ConfirmDialog visible={confirming} question="Send this repayment for checking?" body={`Amount: ${cash ? formatPhp(cash.amountDueMinor) : "—"}. Reference: ${reference.trim()}. Operations still needs to verify the transfer.`}
         confirmLabel="Send receipt for checking" cancelLabel="Edit details" busy={state.busy}
         onConfirm={() => { if (orderId) void state.submit(orderId).finally(() => setConfirming(false)); }} onCancel={() => { if (!state.busy) setConfirming(false); }} />
-      <Modal visible={viewingProof} onRequestClose={() => setViewingProof(false)}>
-        <View className="flex-1 gap-4 bg-canvas px-4 pb-8 pt-12">
-          <SecondaryButton label="Close receipt" onPress={() => setViewingProof(false)} />
-          {proof.state.localUri ? <Image source={{ uri: proof.state.localUri }} accessibilityLabel="Repayment receipt" resizeMode="contain" style={{ flex: 1, width: "100%" }} /> : null}
-        </View>
-      </Modal>
+      <ReceiptProofViewer visible={viewingProof} uri={proof.state.localUri} label="Repayment receipt" onClose={() => setViewingProof(false)} />
     </FormScreen>
   );
 }

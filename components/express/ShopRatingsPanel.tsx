@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { ShopInitials } from "@/components/express/ShopRating";
 import { Pressable } from "@/components/Pressable";
 import { SkeletonLine } from "@/components/Skeleton";
@@ -229,16 +230,13 @@ export function ShopRatingsPanel({
         ) : state === "error" ? (
           <View className="gap-2 py-2">
             <Text className="text-body text-text-secondary">{error}</Text>
-            <Pressable
+            <SecondaryButton
+              label="Try again"
               onPress={() => {
                 setState("loading");
                 setAttempt((value) => value + 1);
               }}
-              accessibilityRole="button"
-              className="gg-btn-secondary"
-            >
-              <Text className="text-button text-text-primary">Try again</Text>
-            </Pressable>
+            />
           </View>
         ) : summary ? (
           <Summary summary={summary} now={loadedAt} />

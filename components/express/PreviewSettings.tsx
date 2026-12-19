@@ -2,6 +2,7 @@ import { ChevronDown, MessageSquareText, Minus, Plus, RectangleHorizontal, Recta
 import { useState } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { ColourPages, PreviewNotPrepared } from "@/components/express/ColourPages";
 import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { LockedChoice, Overline, PanelButton, PreviewFileCard, Segmented, type SegmentOption } from "@/components/express/PreviewParts";
@@ -328,9 +329,7 @@ function PagesSheet({ file, print, open, onClose }: { file: StoredFile; print: E
             {error ? <Text className="text-caption text-error">{error}</Text> : null}
           </View>
         ) : null}
-        <Pressable onPress={onClose} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Done</Text>
-        </Pressable>
+        <SecondaryButton label="Done" onPress={onClose} />
       </View>
     </Sheet>
   );
@@ -347,9 +346,7 @@ function NoteSheet({ print, open, onClose }: { print: ExpressPrint; open: boolea
           accessibilityLabel="Note for the shop"
           maxLength={EXPRESS_NOTE_MAX}
         />
-        <Pressable onPress={onClose} accessibilityRole="button" className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Done</Text>
-        </Pressable>
+        <SecondaryButton label="Done" onPress={onClose} />
       </View>
     </Sheet>
   );
@@ -645,25 +642,19 @@ export function PreviewSettings({
       >
         <View className="gap-3 px-4 pb-2 pt-4">
           {orientationChoices}
-          <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-text-primary">Done</Text>
-          </Pressable>
+          <SecondaryButton label="Done" onPress={() => setPanel(null)} />
         </View>
       </Sheet>
       <Sheet open={panel === "size"} onClose={() => setPanel(null)} title="Size" subtitle="Each shop prices sizes.">
         <View className="gap-3 px-4 pb-2 pt-4">
           {sizeChoices}
-          <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-text-primary">Done</Text>
-          </Pressable>
+          <SecondaryButton label="Done" onPress={() => setPanel(null)} />
         </View>
       </Sheet>
       <Sheet open={panel === "layout"} onClose={() => setPanel(null)} title="Layout">
         <View className="gap-3 px-4 pb-2 pt-4">
           {layoutChoices}
-          <Pressable onPress={() => setPanel(null)} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-text-primary">Done</Text>
-          </Pressable>
+          <SecondaryButton label="Done" onPress={() => setPanel(null)} />
         </View>
       </Sheet>
     </View>

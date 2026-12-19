@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck, Clock, Info, Trash2 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import { Pressable } from "@/components/Pressable";
+import { DangerButton } from "@/components/DangerButton";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -94,19 +94,15 @@ export function ArtworkDeletion({ order, refunds, deletableIds, settled, anyRemo
 
       {offer ? (
         <View className="gap-2">
-          <Pressable
-            accessibilityRole="button"
+          <DangerButton
+            label={DELETE_ARTWORK_LABEL}
             accessibilityLabel={DELETE_ARTWORK_LABEL}
             accessibilityHint={blocked ?? "Asks before anything is deleted"}
-            accessibilityState={{ disabled: Boolean(blocked) }}
+            icon={<Trash2 size={16} color={colors.error} />}
             disabled={Boolean(blocked)}
             onPress={() => ask(order.id)}
-            className={`gg-btn-secondary self-start ${blocked ? "gg-disabled" : ""}`}
-            style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-          >
-            <Trash2 size={16} color={colors.error} aria-hidden />
-            <Text className="text-button text-error">{DELETE_ARTWORK_LABEL}</Text>
-          </Pressable>
+            className="self-start"
+          />
           {blocked ? <Text className="text-caption text-text-secondary">{blocked}</Text> : null}
         </View>
       ) : null}
