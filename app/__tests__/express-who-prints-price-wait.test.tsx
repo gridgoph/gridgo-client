@@ -56,10 +56,33 @@ it("keeps polling during a slow preparation and removes Try again as soon as pri
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   expect(read).toHaveBeenCalledTimes(1);
   prepare.mockResolvedValueOnce([ready]);
-  await act(async () => jest.advanceTimersByTimeAsync(500));
+  await act(async () => jest.advanceTimersByTimeAsync(550));
   expect(read).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   expect(screen.getByText("1 printer near you · prices are your total")).toBeTruthy();
+});
+
+it("clears Finding price… as soon as the preview settles on the first adaptive poll", async () => {
+  prepare.mockResolvedValueOnce([pending]).mockResolvedValueOnce([ready]);
+  read.mockResolvedValueOnce(printersRead([priced]));
+  void useExpress.getState().preparePreview();
+  await renderScreen(<PrinterMapStep />);
+  await fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "shop_1" }) } });
+  expect(screen.getByText("Finding price…")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Send order" })).toBeDisabled();
+
+  // Still pending right before the 150 ms adaptive poll.
+  await act(async () => jest.advanceTimersByTimeAsync(149));
+  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("Finding price…")).toBeTruthy();
+
+  // At 150 ms the preview settles, triggering the priced read immediately.
+  await act(async () => jest.advanceTimersByTimeAsync(1));
+  expect(prepare).toHaveBeenCalledTimes(2);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText("Finding price…")).toBeNull();
+  expect(screen.getByRole("button", { name: "Send order" })).toBeEnabled();
 });
 
 it("offers retry immediately on a failed poll and restarts the wait for the same pages", async () => {
