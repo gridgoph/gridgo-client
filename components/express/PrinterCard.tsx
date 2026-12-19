@@ -873,7 +873,8 @@ export function UnavailableCard({
           </View>
         )}
         <View className="min-w-0 flex-1">
-          <Text className="text-h3 text-text-secondary" numberOfLines={1}>
+          {/* The name wraps too: "Dara Bluepr…" on a 320 dp phone left the client guessing which shop. */}
+          <Text className="text-h3 text-text-secondary" numberOfLines={2}>
             {name}
           </Text>
           {/* The opening time wraps rather than cut to "Opens Mon 8:…" on a 390 pt phone. */}
@@ -955,10 +956,11 @@ export function AskPriceCard({
       <View className="flex-row items-center gap-3">
         <ShopMark card={card} />
         <View className="min-w-0 flex-1">
-          <Text className="text-h3 text-text-primary" numberOfLines={1}>
+          {/* Two lines each: at large text one line cut the shop's name and its distance. */}
+          <Text className="text-h3 text-text-primary" numberOfLines={2}>
             {name}
           </Text>
-          <Text className="text-body text-text-secondary" numberOfLines={1}>
+          <Text className="text-body text-text-secondary" numberOfLines={2}>
             {facts}
           </Text>
         </View>
