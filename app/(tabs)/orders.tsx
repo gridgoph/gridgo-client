@@ -2,7 +2,7 @@ import { usePendingRequests } from "@/hooks/usePendingRequests";
 import { RequestRow } from "@/components/orderFlow/RequestRow";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { RefreshControl, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,6 +17,8 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { KEYBOARD_CARET_GAP } from "@/components/FormScreen";
 import { SkeletonOrderList } from "@/components/Skeleton";
 import { useReorder } from "@/hooks/useReorder";
+import { useRowsInSteps } from "@/hooks/useRowsInSteps";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { tabScreenContentPadding } from "@/components/GridgoTabBar";
 import type * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
@@ -95,6 +97,8 @@ function OrdersList() {
   }, []);
 
   useLiveRefresh(["orders"], load, { refreshOnFocus: false });
+  // Pull down to refresh: the same read as focus, which shares one already out.
+  const pull = usePullToRefresh(load);
 
   useFocusEffect(
     useCallback(() => {
@@ -129,6 +133,16 @@ function OrdersList() {
   const separateDone = filter === "all";
   const everythingElse = separateDone ? notWaiting.filter((o) => !isDoneOrder(o)) : notWaiting;
   const finishedOrders = separateDone ? notWaiting.filter(isDoneOrder) : [];
+  // A long history is drawn top first (`useRowsInSteps`): the three groups are
+  // one list, cut where the drawing has reached, so a heading arrives with its
+  // first card and nothing is ever out of order.
+  const rows = useRowsInSteps(visible.length, `${filter}\n${sort}\n${query}`);
+  const needsClientDrawn = needsClient.slice(0, rows.count);
+  const everythingElseDrawn = everythingElse.slice(0, Math.max(0, rows.count - needsClient.length));
+  const finishedDrawn = finishedOrders.slice(
+    0,
+    Math.max(0, rows.count - needsClient.length - everythingElse.length),
+  );
   const showControls = orders.length >= ORDER_CONTROLS_MIN;
   // No filter bar under four jobs, but Home's shortcut can still leave a filter on: say so, and undo it.
   const requestsOnly = filter === "needs_you" && requests.length > 0 && !visible.length;
@@ -144,6 +158,9 @@ function OrdersList() {
         bottomOffset={KEYBOARD_CARET_GAP}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={KEYBOARD_DISMISS_MODE}
+        onScroll={rows.onScroll}
+        refreshControl={<RefreshControl {...pull} />}
+        testID="orders-scroll"
       >
         <View className="gg-page pt-4" style={{ paddingBottom: tabPad }}>
           <ScreenHeader title="Orders" />
@@ -207,23 +224,23 @@ function OrdersList() {
             </View>
           ) : null}
 
-          {!loading && needsClient.length ? (
+          {!loading && needsClientDrawn.length ? (
             <View className="mt-8 gap-3">
               <Text className="text-overline text-text-muted">
                 {updating ? "PREVIOUSLY WAITING ON YOU" : "WAITING ON YOU"}
               </Text>
-              {needsClient.map((o) => (
+              {needsClientDrawn.map((o) => (
                 <OrderCard key={o.id} order={o} updating={updating} onPress={() => router.push(orderDetailPath(o))} />
               ))}
             </View>
           ) : null}
 
-          {!loading && everythingElse.length ? (
+          {!loading && everythingElseDrawn.length ? (
             <View className="mt-8 gap-3">
               <Text className="text-overline text-text-muted">
                 {needsClient.length ? "EVERYTHING ELSE" : "YOUR JOBS"}
               </Text>
-              {everythingElse.map((o) => (
+              {everythingElseDrawn.map((o) => (
                 <OrderCard
                   key={o.id}
                   order={o}
@@ -235,10 +252,10 @@ function OrdersList() {
             </View>
           ) : null}
 
-          {!loading && finishedOrders.length ? (
+          {!loading && finishedDrawn.length ? (
             <View className="mt-8 gap-3" testID="orders-finished">
               <Text className="text-overline text-text-muted">FINISHED</Text>
-              {finishedOrders.map((o) => (
+              {finishedDrawn.map((o) => (
                 <OrderCard
                   key={o.id}
                   order={o}
