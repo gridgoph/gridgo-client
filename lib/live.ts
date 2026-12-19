@@ -34,8 +34,29 @@ export function assertLiveGeneration(expected: number): void {
   if (expected !== generation)
     throw new Error("The account changed. Open this screen again.");
 }
+// When each resource was last hinted, as a count that only goes up. A screen
+// that was not listening (it was covered) asks on its way back whether
+// anything it shows was hinted while it was away.
+let tick = 0;
+const hintedAt = new Map<LiveResource | "*", number>();
+export const liveTick = () => tick;
 export function invalidate(resource: LiveResource | "*" = "*"): void {
+  tick += 1;
+  hintedAt.set(resource, tick);
   for (const listener of listeners) listener(resource);
+}
+/** Whether any of these resources, or everything, was hinted after `since` (a `liveTick()` taken earlier). */
+export function invalidatedSince(resources: readonly LiveResource[], since: number): boolean {
+  if ((hintedAt.get("*") ?? 0) > since) return true;
+  return resources.some((resource) => (hintedAt.get(resource) ?? 0) > since);
+}
+// Requests this phone sent that change something at GRIDGO (anything but a
+// read). A screen that skips a re-read because its data is seconds old must
+// not skip it after the client has just done something.
+let changes = 0;
+export const changesSent = () => changes;
+export function noteChangeSent(): void {
+  changes += 1;
 }
 export function subscribeLive(listener: Listener): () => void {
   listeners.add(listener);

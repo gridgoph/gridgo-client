@@ -16,6 +16,15 @@ let appliedSequence = 0;
 /** The newest read whose answer reached the store: an older answer never replaces it. */
 let lastGoodRead = 0;
 /**
+ * The read on its way, for a caller that may share it. Two parts of the app
+ * ask for the inbox as the app opens (Home, and the live stream starting);
+ * the second takes the first one's answer when that read is this young.
+ * A read asked for by a notification or a refresh hint never shares: its
+ * answer must be newer than what it was told about.
+ */
+let pendingRead: { generation: number; sequence: number; startedAt: number; read: Promise<void> } | null = null;
+const JOIN_READ_MS = 2_000;
+/**
  * The longest a read asked for during this phone's own mark-read batch waits
  * for it. A PATCH may take up to the shared 20 s request deadline; a read
  * asked for now must not.
@@ -82,7 +91,12 @@ type NotificationsState = {
   snapshot: string | null;
   loading: boolean;
   error: string | null;
-  refresh: () => Promise<void>;
+  /**
+   * `joinPending`: take the answer of a read that started in the last moments
+   * rather than asking again. `"any"` takes a read that is out however long
+   * it has been: a pull to refresh must never send a second one beside it.
+   */
+  refresh: (options?: { joinPending?: boolean | "any" }) => Promise<void>;
   markRead: (id: string) => Promise<void>;
   /**
    * Mark every row of one job's card read. Each row is its own
@@ -188,9 +202,20 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
   error: null,
   seenIds: null,
   rebaseline: () => set({ seenIds: null }),
-  refresh: () => {
+  refresh: ({ joinPending = false } = {}) => {
     const held = hold;
-    if (!held || held.generation !== generation || held.batches === 0) return readInbox();
+    if (!held || held.generation !== generation || held.batches === 0) {
+      if (
+        joinPending &&
+        pendingRead &&
+        pendingRead.generation === generation &&
+        pendingRead.sequence === readSequence &&
+        (joinPending === "any" || Date.now() - pendingRead.startedAt < JOIN_READ_MS)
+      ) {
+        return pendingRead.read;
+      }
+      return readInbox();
+    }
     held.pending = true;
     held.timer ??= setTimeout(() => {
       if (hold !== held) return;
@@ -268,7 +293,17 @@ export const useNotifications = create<NotificationsState>()((set, get) => ({
   },
 }));
 
-async function readInbox(): Promise<void> {
+function readInbox(): Promise<void> {
+  const read = readInboxNow();
+  const mine = { generation, sequence: readSequence, startedAt: Date.now(), read };
+  pendingRead = mine;
+  void read.finally(() => {
+    if (pendingRead === mine) pendingRead = null;
+  });
+  return read;
+}
+
+async function readInboxNow(): Promise<void> {
   const { getState: get, setState: set } = useNotifications;
   const currentGeneration = generation;
   const sequence = ++readSequence;
@@ -329,6 +364,11 @@ function flushHeld(held: ReadHold, stillOwed: boolean): void {
     if (held.reading === reading) held.reading = null;
     waiters.forEach((done) => done());
   });
+}
+
+/** The inbox read behind pull to refresh: the list's own read, sharing one that is already out. */
+export function refreshInboxOnPull(): Promise<void> {
+  return useNotifications.getState().refresh({ joinPending: "any" });
 }
 
 /**

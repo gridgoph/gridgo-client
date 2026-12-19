@@ -2,7 +2,7 @@ import { ConnectionError, isConnectionFailure, noteForDevelopers } from "@/lib/c
 import { noteServerDate } from "@/lib/serverClock";
 import { withRequestDeadline } from "@/lib/requestDeadline";
 import { nextAddresses } from "@/lib/requestStepPrefetch";
-import { liveGeneration, assertLiveGeneration } from "@/lib/live";
+import { liveGeneration, assertLiveGeneration, noteChangeSent } from "@/lib/live";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
@@ -1637,8 +1637,15 @@ export function isNetworkFailure(error: unknown): boolean {
   );
 }
 
+/** Anything but a read: screens that skip a re-read of seconds-old data must not skip it after one of these. */
+function changesSomething(method: string | undefined): boolean {
+  const verb = (method ?? "GET").toUpperCase();
+  return verb !== "GET" && verb !== "HEAD";
+}
+
 /** A fetch whose failure reads the same to a client however the platform words it. */
 async function reachApi(path: string, init: RequestInit): Promise<Response> {
+  if (changesSomething(init.method)) noteChangeSent();
   try {
     return await fetch(`${getApiBase()}${path}`, init);
   } catch (error) {
@@ -1723,6 +1730,7 @@ export async function request<T>(
    */
   forceFreshToken = false,
 ): Promise<T> {
+  if (changesSomething(init.method) && !forceFreshToken) noteChangeSent();
   return withRequestDeadline(init.signal, async (signal) => {
   const generation = liveGeneration();
   const headers: Record<string, string> = {
@@ -5586,6 +5594,7 @@ export function uploadFile(
   options: UploadOptions = {},
 ): UploadHandle {
   const owner = liveGeneration();
+  noteChangeSent();
   let xhr = new XMLHttpRequest();
   let cancelled = false;
 

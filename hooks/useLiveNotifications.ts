@@ -22,20 +22,31 @@ export function useLiveNotifications(): void {
     let inboxTimer: ReturnType<typeof setTimeout> | null = null;
     let connected = false;
     const current = () => active && useSession.getState().user?.id === owner;
-    const inbox = () => {
-      if (!current() || inboxTimer) return;
+    // `opening`: the app has just come to the front. A screen opening at the
+    // same moment may already be reading the inbox, and that answer serves
+    // both. Every other read here answers a notice or a hint, so it is its own.
+    let joinNext = false;
+    const inbox = (opening = false) => {
+      if (!current()) return;
+      if (inboxTimer) {
+        if (!opening) joinNext = false;
+        return;
+      }
+      joinNext = opening;
       inboxTimer = setTimeout(() => {
         inboxTimer = null;
-        if (current()) void useNotifications.getState().refresh();
+        const joinPending = joinNext;
+        joinNext = false;
+        if (current()) void useNotifications.getState().refresh({ joinPending });
       }, 80);
     };
-    const reconcile = () => {
+    const reconcile = (opening = false) => {
       if (current()) {
         clearBoardCache();
         clearListingCache();
         clearProductCategoryCache();
         void useSession.getState().refresh();
-        inbox();
+        inbox(opening);
         invalidate();
         // A ring that was announced while the stream was down is found here.
         void useCall.getState().sweepIncoming();
@@ -43,7 +54,7 @@ export function useLiveNotifications(): void {
     };
     const start = () => {
       if (!current() || stream) return;
-      reconcile();
+      reconcile(true);
       stream = openAlertStream({
         getResumeFrom: () => cursor,
         onNotification: (notification) => {
