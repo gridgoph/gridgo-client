@@ -18,6 +18,7 @@ jest.mock("@/components/form/TextField", () => ({ TextField: "TextField" }));
 jest.mock("@/components/PaymentProofRow", () => ({ PaymentProofRow: "PaymentProofRow" }));
 jest.mock("@/components/PrimaryButton", () => ({ PrimaryButton: "PrimaryButton" }));
 jest.mock("@/components/SecondaryButton", () => ({ SecondaryButton: "SecondaryButton" }));
+jest.mock("@/components/ReceiptProofViewer", () => ({ ReceiptProofViewer: "ReceiptProofViewer" }));
 jest.mock("@/components/QrPaySheet", () => ({ QrPaySheet: "QrPaySheet", paymentQrFromSettings: (settings) => settings?.paymentQr }));
 jest.mock("@/components/SpecRow", () => ({ SpecRow: "SpecRow" }));
 let view;

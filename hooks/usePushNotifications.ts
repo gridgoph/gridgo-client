@@ -11,7 +11,6 @@ import {
   useRouter,
   useRootNavigationState,
   useSegments,
-  type Href,
 } from "expo-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
@@ -29,6 +28,7 @@ import {
   type PushData,
 } from "@/lib/push";
 import { hasActiveSession } from "@/lib/sessionGuard";
+import { openFromNotification, pathInFront } from "@/lib/tabReturn";
 import { CALL_INCOMING_TYPE, callPushOrder } from "@/lib/orderCalls";
 import { useCall } from "@/store/call";
 import { useNotifications } from "@/store/notifications";
@@ -140,9 +140,13 @@ export function usePushNotifications(): void {
     !(segments[0] === "legal" && segments[1] === "review"),
   );
   const readyRef = useRef(protectedReady);
+  // The screen in front when a tap is routed, so a notice about it does not open it twice.
+  const inFront = pathInFront(segments, navigation);
+  const inFrontRef = useRef(inFront);
   useLayoutEffect(() => {
     readyRef.current = protectedReady;
-  }, [protectedReady]);
+    inFrontRef.current = inFront;
+  }, [protectedReady, inFront]);
 
   /**
    * A tap that arrived before there was anywhere to send it.
@@ -322,7 +326,7 @@ export function usePushNotifications(): void {
       if (cancelled || !current()) return;
       // The launch may have put the client back on this very request already.
       const request = requestInPath(destination);
-      if (!request || !requestIsOpen(request.requestId)) router.push(destination as Href);
+      if (!request || !requestIsOpen(request.requestId)) openFromNotification(router, destination, inFrontRef.current);
       setPending(null);
       void useNotifications.getState().refresh();
       void getNotificationsNative()?.clearLastNotificationResponseAsync?.().catch(() => undefined);

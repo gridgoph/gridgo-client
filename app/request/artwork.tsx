@@ -53,6 +53,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
 import { reorderArtworkNote } from "@/lib/reorder";
+import { leaveToTab } from "@/lib/tabReturn";
 import { documentPagesSummary, pageRangeError, pageTotalError } from "@/lib/documentPages";
 import { userFacingError } from "@/lib/copy";
 import { isFullListing, listingTrusted, takeListing } from "@/lib/listingCache";
@@ -510,7 +511,7 @@ export default function ArtworkScreen() {
           label="That item is no longer in your order"
           body="It was removed, or the order was placed. Go back and pick what you are printing."
           retryLabel="Back"
-          onRetry={() => router.replace("/(tabs)/home")}
+          onRetry={() => leaveToTab(router, "/(tabs)/home")}
         />
       </Screen>
     );

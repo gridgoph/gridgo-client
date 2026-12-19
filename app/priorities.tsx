@@ -13,6 +13,7 @@ import {
   togglePlacement,
   type Priority,
 } from "@/lib/priorities";
+import { leaveToTab } from "@/lib/tabReturn";
 import { usePriorities } from "@/store/priorities";
 
 /** Long enough to read "Saved" before the screen closes, short enough not to wait on. */
@@ -95,7 +96,7 @@ export default function PrioritiesScreen() {
         router.back();
         return;
       }
-      router.replace("/(tabs)/home");
+      leaveToTab(router, "/(tabs)/home");
     }, SAVED_BEAT_MS);
   };
 

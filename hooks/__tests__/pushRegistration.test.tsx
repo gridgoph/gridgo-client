@@ -17,7 +17,7 @@ const mockResume = jest.fn(async () => {});
 
 jest.mock("@/lib/api", () => ({ getOrder: jest.fn(), onUnauthorized: jest.fn() }));
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), canDismiss: () => false }),
   useRootNavigationState: () => ({ key: "root" }),
   useSegments: () => ["(tabs)", "home"],
 }));

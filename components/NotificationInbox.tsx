@@ -24,6 +24,7 @@ import { quoteNotificationRoute } from "@/lib/quoteRequests";
 import { appInstallChannel } from "@/lib/buildDistribution";
 import { openReleaseDestination, releaseNoticeDestination } from "@/lib/releasePush";
 import { RECEIPT_FROM_NOTICE } from "@/lib/receipt";
+import { openTab } from "@/lib/tabReturn";
 import { ACK_RECEIPT_NOTIFICATION_TYPE } from "@/lib/acknowledgementReceipt";
 import { userFacingError } from "@/lib/copy";
 import { PLAY_OPTIN_PUSH_TYPE, PLAY_OPTIN_ROUTE } from "@/lib/playOptin";
@@ -112,7 +113,7 @@ export function NotificationInbox() {
             ? () => {
                 // The officer check is answered on the Organizations tab (#165).
                 markGroupRead();
-                router.navigate(ORGANIZATIONS_ROUTE);
+                openTab(router, ORGANIZATIONS_ROUTE);
               }
             : opensMyOrgs(notification)
             ? () => {
