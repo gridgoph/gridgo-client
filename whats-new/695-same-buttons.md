@@ -1,1 +1,0 @@
-- Buttons now look and respond the same on every screen, and long labels fit at large text sizes.

@@ -1,1 +1,0 @@
-- Your member card code is larger, so it scans from further away.

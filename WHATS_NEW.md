@@ -21,6 +21,34 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1185 (New feature)
+
+- You can finish signing up after a restart and complete the extra check when changing your password.
+- Orders no longer say "Payment confirmed" before you pay in cash or before GRIDGO confirms your receipt.
+- Adding an exact colour as CMYK no longer stops the app.
+- Payment labels on your orders, receipts and payment checks now say what really happened, including for cash.
+- At larger text sizes you can scroll to every field and button when you send a payment receipt.
+- With large text, Express pickup and payment screens show their headings, steps and amounts in full.
+- While you type a receipt reference for an Express order, the Send button stays above the keyboard.
+- With large text, the welcome screen shows its buttons in full, and Sign In stays above the keyboard.
+- Finished orders get their own section in Orders and show when they were delivered, not a ready time still to come.
+- A completed order leads with Completed, and its progress card stays readable at large text.
+- A long order number now wraps inside its tag, and a finished job no longer says it is waiting for a photo.
+- A notification with a long order number now shows the job's name and the arrow under it.
+- Member card blocks screenshots and shows uses left on a paused perk. Express says when a shop cannot take a file type.
+- Product prices in a category are no longer cut off, and My orgs leads with your member card.
+- Header icons and the chat search button are round again when pressed or outlined.
+- Buttons now look and respond the same on every screen, and long labels fit at large text sizes.
+- Going Home from checkout no longer reopens the screens you just left when you press Back.
+- Tapping a notification about the order you already have open no longer opens it twice.
+- The receipt you attach now opens smoothly and no longer sits under the status bar.
+- Express: removing a file now offers Undo, and a file type that cannot be printed is refused at once.
+- Docs now opens like every other screen: it slides in, and Back or a swipe returns to Home.
+- Express: "This phone" stands out until a file is added, and Preview says when pages could not be prepared.
+- Pull down on Orders or Alerts to refresh the list.
+- "How soon do you need it?" now opens with a picture of the two choices, Now and Later.
+- Your member card code is larger, so it scans from further away.
+
 ## 1.0.1108 (Fix)
 
 - Home no longer has a big gap above Shop by category. Empty Checkout shows a day or night scene to match your theme.
