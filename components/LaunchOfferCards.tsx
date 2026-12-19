@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck, Info, UserPlus } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
-import { Pressable } from "@/components/Pressable";
+import { Text, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 
 import { TextField } from "@/components/form/TextField";
 import { OfferTicket } from "@/components/OfferTicket";
@@ -131,7 +131,6 @@ function InviteStatusRow({ invite }: { invite: PromotionInvite }) {
 }
 
 function InviteForm() {
-  const colors = useThemeColors();
   const [email, setEmail] = useState("");
   const busy = usePromotions((s) => s.busy);
   const sending = busy === "invite";
@@ -156,18 +155,13 @@ function InviteForm() {
         returnKeyType="send"
         onSubmitEditing={() => void submit()}
       />
-      <Pressable
-        onPress={() => void submit()}
-        disabled={blocked}
-        accessibilityRole="button"
+      <SecondaryButton
+        label={sending ? "Sending" : "Send invite"}
         accessibilityLabel="Send invite"
-        accessibilityState={{ disabled: blocked, busy: sending }}
-        className={blocked ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-        style={({ pressed }) => (pressed && !blocked ? { opacity: 0.7 } : undefined)}
-      >
-        {sending ? <ActivityIndicator size="small" color={colors.textPrimary} /> : null}
-        <Text className="text-button text-text-primary">{sending ? "Sending" : "Send invite"}</Text>
-      </Pressable>
+        disabled={blocked}
+        busy={sending}
+        onPress={() => void submit()}
+      />
       <Text className="text-caption text-text-muted">
         Use the email they sign in to GRIDGO with. {ONE_DISCOUNT_RULE}
       </Text>

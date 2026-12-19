@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { Pressable } from "@/components/Pressable";
 
 import { StatusChip } from "@/components/StatusChip";
@@ -82,17 +83,12 @@ export function ApprovalRecordSummary({ orderId, proof, onOpen }: Props) {
         <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
       </Pressable>
 
-      <Pressable
-        onPress={() => void download()}
-        disabled={saving}
-        accessibilityRole="button"
+      <SecondaryButton
+        label={saving ? "Preparing the PDF…" : "Download PDF"}
         accessibilityLabel="Download the approval record as a PDF"
-        accessibilityState={{ disabled: saving }}
-        className={saving ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-        style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-      >
-        <Text className="text-button text-text-primary">{saving ? "Preparing the PDF…" : "Download PDF"}</Text>
-      </Pressable>
+        disabled={saving}
+        onPress={() => void download()}
+      />
       {note ? (
         <Text className={note.ok ? "text-caption text-text-secondary" : "text-caption text-error"} accessibilityLiveRegion="polite">
           {note.text}

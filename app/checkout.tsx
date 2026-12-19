@@ -1,3 +1,4 @@
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { CartBigOrderNotice } from "@/components/BigOrderNotice";
 import { CashCheckoutChoice, CashCheckoutNote } from "@/components/CashCheckoutChoice";
 import { cashCheckoutChoice, cashDebtOutstanding } from "@/lib/cash";
@@ -1023,27 +1024,19 @@ export default function CheckoutScreen() {
                 aria-hidden
               />
             </Pressable>
-            <Pressable
-              onPress={commit}
-              disabled={placeLocked}
-              accessibilityRole="button"
-              accessibilityLabel="Place this order"
-              accessibilityState={{ disabled: placeLocked }}
-              className={
-                placeLocked ? "gg-btn-primary gg-disabled min-w-0 flex-1" : "gg-btn-primary min-w-0 flex-1"
-              }
-              style={({ pressed }) =>
-                pressed && !placeLocked ? { opacity: 0.9 } : undefined
-              }
-            >
-              <Text className="text-button text-action-yellow-on">
-                {placeStatus === "placed"
+            <PrimaryButton
+              label={
+                placeStatus === "placed"
                   ? "Opening your order…"
                   : placeStatus === "checking"
                     ? "Checking your order…"
-                    : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : "Place order"}
-              </Text>
-            </Pressable>
+                    : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : "Place order"
+              }
+              accessibilityLabel="Place this order"
+              disabled={placeLocked}
+              onPress={commit}
+              className="min-w-0 flex-1"
+            />
           </View>
 
           <Text

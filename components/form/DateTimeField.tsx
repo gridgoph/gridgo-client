@@ -2,6 +2,8 @@ import { CalendarClock } from "lucide-react-native";
 import { useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { Sheet } from "@/components/Sheet";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import { formatDeadline } from "@/lib/deadline";
@@ -136,23 +138,15 @@ export function DateTimeField({
               }}
             />
             <View className="flex-row gap-3 px-2">
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setIosOpen(false)}
-                className="gg-btn-secondary flex-1"
-              >
-                <Text className="text-button text-text-primary">Cancel</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
+              <SecondaryButton label="Cancel" onPress={() => setIosOpen(false)} className="flex-1" />
+              <PrimaryButton
+                label="Set deadline"
                 onPress={() => {
                   onChange(clamp(iosDraft).toISOString());
                   setIosOpen(false);
                 }}
-                className="gg-btn-primary flex-1"
-              >
-                <Text className="text-button text-action-yellow-on">Set deadline</Text>
-              </Pressable>
+                className="flex-1"
+              />
             </View>
           </View>
         </Sheet>

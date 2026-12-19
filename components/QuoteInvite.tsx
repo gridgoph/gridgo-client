@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 
 /**
  * "No fixed price for custom work?" — the way into a quote request from a
@@ -12,13 +13,7 @@ export function QuoteInvite({ name, onPress }: { name: string; onPress: () => vo
       <Text className="text-body text-text-secondary">
         GRIDGO asks shops to quote {name.toLowerCase()} and sends you up to three options.
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={onPress}
-        className="gg-btn-secondary self-start px-6"
-      >
-        <Text className="text-button text-text-primary">Request a quote</Text>
-      </Pressable>
+      <SecondaryButton label="Request a quote" onPress={onPress} className="self-start px-6" />
     </View>
   );
 }

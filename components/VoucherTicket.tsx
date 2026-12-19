@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Text, View, type LayoutChangeEvent } from "react-native";
-import { Pressable } from "@/components/Pressable";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import Svg, { Line } from "react-native-svg";
 
 import { StatusChip, type StatusIconName, type StatusTone } from "@/components/StatusChip";
@@ -212,16 +212,12 @@ export function TicketAction({
   accessibilityLabel?: string;
 }) {
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
+    <SecondaryButton
+      label={label}
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled: Boolean(disabled) }}
-      className={disabled ? "gg-btn-secondary gg-disabled self-start" : "gg-btn-secondary self-start"}
-      style={({ pressed }) => (pressed && !disabled ? { opacity: 0.7 } : undefined)}
-    >
-      <Text className="text-button text-text-primary">{label}</Text>
-    </Pressable>
+      disabled={disabled}
+      onPress={onPress}
+      className="self-start"
+    />
   );
 }

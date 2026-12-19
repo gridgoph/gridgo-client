@@ -628,13 +628,10 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         }
       />
       {trackable ? (
-        <Pressable
+        <SecondaryButton
+          label="Track order"
           onPress={() => router.push({ pathname: "/order/tracker", params: { id: order.id } })}
-          accessibilityRole="button"
-          className="gg-btn-secondary"
-        >
-          <Text className="text-button text-text-primary">Track order</Text>
-        </Pressable>
+        />
       ) : null}
     </>
   );
