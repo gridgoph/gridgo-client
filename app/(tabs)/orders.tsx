@@ -38,6 +38,7 @@ import { useVisibleOrders } from "@/hooks/useVisibleOrders";
 import { refreshRecentOrders } from "@/lib/recentOrders";
 import { useActionableClock } from "@/hooks/useActionableClock";
 import { needsClientNow } from "@/lib/actionable";
+import { readyByDate, READY_TIME_EXPLANATION } from "@/lib/readyTime";
 import { useSession } from "@/store/session";
 import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 
@@ -225,25 +226,41 @@ function OrdersList() {
           ) : null}
 
           {!loading && needsClientDrawn.length ? (
-            <View className="mt-8 gap-3">
+            <View className="mt-6 gap-2">
               <Text className="text-overline text-text-muted">
                 {updating ? "PREVIOUSLY WAITING ON YOU" : "WAITING ON YOU"}
               </Text>
-              {needsClientDrawn.map((o) => (
-                <OrderCard key={o.id} order={o} updating={updating} onPress={() => router.push(orderDetailPath(o))} />
+              {needsClientDrawn.map((o, index) => (
+                <OrderCard
+                  key={o.id}
+                  order={o}
+                  updating={updating}
+                  variant={index === 0 ? "ticket" : "row"}
+                  divided={index > 1}
+                  showReadyExplanation={false}
+                  onPress={() => router.push(orderDetailPath(o))}
+                />
               ))}
             </View>
           ) : null}
 
           {!loading && everythingElseDrawn.length ? (
-            <View className="mt-8 gap-3">
-              <Text className="text-overline text-text-muted">
-                {needsClient.length ? "EVERYTHING ELSE" : "YOUR JOBS"}
-              </Text>
-              {everythingElseDrawn.map((o) => (
+            <View className="mt-6">
+              <View className="gap-1 border-b border-outline-subtle pb-2">
+                <Text className="text-overline text-text-muted">
+                  {needsClient.length ? "EVERYTHING ELSE" : "YOUR JOBS"}
+                </Text>
+                {everythingElseDrawn.some((o) => !o.expressOrder && readyByDate(o.promiseBy)) ? (
+                  <Text className="text-caption text-text-muted">{READY_TIME_EXPLANATION}</Text>
+                ) : null}
+              </View>
+              {everythingElseDrawn.map((o, index) => (
                 <OrderCard
                   key={o.id}
                   order={o}
+                  variant="row"
+                  divided={index > 0}
+                  showReadyExplanation={false}
                   onPress={() => router.push(orderDetailPath(o))}
                   updating={updating}
                   onReorder={() => void reorder(o)}
@@ -253,12 +270,17 @@ function OrdersList() {
           ) : null}
 
           {!loading && finishedDrawn.length ? (
-            <View className="mt-8 gap-3" testID="orders-finished">
-              <Text className="text-overline text-text-muted">FINISHED</Text>
-              {finishedDrawn.map((o) => (
+            <View className="mt-6" testID="orders-finished">
+              <View className="border-b border-outline-subtle pb-2">
+                <Text className="text-overline text-text-muted">FINISHED</Text>
+              </View>
+              {finishedDrawn.map((o, index) => (
                 <OrderCard
                   key={o.id}
                   order={o}
+                  variant="row"
+                  divided={index > 0}
+                  showReadyExplanation={false}
                   onPress={() => router.push(orderDetailPath(o))}
                   updating={updating}
                   onReorder={() => void reorder(o)}

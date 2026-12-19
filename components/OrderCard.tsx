@@ -1,8 +1,17 @@
-import { RotateCcw } from "lucide-react-native";
+import {
+  CircleCheck,
+  CircleX,
+  Clock,
+  RotateCcw,
+  SquarePen,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react-native";
 import { replacementCancelled } from "@/lib/replacementCancel";
 import { Pressable, Text, View } from "react-native";
 
 import { OrderReference } from "@/components/OrderReference";
+import { ProofSpot, ProofTearLine, ProofTicket, useProofTicketColors } from "@/components/ProofTicket";
 import { ReadyTime } from "@/components/ReadyTime";
 import { StatusChip } from "@/components/StatusChip";
 import { oneOrderOn } from "@/lib/oneOrder";
@@ -10,7 +19,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp, type Order } from "@/lib/api";
 import { groupTag } from "@/lib/basketGroups";
-import { orderReferenceSpoken } from "@/lib/orderReference";
+import { orderReference, orderReferenceSpoken } from "@/lib/orderReference";
 import { orderReadyAt } from "@/lib/orderTracker";
 import { expressSpecLine, readyLine } from "@/lib/express";
 import { readyByDate, readyEarlyLabel, READY_TIME_EXPLANATION } from "@/lib/readyTime";
@@ -25,7 +34,17 @@ import {
   orderStateMeta,
   orderTotalMinor,
   orderWaitingOn,
+  type OrderStatusIcon,
+  type OrderStatusTone,
 } from "@/lib/orderState";
+
+const STATUS_ICONS: Record<OrderStatusIcon, LucideIcon> = {
+  "circle-check": CircleCheck,
+  "triangle-alert": TriangleAlert,
+  "circle-x": CircleX,
+  clock: Clock,
+  "square-pen": SquarePen,
+};
 
 type Props = {
   order: Order;
@@ -33,6 +52,16 @@ type Props = {
   /** Offered where reordering makes sense. Omitted, no reorder row renders. */
   onReorder?: () => void;
   updating?: boolean;
+  /**
+   * Proof presentation on the Orders list (`gg-client-design-1219/11-proof-orders`):
+   * `"ticket"` for the leading waiting-on-you job, `"row"` for hairline list
+   * rows, `"card"` for standalone callers outside the Orders list.
+   */
+  variant?: "card" | "ticket" | "row";
+  /** Hairline top border between `"row"` items. */
+  divided?: boolean;
+  /** Set false when the surrounding list shows `READY_TIME_EXPLANATION` once. */
+  showReadyExplanation?: boolean;
 };
 
 /**
@@ -46,9 +75,18 @@ type Props = {
  * nested button inside a tappable row is ambiguous to touch and to a screen
  * reader.
  */
-export function OrderCard({ order, onPress, onReorder, updating = false }: Props) {
+export function OrderCard({
+  order,
+  onPress,
+  onReorder,
+  updating = false,
+  variant = "card",
+  divided = false,
+  showReadyExplanation = true,
+}: Props) {
   const oneOrderEnabled = usePlatformSettings(s => oneOrderOn(s.settings));
   const colors = useThemeColors();
+  const ticket = useProofTicketColors();
   const meta = updating
     ? { label: "Updating…", tone: "neutral", icon: "clock" } as const
     : orderStateMeta(order);
@@ -100,6 +138,231 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
     .filter(Boolean)
     .join(" · ");
 
+  const refLabel = orderReference(order.id);
+  const accessibilityLabel = updating
+    ? `${order.title}, ${orderReferenceSpoken(order.id) ?? order.id}. Updating order`
+    : `${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : recoveryLine ? `. ${recoveryLine}` : ""}${finishLine ? `. ${finishLine}` : ""}`;
+  const accessibilityHint = updating ? undefined : orderWaitingOn(order, oneOrderEnabled) ?? undefined;
+
+  if (variant === "ticket") {
+    const StatusIcon = STATUS_ICONS[meta.icon];
+    return (
+      <Pressable
+        onPress={onPress}
+        disabled={updating}
+        accessibilityState={{ busy: updating, disabled: updating }}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
+        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+      >
+        <ProofTicket testID="order-card-ticket" compact>
+          <View className="flex-row items-center gap-2">
+            <ProofSpot />
+            <StatusIcon size={14} color={ticket.ink} strokeWidth={2} aria-hidden />
+            <Text className="flex-1 text-body font-bold" style={{ color: ticket.ink }}>
+              {meta.label}
+            </Text>
+          </View>
+          <Text
+            className="mt-2 text-h3 font-bold"
+            style={{ color: ticket.ink }}
+            numberOfLines={2}
+          >
+            {order.title}
+          </Text>
+          <View className="mt-1.5 flex-row flex-wrap items-center gap-x-2 gap-y-1">
+            {refLabel ? (
+              <Text className="text-caption" style={{ color: ticket.inkMuted }}>
+                # {refLabel}
+              </Text>
+            ) : null}
+            {spec ? (
+              <Text className="text-caption" style={{ color: ticket.inkMuted }} numberOfLines={1}>
+                {spec}
+              </Text>
+            ) : null}
+            {order.groupLabel ? (
+              <Text className="text-caption" style={{ color: ticket.inkMuted }}>
+                · {groupTag(order)}
+              </Text>
+            ) : null}
+            {sampleTag ? (
+              <Text className="text-caption" style={{ color: ticket.inkMuted }}>
+                · {sampleTag}
+              </Text>
+            ) : null}
+          </View>
+          {recoveryLine ? (
+            <Text className="mt-2 text-body" style={{ color: ticket.ink }}>
+              {recoveryLine}
+            </Text>
+          ) : null}
+          {finishLine ? (
+            <Text
+              className="mt-2 text-body"
+              style={{ color: ticket.ink }}
+              testID="order-card-finished"
+            >
+              {updating ? "Checking…" : finishLine}
+            </Text>
+          ) : null}
+          {readyBy || expressReady ? (
+            <View className="mt-2">
+              <View aria-hidden={updating} style={updating ? { opacity: 0 } : undefined}>
+                {readyBy ? (
+                  <ReadyTime
+                    promiseBy={order.promiseBy}
+                    early={readyEarlyLabel(order)}
+                    showExplanation={showReadyExplanation}
+                    textColor={ticket.ink}
+                  />
+                ) : (
+                  <Text className="text-body" style={{ color: ticket.ink }}>
+                    {expressReady}
+                  </Text>
+                )}
+              </View>
+              {updating ? (
+                <Text className="absolute text-body" style={{ color: ticket.inkMuted }}>
+                  Checking ready time…
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+          <ProofTearLine spacing={10} />
+          <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <Text className="shrink text-h3 font-bold" style={{ color: ticket.ink }}>
+              {updating ? "—" : money}
+            </Text>
+            <Text className="shrink text-caption" style={{ color: ticket.inkMuted }}>
+              {updating ? "Checking payment…" : moneyNote}
+            </Text>
+          </View>
+        </ProofTicket>
+      </Pressable>
+    );
+  }
+
+  if (variant === "row") {
+    const StatusIcon = STATUS_ICONS[meta.icon];
+    const toneInk = rowToneColor(meta.tone, colors);
+    return (
+      <View
+        testID="order-card-row"
+        className={divided ? "border-t border-outline-subtle" : undefined}
+      >
+        <Pressable
+          onPress={onPress}
+          disabled={updating}
+          accessibilityState={{ busy: updating, disabled: updating }}
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint={accessibilityHint}
+          className="py-3.5"
+        >
+          {({ pressed }) => (
+            <>
+              <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                <Text
+                  className="min-w-0 flex-1 text-body-lg font-bold text-text-primary"
+                  numberOfLines={2}
+                >
+                  {order.title}
+                </Text>
+                <Text className="shrink-0 text-body-lg font-bold text-text-primary">
+                  {updating ? "—" : money}
+                </Text>
+              </View>
+              <View className="mt-1 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <View className="flex-row items-center gap-1.5">
+                  <StatusIcon size={14} color={toneInk} strokeWidth={2} aria-hidden />
+                  <Text className="text-caption font-medium text-text-secondary">{meta.label}</Text>
+                </View>
+                <Text className="shrink text-caption text-text-muted">
+                  {updating ? "Checking payment…" : moneyNote}
+                </Text>
+              </View>
+              {recoveryLine ? (
+                <Text className="mt-1.5 text-body text-text-primary">{recoveryLine}</Text>
+              ) : null}
+              {finishLine ? (
+                <Text
+                  className="mt-1.5 text-body text-text-secondary"
+                  testID="order-card-finished"
+                >
+                  {updating ? "Checking…" : finishLine}
+                </Text>
+              ) : null}
+              {readyBy || expressReady ? (
+                <View className="mt-1.5">
+                  <View aria-hidden={updating} style={updating ? { opacity: 0 } : undefined}>
+                    {readyBy ? (
+                      <ReadyTime
+                        promiseBy={order.promiseBy}
+                        early={readyEarlyLabel(order)}
+                        showExplanation={showReadyExplanation}
+                      />
+                    ) : (
+                      <Text className="text-body text-text-primary">{expressReady}</Text>
+                    )}
+                  </View>
+                  {updating ? (
+                    <Text className="absolute text-body text-text-muted">Checking ready time…</Text>
+                  ) : null}
+                </View>
+              ) : null}
+              <View className="mt-1.5 flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                {refLabel ? (
+                  <Text className="text-caption text-text-muted"># {refLabel}</Text>
+                ) : null}
+                {spec ? (
+                  <Text className="text-caption text-text-muted" numberOfLines={1}>
+                    {spec}
+                  </Text>
+                ) : null}
+                {order.groupLabel ? (
+                  <View className="gg-chip">
+                    <Text className="text-caption text-text-secondary">{groupTag(order)}</Text>
+                  </View>
+                ) : null}
+                {sampleTag ? (
+                  <View className="gg-chip">
+                    <Text className="text-caption text-text-secondary">{sampleTag}</Text>
+                  </View>
+                ) : null}
+              </View>
+              {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0" /> : null}
+            </>
+          )}
+        </Pressable>
+
+        {onReorder ? (
+          <View className="flex-row justify-end pb-2">
+            <Pressable
+              disabled={updating}
+              accessibilityState={{ busy: updating, disabled: updating }}
+              onPress={onReorder}
+              accessibilityRole="button"
+              accessibilityLabel={`Reorder ${order.title}`}
+              style={({ pressed }) => ({
+                minHeight: 44,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                paddingHorizontal: 4,
+                opacity: updating ? 0.5 : pressed ? 0.65 : 1,
+              })}
+            >
+              <RotateCcw size={15} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+              <Text className="text-button text-text-primary">Order this again</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <View className="gg-card-flush">
       <Pressable
@@ -107,8 +370,8 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
         disabled={updating}
         accessibilityState={{ busy: updating, disabled: updating }}
         accessibilityRole="button"
-        accessibilityLabel={updating ? `${order.title}, ${orderReferenceSpoken(order.id) ?? order.id}. Updating order` : `${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${money}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : recoveryLine ? `. ${recoveryLine}` : ""}${finishLine ? `. ${finishLine}` : ""}`}
-        accessibilityHint={updating ? undefined : orderWaitingOn(order, oneOrderEnabled) ?? undefined}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
         className="p-4"
       >
         {({ pressed }) => (
@@ -154,7 +417,11 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
                 {/* Keep the date's measured height so a refresh cannot move the following rows. */}
                 <View aria-hidden={updating} style={updating ? { opacity: 0 } : undefined}>
                   {readyBy ? (
-                    <ReadyTime promiseBy={order.promiseBy} early={readyEarlyLabel(order)} />
+                    <ReadyTime
+                      promiseBy={order.promiseBy}
+                      early={readyEarlyLabel(order)}
+                      showExplanation={showReadyExplanation}
+                    />
                   ) : (
                     <Text className="text-body text-text-primary">{expressReady}</Text>
                   )}
@@ -193,6 +460,21 @@ export function OrderCard({ order, onPress, onReorder, updating = false }: Props
       ) : null}
     </View>
   );
+}
+
+function rowToneColor(tone: OrderStatusTone, colors: ReturnType<typeof useThemeColors>): string {
+  switch (tone) {
+    case "success":
+      return colors.success;
+    case "warning":
+      return colors.warning;
+    case "error":
+      return colors.error;
+    case "info":
+      return colors.info;
+    default:
+      return colors.textSecondary;
+  }
 }
 
 /** The chip on its own line, so a long state label never squeezes the title. */
