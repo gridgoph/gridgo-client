@@ -8,7 +8,8 @@ import { usePushNotifications } from "../usePushNotifications";
  * this install's own store, and a store install never opens the APK download.
  */
 
-const mockRouter = { push: jest.fn() };
+// On a tab with nothing above it: a notice that opens a tab switches to it.
+const mockRouter = { push: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), canDismiss: () => false };
 type PushResponse = {
   notification: { request: { identifier: string; content: { data: unknown; title: string } } };
 };

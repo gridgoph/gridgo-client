@@ -13,7 +13,8 @@ import { useSession } from "@/store/session";
  */
 
 const THREAD = "0f8b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d";
-const mockRouter = { push: jest.fn() };
+// On a tab with nothing above it: a notice that opens a tab switches to it.
+const mockRouter = { push: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), canDismiss: () => false };
 let mockSegments = ["(tabs)", "home"];
 type PushResponse = { notification: { request: { identifier: string; content: { data: unknown } } } };
 let mockTap: (value: PushResponse) => void;
@@ -57,6 +58,7 @@ const signIn = () => useSession.setState({ user: { id: "client", role: "client" 
 
 beforeEach(() => {
   mockRouter.push.mockClear();
+  mockRouter.navigate.mockClear();
   mockSegments = ["(tabs)", "home"];
   mockNative.getLastNotificationResponseAsync.mockReset().mockResolvedValue(null);
   jest.mocked(getOrder).mockReset().mockResolvedValue({ id: "ord1" } as never);
@@ -95,7 +97,7 @@ it("sends a rider's message on an order this person cannot read to the inbox", a
   jest.mocked(getOrder).mockRejectedValue(new Error("forbidden"));
   const hook = await renderHook(() => usePushNotifications());
   await act(async () => { mockTap(delivery("bg")); });
-  await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/(tabs)/notifications"));
+  await waitFor(() => expect(mockRouter.navigate).toHaveBeenCalledWith("/(tabs)/notifications"));
   await hook.unmount();
 });
 

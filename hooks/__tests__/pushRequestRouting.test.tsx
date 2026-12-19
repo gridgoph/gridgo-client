@@ -8,7 +8,8 @@ import { useSession } from "@/store/session";
 import { flowSettings } from "@/test/flowSwitches";
 import { clearLegalGate } from "@/test/legalGate";
 
-const mockRouter = { push: jest.fn() };
+// On a tab with nothing above it: a notice that opens a tab switches to it.
+const mockRouter = { push: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), canDismiss: () => false };
 const mockNative = {
   setNotificationHandler: jest.fn(),
   clearLastNotificationResponseAsync: jest.fn(async () => {}),

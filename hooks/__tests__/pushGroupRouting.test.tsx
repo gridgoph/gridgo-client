@@ -12,7 +12,8 @@ import { useSession } from "@/store/session";
  * the person can no longer read it (removed, or the group is gone).
  */
 
-const mockRouter = { push: jest.fn() };
+// On a tab with nothing above it: a notice that opens a tab switches to it.
+const mockRouter = { push: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), canDismiss: () => false };
 type PushResponse = { notification: { request: { identifier: string; content: { data: unknown } } } };
 let mockTap: (value: PushResponse) => void;
 const mockNative = {
@@ -49,6 +50,7 @@ const tap = (identifier: string): PushResponse => ({
 
 beforeEach(() => {
   mockRouter.push.mockClear();
+  mockRouter.navigate.mockClear();
   jest.mocked(markNotificationRead).mockReset().mockResolvedValue({ id: "n-group", type: "group_on_the_way", groupId: "grp_1" } as never);
   jest.mocked(getExpressGroup).mockReset().mockResolvedValue({ id: "grp_1" } as never);
   useSession.setState({ user: { id: "client", role: "client" } as never });
@@ -68,7 +70,7 @@ it("opens the inbox when the person can no longer read the group", async () => {
   jest.mocked(getExpressGroup).mockRejectedValue(new Error("group_membership_required"));
   const hook = await renderHook(() => usePushNotifications());
   await act(async () => { mockTap(tap("b")); });
-  await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/(tabs)/notifications"));
+  await waitFor(() => expect(mockRouter.navigate).toHaveBeenCalledWith("/(tabs)/notifications"));
   await hook.unmount();
 });
 
