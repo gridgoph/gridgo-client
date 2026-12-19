@@ -1,8 +1,10 @@
 import type { ExpressShop } from "@/lib/api";
 import type { DefaultPlaceSpot } from "@/lib/expressPlace";
 import { oneBody, type Dates, type Timing } from "@/lib/oneOrder";
+import { lineWords } from "@/lib/printerMap";
 import type { Priority, PriorityRanking } from "@/lib/priorities";
-import { dateWords, positive, type Job, type Shop } from "@/lib/serviceOrder";
+import { dateWords, orderedQuantity, positive, type Job, type Shop } from "@/lib/serviceOrder";
+import { quantityUnit } from "@/lib/serviceOptions";
 
 export type Printer = ExpressShop & {
   pickup?: Shop["pickup"];
@@ -25,6 +27,23 @@ export function mapBody(job: Job, timing: Timing, { place, verifiedOnly, previou
 export function canRequest(shop: Printer, mode: Timing["mode"]) {
   return shop.selectable === true && (mode === "dated" || shop.isOpenNow === true) &&
     !!shop.selectionToken && positive(shop.price?.totalMinor ?? 0) && !!shop.readyAt && Number.isFinite(Date.parse(shop.readyAt));
+}
+
+/**
+ * "No line" / "2 in line", only where GRIDGO counted it. Print now reads the
+ * shop's live queue. A dated card carries `jobsAhead: 0` whatever the queue
+ * is, so it says nothing rather than "No line".
+ */
+export function queueWords(shop: Printer, mode: Timing["mode"]) {
+  return mode === "now" && canRequest(shop, mode) ? lineWords(shop.jobsAhead) : null;
+}
+
+/** "Printing · 8 pages" / "Printing · 100 pcs": what the shop's price is for, counted from the job itself. */
+export function printingLabel(job: Job) {
+  const units = orderedQuantity(job);
+  if (!units) return "Printing";
+  const paged = job.service.perPage || !!job.service.express;
+  return "Printing · " + units + " " + (paged ? (units === 1 ? "page" : "pages") : quantityUnit(job.service, units));
 }
 
 export function unavailable(shop: Printer) {

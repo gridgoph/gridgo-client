@@ -2,7 +2,7 @@ import { Hash } from "lucide-react-native";
 import { Text, View } from "react-native";
 
 import { useThemeColors } from "@/hooks/useTheme";
-import { isLongOrderReference, orderReference, orderReferenceSpoken } from "@/lib/orderReference";
+import { orderReference, orderReferenceSpoken, orderReferenceWraps } from "@/lib/orderReference";
 
 type Props = {
   id: string | null | undefined;
@@ -29,10 +29,12 @@ export function OrderReference({ id }: Props) {
     its hyphens so every digit shows. Its corner is 12, not a pill's: on one line (22 tall)
     that draws exactly as the pill does, and on two or three it does not cut into the
     text. The hash keeps its size beside the wrapped text. min-w-0 lets a group break
-    inside itself when even one is wider than a narrow column (Schedule's job row, 2.0). A grouped reference is the pill
-    it always was.
+    inside itself when even one is wider than a narrow column (Schedule's job row, 2.0). The
+    longest grouped reference ("3FF0-128E-105A-77C1") wraps the same way: at text 2.0 it lost
+    its last digits to an ellipsis (review of #690). A twelve-digit reference is the pill it
+    always was.
   */
-  const long = isLongOrderReference(id);
+  const long = orderReferenceWraps(id);
   return (
     <View
       className={`max-w-full flex-row items-center gap-1 self-start border border-outline-subtle bg-surface-variant px-2 py-0.5 ${long ? "rounded-md" : "rounded-pill"}`}

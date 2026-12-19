@@ -6,6 +6,7 @@ import { GroupOrderCard } from "@/components/express/GroupOrderCard";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { Flow } from "@/hooks/useServiceOrder";
 import * as api from "@/lib/api";
+import { artworkErrorMessage } from "@/lib/artworkUpload";
 import { checkedLink, designLinkFormats, linkLabel, linkVerdict, parseDesignLink } from "@/lib/designLink";
 import { expressFileProblem } from "@/lib/express";
 import { EXPRESS_MAX_LINKS, expressLinksOffered } from "@/lib/expressDesignLinks";
@@ -85,7 +86,15 @@ export function Files({ flow, job, missingLink = false, done }: {
       if (limit && isOverLimit(size, limit)) return flow.setError(tooLargeLine(size, limit));
       upload.current = api.uploadFile(asset, "artwork");
       flow.setUploading(true);
-      const file = await upload.current.done.finally(() => flow.setUploading(false));
+      let file: api.StoredFile;
+      try {
+        file = await upload.current.done.finally(() => flow.setUploading(false));
+      } catch (error) {
+        // The reason and what to do about it. "Check your connection" for a
+        // wrong kind of file or one too big sent people round the same refusal.
+        if (live()) flow.setError(artworkErrorMessage(error));
+        return;
+      }
       if (live()) keep(file);
     });
   }
