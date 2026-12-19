@@ -2812,6 +2812,7 @@ export function clearProductCategoryCache(): void {
   productCategoryGeneration++;
   productCategoryCache = null;
   productCategoryInflight = null;
+  inFlightGets.delete(`${liveGeneration()}:${getApiBase()}/taxonomy`);
 }
 
 function readProductTaxonomy(): Promise<ProductTaxonomy> {
