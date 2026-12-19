@@ -9,12 +9,46 @@ import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { claimSlip } from "@/constants/theme";
 import { ApiError } from "@/lib/api";
-import { canShowCard, currentMemberships, isMonthly, memberSinceLabel, orgName, percentOff, upToLine } from "@/lib/memberships";
+import { canShowCard, currentMemberships, isMonthly, leftLine, memberSinceLabel, orgName, percentOff, upToLine } from "@/lib/memberships";
 import { issueMemberCard, type Membership } from "@/lib/membershipsApi";
 import { encodeQr, qrPath } from "@/lib/qr";
 import { useMemberships, useOwnMemberships } from "@/store/memberships";
 
 type Issued = Awaited<ReturnType<typeof issueMemberCard>>["card"];
+
+type CardPerkDisplay = { badge: string | null; active: boolean; uses: string | null };
+
+/** What the card shows for a perk: discount badge, plus monthly cap and remaining uses when capped. */
+function memberCardPerk(perk: Issued["perk"]): CardPerkDisplay | null {
+  if (!perk) return null;
+  if (isMonthly(perk)) {
+    const hasCount = Number.isSafeInteger(perk.left) && perk.left >= 0;
+    const active = perk.available && hasCount && perk.left > 0;
+    const exhausted = hasCount && perk.left === 0;
+    if (!active && !exhausted) return null;
+    return {
+      badge: percentOff(perk).toUpperCase(),
+      active,
+      uses: leftLine(perk),
+    };
+  }
+  const rateBps = (perk as { rateBps?: unknown }).rateBps;
+  if (typeof rateBps === "number" && Number.isSafeInteger(rateBps) && rateBps > 0) {
+    if (!perk.available || (perk.left != null && perk.left <= 0)) return null;
+    return { badge: percentOff({ rateBps }).toUpperCase(), active: true, uses: null };
+  }
+  const amountMinor = (perk as { amountMinor?: unknown }).amountMinor;
+  if (
+    typeof amountMinor === "number" &&
+    Number.isSafeInteger(amountMinor) &&
+    amountMinor > 0 &&
+    perk.available &&
+    perk.left > 0
+  ) {
+    return { badge: upToLine({ amountMinor }), active: true, uses: null };
+  }
+  return null;
+}
 
 /** Tokens live only on the focused screen. Issuing another invalidates the old one. */
 function LiveCard({ membership }: { membership: Membership }) {
@@ -76,12 +110,12 @@ function LiveCard({ membership }: { membership: Membership }) {
   if (!card) return <ActivityIndicator accessibilityLabel="Refreshing member card" />;
   const matrix = encodeQr(card.token, { ecl: "M" });
   const extent = matrix.size + 8;
-  const perk = card.perk;
+  const perkView = memberCardPerk(card.perk);
   return (
     <View className="gap-4 rounded-[26px] bg-member-card p-5">
-      <View className="flex-row items-center gap-3">
+      <View className="flex-row flex-wrap items-center gap-x-3 gap-y-2" testID="member-card-header">
         <OrgTile entry={card} size={46} />
-        <View className="min-w-0 flex-1">
+        <View className="min-w-[120px] flex-1">
           <Text className="text-body-lg font-bold text-slip-paper">{orgName(card)}</Text>
           <Text className="text-caption text-member-muted">GRIDGO partner org</Text>
         </View>
@@ -93,18 +127,29 @@ function LiveCard({ membership }: { membership: Membership }) {
           <Path d={qrPath(matrix, 4)} fill={claimSlip.ink} />
         </Svg>
       </View>
-      <View className="flex-row items-end gap-2">
-        <View className="min-w-0 flex-1">
+      <View className="gap-3">
+        <View className="min-w-0">
           <Text className="text-h3 text-slip-paper">{card.name}</Text>
           <Text className="text-caption text-member-muted">
             Member ID {card.membershipId} · Active until {memberSinceLabel(membership.term.endsOn)}
           </Text>
         </View>
-        {perk && perk.available && perk.left > 0 ? (
-          <View className="rounded-pill bg-action-yellow px-3 py-1">
-            <Text className="text-caption font-bold text-action-yellow-on">
-              {isMonthly(perk) ? percentOff(perk).toUpperCase() : upToLine(perk)}
-            </Text>
+        {perkView ? (
+          <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1" testID="member-card-perk">
+            {perkView.badge ? (
+              <View className={perkView.active
+                ? "rounded-pill bg-action-yellow px-3 py-1"
+                : "rounded-pill border border-member-muted px-3 py-1"}>
+                <Text className={perkView.active
+                  ? "text-caption font-bold text-action-yellow-on"
+                  : "text-caption font-bold text-member-muted"}>
+                  {perkView.badge}
+                </Text>
+              </View>
+            ) : null}
+            {perkView.uses ? (
+              <Text className="shrink text-caption font-medium text-slip-paper">{perkView.uses}</Text>
+            ) : null}
           </View>
         ) : null}
       </View>
