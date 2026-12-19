@@ -63,17 +63,25 @@ export function pathInFront(segments: readonly string[], rootState: unknown): st
 /**
  * Opening the screen a tapped notification names.
  *
- * A plain `push` doubled two things. A notice that opens a tab, tapped while a
- * pushed screen was in front, stacked a second tab shell (see above). And a
- * notice for the order already in front pushed a second copy of it, so Back
- * showed the same order again. An address with a query (a receipt that prints
- * on arrival) is always opened: the query is the point of the tap.
+ * A banner is tapped from anywhere, so this must never take a screen away: the
+ * person may be part-way through an order, a payment proof or a form, and a
+ * screen with a leave guard would swallow the tap or turn it into a step back.
+ * So nothing is popped here, unlike the helpers above.
+ *
+ * - The address already in front is left as it is. A plain `push` opened a
+ *   second copy, and Back showed the same order again. An address with a query
+ *   (a receipt that prints on arrival) is always opened: the query is the point.
+ * - A notice that opens a tab switches tab when the person is on the shell.
+ *   With a screen above the shell it is pushed over that screen, as before, so
+ *   Back returns to what they were doing.
  */
 export function openFromNotification(
-  router: TabRouter & Pick<ReturnType<typeof useRouter>, "push">,
+  router: Pick<ReturnType<typeof useRouter>, "canDismiss" | "navigate" | "push">,
   destination: string,
   inFront: string | null,
 ) {
-  if (destination.startsWith("/(tabs)/")) openTab(router, destination as Href);
-  else if (destination !== inFront) router.push(destination as Href);
+  if (destination.startsWith("/(tabs)/")) {
+    if (router.canDismiss()) router.push(destination as Href);
+    else router.navigate(destination as Href);
+  } else if (destination !== inFront) router.push(destination as Href);
 }

@@ -111,8 +111,26 @@ describe("opening the screen a tapped notification names", () => {
     expect(names()).toEqual(["(tabs)", "order/[id]", "order/[id]"]);
   });
 
-  it("returns to the one tab shell for a notice that opens a tab", async () => {
-    await open("/(tabs)/home", "/order/1");
+  it("keeps every open screen under a notice that opens a tab", async () => {
+    // Popping to the shell here threw away the order, checkout or form the person
+    // was in, and a screen with a leave guard swallowed the tap (PR 697 review).
+    await open("/(tabs)/home", "/order/1", "/checkout");
+    await act(async () => openFromNotification(router, "/(tabs)/orders", navigation.inFront));
+    expect(names()).toEqual(["(tabs)", "order/[id]", "checkout", "(tabs)"]);
+    expect(openTabName()).toBe("orders");
+  });
+
+  it("never pops for a notice that opens a tab", () => {
+    const above = { canDismiss: () => true, push: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), replace: jest.fn() };
+    openFromNotification(above, "/(tabs)/notifications", "/checkout");
+    expect(above.push).toHaveBeenCalledWith("/(tabs)/notifications");
+    expect(above.dismissTo).not.toHaveBeenCalled();
+    expect(above.replace).not.toHaveBeenCalled();
+    expect(above.navigate).not.toHaveBeenCalled();
+  });
+
+  it("switches tab for a notice that opens a tab when nothing is above the shell", async () => {
+    await open("/(tabs)/home");
     await act(async () => openFromNotification(router, "/(tabs)/orders", navigation.inFront));
     expect(names()).toEqual(["(tabs)"]);
     expect(openTabName()).toBe("orders");
