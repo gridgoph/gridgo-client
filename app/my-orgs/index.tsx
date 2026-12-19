@@ -54,6 +54,7 @@ export default function MyOrgsScreen() {
   // An organization account keeps what it held but joins with nothing new.
   const joins = useSession((state) => canJoinOrgs(state.user));
   const empty = memberships !== null && !current.length && !matches.length;
+  const showsCard = !unavailable && current.some(canShowCard);
 
   return (
     <Screen edges={["bottom"]}>
@@ -115,16 +116,20 @@ export default function MyOrgsScreen() {
           </View>
         ) : null}
 
+        {/* One yellow button, on what a member opens this screen for: the card when there is one
+            to show, joining when there is not. Joining another org is then the quiet button. */}
+        {showsCard ? (
+          <PrimaryButton label="Show my member card" onPress={() => router.push(MEMBER_CARD_ROUTE)} />
+        ) : null}
+
         {memberships !== null && !unavailable && joins ? (
           empty ? (
             <PrimaryButton label="Join an org" onPress={join} />
+          ) : showsCard ? (
+            <SecondaryButton label="Join another org" onPress={join} />
           ) : (
             <PrimaryButton label="Join another org" onPress={join} />
           )
-        ) : null}
-
-        {!unavailable && current.some(canShowCard) ? (
-          <SecondaryButton label="Show my member card" onPress={() => router.push(MEMBER_CARD_ROUTE)} />
         ) : null}
 
         {ended.length ? (

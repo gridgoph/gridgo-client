@@ -107,8 +107,8 @@ function sampleOriginalUrl(listing: SampleListing | null): string | null {
 /**
  * One thing GRIDGO can print, as a quote strip.
  *
- * Sample on the left, what it is in the middle, the peso amount and how it is
- * sold on the right — the same strip a shop scans on its own board, minus the
+ * Sample on the left; beside it what it is, then the peso amount and how it is
+ * sold on a row of their own — the same strip a shop scans on its own board, minus the
  * press's name. A client picking flyers is choosing the work, not the shop.
  */
 export function CategorySampleRow({ subcategory, listing, onPress, onStalePhoto, hours }: Props) {
@@ -136,40 +136,35 @@ export function CategorySampleRow({ subcategory, listing, onPress, onStalePhoto,
         accessibilityRole="button"
         accessibilityLabel={sampleLabel(subcategory.name, money, hours)}
         accessibilityHint="Finds GRIDGO's printer for this"
-        className="min-w-0 flex-1 flex-row items-start gap-3"
+        className="min-w-0 flex-1 gap-1 py-3"
         style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
       >
-        <View className="min-w-0 flex-1 gap-1 py-3">
-          <Text className="text-body font-medium text-text-primary" numberOfLines={2}>
-            {subcategory.name}
-          </Text>
-          {subcategory.examples ? (
-            <Text className="text-caption text-text-muted" numberOfLines={2}>
-              {subcategory.examples}
-            </Text>
-          ) : null}
-          {summaryLine ? (
-            <Text className="text-caption text-text-muted">
-              {summaryLine}
-            </Text>
-          ) : null}
-          <ShopHoursLine view={hours ?? null} />
-        </View>
+        <Text className="text-body font-medium text-text-primary" numberOfLines={2}>
+          {subcategory.name}
+        </Text>
+        {/* The price sits under the name across the card's full width. In a third column beside
+            the text it was held to 42% of the row and one line, so the figure a client compares
+            was the one thing cut off ("From ₱580...."), and the text beside it wrapped into six
+            or seven short lines. Same words, own row; the unit follows it and wraps if it must. */}
         {money ? (
-          <View className="max-w-[42%] shrink-0 items-end gap-0.5 py-3">
+          <View className="flex-row flex-wrap items-baseline gap-x-2">
             <GridgoPrice
               clientMinor={money.clientMinor}
               supplierMinor={money.supplierMinor}
               prefix="From "
               className="text-body font-medium text-text-primary"
-              numberOfLines={1}
               waitingWidth="w-20"
             />
-            <Text className="text-right text-caption text-text-secondary" numberOfLines={2}>
-              {money.unit}
-            </Text>
+            <Text className="text-caption text-text-secondary">{money.unit}</Text>
           </View>
         ) : null}
+        {subcategory.examples ? (
+          <Text className="text-caption text-text-muted" numberOfLines={2}>
+            {subcategory.examples}
+          </Text>
+        ) : null}
+        {summaryLine ? <Text className="text-caption text-text-muted">{summaryLine}</Text> : null}
+        <ShopHoursLine view={hours ?? null} />
       </Pressable>
     </View>
   );
