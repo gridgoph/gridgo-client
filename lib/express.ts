@@ -67,6 +67,39 @@ export const EXPRESS_DOCUMENT_TYPES = [
   "image/jpeg",
 ];
 
+/**
+ * Said on the row of a file Express cannot print: what happened, what it
+ * takes and how big, beside the row's "Choose another file". Never a storage
+ * code, and never "Try again": the same file would get the same answer.
+ */
+export const EXPRESS_TYPE_REFUSAL =
+  "Express cannot print this kind of file. Choose a PDF, Word, PNG or JPG file, up to 64 MB (Word up to 16 MB).";
+
+const HEIC_REFUSAL =
+  "iPhone HEIC photos cannot be printed from. In Settings › Camera, choose Most Compatible, or export the image as JPEG first.";
+
+/** Types GRIDGO stores as artwork today; WebP is left to GRIDGO, as before. */
+const SENDABLE_TYPES = new Set([...EXPRESS_DOCUMENT_TYPES, "image/jpg", "image/webp"]);
+const SENDABLE_EXTENSIONS = new Set(["pdf", "docx", "png", "jpg", "jpeg", "webp"]);
+
+/**
+ * Why a picked file is not sent to Express, or null to send it.
+ *
+ * Some pickers ignore the type filter (a file manager, a share from another
+ * app), and the file used to upload whole before GRIDGO refused it, with a
+ * Try again that could never work. Only a file that is plainly another kind
+ * is turned away here: a picker that names no type, or a generic one, is
+ * still sent and GRIDGO reads the bytes.
+ */
+export function expressTypeProblem(name: string, mimeType?: string | null): string | null {
+  const type = (mimeType ?? "").toLowerCase().split(";")[0].trim();
+  const extension = /\.([a-z0-9]+)$/i.exec(name.trim())?.[1]?.toLowerCase() ?? null;
+  if (type === "image/heic" || type === "image/heif" || extension === "heic" || extension === "heif") return HEIC_REFUSAL;
+  if (SENDABLE_TYPES.has(type)) return null;
+  if (extension) return SENDABLE_EXTENSIONS.has(extension) ? null : EXPRESS_TYPE_REFUSAL;
+  return type && type !== "application/octet-stream" ? EXPRESS_TYPE_REFUSAL : null;
+}
+
 /** Plan sizes in millimetres, portrait. */
 export const PLAN_MM: Record<ExpressPlanSize, { width: number; height: number }> = {
   "20x30": { width: 508, height: 762 },
@@ -269,7 +302,7 @@ export function expressLimitProblem(file: Pick<StoredFile, "size" | "detected" |
 /** A file Express can take: uploaded, ready, within its bounds, and with a page count the server read. */
 export function expressFileProblem(file: StoredFile): string | null {
   if (file.state !== "ready") return "Still uploading";
-  if (file.artworkCheck?.status === "failed") return "This file could not be read";
+  if (file.artworkCheck?.status === "failed") return "GRIDGO could not read this file. Save it again as a PDF, then add the new file.";
   const bounds = expressLimitProblem(file);
   if (bounds) return bounds;
   if (filePageCount(file) == null) return "Pages could not be counted. Save it as a PDF and upload again.";
