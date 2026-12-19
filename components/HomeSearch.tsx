@@ -15,6 +15,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { ServiceResults, serviceHref } from "@/components/oneOrder/Services";
 import { useFocusEffect, useRouter } from "expo-router";
 
+import { useFontScale } from "@/hooks/useFontScale";
 import { useThemeColors } from "@/hooks/useTheme";
 import { homeSearch, homeSearchAnnouncement, splitMatch } from "@/lib/homeSearch";
 import type { ProductCategory, ProductSubcategory } from "@/lib/productCategories";
@@ -71,6 +72,8 @@ export function HomeSearch({
   placeholder,
 }: Props) {
   const colors = useThemeColors();
+  const fontScale = useFontScale();
+  const largeText = fontScale > 1.25;
   const inputRef = useRef<TextInput>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -170,17 +173,18 @@ export function HomeSearch({
     <View ref={containerRef}>
       {/* Focus is drawn on the whole field, as on the picker's. */}
       <View
+        testID="home-search-pill"
         className={
           focused
-            ? "flex-row items-center gap-3 rounded-pill border-2 border-accent bg-surface px-4"
-            : "flex-row items-center gap-3 rounded-pill border border-outline bg-surface px-4"
+            ? `min-h-12 flex-row items-center gap-3 ${largeText ? "rounded-xl" : "rounded-pill"} border-2 border-accent bg-surface px-4`
+            : `min-h-12 flex-row items-center gap-3 ${largeText ? "rounded-xl" : "rounded-pill"} border border-outline bg-surface px-4`
         }
       >
         <Search size={18} color={colors.textMuted} strokeWidth={2} />
         <TextInput
           ref={inputRef}
-          className="h-12 flex-1 text-body text-text-primary"
-          style={NO_NATIVE_OUTLINE}
+          className="min-h-12 min-w-0 flex-1 py-2.5 text-body text-text-primary"
+          style={INPUT_STYLE}
           value={query}
           onChangeText={(text) => {
             setQuery(text);
@@ -358,4 +362,4 @@ function Matched({ text, query, className }: { text: string; query: string; clas
  * The wrapper carries the focus ring, so the input must not draw its own.
  * `outlineStyle` is a react-native-web style with no native counterpart.
  */
-const NO_NATIVE_OUTLINE = { outlineStyle: "none" } as unknown as TextStyle;
+const INPUT_STYLE = { outlineStyle: "none", textAlignVertical: "center" } as unknown as TextStyle;
