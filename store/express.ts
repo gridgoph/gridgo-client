@@ -340,20 +340,29 @@ export function activeExpressUploads() {
 }
 
 let previewRead: AbortController | null = null;
-/** How often a pending preparation is read again, and for how long (about two minutes). */
+/**
+ * Short adaptive backoff while fast previews settle, then `PREVIEW_POLL_MS`
+ * for every later poll (about two minutes total).
+ */
+export const PREVIEW_POLL_BACKOFF_MS = [150, 250, 400, 750] as const;
 export const PREVIEW_POLL_MS = 1500;
 export const PREVIEW_POLL_LIMIT = 80;
 /** Said when the pages are still pending after every poll: the step offers Try again. */
 export const PREVIEW_STALLED = "Your pages are taking longer than usual to prepare.";
 
-export function waitForPreviewPoll(signal?: AbortSignal) {
+/** Wait after poll `attempt` (0-based): 150, 250, 400, 750, then 1500 ms. */
+export function previewPollDelayMs(attempt: number): number {
+  return PREVIEW_POLL_BACKOFF_MS[attempt] ?? PREVIEW_POLL_MS;
+}
+
+export function waitForPreviewPoll(signal?: AbortSignal, delayMs = PREVIEW_POLL_MS) {
   return new Promise<void>((resolve) => {
     const finish = () => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", finish);
       resolve();
     };
-    const timer = setTimeout(finish, PREVIEW_POLL_MS);
+    const timer = setTimeout(finish, delayMs);
     if (signal?.aborted) finish();
     else signal?.addEventListener("abort", finish);
   });
@@ -610,7 +619,7 @@ async function prepareUntilSettled(
     });
     store.set({ previews, measures });
     if (!files.some((row) => row.status === "pending")) return files;
-    await waitForPreviewPoll(signal);
+    await waitForPreviewPoll(signal, previewPollDelayMs(attempt));
     if (!alive()) return null;
   }
   return "stalled";
@@ -1508,7 +1517,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
 
   preparePreview: async () => {
     const state = get();
-    if (state.sample || state.group || state.printVersion !== 2 || !state.prints.length) return;
+    if (state.leaving || state.sample || state.group || state.printVersion !== 2 || !state.prints.length) return;
     if (state.files.some((file) => expressFileProblem(file))) return;
     const prints = state.prints;
     if (previewsSettled(state, prints)) return;
@@ -1657,6 +1666,7 @@ useExpress.subscribe((state, previous) => {
       state.fulfilment !== previous.fulfilment || state.shopsOnly !== previous.shopsOnly || state.verifiedOnly !== previous.verifiedOnly) {
     cancelFromPriceReads();
   }
+  if (state.leaving && !previous.leaving) previewRead?.abort();
   // A printer read still out was asked for the previous prints (a file
   // added or removed changes them too): its answer must not land, nor touch
   // the pick. The screen asks again for these prints.
