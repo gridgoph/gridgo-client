@@ -120,7 +120,7 @@ function LiveCard({ membership }: { membership: Membership }) {
         </View>
         <Text className="text-caption font-bold text-action-yellow">GRIDGO</Text>
       </View>
-      <View className="aspect-square w-full max-w-[200px] self-center overflow-hidden rounded-card bg-slip-paper"
+      <View className="aspect-square w-full max-w-[320px] self-center overflow-hidden rounded-card bg-slip-paper"
         accessible accessibilityRole="image" accessibilityLabel={`Member QR for ${orgName(card)}`}>
         <Svg width="100%" height="100%" viewBox={`0 0 ${extent} ${extent}`}>
           <Path d={qrPath(matrix, 4)} fill={claimSlip.ink} />
@@ -173,7 +173,8 @@ export default function MemberCardScreen() {
           {active && !unavailable ? (
             <>
               <LiveCard key={active.id} membership={active} />
-              <View className="flex-row flex-wrap gap-2">
+              {/* A picker only when there is something to pick: the card already names a member's one org. */}
+              {orgs.length > 1 ? <View className="flex-row flex-wrap gap-2">
                 {orgs.map((org) => (
                   <Pressable key={org.id} accessibilityRole="button" disabled={!canShowCard(org)}
                     accessibilityState={{ selected: org === active, disabled: !canShowCard(org) }}
@@ -184,7 +185,7 @@ export default function MemberCardScreen() {
                     </Text>
                   </Pressable>
                 ))}
-              </View>
+              </View> : null}
               <View className="gg-card gap-2">
                 <Text className="text-body-lg font-bold text-text-primary">Show this at events</Text>
                 <Text className="text-body text-text-secondary">
