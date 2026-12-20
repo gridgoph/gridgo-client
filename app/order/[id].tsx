@@ -1254,6 +1254,7 @@ function MoneyDetails({
         />
         {pinChange ? (
           <SpecRow
+            whole
             label={pinChange.feeDifferenceMinor > 0 ? "New pin · paid by QR" : "New pin · delivery-fee credit"}
             value={`${pinChange.feeDifferenceMinor > 0 ? "+" : "−"}${formatPhp(Math.abs(pinChange.feeDifferenceMinor))}`}
           />

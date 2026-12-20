@@ -4,6 +4,7 @@ import OrderDetailScreen from "@/app/order/[id]";
 import { ORDER_SECTIONS_FOLDED, useOrderSections } from "@/store/orderSections";
 import { useSurvey } from "@/store/survey";
 import { completedOrder, receivedOrder } from "@/test/receivedOrder";
+import { refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
 jest.mock("expo-router", () => ({
@@ -34,6 +35,30 @@ afterEach(async () => {
 beforeEach(() => {
   useSurvey.getState().reset();
   api.listOrderRefunds.mockResolvedValue([]);
+});
+
+it("keeps the QR surcharge for a new delivery pin together with its plus sign", async () => {
+  useOrderSections.setState({ open: { ...ORDER_SECTIONS_FOLDED, payment: true } });
+  const point = { lat: 7.1, lng: 125.6, label: "New address" };
+  const at = "2026-09-27T08:00:00Z";
+  api.getOrder.mockResolvedValue(refundOrder({
+    effectiveTotalMinor: 117500,
+    deliveryPin: {
+      version: 2, status: "confirmed", requestedAt: at, confirmedAt: at,
+      point, zone: "central", notes: "", receiverName: "",
+      changeUsed: true, canConfirm: false, canChange: false,
+      change: {
+        id: "pin_change", status: "applied", point, zone: "central", distanceMeters: 4000,
+        deliveryFeeMinor: 7500, feeDifferenceMinor: 2500, createdAt: at, appliedAt: at,
+      },
+    },
+  }));
+  await renderScreen(<OrderDetailScreen />);
+
+  expect(await screen.findByText("New pin · paid by QR")).toBeTruthy();
+  const surcharge = screen.getByText("+₱25.00");
+  expect(surcharge.parent?.props.className.split(" ")).toContain("flex-wrap");
+  expect(surcharge.props.className.split(" ")).not.toContain("shrink");
 });
 
 it("separates collected cash from the QR change and keeps the signed amount together", async () => {
