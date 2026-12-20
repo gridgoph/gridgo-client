@@ -40,6 +40,8 @@ const MAKING_STATES = ["production", "supplier_self_qc"];
 /** Tailwind `w-20` and `gap-3`: the latest photo and the space before it. */
 const PHOTO_WIDTH = 80;
 const PHOTO_GAP = 12;
+/** StatusChip's icon plus gg-chip gap, horizontal padding and borders. */
+const CHIP_INSETS = 13 + 6 + 2 * 12 + 2;
 
 type Props = {
   order: Order;
@@ -121,12 +123,18 @@ export function LatestProgressCard({ order, note }: Props) {
       : null;
 
   const [topWidth, setTopWidth] = useState(0);
-  const [headlineWidths, setHeadlineWidths] = useState<TextWidths | null>(null);
-  // Only a word wider than the column beside the photo moves the photo: the headline may
-  // take as many lines as it needs, but never splits a word.
+  const [textWidths, setTextWidths] = useState<TextWidths | null>(null);
+  // When the status chip is the only production title, keep it on one line beside
+  // the photo or give it the full row. A separate headline can wrap between words.
+  const measuredTitle = headline ?? (order.state === "production" ? meta.label : null);
+  const besidePhoto = topWidth - PHOTO_WIDTH - PHOTO_GAP;
   const photoBelow =
-    newest != null && topWidth > 0 && headlineWidths != null &&
-    !fitsBeside({ space: topWidth - PHOTO_WIDTH - PHOTO_GAP, ...headlineWidths, lines: Number.MAX_SAFE_INTEGER });
+    newest != null && measuredTitle != null && topWidth > 0 && textWidths != null &&
+    !fitsBeside({
+      space: headline ? besidePhoto : besidePhoto - CHIP_INSETS,
+      ...textWidths,
+      lines: headline ? Number.MAX_SAFE_INTEGER : 1,
+    });
 
   const stage = orderStageIndex(order.state, order.fulfillmentMode, atShop);
   const when = latest ? formatRelativeTime(latest.at) : null;
@@ -204,11 +212,11 @@ export function LatestProgressCard({ order, note }: Props) {
               <Text className="text-body text-text-secondary">{note}</Text>
             ) : null}
           </View>
-          {headline && newest ? (
+          {measuredTitle && newest ? (
             <TextMeasure
-              text={headline}
-              className="text-h3"
-              onMeasure={setHeadlineWidths}
+              text={measuredTitle}
+              className={headline ? "text-h3" : "text-caption"}
+              onMeasure={setTextWidths}
               testID="latest-progress-headline-measure"
             />
           ) : null}
