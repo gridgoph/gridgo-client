@@ -82,6 +82,29 @@ describe("folded summaries", () => {
     expect(artworkSummary({ files: 1, links: 0, inProof: true })).toBe("Shown in the proof above");
   });
 
+  it("keeps the cash status separate from confirmed QR changes", () => {
+    const order = {
+      cash: { method: "cash", status: "collected", version: 3 },
+      totalMinor: 10150,
+      supplementalTotalMinor: 7250,
+      changeRequests: [
+        { status: "applied", totalMinor: 5000 },
+        { status: "applied", totalMinor: 2250 },
+        { status: "pending_confirmation", totalMinor: 1000 },
+      ],
+    } as Order;
+    expect(paymentSummary(order)).toBe("Paid ₱101.50 in cash on delivery · ₱72.50 by QR · Total ₱174.00");
+    expect(paymentSummary({ ...order, cash: { method: "cash", status: "due", version: 1 } }))
+      .toBe("₱101.50 due on delivery · ₱72.50 paid by QR · Total ₱174.00");
+    expect(paymentSummary({ ...order, changeRequests: undefined }))
+      .toBe("Paid ₱101.50 in cash on delivery · Changes ₱72.50 · Total ₱174.00");
+    expect(paymentSummary({ ...order, cash: { method: "cash", status: "no_show_repaid", version: 4 } }))
+      .toBe("Cash order · repaid online · Total ₱174.00");
+    expect(paymentSummary({ ...order, changeRequests: [], supplementalTotalMinor: undefined }))
+      .toBe("Paid in cash on delivery · ₱101.50");
+    expect(paymentSummary({ ...order, cash: undefined })).toBe("Total ₱174.00");
+  });
+
   it("gives the fee-inclusive total, or the estimate before a shop takes the job", () => {
     expect(paymentSummary({ totalMinor: 112500 } as Order)).toBe("Total ₱1,125.00");
     expect(
