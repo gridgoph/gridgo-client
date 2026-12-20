@@ -45,24 +45,34 @@ describe("Documents price", () => {
   const normal = Dimensions.get("window");
   afterAll(() => Dimensions.set({ window: normal }));
 
-  it.each([[320, 1], [390, 1], [390, 1.35], [390, 2]])("keeps the word and full price at %dpx and %sx", async (width, fontScale) => {
-    Dimensions.set({ window: { width, height: 844, scale: 2, fontScale } });
-    await renderScreen(<DocsScreen />);
-    const row = within(screen.getByTestId("docs-express"));
-    const price = await row.findByText("from ₱2.90");
-    const details = row.getByText("Documents").parent!.parent!;
-    const column = price.parent!;
-    expect(column.parent).toBe(details.parent);
-    expect(details.parent!.props.className).toContain("flex-wrap");
-    expect(column.props.className).not.toContain("max-w-");
-    expect(price.props.numberOfLines).toBeUndefined();
-    expect(row.getByText("per page")).toBeTruthy();
-    // Page/card insets and icon take 114px. Satoshi measures 85px for
-    // Documents and 73px for the price at 1x, plus a 10px column gap.
-    const basis = details.props.style.flexBasis;
-    expect(basis).toBeGreaterThanOrEqual(85 * fontScale);
-    expect(basis + 10 + 73 * fontScale > width - 114).toBe(fontScale > 1);
-  });
+  // Jest renders the layout chosen by the component, but does not run Yoga.
+  // Check the actual Android line breaks with scripts/check-docs-card.py.
+  it.each([320, 360, 390].flatMap(width => [1, 1.35, 2].map(fontScale => [width, fontScale])))(
+    "places the full price at %d dp and %sx",
+    async (width, fontScale) => {
+      Dimensions.set({ window: { width, height: 800, scale: 2, fontScale } });
+      await renderScreen(<DocsScreen />);
+      const row = within(screen.getByTestId("docs-express"));
+      const price = await row.findByText("from ₱2.90");
+      const heading = row.getByText("Documents").parent!;
+      const details = heading.parent!;
+      const column = price.parent!;
+      const content = details.parent!;
+
+      expect(row.getByTestId("docs-express-bolt").parent).toBe(heading);
+      expect(heading.props.className).toContain("flex-wrap");
+      expect(content.children).toEqual([details, column]);
+      expect(column.props.className).not.toContain("max-w-");
+      expect(price.props.numberOfLines).toBeUndefined();
+      expect(row.getByText("per page").parent).toBe(column);
+      if (fontScale === 1) {
+        expect(content.props.className).toContain("flex-row");
+      } else {
+        expect(content.props.className).toContain("flex-col");
+        expect(details.props.style?.flexBasis).toBeUndefined();
+      }
+    },
+  );
 });
 
 it("asks how soon from the pinned row before the Express upload", async () => {

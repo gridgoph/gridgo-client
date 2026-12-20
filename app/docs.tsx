@@ -199,9 +199,9 @@ function ExpressRow({
 }) {
   const colors = useThemeColors();
   const fontScale = useFontScale();
-  // At 1x, leave room for a price beside Documents even on a 320px phone.
-  // At large text, give the details more room before wrapping the price.
-  const detailsBasis = (fontScale > 1.25 ? 140 : 116) * fontScale;
+  // Android can shrink the details beside the price even with a large flex
+  // basis. Give each its own row at large text so the tag can wrap intact.
+  const stackPrice = fontScale > 1.25;
   return (
     <Pressable
       testID="docs-express"
@@ -212,8 +212,8 @@ function ExpressRow({
       style={({ pressed }) => ({ borderWidth: 2, borderColor: colors.actionYellow, opacity: pressed ? 0.7 : 1 })}
     >
       <GlyphTile glyph="document" raised />
-      <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-2.5">
-        <View style={{ flexBasis: detailsBasis, flexGrow: 1, flexShrink: 1 }}>
+      <View className={stackPrice ? "min-w-0 flex-1 flex-col gap-2.5" : "min-w-0 flex-1 flex-row flex-wrap items-center gap-2.5"}>
+        <View style={stackPrice ? undefined : { flexBasis: 116 * fontScale, flexGrow: 1, flexShrink: 1 }}>
           <View className="flex-row flex-wrap items-center gap-2">
             <Text className="text-body-lg font-bold text-text-primary">{EXPRESS_DOCS.name}</Text>
             <View testID="docs-express-bolt" className="flex-row items-center gap-1 rounded-pill bg-action-yellow px-2 py-0.5">
