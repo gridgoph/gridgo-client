@@ -9,6 +9,7 @@ import { GridgoPrice } from "@/components/GridgoPrice";
 import { Pressable } from "@/components/Pressable";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { Screen } from "@/components/Screen";
+import { useFontScale } from "@/hooks/useFontScale";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useStartPrintJob } from "@/hooks/useStartPrintJob";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -167,15 +168,15 @@ function GlyphTile({ glyph, raised = false }: { glyph: DocsGlyph; raised?: boole
   );
 }
 
-function PriceColumn({ listing, unit }: { listing: api.CatalogItem; unit: string }) {
+function PriceColumn({ listing, unit, wrap = false }: { listing: api.CatalogItem; unit: string; wrap?: boolean }) {
   return (
-    <View className="max-w-[34%] shrink-0 items-end">
+    <View className={wrap ? "ml-auto items-end" : "max-w-[34%] shrink-0 items-end"}>
       <GridgoPrice
         clientMinor={listing.clientFromPriceMinor ?? null}
         supplierMinor={listing.fromPriceMinor}
         prefix="from "
         className="text-body font-bold text-text-primary"
-        numberOfLines={1}
+        numberOfLines={wrap ? undefined : 1}
         waitingWidth="w-16"
       />
       <Text className="text-right text-caption text-text-secondary" numberOfLines={1}>
@@ -197,6 +198,10 @@ function ExpressRow({
   onPress: () => void;
 }) {
   const colors = useThemeColors();
+  const fontScale = useFontScale();
+  // At 1x, leave room for a price beside Documents even on a 320px phone.
+  // At large text, give the details more room before wrapping the price.
+  const detailsBasis = (fontScale > 1.25 ? 140 : 116) * fontScale;
   return (
     <Pressable
       testID="docs-express"
@@ -207,28 +212,30 @@ function ExpressRow({
       style={({ pressed }) => ({ borderWidth: 2, borderColor: colors.actionYellow, opacity: pressed ? 0.7 : 1 })}
     >
       <GlyphTile glyph="document" raised />
-      <View className="min-w-0 flex-1">
-        <View className="flex-row flex-wrap items-center gap-2">
-          <Text className="text-body-lg font-bold text-text-primary">{EXPRESS_DOCS.name}</Text>
-          <View testID="docs-express-bolt" className="flex-row items-center gap-1 rounded-pill bg-action-yellow px-2 py-0.5">
-            <Zap size={10} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} />
-            <Text className="text-caption font-bold text-action-yellow-on">EXPRESS</Text>
+      <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-2.5">
+        <View style={{ flexBasis: detailsBasis, flexGrow: 1, flexShrink: 1 }}>
+          <View className="flex-row flex-wrap items-center gap-2">
+            <Text className="text-body-lg font-bold text-text-primary">{EXPRESS_DOCS.name}</Text>
+            <View testID="docs-express-bolt" className="flex-row items-center gap-1 rounded-pill bg-action-yellow px-2 py-0.5">
+              <Zap size={10} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} />
+              <Text className="text-caption font-bold text-action-yellow-on">EXPRESS</Text>
+            </View>
           </View>
-        </View>
-        <Text className="text-caption text-text-secondary" numberOfLines={1}>
-          {EXPRESS_DOCS.line}
-        </Text>
-        {readyLine ? (
-          <Text className="text-caption font-bold text-success" numberOfLines={2}>
-            {readyLine}
+          <Text className="text-caption text-text-secondary" numberOfLines={1}>
+            {EXPRESS_DOCS.line}
           </Text>
+          {readyLine ? (
+            <Text className="text-caption font-bold text-success" numberOfLines={2}>
+              {readyLine}
+            </Text>
+          ) : null}
+        </View>
+        {listing ? (
+          <PriceColumn listing={listing} unit={unitLine(listing)} wrap />
+        ) : loading ? (
+          <SkeletonBlock className="h-10 w-16 rounded-field" />
         ) : null}
       </View>
-      {listing ? (
-        <PriceColumn listing={listing} unit={unitLine(listing)} />
-      ) : loading ? (
-        <SkeletonBlock className="h-10 w-16 rounded-field" />
-      ) : null}
     </Pressable>
   );
 }

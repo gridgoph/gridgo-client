@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { BellSwing } from "@/components/BellSwing";
 import { fontFamily } from "@/constants/fonts";
+import { useFontScale } from "@/hooks/useFontScale";
 import { useThemeColors } from "@/hooks/useTheme";
 
 type Props = {
@@ -18,7 +19,7 @@ type Props = {
 
 /** The glyph, and the plate that sits on its corner. */
 const GLYPH = 22;
-const BADGE = 19;
+const BADGE_MAX_SCALE = 1.25;
 const RING = 2;
 
 /**
@@ -54,7 +55,8 @@ const RING = 2;
  * every side) at -8/-9, where the plate covers the bag's corner and leaves the
  * flap and the top rail legible underneath. That still clears the 44×44 hit
  * target by 2px on the right and 3px at the top, so nothing clips, and "9+"
- * grows leftward from a fixed right edge.
+ * grows leftward from a fixed right edge. As text scales, the plate grows
+ * upward from the glyph midpoint, stopping at the top of the hit target.
  *
  * Figures are tabular so 1, 3 and 9+ occupy one width and the plate does not
  * twitch as the basket changes. Colour and type go through `style` because
@@ -64,6 +66,9 @@ const RING = 2;
 export function HeaderIconButton({ icon: Icon, accessibilityLabel, onPress, count, swing }: Props) {
   const colors = useThemeColors();
   const badge = count ?? 0;
+  // Size the plate explicitly so the 22px glyph cannot constrain "9+".
+  const scale = Math.min(BADGE_MAX_SCALE, Math.max(1, useFontScale()));
+  const height = Math.ceil(12 * scale) + 7;
   const wide = badge > 9;
   const label = wide ? "9+" : String(badge);
   const glyph = (
@@ -93,12 +98,11 @@ export function HeaderIconButton({ icon: Icon, accessibilityLabel, onPress, coun
                 pointerEvents="none"
                 style={{
                   position: "absolute",
-                  top: -8,
+                  bottom: GLYPH / 2,
                   right: -9,
-                  minWidth: BADGE,
-                  height: BADGE,
-                  paddingHorizontal: wide ? 3 : 0,
-                  borderRadius: BADGE / 2,
+                  width: wide ? Math.ceil(18 * scale) + 8 : height,
+                  height,
+                  borderRadius: height / 2,
                   backgroundColor: colors.accent,
                   borderWidth: RING,
                   borderColor: colors.canvas,
@@ -108,6 +112,7 @@ export function HeaderIconButton({ icon: Icon, accessibilityLabel, onPress, coun
               >
                 <Text
                   numberOfLines={1}
+                  maxFontSizeMultiplier={BADGE_MAX_SCALE}
                   style={{
                     color: colors.accentOn,
                     fontFamily: fontFamily.bold,
