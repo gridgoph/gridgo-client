@@ -76,6 +76,22 @@ function sectionButton(title: string) {
   return screen.getByRole("button", { name: new RegExp(`^${title}\\. `) });
 }
 
+it("shows the production phase and near ready time once each", async () => {
+  const promiseBy = new Date(Date.now() + 3_600_000).toISOString();
+  api.getOrder.mockResolvedValue(refundOrder({
+    state: "production",
+    timeline: [{ at: "2026-09-27T08:00:00+08:00", state: "production", note: "In production" }],
+    productionProgress: { status: "waiting_for_photo", photos: [] },
+    promiseBy,
+  }));
+  useOrderSections.setState({ open: { ...ORDER_SECTIONS_FOLDED, specifications: true } });
+  await renderScreen(<OrderDetailScreen />);
+
+  await screen.findByText("Waiting for a progress photo");
+  expect(screen.getAllByText(/ready by/i)).toHaveLength(1);
+  expect(screen.getAllByText("In production")).toHaveLength(1);
+});
+
 it("leads with the latest progress and folds the record, each heading saying what it holds", async () => {
   await renderScreen(<OrderDetailScreen />);
 

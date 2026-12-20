@@ -812,7 +812,11 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
           {finishLine ? (
             <Text className="text-body text-text-primary" testID="order-finished-at">{finishLine.label}</Text>
           ) : (
-            <ReadyTime promiseBy={order.promiseBy ?? order.scheduling?.readyBy} early={readyEarlyLabel(order)} />
+            <ReadyTime
+              promiseBy={order.promiseBy ?? order.scheduling?.readyBy}
+              early={readyEarlyLabel(order)}
+              showNearLine={order.state !== "production"}
+            />
           )}
         </View>
         <ChangeHistory order={order} />

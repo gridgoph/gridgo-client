@@ -19,6 +19,7 @@
 
 import type { DeliveryPin, DeliveryPinChange, Order, PlatformSettings } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
+import { isCashOrder } from "@/lib/cash";
 import type { OrderNextAction } from "@/lib/orderState";
 
 export const PIN_LABEL_MAX = 240;
@@ -63,6 +64,8 @@ export function pinZoneLabel(
   return band?.label || ZONE_FALLBACK[zone] || null;
 }
 
+type PinOrder = Pick<Order, "deliveryPin" | "fulfillmentMode" | "cash"> & { state?: Order["state"] };
+
 export type DeliveryPinView =
   /** Production finished and nobody has said they will be there yet. */
   | { kind: "ask"; pin: DeliveryPin; lapsed: DeliveryPinChange | null }
@@ -71,16 +74,18 @@ export type DeliveryPinView =
   /** The payment is with Operations. Nothing to do. */
   | { kind: "checking"; pin: DeliveryPin; change: DeliveryPinChange }
   /** Confirmed, changed, or simply in use. */
-  | { kind: "set"; pin: DeliveryPin; lapsed: DeliveryPinChange | null };
+  | { kind: "set"; pin: DeliveryPin; lapsed: DeliveryPinChange | null; readOnly?: boolean };
 
 /**
  * Which one face the pin shows. A proposal that was never paid for is dropped
  * from the ask once a rider is assigned (the window closed on it), or once the
  * client said they will be at the original pin after proposing it.
  */
-export function deliveryPinView(order: Pick<Order, "deliveryPin" | "fulfillmentMode"> & { state?: Order["state"] }): DeliveryPinView | null {
+export function deliveryPinView(order: PinOrder): DeliveryPinView | null {
   const pin = order.deliveryPin;
   if (!pin || order.fulfillmentMode === "pickup") return null;
+  // The API rejects every cash delivery-pin write before it checks the projected pin flags.
+  if (isCashOrder(order)) return { kind: "set", pin, lapsed: null, readOnly: true };
   const change = pin.change ?? null;
   if (change?.status === "pending_confirmation") return { kind: "checking", pin, change };
   let lapsed: DeliveryPinChange | null = null;
@@ -95,7 +100,7 @@ export function deliveryPinView(order: Pick<Order, "deliveryPin" | "fulfillmentM
 }
 
 /** True while the pin asks something of the client: Home's docket and the order's yellow. */
-export function deliveryPinNeedsClient(order: Pick<Order, "deliveryPin" | "fulfillmentMode"> & { state?: Order["state"] }): boolean {
+export function deliveryPinNeedsClient(order: PinOrder): boolean {
   if (inTrip(order.state)) return false;
   const view = deliveryPinView(order);
   return view?.kind === "ask" || view?.kind === "pay";
@@ -149,7 +154,7 @@ export function appliedChangeLine(change: DeliveryPinChange | null | undefined):
 }
 
 /** Home's docket verb, keyed to the action (see `OrderNextAction`). */
-export function deliveryPinNextAction(order: Pick<Order, "deliveryPin" | "fulfillmentMode"> & { state?: Order["state"] }): OrderNextAction | null {
+export function deliveryPinNextAction(order: PinOrder): OrderNextAction | null {
   if (inTrip(order.state)) return null;
   const view = deliveryPinView(order);
   if (view?.kind === "ask") {

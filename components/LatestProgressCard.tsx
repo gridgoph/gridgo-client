@@ -87,7 +87,8 @@ export function LatestProgressCard({ order, note }: Props) {
   // Cannot be paid in cash: the newest step ("Waiting for payment", "Ready for pickup") is not
   // what the client does next. GRIDGO's instruction leads instead; the history keeps the steps.
   const blockedLine = voucherCashBlockedLine(order);
-  const headline = blockedLine ?? latest?.title ?? null;
+  const title = blockedLine ?? latest?.title ?? null;
+  const headline = order.state === "production" && title === meta.label ? null : title;
   // Expanded, the history leads with the hold too, and its payment step reads as past.
   const blockedHistory = voucherCashBlockedHistory(order);
 
