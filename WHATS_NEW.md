@@ -21,6 +21,17 @@ Changes that have merged but are not released yet. Each one is a file in [`whats
 
 <!-- CI adds each release below this line. -->
 
+## 1.0.1200 (Improvement)
+
+- Alerts now matches the tab name across the app, and cancelled jobs show Cancelled instead of pickup wording.
+- Removing an Express file now keeps Undo available longer when a screen reader is on.
+- Checkout now highlights your total and Place order on a high-contrast job ticket.
+- Live delivery tracking now puts your rider status, steps and actions on a high-contrast job ticket.
+- Orders now highlights the job waiting on you on a high-contrast ticket and lists other jobs in clean hairline rows.
+- Account now puts Member card on a high-contrast ticket, folds Founding User to one row, and lifts Invite a friend up.
+- Home now stays readable with no clipped labels or split words at large phone text sizes.
+- Organization officers can now crop large or non-square photos when uploading a partner logo.
+
 ## 1.0.1185 (New feature)
 
 - You can finish signing up after a restart and complete the extra check when changing your password.
