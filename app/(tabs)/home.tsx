@@ -586,7 +586,7 @@ export default function HomeScreen() {
 
               <View
                 testID="home-bottom-tiles"
-                className={stackBottomTiles ? "flex-col gap-3" : "flex-row items-stretch gap-3"}
+                className={stackBottomTiles ? "mt-2 flex-col gap-3" : "mt-2 flex-row items-stretch gap-3"}
               >
                 {/* A bare column: flex-basis counts a tile's own padding and border, and only the left tile carries them. */}
                 <View

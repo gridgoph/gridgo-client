@@ -271,7 +271,7 @@ export function NotificationCard({ group, read, onOpen, onMarkRead, applicationN
                     {presented.reference || onOpen ? (
                       <View testID="notification-job-line" className="flex-row items-center justify-between gap-2">
                         <View className="min-w-0 flex-1">
-                          {presented.reference ? <OrderReference id={notification.orderId} /> : null}
+                          {presented.reference ? <OrderReference id={notification.orderId} wrap /> : null}
                         </View>
                         {onOpen ? <ChevronRight size={18} color={colors.textSecondary} /> : null}
                       </View>

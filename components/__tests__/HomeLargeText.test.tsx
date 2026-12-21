@@ -128,7 +128,7 @@ it("keeps the Home search placeholder on one unclipped line at 2.0x while leavin
   expect(hint.props.numberOfLines).toBe(1);
   expect(hint.props.ellipsizeMode).toBe("tail");
   expect(hint.props.maxFontSizeMultiplier).toBe(1.5);
-  expect(hint.props.children).toBe("Hello Maria, what are we printing?");
+  expect(hint.props.children).toBe("Search prints");
 
   // Typing immediately clears the single-line placeholder overlay.
   await fireEvent.changeText(inputAt2x, "flyer");

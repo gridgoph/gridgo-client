@@ -49,7 +49,7 @@ it.each([
   expect(heading.getByText(name).props.numberOfLines).toBeUndefined();
   expect(heading.queryByText(reference)).toBeNull();
   const ref = footer.getByText(reference);
-  if (reference.length >= 19) expect(ref.props.numberOfLines).toBeUndefined();
+  expect(ref.props.numberOfLines).toBeUndefined();
   expect(footer.queryByText(name)).toBeNull();
   expect(screen.getByLabelText(/Unread.*Thesis hardbound.*Order reference/)).toBeTruthy();
 });

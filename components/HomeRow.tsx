@@ -118,7 +118,7 @@ function HomeRow({ headline, onPress, accessibilityLabel, leading, children }: R
         <>
           {leading}
           <View className="min-w-0 flex-1">
-            <Text className="text-body-lg font-bold text-text-primary" numberOfLines={2}>
+            <Text className="text-body-lg font-bold text-text-primary">
               {headline}
             </Text>
             {children}
@@ -157,7 +157,7 @@ export function HomeActionRow({ order, onPress, updating = false }: { order: Ord
       accessibilityLabel={`${headline}, ${order.title}`}
       leading={<ToneMark icon={action?.icon ?? meta.icon} tone={action?.tone ?? meta.tone} />}
     >
-      <Text className="mt-0.5 text-body text-text-secondary" numberOfLines={1}>
+      <Text className="mt-0.5 text-body text-text-secondary">
         {order.title}
       </Text>
     </HomeRow>

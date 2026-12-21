@@ -1,1 +1,1 @@
-- Open Quick actions from the new illustrated tabs to track a print, reorder or chat with GRIDGO.
+- Find prints and Quick actions with illustrated shortcuts, compare Docs prices and see which job needs you in Alerts.

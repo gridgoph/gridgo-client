@@ -199,9 +199,9 @@ export function HomeSearch({
                 numberOfLines={1}
                 ellipsizeMode="tail"
                 maxFontSizeMultiplier={1.5}
-                className="text-body text-text-muted"
+                className="text-body text-text-secondary"
               >
-                {hint}
+                Search prints
               </Text>
             </View>
           ) : null}
