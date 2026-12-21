@@ -49,10 +49,10 @@ describe("EmptyCheckout", () => {
     const onHome = jest.fn();
     await renderEmptyCheckout(onStart, onHome);
 
-    expect(screen.getByText("Nothing to print yet")).toBeTruthy();
-    expect(screen.getByText("Choose a product to get started.")).toBeTruthy();
+    expect(screen.getByText("Your bag is empty")).toBeTruthy();
+    expect(screen.getByText("Choose what to print, then review your order here.")).toBeTruthy();
 
-    await fireEvent.press(screen.getByText("Start a print job"));
+    await fireEvent.press(screen.getByText("Browse products"));
     await fireEvent.press(screen.getByText("Go to Home"));
     expect(onStart).toHaveBeenCalledTimes(1);
     expect(onHome).toHaveBeenCalledTimes(1);

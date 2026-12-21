@@ -219,6 +219,7 @@ export default function CheckoutScreen() {
     rightsScope ? state.agreed[rightsScope] === true : false,
   );
   const loading = useCart((state) => state.loading);
+  const cartError = useCart((state) => state.error);
   const hydrated = useCart((state) => state.hydrated);
   const busy = useCart((state) => state.busy);
   const loadCart = useCart((state) => state.load);
@@ -910,7 +911,7 @@ export default function CheckoutScreen() {
 
   // An order on its way: another screen's refresh can find the basket
   // already checked out and drop it while this tap is still waiting for
-  // GRIDGO. That is the order being placed, never "Nothing to print yet".
+  // GRIDGO. Keep showing the placement status until the request settles.
   if (lines.length === 0 && (placing || placeStatus)) {
     return (
       <FormScreen>
@@ -931,11 +932,24 @@ export default function CheckoutScreen() {
   // A loading empty basket must not paint the Pay sheet: that sheet is what
   // "select cart and it shows then vanishes" was — chrome for an order that
   // has not arrived, then the empty state a tick later.
-  if (!hydrated || (loading && lines.length === 0)) {
+  const restoring = cartId && !cart && !cartError;
+  if (!hydrated || restoring || (loading && lines.length === 0)) {
     return (
       <FormScreen>
-        <View className="gg-page pt-16">
-          <Text className="text-body text-text-muted">Loading your order…</Text>
+        <View className="gg-page flex-row items-center justify-center gap-3 pt-16" accessibilityLiveRegion="polite">
+          <ActivityIndicator color={colors.textSecondary} />
+          <Text className="shrink text-body text-text-secondary">Loading your order…</Text>
+        </View>
+      </FormScreen>
+    );
+  }
+
+  // A failed read of a saved basket tells us nothing about its contents.
+  if (lines.length === 0 && cartId && cartError) {
+    return (
+      <FormScreen contentContainerStyle={{ flexGrow: 1 }}>
+        <View className="gg-page grow justify-center py-6" accessibilityLiveRegion="polite">
+          <ErrorState label="Order unavailable" body={cartError} onRetry={() => void load()} />
         </View>
       </FormScreen>
     );

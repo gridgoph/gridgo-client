@@ -18,10 +18,6 @@ export type QuestWalkerKey = "w1" | "w2" | "w3" | "w4" | "w5";
  */
 export const images = {
   gcashQr,
-  emptyCheckout: {
-    light: require("../assets/illustrations/checkout-day.webp") as number,
-    dark: require("../assets/illustrations/checkout-night.webp") as number,
-  },
   onboarding: {
     order: require("../assets/images/onboarding/first-onboarding.png"),
     approve: require("../assets/images/onboarding/second-onboarding.png"),
