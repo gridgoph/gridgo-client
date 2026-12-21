@@ -164,15 +164,14 @@ export function OrderCard({
           {({ pressed }) => (
             <>
               <View className="flex-row items-center gap-2">
-                <StatusIcon size={16} color={toneInk} strokeWidth={2} aria-hidden />
-                <Text className="flex-1 text-body font-medium text-text-secondary">{meta.label}</Text>
+                <Text className="min-w-0 flex-1 text-h3 font-bold text-text-primary">{order.title}</Text>
                 <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
               </View>
-              <Text className="mt-1.5 text-h3 font-bold text-text-primary">{order.title}</Text>
-              <View className="mt-1.5 flex-row flex-wrap items-center gap-x-2 gap-y-1">
-                {refLabel ? (
-                  <Text className="text-caption text-text-muted"># {refLabel}</Text>
-                ) : null}
+              <View className="mt-1.5 flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <View className="max-w-full flex-row items-center gap-1.5">
+                  <StatusIcon size={16} color={toneInk} strokeWidth={2} aria-hidden />
+                  <Text className="shrink text-body font-medium text-text-secondary">{meta.label}</Text>
+                </View>
                 {spec ? (
                   <Text className="text-caption text-text-secondary">
                     {spec}
@@ -219,19 +218,20 @@ export function OrderCard({
                 </View>
               ) : null}
               <View className="mt-2 flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <View className="flex-row flex-wrap items-baseline gap-1.5">
-                  {exactTotal != null && !updating ? <Text className="text-body text-text-secondary">Total</Text> : null}
+                {refLabel ? <Text className="max-w-full text-caption text-text-secondary"># {refLabel}</Text> : null}
+                <View className="max-w-full flex-row flex-wrap items-baseline gap-1.5">
+                  {exactTotal != null && !updating ? <Text className="text-caption text-text-secondary">Total</Text> : null}
                   <Text className="text-body font-bold text-text-primary">{updating ? "—" : money}</Text>
                 </View>
-                {!due && (
-                  <Text className="text-caption text-text-secondary">
-                    {updating ? "Checking payment…" : moneyNote}
-                  </Text>
-                )}
               </View>
+              {!due && (
+                <Text className="mt-1 text-caption text-text-secondary">
+                  {updating ? "Checking payment…" : moneyNote}
+                </Text>
+              )}
               {title && (
                 <View className="mt-3 flex-row flex-wrap items-center gap-2 rounded-field bg-action-yellow-soft px-2.5 py-2">
-                  <PrintSticker name={action?.icon === "wallet" ? "wallet" : "document"} size={26} />
+                  <PrintSticker name={action?.icon === "wallet" ? "wallet" : action?.icon === "package-check" ? "bag" : "document"} size={26} />
                   <Text className="min-w-0 flex-auto text-body font-bold text-text-primary">{title}</Text>
                   {due && <Text className="text-body font-bold text-text-primary">{due}</Text>}
                 </View>

@@ -18,7 +18,7 @@ export const CHAT_THREADS: readonly ChatThread[] = [
   {
     peer: "ops",
     name: "Operations",
-    role: "GRIDGO operations",
+    role: "GRIDGO support",
   },
 ] as const;
 

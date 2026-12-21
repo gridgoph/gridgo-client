@@ -21,6 +21,7 @@ import { SupportChatConversation } from "@/components/SupportChatConversation";
 const mockAvoidingProps = jest.fn();
 
 jest.mock("expo-router", () => ({
+  Stack: { Screen: () => null },
   useRouter: () => ({ back: jest.fn(), canGoBack: () => true }),
 }));
 

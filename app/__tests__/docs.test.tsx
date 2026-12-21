@@ -19,7 +19,7 @@ it("draws Express Documents first with the bolt, and the other products without 
   // The stack header names the screen and carries Back; the screen draws neither.
   expect(screen.queryByText("Docs")).toBeNull();
   expect(screen.queryByLabelText("Back")).toBeNull();
-  expect(await screen.findByText("More print options")).toBeTruthy();
+  expect(await screen.findByText("Choose a product")).toBeTruthy();
   expect(await screen.findByText("Ready in ~10 min · 2 shops near you")).toBeTruthy();
 
   const express = screen.getByTestId("docs-express");

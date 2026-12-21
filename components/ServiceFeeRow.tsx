@@ -58,18 +58,15 @@ export function ServiceFeeRow({
   const [open, setOpen] = useState(false);
   const label = customLabel ?? serviceFeeLabel(rateBps);
   const value = explainOnly
-    ? null
+    ? "Included"
     : valueText !== undefined
       ? valueText
       : amountMinor == null
         ? pendingLabel
         : formatPhp(amountMinor);
-  const moreLabel = open ? "View less" : "View more";
-  const spokenLabel = explainOnly
-    ? `${label}. ${moreLabel}`
-    : value != null
-      ? `${label}, ${wasText ? `was ${wasText}, now ` : ""}${value}`
-      : label;
+  const spokenLabel = value != null
+    ? `${label}, ${wasText ? `was ${wasText}, now ` : ""}${value}`
+    : label;
 
   return (
     <View className={divider ? "border-b border-outline-subtle" : undefined}>
@@ -84,9 +81,11 @@ export function ServiceFeeRow({
       >
         <View className="min-w-0 shrink flex-row items-center gap-1">
           <Text className="min-w-0 shrink text-body text-text-secondary">{label}</Text>
-          {showInfoIcon ? <Info size={14} color={colors.textMuted} strokeWidth={2} aria-hidden /> : null}
+          {showInfoIcon || explainOnly ? <Info size={15} color={colors.textSecondary} strokeWidth={2} aria-hidden /> : null}
         </View>
-        {value != null ? (
+        {explainOnly ? (
+          <Text className="shrink text-body text-text-secondary">{value}</Text>
+        ) : value != null ? (
           // An amount is never broken: at text 2.0 "₱7.50" read "₱7.5" over a lone "0"
           // (dev-client-layout-20261218). The label beside it wraps instead.
           <View testID="service-fee-amount" className="shrink-0 flex-row items-baseline gap-1.5">
@@ -101,12 +100,10 @@ export function ServiceFeeRow({
             ) : null}
             <Text className="text-body text-text-primary">{value}</Text>
           </View>
-        ) : explainOnly ? (
-          <Text className="shrink text-button text-text-primary">{moreLabel}</Text>
         ) : null}
       </Pressable>
       {open ? (
-        <Text className={compact ? "pt-1 text-caption text-text-muted" : "pb-3 text-caption text-text-muted"}>
+        <Text className={compact ? "pt-1 text-caption text-text-secondary" : "pb-3 text-caption text-text-secondary"}>
           {SERVICE_FEE_EXPLAINER}
         </Text>
       ) : null}

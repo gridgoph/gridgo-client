@@ -120,8 +120,9 @@ describe("order receipt", () => {
     // Paused for the pilot (gridgoph/gridgo-web#61).
     expect(screen.queryByText("Request a physical invoice")).toBeNull();
 
-    expect(screen.getByText("View more")).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText("Service fee · 10%. View more"));
+    expect(screen.queryByText("View more")).toBeNull();
+    expect(screen.getByText("Included")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Service fee · 10%, Included"));
     expect(screen.getByText(SERVICE_FEE_EXPLAINER)).toBeTruthy();
   });
 

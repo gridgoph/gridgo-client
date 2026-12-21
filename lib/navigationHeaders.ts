@@ -46,7 +46,7 @@ import { HeaderThemeButton } from "@/components/HeaderThemeButton";
  * Android also supplies HeaderThemeButton through headerRight so the control
  * belongs to the title row, outside the screen's scrolling content.
  *
- * **4. Every pushed screen carries the notification bell (#230).**
+ * **4. Pushed screens carry the notification bell (#230) outside chat.**
  * The tab bar holds the bell on tab screens; a pushed screen hides the tab
  * bar, so its header carries `HeaderNotificationBell` instead — beside the
  * theme control on Android, alone on iOS. It draws nothing signed out. The

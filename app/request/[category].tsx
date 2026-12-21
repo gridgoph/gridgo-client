@@ -9,13 +9,15 @@ import { CategoryHuntField } from "@/components/CategoryHuntField";
 import { CategorySampleCard, CategorySampleRow } from "@/components/CategorySample";
 import { CategoryViewToggle } from "@/components/CategoryViewToggle";
 import { ErrorState } from "@/components/ErrorState";
+import { CHAT_LIST_ROUTE } from "@/lib/chatThreads";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { HomeCategoryIcon } from "@/components/HomeCategoryIcon";
 import { ShopHoursLine } from "@/components/ShopHoursLine";
 import { FormScreen } from "@/components/FormScreen";
 import { PlanExpressRow, PlanExpressTile } from "@/components/PlanExpressCard";
 import { QuoteInvite } from "@/components/QuoteInvite";
 import { SecondaryButton } from "@/components/SecondaryButton";
-import { SkeletonBlock } from "@/components/Skeleton";
+import { SkeletonBlock, SkeletonProductRows } from "@/components/Skeleton";
 import { TourTarget } from "@/components/TourTarget";
 import { useCategoryView } from "@/hooks/useCategoryView";
 import { usePhotoLinkRefresh } from "@/hooks/usePhotoLinkRefresh";
@@ -173,6 +175,9 @@ function Category({ categoryCode }: { categoryCode: string }) {
   // Search and the wall/list switch earn their place only on a long page (UX review C-14).
   const longPage = onBoards.length + (quotesShown ? quotedByOperations.length : 0) > CATEGORY_TOOLS_FROM;
   const tools = longPage || hunting;
+  // A wall preference saved on a large category must not strand a short
+  // category in the grid when its search and view controls are hidden.
+  const showWall = view === "wall" && tools;
 
   if (!category) {
     return (
@@ -238,13 +243,15 @@ function Category({ categoryCode }: { categoryCode: string }) {
             accessibilityRole="progressbar"
             accessibilityLabel="Loading today's samples"
           >
-            <View className="-mx-1.5 flex-row flex-wrap">
-              {[0, 1, 2, 3].map((key) => (
-                <View key={key} className="w-1/2 px-1.5 pb-3">
-                  <SkeletonBlock className="h-56 w-full rounded-card" />
-                </View>
-              ))}
-            </View>
+            {showWall ? (
+              <View className="-mx-1.5 flex-row flex-wrap" testID="category-wall-loading">
+                {[0, 1, 2, 3].map((key) => (
+                  <View key={key} className="w-1/2 px-1.5 pb-3">
+                    <SkeletonBlock className="h-56 w-full rounded-card" />
+                  </View>
+                ))}
+              </View>
+            ) : <SkeletonProductRows />}
           </View>
         ) : null}
 
@@ -259,7 +266,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
 
         {boards && huntedOnBoards.length ? (
           <View className="mt-4">
-            {view === "wall" ? (
+            {showWall ? (
               <View className="-mx-1.5 flex-row flex-wrap">
                 {huntedOnBoards.map((subcategory, index) => {
                   const plan = planExpressFor(category.code, subcategory);
@@ -387,15 +394,24 @@ function QuotedPanel({
   onRequestQuote: (code: string) => void;
 }) {
   const colors = useThemeColors();
+  const router = useRouter();
   return (
-    <View className="mt-8 gap-3">
+    <View className="mt-6 gap-3">
       {split ? (
         <Text className="text-h3 font-bold text-text-primary" accessibilityRole="header">By quote</Text>
       ) : null}
-      <Text className="text-body text-text-secondary">
-        Contact GRIDGO for pricing on these products.
-      </Text>
-      <View className="gg-panel gap-4">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Contact GRIDGO for pricing in Chat"
+        onPress={() => router.push(CHAT_LIST_ROUTE)}
+        className="gg-touch flex-row items-center gap-2"
+        style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+      >
+        <QuickActionIcon name="chat" size={27} disabled={false} />
+        <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">Contact GRIDGO for pricing</Text>
+        <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
+      </Pressable>
+      <View className="gap-3">
         {items.map((subcategory) =>
           isQuotedProduct(subcategory.code) ? (
             <Pressable
@@ -403,21 +419,22 @@ function QuotedPanel({
               onPress={() => onRequestQuote(subcategory.code)}
               accessibilityRole="button"
               accessibilityLabel={`${subcategory.name}. Request a quote`}
-              className="gg-touch flex-row items-center gap-3"
+              className="gg-card gg-touch flex-row items-center gap-3"
               style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
             >
+              <QuickActionIcon name="quote" size={40} disabled={false} />
               <View className="min-w-0 flex-1 gap-1">
-                <Text className="text-body-lg text-text-primary">{subcategory.name}</Text>
+                <Text className="text-body-lg font-bold text-text-primary">{subcategory.name}</Text>
                 {subcategory.examples ? (
                   <Text className="text-caption text-text-secondary">{subcategory.examples}</Text>
                 ) : null}
-                <Text className="text-body font-medium text-text-primary">Request a quote</Text>
+                <Text className="text-body font-bold text-text-primary">Request a quote</Text>
               </View>
               <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
             </Pressable>
           ) : (
-            <View key={subcategory.code} className="gap-1">
-              <Text className="text-body-lg text-text-primary">{subcategory.name}</Text>
+            <View key={subcategory.code} className="gap-1 px-1">
+              <Text className="text-body-lg font-bold text-text-primary">{subcategory.name}</Text>
               {subcategory.examples ? (
                 <Text className="text-caption text-text-secondary">{subcategory.examples}</Text>
               ) : null}

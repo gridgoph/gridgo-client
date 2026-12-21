@@ -1,9 +1,11 @@
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { Pressable } from "@/components/Pressable";
+import { Platform, ScrollView, Text, View } from "react-native";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
 
-import { EmptyState } from "@/components/EmptyState";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
+import { SkeletonBlock } from "@/components/Skeleton";
 import { ErrorState } from "@/components/ErrorState";
 import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
@@ -72,27 +74,31 @@ export default function ChatHistoryScreen() {
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
-        <View className="gg-page gap-4 pb-6 pt-4">
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="min-w-0 flex-1 gap-1">
-              <Text className="text-h2 text-text-primary">Operations</Text>
-              <Text className="text-body text-text-secondary">Your conversations</Text>
-            </View>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
             <Pressable
               onPress={() => void openNew()}
               disabled={opening}
               accessibilityRole="button"
               accessibilityLabel="New chat"
               accessibilityState={{ disabled: opening }}
-              className="gg-touch flex-row items-center gap-1.5 rounded-field border border-outline bg-surface px-3"
-              style={{ opacity: opening ? 0.38 : 1 }}
+              className="gg-touch justify-center"
+              style={({ pressed }) => ({
+                marginEnd: Platform.OS === "ios" ? 0 : 16,
+                opacity: opening ? 0.38 : pressed ? 0.75 : 1,
+              })}
             >
-              <Plus size={16} color={colors.textPrimary} strokeWidth={2} />
-              <Text className="text-button text-text-primary">New chat</Text>
+              <View className="min-h-9 flex-row items-center gap-1 rounded-pill bg-action-yellow px-3">
+                <Plus size={17} color={colors.actionYellowOn} strokeWidth={2.25} aria-hidden />
+                <Text className="text-body font-bold text-action-yellow-on">New chat</Text>
+              </View>
             </Pressable>
-          </View>
-
+          ),
+        }}
+      />
+      <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
+        <View className="gg-page gap-4 pb-6 pt-3">
           {error && !threads ? (
             <ErrorState
               label="Could not load chat"
@@ -103,14 +109,18 @@ export default function ChatHistoryScreen() {
               }}
             />
           ) : loading && !threads ? (
-            <Text className="text-body text-text-muted">Loading conversations…</Text>
+            <View className="gap-2" accessibilityRole="progressbar" accessibilityLabel="Loading conversations">
+              <SkeletonBlock className="h-20 w-full rounded-card" />
+              <SkeletonBlock className="h-20 w-full rounded-card" />
+            </View>
           ) : !threads?.length ? (
-            <EmptyState
-              title="No conversations yet"
-              body="Start a chat with Operations. It stays here so you can come back to it."
-              actionLabel="New chat"
-              onAction={() => void openNew()}
-            />
+            <View className="items-center gap-2 px-4 pt-16">
+              <QuickActionIcon name="chat" size={60} disabled={false} />
+              <Text className="text-h3 font-bold text-text-primary">Chat with Operations</Text>
+              <Text className="text-center text-body text-text-secondary">
+                Start a new chat to ask about a print or payment.
+              </Text>
+            </View>
           ) : (
             <View className="gap-2">
               {threads.map((thread) => {
@@ -122,23 +132,30 @@ export default function ChatHistoryScreen() {
                     onPress={() => router.push(chatThreadRoute(thread.id))}
                     accessibilityRole="button"
                     accessibilityLabel={`Operations, ${preview}`}
-                    className="gg-panel gap-1 px-4 py-3"
+                    accessibilityHint={thread.unreadCount ? `${thread.unreadCount} unread` : undefined}
+                    className="gg-touch flex-row items-center gap-3 border-b border-outline-subtle py-3"
+                    style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
                   >
-                    <View className="flex-row items-center justify-between gap-3">
-                      <Text className="text-body-lg font-medium text-text-primary" numberOfLines={1}>
-                        Operations
-                      </Text>
-                      {when ? (
-                        <Text className="text-caption text-text-muted">{when}</Text>
-                      ) : null}
-                    </View>
-                    <View className="flex-row items-center justify-between gap-3">
-                      <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={2}>
-                        {preview}
-                      </Text>
-                      {thread.unreadCount > 0 ? (
-                        <Text className="text-caption text-text-primary">{thread.unreadCount}</Text>
-                      ) : null}
+                    <QuickActionIcon name="chat" size={42} disabled={false} />
+                    <View className="min-w-0 flex-1 gap-1">
+                      <View className="flex-row items-center justify-between gap-3">
+                        <Text className="min-w-0 shrink text-body-lg font-bold text-text-primary" numberOfLines={1}>
+                          Operations
+                        </Text>
+                        {when ? (
+                          <Text className="text-caption text-text-secondary">{when}</Text>
+                        ) : null}
+                      </View>
+                      <View className="flex-row items-center justify-between gap-3">
+                        <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={2}>
+                          {preview}
+                        </Text>
+                        {thread.unreadCount > 0 ? (
+                          <View className="min-h-6 min-w-6 items-center justify-center rounded-pill bg-action-yellow px-1.5">
+                            <Text className="text-caption font-bold text-action-yellow-on">{thread.unreadCount}</Text>
+                          </View>
+                        ) : null}
+                      </View>
                     </View>
                   </Pressable>
                 );

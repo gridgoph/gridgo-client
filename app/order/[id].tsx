@@ -590,7 +590,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       className="gg-touch min-h-11 flex-row items-center gap-1.5 rounded-pill border border-outline bg-surface px-3 py-1"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
-      <PrintSticker name="receipt" size={24} />
+      <PrintSticker name="receipt" size={26} />
       <Text className="text-body font-medium text-text-primary">Receipt</Text>
     </Pressable>
   ) : null;
@@ -599,7 +599,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     <View className="gap-2">
       {request && !shopDecision && !cashDebt && !order.refundHold && (finished || order.state === "awaiting_collection" || order.state === "production") &&
         <OrderSummary order={order} request={request} otp={handover !== "error" && isHubHandover(handover) ? handover.otp : undefined} />}
-      <Text accessibilityRole="header" className="text-h2 text-text-primary">{order.title}</Text>
+      <Text accessibilityRole="header" className="text-h2 font-bold text-text-primary">{order.title}</Text>
       {/* Wraps: at large text on a 320 dp phone the reference and its actions do not fit on
           one line, and Receipt was clipped (QA dev-voucherhistory-20261218). The actions then
           sit under the reference, whole. */}
@@ -957,7 +957,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   );
 
   const content = received ? (
-    <View className="gg-page gap-4 pb-12 pt-3">
+    <View className="gg-page gap-3 pb-12 pt-2">
       {heading}
       <OrderNotices order={order} />
 
@@ -1010,7 +1010,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       </View>
     </View>
   ) : (
-      <View className={delivering ? "gap-4" : "gg-page gap-4 pb-12 pt-3"}>
+      <View className={delivering ? "gap-3" : "gg-page gap-3 pb-12 pt-2"}>
         {/* At the door, the code the client reads to the rider is the thing to find first. */}
         {delivering && handover && handover !== "error" ? (
           <DeliveryHandoverCard orderId={order.id} handover={handover} />

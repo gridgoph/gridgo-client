@@ -250,3 +250,21 @@ export function SkeletonHomeDocket({ count = 2 }: { count?: number }) {
     </View>
   );
 }
+
+/** Match the square preview and copy in a category list while prices load. */
+export function SkeletonProductRows({ count = 4, icon = false }: { count?: number; icon?: boolean }) {
+  return (
+    <View className="gap-3" testID="category-list-loading">
+      {Array.from({ length: count }, (_, index) => (
+        <View key={index} className="flex-row items-center gap-3 rounded-card border border-outline-subtle bg-surface p-3">
+          <SkeletonBlock className={icon ? "h-11 w-11 rounded-field" : "h-20 w-20 rounded-field"} />
+          <View className="min-w-0 flex-1 gap-2">
+            <SkeletonLine width="w-2/3" height="h-5" />
+            <SkeletonLine width="w-3/4" />
+            <SkeletonLine width="w-1/2" height="h-3" />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}

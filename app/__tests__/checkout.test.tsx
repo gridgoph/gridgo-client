@@ -271,11 +271,11 @@ describe("CheckoutScreen", () => {
     expect(screen.getByText("₱25.00")).toBeTruthy();
     expect(screen.getAllByText("₱69.00")).toHaveLength(2);
 
-    expect(screen.getByText("View more")).toBeTruthy();
+    expect(screen.getByText("Included")).toBeTruthy();
     // No rate: GRIDGO sends the basket no rule a client can read, and the
     // live setting is a legacy flat rate that does not price a new basket.
     expect(screen.queryByText(/Service fee ·/)).toBeNull();
-    await fireEvent.press(await screen.findByLabelText("Service fee. View more"));
+    await fireEvent.press(await screen.findByLabelText("Service fee, Included"));
     expect(
       screen.getByText("The fee directly goes into improving app operations and customer care."),
     ).toBeTruthy();

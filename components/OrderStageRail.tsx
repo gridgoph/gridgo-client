@@ -203,17 +203,18 @@ function CompactRail({ stages, currentIndex, label }: { stages: OrderStage[]; cu
       className="gap-1.5"
       accessibilityRole="progressbar"
       accessibilityLabel={label}
+      accessibilityValue={{ min: 1, now: currentIndex + 1, max: stages.length }}
       onLayout={(event) => setRailWidth(event.nativeEvent.layout.width)}
     >
       <View className="flex-row gap-1.5">
         {stages.map((stage, index) => {
           const reached = index <= currentIndex;
           return (
-            <View key={stage.key} className="flex-1 gap-1.5">
+            <View key={stage.key} className="flex-1 items-center gap-1.5">
               {/* Segments carry the position; the labels under them say what
                   the position means. Filled versus outlined, never colour
                   alone, so the bar reads the same in greyscale. */}
-              <View className={reached ? "h-1.5 rounded-pill bg-brand" : "h-1.5 rounded-pill bg-outline"} />
+              <View className={reached ? "h-1.5 w-full rounded-pill bg-brand" : "h-1.5 w-full rounded-pill bg-outline"} />
               {fits ? (
                 <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className={compactLabelClass(reached, index === currentIndex)}>
                   {stage.label}
@@ -244,7 +245,7 @@ function CompactRail({ stages, currentIndex, label }: { stages: OrderStage[]; cu
         {stages.map((stage) => (
           // Measured on a box around the name: the web build reports a scaled name's own width unscaled.
           <View key={stage.key} onLayout={measure(stage.key)}>
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="text-caption font-medium">
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className="text-caption font-bold">
               {stage.label}
             </Text>
           </View>

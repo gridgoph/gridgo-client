@@ -1,13 +1,15 @@
-import { Check, ChevronRight, MapPin, Package } from "lucide-react-native";
+import { Check, ChevronDown, ChevronRight } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
+import { ActionHeading } from "@/components/ActionHeading";
 import { Pressable } from "@/components/Pressable";
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from "expo-router";
 
 import { ArtworkUploadCard } from "@/components/ArtworkUploadCard";
 import { FormScreen } from "@/components/FormScreen";
+import { PrintSticker } from "@/components/PrintSticker";
 import { PrimaryButton } from "@/components/PrimaryButton";
-import { FormField, FormSection } from "@/components/form/FormField";
+import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
 import { useArtworkUpload } from "@/hooks/useArtworkUpload";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -45,6 +47,7 @@ export default function NewQuoteScreen() {
   const setField = useQuoteBrief((state) => state.set);
   const artwork = useArtworkUpload();
   const choice = useJobFulfilment((state) => state.choice);
+  const [extrasOpen, setExtrasOpen] = useState(false);
   const [defaultPlace, setDefaultPlace] = useState<api.ClientAddress | null>(null);
 
   // A fresh brief and a fresh delivery answer on every visit.
@@ -95,6 +98,7 @@ export default function NewQuoteScreen() {
     const { errors: found, brief } = checkQuoteBrief(store.draft);
     store.setErrors(fulfilment ? found : { ...found, fulfilment: "Choose delivery or pick-up." });
     if (!brief || !fulfilment) {
+      if (found.notes || found.budget || found.eventDate) setExtrasOpen(true);
       store.setError("Check the fields marked above.");
       return;
     }
@@ -117,30 +121,27 @@ export default function NewQuoteScreen() {
 
   return (
     <FormScreen>
-      <View className="gg-page gap-8 pb-16 pt-2">
+      <View className="gg-page gap-5 pb-8 pt-3">
+        <ActionHeading
+          action="quote"
+          title="Request a quote"
+          subtitle="Compare up to three offers before paying."
+        />
+
         <View className="gap-2">
-          <Text className="text-h1 text-text-primary">Request a quote</Text>
-          <Text className="text-body-lg text-text-secondary">
-            GRIDGO asks suitable shops and sends you up to three options to choose from.
-          </Text>
+          <ArtworkUploadCard
+            reference
+            state={artwork.state}
+            onPick={() => void artwork.pick()}
+            onRetry={() => void artwork.retry()}
+            onCancel={artwork.cancel}
+          />
+          {errors.referenceFileId ? (
+            <Text accessibilityLiveRegion="polite" className="text-caption text-error">{errors.referenceFileId}</Text>
+          ) : null}
         </View>
 
-        <FormSection title="Artwork or reference">
-          <FormField
-            label="Your file"
-            error={errors.referenceFileId}
-            helper="A design, a sketch or a photo of something like it."
-          >
-            <ArtworkUploadCard
-              state={artwork.state}
-              onPick={() => void artwork.pick()}
-              onRetry={() => void artwork.retry()}
-              onCancel={artwork.cancel}
-            />
-          </FormField>
-        </FormSection>
-
-        <FormSection title="The job">
+        <View className="gap-4">
           <FormField label="Product type" error={errors.productType}>
             <View className="gap-3" accessibilityRole="radiogroup" accessibilityLabel="Product type">
               {QUOTE_PRODUCT_TYPES.map((type) => (
@@ -179,97 +180,116 @@ export default function NewQuoteScreen() {
             </View>
           </FormField>
 
-          <FormField label="Size" error={errors.size}>
-            <TextField
-              value={draft.size}
-              onChangeText={(value) => setField("size", value)}
-              placeholder="2 x 6 ft"
-              accessibilityLabel="Size"
-              maxLength={QUOTE_LIMITS.size}
-            />
-          </FormField>
+          <View className="flex-row flex-wrap gap-3">
+            <View style={{ flexGrow: 2, flexBasis: 112 }}>
+              <FormField label="Size" error={errors.size}>
+                <TextField
+                  value={draft.size}
+                  onChangeText={(value) => setField("size", value)}
+                  placeholder="2 x 6 ft"
+                  accessibilityLabel="Size"
+                  maxLength={QUOTE_LIMITS.size}
+                />
+              </FormField>
+            </View>
+            <View style={{ flexGrow: 1, flexBasis: 112 }}>
+              <FormField label="Quantity" error={errors.quantity}>
+                <TextField
+                  value={draft.quantity}
+                  onChangeText={(value) => setField("quantity", value)}
+                  accessibilityLabel="Quantity"
+                  keyboardType="number-pad"
+                  maxLength={6}
+                />
+              </FormField>
+            </View>
+          </View>
+        </View>
 
-          <FormField label="Quantity" error={errors.quantity}>
-            <TextField
-              value={draft.quantity}
-              onChangeText={(value) => setField("quantity", value)}
-              accessibilityLabel="Quantity"
-              keyboardType="number-pad"
-              maxLength={6}
-            />
-          </FormField>
-        </FormSection>
-
-        <FormSection title="Helpful, not needed">
-          <FormField label="Notes" optional error={errors.notes}>
-            <TextField
-              value={draft.notes}
-              onChangeText={(value) => setField("notes", value)}
-              placeholder="Colours, finish, how it is mounted"
-              accessibilityLabel="Notes"
-              multiline
-              maxLength={QUOTE_LIMITS.notes}
-            />
-          </FormField>
-
-          <FormField
-            label="Budget in pesos"
-            optional
-            error={errors.budget}
-            helper="Helps GRIDGO ask the right shops."
+        <FormField
+          label="How it reaches you"
+          error={fulfilment ? null : errors.fulfilment}
+        >
+          <Pressable
+            onPress={chooseFulfilment}
+            accessibilityRole="button"
+            accessibilityLabel={`${fulfilmentLine(fulfilment)}. Change`}
+            className="gg-card-flush gg-touch flex-row items-center gap-3 p-4"
+            style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
           >
-            <TextField
-              value={draft.budget}
-              onChangeText={(value) => setField("budget", value)}
-              placeholder="5,000"
-              accessibilityLabel="Budget in pesos"
-              keyboardType="decimal-pad"
-            />
-          </FormField>
+            <PrintSticker name={fulfilment?.fulfillmentMode === "pickup" ? "bag" : "pin"} size={28} />
+            <Text className="min-w-0 flex-1 text-body text-text-primary">
+              {fulfilmentLine(fulfilment)}
+            </Text>
+            {fulfilment ? <Text className="text-caption text-text-secondary">Change</Text> : null}
+            <ChevronRight size={16} color={colors.textMuted} strokeWidth={2} aria-hidden />
+          </Pressable>
+        </FormField>
 
-          <FormField
-            label="Event date"
-            optional
-            error={errors.eventDate}
-            helper="For information only. Each option says if it is ready before it."
+        <View className="gap-3">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: extrasOpen }}
+            accessibilityLabel="Notes, budget and event date"
+            className="gg-touch flex-row items-center gap-2"
+            onPress={() => setExtrasOpen((open) => !open)}
           >
-            <TextField
-              value={draft.eventDate}
-              onChangeText={(value) => setField("eventDate", value)}
-              placeholder="YYYY-MM-DD"
-              accessibilityLabel="Event date"
-              autoCapitalize="none"
-              keyboardType="numbers-and-punctuation"
-              maxLength={10}
-            />
-          </FormField>
-        </FormSection>
-
-        <FormSection title="Delivery">
-          <FormField
-            label="How it reaches you"
-            error={fulfilment ? null : errors.fulfilment}
-          >
-            <Pressable
-              onPress={chooseFulfilment}
-              accessibilityRole="button"
-              accessibilityLabel={`${fulfilmentLine(fulfilment)}. Change`}
-              className="gg-card-flush gg-touch flex-row items-center gap-3 p-4"
-              style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-            >
-              {fulfilment?.fulfillmentMode === "pickup" ? (
-                <Package size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-              ) : (
-                <MapPin size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-              )}
-              <Text className="min-w-0 flex-1 text-body text-text-primary" numberOfLines={2}>
-                {fulfilmentLine(fulfilment)}
+            <View className="min-w-0 flex-1">
+              <Text className="text-body font-bold text-text-primary">Notes, budget and event date</Text>
+              <Text className="text-caption text-text-secondary">
+                {errors.notes || errors.budget || errors.eventDate ? "Check these details" :
+                  draft.notes || draft.budget || draft.eventDate ? "Details added" : "Optional"}
               </Text>
-              <Text className="text-caption text-text-secondary">Change</Text>
-              <ChevronRight size={16} color={colors.textMuted} strokeWidth={2} aria-hidden />
-            </Pressable>
-          </FormField>
-        </FormSection>
+            </View>
+            <ChevronDown aria-hidden color={colors.textSecondary} size={20} style={{ transform: [{ rotate: extrasOpen ? "180deg" : "0deg" }] }} />
+          </Pressable>
+          {extrasOpen ? (
+            <View className="gap-4">
+              <FormField label="Notes" optional error={errors.notes}>
+                <TextField
+                  value={draft.notes}
+                  onChangeText={(value) => setField("notes", value)}
+                  placeholder="Colours, finish, how it is mounted"
+                  accessibilityLabel="Notes"
+                  multiline
+                  multilineMinHeight={80}
+                  maxLength={QUOTE_LIMITS.notes}
+                />
+              </FormField>
+
+              <FormField
+                label="Budget in pesos"
+                optional
+                error={errors.budget}
+              >
+                <TextField
+                  value={draft.budget}
+                  onChangeText={(value) => setField("budget", value)}
+                  placeholder="5,000"
+                  accessibilityLabel="Budget in pesos"
+                  keyboardType="decimal-pad"
+                />
+              </FormField>
+
+              <FormField
+                label="Event date"
+                optional
+                error={errors.eventDate}
+                helper="Each offer shows whether it can be ready in time."
+              >
+                <TextField
+                  value={draft.eventDate}
+                  onChangeText={(value) => setField("eventDate", value)}
+                  placeholder="YYYY-MM-DD"
+                  accessibilityLabel="Event date"
+                  autoCapitalize="none"
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={10}
+                />
+              </FormField>
+            </View>
+          ) : null}
+        </View>
 
         <View className="gap-2">
           <PrimaryButton
@@ -281,11 +301,7 @@ export default function NewQuoteScreen() {
             <Text className="text-center text-caption text-error" accessibilityLiveRegion="polite">
               {sendError}
             </Text>
-          ) : (
-            <Text className="text-center text-caption text-text-muted">
-              No payment now. You choose an option first.
-            </Text>
-          )}
+          ) : null}
         </View>
       </View>
     </FormScreen>
@@ -298,7 +314,7 @@ function fulfilmentLine(choice: api.RequestFulfilment | null): string {
   return `Deliver to ${choice.dropoff?.label || "your pin"}`;
 }
 
-/** One answer of a short choice. Monochrome when chosen; the screen's yellow is Send. */
+/** One answer of a short choice. The check also identifies the selection without colour. */
 function RadioCard({
   title,
   body,
@@ -319,24 +335,24 @@ function RadioCard({
       accessibilityLabel={body ? `${title}. ${body}` : title}
       className={
         selected
-          ? "gg-card-flush gg-touch flex-row items-center gap-3 border-2 border-accent p-4"
-          : "gg-card-flush gg-touch flex-row items-center gap-3 border-2 border-transparent p-4"
+          ? "gg-card-flush gg-touch flex-row items-center gap-3 border-2 border-action-yellow bg-action-yellow-soft px-3 py-2.5"
+          : "gg-card-flush gg-touch flex-row items-center gap-3 border-2 border-outline-subtle px-3 py-2.5"
       }
       style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
     >
       <View className="min-w-0 flex-1 gap-1">
-        <Text className="text-body-lg font-bold text-text-primary">{title}</Text>
-        {body ? <Text className="text-body text-text-secondary">{body}</Text> : null}
+        <Text className="text-body font-bold text-text-primary">{title}</Text>
+        {body ? <Text className="text-caption text-text-secondary">{body}</Text> : null}
       </View>
       <View
         className={
           selected
-            ? "h-6 w-6 items-center justify-center rounded-pill bg-accent"
+            ? "h-6 w-6 items-center justify-center rounded-pill bg-action-yellow"
             : "h-6 w-6 rounded-pill border-2 border-outline"
         }
         aria-hidden
       >
-        {selected ? <Check size={14} color={colors.accentOn} strokeWidth={3} /> : null}
+        {selected ? <Check size={14} color={colors.actionYellowOn} strokeWidth={3} /> : null}
       </View>
     </Pressable>
   );

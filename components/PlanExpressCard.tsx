@@ -77,30 +77,21 @@ export function PlanExpressRow({ name, plan, listing, hours, onPress, onStalePho
           />
         </View>
         <View className="min-w-0 flex-1 gap-1.5">
-          <View className="flex-row items-start gap-2">
-            <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary" numberOfLines={3}>
-              {name}
-            </Text>
-            {listing ? (
-              <View className="shrink-0 items-end">
-                <GridgoPrice
-                  clientMinor={listing.clientFromPriceMinor ?? null}
-                  supplierMinor={listing.fromPriceMinor}
-                  prefix="from "
-                  className="text-body font-bold text-text-primary"
-                  numberOfLines={1}
-                  waitingWidth="w-16"
-                />
-                <Text className="text-right text-body text-text-secondary" numberOfLines={1}>
-                  {unit}
-                </Text>
-              </View>
-            ) : null}
-          </View>
+          <Text className="text-body-lg font-bold text-text-primary">{name}</Text>
+          {listing ? (
+            <View className="flex-row flex-wrap items-baseline gap-x-1.5">
+              <GridgoPrice
+                clientMinor={listing.clientFromPriceMinor ?? null}
+                supplierMinor={listing.fromPriceMinor}
+                prefix="from "
+                className="text-body font-medium text-text-primary"
+                waitingWidth="w-16"
+              />
+              <Text className="text-caption text-text-secondary">{unit}</Text>
+            </View>
+          ) : null}
           <ExpressPill />
-          <Text className="text-body text-text-secondary" numberOfLines={2}>
-            {plan.line}
-          </Text>
+          <Text className="text-caption text-text-secondary">{plan.line}</Text>
           {hours ? (
             <ShopHoursLine view={hours} />
           ) : (

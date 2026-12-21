@@ -24,7 +24,10 @@ jest.mock("expo-router", () => ({
     const { useEffect } = require("react");
     useEffect(effect, [effect]);
   },
-  Stack: { Screen: (props: { options?: unknown }) => mockStackScreen(props) },
+  Stack: { Screen: (props: { options?: { headerRight?: () => ReactElement; headerTitle?: () => ReactElement } }) => {
+    mockStackScreen(props);
+    return props.options?.headerRight?.() ?? props.options?.headerTitle?.() ?? null;
+  } },
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
@@ -57,6 +60,15 @@ jest.mock("@/lib/api", () => ({
   sendSupportChatMessage: (...args: unknown[]) => mockSendSupportChatMessage(...args),
   deleteSupportChatThread: (...args: unknown[]) => mockDeleteSupportChatThread(...args),
   markSupportChatRead: (...args: unknown[]) => mockMarkSupportChatRead(...args),
+}));
+
+jest.mock("@/lib/nativeModules", () => ({
+  getDocumentPickerNative: () => ({
+    getDocumentAsync: async () => ({
+      canceled: false,
+      assets: [{ name: "sample.png", uri: "file:///sample.png", mimeType: "image/png", size: 512 }],
+    }),
+  }),
 }));
 
 jest.mock("@/lib/supportChatStream", () => ({
@@ -110,7 +122,7 @@ describe("chat history", () => {
     });
     await renderInSafeArea(<ChatListScreen />);
 
-    expect(await screen.findByText("Your conversations")).toBeTruthy();
+    expect(await screen.findByText("Operations")).toBeTruthy();
     expect(screen.getByText("The colours look off.")).toBeTruthy();
     expect(screen.getAllByLabelText("New chat").length).toBeGreaterThan(0);
     expect(screen.queryByText("Supplier")).toBeNull();
@@ -171,6 +183,22 @@ describe("a chat thread route", () => {
     await renderInSafeArea(<ChatThreadScreen />);
     expect(await screen.findByText("Need a reprint.")).toBeTruthy();
     expect(screen.getByLabelText("Message Operations")).toBeTruthy();
+    expect(screen.getByLabelText("Operations, conversation details")).toBeTruthy();
+    expect(screen.getAllByText("Operations")).toHaveLength(1);
+    expect(screen.queryByText("Chat")).toBeNull();
+  });
+
+  it("removes a pending photo without sending it or losing the draft", async () => {
+    mockParams = { thread: historyThread.id };
+    mockGetSupportChatThread.mockResolvedValue({ thread: historyThread, messages: [] });
+    await renderInSafeArea(<ChatThreadScreen />);
+    await fireEvent.changeText(await screen.findByLabelText("Message Operations"), "Keep this draft");
+    await fireEvent.press(screen.getByLabelText("Add photos"));
+    expect(await screen.findByText("sample.png")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Remove attached photos"));
+    expect(screen.queryByText("sample.png")).toBeNull();
+    expect(screen.getByDisplayValue("Keep this draft")).toBeTruthy();
+    expect(mockSendSupportChatMessage).not.toHaveBeenCalled();
   });
 
   it("sends into that conversation", async () => {

@@ -15,6 +15,8 @@ type Props = {
   editable?: boolean;
   /** Defaults to 96; larger multiline destinations may preserve their composition. */
   multilineMinHeight?: number;
+  /** Keep long message drafts scrollable above the keyboard. */
+  composer?: boolean;
   /** Lets the OS offer the right keyboard and the right autofill. */
   keyboardType?: TextInputProps["keyboardType"];
   textContentType?: TextInputProps["textContentType"];
@@ -44,6 +46,7 @@ export function TextField({
   autoFocus,
   editable,
   multilineMinHeight = 96,
+  composer = false,
   keyboardType,
   textContentType,
   secureTextEntry,
@@ -64,6 +67,7 @@ export function TextField({
         includeFontPadding: false,
         textAlignVertical: multiline ? "top" : "center",
         ...(multiline ? { minHeight: multilineMinHeight } : {}),
+        ...(composer ? { borderRadius: 24, maxHeight: 128, textAlignVertical: "center" as const } : {}),
       }}
       value={value}
       onChangeText={onChangeText}

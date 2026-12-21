@@ -35,19 +35,12 @@ export function serviceFeeLabel(rateBps: number | null | undefined): string {
   return `Service fee · ${formatServiceFeeRate(rateBps)}`;
 }
 
-/**
- * Whether the fee belongs on this breakdown.
- *
- * A priced order carries the snapshotted amount, and a flat-priced one its
- * snapshotted rate. Either is enough to
- * draw the row — hiding it is how the old "Print + Delivery only" sheet
- * buried the charge inside the total.
- */
+/** A rate alone cannot establish a charge. Some client projections omit the amount. */
 export function showsServiceFee(input: {
   serviceFeeMinor?: number | null;
   serviceFeeRateBps?: number | null;
 }): boolean {
-  return input.serviceFeeMinor != null || input.serviceFeeRateBps != null;
+  return (input.serviceFeeMinor ?? 0) > 0;
 }
 
 /**

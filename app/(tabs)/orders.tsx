@@ -11,6 +11,7 @@ import { Pressable } from "@/components/Pressable";
 import { TabScreen } from "@/components/TabScreen";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { PrintSticker } from "@/components/PrintSticker";
 import { OrderCard } from "@/components/OrderCard";
 import { OrderFilterBar } from "@/components/OrderFilterBar";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -185,8 +186,8 @@ function OrdersList() {
           ) : null}
 
           {loading ? (
-            <View className="mt-8 gap-3">
-              <Text className="text-body text-text-muted">Loading your jobs…</Text>
+            <View className="mt-3 gap-3">
+              <Text className="text-body text-text-secondary" accessibilityRole="progressbar">Loading your jobs…</Text>
               <SkeletonOrderList count={3} />
             </View>
           ) : null}
@@ -221,16 +222,18 @@ function OrdersList() {
                 accessibilityRole="button"
                 className="gg-touch justify-center"
               >
-                <Text className="text-body font-medium text-text-primary underline">Show all jobs</Text>
+                <Text className="text-body font-bold text-text-primary">Show all jobs</Text>
               </Pressable>
             </View>
           ) : null}
 
           {!loading && needsClientDrawn.length ? (
             <View className="mt-2 gap-3">
-              <Text className="text-h3 text-text-primary">
-                {updating ? "Previously waiting on you" : "Waiting on you"}
-              </Text>
+              <OrderGroupHeading
+                title={updating ? "Previously waiting on you" : "Waiting on you"}
+                count={updating ? null : needsClient.length}
+                icon="priorities"
+              />
               {needsClientDrawn.map((o) => (
                 <OrderCard
                   key={o.id}
@@ -248,9 +251,11 @@ function OrdersList() {
           {!loading && everythingElseDrawn.length ? (
             <View className="mt-4 gap-3">
               <View className="gap-1">
-                <Text className="text-h3 text-text-primary">
-                  {needsClient.length ? "Other jobs" : "Your jobs"}
-                </Text>
+                <OrderGroupHeading
+                  title={needsClient.length ? "Other jobs" : "Your jobs"}
+                  count={updating ? null : everythingElse.length}
+                  icon="folder"
+                />
                 {everythingElseDrawn.some((o) => !o.expressOrder && readyByDate(o.promiseBy)) ? (
                   <Text className="text-caption text-text-muted">{READY_TIME_EXPLANATION}</Text>
                 ) : null}
@@ -272,7 +277,7 @@ function OrdersList() {
 
           {!loading && finishedDrawn.length ? (
             <View className="mt-4 gap-3" testID="orders-finished">
-              <Text className="text-h3 text-text-primary">Finished</Text>
+              <OrderGroupHeading title="Finished" count={updating ? null : finishedOrders.length} icon="receipt" />
               {finishedDrawn.map((o) => (
                 <OrderCard
                   key={o.id}
@@ -318,5 +323,19 @@ function OrdersList() {
         </View>
       </KeyboardAwareScrollView>
     </TabScreen>
+  );
+}
+
+function OrderGroupHeading({ title, count, icon }: {
+  title: string;
+  count: number | null;
+  icon: "priorities" | "folder" | "receipt";
+}) {
+  return (
+    <View className="flex-row items-center gap-2" accessible accessibilityRole="header">
+      <PrintSticker name={icon} size={28} />
+      <Text className="shrink text-h3 font-bold text-text-primary">{title}</Text>
+      {count != null ? <Text className="text-body text-text-secondary">{count}</Text> : null}
+    </View>
   );
 }

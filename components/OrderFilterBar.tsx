@@ -120,17 +120,17 @@ export function OrderFilterBar({
       </ScrollView>
 
       <View className="flex-row items-center justify-between gap-3">
-        <Text className="shrink text-caption text-text-muted" numberOfLines={1}>
+        <Text className="shrink text-caption text-text-secondary" numberOfLines={1}>
           {counts === null ? "Updating counts…" : shown === 1 ? "1 job" : `${shown} jobs`}
         </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Sort: ${sortLabel(sort).toLowerCase()}. Change the order.`}
           onPress={() => setSorting(true)}
-          className="gg-touch -mr-2 flex-row items-center gap-1 px-2"
+          className="gg-touch max-w-full shrink flex-row items-center gap-1"
           style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
         >
-          <Text className="text-button text-text-primary">{sortLabel(sort)}</Text>
+          <Text className="shrink text-body font-medium text-text-primary">{sortLabel(sort)}</Text>
           <ChevronDown
             size={16}
             color={colors.textPrimary}
@@ -201,8 +201,8 @@ function FilterChip({
       onPress={onPress}
       className={
         selected
-          ? "min-h-11 flex-row items-center gap-2 rounded-pill border border-action-yellow bg-action-yellow px-3"
-          : "min-h-11 flex-row items-center gap-2 rounded-pill border border-outline bg-surface px-3"
+          ? "min-h-11 flex-row items-center gap-1.5 rounded-pill border border-action-yellow bg-action-yellow px-3"
+          : "min-h-11 flex-row items-center gap-1.5 rounded-pill border border-outline bg-surface px-3"
       }
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : empty && !selected ? 0.65 : 1 })}
     >
@@ -210,7 +210,7 @@ function FilterChip({
         className={
           selected
             ? "text-button text-action-yellow-on"
-            : "text-button font-normal text-text-secondary"
+            : "text-body text-text-secondary"
         }
       >
         {label}

@@ -1,5 +1,5 @@
 import { ChevronLeft } from "lucide-react-native";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -31,7 +31,6 @@ export default function ChatThreadScreen() {
             className="flex-row items-center gap-1 pr-3"
           >
             <ChevronLeft size={24} color={colors.textPrimary} strokeWidth={2} />
-            <Text className="text-body-lg text-text-primary">Chat</Text>
           </Pressable>
         ),
       }}

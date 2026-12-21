@@ -159,7 +159,12 @@ describe("pushed route layout contract", () => {
         expect(options.headerBackButtonDisplayMode).toBe("minimal");
         expect(options.statusBarTranslucent).toBe(true);
         expect(options.header).toBe(PushedStackHeader);
-        // Every pushed screen carries the bell (#230), except the inbox it opens.
+        // Conversation headers reserve this space for chat controls.
+        if (["chat/index", "chat/[thread]", "order/shop-chat", "order/delivery-chat"].includes(route.props.name)) {
+          expect(options.headerRight).toBeUndefined();
+          continue;
+        }
+        // Other pushed screens carry the bell (#230), except the inbox it opens.
         // Express puts its pill in front of the same actions; Founding User
         // drops them on Quest complete (client#571) behind one stable component.
         expect(options.headerRight).toBe(

@@ -96,7 +96,7 @@ describe("Specialized & Prototyping plan cards (35BF569B)", () => {
     expect(screen.getByText("Choose a product")).toBeTruthy();
     expect(screen.queryByText("By quote")).toBeNull();
     expect(screen.queryByText("Packaging & Box Production")).toBeNull();
-    expect(screen.queryByText("No fixed price for custom work?")).toBeNull();
+    expect(screen.queryByText("Need custom work?")).toBeNull();
   });
 
   it("asks how soon for Blue paper when that card is tapped, carrying the card", async () => {

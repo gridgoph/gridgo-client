@@ -241,17 +241,15 @@ export function LatestProgressCard({ order, note, onTrack }: Props) {
           ) : null}
         </View>
 
-        {progress?.kind === "waiting" ? <WaitingForPhoto /> : null}
-
         <OrderStageRail
           currentIndex={stage}
           kind={fulfilmentRailKind(order.fulfillmentMode, atShop)}
           variant="compact"
         />
-
+        {progress?.kind === "waiting" ? <WaitingForPhoto /> : null}
       </Pressable>
 
-      <View className="mx-4 flex-row flex-wrap items-center justify-between gap-x-3 border-t border-outline-subtle py-1">
+      <View className="mx-4 flex-row flex-wrap items-center justify-between gap-x-3 border-t border-outline-subtle py-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={open ? "Hide full history" : "Full history"}
@@ -275,7 +273,7 @@ export function LatestProgressCard({ order, note, onTrack }: Props) {
             accessibilityRole="button"
             accessibilityLabel="Track order"
             onPress={onTrack}
-            className="gg-touch min-h-11 max-w-full flex-row items-center gap-2 py-1"
+            className="gg-touch min-h-11 max-w-full flex-row items-center gap-1.5 rounded-pill bg-surface-variant px-3 py-1"
             style={({ pressed }) => pressed ? { opacity: 0.6 } : undefined}
           >
             <QuickActionIcon name="track" size={26} disabled={false} />

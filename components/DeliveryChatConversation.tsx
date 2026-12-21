@@ -1,10 +1,11 @@
 import { useCallback, useContext, useRef, useState } from "react";
-import { useFocusEffect } from "expo-router";
+import { Stack, useFocusEffect } from "expo-router";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { ScrollView, Text, View } from "react-native";
-import { Bike, ImagePlus, Lock } from "lucide-react-native";
+import { ImagePlus, Lock } from "lucide-react-native";
 
+import { ChatTitle } from "@/components/ChatTitle";
 import { ChatPhoto } from "@/components/ChatPhoto";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
@@ -182,23 +183,19 @@ export function DeliveryChatConversation({
 
   return (
     <Screen edges={["bottom"]}>
+      <Stack.Screen
+        options={{
+          headerTitle: () => (
+            <ChatTitle
+              icon="track"
+              name="Your rider"
+              status={open ? "On this delivery now" : chat ? "Delivered" : undefined}
+            />
+          ),
+        }}
+      />
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={{ flex: 1 }}>
-        <View className="gg-page flex-1 gap-3 pb-3 pt-4">
-          <View className="flex-row items-center gap-3">
-            <View
-              className="h-11 w-11 items-center justify-center rounded-pill"
-              style={{ backgroundColor: colors.surfaceVariant }}
-            >
-              <Bike size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            </View>
-            <View className="min-w-0 flex-1">
-              <Text className="text-h3 text-text-primary">Your rider</Text>
-              <Text className="text-caption text-text-muted">
-                {open ? "On this delivery now" : chat ? "Delivered" : " "}
-              </Text>
-            </View>
-          </View>
-
+        <View className="gg-page flex-1 gap-3 pb-2 pt-1">
           {chat ? (
             <View
               className="flex-row items-start gap-2 rounded-field px-3 py-2"

@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
 
-import { EmptyState } from "@/components/EmptyState";
+import { ActionHeading } from "@/components/ActionHeading";
 import { ErrorState } from "@/components/ErrorState";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
@@ -36,14 +36,12 @@ export default function QuotesScreen() {
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-6 pb-10 pt-2">
-        <View className="gap-2">
-          <Text className="text-h1 text-text-primary">My quotes</Text>
-          <Text className="text-body-lg text-text-secondary">
-            Custom signage and 3D printing are priced by shops. Send a brief and choose from up to
-            three options.
-          </Text>
-        </View>
+      <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-4 pb-10 pt-3">
+        <ActionHeading
+          action="quote"
+          title={list?.length === 0 ? "Get a custom price" : "My quotes"}
+          subtitle="Compare up to three offers for signage or 3D printing."
+        />
 
         <PrimaryButton label="Request a quote" onPress={() => router.push(newQuoteHref() as Href)} />
 
@@ -56,11 +54,10 @@ export default function QuotesScreen() {
           </View>
         ) : null}
 
-        {list && !list.length ? (
-          <EmptyState
-            title="No quotes yet"
-            body="When you request one, it shows here with its options."
-          />
+        {list?.length === 0 && !listError ? (
+          <Text className="text-center text-body text-text-secondary">
+            Your requests will appear here.
+          </Text>
         ) : null}
 
         {list?.length ? (
@@ -84,14 +81,14 @@ function QuoteRow({ quote, onPress }: { quote: QuoteRequest; onPress: () => void
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[name, quote.use, view.label, validity].filter(Boolean).join(", ")}
+      accessibilityLabel={[name, quote.use, String(quote.quantity), view.label, validity].filter(Boolean).join(", ")}
       className="gg-card flex-row items-center gap-3"
     >
       {({ pressed }) => (
         <>
           <View className="min-w-0 flex-1 gap-1">
-            <Text className="text-body-lg font-medium text-text-primary">{name}</Text>
-            <Text className="text-caption text-text-muted" numberOfLines={1}>
+            <Text className="text-body-lg font-bold text-text-primary">{name}</Text>
+            <Text className="text-body text-text-secondary" numberOfLines={2}>
               {quote.use} · {quote.quantity.toLocaleString("en-PH")}
             </Text>
             <View className="mt-1 flex-row">

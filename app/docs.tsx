@@ -5,10 +5,11 @@ import { ScrollView, Text, View } from "react-native";
 
 import { ErrorState } from "@/components/ErrorState";
 import { HomeEscape } from "@/components/HomeEscape";
+import { HomeCategoryIcon } from "@/components/HomeCategoryIcon";
 import { PrintSticker } from "@/components/PrintSticker";
 import { GridgoPrice, gridgoPriceLabel } from "@/components/GridgoPrice";
 import { Pressable } from "@/components/Pressable";
-import { SkeletonBlock } from "@/components/Skeleton";
+import { SkeletonBlock, SkeletonProductRows } from "@/components/Skeleton";
 import { Screen } from "@/components/Screen";
 import { useFontScale } from "@/hooks/useFontScale";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -112,6 +113,10 @@ export default function DocsScreen() {
             <ErrorState label={boards?.length ? "Some products did not load" : "Products not loaded"} body={error} onRetry={() => void load()} />
           ) : null}
 
+          <View className="mb-4 flex-row items-center gap-3">
+            <HomeCategoryIcon glyph="book" express={false} />
+            <Text className="min-w-0 flex-1 text-h3 font-bold text-text-primary" accessibilityRole="header">Choose a product</Text>
+          </View>
           <ExpressRow
             listing={express.listing}
             readyLine={expressReadyLine(express)}
@@ -124,21 +129,15 @@ export default function DocsScreen() {
           />
 
           {!boards && !error ? (
-            <View className="gap-3" accessibilityRole="progressbar" accessibilityLabel="Loading document products">
-              {[0, 1, 2].map((key) => (
-                <SkeletonBlock key={key} className="h-20 w-full rounded-card" />
-              ))}
+            <View className="mt-3" accessibilityRole="progressbar" accessibilityLabel="Loading document products">
+              <SkeletonProductRows count={3} icon />
             </View>
           ) : null}
 
-          {rows.length ? (
-            <Text accessibilityRole="header" className="mt-5 text-h3 text-text-primary">More print options</Text>
-          ) : null}
-          {rows.map((row, index) => (
+          {rows.map((row) => (
             <ProductRow
               key={row.code}
               row={row}
-              divider={index > 0}
               onPress={() => startJob(row.listing.categoryCode || DOCS_CATEGORY_CODE, row.code)}
             />
           ))}
@@ -213,7 +212,7 @@ function ExpressRow({
   );
 }
 
-function ProductRow({ row, divider, onPress }: { row: DocsRow; divider: boolean; onPress: () => void }) {
+function ProductRow({ row, onPress }: { row: DocsRow; onPress: () => void }) {
   const colors = useThemeColors();
   const price = usePriceLabel(row.listing, row.unit);
   const large = useFontScale() > 1.25;
@@ -223,14 +222,14 @@ function ProductRow({ row, divider, onPress }: { row: DocsRow; divider: boolean;
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={[row.name, row.line, price, row.timeLine ? `Prints in ${row.timeLine}` : null, shopsLabel(row.shopCount)].filter(Boolean).join(". ")}
-      className={`flex-row items-center gap-3 py-3 ${divider ? "border-t border-outline" : ""}`}
+      className="mt-3 flex-row items-center gap-3 rounded-card border border-outline-subtle bg-surface p-3"
       style={({ pressed }) => (pressed ? { opacity: 0.65 } : undefined)}
     >
       {!large ? <PrintSticker name={row.glyph} size={44} /> : null}
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-body-lg font-bold text-text-primary">{row.name}</Text>
-        {row.line ? <Text className="text-caption text-text-secondary">{row.line}</Text> : null}
         <PriceLine listing={row.listing} unit={row.unit} />
+        {row.line ? <Text className="text-caption text-text-secondary">{row.line}</Text> : null}
         <Text className="text-caption text-text-secondary">{docsRowMeta(row)}</Text>
       </View>
       <ChevronRight size={18} color={colors.textMuted} />

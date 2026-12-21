@@ -211,8 +211,8 @@ export const MANUAL_CONFIRMATION_NOTICE =
 
 export function payInstruction(code: InstallmentCode): string {
   return code === "downpayment"
-    ? "Pay with the GRIDGO QR, then add your receipt and check the reference."
-    : "Pay the balance with the same GRIDGO QR, then add your receipt below.";
+    ? "Pay by QR, add a screenshot and check the reference."
+    : "Use the same GRIDGO QR, then add a screenshot.";
 }
 
 /** The shop has begun, in production or anywhere after it. */

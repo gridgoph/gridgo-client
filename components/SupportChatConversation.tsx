@@ -1,10 +1,10 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { useRouter } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import {
   Alert,
-  Pressable,
+  Keyboard,
   ScrollView,
   Text,
   View,
@@ -12,16 +12,18 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
-import { File, Info, Send } from "lucide-react-native";
+import { ImagePlus } from "lucide-react-native";
 
 import { ChatAvatar } from "@/components/ChatAvatar";
 import { ChatPhoto } from "@/components/ChatPhoto";
 import { ConversationDetails } from "@/components/ConversationDetails";
-import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { Screen } from "@/components/Screen";
-import { TextField } from "@/components/form/TextField";
-import { useThemeColors } from "@/hooks/useTheme";
+import { ChatTitle } from "@/components/ChatTitle";
+import { OrderChatBubble } from "@/components/OrderChatBubble";
+import { OrderChatComposer } from "@/components/OrderChatComposer";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
+import { formatTimelineStamp } from "@/lib/relativeTime";
 import * as api from "@/lib/api";
 import { forgetUploads, uploadAll } from "@/lib/upload/batch";
 import { isAtChatEnd, shouldRepinOnResize } from "@/lib/chatScroll";
@@ -32,20 +34,16 @@ import { openSupportChatStream } from "@/lib/supportChatStream";
 import { useSupportChatStore } from "@/store/supportChat";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
 
-const EMPTY_TITLE = "No messages yet";
-const EMPTY_BODY =
-  "Ask about a job, a payout, or anything GRIDGO needs to settle. Someone on the desk will write back here.";
 
 export function SupportChatConversation({
   threadId,
   peerName = "Operations",
-  peerRole = "GRIDGO operations",
+  peerRole = "GRIDGO support",
 }: {
   threadId?: string;
   peerName?: string;
   peerRole?: string;
 }) {
-  const colors = useThemeColors();
   const router = useRouter();
   const setUnreadCount = useSupportChatStore((s) => s.setUnreadCount);
   const listRef = useRef<ScrollView>(null);
@@ -226,7 +224,6 @@ export function SupportChatConversation({
     );
   }, [activeId, router]);
 
-  const canSend = !sending && Boolean(draft.trim() || pending.length);
 
   useEffect(() => {
     const id = threadId || activeId;
@@ -265,158 +262,122 @@ export function SupportChatConversation({
 
   return (
     <Screen edges={["bottom"]}>
+      <Stack.Screen
+        options={{
+          headerTitle: () => (
+            <ChatTitle
+              icon="chat"
+              name={peerName}
+              expanded={detailsOpen}
+              onDetails={activeId ? () => {
+                Keyboard.dismiss();
+                setDetailsOpen((open) => !open);
+              } : undefined}
+            />
+          ),
+        }}
+      />
       <KeyboardAvoidingView
         behavior="padding"
         keyboardVerticalOffset={headerHeight}
         style={{ flex: 1 }}
       >
-        <View className="gg-page flex-1 gap-3 pb-3 pt-4">
+        <View className="gg-page flex-1 gap-3 pb-2 pt-1">
           {detailsOpen ? (
             <ConversationDetails
               name={peerName}
               subtitle={peerRole}
-              imageUrl={messages.find((message) => !message.mine)?.senderImageUrl}
               searchValue={query}
               onSearchValueChange={setQuery}
               searchResults={searchResults}
               photos={photos}
               onDelete={removeChat}
-              onClose={() => setDetailsOpen(false)}
             />
           ) : (
             <>
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="min-w-0 flex-1 gap-1">
-              <Text className="text-h2 text-text-primary">{peerName}</Text>
-              <Text className="text-body text-text-secondary">{peerRole}</Text>
-            </View>
-            {activeId ? (
-              <Pressable
-                onPress={() => setDetailsOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Conversation details"
-                className="gg-touch h-11 w-11 items-center justify-center"
-              >
-                <Info size={18} color={colors.textPrimary} strokeWidth={2} />
-              </Pressable>
-            ) : null}
-          </View>
-
-          {error && !loading ? (
-            <ErrorState
-              label="Could not load chat"
-              body={error}
-              onRetry={() => {
-                setError(null);
-                setLoading(true);
-                void load();
-              }}
-            />
-          ) : (
-            <ScrollView
-              ref={listRef}
-              testID="support-chat-transcript"
-              className="flex-1"
-              contentContainerClassName="grow justify-end gap-3 pb-2"
-              keyboardShouldPersistTaps="handled"
-              onScroll={trackEnd}
-              scrollEventThrottle={32}
-              onLayout={keepEndInView}
-            >
-              {!loading && messages.length === 0 ? (
-                <EmptyState title={EMPTY_TITLE} body={EMPTY_BODY} />
+              {error && !loading ? (
+                <ErrorState
+                  label="Could not load chat"
+                  body={error}
+                  onRetry={() => {
+                    setError(null);
+                    setLoading(true);
+                    void load();
+                  }}
+                />
               ) : (
-                messages.map((message) => {
-                  const name = message.mine ? "You" : peerName;
-                  return (
-                    <View
-                      key={message.id}
-                      className={`flex-row items-end gap-2 ${message.mine ? "justify-end" : "justify-start"}`}
-                    >
-                      {message.mine ? null : (
-                        <ChatAvatar name={name} imageUrl={message.senderImageUrl} />
-                      )}
-                      <View className={message.mine ? "max-w-[75%] items-end" : "max-w-[75%] items-start"}>
-                        <View
-                          className="rounded-field px-3 py-2"
-                          style={{
-                            backgroundColor: message.mine ? colors.surfaceVariant : colors.surface,
-                            borderWidth: 1,
-                            borderColor: colors.outline,
-                          }}
-                        >
-                          {message.body ? (
-                            <Text className="text-body text-text-primary">{message.body}</Text>
-                          ) : null}
-                          {message.attachments?.map((attachment) => (
-                            <View key={attachment.fileId} className={message.body ? "mt-2" : undefined}>
-                              <ChatPhoto attachment={attachment} />
-                            </View>
-                          ))}
-                        </View>
-                        <Text className="mt-1 text-caption text-text-muted">{name}</Text>
-                      </View>
-                      {message.mine ? (
-                        <ChatAvatar name={name} imageUrl={message.senderImageUrl} />
-                      ) : null}
+                <ScrollView
+                  ref={listRef}
+                  testID="support-chat-transcript"
+                  className="flex-1"
+                  contentContainerClassName={messages.length ? "grow justify-end gap-3 pb-2" : "grow justify-center gap-3 pb-2"}
+                  keyboardShouldPersistTaps="handled"
+                  onScroll={trackEnd}
+                  scrollEventThrottle={32}
+                  onLayout={keepEndInView}
+                >
+                  {!loading && messages.length === 0 ? (
+                    <View className="items-center gap-2 px-6 py-4">
+                      <Text className="text-center text-h3 font-bold text-text-primary">How can we help?</Text>
+                      <Text className="text-center text-body text-text-secondary">
+                        Send a message or share a photo. Operations will reply here.
+                      </Text>
                     </View>
-                  );
-                })
+                  ) : (
+                    messages.map((message, index) => {
+                      const previous = messages[index - 1];
+                      const at = new Date(message.createdAt);
+                      const last = previous && new Date(previous.createdAt);
+                      const showTime = !last || at.toDateString() !== last.toDateString()
+                        || at.getTime() - last.getTime() >= 15 * 60_000;
+                      const stamp = formatTimelineStamp(at);
+                      return (
+                        <Fragment key={message.id}>
+                          {showTime ? (
+                            <Text className="py-1 text-center text-caption text-text-secondary">{stamp}</Text>
+                          ) : null}
+                          <View className={message.mine ? "flex-row justify-end" : "flex-row items-end gap-2"}>
+                            {message.mine ? null : message.senderImageUrl ? (
+                              <ChatAvatar name={peerName} imageUrl={message.senderImageUrl} />
+                            ) : (
+                              <QuickActionIcon name="chat" size={28} disabled={false} />
+                            )}
+                            <OrderChatBubble
+                              mine={message.mine}
+                              body={message.body}
+                              spokenBy={`${message.mine ? "You" : peerName}, ${stamp}`}
+                              attachments={message.attachments?.map((attachment) => (
+                                <ChatPhoto key={attachment.fileId} attachment={attachment} />
+                              ))}
+                            />
+                          </View>
+                        </Fragment>
+                      );
+                    })
+                  )}
+                </ScrollView>
               )}
-            </ScrollView>
-          )}
 
-          {pending.length ? (
-            <View className="gap-1">
-              <Text className="text-caption text-text-muted">
-                {pending.length === 1 ? pending[0].name : `${pending.length} photos ready to send`}
-              </Text>
-              <WhyWeAsk>Only GRIDGO Operations see these photos, to help with what you asked.</WhyWeAsk>
-            </View>
-          ) : null}
-
-          <View className="flex-row items-end gap-2">
-            <Pressable
-              onPress={() => void pickPhoto()}
-              disabled={sending}
-              accessibilityRole="button"
-              accessibilityLabel="Add photos"
-              className="gg-touch h-12 w-12 items-center justify-center rounded-field"
-              style={{ borderWidth: 1, borderColor: colors.outline, opacity: sending ? 0.38 : 1 }}
-            >
-              <File size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            </Pressable>
-            <View className="min-w-0 flex-1">
-              <TextField
-                value={draft}
-                onChangeText={setDraft}
-                placeholder="Write to Operations"
-                accessibilityLabel="Message Operations"
-                multiline
+              <OrderChatComposer
+                draft={draft}
+                onChangeDraft={setDraft}
+                onSend={() => void send()}
+                onAttach={() => void pickPhoto()}
+                sending={sending}
                 maxLength={4000}
-                multilineMinHeight={48}
-                editable={!sending}
-                returnKeyType="send"
-                onSubmitEditing={() => void send()}
+                placeholder="Write to Operations"
+                fieldLabel="Message Operations"
+                attachIcon={ImagePlus}
+                attachLabel="Add photos"
+                pendingSummary={pending.length ? (pending.length === 1 ? pending[0].name : `${pending.length} photos ready to send`) : null}
+                pendingPhotos={pending}
+                clearPendingLabel="Remove attached photos"
+                onClearPending={() => {
+                  forgetUploads(pending, SUPPORT_CHAT_IMAGE_PURPOSE);
+                  setPending([]);
+                }}
+                pendingNote={<WhyWeAsk>Only GRIDGO Operations can see these photos.</WhyWeAsk>}
               />
-            </View>
-            <Pressable
-              onPress={() => void send()}
-              disabled={!canSend}
-              accessibilityRole="button"
-              accessibilityLabel="Send"
-              accessibilityState={{ disabled: !canSend }}
-              className="gg-touch h-12 w-12 items-center justify-center rounded-field bg-accent"
-              style={{ opacity: canSend ? 1 : 0.38 }}
-            >
-              <Send
-                size={18}
-                color={colors.accentOn}
-                strokeWidth={2}
-                aria-hidden
-              />
-            </Pressable>
-          </View>
             </>
           )}
         </View>

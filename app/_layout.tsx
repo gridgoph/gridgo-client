@@ -437,8 +437,8 @@ function AppNavigation() {
                   about work already in flight, not one of the four places the
                   app lives. The band names the area; the screen names the desk.
                 */}
-                <Stack.Screen name="chat/index" options={pushedScreenOptions("Chat")} />
-                <Stack.Screen name="chat/[thread]" options={pushedScreenOptions("Chat")} />
+                <Stack.Screen name="chat/index" options={{ ...pushedScreenOptions("Chats"), headerRight: undefined }} />
+                <Stack.Screen name="chat/[thread]" options={{ ...pushedScreenOptions("Chats"), headerRight: undefined }} />
                 <Stack.Screen name="checkout" options={pushedScreenOptions("Checkout")} />
                 <Stack.Screen
                   name="express/index"
@@ -501,14 +501,14 @@ function AppNavigation() {
                 {/* The client and their rider, during one delivery (#198). */}
                 <Stack.Screen
                   name="order/delivery-chat"
-                  options={pushedScreenOptions("Messages")}
+                  options={{ ...pushedScreenOptions("Messages"), headerRight: undefined }}
                 />
                 {/* The live tracker every order carries (83C6494A); the title names the order. */}
                 <Stack.Screen name="order/tracker" options={pushedScreenOptions("Order")} />
                 {/* The client and the print shop, through GRIDGO, while the order is made (#246). */}
                 <Stack.Screen
                   name="order/shop-chat"
-                  options={pushedScreenOptions("Messages")}
+                  options={{ ...pushedScreenOptions("Messages"), headerRight: undefined }}
                 />
                 {/*
                   Refunds are pushed screens, not sheets: the request carries

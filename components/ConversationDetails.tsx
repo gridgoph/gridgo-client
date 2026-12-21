@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { Search, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { ChatAvatar } from "@/components/ChatAvatar";
 import { ChatPhoto } from "@/components/ChatPhoto";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -17,23 +18,19 @@ function snippet(message: SupportChatMessage): string {
 export function ConversationDetails({
   name,
   subtitle,
-  imageUrl,
   searchValue,
   onSearchValueChange,
   searchResults,
   photos,
   onDelete,
-  onClose,
 }: {
   name: string;
   subtitle: string;
-  imageUrl?: string | null;
   searchValue: string;
   onSearchValueChange: (value: string) => void;
   searchResults: SupportChatMessage[];
   photos: SupportChatAttachment[];
   onDelete: () => void;
-  onClose: () => void;
 }) {
   const colors = useThemeColors();
   const searchRef = useRef<TextInput>(null);
@@ -66,7 +63,7 @@ export function ConversationDetails({
           className="mt-3 flex-row items-center gap-2 rounded-field border border-outline px-3"
           style={{ backgroundColor: colors.surface }}
         >
-          <Search size={16} color={colors.textMuted} strokeWidth={2} />
+          <PrintSticker name="search" size={22} />
           <TextInput
             ref={searchRef}
             value={searchValue}
@@ -86,7 +83,7 @@ export function ConversationDetails({
               onPress={() => onSearchValueChange("")}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
-              className="h-11 w-8 items-center justify-center"
+              className="h-11 w-11 items-center justify-center"
             >
               <X size={16} color={colors.textMuted} strokeWidth={2} />
             </Pressable>
@@ -134,41 +131,24 @@ export function ConversationDetails({
 
   return (
     <View className="flex-1">
-      <View className="flex-row items-center justify-between">
-        <Text className="text-caption text-text-muted">Conversation</Text>
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close conversation details"
-          className="gg-touch h-11 w-11 items-center justify-center"
-        >
-          <X size={18} color={colors.textPrimary} strokeWidth={2} />
-        </Pressable>
-      </View>
-
-      <ScrollView className="flex-1" contentContainerClassName="gap-4 pb-6">
-        <View className="items-center gap-2 pt-2">
-          <ChatAvatar name={name} imageUrl={imageUrl} size={80} />
-          <Text className="text-h2 text-text-primary">{name}</Text>
-          <Text className="text-body text-text-secondary">{subtitle}</Text>
-        </View>
-
-        <View className="items-center">
+      <ScrollView className="flex-1" contentContainerClassName="gap-4 pb-6 pt-3">
+        <Text className="text-body text-text-secondary">{subtitle}</Text>
+        <View>
           <Pressable
             onPress={() => setSearchOpen(true)}
             accessibilityRole="button"
             accessibilityLabel="Search in conversation"
-            className="h-11 w-11 items-center justify-center rounded-pill"
-            style={{ borderWidth: 1, borderColor: colors.outline, backgroundColor: colors.surface }}
+            className="gg-touch flex-row items-center gap-2 rounded-pill border border-outline bg-surface px-4 py-3"
           >
-            <Search size={18} color={colors.textPrimary} strokeWidth={2} />
+            <PrintSticker name="search" size={24} />
+            <Text className="shrink text-body text-text-primary">Search in conversation</Text>
           </Pressable>
         </View>
 
         <View className="gap-2">
-          <Text className="text-body-lg font-medium text-text-primary">Media & files</Text>
+          <Text className="text-body-lg font-bold text-text-primary">Media & files</Text>
           {photos.length === 0 ? (
-            <Text className="text-caption text-text-muted">No photos in this chat yet.</Text>
+            <Text className="text-body text-text-secondary">No photos in this chat yet.</Text>
           ) : (
             <View className="flex-row flex-wrap gap-2">
               {photos.map((attachment) => (

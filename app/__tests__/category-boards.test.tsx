@@ -200,8 +200,9 @@ describe("CategoryScreen with a 13-board directory", () => {
 
     expect(await screen.findByLabelText(/^Flyers/)).toBeTruthy();
     expect(api.getCatalogShop).toHaveBeenCalledTimes(13);
-    // Flyers is not among the products said to be quoted by Operations.
-    expect(screen.getByText(/Contact GRIDGO for pricing/)).toBeTruthy();
+    // Enquiries open Chat without trying to order an unlisted product.
+    await fireEvent.press(screen.getByLabelText("Contact GRIDGO for pricing in Chat"));
+    expect(mockPush).toHaveBeenCalledWith("/chat");
   });
 });
 
@@ -285,7 +286,7 @@ describe("CategoryScreen with signage on a board", () => {
     });
     await renderInSafeArea(<CategoryScreen />);
 
-    expect(await screen.findByText("No fixed price for custom work?")).toBeTruthy();
+    expect(await screen.findByText("Need custom work?")).toBeTruthy();
     expect(screen.queryByText("Lovis Printshop")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Request a quote" }));
     expect(mockPush).toHaveBeenCalledWith("/quotes/new?productType=business_store_signages");
