@@ -85,7 +85,7 @@ import { KEYBOARD_DISMISS_MODE } from "@/lib/keyboardDismiss";
 /**
  * Home is one phone screen with no scrolling (client#335): the mark, cart and
  * theme; a search that greets the client; Featured Prints; the five families
- * as one row of round buttons; and two tiles — the smart tile and Express
+ * as illustrated shortcuts; and two tiles — the smart tile and Express
  * (client#441; Reorder lives on Orders and in the "+" sheet).
  *
  * Featured Prints sizes its cards from the screen width. The page gap
@@ -554,7 +554,7 @@ export default function HomeScreen() {
               <HomeTesterSlot onOpenPlayOptin={() => router.push(PLAY_OPTIN_ROUTE)} />
 
               {/*
-                No curated prints: the block takes no room, and the circles and
+                Without curated prints, the categories and
                 tiles move up under the notice rather than leaving an empty band
                 between them (UX review C-01). The spare room goes to the foot.
               */}
