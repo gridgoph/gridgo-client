@@ -1,10 +1,10 @@
 import type { BottomTabBarProps } from "expo-router/js-tabs";
-import { Bell, FileText, House, Plus, User, type LucideIcon } from "lucide-react-native";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BellSwing } from "@/components/BellSwing";
 import { QuickActionsSheet } from "@/components/QuickActionsSheet";
+import { FoldedPaperButton, TabSticker } from "@/components/TabSticker";
 import { isBarTab, TABS, type BarTabName } from "@/constants/tabs";
 import { useFontScale } from "@/hooks/useFontScale";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -129,8 +129,6 @@ export type TabBarMetrics = {
  */
 const ACTION_RISE = 16;
 const ACTION_DIAMETER = 64;
-/** The "+" glyph, scaled with the disc. */
-const ACTION_GLYPH = 30;
 
 /** The glyph in a tab column. One size in both states, on both platforms. */
 const TAB_ICON_SIZE = 24;
@@ -245,17 +243,6 @@ export function tabScreenContentPadding(_insetBottom: number): number {
 }
 
 /**
- * One Lucide glyph per tab, all outline, all the same optical weight, so the
- * row reads as one set.
- */
-const ICONS: Record<BarTabName, LucideIcon> = {
-  home: House,
-  orders: FileText,
-  notifications: Bell,
-  account: User,
-};
-
-/**
  * The GRIDGO tab bar.
  *
  * Four labelled destinations with the raised yellow "+" in the centre
@@ -275,15 +262,15 @@ const ICONS: Record<BarTabName, LucideIcon> = {
  * hairline start that far down, and only the "+" column reaches up into the
  * strip, so the raised half of the disc is inside the bar and tappable.
  *
- * The open tab is said twice over, in colour and in weight: its glyph goes
- * from muted to full-strength ink and its label from muted regular to medium.
- * The row therefore still reads correctly in grayscale. Yellow is spent in one
- * place only — the "+".
+ * The sheet is an absolute sibling above the painted bar. The same bar stays
+ * in the navigator's layout while the sheet opens, moves and closes.
  */
 export function GridgoTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const unreadCount = useUnreadCount();
+  const openSheet = useQuickActions((s) => s.open);
   const showActions = useQuickActions((s) => s.show);
+  const hideActions = useQuickActions((s) => s.hide);
   const openName = state.routes[state.index]?.name;
   // A route kept out of the bar lights the tab it lives under.
   const lit = TABS.find((entry) => entry.name === openName)?.parent ?? openName;
@@ -294,6 +281,7 @@ export function GridgoTabBar({ state, navigation }: BottomTabBarProps) {
     const open = state.index === index;
     const focused = tab.name === lit;
     const onPress = () => {
+      if (openSheet) hideActions();
       const event = navigation.emit({
         type: "tabPress",
         target: route.key,
@@ -316,33 +304,31 @@ export function GridgoTabBar({ state, navigation }: BottomTabBarProps) {
     ];
   });
   // The "+" sits in the middle: two tabs either side of it.
-  items.splice(Math.floor(items.length / 2), 0, <ActionColumn key="quick-actions" onPress={showActions} />);
+  items.splice(
+    Math.floor(items.length / 2),
+    0,
+    <ActionColumn key="quick-actions" expanded={openSheet} onPress={openSheet ? hideActions : showActions} />,
+  );
 
   return (
-    <View
-      testID="gridgo-tab-bar"
-      className="relative"
-      style={{ paddingTop: TAB_BAR_METRICS.actionRise, paddingBottom: tabBarPaddingBottom(insets.bottom) }}
-    >
-      {/*
-        Drawn before the row, so the "+" paints over the top border and the
-        hairline breaks around it with no cut-out to maintain. Spans down
-        through the bottom inset region.
-      */}
+    <>
+      <QuickActionsSheet bottom={tabBarPaintedHeight(Platform.OS, insets.bottom)} />
       <View
-        className="absolute inset-x-0 bottom-0 border-t border-outline bg-surface"
-        style={{ top: TAB_BAR_METRICS.actionRise }}
-      />
-
-      <View className="flex-row items-end">{items}</View>
-      <QuickActionsSheet />
-    </View>
+        testID="gridgo-tab-bar"
+        className="relative"
+        style={{ paddingTop: TAB_BAR_METRICS.actionRise, paddingBottom: tabBarPaddingBottom(insets.bottom) }}
+      >
+        <View
+          className="absolute inset-x-0 bottom-0 border-t border-outline bg-surface"
+          style={{ top: TAB_BAR_METRICS.actionRise }}
+        />
+        <View className="flex-row items-end">{items}</View>
+      </View>
+    </>
   );
 }
 
-/** The raised yellow "+" that opens the quick actions. */
-function ActionColumn({ onPress }: { onPress: () => void }) {
-  const colors = useThemeColors();
+function ActionColumn({ onPress, expanded }: { onPress: () => void; expanded: boolean }) {
   const size = TAB_BAR_METRICS.actionDiameter;
   return (
     <View
@@ -350,34 +336,18 @@ function ActionColumn({ onPress }: { onPress: () => void }) {
       style={{ marginTop: -TAB_BAR_METRICS.actionRise, minHeight: TAB_BAR_METRICS.columnHeight + TAB_BAR_METRICS.actionRise }}
     >
       <Pressable
-        testID="quick-actions-open"
+        testID={expanded ? "quick-actions-close" : "quick-actions-open"}
         accessibilityRole="button"
-        accessibilityLabel="Quick actions"
-        accessibilityHint="Start a print, chat with GRIDGO, track or reorder"
+        accessibilityLabel={expanded ? "Close quick actions" : "Quick actions"}
+        accessibilityHint={expanded ? undefined : "Start a print, chat with GRIDGO, track or reorder"}
+        accessibilityState={{ expanded }}
         onPress={onPress}
-        style={{
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: colors.actionYellow,
-          alignItems: "center",
-          justifyContent: "center",
-          ...Platform.select({
-            ios: {
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.22,
-              shadowRadius: 5,
-            },
-            default: { elevation: 4 },
-          }),
-        }}
+        style={{ width: size, height: size }}
       >
         {({ pressed }) => (
-          <>
-            <Plus size={ACTION_GLYPH} color={colors.actionYellowOn} strokeWidth={2.5} />
-            {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-pill" /> : null}
-          </>
+          <View className={pressed ? "flex-1 opacity-70" : "flex-1"}>
+            <FoldedPaperButton expanded={expanded} />
+          </View>
         )}
       </Pressable>
     </View>
@@ -397,10 +367,7 @@ const BADGE_MAX_SCALE = 1.4;
 function TabItem({ name, label, focused, onPress, badge = 0 }: TabItemProps) {
   const colors = useThemeColors();
   const badgeScale = Math.min(BADGE_MAX_SCALE, Math.max(1, useFontScale()));
-  const Icon = ICONS[name];
-  const glyph = (
-    <Icon size={24} strokeWidth={2} color={focused ? colors.textPrimary : colors.textMuted} />
-  );
+  const glyph = <TabSticker name={name} focused={focused} />;
 
   return (
     <Pressable
@@ -421,22 +388,19 @@ function TabItem({ name, label, focused, onPress, badge = 0 }: TabItemProps) {
     >
       {({ pressed }) => (
         <>
-          {/*
-            One glyph, one size, one stroke weight, in both states. Only the
-            colour moves — nothing is filled, swapped or rescaled when a tab
-            opens, so the row never shifts under your thumb.
-          */}
-          <View className={pressed ? "opacity-60" : undefined}>
-            <View className="relative">
+          {/* The art includes transparent margins. Centre it on the existing
+              24pt icon slot to keep the same platform and safe-area geometry. */}
+          <View className="h-6 w-8 items-center justify-center">
+            <View className={pressed ? "relative opacity-60" : "relative"}>
               {name === "notifications" ? (
                 // The bell on every tab screen, swung by each new update (#230).
-                <BellSwing size={24}>{glyph}</BellSwing>
+                <BellSwing size={32}>{glyph}</BellSwing>
               ) : (
                 glyph
               )}
               {badge > 0 ? (
                 <View
-                  className="absolute -right-2 bottom-3 items-center justify-center rounded-pill bg-error"
+                  className="absolute -right-2 bottom-5 items-center justify-center rounded-pill bg-error"
                   // An auto-width overlay is measured against the 24px bell.
                   style={{
                     width: Math.ceil((badge > 9 ? 14 : 8) * badgeScale) + 8,
@@ -480,7 +444,7 @@ function TabItem({ name, label, focused, onPress, badge = 0 }: TabItemProps) {
             */
             style={{ includeFontPadding: false, textAlignVertical: "center" }}
             className={
-              focused ? "h-4 text-nav font-medium text-text-primary" : "h-4 text-nav text-text-muted"
+              focused ? "h-4 text-nav font-bold text-text-primary" : "h-4 text-nav text-text-secondary"
             }
           >
             {label}

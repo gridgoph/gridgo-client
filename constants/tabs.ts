@@ -1,16 +1,4 @@
-/**
- * The client tab bar.
- *
- * Order, route name and label live here once. Two tab bars consume it — the
- * native one iOS gets, and the drawn one everywhere else — and this is what
- * stops them drifting apart.
- *
- * Icons deliberately stay out of this file. SF Symbols are an iOS vocabulary
- * and Lucide is ours; neither translates into the other, so each tab bar
- * keeps its own map, typed against `TabName` so a new tab cannot be added
- * here without both maps being updated.
- */
-
+/** The tab navigator and sticker bar share the same order, route names and labels. */
 export type TabName =
   | "home"
   | "orders"

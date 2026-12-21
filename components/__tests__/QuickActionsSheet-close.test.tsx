@@ -15,7 +15,7 @@ it("closes from the close button", async () => {
   await renderQuickActions();
   expect(await screen.findByTestId("quick-actions-sheet")).toBeTruthy();
 
-  fireEvent.press(screen.getByTestId("quick-actions-close"));
+  await fireEvent.press(screen.getByTestId("quick-actions-close"));
 
   await waitFor(() => expect(useQuickActions.getState().open).toBe(false));
   await waitFor(() => expect(screen.queryByTestId("quick-actions-sheet")).toBeNull());

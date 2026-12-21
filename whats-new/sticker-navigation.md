@@ -1,0 +1,1 @@
+- Open Quick actions from the new illustrated tabs to track a print, reorder or chat with GRIDGO.

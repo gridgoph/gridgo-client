@@ -1,7 +1,7 @@
-import { screen } from "@testing-library/react-native";
-import { Dimensions } from "react-native";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { Platform, StyleSheet } from "react-native";
 
-import { CLOSE_HEIGHT, GRID_GUTTER, GRID_TILE_HEIGHT, gridRows, gridTileWidth } from "@/components/QuickActionsSheet";
+import { tabBarPaintedHeight } from "@/components/GridgoTabBar";
 import { useQuickActions } from "@/store/quickActions";
 import { renderQuickActions, setUpQuickActions } from "@/test/quickActionsHarness";
 
@@ -26,7 +26,7 @@ it("offers every action, keeping unusable ones with their reason", async () => {
   setUpQuickActions({ unread: 2 });
   await renderQuickActions();
 
-  expect(await screen.findByText("What do you need?")).toBeTruthy();
+  expect(await screen.findByRole("header", { name: "Quick actions" })).toBeTruthy();
   expect(screen.getByLabelText(/^Start a new print/)).toBeTruthy();
   expect(screen.getByText("Chat with GRIDGO")).toBeTruthy();
   expect(screen.getByText("2 new")).toBeTruthy();
@@ -42,55 +42,63 @@ it("leaves the mission row out for a client who is not a tester", async () => {
   setUpQuickActions({ tester: false });
   await renderQuickActions();
 
-  expect(await screen.findByText("What do you need?")).toBeTruthy();
+  expect(await screen.findByRole("header", { name: "Quick actions" })).toBeTruthy();
   expect(screen.queryByText("Founding User mission")).toBeNull();
 });
 
-/** A host view's style as one object, the way React Native will draw it. */
-function flat(style: unknown): Record<string, unknown> {
-  expect(typeof style).not.toBe("function");
-  return ([style].flat(3) as (Record<string, unknown> | null | undefined)[]).reduce<Record<string, unknown>>(
-    (all, part) => ({ ...all, ...(part ?? {}) }),
-    {},
-  );
-}
-
-it("gives the full-width Close button a 48dp-plus target", async () => {
+it("keeps the folded close button and all four destinations available while the sheet scrolls", async () => {
   setUpQuickActions();
-  await renderQuickActions();
+  const navigate = jest.fn();
+  await renderQuickActions(navigate);
 
-  const close = await screen.findByTestId("quick-actions-close");
-  expect(close.props.accessibilityLabel).toBe("Close quick actions");
-  expect(screen.getByText("Close")).toBeTruthy();
-  expect(flat(close.props.style).minHeight).toBeGreaterThanOrEqual(48);
-  expect(CLOSE_HEIGHT).toBeGreaterThanOrEqual(48);
+  const bar = within(screen.getByTestId("gridgo-tab-bar"));
+  const close = bar.getByRole("button", { name: "Close quick actions" });
+  expect(StyleSheet.flatten(close.props.style)).toMatchObject({ width: 64, height: 64 });
+  expect(bar.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel)).toEqual(["Home", "Orders", "Alerts", "Account"]);
+  expect(bar.getByRole("tab", { name: "Home" }).props.accessibilityState.selected).toBe(true);
+  await fireEvent.press(bar.getByRole("tab", { name: "Orders" }));
+  expect(navigate).toHaveBeenCalledWith("orders");
+  await waitFor(() => expect(screen.queryByTestId("quick-actions-sheet")).toBeNull());
 });
 
-it("lays the grid out as two rows of two equal tiles from fixed column maths", async () => {
-  setUpQuickActions();
+it("gives each action a full row and keeps the complete support label beside its badge", async () => {
+  setUpQuickActions({ unread: 14 });
   await renderQuickActions();
-
-  const keys = ["chat", "track", "reorder", "quote"];
-  const tiles = await Promise.all(keys.map((key) => screen.findByTestId(`quick-action-${key}`)));
-  // From the window, never from the tile's own text.
-  const width = gridTileWidth(Dimensions.get("window").width);
-  for (const tile of tiles) {
-    const style = flat(tile.props.style);
-    expect(style.width).toBe(width);
-    expect(style.minHeight).toBe(GRID_TILE_HEIGHT);
-  }
-
-  const grid = screen.getByTestId("quick-actions-grid");
-  expect(grid.children).toHaveLength(2);
-  expect(flat(grid.props.style).gap).toBe(GRID_GUTTER);
-});
-
-it("pairs the grid tiles so none is left alone on a row", () => {
-  expect(gridRows(["chat", "track", "reorder", "quote"])).toEqual([
-    ["chat", "track"],
-    ["reorder", "quote"],
+  const list = within(screen.getByTestId("quick-actions-list"));
+  const rows = list.getAllByRole("button");
+  expect(rows.map((row) => row.props.testID)).toEqual([
+    "quick-action-start", "quick-action-track", "quick-action-reorder", "quick-action-quote",
+    "quick-action-chat", "quick-action-report", "quick-action-missions",
   ]);
-  // The iPhone and Android sizes the sheet was checked at: (w - 16 * 2 - 12) / 2.
-  expect(gridTileWidth(390)).toBe(173);
-  expect(gridTileWidth(412)).toBe(184);
+  for (const row of rows) {
+    const style = StyleSheet.flatten(row.props.style);
+    expect(style.width).toBeUndefined();
+    expect(style.minHeight).toBeGreaterThanOrEqual(48);
+  }
+  expect(list.getByText("Chat with GRIDGO").props.numberOfLines).toBeUndefined();
+  expect(list.getByLabelText(/Chat with GRIDGO. 9\+ new/)).toBeTruthy();
+  expect(list.getByLabelText(/Founding User mission. 2 \/ 5/)).toBeTruthy();
+});
+
+it("keeps the same bar, safe area and centre target under the overlay through both transitions", async () => {
+  setUpQuickActions();
+  useQuickActions.setState({ open: false });
+  await renderQuickActions();
+
+  const bar = screen.getByTestId("gridgo-tab-bar");
+  const centre = screen.getByTestId("quick-actions-open");
+  const geometry = StyleSheet.flatten(bar.props.style);
+  await fireEvent.press(centre);
+  const overlay = await screen.findByTestId("quick-actions-overlay");
+  expect(StyleSheet.flatten(overlay.props.style).bottom).toBe(tabBarPaintedHeight(Platform.OS, 34));
+  expect(screen.getByTestId("gridgo-tab-bar")).toBe(bar);
+  expect(StyleSheet.flatten(bar.props.style)).toEqual(geometry);
+  expect(screen.getByTestId("quick-actions-close")).toBe(centre);
+  expect(screen.getAllByRole("tab")).toHaveLength(4);
+
+  await fireEvent.press(centre);
+  await waitFor(() => expect(screen.queryByTestId("quick-actions-overlay")).toBeNull());
+  expect(screen.getByTestId("gridgo-tab-bar")).toBe(bar);
+  expect(screen.getByTestId("quick-actions-open")).toBe(centre);
+  expect(StyleSheet.flatten(bar.props.style)).toEqual(geometry);
 });

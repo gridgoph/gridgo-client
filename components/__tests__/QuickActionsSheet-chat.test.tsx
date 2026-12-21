@@ -14,7 +14,7 @@ it("opens GRIDGO's support chat once the sheet has slid away", async () => {
   setUpQuickActions();
   await renderQuickActions();
 
-  fireEvent.press(await screen.findByLabelText(/^Chat with GRIDGO/));
+  await fireEvent.press(await screen.findByLabelText(/^Chat with GRIDGO/));
 
   await waitFor(() => expect(useQuickActions.getState().open).toBe(false));
   await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/chat"));

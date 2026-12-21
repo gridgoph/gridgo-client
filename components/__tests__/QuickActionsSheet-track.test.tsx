@@ -18,7 +18,7 @@ it("keeps Track order disabled, with its reason, while no order is in progress",
   expect(track.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
   expect(await screen.findByText("No order in progress")).toBeTruthy();
 
-  fireEvent.press(track);
+  await fireEvent.press(track);
 
   expect(useQuickActions.getState().open).toBe(true);
   expect(mockPush).not.toHaveBeenCalled();
