@@ -4,6 +4,16 @@ The business-client app for GRIDGO, a Davao City managed-printing marketplace. I
 
 React Native, Expo Router, NativeWind. [package.json](package.json) owns the dependency versions.
 
+## Icon library
+
+Open [the icon library](docs/icons/index.html) locally to search by name, family, state or component. Select a tile for the source, usage example and SVG or PNG download. The Light and Dark controls preview the same artwork used by the client.
+
+- [The typed catalog](components/icons/library.ts) lists custom components and their variants. Add new artwork there and keep the original component as the editable source. Screens import individual components directly.
+- Run `npm run icons` with Node 24 after changing an icon or adding a Lucide import. Commit [the generated index](docs/icons/catalog.js) with the change. `npm run icons:check` checks for drift in CI.
+- Run `npm run icons -- --export` for the portable library in `dist/icon-library`. It includes a standalone HTML file, SVG files in both themes, original PNGs, a JSON manifest and the Lucide license. Animated icons export as static states. The progress ring uses a 3-of-5 example.
+
+The catalog covers app-owned interface icons, sign-in marks, Lucide imports and packaged images in `assets/images`. It excludes customer files, payment QR codes, remote logos and dynamically drawn content such as signatures. Google and Facebook marks belong to their respective owners.
+
 ## Where this sits
 
 GRIDGO ships one app per role. This repo is the client app only.

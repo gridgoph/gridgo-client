@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 
 import { SpecRow } from "@/components/SpecRow";
-import { useThemeColors } from "@/hooks/useTheme";
+import { CompletedMark } from "@/components/icons/OrderMarks";
 import type { Issue, Order } from "@/lib/api";
 import * as api from "@/lib/api";
 import { summarizeJobComplete } from "@/lib/jobComplete";
@@ -75,66 +75,6 @@ export function JobCompleteCard({ order, paidComplaint, compact = false }: Props
           ))}
         </View>
       )}
-    </View>
-  );
-}
-
-/* ---------------------------------------------------------------------------
-   The mark, arrived
-   --------------------------------------------------------------------------- */
-
-/** Circle centres on both axes, and the radius — the GRIDGO mark's own proportions. */
-const CENTRES = [15, 50, 85] as const;
-const RADIUS = 13;
-
-/** Top-right: the cell the GRIDGO mark lights. */
-const LIT_CELL = 2;
-/** The right column below it is muted in the mark, never white. */
-const MUTED_CELLS = [5, 8];
-
-/**
- * The GRIDGO mark with its job home.
- *
- * `MatchingWait` walks one yellow token round nine quiet dots while a printer
- * is being found, and deliberately never lets the grid fill: a match has no
- * progress to report. A finished job is the other end of that story, so this
- * is the same geometry inked in — every cell solid, the token resting on the
- * top-right cell where the mark lights it. The two share their proportions
- * and nothing else, so neither becomes the logo.
- */
-function CompletedMark({ size }: { size: number }) {
-  const colors = useThemeColors();
-  const radius = (RADIUS / 100) * size;
-
-  return (
-    <View
-      style={{ width: size, height: size }}
-      aria-hidden
-    >
-      {Array.from({ length: 9 }, (_, cell) => {
-        const x = (CENTRES[cell % 3] / 100) * size;
-        const y = (CENTRES[Math.floor(cell / 3)] / 100) * size;
-        const fill =
-          cell === LIT_CELL
-            ? colors.actionYellow
-            : MUTED_CELLS.includes(cell)
-              ? colors.textMuted
-              : colors.textPrimary;
-        return (
-          <View
-            key={cell}
-            style={{
-              position: "absolute",
-              left: x - radius,
-              top: y - radius,
-              width: radius * 2,
-              height: radius * 2,
-              borderRadius: radius,
-              backgroundColor: fill,
-            }}
-          />
-        );
-      })}
     </View>
   );
 }

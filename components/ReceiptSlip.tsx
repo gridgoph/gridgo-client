@@ -1,3 +1,4 @@
+import { SlipMark } from "@/components/icons/OrderMarks";
 import { useState } from "react";
 import { Text, View, type LayoutChangeEvent } from "react-native";
 import { CircleCheck, Clock } from "lucide-react-native";
@@ -269,32 +270,6 @@ function SlipRow({ label, value }: { label: string; value: string }) {
       <Text className="shrink text-right text-body text-text-primary" style={FIGURES}>
         {value}
       </Text>
-    </View>
-  );
-}
-
-/**
- * The GRIDGO grid as a letterhead: nine small dots, the top-right one lit.
- * The mark's own geometry at slip scale, no wordmark — the same borrowing
- * `MatchingWait` makes, and the cell it lights is where that wait comes to rest.
- */
-function SlipMark() {
-  const colors = useThemeColors();
-  return (
-    <View className="gap-1" aria-hidden>
-      {[0, 1, 2].map((row) => (
-        <View key={row} className="flex-row gap-1">
-          {[0, 1, 2].map((column) => (
-            <View
-              key={column}
-              className="h-2 w-2 rounded-pill"
-              style={{
-                backgroundColor: row === 0 && column === 2 ? colors.brandLogo : colors.textPrimary,
-              }}
-            />
-          ))}
-        </View>
-      ))}
     </View>
   );
 }

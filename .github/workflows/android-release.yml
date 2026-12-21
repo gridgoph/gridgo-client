@@ -96,6 +96,9 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      - name: Check the client icon library
+        run: npm run icons:check
+
       # Reanimated loops and a leftover fetch keep the event loop alive after
       # the suite has reported. Without --forceExit the job sits until
       # timeout-minutes and GitHub records a cancellation, not the real result.

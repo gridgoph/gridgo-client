@@ -11,10 +11,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Path } from "react-native-svg";
 
 import { Pressable } from "@/components/Pressable";
-import { QuickActionIcon } from "@/components/QuickActionIcon";
+import { QuickActionArrow, QuickActionIcon, QuickActionProgress } from "@/components/QuickActionIcon";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useReorder } from "@/hooks/useReorder";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -223,7 +222,6 @@ function ActionRow({ item, missions, onPress }: {
   missions: { done: number; total: number } | null;
   onPress: () => void;
 }) {
-  const colors = useThemeColors();
   const disabled = item.disabledReason != null;
   const primary = item.key === "start";
   const minor = item.key === "report" || item.key === "missions";
@@ -271,25 +269,12 @@ function ActionRow({ item, missions, onPress }: {
         )}
         {missions && (
           <View className="flex-row items-center gap-1.5">
-            <Svg width={18} height={18} viewBox="0 0 20 20" aria-hidden>
-              <Circle cx={10} cy={10} r={8} strokeWidth={3} stroke={colors.outline} fill="none" />
-              <Circle
-                cx={10} cy={10} r={8} strokeWidth={3} stroke={colors.ratingInk} fill="none"
-                strokeDasharray={[16 * Math.PI * missions.done / Math.max(1, missions.total), 16 * Math.PI]}
-                transform="rotate(-90 10 10)"
-              />
-            </Svg>
+            <QuickActionProgress {...missions} />
             <Text className="text-caption font-bold text-text-primary">{item.detail}</Text>
           </View>
         )}
         {!disabled && (
-          <Svg width={primary ? 22 : 17} height={primary ? 22 : 17} viewBox="0 0 24 24" aria-hidden>
-            <Path
-              d={primary ? "M4 12h16m-7-7 7 7-7 7" : "M9 5l7 7-7 7"}
-              stroke={primary ? colors.actionYellowOn : colors.textMuted}
-              strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" fill="none"
-            />
-          </Svg>
+          <QuickActionArrow primary={primary} />
         )}
       </Pressable>
     </>

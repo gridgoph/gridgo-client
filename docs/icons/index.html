@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GRIDGO · Icon library</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1a1a1a;--paper:#fff;--bg:#f7f7f5;--muted:#636360;--line:#e1e1dd;--yellow:#ffde58;color-scheme:light;font:15px/1.45 system-ui,sans-serif}
+:root.dark{--ink:#f5f5f5;--paper:#181818;--bg:#090909;--muted:#bdbdbb;--line:#353535;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink)}
+main{max-width:1300px;margin:auto;padding:24px clamp(16px,4vw,56px) 56px}
+header,.row,.brand,.switch,.filters,.actions{display:flex;align-items:center;gap:10px}
+header,.row{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:20px}
+.brand{font-size:21px;font-weight:900;letter-spacing:-.8px;gap:8px}
+.brand svg{width:25px;height:25px}
+.brand small{font-size:12px;border-left:1px solid var(--line);margin-left:6px;padding-left:13px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+button,input,select,a{font:inherit;color:inherit}
+button,a,select{cursor:pointer}
+button,select,input,.download,.switch{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:10px 14px}
+button,.download{font-weight:620}
+button:hover,.download:hover,select:hover{border-color:var(--muted)}
+:focus-visible{outline:3px solid #b48b00;outline-offset:3px}
+.switch{padding:3px;gap:2px;border-radius:30px;font-size:13px}
+.switch button{border:none;border-radius:30px;padding:7px 14px}
+button[aria-pressed=true],.download{background:var(--yellow);color:#191919}
+h1,h2,p{margin:0}
+h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.055em;margin:24px 0 0;line-height:1.2}
+p{color:var(--muted);margin:5px 0 0}
+.filters{margin:24px 0;flex-wrap:wrap}
+input{flex:1;min-width:160px}
+select,input{height:46px}
+h2{font-size:21px;letter-spacing:-.04em}
+section{margin:22px 0 34px}
+.count{font-size:14px;font-weight:500;color:var(--muted);margin-left:9px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;margin-top:12px}
+.tile{min-height:138px;padding:13px 7px 10px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:13px;overflow-wrap:anywhere}
+.tile:hover{box-shadow:0 3px 10px #0000000c;transform:translateY(-2px)}
+.tile small{color:var(--muted);font-size:12px;font-weight:450}
+.art{display:grid;place-items:center;height:68px;margin-bottom:6px;max-width:100%}
+.art>svg,.art img{width:52px;height:52px;object-fit:contain}
+.art.wide>svg,.art.wide img{width:88px;height:64px}
+.art.line>svg{width:32px;height:32px}
+.art.yellow{background:var(--yellow);border-radius:14px;width:56px;height:56px;margin:6px 0 12px}
+.art.yellow>svg{width:28px;height:28px}
+dialog{color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:22px;width:min(480px,94vw);padding:22px}
+dialog::backdrop{background:#0009}
+#close{border-radius:50%;width:40px;height:40px;padding:0;font-size:21px}
+#sample{height:180px;margin:18px 0 14px;background:var(--bg);border-radius:14px;display:grid;place-items:center}
+#sample .art{height:auto;margin:0}
+#sample .art>*{width:112px;height:112px}
+#sample .art.yellow{width:140px;height:140px}
+#sample .art.wide>*{width:180px;height:140px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:13px;background:var(--bg);border-radius:12px;font-size:13px;line-height:1.65}
+.actions{flex-wrap:wrap}
+.download{text-decoration:none}
+#source{font-size:13px;overflow-wrap:anywhere}
+#none{text-align:center;padding:48px 0}
+footer{border-top:1px solid var(--line);color:var(--muted);padding-top:16px;font-size:13px}
+summary{cursor:pointer}
+@media(max-width:560px){.brand small{display:none}main{padding-top:16px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.tile{font-size:12px}select{width:100%}.switch button{padding:7px 11px}.art.wide>svg,.art.wide img{width:70px}}
+@media(max-width:350px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<main>
+  <header>
+    <div class="brand"><span id="mark" style="display:contents"></span>GRIDGO <small>Client</small></div>
+    <div class="switch" aria-label="Preview theme"><button id="light" aria-pressed="true">Light</button><button id="dark" aria-pressed="false">Dark</button></div>
+  </header>
+  <h1>Icon library</h1>
+  <p id="summary">Select an icon to view its source and save a copy.</p>
+  <div class="filters">
+    <input id="search" type="search" placeholder="Search icons, states or components" aria-label="Search icons" autocomplete="off">
+    <select id="group" aria-label="Icon family"><option value="">All families</option></select>
+  </div>
+  <div id="grid"></div>
+  <p id="none" hidden>No matches. Try a shorter name or choose All families.</p>
+  <footer>
+    <details><summary>Sources and licenses</summary>
+      <p>GRIDGO Client artwork and bundled app assets. Google and Facebook marks belong to their respective owners. Use them only for the corresponding sign-in buttons. The following license applies to Lucide icons.</p>
+      <pre id="license"></pre>
+    </details>
+  </footer>
+</main>
+<dialog id="detail" aria-labelledby="title">
+  <div class="row"><h2 id="title"></h2><button id="close" aria-label="Close">×</button></div>
+  <div id="sample"></div>
+  <p id="source"></p>
+  <pre id="code"></pre>
+  <div class="actions"><a class="download" id="save">Save SVG</a><button id="copy">Copy JSX</button></div>
+</dialog>
+<script src="catalog.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const families = [...new Set(catalog.map(item => item.group))];
+for (const group of families) $("group").add(new Option(group, group));
+$("license").textContent = lucideLicense;
+let mode = "light";
+const vector = item => (item[mode] || item.light).replaceAll("currentColor", getComputedStyle(document.body).color);
+const raster = item => item.png || "../../" + item.source;
+function art(item) {
+  const el = document.createElement("span");
+  el.className = "art";
+  if (!item.light || item.group === "Appearance" || (item.source.endsWith("Art") && !item.example.includes("TimingIcon"))) el.classList.add("wide");
+  if (item.group === "Lucide") el.classList.add("line");
+  if (item.id === "quick-actions-next") el.classList.add("yellow");
+  if (item.light) el.innerHTML = vector(item);
+  else {
+    const image = new Image();
+    image.src = raster(item);
+    image.alt = "";
+    el.append(image);
+  }
+  return el;
+}
+function inspect(item) {
+  $("title").textContent = [item.title,item.state].filter(Boolean).join(" · ");
+  $("source").textContent = item.group + " / " + item.source;
+  $("sample").replaceChildren(art(item));
+  $("code").textContent = item.example || item.source;
+  $("save").textContent = item.light ? "Save SVG" : "Save PNG";
+  let svg = item.light && vector(item);
+  if (item.group === "Lucide") {
+    const notice = document.createElementNS("http://www.w3.org/2000/svg", "metadata");
+    notice.textContent = lucideLicense;
+    svg = svg.replace("</svg>", () => notice.outerHTML + "</svg>");
+  }
+  $("save").href = svg ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg) : raster(item);
+  $("save").download = item.light ? item.id + "-" + mode + ".svg" : item.source.split("/").pop();
+  const label = item.light ? "Copy JSX" : "Copy path";
+  $("copy").textContent = label;
+  $("copy").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($("code").textContent);
+      $("copy").textContent = "Copied";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents($("code"));
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      $("copy").textContent = "Selected for copying";
+    }
+  };
+  $("detail").showModal();
+}
+function draw() {
+  document.documentElement.classList.toggle("dark",mode === "dark");
+  for (const key of ["light","dark"]) $(key).setAttribute("aria-pressed", String(mode === key));
+  $("mark").innerHTML = vector(catalog.find(item => item.id === "identity-gridgo"));
+  $("grid").replaceChildren();
+  const terms = $("search").value.toLowerCase().trim().split(/\s+/);
+  const hits = catalog.filter(item => {
+    const text = [item.id,item.group,item.title,item.state,item.source,item.example].join(" ").toLowerCase();
+    return (!$("group").value || item.group === $("group").value) && terms.every(term => text.includes(term));
+  });
+  $("summary").textContent = hits.length + (hits.length === 1 ? " entry" : " entries") + " · Select an icon to view its source and save a copy.";
+  $("none").hidden = hits.length !== 0;
+  for (const group of families) {
+    const items = hits.filter(item => item.group === group);
+    if (!items.length) continue;
+    const section = document.createElement("section");
+    const heading = document.createElement("h2");
+    heading.textContent = group;
+    const count = document.createElement("span");
+    count.className = "count";
+    count.textContent = items.length;
+    heading.append(count);
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    for (const item of items) {
+      const button = document.createElement("button");
+      button.className = "tile";
+      button.append(art(item),item.title);
+      if (item.state) {
+        const state = document.createElement("small");
+        state.textContent = item.state;
+        button.append(state);
+      }
+      button.onclick = () => inspect(item);
+      grid.append(button);
+    }
+    section.append(heading,grid);
+    $("grid").append(section);
+  }
+}
+$("close").onclick = () => $("detail").close();
+$("search").oninput = $("group").onchange = draw;
+for (const key of ["light","dark"]) $(key).onclick = () => { mode = key; draw(); };
+draw();
+</script>
+</html>

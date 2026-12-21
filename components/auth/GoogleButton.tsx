@@ -35,7 +35,7 @@ export function GoogleButton({ onPress, disabled }: Props) {
   );
 }
 
-function GoogleMark() {
+export function GoogleMark() {
   return (
     <View aria-hidden>
       <Svg width={18} height={18} viewBox="0 0 18 18">

@@ -1,6 +1,7 @@
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 
 import { colors } from "@/constants/theme";
+import { useThemeColors } from "@/hooks/useTheme";
 import type { QuickActionKey } from "@/lib/quickActions";
 
 const ink = colors.light.actionYellowOn;
@@ -80,6 +81,33 @@ export function QuickActionIcon({ name, disabled }: { name: QuickActionKey; disa
           </>
         )}
       </G>
+    </Svg>
+  );
+}
+
+export function QuickActionProgress({ done, total }: { done: number; total: number }) {
+  const colors = useThemeColors();
+  return (
+    <Svg width={18} height={18} viewBox="0 0 20 20" aria-hidden>
+      <Circle cx={10} cy={10} r={8} strokeWidth={3} stroke={colors.outline} fill="none" />
+      <Circle
+        cx={10} cy={10} r={8} strokeWidth={3} stroke={colors.ratingInk} fill="none"
+        strokeDasharray={[16 * Math.PI * done / Math.max(1, total), 16 * Math.PI]}
+        transform="rotate(-90 10 10)"
+      />
+    </Svg>
+  );
+}
+
+export function QuickActionArrow({ primary }: { primary: boolean }) {
+  const colors = useThemeColors();
+  return (
+    <Svg width={primary ? 22 : 17} height={primary ? 22 : 17} viewBox="0 0 24 24" aria-hidden>
+      <Path
+        d={primary ? "M4 12h16m-7-7 7 7-7 7" : "M9 5l7 7-7 7"}
+        stroke={primary ? colors.actionYellowOn : colors.textMuted}
+        strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" fill="none"
+      />
     </Svg>
   );
 }

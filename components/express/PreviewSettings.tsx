@@ -10,7 +10,7 @@ import { PaperOriginalPreviewCard } from "@/components/express/PaperOriginalCard
 import type { PaperOriginal } from "@/lib/scanCopy";
 import { TextField } from "@/components/form/TextField";
 import { Sheet } from "@/components/Sheet";
-import { fileViewer } from "@/constants/theme";
+import { ExpressLayoutGlyph, PlanGlyph } from "@/components/icons/ExpressGlyph";
 import { useExpressPageThumbs } from "@/hooks/useExpressPageThumbs";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressPreviewFile, StoredFile } from "@/lib/api";
@@ -64,45 +64,6 @@ const ORIENTATION_ICONS: Record<ExpressOrientation, (color: string) => React.Rea
   portrait: (color) => <RectangleVertical size={17} color={color} strokeWidth={2} aria-hidden />,
   landscape: (color) => <RectangleHorizontal size={17} color={color} strokeWidth={2} aria-hidden />,
 };
-
-/** A page with its picture placed the way the layout places it. */
-function LayoutGlyph({ layout, color }: { layout: ExpressPrint["layout"]; color: string }) {
-  const inner =
-    layout === "fit_to_paper"
-      ? { left: 2, top: 2, width: 10, height: 16 }
-      : layout === "actual_size_centered"
-        ? { left: 3.5, top: 6, width: 7, height: 8 }
-        : { left: 1.5, top: 1.5, width: 7, height: 8 };
-  return (
-    <View style={{ width: 16, height: 22, borderWidth: 1.5, borderColor: color, borderRadius: 2 }}>
-      <View style={{ position: "absolute", ...inner, backgroundColor: color, opacity: 0.55, borderRadius: 1 }} />
-    </View>
-  );
-}
-
-/** A plan's page: white with ink lines, ink lines in blue, or blue paper. */
-function PlanGlyph({ type, color }: { type: ExpressPlanType; color: string }) {
-  const blue = type !== "whiteprint";
-  return (
-    <View
-      style={{
-        width: 16,
-        height: 21,
-        borderWidth: 1.5,
-        borderColor: blue ? fileViewer.blueInk : color,
-        borderRadius: 2,
-        backgroundColor: type === "blue_paper" ? fileViewer.bluePaper : "transparent",
-        padding: 2.5,
-        gap: 2,
-        justifyContent: "center",
-      }}
-    >
-      {[1, 0.8, 1].map((share, index) => (
-        <View key={index} style={{ height: 1.5, width: `${share * 100}%`, backgroundColor: blue ? fileViewer.blueInk : color }} />
-      ))}
-    </View>
-  );
-}
 
 /** The line under colour: how it is priced, or the fallback when GRIDGO could not prepare the file. */
 function HelpLine({ fallback, children }: { fallback: string | null; children: string }) {
@@ -189,7 +150,7 @@ function LayoutChoices({ print, onChange }: { print: ExpressPrint; onChange: (la
                 : "min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-card border border-outline bg-surface px-2"
             }
           >
-            <LayoutGlyph layout={option.value} color={colors.textPrimary} />
+            <ExpressLayoutGlyph layout={option.value} color={colors.textPrimary} />
             <Text className="shrink text-body text-text-primary" numberOfLines={1}>
               {option.label}
             </Text>
