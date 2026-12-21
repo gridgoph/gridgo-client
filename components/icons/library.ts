@@ -40,7 +40,7 @@ const stickers = {
   bag: "Shopping bag", search: "Search", light: "Light mode", dark: "Dark mode",
   wallet: "Wallet", id: "ID card", pin: "Saved places", folder: "My files", gift: "Invite a friend",
   building: "Organization", settings: "Settings", priorities: "Match preferences", shield: "Privacy",
-  tour: "Replay tour", document: "Document", booklet: "Booklet", hardbound: "Hardbound",
+  clock: "Open now", tour: "Replay tour", document: "Document", booklet: "Booklet", hardbound: "Hardbound",
   layers: "Layers", certificate: "Certificate", photo: "Photo",
 } satisfies Record<ComponentProps<typeof PrintSticker>["name"], string>;
 

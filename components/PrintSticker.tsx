@@ -5,7 +5,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import type { DocsGlyph } from "@/lib/docsPage";
 
 type Sticker = "email" | "key" | "receipt" | DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet"
-  | "pin" | "folder" | "gift" | "building" | "settings" | "priorities" | "shield" | "tour";
+  | "pin" | "folder" | "gift" | "building" | "settings" | "priorities" | "shield" | "clock" | "tour";
 
 /** Flat paper illustrations shared by the header, Home, Docs and Alerts. */
 export function PrintSticker({ name, size = 40 }: { name: Sticker; size?: number }) {
@@ -82,6 +82,14 @@ export function PrintSticker({ name, size = 40 }: { name: Sticker; size?: number
             <Path d="M22 3q7 6 17 6c0 19-6 26-17 32C11 35 5 28 5 9q10 0 17-6Z" fill={yellow} />
             <Path d="m14 21 6 6 10-12" strokeWidth={4} fill="none" />
           </>
+        )}
+        {name === "clock" && (
+          <G transform="rotate(-8 22 22)">
+            <Circle cx={22} cy={22} r={19} fill={yellow} />
+            <Circle cx={22} cy={22} r={14} />
+            <Path d="M22 13v9l7 4" strokeWidth={3.5} fill="none" />
+            <Circle cx={22} cy={22} r={1.5} fill={ink} />
+          </G>
         )}
         {name === "tour" && (
           <>

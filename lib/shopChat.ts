@@ -184,7 +184,7 @@ export function shopChatEntry(chat: ShopChatSummary, unread: boolean) {
   const detail = unread
     ? "New message. Open to read it."
     : open
-      ? "Ask about your job while it is made. Names and contact details stay hidden."
+      ? "Names and contact details stay hidden."
       : "Closed. Kept with this order as a record.";
   return {
     title,

@@ -1,8 +1,9 @@
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
-import { ExternalLink, FileImage, FileText, Trash2 } from "lucide-react-native";
+import { ExternalLink, Trash2 } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 
 import { ArtworkDeletion } from "@/components/ArtworkDeletion";
@@ -44,9 +45,14 @@ function ArtworkFiles({ order, refunds, children }: Props) {
     setRead((current) => ({ ...current, [fileId]: file }));
   }, []);
   if (!files.length) {
-    return <Text className="text-body text-text-secondary">{order.artworkName
-      ? `“${order.artworkName}” is recorded, but no stored file is available. Ask Operations for the production file.`
-      : "No artwork or reference picture is attached yet. Ask Operations for the production file."}</Text>;
+    return (
+      <View className="gap-1 py-2">
+        {order.artworkName ? <Text className="text-body font-medium text-text-primary">{order.artworkName}</Text> : null}
+        <Text className="text-body text-text-secondary">
+          {order.artworkName ? "File unavailable. Ask GRIDGO for a copy." : "Need a file? Ask GRIDGO in Help."}
+        </Text>
+      </View>
+    );
   }
   // Which item a file belongs to only says something on a job with several.
   const named = new Set(files.map((file) => file.itemName).filter(Boolean)).size > 1;
@@ -192,15 +198,13 @@ function ArtworkFile({ orderId, reference, guidance, onRead }: {
               accessibilityLabel={`${kindLabel}: ${state.file.originalFilename}`}
               onError={() => setPreviewFailed(true)}
             />
-          ) : image ? (
-            <FileImage size={22} color={colors.textMuted} aria-hidden />
           ) : (
-            <FileText size={22} color={colors.textMuted} aria-hidden />
+            <PrintSticker name={image ? "photo" : "document"} size={34} />
           )}
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
           <Text className="text-body font-medium text-text-primary" numberOfLines={1} ellipsizeMode="middle">{title}</Text>
-          <Text className="text-caption text-text-muted" numberOfLines={1} ellipsizeMode="middle">{opening ? "Opening…" : detail}</Text>
+          <Text className="text-caption text-text-secondary">{opening ? "Opening…" : detail}</Text>
         </View>
         {file ? <ExternalLink size={18} color={colors.textSecondary} aria-hidden /> : null}
       </Pressable>

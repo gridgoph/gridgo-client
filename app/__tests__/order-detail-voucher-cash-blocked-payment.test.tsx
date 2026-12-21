@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import OrderDetailScreen from "@/app/order/[id]";
 import { VOUCHER_CASH_WAIT_LINE } from "@/lib/voucherCashBlocked";
@@ -30,7 +30,10 @@ it("carries the blocked status and GRIDGO's instruction through Latest progress 
   api.listOrderRefunds.mockResolvedValue([]);
   api.getOrder.mockResolvedValue(qaBlockedOrder());
   await renderScreen(<OrderDetailScreen />);
-  expect(await screen.findAllByText(VOUCHER_CASH_WAIT_LINE)).toHaveLength(2);
+  expect(await screen.findByText(VOUCHER_CASH_WAIT_LINE)).toBeTruthy();
+  expect(screen.queryByText("Waiting for payment")).toBeNull();
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
+  expect(screen.getByText(VOUCHER_CASH_WAIT_LINE)).toBeTruthy();
   expect(screen.getByTestId("payment-cash-blocked")).toBeTruthy();
   expect(screen.queryByText("Waiting for payment")).toBeNull();
   expect(screen.queryByText(/Not paid yet/)).toBeNull();

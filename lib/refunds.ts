@@ -168,11 +168,11 @@ export function cancelledAwaitingRefund(order: Pick<Order, "state" | "expressOrd
 /** The one line under "Request a refund" on the order screen. */
 export function refundEntryNote(entry: Extract<RefundEntry, { kind: "eligible" }>): string {
   if (entry.deadlineAt) {
-    return `You can ask until ${formatDeadline(entry.deadlineAt)}. Telling GRIDGO everything is fine closes this sooner.`;
+    return `Ask by ${formatDeadline(entry.deadlineAt)}. Confirming all is fine closes refunds early.`;
   }
   return entry.beforeProduction
-    ? `Printing has not started, so everything you paid — ${formatPhp(entry.paidMinor)} — comes back.`
-    : "Printing has started. Operations returns what has not been spent on work already done.";
+    ? `Full refund of ${formatPhp(entry.paidMinor)} before printing starts.`
+    : "Costs for finished work are deducted.";
 }
 
 /** What asking does, said before the client commits to it. */

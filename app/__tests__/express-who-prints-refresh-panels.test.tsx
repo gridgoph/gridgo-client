@@ -57,5 +57,5 @@ it("offers Filters with no count or price after the same place's read failed", a
   await screen.findByText("Printers not updated");
   fireEvent.press(screen.getByRole("button", { name: "Filters" }));
   expect(await screen.findByText("Show printers")).toBeTruthy();
-  expect(screen.getByText("Prices show once GRIDGO has found the printers.")).toBeTruthy();
+  expect(screen.getByText("Finding printer prices…")).toBeTruthy();
 });

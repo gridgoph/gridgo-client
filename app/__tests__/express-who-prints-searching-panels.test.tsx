@@ -50,6 +50,6 @@ it("offers Filters with no count, histogram or price while the first read is out
   await renderScreen(<Route />);
   fireEvent.press(screen.getByRole("button", { name: "Filters" }));
   expect(await screen.findByText("Show printers")).toBeTruthy();
-  expect(screen.getByText("Prices show once GRIDGO has found the printers.")).toBeTruthy();
+  expect(screen.getByText("Finding printer prices…")).toBeTruthy();
   expect(screen.queryByText(/Show \d+ printer/)).toBeNull();
 });

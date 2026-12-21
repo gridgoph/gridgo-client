@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import OrderDetailScreen from "@/app/order/[id]";
 import { refund, refundOrder } from "@/test/refundFixtures";
@@ -32,6 +32,8 @@ it("pauses tracking while GRIDGO reconciles a refund before a request exists", a
   expect(await screen.findByText(/Operations is checking the payment and refund/)).toBeTruthy();
   expect(screen.queryByText("Track order")).toBeNull();
   expect(screen.queryByText("Open the order to check your refund.")).toBeNull();
+  await fireEvent.press(screen.getByRole("tab", { name: "Help" }));
+  expect(screen.getByText("Message GRIDGO")).toBeTruthy();
   expect(screen.queryByText("Request a refund")).toBeNull();
 });
 
@@ -54,5 +56,7 @@ it("makes an open refund the job's whole action zone and asks for no payment", a
   expect(screen.getByText("View refund")).toBeTruthy();
   expect(screen.queryByText("Everything is fine")).toBeNull();
   expect(screen.queryByText("Report a problem")).toBeNull();
+  await fireEvent.press(screen.getByRole("tab", { name: "Help" }));
+  expect(screen.getByText("Message GRIDGO")).toBeTruthy();
   expect(screen.queryByText("Request a refund")).toBeNull();
 });

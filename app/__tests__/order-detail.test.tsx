@@ -254,6 +254,8 @@ describe("OrderDetailScreen", () => {
     });
     await renderInSafeArea(<OrderDetailScreen />);
     expect(await screen.findByText("Ready by Sat, Sep 26, 2026 · 2:00 PM")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("tab", { name: "Details" }));
+    expect(screen.getByText("Ready by Sat, Sep 26, 2026 · 2:00 PM")).toBeTruthy();
     expect(screen.getByText("Includes artwork review, jobs ahead and opening hours.")).toBeTruthy();
     expect(screen.queryByText(/Supplier promised|Promised by/)).toBeNull();
   });
@@ -338,6 +340,10 @@ describe("OrderDetailScreen", () => {
       });
     });
     await fireEvent.changeText(screen.getByLabelText("Payment reference"), "1234567890123");
+    await fireEvent.press(screen.getByRole("tab", { name: "Help" }));
+    expect(screen.queryByLabelText("Payment reference")).toBeNull();
+    await fireEvent.press(screen.getByRole("tab", { name: "Status" }));
+    expect(screen.getByLabelText("Payment reference").props.value).toBe("1234567890123");
     await fireEvent.press(screen.getByText("Review payment details"));
     await fireEvent.press(await screen.findByText("Send receipt for checking"));
     await screen.findAllByText(/We are checking your downpayment/);
@@ -500,6 +506,7 @@ describe("OrderDetailScreen", () => {
       artworkFileIds: [],
     });
     await renderInSafeArea(<OrderDetailScreen />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
 
     expect(await screen.findByText("Flyers")).toBeTruthy();
     expect(screen.queryByText(/undefined items/i)).toBeNull();
@@ -519,6 +526,7 @@ describe("OrderDetailScreen", () => {
       totalMinor: 112500,
     });
     await renderInSafeArea(<OrderDetailScreen />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
 
     await screen.findByText("Grand opening tarpaulin");
     expect(screen.getAllByText("Printing").length).toBeGreaterThan(0);
@@ -550,6 +558,7 @@ describe("OrderDetailScreen", () => {
       totalMinor: 112500,
     });
     await renderInSafeArea(<OrderDetailScreen />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
 
     expect(await screen.findByText("Request a physical invoice")).toBeTruthy();
     expect(screen.queryByText("View physical invoice request")).toBeNull();
@@ -572,6 +581,7 @@ describe("OrderDetailScreen", () => {
       },
     });
     await renderInSafeArea(<OrderDetailScreen />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
 
     await screen.findByText("Grand opening tarpaulin");
     expect(screen.getByText("View physical invoice request")).toBeTruthy();
@@ -587,6 +597,7 @@ describe("OrderDetailScreen", () => {
       fulfillmentMode: "pickup",
     });
     await renderInSafeArea(<OrderDetailScreen />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
     await screen.findByText("Flyers");
     expect(screen.getAllByText("₱440.00")).toHaveLength(2);
     expect(screen.getByText("Service fee · 10%")).toBeTruthy();
@@ -601,6 +612,7 @@ describe("OrderDetailScreen", () => {
     // the fee and still shows no amount, and Printing + Delivery = Total.
     setOrder({ subtotalMinor: 84000, serviceFeeMinor: 8400, deliveryFeeMinor: 7500, totalMinor: 99900 });
     await renderInSafeArea(<OrderDetailScreen />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
 
     await screen.findByText("Grand opening tarpaulin");
     expect(screen.getByText("₱924.00")).toBeTruthy();
@@ -623,6 +635,7 @@ describe("OrderDetailScreen", () => {
       totalMinor: 112500,
     });
     await renderInSafeArea(<OrderDetailScreen />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
 
     await screen.findByText("Grand opening tarpaulin");
     // Printing ₱1,100 (fee inside) + Delivery ₱25 = Total ₱1,125, as when shown.
@@ -641,6 +654,7 @@ describe("OrderDetailScreen", () => {
     }));
     setOrder({ subtotalMinor: 84000, serviceFeeMinor: 8400, deliveryFeeMinor: 7500, totalMinor: 99900 });
     await renderInSafeArea(<OrderDetailScreen />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
 
     await screen.findByText("Grand opening tarpaulin");
     expect(screen.getByText("₱924.00")).toBeTruthy();
@@ -824,6 +838,7 @@ describe("OrderDetailScreen", () => {
     expect(screen.getAllByText("Rider assigned").length).toBeGreaterThan(0);
     expect(screen.getByText("Next: Heading to the shop")).toBeTruthy();
     // The order still rides under the map.
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
     expect(screen.getByText("Specifications")).toBeTruthy();
   });
 
@@ -1016,6 +1031,7 @@ describe("OrderDetailScreen", () => {
       expect(await screen.findByText("READY AT THE COUNTER")).toBeTruthy();
       expect(screen.getByText("Open in Maps")).toBeTruthy();
       // The address they shopped with is not where this job is.
+      await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
       expect(screen.getByText("Collect at")).toBeTruthy();
       expect(screen.queryByText("Deliver to")).toBeNull();
     });

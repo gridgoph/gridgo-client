@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react-native";
+import { fireEvent, cleanup, screen } from "@testing-library/react-native";
 
 import OrderDetailScreen from "@/app/order/[id]";
 import { useSurvey } from "@/store/survey";
@@ -31,14 +31,7 @@ beforeEach(() => {
   api.listOrderRefunds.mockResolvedValue([]);
 });
 
-/*
-  The order screen once the order is with the client (report 5A28D524):
-  only the check window with its live countdown, the rating and "Get help?",
-  with everything else folded under View details. The presses that open
-  those folds have a file each (one press per test, see AGENTS.md).
-*/
-
-it("opens a delivered order on the live check window, the rating and Get help", async () => {
+it("opens a delivered order on the live check window, the rating and Help", async () => {
   api.getOrder.mockResolvedValue(receivedOrder());
   await renderScreen(<OrderDetailScreen />);
 
@@ -48,11 +41,10 @@ it("opens a delivered order on the live check window, the rating and Get help", 
   expect(screen.getByRole("button", { name: "Everything is fine" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Report a problem" })).toBeTruthy();
 
-  // Help and the record are each one folded heading, saying what they hold.
-  const help = screen.getByRole("button", { name: /^Get help\? Request a refund until .+, or message/ });
-  expect(help.props.accessibilityState).toEqual({ expanded: false });
-  const details = screen.getByRole("button", { name: /^View details\. History, specifications, artwork and payment$/ });
-  expect(details.props.accessibilityState).toEqual({ expanded: false });
+  expect(screen.getByRole("tab", { name: "Status" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByRole("tab", { name: "Details" }).props.accessibilityState).toMatchObject({ selected: false });
+  expect(screen.getByRole("tab", { name: "Help" }).props.accessibilityState).toMatchObject({ selected: false });
+  expect(screen.getByText(/^Refunds until /)).toBeTruthy();
 
   // Everything else waits behind them.
   expect(screen.queryByText("Specifications")).toBeNull();
@@ -62,7 +54,7 @@ it("opens a delivered order on the live check window, the rating and Get help", 
   expect(screen.queryByText("Message GRIDGO")).toBeNull();
 });
 
-it("opens a finished order on the job complete, the rating and Get help", async () => {
+it("opens a finished order on the job complete, the rating and Help", async () => {
   api.getOrder.mockResolvedValue(completedOrder());
   await renderScreen(<OrderDetailScreen />);
 
@@ -72,8 +64,8 @@ it("opens a finished order on the job complete, the rating and Get help", async 
   expect(screen.queryByText("Report a problem")).toBeNull();
   // The rating is the finished job's one yellow action.
   expect(screen.getByRole("button", { name: "Rate this order" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /^Get help\? Message/ })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /^View details\./ })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Help" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Details" })).toBeTruthy();
   expect(screen.queryByText("Specifications")).toBeNull();
 });
 
@@ -89,8 +81,9 @@ it("keeps the full screen while a refund holds the job", async () => {
   api.getOrder.mockResolvedValue(receivedOrder({ refundHold: true }));
   await renderScreen(<OrderDetailScreen />);
 
-  expect(await screen.findByText("Specifications")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /^View details\./ })).toBeNull();
+  expect(await screen.findByText("Full history")).toBeTruthy();
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
+  expect(screen.getByText("Specifications")).toBeTruthy();
 });
 
 it("keeps an open report visible without a release countdown or another confirmation", async () => {

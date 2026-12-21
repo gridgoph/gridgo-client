@@ -1,6 +1,8 @@
 import { useRouter } from "expo-router";
 import { Text, View } from "react-native";
 
+import { OrderHelpRow } from "@/components/OrderHelpRow";
+import { PrintSticker } from "@/components/PrintSticker";
 import { RefundStageRail } from "@/components/refund/RefundStageRail";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
@@ -63,12 +65,11 @@ export function RefundEntryRow({
   onRequest: () => void;
 }) {
   return (
-    <View className="gg-panel gap-3">
-      <View className="gap-1">
-        <Text className="text-body-lg font-medium text-text-primary">Need to cancel, or is something wrong?</Text>
-        <Text className="text-caption text-text-muted">{refundEntryNote(entry)}</Text>
-      </View>
-      <SecondaryButton label="Request a refund" onPress={onRequest} />
-    </View>
+    <OrderHelpRow
+      icon={<PrintSticker name="wallet" size={36} />}
+      title="Request a refund"
+      detail={refundEntryNote(entry)}
+      onPress={onRequest}
+    />
   );
 }

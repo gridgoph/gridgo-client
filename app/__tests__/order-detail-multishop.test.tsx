@@ -102,7 +102,7 @@ describe("OrderDetailScreen, one group of several shops", () => {
     await renderPhone(<OrderDetailScreen />);
 
     expect(await screen.findByText("One order, 2 shops on 3 dates")).toBeTruthy();
-    const rows = screen.getAllByRole("tab").map((node) => node.props.accessibilityLabel as string);
+    const rows = screen.getAllByRole("tab", { name: /^Shop [AB]\./ }).map((node) => node.props.accessibilityLabel as string);
     expect(rows).toEqual([
       "Shop A. Needed by Mon 12 Oct. Delivered.",
       "Shop B. Needed by Fri 16 Oct. In production. Showing now.",

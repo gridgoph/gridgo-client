@@ -3,7 +3,7 @@ import { CashOrderCard } from "@/components/CashOrderCard";
 import { cashDebtOutstanding, cashOrderLine, isCashOrder } from "@/lib/cash";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { PrintSticker } from "@/components/PrintSticker";
-import { ChevronLeft, ChevronRight, LifeBuoy, MessageCircle, ScrollText, Share2, Star } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Share2, Star } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -21,7 +21,7 @@ import { DeliveryPinCard } from "@/components/deliveryPin/DeliveryPinCard";
 import { ChangeHistory } from "@/components/orderChange/ChangeHistory";
 import { ChangeRequestCard } from "@/components/orderChange/ChangeRequestCard";
 import { DeliveryChatRow } from "@/components/DeliveryChatRow";
-import { ShopChatRow } from "@/components/ShopChatRow";
+import { ShopChatRow, useUnreadShopChat } from "@/components/ShopChatRow";
 import { MissedCallNotice } from "@/components/call/MissedCallNotice";
 import { PickupCounterCard } from "@/components/PickupCounterCard";
 import { DeliveryHandoverCard } from "@/components/DeliveryHandoverCard";
@@ -31,7 +31,9 @@ import { DropOffOrderCard } from "@/components/scanCopy/DropOffOrderCard";
 import { FormScreen } from "@/components/FormScreen";
 import { IssueWindowCard } from "@/components/IssueWindowCard";
 import { JobCompleteCard } from "@/components/JobCompleteCard";
-import { OrderDisclosure } from "@/components/OrderDisclosure";
+import { OrderTabs, type OrderTab } from "@/components/OrderTabs";
+import { OrderHelpRow } from "@/components/OrderHelpRow";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { OrderReference } from "@/components/OrderReference";
 import { MemberPerkRow } from "@/components/MemberParts";
 import { OrganizationDiscountRow } from "@/components/OrganizationDiscount";
@@ -111,7 +113,6 @@ import {
   cashCheckoutAmount,
   helpSummary,
   paymentSummary,
-  RECEIVED_DETAILS_SUMMARY,
   showsReceivedView,
   specificationsSummary,
 } from "@/lib/orderSections";
@@ -187,13 +188,9 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
    */
   const [ackReceipt, setAckReceipt] = useState<api.AcknowledgementReceipt | null | "error">();
   const [error, setError] = useState<string | null>(null);
-  /*
-    Which order's View details and Get help are open on the received view.
-    Kept by id, so switching to another shop's group of the same order opens
-    folded, and never remembered: the view exists to open on three things.
-  */
-  const [detailsFor, setDetailsFor] = useState<string | null>(null);
-  const [helpFor, setHelpFor] = useState<string | null>(null);
+  // OrderDetail is keyed by order id. Switching shop groups always opens Status.
+  const [tab, setTab] = useState<OrderTab>("Status");
+  const unreadShopChat = useUnreadShopChat(id);
 
   const loadSequence = useRef(0);
   /** Whether this screen is the one on top: the share card's repeat only opens over it. */
@@ -556,14 +553,10 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   /*
     The order is with the client (report 5A28D524): the screen opens on the
     check window and its countdown — or, once that has closed, the job
-    complete — then the rating, then one way to get help. Everything else is
-    the record, one tap away under View details. Every action the full screen
-    carries is still here; only where it sits changes.
+    complete — then the rating, then one way to get help. The history moves to Details.
   */
   const received = showsReceivedView(order, actionZone);
   const approvalSummary = approvalSummaryLine(order);
-  const detailsOpen = detailsFor === order.id;
-  const helpOpen = helpFor === order.id;
 
   /* A delivered order can be shared any time, as often as the client likes. */
   const shareButton = share?.available && share.orderId === order.id ? (
@@ -597,8 +590,6 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
 
   const heading = (
     <View className="gap-2">
-      {request && !shopDecision && !cashDebt && !order.refundHold && (finished || order.state === "awaiting_collection" || order.state === "production") &&
-        <OrderSummary order={order} request={request} otp={handover !== "error" && isHubHandover(handover) ? handover.otp : undefined} />}
       <Text accessibilityRole="header" className="text-h2 font-bold text-text-primary">{order.title}</Text>
       {/* Wraps: at large text on a 320 dp phone the reference and its actions do not fit on
           one line, and Receipt was clipped (QA dev-voucherhistory-20261218). The actions then
@@ -791,9 +782,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   const missedCalls = orderHasCalls(order) ? <MissedCallNotice order={order} /> : null;
 
   /*
-    The record, folded. One board rather than three cards: the docket above
-    is the one object on this screen, and these are its appendix. Each
-    heading keeps the fact it holds on show while folded.
+    Each Details section keeps its summary visible when folded.
   */
   const record = (
     <View className="gg-card-flush">
@@ -827,37 +816,40 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
             readAt={order.specialInstructionsAcknowledgement?.at ?? null}
           />
         ) : null}
-        <SpecRow label="Deadline" value={formatDeadline(order.deadline)} />
-        {/* A collected job is not going to the address they shopped with.
-            Naming that address here is how a client ends up waiting at home
-            for something sitting on our counter. */}
-        {!cashDebt && collectsAtOffice(order) ? (
-          <SpecRow label="Collect at" value="GRIDGO Office" />
-        ) : !cashDebt && collectsAtShop(order) ? (
-          // An Express pickup is collected where it was printed, never at the office.
-          <SpecRow label="Collect at" value={order.shopName?.trim() || "The print shop"} />
-        ) : (
-          <SpecRow label="Deliver to" value={order.address || "—"} />
-        )}
-        <SpecRow label="Area" value={zoneName(zones, order.zone)} />
-        <View className="pt-3">
-          {/* Past its ready time: when it was delivered, collected or cancelled instead. */}
-          {finishLine ? (
-            <Text className="text-body text-text-primary" testID="order-finished-at">{finishLine.label}</Text>
+        <View className="mt-2 rounded-field bg-surface-variant px-3 py-1">
+          <SpecRow label="Deadline" value={formatDeadline(order.deadline)} />
+          {/* A collected job is not going to the address they shopped with.
+              Naming that address here is how a client ends up waiting at home
+              for something sitting on our counter. */}
+          {!cashDebt && collectsAtOffice(order) ? (
+            <SpecRow label="Collect at" value="GRIDGO Office" />
+          ) : !cashDebt && collectsAtShop(order) ? (
+            // An Express pickup is collected where it was printed, never at the office.
+            <SpecRow label="Collect at" value={order.shopName?.trim() || "The print shop"} />
           ) : (
-            <ReadyTime
-              promiseBy={order.promiseBy ?? order.scheduling?.readyBy}
-              early={readyEarlyLabel(order)}
-              showNearLine={order.state !== "production"}
-            />
+            <SpecRow label="Deliver to" value={order.address || "—"} />
           )}
+          <SpecRow label="Area" value={zoneName(zones, order.zone)} />
         </View>
+        {finishLine || order.promiseBy || order.scheduling?.readyBy || readyEarlyLabel(order) ? (
+          <View className="pt-3">
+            {finishLine ? (
+              <Text className="text-body text-text-primary" testID="order-finished-at">{finishLine.label}</Text>
+            ) : (
+              <ReadyTime
+                promiseBy={order.promiseBy ?? order.scheduling?.readyBy}
+                early={readyEarlyLabel(order)}
+                showNearLine={order.state !== "production"}
+              />
+            )}
+          </View>
+        ) : null}
         <ChangeHistory order={order} />
       </FoldSection>
 
       <FoldSection
         section="artwork"
-        title="Artwork and references"
+        title="Files & links"
         summary={artworkSummary({
           files: artworkFiles.length,
           links: designLinks.length,
@@ -865,11 +857,11 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         })}
         divided
       >
-        {/* The proof card above already draws the artwork it asks about;
+        {/* The Status tab already draws the artwork it asks about;
             loading every file twice would only slow that decision. */}
         {showsOwnPreview ? (
           <Text className="py-3 text-body text-text-secondary">
-            Your artwork is shown in the proof above.
+            Open Status to review your proof.
           </Text>
         ) : null}
         {/* Links sit with the files, above the retention line and the
@@ -910,59 +902,45 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   );
 
   /*
-    Help: a refund comes with a deadline that is said up front, and a client
-    stuck on anything else needs the way to Operations without hunting for it.
+    A refund deadline also stays visible in Status.
   */
   const refundOffered = refund?.kind === "eligible" && !shopDecision;
   const helpRows = (
     <View className="gap-3">
+      <View className="gg-card-flush">
+        {shopChatEntryShown ? (
+          <>
+            <ShopChatRow orderId={order.id} chat={shopChatEntryShown} onPress={() => router.push(shopChatRoute(order.id))} />
+            <View className="gg-divider" />
+          </>
+        ) : null}
+        {deliveredChat ? (
+          <>
+            <DeliveryChatRow chat={deliveredChat} onPress={openRiderChat} />
+            <View className="gg-divider" />
+          </>
+        ) : null}
+        <OrderHelpRow
+          icon={<QuickActionIcon name="chat" size={36} disabled={false} />}
+          title="Message GRIDGO"
+          accessibilityLabel="Message GRIDGO about this order"
+          detail="Share the order number above."
+          onPress={openChat}
+        />
+      </View>
       {refundOffered ? (
-        <RefundEntryRow
-          entry={refund}
-          onRequest={() =>
-            router.push({ pathname: "/order/refund-request", params: { orderId: order.id } })
-          }
-        />
-      ) : null}
-      {shopChatEntryShown ? (
-        <ShopChatRow
-          orderId={order.id}
-          chat={shopChatEntryShown}
-          onPress={() => router.push(shopChatRoute(order.id))}
-        />
-      ) : null}
-      {deliveredChat ? (
-        <DeliveryChatRow
-          chat={deliveredChat}
-          onPress={openRiderChat}
-        />
-      ) : null}
-      <Pressable
-        onPress={openChat}
-        accessibilityRole="button"
-        accessibilityLabel="Message GRIDGO about this order"
-        className="gg-touch flex-row items-center gap-3 py-2"
-        style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-      >
-        <MessageCircle size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-        <View className="flex-1">
-          <Text className="text-body font-medium text-text-primary">Message GRIDGO</Text>
-          <Text className="text-caption text-text-muted">
-            Operations answers questions about this order. Mention {orderReference(order.id)}.
-          </Text>
+        <View className="gg-card-flush">
+          <RefundEntryRow
+            entry={refund}
+            onRequest={() => router.push({ pathname: "/order/refund-request", params: { orderId: order.id } })}
+          />
         </View>
-        <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
-      </Pressable>
+      ) : null}
     </View>
   );
 
-  const content = received ? (
-    <View className="gg-page gap-3 pb-12 pt-2">
-      {heading}
-      <OrderNotices order={order} />
-
-      {sampleLink}
-
+  const status = received ? (
+    <>
       {/* The check window and its countdown, or the job complete once it has closed. */}
       {finished ? <JobCompleteCard order={order} paidComplaint={paidComplaint} compact /> : null}
       {actionZone === "issue" ? actionZoneView : null}
@@ -973,160 +951,170 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       {survey}
 
       {ackReceiptEntry}
-
-      <View className="gap-3">
-        <OrderDisclosure
-          title="Get help?"
-          summary={helpSummary({
-            refundUntil: refundOffered ? (refund.deadlineAt ?? null) : null,
-            refund: refundOffered,
-            riderChat: Boolean(deliveredChat),
-            shopChat: Boolean(shopChatEntryShown),
-          })}
-          icon={LifeBuoy}
-          open={helpOpen}
-          onToggle={() => setHelpFor(helpOpen ? null : order.id)}
-        />
-        {helpOpen ? helpRows : null}
-      </View>
-
-      <View className="gap-6">
-        <OrderDisclosure
-          title="View details"
-          summary={RECEIVED_DETAILS_SUMMARY}
-          icon={ScrollText}
-          open={detailsOpen}
-          onToggle={() => setDetailsFor(detailsOpen ? null : order.id)}
-        />
-        {detailsOpen ? (
-          <>
-            {basketGroups}
-            {latestProgress}
-            {refundRecord}
-            {missedCalls}
-            {record}
-          </>
-        ) : null}
-      </View>
-    </View>
+    </>
   ) : (
-      <View className={delivering ? "gap-3" : "gg-page gap-3 pb-12 pt-2"}>
-        {/* At the door, the code the client reads to the rider is the thing to find first. */}
-        {delivering && handover && handover !== "error" ? (
-          <DeliveryHandoverCard orderId={order.id} handover={handover} />
-        ) : null}
+    <>
+      {basketGroups}
 
-        {heading}
-        <OrderNotices order={order} />
-
-        {sampleLink}
-
-        {basketGroups}
-
-        {latestProgress}
-
-        {reviewWait && !order.refundHold && !shopDecision ? (
-          <ReviewScheduleCard
-            view={reviewWait}
-            variant="order"
-            hours={openingHoursLines(platformSettings)}
-            closures={reviewWait.delayed ? upcomingClosures(platformSettings?.operatingHours) : []}
-          />
-        ) : null}
-
-        <DropoffConfirmationCard key={order.id} order={order} onUpdated={applyOrderUpdate} onRefresh={() => void load()} />
-
-        {/* Where the rider goes, asked once production finishes (report 6C8DE953). */}
-        <DeliveryPinCard
-          key={`pin:${order.id}`}
-          order={order}
-          primary={actionZone === "pin"}
-          showMap={!delivering}
-          onChangePin={() =>
-            router.push({ pathname: "/order/delivery-pin", params: { orderId: order.id } })
-          }
-          onUpdated={(deliveryPin) => {
-            applyOrderUpdate({ ...order, deliveryPin });
-            // An applied change also moves the address and the delivery money.
-            void load();
-          }}
-          onRefresh={() => void load()}
+      {latestProgress}
+      {!finishLine && !shopDecision && !groupStopped ? (
+        <ReadyTime
+          promiseBy={order.promiseBy ?? order.scheduling?.readyBy}
+          showExplanation={false}
+          showNearLine={false}
         />
+      ) : null}
 
-        {finished ? <JobCompleteCard order={order} paidComplaint={paidComplaint} /> : null}
+      {reviewWait && !order.refundHold && !shopDecision ? (
+        <ReviewScheduleCard
+          view={reviewWait}
+          variant="order"
+          hours={openingHoursLines(platformSettings)}
+          closures={reviewWait.delayed ? upcomingClosures(platformSettings?.operatingHours) : []}
+        />
+      ) : null}
 
-        {refundRecord}
+      <DropoffConfirmationCard key={order.id} order={order} onUpdated={applyOrderUpdate} onRefresh={() => void load()} />
 
-        {fileChange ? (
-          <View className="gg-card gap-2">
-            <Text className="text-body-lg font-medium text-text-primary">File change in progress</Text>
-            <Text className="text-body text-text-secondary">{fileChange.line}</Text>
-            <SecondaryButton label={fileChange.action} onPress={() => router.push({
-              pathname: "/express/order/[id]", params: { id: order.id },
-            })} />
-          </View>
-        ) : actionZoneView}
-        {isCashOrder(order) && !cashDebt ? <CashOrderCard order={order} detail={cashDetail} /> : null}
+      {/* Where the rider goes, asked once production finishes (report 6C8DE953). */}
+      <DeliveryPinCard
+        key={`pin:${order.id}`}
+        order={order}
+        primary={actionZone === "pin"}
+        showMap={!delivering}
+        onChangePin={() =>
+          router.push({ pathname: "/order/delivery-pin", params: { orderId: order.id } })
+        }
+        onUpdated={(deliveryPin) => {
+          applyOrderUpdate({ ...order, deliveryPin });
+          // An applied change also moves the address and the delivery money.
+          void load();
+        }}
+        onRefresh={() => void load()}
+      />
 
-        {survey}
+      {finished ? <JobCompleteCard order={order} paidComplaint={paidComplaint} /> : null}
 
-        {/*
-          Two different endings, two different things to show.
+      {refundRecord}
 
-          A delivery is watched: the rider is coming to them, so the map is
-          theirs, and it stays open — it is the latest progress, live. A
-          collected job is fetched: the rider only moves it between two of
-          GRIDGO's own places, and what the client needs is not a route but an
-          address and the word that it has arrived.
-        */}
-        {/*
-          With the handover switch on, both endings carry a credential: the
-          hub's QR and code, or the code read to the rider. An order made
-          ready before the switch has none and keeps the old counter card.
-        */}
-        {missedCalls}
-        {!cashDebt && handover === "error" && handoverKind(order) ? (
-          <View className="gg-card gap-3">
-            <Text className="text-body-lg font-medium text-text-primary">
-              {handoverKind(order) === "hub" ? "Your claim code did not load" : "Your handover code did not load"}
+      {fileChange ? (
+        <View className="gg-card gap-2">
+          <Text className="text-body-lg font-medium text-text-primary">File change in progress</Text>
+          <Text className="text-body text-text-secondary">{fileChange.line}</Text>
+          <SecondaryButton label={fileChange.action} onPress={() => router.push({
+            pathname: "/express/order/[id]", params: { id: order.id },
+          })} />
+        </View>
+      ) : actionZoneView}
+      {isCashOrder(order) && !cashDebt ? <CashOrderCard order={order} detail={cashDetail} /> : null}
+
+      {survey}
+
+      {/*
+        Two different endings, two different things to show.
+
+        A delivery is watched: the rider is coming to them, so the map is
+        theirs, and it stays open — it is the latest progress, live. A
+        collected job is fetched: the rider only moves it between two of
+        GRIDGO's own places, and what the client needs is not a route but an
+        address and the word that it has arrived.
+      */}
+      {/*
+        With the handover switch on, both endings carry a credential: the
+        hub's QR and code, or the code read to the rider. An order made
+        ready before the switch has none and keeps the old counter card.
+      */}
+      {missedCalls}
+      {!cashDebt && handover === "error" && handoverKind(order) ? (
+        <View className="gg-card gap-3">
+          <Text className="text-body-lg font-medium text-text-primary">
+            {handoverKind(order) === "hub" ? "Your claim code did not load" : "Your handover code did not load"}
+          </Text>
+          <Text className="text-body text-text-secondary">
+            {handoverKind(order) === "hub"
+              ? "You need it to collect this order. Check your connection and try again."
+              : "You need it to check the rider's code before you accept the order. Check your connection and try again."}
+          </Text>
+          <SecondaryButton label="Try again" onPress={() => void load()} />
+        </View>
+      ) : null}
+      {!cashDebt && collectsAtOffice(order) ? (
+        isAwaitingCollectionState(order.state) ? (
+          handover !== "error" && isHubHandover(handover) ? (
+            <HubClaimCard order={order} handover={handover} onChanged={() => void load()} />
+          ) : handover === "error" ? null : (
+            <PickupCounterCard order={order} />
+          )
+        ) : null
+      ) : null}
+
+      {/*
+        The other place the ask earns itself: a job that is waiting on
+        Operations, a supplier or a rider, with nothing for the client to do
+        but wonder when they will hear. When there *is* an action here the
+        screen belongs to it, so nothing is offered.
+      */}
+      {!nextAction && !finished ? <PushEnableCard /> : null}
+
+      {ackReceiptEntry}
+    </>
+  );
+
+  const content = (
+    <View className={delivering ? "gap-3" : "gg-page gap-3 pb-12 pt-2"}>
+      {/* Keep the handover code visible even when checking files or contacting support. */}
+      {delivering && handover && handover !== "error" ? (
+        <DeliveryHandoverCard orderId={order.id} handover={handover} />
+      ) : null}
+      {heading}
+      <OrderTabs
+        selected={tab}
+        onSelect={setTab}
+        received={received}
+        unread={Boolean(shopChatEntryShown && unreadShopChat)}
+        helpHint={helpSummary({
+          refundUntil: refundOffered ? refund.deadlineAt : null,
+          refund: refundOffered,
+          riderChat: Boolean(deliveredChat),
+          shopChat: Boolean(shopChatEntryShown),
+        })}
+      />
+      {/* Switching tabs must not discard a payment, issue or correction in progress. */}
+      <View className="gap-3" style={tab === "Status" ? undefined : { display: "none" }}>
+        {request && !shopDecision && !cashDebt && !order.refundHold && (finished || order.state === "awaiting_collection" || order.state === "production") &&
+          <OrderSummary order={order} request={request} otp={handover !== "error" && isHubHandover(handover) ? handover.otp : undefined} />}
+        <OrderNotices order={order} />
+        {sampleLink}
+        {refundOffered && refund.deadlineAt ? (
+          <Pressable
+            accessibilityRole="button"
+            className="gg-touch flex-row items-center gap-2"
+            onPress={() => setTab("Help")}
+            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+          >
+            <Text className="flex-1 text-body font-medium text-text-primary">
+              Refunds until {formatDeadline(refund.deadlineAt)}
             </Text>
-            <Text className="text-body text-text-secondary">
-              {handoverKind(order) === "hub"
-                ? "You need it to collect this order. Check your connection and try again."
-                : "You need it to check the rider's code before you accept the order. Check your connection and try again."}
-            </Text>
-            <SecondaryButton label="Try again" onPress={() => void load()} />
-          </View>
+            <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
+          </Pressable>
         ) : null}
-        {!cashDebt && collectsAtOffice(order) ? (
-          isAwaitingCollectionState(order.state) ? (
-            handover !== "error" && isHubHandover(handover) ? (
-              <HubClaimCard order={order} handover={handover} onChanged={() => void load()} />
-            ) : handover === "error" ? null : (
-              <PickupCounterCard order={order} />
-            )
-          ) : null
-        ) : null}
-
-        {/*
-          The other place the ask earns itself: a job that is waiting on
-          Operations, a supplier or a rider, with nothing for the client to do
-          but wonder when they will hear. When there *is* an action here the
-          screen belongs to it, so nothing is offered.
-        */}
-        {!nextAction && !finished ? <PushEnableCard /> : null}
-
-        {ackReceiptEntry}
-
-        {record}
-
-        {/*
-          Help sits last and stays unfolded: a refund comes with a deadline
-          that is said up front, and a client stuck on anything else needs the
-          way to Operations without hunting for it.
-        */}
-        {helpRows}
+        {status}
       </View>
+      {tab === "Details" ? (
+        <>
+          {received ? (
+            <>
+              {basketGroups}
+              {latestProgress}
+              {refundRecord}
+              {missedCalls}
+            </>
+          ) : null}
+          {record}
+        </>
+      ) : null}
+      {tab === "Help" ? helpRows : null}
+    </View>
   );
 
   if (delivering) {
@@ -1202,16 +1190,16 @@ function MoneyDetails({
   if (total == null) {
     return (
       <View className="gap-3 pt-1">
-        <View className="flex-row items-baseline justify-between gap-4">
+        <View className="flex-row flex-wrap items-baseline justify-between gap-x-4">
           <Text className="text-body-lg text-text-secondary">Estimated print</Text>
           <Text className="text-h3 text-text-primary">
             {range ? formatPriceRange(range.subtotalMinMinor, range.subtotalMaxMinor) : "—"}
           </Text>
         </View>
-        <Text className="text-caption text-text-muted">
-          An estimate of what this job costs to print. Delivery is priced by the distance
-          from where it is printed, so it is added once GRIDGO has put the job on a press —
-          and the exact price is set then. Nothing is owed until then.
+        <Text className="text-body text-text-secondary">
+          {order.fulfillmentMode === "delivery"
+            ? "The final price includes delivery by distance once a shop accepts. Nothing is due yet."
+            : "A shop confirms the price when it accepts. Nothing is due yet."}
         </Text>
       </View>
     );
@@ -1311,45 +1299,17 @@ function MoneyDetails({
         {showFee && !express ? (
           <ServiceFeeRow explainOnly rateBps={order.serviceFeeRateBps ?? null} />
         ) : null}
-        {/* Cannot be paid in cash: no installment, no cash line, nothing that reads as owed. */}
-        {blockedLine ? (
-          <>
-            <SpecRow label="Payment" value={VOUCHER_CASH_BLOCKED_TITLE} />
-            <Text className="pb-1 text-body text-text-secondary" testID="payment-cash-blocked">{blockedLine}</Text>
-          </>
-        ) : null}
-        {cash && cashAmount ? (
-          <SpecRow whole label={cash} value={cashAmount} />
-        ) : cash ? (
-          <Text className="text-body text-text-secondary">{cash}</Text>
-        ) : null}
-        {downpayment ? (
-          <SpecRow
-            label={`${installmentLabel("downpayment", order)} · ${installmentStatusLabel(downpayment.status)}`}
-            value={downpayment.amountMinor != null ? formatPhp(downpayment.amountMinor) : "—"}
-          />
-        ) : null}
-        {balance ? (
-          <SpecRow
-            label={
-              order.unpaidBalanceCancelled && balance.status !== "confirmed"
-                ? "Balance · Not owed after refund"
-                : `Balance · ${installmentStatusLabel(balance.status)}`
-            }
-            value={balance.amountMinor != null ? formatPhp(balance.amountMinor) : "—"}
-          />
-        ) : null}
-        <View className="flex-row items-baseline justify-between gap-4 pt-3">
-          <Text className="text-body-lg text-text-secondary">Total</Text>
-          <Text className="text-h3 text-text-primary">{formatPhp(total)}</Text>
+        <View className="mt-1 flex-row flex-wrap items-baseline justify-between gap-x-3 border-t border-outline pt-3">
+          <Text className="text-body-lg font-bold text-text-primary">Total</Text>
+          <Text className="ml-auto text-h3 font-bold text-text-primary">{formatPhp(total)}</Text>
         </View>
         {pinChange ? (
           <Text className="text-caption text-text-muted">
-            {appliedChangeLine(pinChange)}. The checkout total was {formatPhp(checkoutTotal)}; the receipt keeps the checkout figures.
+            {appliedChangeLine(pinChange)}. The checkout total was {formatPhp(checkoutTotal)}. See receipt.
           </Text>
         ) : changes.length ? (
           <Text className="text-caption text-text-muted">
-            The checkout total was {formatPhp(checkoutTotal)}; the receipt keeps the checkout figures.
+            The checkout total was {formatPhp(checkoutTotal)}. See receipt.
           </Text>
         ) : null}
         {/* A move to another shop leaves the committed total alone (gridgo-api#225). */}
@@ -1357,6 +1317,38 @@ function MoneyDetails({
           <Text key={line} className="text-caption text-text-muted">{line}</Text>
         ))}
       </View>
+      {blockedLine || cash || downpayment || balance ? (
+        <View className="rounded-field bg-surface-variant px-3 py-1">
+          {/* Cannot be paid in cash: no installment, no cash line, nothing that reads as owed. */}
+          {blockedLine ? (
+            <>
+              <SpecRow label="Payment" value={VOUCHER_CASH_BLOCKED_TITLE} />
+              <Text className="pb-1 text-body text-text-secondary" testID="payment-cash-blocked">{blockedLine}</Text>
+            </>
+          ) : null}
+          {cash && cashAmount ? (
+            <SpecRow whole label={cash} value={cashAmount} />
+          ) : cash ? (
+            <Text className="text-body text-text-secondary">{cash}</Text>
+          ) : null}
+          {downpayment ? (
+            <SpecRow
+              label={`${installmentLabel("downpayment", order)} · ${installmentStatusLabel(downpayment.status)}`}
+              value={downpayment.amountMinor != null ? formatPhp(downpayment.amountMinor) : "—"}
+            />
+          ) : null}
+          {balance ? (
+            <SpecRow
+              label={
+                order.unpaidBalanceCancelled && balance.status !== "confirmed"
+                  ? "Balance · Not owed after refund"
+                  : `Balance · ${installmentStatusLabel(balance.status)}`
+              }
+              value={balance.amountMinor != null ? formatPhp(balance.amountMinor) : "—"}
+            />
+          ) : null}
+        </View>
+      ) : null}
       <SecondaryButton label="View receipt" onPress={onOpenReceipt} />
       {physicalInvoice ? (
         <SecondaryButton label={physicalInvoice.label} onPress={onOpenPhysicalInvoice} />

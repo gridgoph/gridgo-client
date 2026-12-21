@@ -30,8 +30,8 @@ export function ApprovalRecordSummary({ orderId, proof, onOpen }: Props) {
     return (
       <Text className="py-3 text-body text-text-secondary">
         {proof.requirement?.required
-          ? "GRIDGO is waiting for your approval of this order."
-          : "No approval has been recorded for this order."}
+          ? "Your approval is pending."
+          : "No signature or confirmation saved."}
       </Text>
     );
   }
@@ -51,15 +51,15 @@ export function ApprovalRecordSummary({ orderId, proof, onOpen }: Props) {
         const view = approvalRecordView(record);
         return (
           <View key={record.id} className="gap-1">
-            <View className="flex-row items-center justify-between gap-3">
-              <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">{view.title}</Text>
+            <View className="flex-row flex-wrap items-center justify-between gap-2">
+              <Text className="shrink text-body font-bold text-text-primary">{view.title}</Text>
               <StatusChip
                 tone={view.approved ? "success" : "neutral"}
                 icon={view.approved ? "circle-check" : "triangle-alert"}
                 label={view.statusLabel}
               />
             </View>
-            <Text className="text-caption text-text-muted">
+            <Text className="text-caption text-text-secondary">
               {view.methodLabel ? `${view.methodLabel} · ` : ""}
               {approvalTime(record.at)}
             </Text>
@@ -75,9 +75,9 @@ export function ApprovalRecordSummary({ orderId, proof, onOpen }: Props) {
         style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
       >
         <View className="min-w-0 flex-1">
-          <Text className="text-body font-medium text-text-primary">View the approval record</Text>
-          <Text className="text-caption text-text-muted">
-            {anyApproved ? "What you approved, with your signature or tap." : "What GRIDGO kept when this order was placed."}
+          <Text className="text-body font-bold text-text-primary">View record</Text>
+          <Text className="text-caption text-text-secondary">
+            {anyApproved ? "Includes your signature or tap." : "Saved when you ordered."}
           </Text>
         </View>
         <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />

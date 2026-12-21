@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import OrderDetailScreen from "@/app/order/[id]";
 import { useOrderSections } from "@/store/orderSections";
@@ -30,6 +30,7 @@ it("wraps the Payment details summary and never breaks the service fee", async (
   api.listOrderRefunds.mockResolvedValue([]);
   api.getOrder.mockResolvedValue(qaBlockedOrder());
   await renderScreen(<OrderDetailScreen />);
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
 
   const summary = await screen.findByTestId("fold-summary-payment");
   expect(summary.props.children).toMatch(/^Cannot be paid in cash · ₱23\.50/);

@@ -33,7 +33,7 @@ async function open(order: Order, history = false) {
   api.getOrder.mockResolvedValue(order);
   await renderScreen(<OrderDetailScreen />);
   // Astra opened it from "View details".
-  await fireEvent.press(await screen.findByText("View details"));
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
   await screen.findByLabelText(/^Latest progress/, { includeHiddenElements: true });
 }
 

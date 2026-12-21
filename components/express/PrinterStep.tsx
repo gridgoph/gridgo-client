@@ -59,6 +59,8 @@ import {
   minimumPanelLine,
   NO_FILTERS,
   noShopNotice,
+  allShopsClosed,
+  earliestOpeningLabel,
   orderLine,
   shopPricedWhat,
   orderPages,
@@ -636,6 +638,16 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         ? `${emptyNotice.title}. ${emptyNotice.body}`
         : emptyNotice.body
       : null;
+  // The filter sheet already offers the regular order action. Keep the API's
+  // opening time and special cases without repeating the map instructions.
+  const filterSummary = () => {
+    if (!panelNoShopSummary || paperOriginal || pause || !greyed.length) return panelNoShopSummary;
+    if (allShopsClosed(greyed)) {
+      const opening = earliestOpeningLabel(greyed);
+      return opening ? `First shop opens ${opening}.` : "Nearby shops are closed.";
+    }
+    return "Express unavailable nearby. Check the map for details.";
+  };
   const panelOrderRegular = !rerouting && greyed.length > 0 && !regular.blocked ? orderRegular : undefined;
 
   let foot: ReactNode;
@@ -1083,7 +1095,7 @@ export function PrinterStep({ locations, focused = true }: { locations?: Express
         filters={filters}
         onApply={setFilters}
         counting={settled}
-        noShopSummary={panelNoShopSummary}
+        noShopSummary={filterSummary()}
         onOrderRegular={panelOrderRegular}
       />
       <FulfilmentPanel
