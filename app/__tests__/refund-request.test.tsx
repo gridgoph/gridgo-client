@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import RefundRequestScreen from "@/app/order/refund-request";
 import { paidComplaint, refundOrder } from "@/test/refundFixtures";
@@ -40,14 +40,19 @@ it("explains a partial refund and the deadline before asking anything", async ()
   api.listOrderRefunds.mockResolvedValue([]);
   await renderScreen(<RefundRequestScreen />);
 
-  expect(await screen.findByText("What you can get back")).toBeTruthy();
-  expect(screen.getByText(/Work already paid for is not taken back/)).toBeTruthy();
-  expect(screen.getByText(/You can ask until .*2099.*Telling GRIDGO everything is fine ends the time to ask early/)).toBeTruthy();
-  // After handover the likelier request is a complaint, chosen for them.
-  expect(await screen.findByText("Something is wrong with it")).toBeTruthy();
-  expect(screen.getByText("Upload receiving QR")).toBeTruthy();
+  expect(await screen.findByText("What happened?")).toBeTruthy();
+  expect(screen.getByText(/Work already done may reduce/)).toBeTruthy();
+  expect(screen.getByText(/Request by .*2099/)).toBeTruthy();
+  expect(screen.queryByText("Upload receiving QR")).toBeNull();
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+
+  const reason = "The flyers arrived damaged.";
+  await fireEvent.changeText(screen.getByLabelText("Tell Operations what happened"), reason);
+  await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByRole("button", { name: "Upload receiving QR" })).toBeTruthy();
   expect(screen.getByLabelText("This receiving account is mine")).toBeTruthy();
-  // Nothing is sendable until the reason and account are there, and the bar says why.
-  expect(screen.getByText(/Say why you want a refund/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Send refund request" })).toBeDisabled();
+  await fireEvent.press(screen.getByRole("button", { name: "Edit request" }));
+  expect(screen.getByLabelText("Tell Operations what happened").props.value).toBe(reason);
+  expect(api.requestRefund).not.toHaveBeenCalled();
 });

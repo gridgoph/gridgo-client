@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
 import RefundRequestScreen from "@/app/order/refund-request";
+import { useRefundDraft } from "@/store/refundDraft";
 import { refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
@@ -46,9 +47,9 @@ it("keeps every key of the account name at 80 ms a key, redrawing only the field
     refundOrder({ state: "issue_window_open", issueWindowExpiresAt: "2099-09-29T09:00:00+08:00" }),
   );
   api.listOrderRefunds.mockResolvedValue([]);
-  await renderScreen(
-<RefundRequestScreen />
-  );
+  useRefundDraft.setState({ scope: "request:ord_refund_1", reason: "The flyers were cut too short." });
+  await renderScreen(<RefundRequestScreen />);
+  await fireEvent.press(await screen.findByRole("button", { name: "Continue" }));
   const field = await screen.findByLabelText("Name on the account");
   await wait(0);
   mockRenders.pickers = 0;
@@ -60,7 +61,7 @@ it("keeps every key of the account name at 80 ms a key, redrawing only the field
   }
 
   expect(screen.getByLabelText("Name on the account").props.value).toBe(name);
-  // The kind and wallet pickers redraw once, when the name stops being
+  // The wallet picker redraws once, when the name stops being
   // missing, never for a letter (before: both on each of the 13 keys, 26).
-  expect(mockRenders.pickers).toBe(2);
+  expect(mockRenders.pickers).toBe(1);
 });

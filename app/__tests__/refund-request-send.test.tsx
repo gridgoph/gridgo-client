@@ -52,10 +52,11 @@ it("sends the cancellation with the quote the client confirmed, the photos and t
   await renderScreen(<RefundRequestScreen />);
 
   expect(await screen.findByText("You get back ₱1,150.00")).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: "Send refund request" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Send refund request" }));
   // The confirmation names the exact amount before anything is sent.
   expect(await screen.findByText("Cancel Grand opening flyers and get back ₱1,150.00?")).toBeTruthy();
-  fireEvent.press(screen.getByText("Cancel and send"));
+  await fireEvent.press(screen.getByText("Cancel and send"));
 
   await waitFor(() => expect(api.requestRefund).toHaveBeenCalledTimes(1));
   const [orderId, body, key] = api.requestRefund.mock.calls[0];

@@ -1,6 +1,7 @@
 import { RotateCw, Trash2 } from "lucide-react-native";
 import { Image, Pressable, Text, View } from "react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -35,7 +36,7 @@ export function EvidencePhotoList({ photos, max, disabled, onAdd, onRemove, onRe
           onRetry={onRetry && slot.localUri ? () => onRetry(slot.key) : undefined}
         />
       ))}
-      {photos.length < max ? <SecondaryButton label="Add a photo" disabled={disabled} onPress={onAdd} /> : null}
+      {photos.length < max ? <SecondaryButton icon={<PrintSticker name="photo" size={24} />} label="Add a photo" disabled={disabled} onPress={onAdd} /> : null}
     </View>
   );
 }

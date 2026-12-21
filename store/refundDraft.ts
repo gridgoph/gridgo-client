@@ -144,8 +144,9 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
     setAccountName: (accountName) => set({ accountName, ...edited }),
     setOwnershipConfirmed: (ownershipConfirmed) => set({ ownershipConfirmed, ...edited }),
     pickQr: async () => {
+      const scope = get().scope;
       const picked = await pickImage();
-      if (!picked) return;
+      if (!picked || get().scope !== scope) return;
       const previous = get().qr;
       if (previous) handles.get(previous.key)?.cancel();
       if ("error" in picked) {
@@ -162,8 +163,9 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
     },
     addEvidence: async () => {
       if (get().evidence.length >= MAX_REFUND_EVIDENCE) return;
+      const scope = get().scope;
       const picked = await pickImage();
-      if (!picked) return;
+      if (!picked || get().scope !== scope) return;
       if ("error" in picked) {
         set({ error: picked.error });
         return;
@@ -248,13 +250,13 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
     requote: async (orderId, shown) => {
       set({ quoteNotice: null });
       const fresh = await get().loadQuote(orderId);
-      if (!fresh) return;
+      if (!fresh || get().scope !== `request:${orderId}`) return;
       const amount = api.formatPhp(fresh.refund.totalMinor);
       set({
         quoteNotice:
           shown && shown.refund.totalMinor === fresh.refund.totalMinor
-            ? `Something on this order changed while you were deciding. GRIDGO checked again: you still get back ${amount}. Confirm again to send it.`
-            : `The amount changed while you were deciding. You now get back ${amount} — check it below, then confirm again.`,
+            ? `Your order changed. You still get back ${amount}. Please confirm again.`
+            : `You now get back ${amount}. Please confirm again.`,
       });
     },
     setQuoteRefusal: (refusal) => set({ quote: { phase: "refused", refusal }, idempotencyKey: null }),

@@ -175,29 +175,13 @@ export function refundEntryNote(entry: Extract<RefundEntry, { kind: "eligible" }
     : "Costs for finished work are deducted.";
 }
 
-/** What asking does, said before the client commits to it. */
-export function refundPolicyCopy(entry: Extract<RefundEntry, { kind: "eligible" }>): {
-  headline: string;
-  points: string[];
-} {
-  const points = entry.beforeProduction
-    ? [
-        `Printing has not started, so everything you paid comes back: ${formatPhp(entry.paidMinor)}.`,
-        "The job pauses the moment you send this, so nothing is printed while Operations checks it.",
-      ]
-    : [
-        "Printing has started. Operations agrees with the shop what work is already done, and returns the rest of what you paid — including delivery if no trip was made.",
-        "Work already paid for is not taken back from the shop or the rider, so the amount can be less than you paid. You see the amount before anything is sent.",
-        "The job pauses while Operations reviews this.",
-      ];
-  if (entry.deadlineAt) {
-    points.push(
-      `You can ask until ${formatDeadline(entry.deadlineAt)}. A request sent in time is still decided after that. Telling GRIDGO everything is fine ends the time to ask early.`,
-    );
-  }
+/** A complaint is reviewed separately from a quoted cancellation. */
+export function refundPolicyCopy(entry: Extract<RefundEntry, { kind: "eligible" }>) {
   return {
-    headline: entry.beforeProduction ? "You get everything back" : "What you can get back",
-    points,
+    headline: "Refund review",
+    detail: entry.beforeProduction
+      ? "Printing hasn’t started. You can ask for a full refund."
+      : "GRIDGO reviews your issue. Work already done may reduce your refund.",
   };
 }
 
@@ -211,12 +195,12 @@ export function cancellationQuoteCopy(quote: CancellationQuote): { headline: str
   return quote.beforeProduction
     ? {
         headline: `You get back ${total}`,
-        detail: "Printing has not started, so everything you paid comes back, delivery included.",
+        detail: "Full refund, including delivery. Printing hasn’t started.",
       }
     : {
         headline: `You get back ${total}`,
         detail:
-          "Printing has started, so the part of the price owed for work already done is kept. The rest of what you paid comes back, with delivery if no trip was made.",
+          "This excludes completed work and includes any unused delivery fee.",
       };
 }
 
@@ -232,21 +216,21 @@ const QUOTE_REFUSALS: Record<string, Omit<QuoteRefusal, "code">> = {
   cancellation_legacy_review_required: {
     kind: "review",
     message:
-      "This order was placed under an older payment plan, so Operations works out the amount by hand. Send the request and they tell you the amount before anything is approved.",
+      "GRIDGO checks your original payment plan and shares the amount before approval.",
   },
   cancellation_manual_review_required: {
     kind: "review",
     message:
-      "This order has extra work, an adjustment, or a date change on it, so Operations works out the amount by hand. Send the request and they tell you the amount before anything is approved.",
+      "GRIDGO checks your order changes and shares the amount before approval.",
   },
   cancellation_delivery_review_required: {
     kind: "review",
     message:
-      "A rider is already on this order, so Operations works out what the trip cost before they settle the amount. Send the request and they tell you the amount before anything is approved.",
+      "GRIDGO checks the rider’s trip cost and shares the amount before approval.",
   },
   cancellation_after_delivery: {
     kind: "blocked",
-    message: "This order has reached you, so it cannot be cancelled. If something is wrong with it, report a problem on the order instead.",
+    message: "This order was delivered. You can still report a problem within the review period.",
   },
   refund_state_conflict: {
     kind: "blocked",
@@ -258,11 +242,11 @@ const QUOTE_REFUSALS: Record<string, Omit<QuoteRefusal, "code">> = {
   },
   refund_collection_reconciliation_required: {
     kind: "blocked",
-    message: "Operations is still checking a payment on this order. Ask again once it is confirmed, or message GRIDGO support.",
+    message: "GRIDGO is still checking a payment. Try cancelling again after it’s verified.",
   },
   refund_no_available_funds: {
     kind: "blocked",
-    message: "There is no confirmed payment left on this order to return, so there is nothing to refund.",
+    message: "There’s nothing to refund on this order.",
   },
 };
 
@@ -274,7 +258,7 @@ export function cancellationQuoteRefusal(error: unknown): QuoteRefusal | null {
 }
 
 export const REFUND_CLOSED_COPY =
-  "The time to ask for a refund in the app has passed — it ends when the check window closes or when you confirm everything is fine. Message GRIDGO support if something is still wrong.";
+  "The refund window has closed. Message GRIDGO if you still need help.";
 
 /** Same shape as an order state's chip: icon + label + tone, never colour alone. */
 export type RefundStatusMeta = OrderStateMeta;
@@ -371,8 +355,8 @@ export const REFUND_KINDS: { value: RefundKind; label: string; hint: string }[] 
 /** An example reason in the client's own voice, fitted to what they are asking. */
 export function refundReasonPlaceholder(kind: string | null): string {
   return kind === "complaint"
-    ? "The flyers arrived with the brand red printed orange across all 200."
-    : "We moved the event to next month, so we no longer need these.";
+    ? "The flyers arrived with the wrong colors."
+    : "Our event was postponed.";
 }
 
 export function refundKindLabel(kind: string): string {
@@ -583,9 +567,9 @@ export const REFUND_EVIDENCE_MAX_MIB = 15;
 
 export function checkRefundReason(reason: string): string | null {
   const trimmed = reason.trim();
-  if (!trimmed) return "Say why you want a refund. Operations decides on what you write here.";
+  if (!trimmed) return "Say why you want a refund.";
   if (trimmed.length < MIN_REFUND_REASON) {
-    return `Add a little more detail — at least ${MIN_REFUND_REASON} characters.`;
+    return `Use at least ${MIN_REFUND_REASON} characters.`;
   }
   if (trimmed.length > MAX_REFUND_REASON) return `Keep it under ${MAX_REFUND_REASON} characters.`;
   return null;

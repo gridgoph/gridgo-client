@@ -11,7 +11,7 @@ describe("cancellation quote amounts", () => {
     expect(breakdown.kept).toBeNull();
     expect(cancellationQuoteCopy(BEFORE_PRODUCTION_QUOTE)).toEqual({
       headline: "You get back ₱1,150.00",
-      detail: "Printing has not started, so everything you paid comes back, delivery included.",
+      detail: "Full refund, including delivery. Printing hasn’t started.",
     });
   });
 
@@ -24,7 +24,7 @@ describe("cancellation quote amounts", () => {
     expect(breakdown.kept).toBe("The rest pays for printing work the shop had already done.");
     const copy = cancellationQuoteCopy(cancellationQuote());
     expect(copy.headline).toBe("You get back ₱710.00");
-    expect(copy.detail).toMatch(/work already done is kept/);
+    expect(copy.detail).toMatch(/excludes completed work/);
     // Never GRIDGO's cut in pesos.
     expect(JSON.stringify(copy)).not.toMatch(/₱60\.00|service fee/i);
   });
@@ -38,7 +38,7 @@ describe("cancellationQuoteRefusal", () => {
     "cancellation_manual_review_required",
     "cancellation_delivery_review_required",
   ])("lets %s still be sent for Operations to work out", (code) => {
-    expect(refusal(code)).toMatchObject({ kind: "review", code, message: expect.stringMatching(/Operations works out the amount by hand|Operations works out what the trip cost/) });
+    expect(refusal(code)).toMatchObject({ kind: "review", code, message: expect.stringMatching(/shares the amount before approval/) });
   });
 
   it.each([
