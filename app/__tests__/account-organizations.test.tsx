@@ -113,7 +113,7 @@ describe("Account's way into Organizations", () => {
     signedIn(APPROVED_ORGANIZATION);
     await renderAccount();
 
-    expect(screen.getByText("YOUR ORGANIZATION")).toBeTruthy();
+    expect(screen.getByText("Your organization")).toBeTruthy();
     expect(screen.getByLabelText("Organizations").props.accessibilityHint).toMatch(/^Mintal PTA · statements/);
     expect(screen.getByLabelText("Officer of record")).toBeTruthy();
     // Nothing left to apply for.

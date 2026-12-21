@@ -1,1 +1,1 @@
-- Find prints and Quick actions with illustrated shortcuts, compare Docs prices and see which job needs you in Alerts.
+- Choose a theme, browse illustrated print categories and see what’s due on each order.

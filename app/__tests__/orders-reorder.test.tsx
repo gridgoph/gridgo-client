@@ -112,8 +112,8 @@ it("keeps a pickup row while checking its status, count and payment until the co
   expect(screen.queryByText("Ready for pickup")).toBeNull();
   expect(screen.queryByText("Paid in full")).toBeNull();
   expect(screen.queryByText(/^Ready by /)).toBeNull();
-  expect(screen.queryByText("WAITING ON YOU")).toBeNull();
-  expect(screen.getByText("PREVIOUSLY WAITING ON YOU")).toBeTruthy();
+  expect(screen.queryByText("Waiting on you")).toBeNull();
+  expect(screen.getByText("Previously waiting on you")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Needs you, updating count" })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Flyers.*Updating order/ })).toBeDisabled();
   expect(screen.getByLabelText("Reorder Cards")).toBeDisabled();
@@ -121,5 +121,5 @@ it("keeps a pickup row while checking its status, count and payment until the co
   expect(screen.getByRole("button", { name: "Needs you, 0 jobs" })).toBeTruthy();
   expect(screen.getByText("Paid in full")).toBeTruthy();
   expect(screen.getByLabelText("Reorder Flyers")).toBeEnabled();
-  expect(screen.queryByText("PREVIOUSLY WAITING ON YOU")).toBeNull();
+  expect(screen.queryByText("Previously waiting on you")).toBeNull();
 });

@@ -39,31 +39,61 @@ function sampleOrder(partial: Partial<Order> = {}): Order {
   };
 }
 
-describe("OrderCard Proof variants", () => {
-  it("draws the waiting-on-you job on a ProofTicket with total and payment line", async () => {
+describe("Orders list", () => {
+  it("shows the total and payment line for a job that needs you", async () => {
     await render(
       <OrderCard
         order={sampleOrder()}
-        variant="ticket"
+        variant="row"
+        needsAction
         showReadyExplanation={false}
         onPress={() => undefined}
       />,
     );
 
-    expect(screen.getByTestId("order-card-ticket")).toBeTruthy();
+    expect(screen.getByTestId("order-card-row")).toBeTruthy();
     expect(screen.getByText("Check your delivery")).toBeTruthy();
     expect(screen.getByText("Event flyers, A5, 200 pcs")).toBeTruthy();
     expect(screen.getByText("₱515.00")).toBeTruthy();
     expect(screen.getByText("Paid in full")).toBeTruthy();
   });
 
-  it("draws other jobs as hairline rows and omits repeated ready-time note when requested", async () => {
+  it("distinguishes a confirmed first payment from the outstanding installment and hides it on hold or refresh", async () => {
+    const payment = { method: "qr_manual", reference: null, submittedAt: null, confirmedAt: null };
+    const order = sampleOrder({
+      state: "production",
+      downpaymentPercent: 75,
+      downpaymentMinor: 38625,
+      balanceMinor: 12875,
+      paymentStatus: "unpaid",
+      payments: {
+        initial: { ...payment, status: "confirmed", amountMinor: 38625 },
+        final_online: { ...payment, status: "not_submitted", amountMinor: 12875 },
+      },
+    });
+    const props = { variant: "row" as const, needsAction: true, order, onPress: jest.fn() };
+    const view = await render(<OrderCard {...props} />);
+    expect(screen.getByText("₱515.00")).toBeTruthy();
+    expect(screen.getByText("Pay the final balance")).toBeTruthy();
+    expect(screen.getByText("₱128.75")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Total ₱515.00.*Pay the final balance ₱128.75/ })).toBeTruthy();
+    expect(screen.queryByText("Nothing paid yet")).toBeNull();
+    await fireEvent.press(screen.getByText("₱128.75"));
+    expect(props.onPress).toHaveBeenCalledTimes(1);
+    await view.rerender(<OrderCard {...props} updating />);
+    expect(screen.queryByText("₱128.75")).toBeNull();
+    expect(screen.getByRole("button")).toBeDisabled();
+    await view.rerender(<OrderCard {...props} order={{ ...order, refundHold: true }} />);
+    expect(screen.queryByText("Pay the final balance")).toBeNull();
+    expect(screen.queryByText("₱128.75")).toBeNull();
+  });
+
+  it("keeps reorder separate and omits repeated ready-time note when requested", async () => {
     const onReorder = jest.fn();
     await render(
       <OrderCard
         order={sampleOrder({ state: "production", title: "Sintra Board Printing", totalMinor: 9025 })}
         variant="row"
-        divided
         showReadyExplanation={false}
         onPress={() => undefined}
         onReorder={onReorder}
@@ -74,7 +104,7 @@ describe("OrderCard Proof variants", () => {
     expect(screen.getByText("Sintra Board Printing")).toBeTruthy();
     expect(screen.getByText("₱90.25")).toBeTruthy();
     expect(screen.queryByText(READY_TIME_EXPLANATION)).toBeNull();
-    fireEvent.press(screen.getByLabelText("Reorder Sintra Board Printing"));
+    await fireEvent.press(screen.getByLabelText("Reorder Sintra Board Printing"));
     expect(onReorder).toHaveBeenCalledTimes(1);
   });
 });

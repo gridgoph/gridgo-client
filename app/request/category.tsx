@@ -3,9 +3,13 @@ import { oneOrderOn } from "@/lib/oneOrder";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { ServiceResults, serviceHref } from "@/components/oneOrder/Services";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { Search, X } from "lucide-react-native";
+import { HomeCategoryIcon } from "@/components/HomeCategoryIcon";
+import { PrintSticker } from "@/components/PrintSticker";
+import { categoryExamples, categoryGlyph, categoryShortName } from "@/lib/categoryLook";
+import { ChevronRight, X } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, Text, TextInput, View, type TextStyle } from "react-native";
+import { Pressable } from "@/components/Pressable";
+import { Text, TextInput, View, type TextStyle } from "react-native";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 
 import { FormScreen } from "@/components/FormScreen";
@@ -38,12 +42,7 @@ export { OrderFlowErrorBoundary as ErrorBoundary } from "@/components/OrderFlowE
  * entirely. Folding it in as a fifth pill would put five labels across a phone
  * and would make Details unreachable for someone who only wants to look.
  *
- * Two ways through, because clients arrive in two states. Someone who knows
- * searches — over examples as well as names, since "tote bag" and "x-stand" are
- * what people actually type. Someone who does not reads the four categories and
- * the audience line under each, which is written to be recognised: a client
- * finds themselves in "student orgs, HR teams, event organizers" and stops
- * there.
+ * Browse the same illustrated families as Home, or search by product or example.
  */
 export default function ChooseCategoryScreen() {
   const router = useRouter();
@@ -105,9 +104,9 @@ export default function ChooseCategoryScreen() {
     <FormScreen>
       <View className="gg-page pb-16 pt-2">
         {/* The one bold moment on this screen. Everything below stays quiet. */}
-        <Text className="text-display text-text-primary">What are you printing?</Text>
-        <Text className="mt-3 text-body-lg text-text-secondary">
-          Pick the closest match. You set the exact size, material and quantity next.
+        <Text className="text-h2 text-text-primary">What are you printing?</Text>
+        <Text className="mt-1 text-body text-text-secondary">
+          Choose a category or search for a product.
         </Text>
 
         {/* Focus is shown on the whole field, not on the bare input inside
@@ -116,19 +115,19 @@ export default function ChooseCategoryScreen() {
         <View
           className={
             focused
-              ? "mt-6 flex-row items-center gap-3 rounded-field border-2 border-accent bg-surface px-3"
-              : "mt-6 flex-row items-center gap-3 rounded-field border border-outline bg-surface px-3"
+              ? "mt-4 flex-row items-center gap-2 rounded-pill border-2 border-accent bg-surface px-3"
+              : "mt-4 flex-row items-center gap-2 rounded-pill border border-outline bg-surface px-3"
           }
         >
-          <Search size={18} color={colors.textMuted} strokeWidth={2} />
+          <PrintSticker name="search" size={23} />
           <TextInput
-            className="h-12 flex-1 text-body text-text-primary"
+            className="min-h-12 flex-1 text-body text-text-primary"
             style={NO_NATIVE_OUTLINE}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             value={query}
             onChangeText={setQuery}
-            placeholder="Search — tarpaulin, tote bag, lanyard"
+            placeholder="Search flyers, shirts, documents…"
             placeholderTextColor={colors.textMuted}
             autoCapitalize="none"
             autoCorrect={false}
@@ -158,12 +157,13 @@ export default function ChooseCategoryScreen() {
             onRequestQuote={(code) => router.push(newQuoteHref(code) as Href)}
           />
         ) : (
-          <View className="mt-8 gap-3">
+          <View className="mt-4 gg-card-flush px-3">
             {categories.map((category, index) => {
               const card = (
                 <CategoryCard
                   key={category.code}
                   category={category}
+                  divided={index > 0}
                   onPress={() => router.push(unified ? { pathname: "/services", params: { category: category.code } } : categoryHref(category.code))}
                 />
               );
@@ -184,33 +184,29 @@ export default function ChooseCategoryScreen() {
 
 function CategoryCard({
   category,
+  divided,
   onPress,
 }: {
   category: ProductCategory;
+  divided: boolean;
   onPress: () => void;
 }) {
-  const names = category.subcategories.map((s) => s.name).join(" · ");
-
+  const colors = useThemeColors();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${category.name}. Best for ${category.bestFor}`}
       accessibilityHint={`${category.subcategories.length} things to print`}
-      className="gg-card"
+      className={`flex-row items-center gap-3 py-4 ${divided ? "border-t border-outline-subtle" : ""}`}
+      style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
     >
-      {({ pressed }) => (
-        <>
-          <Text className="text-h3 text-text-primary">{category.name}</Text>
-          <Text className="mt-2 text-body text-text-secondary">
-            Best for {lowerFirst(category.bestFor)}
-          </Text>
-          <Text className="mt-3 text-caption text-text-muted" numberOfLines={2}>
-            {names}
-          </Text>
-          {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-card" /> : null}
-        </>
-      )}
+      <HomeCategoryIcon glyph={categoryGlyph(category)} express={false} />
+      <View className="min-w-0 flex-1 gap-1">
+        <Text className="text-body-lg font-bold text-text-primary">{categoryShortName(category)}</Text>
+        <Text className="text-body text-text-secondary">{categoryExamples(category) || category.bestFor}</Text>
+      </View>
+      <ChevronRight size={18} color={colors.textMuted} aria-hidden />
     </Pressable>
   );
 }
@@ -237,8 +233,7 @@ function SearchResults({
           Nothing matches “{query}”
         </Text>
         <Text className="text-center text-body text-text-muted">
-          GRIDGO may still print it. Clear the search and read the four categories — the
-          examples under each one cover more than their names do.
+          Try another product name or browse the categories.
         </Text>
         <SecondaryButton label="Browse the categories" onPress={onBrowse} className="self-center px-6" />
       </View>
@@ -246,7 +241,7 @@ function SearchResults({
   }
 
   return (
-    <View className="mt-8 gap-3">
+    <View className="mt-4 gap-3">
       <Text className="text-overline text-text-muted">
         {hits.length} {hits.length === 1 ? "MATCH" : "MATCHES"}
       </Text>
@@ -305,9 +300,3 @@ function SubcategoryResult({
  * the cast — there is no className for it.
  */
 const NO_NATIVE_OUTLINE = { outlineStyle: "none" } as unknown as TextStyle;
-
-/** "Businesses, startups…" reads as a clause after "Best for". */
-function lowerFirst(sentence: string): string {
-  if (!sentence) return sentence;
-  return sentence.charAt(0).toLowerCase() + sentence.slice(1);
-}

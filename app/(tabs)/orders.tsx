@@ -163,12 +163,12 @@ function OrdersList() {
         refreshControl={<RefreshControl {...pull} />}
         testID="orders-scroll"
       >
-        <View className="gg-page pt-4" style={{ paddingBottom: tabPad }}>
+        <View className="gg-page pt-2" style={{ paddingBottom: tabPad }}>
           <ScreenHeader title="Orders" />
 
           {requests.length > 0 && (
             <View className="mt-6 gap-3">
-              <Text className="text-overline text-text-muted">PRINT REQUESTS</Text>
+              <Text className="text-h3 text-text-primary">Print requests</Text>
               {requests.map((request) => (
                 <View key={request.id} className="gg-card-flush">
                   <RequestRow request={request} />
@@ -191,7 +191,7 @@ function OrdersList() {
           ) : null}
 
           {!loading && showControls ? (
-            <View className="mt-6">
+            <View className="mt-3">
               <OrderFilterBar
                 query={query}
                 onQueryChange={setQuery}
@@ -226,17 +226,17 @@ function OrdersList() {
           ) : null}
 
           {!loading && needsClientDrawn.length ? (
-            <View className="mt-6 gap-2">
-              <Text className="text-overline text-text-muted">
-                {updating ? "PREVIOUSLY WAITING ON YOU" : "WAITING ON YOU"}
+            <View className="mt-2 gap-3">
+              <Text className="text-h3 text-text-primary">
+                {updating ? "Previously waiting on you" : "Waiting on you"}
               </Text>
-              {needsClientDrawn.map((o, index) => (
+              {needsClientDrawn.map((o) => (
                 <OrderCard
                   key={o.id}
                   order={o}
                   updating={updating}
-                  variant={index === 0 ? "ticket" : "row"}
-                  divided={index > 1}
+                  variant="row"
+                  needsAction
                   showReadyExplanation={false}
                   onPress={() => router.push(orderDetailPath(o))}
                 />
@@ -245,21 +245,21 @@ function OrdersList() {
           ) : null}
 
           {!loading && everythingElseDrawn.length ? (
-            <View className="mt-6">
-              <View className="gap-1 border-b border-outline-subtle pb-2">
-                <Text className="text-overline text-text-muted">
-                  {needsClient.length ? "EVERYTHING ELSE" : "YOUR JOBS"}
+            <View className="mt-4 gap-3">
+              <View className="gap-1">
+                <Text className="text-h3 text-text-primary">
+                  {needsClient.length ? "Other jobs" : "Your jobs"}
                 </Text>
                 {everythingElseDrawn.some((o) => !o.expressOrder && readyByDate(o.promiseBy)) ? (
                   <Text className="text-caption text-text-muted">{READY_TIME_EXPLANATION}</Text>
                 ) : null}
               </View>
-              {everythingElseDrawn.map((o, index) => (
+              {everythingElseDrawn.map((o) => (
                 <OrderCard
                   key={o.id}
                   order={o}
                   variant="row"
-                  divided={index > 0}
+                  needsAction={needsClientNow(o, clock)}
                   showReadyExplanation={false}
                   onPress={() => router.push(orderDetailPath(o))}
                   updating={updating}
@@ -270,16 +270,14 @@ function OrdersList() {
           ) : null}
 
           {!loading && finishedDrawn.length ? (
-            <View className="mt-6" testID="orders-finished">
-              <View className="border-b border-outline-subtle pb-2">
-                <Text className="text-overline text-text-muted">FINISHED</Text>
-              </View>
-              {finishedDrawn.map((o, index) => (
+            <View className="mt-4 gap-3" testID="orders-finished">
+              <Text className="text-h3 text-text-primary">Finished</Text>
+              {finishedDrawn.map((o) => (
                 <OrderCard
                   key={o.id}
                   order={o}
                   variant="row"
-                  divided={index > 0}
+                  needsAction={needsClientNow(o, clock)}
                   showReadyExplanation={false}
                   onPress={() => router.push(orderDetailPath(o))}
                   updating={updating}

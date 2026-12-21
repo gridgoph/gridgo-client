@@ -294,7 +294,7 @@ describe("NotificationsScreen", () => {
     expect(screen.getByLabelText("Stage 3 of 4: To office")).toBeTruthy();
   });
 
-  it("keeps cart and the theme switch on the header, and drops the helper line", async () => {
+  it("keeps cart and the theme picker on the header, and drops the helper line", async () => {
     api.listNotifications.mockResolvedValue({
       notifications: [],
       snapshot: null,
@@ -304,7 +304,7 @@ describe("NotificationsScreen", () => {
     expect(await screen.findByText("Alerts")).toBeTruthy();
     expect(screen.queryByText("Notifications")).toBeNull();
     expect(screen.getByLabelText("Your order, empty")).toBeTruthy();
-    expect(screen.getByLabelText("Light theme")).toBeTruthy();
+    expect(screen.getByLabelText("Choose theme")).toBeTruthy();
     expect(screen.queryByLabelText("Chat")).toBeNull();
     expect(
       screen.queryByText("Deadlines and status changes for your print jobs."),

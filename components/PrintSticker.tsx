@@ -4,17 +4,70 @@ import { colors } from "@/constants/theme";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { DocsGlyph } from "@/lib/docsPage";
 
-type Sticker = DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet";
+type Sticker = DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet"
+  | "pin" | "folder" | "gift" | "building" | "settings" | "priorities" | "shield" | "tour";
 
 /** Flat paper illustrations shared by the header, Home, Docs and Alerts. */
-export function PrintSticker({ name, size = 40, muted = false }: { name: Sticker; size?: number; muted?: boolean }) {
+export function PrintSticker({ name, size = 40 }: { name: Sticker; size?: number }) {
   const theme = useThemeColors();
-  const ink = muted ? theme.textMuted : colors.light.actionYellowOn;
-  const paper = muted ? "none" : colors.light.surface;
-  const yellow = muted ? theme.surfaceVariant : colors.light.actionYellow;
+  const ink = colors.light.actionYellowOn;
+  const paper = colors.light.surface;
+  const yellow = colors.light.actionYellow;
   return (
     <Svg width={size} height={size} viewBox="0 0 44 44" aria-hidden pointerEvents="none">
       <G fill={paper} stroke={ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+        {name === "pin" && (
+          <>
+            <Path d="M22 41C16 34 7 25 7 17a15 15 0 0 1 30 0c0 8-9 17-15 24Z" fill={yellow} />
+            <Circle cx={22} cy={17} r={6} />
+          </>
+        )}
+        {name === "folder" && (
+          <>
+            <Path d="M4 34V10q0-4 4-4h10l5 6h12q3 0 3 3v19Z" fill={yellow} />
+            <Path d="M4 36l4-16q.5-2 3-2h30l-4 17q-.5 2-3 2H6Z" />
+            <Path d="M15 25h13" />
+          </>
+        )}
+        {name === "gift" && (
+          <>
+            <Path d="M22 15C-1 16 10-7 22 15c12-22 23 1 0 0Z" />
+            <Rect x={7} y={18} width={30} height={21} rx={3} fill={yellow} />
+            <Rect x={4} y={14} width={36} height={9} rx={2} fill={yellow} />
+            <Path d="M19 14h6v25h-6Z" />
+          </>
+        )}
+        {name === "building" && (
+          <>
+            <Path d="M7 39V6h22v33Z" fill={yellow} />
+            <Path d="M24 39V17h14v22ZM13 13h2m6 0h2m-10 7h2m-2 7h2m15-3h2m-2 7h2" />
+          </>
+        )}
+        {name === "settings" && (
+          <>
+            <Path d="m17 4 10 0 1 6 5 3 5-1 4 9-5 4-1 5 1 4-8 6-5-4h-5l-5 4-8-6 2-6-2-4-4-3 4-9 5 1 5-3Z" fill={yellow} />
+            <Circle cx={22} cy={22} r={7} />
+          </>
+        )}
+        {name === "priorities" && (
+          <>
+            <Path d="M5 14h34M5 30h34" stroke={theme.textPrimary} strokeWidth={4} />
+            <Circle cx={15} cy={14} r={7} fill={yellow} />
+            <Circle cx={30} cy={30} r={7} />
+          </>
+        )}
+        {name === "shield" && (
+          <>
+            <Path d="M22 3q7 6 17 6c0 19-6 26-17 32C11 35 5 28 5 9q10 0 17-6Z" fill={yellow} />
+            <Path d="m14 21 6 6 10-12" strokeWidth={4} fill="none" />
+          </>
+        )}
+        {name === "tour" && (
+          <>
+            <Circle cx={22} cy={22} r={18} />
+            <Path d="m17 13 14 9-14 9Z" fill={yellow} />
+          </>
+        )}
         {name === "bag" && (
           <>
             <Path d="M7 14h30l3 23q0 3-4 3H8q-4 0-4-3Z" fill={yellow} />
@@ -25,7 +78,7 @@ export function PrintSticker({ name, size = 40, muted = false }: { name: Sticker
         )}
         {name === "light" && (
           <>
-            <Path stroke={muted ? ink : theme.textPrimary} d="M22 2v4m0 32v4M2 22h4m32 0h4M8 8l3 3m22 22 3 3M8 36l3-3m22-22 3-3" strokeWidth={3.5} />
+            <Path stroke={theme.textPrimary} d="M22 2v4m0 32v4M2 22h4m32 0h4M8 8l3 3m22 22 3 3M8 36l3-3m22-22 3-3" strokeWidth={3.5} />
             <Circle cx={22} cy={22} r={11.5} fill={yellow} strokeWidth={3} />
             <Path d="M16 20v1m12-1v1m-9 4q3 3 6 0" fill="none" />
           </>

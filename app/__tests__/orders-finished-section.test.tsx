@@ -39,7 +39,7 @@ it("puts completed, paid-out and cancelled orders under Finished, after what is 
   ]);
   await renderScreen(<OrdersScreen />);
   const finished = await screen.findByTestId("orders-finished");
-  expect(within(finished).getByText("FINISHED")).toBeTruthy();
+  expect(within(finished).getByText("Finished")).toBeTruthy();
   for (const title of ["COD flyers", "Stickers", "Banner"]) expect(within(finished).getByText(title)).toBeTruthy();
   // Printing, and delivered but still open to a report, stay with the active orders.
   for (const title of ["Business cards", "Menu boards"]) expect(within(finished).queryByText(title)).toBeNull();

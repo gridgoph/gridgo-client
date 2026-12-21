@@ -8,6 +8,7 @@ type Props = {
   name: string;
   /** The tile's edge. 56 on the identity card, larger on a details screen. */
   size?: number;
+  highlight?: boolean;
   /**
    * The photo on the client's sign-in, from Clerk. Null falls back to the
    * initials, which is still the ordinary case — a picture is offered, never
@@ -34,12 +35,12 @@ type Props = {
  * a session read has not landed the GRIDGO mark stands rather than an empty
  * box or a guessed letter.
  */
-export function ClientMonogram({ name, size = 56, imageUrl }: Props) {
+export function ClientMonogram({ name, size = 56, imageUrl, highlight = false }: Props) {
   const initials = accountInitials(name);
 
   return (
     <View
-      className="items-center justify-center overflow-hidden rounded-card border border-outline bg-surface-variant"
+      className={`items-center justify-center overflow-hidden rounded-card ${highlight && initials && !imageUrl ? "bg-action-yellow" : "border border-outline bg-surface-variant"}`}
       style={{ width: size, height: size }}
       aria-hidden
     >
@@ -51,7 +52,7 @@ export function ClientMonogram({ name, size = 56, imageUrl }: Props) {
         />
       ) : initials ? (
         <Text
-          className="font-medium text-text-primary"
+          className={highlight ? "font-bold text-action-yellow-on" : "font-medium text-text-primary"}
           // Scales with the tile: the type scale's steps are for running text,
           // and a monogram is a piece of geometry inside a known square.
           style={{ fontSize: Math.round(size * 0.36), lineHeight: Math.round(size * 0.44) }}

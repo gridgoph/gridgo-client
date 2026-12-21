@@ -346,6 +346,8 @@ export type OrderActionIcon =
   | "map-pin";
 
 export type OrderNextAction = {
+  /** Present only for a payable installment, in the order's stored terms. */
+  amountDueMinor?: number;
   /** Sentence-case verb phrase for the action itself. */
   title: string;
   /** Why it is being asked of them now. */
@@ -444,6 +446,7 @@ export function orderNextAction(order: Order): OrderNextAction | null {
     const inFull = paysInFull(order);
     return {
       title: payActionTitle("downpayment", order),
+      amountDueMinor: amount ?? undefined,
       body: amount
         ? inFull
           ? `Your supplier accepted at ${formatPhp(order.totalMinor ?? 0)}. Pay it in full by QR; production starts once Operations confirms it.`
@@ -460,6 +463,7 @@ export function orderNextAction(order: Order): OrderNextAction | null {
     if (collectsAtOffice(order)) {
       return {
         title: payActionTitle("balance", order),
+        amountDueMinor: amount ?? undefined,
         body: amount
           ? `Settle the last ${formatPhp(amount)} before you come for this. The GRIDGO Office counter releases it once Operations confirms your payment.`
           : "Settle the remaining balance before you come for this. The GRIDGO Office counter releases it once Operations confirms your payment.",
@@ -469,6 +473,7 @@ export function orderNextAction(order: Order): OrderNextAction | null {
     }
     return {
       title: payActionTitle("balance", order),
+      amountDueMinor: amount ?? undefined,
       body: amount
         ? `Pay the remaining ${formatPhp(amount)} by QR. The rider can hand over your order once Operations confirms it.`
         : "Pay the remaining balance by QR. The rider can hand over your order once Operations confirms it.",

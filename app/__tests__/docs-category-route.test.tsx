@@ -45,7 +45,7 @@ it("redirects direct visits to /request/document_publication to /docs", async ()
 
 it("routes Documents & publications from the category picker to /docs", async () => {
   await renderScreen(<ChooseCategoryScreen />);
-  const docsCard = await screen.findByText("Documents & publications");
+  const docsCard = await screen.findByText("Documents");
   fireEvent.press(docsCard);
   await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/docs"));
 });

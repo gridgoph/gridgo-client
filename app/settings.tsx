@@ -1,45 +1,24 @@
+import { useState } from "react";
+import { AppearanceSheet, themeLabels } from "@/components/AppearanceSheet";
+import { PrintSticker } from "@/components/PrintSticker";
 import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { Platform, ScrollView, Switch, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { Screen } from "@/components/Screen";
 
-import {
-  useThemeColors,
-  useThemeName,
-  useThemePreference,
-  type ThemePreference,
-} from "@/hooks/useTheme";
+import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import { APP_SOUND_COPY } from "@/lib/appSound";
 import { previewUpdateChime } from "@/lib/updateChime";
 import { WHATS_NEW_HISTORY_COPY } from "@/lib/whatsNewHistory";
 import { useNotificationNudge } from "@/store/notificationNudge";
-import { useSession } from "@/store/session";
 import { useThemeStore } from "@/store/theme";
 
-const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-];
-
-/**
- * Settings — preferences and app help, not identity.
- *
- * Account keeps who is signed in, what GRIDGO matches on, and Sign out.
- * Theme, app sounds, the What's new history and replaying onboarding live here — and only here. The match ranking
- * used to sit on both screens; two homes for one setting is two places to look
- * and one of them always showing the older answer.
- *
- * No remote load: there is no empty/loading/failed list for this screen; every
- * control is a local preference or a navigation destination.
- */
 export default function SettingsScreen() {
   const colors = useThemeColors();
   const scheme = useThemeName();
-  const preference = useThemePreference();
-  const choose = useThemeStore((s) => s.choose);
-  const userId = useSession((s) => s.user?.id ?? null);
+  const preference = useThemeStore(s => s.preference);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const muted = useNotificationNudge((s) => s.muted);
   const setMuted = useNotificationNudge((s) => s.setMuted);
   const toggleSound = () => {
@@ -54,43 +33,23 @@ export default function SettingsScreen() {
     <Screen edges={["bottom"]}>
       <ScrollView className="gg-screen">
         <View className="gg-page gap-6 pb-12 pt-4">
-          <View className="gg-card gap-3">
-            <Text className="text-body-lg font-medium text-text-primary">Theme</Text>
-            <Text className="text-body text-text-secondary">
-              Showing {scheme === "dark" ? "Dark" : "Light"}
-              {preference === "system" ? " (matches your device)" : ""}.
-            </Text>
-            <View className="flex-row flex-wrap gap-2">
-              {THEME_OPTIONS.map((option) => {
-                const selected = option.value === preference;
-                return (
-                  <Pressable
-                    key={option.value}
-                    onPress={() => void choose(option.value, userId)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    // Routine control — monochrome accent, never actionYellow.
-                    className={
-                      selected
-                        ? "gg-chip gg-touch border-accent bg-accent px-4"
-                        : "gg-chip gg-touch bg-surface px-4"
-                    }
-                    style={({ pressed }) => (pressed ? { opacity: 0.9 } : undefined)}
-                  >
-                    <Text
-                      className={
-                        selected
-                          ? "text-button text-accent-on"
-                          : "text-button text-text-secondary"
-                      }
-                    >
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Appearance"
+            accessibilityValue={{ text: themeLabels[preference] }}
+            className="gg-card flex-row items-center gap-3"
+            onPress={() => setAppearanceOpen(true)}
+          >
+            <PrintSticker name={scheme} size={30} />
+            <View className="min-w-0 flex-1">
+              <Text className="text-body-lg font-bold text-text-primary">Appearance</Text>
+              <Text className="text-body text-text-secondary">
+                {preference === "system" ? `System · ${themeLabels[scheme]}` : themeLabels[preference]}
+              </Text>
             </View>
-          </View>
+            <ChevronRight size={18} color={colors.textSecondary} />
+          </Pressable>
+          <AppearanceSheet open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
 
           {/*
             Every in-app sound: the bell's chime (#230) and the receipt's

@@ -1,4 +1,5 @@
-import { Check, ChevronDown, Search, X } from "lucide-react-native";
+import { PrintSticker } from "@/components/PrintSticker";
+import { Check, ChevronDown, X } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, Text, TextInput, View, type TextStyle } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -62,22 +63,17 @@ export function OrderFilterBar({
   const [sorting, setSorting] = useState(false);
 
   return (
-    <View className="gap-3">
+    <View className="gap-2">
       <View
         className={
           focused
-            ? "flex-row items-center gap-3 rounded-field border-2 border-accent bg-surface px-3"
-            : "flex-row items-center gap-3 rounded-field border border-outline bg-surface px-3"
+            ? "flex-row items-center gap-2 rounded-pill border-2 border-accent bg-surface px-3"
+            : "flex-row items-center gap-2 rounded-pill border border-outline bg-surface px-3"
         }
       >
-        <Search
-          size={18}
-          color={colors.textMuted}
-          strokeWidth={2}
-          aria-hidden
-        />
+        <PrintSticker name="search" size={23} />
         <TextInput
-          className="h-12 flex-1 text-body text-text-primary"
+          className="min-h-12 flex-1 text-body text-text-primary"
           style={NO_NATIVE_OUTLINE}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
@@ -204,22 +200,22 @@ function FilterChip({
       onPress={onPress}
       className={
         selected
-          ? "h-9 flex-row items-center gap-2 rounded-pill border border-accent bg-surface-high px-3"
-          : "h-9 flex-row items-center gap-2 rounded-pill border border-outline bg-surface px-3"
+          ? "min-h-11 flex-row items-center gap-2 rounded-pill border border-action-yellow bg-action-yellow px-3"
+          : "min-h-11 flex-row items-center gap-2 rounded-pill border border-outline bg-surface px-3"
       }
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : empty ? 0.45 : 1 })}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : empty && !selected ? 0.65 : 1 })}
     >
       <Text
         className={
           selected
-            ? "text-button text-text-primary"
+            ? "text-button text-action-yellow-on"
             : "text-button font-normal text-text-secondary"
         }
       >
         {label}
       </Text>
       <Text
-        className={selected ? "text-caption text-text-secondary" : "text-caption text-text-muted"}
+        className={selected ? "text-caption text-action-yellow-on" : "text-caption text-text-secondary"}
       >
         {count ?? "–"}
       </Text>

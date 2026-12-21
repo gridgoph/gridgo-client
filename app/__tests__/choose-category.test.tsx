@@ -159,9 +159,9 @@ describe("ChooseCategoryScreen", () => {
     api.getProductCategories.mockReturnValue(new Promise(() => {}));
     await renderInSafeArea(<ChooseCategoryScreen />);
 
-    expect(screen.getByText("Marketing & promotional collateral")).toBeTruthy();
-    expect(screen.getByText("Corporate & event merchandise")).toBeTruthy();
-    expect(screen.getByText("Documents & publications")).toBeTruthy();
+    expect(screen.getByText("Marketing")).toBeTruthy();
+    expect(screen.getByText("Merch & events")).toBeTruthy();
+    expect(screen.getByText("Documents")).toBeTruthy();
     expect(screen.queryByText("Loading what GRIDGO prints…")).toBeNull();
   });
 
@@ -173,20 +173,20 @@ describe("ChooseCategoryScreen", () => {
     expect(await screen.findByText("6 MATCHES")).toBeTruthy();
   });
 
-  it("leads with the audience line, because that is how a client recognises themselves", async () => {
+  it("keeps the audience in the accessible category name", async () => {
     await renderInSafeArea(<ChooseCategoryScreen />);
 
     expect(
-      await screen.findByText(/Best for student orgs, HR teams, event organizers/),
+      await screen.findByLabelText(/Best for student orgs, HR teams, event organizers/i),
     ).toBeTruthy();
     expect(
-      screen.getByText(/Best for businesses, startups, and events/),
+      screen.getByLabelText(/Best for businesses, startups, and events/i),
     ).toBeTruthy();
   });
 
   it("finds a subcategory by an example, not only by its name", async () => {
     await renderInSafeArea(<ChooseCategoryScreen />);
-    await screen.findByText("Marketing & promotional collateral");
+    await screen.findByText("Marketing");
 
     fireEvent.changeText(
       screen.getByLabelText("Search what GRIDGO prints"),
@@ -199,7 +199,7 @@ describe("ChooseCategoryScreen", () => {
 
   it("invites the client to browse instead of dead-ending on no match", async () => {
     await renderInSafeArea(<ChooseCategoryScreen />);
-    await screen.findByText("Marketing & promotional collateral");
+    await screen.findByText("Marketing");
 
     fireEvent.changeText(
       screen.getByLabelText("Search what GRIDGO prints"),
@@ -212,7 +212,7 @@ describe("ChooseCategoryScreen", () => {
 
   it("says nothing about internal codes anywhere on the screen", async () => {
     await renderInSafeArea(<ChooseCategoryScreen />);
-    await screen.findByText("Marketing & promotional collateral");
+    await screen.findByText("Marketing");
 
     for (const category of PRODUCT_CATEGORY_SEED) {
       expect(screen.queryByText(category.code)).toBeNull();
