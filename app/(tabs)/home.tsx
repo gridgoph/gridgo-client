@@ -1,3 +1,5 @@
+import { useThemeColors } from "@/hooks/useTheme";
+import { ChevronRight } from "lucide-react-native";
 import { usePendingRequests } from "@/hooks/usePendingRequests";
 import { RequestRow } from "@/components/orderFlow/RequestRow";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -645,16 +647,18 @@ export default function HomeScreen() {
  */
 function MoreNeedYouRow({ count, first = false }: { count: number; first?: boolean }) {
   const router = useRouter();
+  const colors = useThemeColors();
   if (count <= 0) return null;
   return (
     <Pressable
       onPress={() => router.navigate({ pathname: "/(tabs)/orders", params: { filter: "needs_you", at: String(Date.now()) } })}
       accessibilityRole="button"
-      className={first ? "gg-touch justify-center px-4" : "gg-touch justify-center border-t border-outline-subtle px-4"}
+      className={first ? "gg-touch flex-row items-center px-4" : "gg-touch flex-row items-center border-t border-outline px-4"}
     >
-      <Text className="text-caption text-text-secondary">
+      <Text className="flex-1 text-body font-medium text-text-secondary">
         {count} more {count === 1 ? "job needs" : "jobs need"} you
       </Text>
+      <ChevronRight size={18} color={colors.textMuted} />
     </Pressable>
   );
 }

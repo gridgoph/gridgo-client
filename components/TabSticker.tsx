@@ -11,14 +11,14 @@ const ink = colors.light.actionYellowOn;
 const paper = colors.light.surface;
 const yellow = colors.light.actionYellow;
 
-export function TabSticker({ name, focused }: { name: BarTabName; focused: boolean }) {
+export function TabSticker({ name, focused, size = 32 }: { name: BarTabName; focused: boolean; size?: number }) {
   const dark = useThemeName() === "dark";
   const fill = focused ? yellow : dark ? colors.dark.textPrimary : paper;
   const shade = focused ? yellow : dark ? colors.dark.textSecondary : colors.light.outline;
   const edge = focused || dark ? ink : colors.light.textSecondary;
 
   return (
-    <Svg width={32} height={32} viewBox="0 0 36 36" aria-hidden pointerEvents="none">
+    <Svg width={size} height={size} viewBox="0 0 36 36" aria-hidden pointerEvents="none">
       <G fill="none" stroke={edge} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
         {name === "home" && (
           <>

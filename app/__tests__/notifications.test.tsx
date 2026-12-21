@@ -263,7 +263,7 @@ describe("NotificationsScreen", () => {
     expect(await screen.findByText("COLLECT AT THE COUNTER")).toBeTruthy();
     expect(screen.getByText("Waiting at the counter")).toBeTruthy();
     expect(screen.getByText("Seminar handouts")).toBeTruthy();
-    expect(screen.getByText("NEEDS YOU")).toBeTruthy();
+    expect(screen.getByText("Needs you")).toBeTruthy();
     expect(screen.getByLabelText("Stage 4 of 4: Counter")).toBeTruthy();
     expect(screen.getByText("Collect at GRIDGO Office")).toBeTruthy();
     expect(screen.getByText("Open the order for what to bring.")).toBeTruthy();

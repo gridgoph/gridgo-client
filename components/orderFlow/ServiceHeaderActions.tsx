@@ -1,4 +1,3 @@
-import { Moon, Sun } from "lucide-react-native";
 import { View } from "react-native";
 
 import { HeaderIconButton } from "@/components/HeaderIconButton";
@@ -16,7 +15,7 @@ function ServiceHeaderActions() {
     <View className="flex-row items-center">
       <HeaderNotificationBell />
       <HeaderIconButton
-        icon={next === "dark" ? Moon : Sun}
+        icon={next}
         accessibilityLabel={"Use " + next + " theme"}
         onPress={() => void choose(next, userId)}
       />

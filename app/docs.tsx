@@ -1,11 +1,12 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { Award, Book, FileText, IdCard, Image as ImageIcon, Layers, Notebook, Zap, type LucideIcon } from "lucide-react-native";
+import { ChevronRight, Zap } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
 import { ErrorState } from "@/components/ErrorState";
 import { HomeEscape } from "@/components/HomeEscape";
-import { GridgoPrice } from "@/components/GridgoPrice";
+import { PrintSticker } from "@/components/PrintSticker";
+import { GridgoPrice, gridgoPriceLabel } from "@/components/GridgoPrice";
 import { Pressable } from "@/components/Pressable";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { Screen } from "@/components/Screen";
@@ -17,34 +18,22 @@ import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import {
   DOCS_CATEGORY_CODE,
-  DOCS_LINE,
   EXPRESS_DOCS,
   docsRows,
   expressDocsSummary,
   docsRowMeta,
   expressReadyLine,
   shopsLabel,
-  type DocsGlyph,
   type DocsRow,
 } from "@/lib/docsPage";
 import { howSoonHref } from "@/lib/howSoon";
 import { documentsHref, oneOrderOn } from "@/lib/oneOrder";
-import { usePlatformSettings } from "@/store/platformSettings";
+import { usePlatformSettings, useServiceFeeRateBps } from "@/store/platformSettings";
 import { defaultPlaceDeps, resolveDefaultPlace, savedPlaceFrom } from "@/lib/expressPlace";
 import { unitLine } from "@/lib/listing";
 import { findCategory, type ProductCategory } from "@/lib/productCategories";
 import { loadCategoryBoards } from "@/lib/shopBoards";
 import { useHowSoon } from "@/store/howSoon";
-
-const GLYPHS: Record<DocsGlyph, LucideIcon> = {
-  document: FileText,
-  booklet: Notebook,
-  hardbound: Book,
-  certificate: Award,
-  photo: ImageIcon,
-  layers: Layers,
-  id: IdCard,
-};
 
 /**
  * The near place the Express count is read from, as Express itself defaults
@@ -63,8 +52,7 @@ async function nearPoint(): Promise<{ lat: number; lng: number } | null> {
  * Docs (issue report 32D616D3, gridgo-client#485): Home's Docs circle opens
  * every document product. Express Documents is pinned on top with the bolt
  * and opens the Express upload; every other product below is the ordinary
- * order flow and never carries the bolt. One screen, no page scroll on a
- * phone from 360x740 with today's catalogue.
+ * order flow and never carries the bolt. Allow every price and description to wrap.
  */
 export default function DocsScreen() {
   const router = useRouter();
@@ -119,9 +107,7 @@ export default function DocsScreen() {
     <Screen edges={["bottom"]}>
       <HomeEscape />
       <ScrollView className="gg-screen" contentContainerStyle={{ paddingBottom: 32 }}>
-        <View className="gg-page gap-2.5 pt-4">
-          <Text className="text-body text-text-secondary">{DOCS_LINE}</Text>
-
+        <View className="gg-page pt-2">
           {error ? (
             <ErrorState label={boards?.length ? "Some products did not load" : "Products not loaded"} body={error} onRetry={() => void load()} />
           ) : null}
@@ -145,10 +131,14 @@ export default function DocsScreen() {
             </View>
           ) : null}
 
-          {rows.map((row) => (
+          {rows.length ? (
+            <Text accessibilityRole="header" className="mt-5 text-h3 text-text-primary">More print options</Text>
+          ) : null}
+          {rows.map((row, index) => (
             <ProductRow
               key={row.code}
               row={row}
+              divider={index > 0}
               onPress={() => startJob(row.listing.categoryCode || DOCS_CATEGORY_CODE, row.code)}
             />
           ))}
@@ -158,32 +148,25 @@ export default function DocsScreen() {
   );
 }
 
-function GlyphTile({ glyph, raised = false }: { glyph: DocsGlyph; raised?: boolean }) {
-  const colors = useThemeColors();
-  const Icon = GLYPHS[glyph];
+function PriceLine({ listing, unit, express = false }: { listing: api.CatalogItem; unit: string; express?: boolean }) {
   return (
-    <View className={`h-11 w-11 items-center justify-center rounded-field ${raised ? "bg-surface-high" : "bg-surface-variant"}`}>
-      <Icon size={20} color={colors.ratingInk} strokeWidth={1.75} />
+    <View className="flex-row flex-wrap items-baseline gap-x-1">
+      <GridgoPrice
+        clientMinor={listing.clientFromPriceMinor}
+        supplierMinor={listing.fromPriceMinor}
+        prefix="from "
+        className={express ? "text-body font-bold text-action-yellow-on" : "text-body font-bold text-text-primary"}
+      />
+      <Text className={express ? "text-caption text-action-yellow-on" : "text-caption text-text-secondary"}>{unit}</Text>
     </View>
   );
 }
 
-function PriceColumn({ listing, unit, wrap = false }: { listing: api.CatalogItem; unit: string; wrap?: boolean }) {
-  return (
-    <View className={wrap ? "ml-auto items-end" : "max-w-[34%] shrink-0 items-end"}>
-      <GridgoPrice
-        clientMinor={listing.clientFromPriceMinor ?? null}
-        supplierMinor={listing.fromPriceMinor}
-        prefix="from "
-        className="text-body font-bold text-text-primary"
-        numberOfLines={wrap ? undefined : 1}
-        waitingWidth="w-16"
-      />
-      <Text className="text-right text-caption text-text-secondary" numberOfLines={1}>
-        {unit}
-      </Text>
-    </View>
-  );
+function usePriceLabel(listing: api.CatalogItem | null, unit: string) {
+  const rate = useServiceFeeRateBps();
+  if (!listing) return null;
+  const price = gridgoPriceLabel(listing.fromPriceMinor, rate, listing.clientFromPriceMinor);
+  return price === "price loading" || price === "no price" ? price : `from ${price} ${unit}`;
 }
 
 function ExpressRow({
@@ -198,74 +181,59 @@ function ExpressRow({
   onPress: () => void;
 }) {
   const colors = useThemeColors();
-  const fontScale = useFontScale();
-  // Android can shrink the details beside the price even with a large flex
-  // basis. Give each its own row at large text so the tag can wrap intact.
-  const stackPrice = fontScale > 1.25;
+  const unit = listing ? unitLine(listing) : "";
+  const price = usePriceLabel(listing, unit);
+  const large = useFontScale() > 1.25;
   return (
     <Pressable
       testID="docs-express"
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={["Documents, Express", EXPRESS_DOCS.line, readyLine].filter(Boolean).join(". ")}
-      className="flex-row items-center gap-2.5 rounded-card bg-surface-variant px-3 py-2"
-      style={({ pressed }) => ({ borderWidth: 2, borderColor: colors.actionYellow, opacity: pressed ? 0.7 : 1 })}
+      accessibilityLabel={["Documents, Express", EXPRESS_DOCS.line, price, readyLine].filter(Boolean).join(". ")}
+      className="flex-row items-center gap-3 rounded-card bg-action-yellow p-3"
+      style={({ pressed }) => (pressed ? { opacity: 0.75 } : undefined)}
     >
-      <GlyphTile glyph="document" raised />
-      <View className={stackPrice ? "min-w-0 flex-1 flex-col gap-2.5" : "min-w-0 flex-1 flex-row flex-wrap items-center gap-2.5"}>
-        <View style={stackPrice ? undefined : { flexBasis: 116 * fontScale, flexGrow: 1, flexShrink: 1 }}>
-          <View className="flex-row flex-wrap items-center gap-2">
-            <Text className="text-body-lg font-bold text-text-primary">{EXPRESS_DOCS.name}</Text>
-            <View testID="docs-express-bolt" className="flex-row items-center gap-1 rounded-pill bg-action-yellow px-2 py-0.5">
-              <Zap size={10} color={colors.actionYellowOn} fill={colors.actionYellowOn} strokeWidth={2} />
-              <Text className="text-caption font-bold text-action-yellow-on">EXPRESS</Text>
-            </View>
+      {!large ? <PrintSticker name="document" size={46} /> : null}
+      <View className="min-w-0 flex-1 gap-1">
+        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+          <Text className="text-body-lg font-bold text-action-yellow-on">{EXPRESS_DOCS.name}</Text>
+          <View testID="docs-express-bolt" className="flex-row items-center gap-1 rounded-pill bg-action-yellow-on px-2 py-0.5">
+            <Zap size={12} color={colors.actionYellow} fill={colors.actionYellow} />
+            <Text className="text-caption font-bold text-action-yellow">EXPRESS</Text>
           </View>
-          <Text className="text-caption text-text-secondary" numberOfLines={1}>
-            {EXPRESS_DOCS.line}
-          </Text>
-          {readyLine ? (
-            <Text className="text-caption font-bold text-success" numberOfLines={2}>
-              {readyLine}
-            </Text>
-          ) : null}
         </View>
-        {listing ? (
-          <PriceColumn listing={listing} unit={unitLine(listing)} wrap />
-        ) : loading ? (
-          <SkeletonBlock className="h-10 w-16 rounded-field" />
+        <Text className="text-caption text-action-yellow-on">{EXPRESS_DOCS.line}</Text>
+        {listing ? <PriceLine listing={listing} unit={unit} express /> : loading ? (
+          <SkeletonBlock className="h-5 w-24 rounded-field" />
         ) : null}
+        {readyLine ? <Text className="text-caption font-medium text-action-yellow-on">{readyLine}</Text> : null}
       </View>
+      <ChevronRight size={18} color={colors.actionYellowOn} />
     </Pressable>
   );
 }
 
-function ProductRow({ row, onPress }: { row: DocsRow; onPress: () => void }) {
-  const meta = docsRowMeta(row);
+function ProductRow({ row, divider, onPress }: { row: DocsRow; divider: boolean; onPress: () => void }) {
+  const colors = useThemeColors();
+  const price = usePriceLabel(row.listing, row.unit);
+  const large = useFontScale() > 1.25;
   return (
     <Pressable
       testID={`docs-row-${row.code}`}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[row.name, row.line, row.timeLine ? `Prints in ${row.timeLine}` : null, shopsLabel(row.shopCount)].filter(Boolean).join(". ")}
-      className="flex-row items-center gap-2.5 rounded-card border border-outline bg-surface px-3 py-2"
-      style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+      accessibilityLabel={[row.name, row.line, price, row.timeLine ? `Prints in ${row.timeLine}` : null, shopsLabel(row.shopCount)].filter(Boolean).join(". ")}
+      className={`flex-row items-center gap-3 py-3 ${divider ? "border-t border-outline" : ""}`}
+      style={({ pressed }) => (pressed ? { opacity: 0.65 } : undefined)}
     >
-      <GlyphTile glyph={row.glyph} />
-      <View className="min-w-0 flex-1">
-        <Text className="text-body-lg font-bold text-text-primary" numberOfLines={2}>
-          {row.name}
-        </Text>
-        {row.line ? (
-          <Text className="text-caption text-text-secondary" numberOfLines={1}>
-            {row.line}
-          </Text>
-        ) : null}
-        <Text className="text-caption font-bold text-text-secondary" numberOfLines={1}>
-          {meta}
-        </Text>
+      {!large ? <PrintSticker name={row.glyph} size={44} /> : null}
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="text-body-lg font-bold text-text-primary">{row.name}</Text>
+        {row.line ? <Text className="text-caption text-text-secondary">{row.line}</Text> : null}
+        <PriceLine listing={row.listing} unit={row.unit} />
+        <Text className="text-caption text-text-secondary">{docsRowMeta(row)}</Text>
       </View>
-      <PriceColumn listing={row.listing} unit={row.unit} />
+      <ChevronRight size={18} color={colors.textMuted} />
     </Pressable>
   );
 }

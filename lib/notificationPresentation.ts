@@ -661,6 +661,23 @@ export function presentNotification(
   const stageLabel =
     railKind && stageIndex != null ? stagesForRail(railKind)[stageIndex]?.label ?? null : null;
 
+  let callout = applicationAsk
+    ? APPLICATION_SENT_BACK_CALLOUT
+    : isSurveyNotification(notification.type)
+      ? surveyCallout(notification.at, surveyRewardEligible, surveyRewardProgram, surveyRewardMinor)
+      : calloutFor(notification, hold, collectReady);
+
+  // The API appends this copy when it creates the event. The live action
+  // can change afterwards, so never repeat a stale request above it.
+  let body = overlay.body;
+  if (paymentPending && (callout?.icon === "wallet" || callout?.icon === "clock")) {
+    const due = / Pay the remaining balance by QR in the app and upload the receipt\. Operations must confirm it before (collection|handover)\.$/.exec(body);
+    body = due ? body.slice(0, due.index) : body.replace(/ Your final payment is awaiting Operations confirmation\.$/, "");
+    if (due && payment.status === "due") {
+      callout = { ...callout, detail: `Pay by QR in the app and upload your receipt. Operations must confirm it before ${due[1]}.` };
+    }
+  }
+
   return {
     stamp:
       (superseded ? priceNoticeStamp("express_price_lowered") : priceNoticeStamp(notification.type)) ??
@@ -670,7 +687,7 @@ export function presentNotification(
           ? collectStamp(eventState, hold && eventState === notification.orderState)
           : deliveryStamp(eventState)),
     title: overlay.title,
-    body: overlay.body,
+    body,
     jobLine: notification.orderTitle?.trim() || null,
     reference: orderReference(notification.orderId),
     railKind,
@@ -680,11 +697,7 @@ export function presentNotification(
     collectReady,
     lane: needsYou ? "need_you" : "update",
     hint: paymentPending ? "Opens current payment details" : overlay.hint,
-    callout: applicationAsk
-      ? APPLICATION_SENT_BACK_CALLOUT
-      : isSurveyNotification(notification.type)
-        ? surveyCallout(notification.at, surveyRewardEligible, surveyRewardProgram, surveyRewardMinor)
-        : calloutFor(notification, hold, collectReady),
+    callout,
   };
 }
 

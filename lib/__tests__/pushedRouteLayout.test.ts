@@ -137,7 +137,7 @@ describe("pushed route layout contract", () => {
       await render(createElement(RootLayout));
       const defaults = screen.getByTestId("root-stack").props.screenOptions;
       expect(defaults.statusBarTranslucent).toBe(true);
-      expect(defaults.headerStyle.backgroundColor).toBe(colors.dark.surface);
+      expect(defaults.headerStyle.backgroundColor).toBe(colors.dark.canvas);
       expect(defaults.headerTitleStyle.fontFamily).toBe(typography.h3.fontFamily);
 
       const routes = screen.getAllByTestId(/^route:/);

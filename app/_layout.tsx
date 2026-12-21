@@ -227,7 +227,7 @@ function AppNavigation() {
             <Stack
               key={user?.id ?? "signed-out"}
               screenOptions={{
-                headerStyle: { backgroundColor: token.surface },
+                headerStyle: { backgroundColor: token.canvas },
                 headerTintColor: token.textPrimary,
                 headerTitleStyle: {
                   fontSize: typography.h3.fontSize,

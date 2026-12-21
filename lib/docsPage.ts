@@ -32,9 +32,6 @@ export function homeCategoryHref(category: string, enabled: boolean) {
   return enabled ? { pathname: "/services" as const, params: { category } } : categoryHref(category);
 }
 
-/** The stack header carries the screen's name ("Docs", `app/_layout.tsx`); this is the line under it. */
-export const DOCS_LINE = "Everything for documents. The bolt means ready in minutes.";
-
 /** The pinned Express row's fixed words. */
 export const EXPRESS_DOCS = {
   name: "Documents",

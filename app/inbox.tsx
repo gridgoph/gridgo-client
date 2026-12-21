@@ -26,7 +26,7 @@ export default function InboxScreen() {
         scrollEventThrottle={16}
         refreshControl={<RefreshControl {...pull} />}
       >
-        <View className="gg-page gap-4 pb-12 pt-4">
+        <View className="gg-page gap-3 pb-12 pt-1">
           <NotificationInbox scrolled={list.scrolled} />
         </View>
       </ScrollView>

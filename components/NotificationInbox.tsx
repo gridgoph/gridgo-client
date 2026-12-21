@@ -222,15 +222,15 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
         How many cards are new, and the way to clear them, on one line. It
         was a blue clock pill up here and a full-width button at the foot
         of the list: a clock says "waiting", which unread is not, and the
-        button sat below every card it would clear. The ink tick is the
-        unread spine's colour, so the count and the cards read as one fact.
+        button sat below every card it would clear. The dot matches the
+        unread cards, so the count and the cards read as one fact.
       */}
       {unreadCount > 0 ? (
-        <View className="min-h-11 flex-row items-center gap-2">
-          <View className="h-3 w-[3px] rounded-pill bg-accent" aria-hidden />
-          <Text className="flex-1 text-body font-medium text-text-primary">
-            {`${unreadCount} unread`}
-          </Text>
+        <View className="min-h-11 flex-row flex-wrap items-center justify-between gap-x-2">
+          <View className="flex-row items-center gap-2">
+            <View className="h-2 w-2 rounded-pill bg-action-yellow" aria-hidden />
+            <Text className="text-body font-medium text-text-secondary">{`${unreadCount} unread`}</Text>
+          </View>
           {unreadCount > 1 ? (
             <Pressable
               onPress={() => void markAllRead()}
@@ -239,7 +239,7 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
               className="gg-touch justify-center"
               style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
             >
-              <Text className="text-button text-text-primary">Mark all as read</Text>
+              <Text className="text-body font-bold text-text-primary">Mark all as read</Text>
             </Pressable>
           ) : null}
         </View>
@@ -273,14 +273,14 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
 
       {needYou.length ? (
         <View className="gap-3">
-          <SectionHead label="NEEDS YOU" count={needYou.length} />
+          <SectionHead label="Needs you" count={needYou.length} />
           {needYouDrawn.map(renderRow)}
         </View>
       ) : null}
 
       {updatesDrawn.length ? (
         <View className="gap-3">
-          {splitInbox ? <SectionHead label="UPDATES" /> : null}
+          {splitInbox ? <SectionHead label="Updates" /> : null}
           {updatesDrawn.map(renderRow)}
         </View>
       ) : null}
@@ -295,14 +295,13 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
   );
 }
 
-/** Home's section head: a quiet overline, and a count where the number is the point. */
 function SectionHead({ label, count }: { label: string; count?: number }) {
   return (
-    <View className="mt-2 flex-row items-center gap-2">
-      <Text className="text-overline text-text-muted">{label}</Text>
+    <View className="flex-row items-center gap-2">
+      <Text className="text-h3 text-text-primary" accessibilityRole="header">{label}</Text>
       {count != null && count > 0 ? (
-        <View className="rounded-pill border border-outline bg-surface px-2 py-0.5">
-          <Text className="text-caption text-text-secondary">{count}</Text>
+        <View className="rounded-pill bg-action-yellow px-2 py-0.5">
+          <Text className="text-caption font-bold text-action-yellow-on">{count}</Text>
         </View>
       ) : null}
     </View>

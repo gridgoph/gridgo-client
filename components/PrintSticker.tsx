@@ -1,0 +1,115 @@
+import Svg, { Circle, G, Path, Rect } from "react-native-svg";
+
+import { colors } from "@/constants/theme";
+import { useThemeColors } from "@/hooks/useTheme";
+import type { DocsGlyph } from "@/lib/docsPage";
+
+type Sticker = DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet";
+
+/** Flat paper illustrations shared by the header, Home, Docs and Alerts. */
+export function PrintSticker({ name, size = 40, muted = false }: { name: Sticker; size?: number; muted?: boolean }) {
+  const theme = useThemeColors();
+  const ink = muted ? theme.textMuted : colors.light.actionYellowOn;
+  const paper = muted ? "none" : colors.light.surface;
+  const yellow = muted ? theme.surfaceVariant : colors.light.actionYellow;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 44 44" aria-hidden pointerEvents="none">
+      <G fill={paper} stroke={ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+        {name === "bag" && (
+          <>
+            <Path d="M7 14h30l3 23q0 3-4 3H8q-4 0-4-3Z" fill={yellow} />
+            <Path d="M14 17V12a8 8 0 0 1 16 0v5" fill="none" strokeWidth={4.8} />
+            <Path d="M14 17V12a8 8 0 0 1 16 0v5" fill="none" stroke={paper} strokeWidth={2} />
+            <Path d="M14 25v1m16-1v1m-12 3q4 5 8 0" strokeWidth={3} fill="none" />
+          </>
+        )}
+        {name === "light" && (
+          <>
+            <Path stroke={muted ? ink : theme.textPrimary} d="M22 2v4m0 32v4M2 22h4m32 0h4M8 8l3 3m22 22 3 3M8 36l3-3m22-22 3-3" strokeWidth={3.5} />
+            <Circle cx={22} cy={22} r={11.5} fill={yellow} strokeWidth={3} />
+            <Path d="M16 20v1m12-1v1m-9 4q3 3 6 0" fill="none" />
+          </>
+        )}
+        {name === "dark" && (
+          <>
+            <Path d="M24 3a18.5 18.5 0 1 0 16 23Q17 29 24 3Z" fill={yellow} strokeWidth={3} />
+            <Path d="m34 4 1.8 5.2L41 11l-5.2 1.8L34 18l-1.8-5.2L27 11l5.2-1.8Z" />
+            <Path d="M10 23q3 4 6 0" fill="none" />
+          </>
+        )}
+        {name === "search" && (
+          <>
+            <Path d="m29 24 12 12q2 3-1 5-3 2-5 0L23 29Z" fill={yellow} />
+            <Circle cx={18} cy={18} r={15} strokeWidth={3} />
+            <Path d="M10 17q1-6 7-7" fill="none" strokeWidth={3} />
+          </>
+        )}
+        {name === "wallet" && (
+          <G transform="rotate(-7 22 22)">
+            <Rect x={3} y={10} width={35} height={27} rx={5} />
+            <Path d="m8 15 22-12 6 13" fill={yellow} />
+            <Path d="M3 14q1 3 6 3h28v19q0 3-4 3H8q-5 0-5-5Z" fill={yellow} />
+            <Path d="M41 22H30a5 5 0 0 0 0 10h11Z" />
+            <Circle cx={31} cy={27} r={0.8} fill={ink} />
+          </G>
+        )}
+        {name === "document" && (
+          <>
+            <Rect x={6} y={5} width={28} height={34} rx={3} fill={yellow} transform="rotate(-10 20 22)" />
+            <Path d="M13 4h17l9 9v24q0 3-3 3H13q-3 0-3-3V7q0-3 3-3Z" />
+            <Path d="M29 4v10h10" fill={yellow} />
+            <Path d="M16 20h16M16 26h12M16 32h7" />
+          </>
+        )}
+        {name === "booklet" && (
+          <G transform="rotate(6 22 22)">
+            <Rect x={8} y={4} width={30} height={37} rx={4} />
+            <Rect x={8} y={3} width={30} height={34} rx={4} fill={yellow} />
+            <Path d="M4 10h8m-8 7h8m-8 7h8m-8 7h8" strokeWidth={3} />
+            <Rect x={17} y={10} width={15} height={9} rx={1} strokeWidth={2} />
+          </G>
+        )}
+        {name === "hardbound" && (
+          <G transform="rotate(-6 22 22)">
+            <Path d="M7 11q0-6 6-6h24v35H12q-5 0-5-5Z" fill={ink} />
+            <Path d="M7 35V10q0-6 6-6h23v26H13q-5 0-6 5Z" fill={yellow} />
+            <Path d="M36 30H12a5 5 0 0 0 0 10h24q-3-5 0-10Z" />
+            <Path d="M13 5v24m6-17h11m-9 5h7" />
+            <Path d="M24 34v8l3-2 3 2v-8Z" fill={yellow} strokeWidth={1.5} />
+          </G>
+        )}
+        {name === "layers" && (
+          <>
+            <Path d="m2 29 20-10 20 10-20 11Z" />
+            <Path d="m2 22 20-10 20 10-20 11Z" fill={yellow} />
+            <Path d="M2 15 22 4l20 11-20 11Z" />
+            <Circle cx={22} cy={15} r={5} fill={yellow} strokeWidth={2} />
+          </>
+        )}
+        {name === "id" && (
+          <G transform="rotate(7 22 22)">
+            <Rect x={2} y={8} width={40} height={28} rx={4} />
+            <Path d="M7 30q0-8 8-8t8 8Z" fill={yellow} />
+            <Circle cx={15} cy={18} r={5} fill={yellow} />
+            <Path d="M28 18h8m-8 6h6" />
+          </G>
+        )}
+        {name === "certificate" && (
+          <>
+            <Rect x={3} y={6} width={37} height={28} rx={3} />
+            <Path d="M12 14h18M9 21h12m-12 6h8" />
+            <Path d="m27 30-3 11 7-4 7 4-3-11" fill={yellow} />
+            <Circle cx={31} cy={27} r={7} fill={yellow} />
+          </>
+        )}
+        {name === "photo" && (
+          <G transform="rotate(-6 22 22)">
+            <Rect x={4} y={4} width={36} height={36} rx={3} />
+            <Circle cx={29} cy={14} r={4} fill={yellow} />
+            <Path d="m9 26 8-10 9 10 5-5 4 6v5H9Z" fill={yellow} />
+          </G>
+        )}
+      </G>
+    </Svg>
+  );
+}

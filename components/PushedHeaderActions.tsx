@@ -10,7 +10,7 @@ import { HeaderThemeButton } from "@/components/HeaderThemeButton";
  */
 export function PushedHeaderActions() {
   return (
-    <View className="flex-row items-center">
+    <View className="flex-row items-center pr-2">
       <HeaderNotificationBell />
       <HeaderThemeButton />
     </View>

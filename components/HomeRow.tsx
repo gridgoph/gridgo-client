@@ -14,6 +14,7 @@ import {
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { OrderStageRail } from "@/components/OrderStageRail";
 import { ReadyTime } from "@/components/ReadyTime";
 import { oneOrderOn } from "@/lib/oneOrder";
@@ -63,28 +64,13 @@ const TONE_TOKEN = {
   neutral: "textSecondary",
 } as const satisfies Record<OrderStatusTone, string>;
 
-/**
- * The tone mark on a docket row: one icon on a soft disc of its own colour.
- *
- * It exists because three rows of grey type read as one grey slab, and the
- * docket is the most important thing on Home. A client scanning it should be
- * able to tell "the artwork came back" from "your job is on the counter"
- * without reading a word — amber attention, informational decision, finished
- * green — and then read the verb that says exactly which.
- *
- * Deliberately a disc, and deliberately not `CropMarkFrame`. Those crop marks
- * are what tell the start board's five families apart from this docket, and a
- * sheet-shaped well here would blur the one distinction the two lists have.
- *
- * The tint is a colour layer at low opacity under the icon rather than an
- * opacity on the whole mark, or the icon would fade with its own background.
- * The mark is never the only signal: the verb beside it says the same thing in
- * words, so the row survives grayscale and a screen reader.
- */
 function ToneMark({ icon, tone }: { icon: OrderActionIcon | OrderStatusIcon; tone: OrderStatusTone }) {
   const colors = useThemeColors();
   const color = colors[TONE_TOKEN[tone]];
   const Icon = ICONS[icon];
+  if (icon === "wallet") {
+    return <View aria-hidden testID="home-action-mark"><PrintSticker name="wallet" /></View>;
+  }
 
   return (
     <View
@@ -132,7 +118,7 @@ function HomeRow({ headline, onPress, accessibilityLabel, leading, children }: R
         <>
           {leading}
           <View className="min-w-0 flex-1">
-            <Text className="text-body-lg font-medium text-text-primary" numberOfLines={2}>
+            <Text className="text-body-lg font-bold text-text-primary" numberOfLines={2}>
               {headline}
             </Text>
             {children}

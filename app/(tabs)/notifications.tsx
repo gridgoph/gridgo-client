@@ -25,7 +25,7 @@ export default function NotificationsScreen() {
         refreshControl={<RefreshControl {...pull} />}
         testID="inbox-scroll"
       >
-        <View className="gg-page gap-4 pt-4" style={{ paddingBottom: tabPad }}>
+        <View className="gg-page gap-3 pt-2" style={{ paddingBottom: tabPad }}>
           <ScreenHeader title="Alerts" />
           <NotificationInbox scrolled={list.scrolled} />
         </View>

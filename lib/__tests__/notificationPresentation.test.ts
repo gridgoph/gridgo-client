@@ -19,6 +19,38 @@ function note(partial: Partial<Notification> & Pick<Notification, "title" | "bod
 }
 
 describe("presentNotification", () => {
+  it.each(["collection", "handover"])("groups the QR reminder with a live final payment before %s", (step) => {
+    const update = note({
+      title: "In production",
+      body: `Printing started. Pay the remaining balance by QR in the app and upload the receipt. Operations must confirm it before ${step}.`,
+      orderId: "ord_123",
+      paymentAction: { installment: "final_online", status: "due", amountMinor: 98750 },
+    });
+    const view = presentNotification(update);
+    expect(view.body).toBe("Printing started.");
+    expect(view.callout?.title).toBe("Pay the final ₱987.50");
+    expect(view.callout?.detail).toContain(`Operations must confirm it before ${step}.`);
+    const pending = presentNotification({
+      ...update,
+      paymentAction: { installment: "final_online", status: "pending_confirmation", amountMinor: 98750 },
+    });
+    expect(pending.body).toBe("Printing started.");
+    expect(pending.callout?.detail).toBe("Do not pay again.");
+    expect(presentNotification({ ...update, paymentAction: undefined }).body).toBe(update.body);
+    expect(presentNotification({ ...update, body: "Check this custom message." }).body).toBe("Check this custom message.");
+  });
+
+  it("keeps the do-not-pay-again instruction with a pending confirmation", () => {
+    const view = presentNotification(note({
+      title: "In production",
+      body: "Printing started. Your final payment is awaiting Operations confirmation.",
+      orderId: "ord_123",
+      paymentAction: { installment: "final_online", status: "pending_confirmation", amountMinor: 98750 },
+    }));
+    expect(view.body).toBe("Printing started.");
+    expect(view.callout?.detail).toBe("Do not pay again.");
+  });
+
   describe("hub pick-up reminders (gridgo-api#124)", () => {
     const hub = (type: string, body: string) =>
       presentNotification(

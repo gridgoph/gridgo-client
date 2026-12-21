@@ -127,9 +127,9 @@ describe("NotificationsScreen, one card per job", () => {
     expect(screen.queryByText("Printing has started")).toBeNull();
     // A broadcast has no job, so it stays a card of its own.
     expect(screen.getByText("Holiday hours")).toBeTruthy();
-    // Two cards unread, not six rows — each carries the unread spine.
+    // Two cards unread, not six rows — each carries the unread dot.
     expect(screen.getByText("2 unread")).toBeTruthy();
-    expect(screen.getAllByTestId("notification-unread-spine", { includeHiddenElements: true })).toHaveLength(2);
+    expect(screen.getAllByTestId("notification-unread-dot", { includeHiddenElements: true })).toHaveLength(2);
     expect(screen.getByLabelText("Mark all as read")).toBeTruthy();
   });
 
@@ -143,7 +143,7 @@ describe("NotificationsScreen, one card per job", () => {
     await screen.findByText("Out for delivery");
     expect(screen.queryByText("1 unread")).toBeNull();
     expect(screen.queryByText(/unread/)).toBeNull();
-    expect(screen.queryByTestId("notification-unread-spine", { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByTestId("notification-unread-dot", { includeHiddenElements: true })).toBeNull();
     expect(screen.queryByLabelText("Mark all as read")).toBeNull();
   });
 

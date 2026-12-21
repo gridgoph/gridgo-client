@@ -14,7 +14,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 
 /**
  * Featured Prints is a horizontal peek carousel: every curated product, as
- * uniform 3:4 portrait cards with the name and starting price under the photo,
+ * uniform square cards with the name and starting price under the photo,
  * about 2.3 cards at rest, snapping card by card. Nothing moves by itself.
  */
 
@@ -87,7 +87,7 @@ it("is a horizontal row that snaps card by card, with no scroll bar", async () =
   });
 });
 
-it("cuts every card the same 3:4 portrait, and puts a one-line name and the price under the photo", async () => {
+it("cuts every card the same square, and puts a two-line name and the price under the photo", async () => {
   await render(<HomeFeaturedPrints samples={ALL} loading={false} onPick={jest.fn()} onSeeAll={jest.fn()} />);
 
   for (const sample of ALL) {
@@ -97,7 +97,7 @@ it("cuts every card the same 3:4 portrait, and puts a one-line name and the pric
       height: featuredImageHeight(WIDTH),
     });
     const title = screen.getByTestId(`featured-title-${sample.id}`);
-    expect(title.props.numberOfLines).toBe(1);
+    expect(title.props.numberOfLines).toBe(2);
     expect(title.props.ellipsizeMode).toBe("tail");
   }
 

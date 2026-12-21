@@ -17,7 +17,7 @@ export function ClientHeaderActions() {
   const count = useCart(cartLineCount);
 
   return (
-    <View className="flex-row items-center gap-3">
+    <View className="flex-row items-center gap-1">
       <CartButton count={count} onPress={() => router.push("/checkout")} />
       <ThemeSwitch />
     </View>
