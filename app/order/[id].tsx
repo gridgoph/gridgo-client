@@ -107,6 +107,7 @@ import { receiptEntryShown } from "@/lib/receipt";
 import { orderReference } from "@/lib/orderReference";
 import {
   artworkSummary,
+  cashCheckoutAmount,
   helpSummary,
   paymentSummary,
   RECEIVED_DETAILS_SUMMARY,
@@ -1219,7 +1220,8 @@ function MoneyDetails({
   }
 
   const blockedLine = voucherCashBlockedLine(order);
-  const cash = !blockedLine && isCashOrder(order);
+  const cash = blockedLine ? null : cashOrderLine(order);
+  const cashAmount = cashCheckoutAmount(order);
   const downpayment = cash || blockedLine ? undefined : paymentInstallment(order, "downpayment");
   // A paid-in-full order has no balance step: its `not_required` row is not
   // something the client owes, so it is not drawn at all.
@@ -1290,6 +1292,7 @@ function MoneyDetails({
         />
         {pinChange ? (
           <SpecRow
+            whole
             label={pinChange.feeDifferenceMinor > 0 ? "New pin · paid by QR" : "New pin · delivery-fee credit"}
             value={`${pinChange.feeDifferenceMinor > 0 ? "+" : "−"}${formatPhp(Math.abs(pinChange.feeDifferenceMinor))}`}
           />
@@ -1304,7 +1307,7 @@ function MoneyDetails({
               {`${label}: ${formatPhp(change.totalMinor)}, already in Printing and the fee above.`}
             </Text>
           ) : (
-            <SpecRow key={change.id} label={label} value={`+${formatPhp(change.totalMinor)}`} />
+            <SpecRow whole key={change.id} label={label} value={`+${formatPhp(change.totalMinor)}`} />
           );
         })}
         {showFee && !express ? (
@@ -1317,7 +1320,11 @@ function MoneyDetails({
             <Text className="pb-1 text-body text-text-secondary" testID="payment-cash-blocked">{blockedLine}</Text>
           </>
         ) : null}
-        {cash ? <Text className="text-body text-text-secondary">{cashOrderLine(order)}</Text> : null}
+        {cash && cashAmount ? (
+          <SpecRow whole label={cash} value={cashAmount} />
+        ) : cash ? (
+          <Text className="text-body text-text-secondary">{cash}</Text>
+        ) : null}
         {downpayment ? (
           <SpecRow
             label={`${installmentLabel("downpayment", order)} · ${installmentStatusLabel(downpayment.status)}`}

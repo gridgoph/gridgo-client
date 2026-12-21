@@ -1,4 +1,3 @@
-import { cashOrderLine } from "@/lib/cash";
 /**
  * The order screen's shape: one latest-progress docket that opens onto the
  * job's whole history, then three folding sections (gridgo-client#129).
@@ -11,7 +10,9 @@ import { cashOrderLine } from "@/lib/cash";
 
 import type { Order, ProductionPhoto } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
+import { cashOrderLine, isCashOrder } from "@/lib/cash";
 import { formatDeadline, parseDeadline } from "@/lib/deadline";
+import { paidChanges } from "@/lib/orderChanges";
 import type { HistoryRow } from "@/lib/orderHistory";
 import { formatPriceRange, orderTotalMinor } from "@/lib/orderState";
 import { FINISH_WORD, orderFinish } from "@/lib/orderFinish";
@@ -136,6 +137,12 @@ export function artworkSummary({
   return parts.join(" · ") || "Nothing attached yet";
 }
 
+/** Cash covers checkout only. The server collects priced changes separately by QR. */
+export function cashCheckoutAmount(order: Order): string | null {
+  if (!isCashOrder(order) || order.totalMinor == null || (order.supplementalTotalMinor ?? 0) <= 0) return null;
+  return order.cash?.status === "collected" || order.cash?.status === "due" ? formatPhp(order.totalMinor) : null;
+}
+
 /**
  * The total a client pays, or the estimate before there is one. Fee-inclusive
  * like every figure a client reads; GRIDGO's cut is never its own peso amount.
@@ -145,6 +152,19 @@ export function paymentSummary(order: Order): string {
   // Cannot be paid in cash: said while folded, never a cash or "not paid" line.
   if (voucherCashBlocked(order)) return `${VOUCHER_CASH_BLOCKED_TITLE}${total != null ? ` · ${formatPhp(total)}` : ""}`;
   const cash = cashOrderLine(order);
+  const supplement = order.supplementalTotalMinor;
+  if (cash && supplement != null && supplement > 0 && total != null) {
+    const checkout = cashCheckoutAmount(order);
+    const totalLine = `Total ${formatPhp(total)}`;
+    if (!checkout) return `${cash} · ${totalLine}`;
+    const collected = order.cash?.status === "collected";
+    const cashLine = collected ? `Paid ${checkout} in cash on delivery` : `${checkout} due on delivery`;
+    // Keep the split without naming a method if the applied requests are missing.
+    const changes = paidChanges(order).length
+      ? `${formatPhp(supplement)} ${collected ? "by QR" : "paid by QR"}`
+      : `Changes ${formatPhp(supplement)}`;
+    return `${cashLine} · ${changes} · ${totalLine}`;
+  }
   if (cash) return `${cash}${total != null ? ` · ${formatPhp(total)}` : ""}`;
   if (total != null) return `Total ${formatPhp(total)}`;
   const range = order.priceRange;
