@@ -1,5 +1,5 @@
 /**
- * The Docs page (issue report 32D616D3, gridgo-client#485): Home's Docs circle
+ * The Docs page (issue report 32D616D3, gridgo-client#485): Home’s Docs shortcut
  * opens every document product, with Express Documents pinned on top.
  *
  * Everything on a row comes from the live catalogue: a product is drawn only
@@ -27,7 +27,7 @@ export function categoryHref(categoryCode: string): "/docs" | `/request/${string
   return canonicalCategoryCode(categoryCode) === DOCS_CATEGORY_CODE ? "/docs" : `/request/${categoryCode}`;
 }
 
-/** Only Home’s category circles opt in. Search, featured cards and the picker keep their routes. */
+/** Only Home’s category shortcuts opt in. Search, featured cards and the picker keep their routes. */
 export function homeCategoryHref(category: string, enabled: boolean) {
   return enabled ? { pathname: "/services" as const, params: { category } } : categoryHref(category);
 }

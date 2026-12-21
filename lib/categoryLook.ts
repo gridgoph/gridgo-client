@@ -33,7 +33,7 @@ const SHORT_NAME: Record<string, string> = {
 };
 
 /**
- * One word per family, for Home's row of round buttons (client#335). Five
+ * One word per family, for Home's row of illustrated shortcuts (client#335). Five
  * across a 390pt phone leaves about seventy points a label; "Merch & events"
  * does not fit that, "Merch" does. The catalogue name stays the accessible
  * name.
@@ -59,9 +59,8 @@ export function categoryShortName(category: ProductCategory): string {
   return SHORT_NAME[canonicalCategoryCode(category.code)] ?? category.name;
 }
 
-/** The one-word label under a round category button. Falls back to the short name. */
 /**
- * A category page's header: the Home circle's short name ("Prototype"), as
+ * A category page's header: the Home shortcut’s short name ("Prototype"), as
  * the Docs page reads "Docs" (UX review C-14). A long catalogue name would be
  * truncated in a header, so an unknown code keeps "New request".
  */
@@ -70,6 +69,7 @@ export function categoryHeaderTitle(code: unknown): string {
   return (typeof raw === "string" && CIRCLE_NAME[canonicalCategoryCode(raw)]) || "New request";
 }
 
+/** The one-word label under a category illustration. Falls back to the short name. */
 export function categoryCircleName(category: ProductCategory): string {
   return CIRCLE_NAME[canonicalCategoryCode(category.code)] ?? categoryShortName(category);
 }
