@@ -5,6 +5,7 @@ import { SecondaryButton } from "@/components/SecondaryButton";
 
 type Props = {
   title: string;
+  illustration?: React.ReactNode;
   body?: string;
   /** Invitation to act — empty screens are never a shrug. */
   actionLabel?: string;
@@ -17,6 +18,7 @@ type Props = {
 /** Empty list / empty panel: say what is missing and the next step. */
 export function EmptyState({
   title,
+  illustration,
   body,
   actionLabel,
   onAction,
@@ -25,6 +27,7 @@ export function EmptyState({
 }: Props) {
   return (
     <View className="gg-panel items-center py-8">
+      {illustration ? <View className="mb-3" aria-hidden>{illustration}</View> : null}
       <Text className="text-body-lg font-medium text-text-primary">{title}</Text>
       {body ? <Text className="mt-2 text-center text-body text-text-muted">{body}</Text> : null}
       {actionLabel && onAction ? (

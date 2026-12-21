@@ -44,6 +44,8 @@ type Props = {
    */
   ratio?: "square" | "wide" | "banner";
   gutter?: "tight" | "standard";
+  /** Artwork previews need the whole sheet. Product photos fill the frame. */
+  contentFit?: "cover" | "contain";
   /** What an empty frame says. A blank plate reads as a broken listing. */
   emptyLabel?: string;
   /**
@@ -97,6 +99,7 @@ export function SamplePhoto({
   onStale,
   altText,
   ratio = "square",
+  contentFit = "cover",
   gutter = "standard",
   emptyLabel,
   interactive = true,
@@ -181,7 +184,7 @@ export function SamplePhoto({
                 accessibilityLabel={alt}
                 // expo-image decodes at the size drawn, not the upload's, so a
                 // board of large originals does not fill the phone's memory.
-                contentFit="cover"
+                contentFit={contentFit}
                 style={{ width: "100%", height: "100%" }}
                 onLoad={() => setLoadedUrl(url)}
                 onError={onImageError}
@@ -194,7 +197,7 @@ export function SamplePhoto({
               cachePolicy={PHOTO_CACHE_POLICY}
               recyclingKey={fileId ?? url}
               accessibilityLabel={alt}
-              contentFit="cover"
+              contentFit={contentFit}
               style={{ width: "100%", height: "100%" }}
               onLoad={() => setLoadedUrl(url)}
               onError={onImageError}

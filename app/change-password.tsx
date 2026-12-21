@@ -1,3 +1,4 @@
+import { PrintSticker } from "@/components/PrintSticker";
 import { useUser } from "@clerk/expo";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
@@ -131,7 +132,7 @@ export default function ChangePasswordScreen() {
 
   if (isLoaded && !clerkUser) {
     return (
-      <FormScreen>
+      <FormScreen overScrollMode="never">
         <View className="gg-page gap-6 pt-4">
           <ErrorState
             label="Sign-in unavailable"
@@ -152,8 +153,8 @@ export default function ChangePasswordScreen() {
    */
   if (isLoaded && clerkUser && clerkUser.passwordEnabled === false) {
     return (
-      <FormScreen>
-        <View className="gg-page gap-8 pb-16 pt-4">
+      <FormScreen overScrollMode="never">
+        <View className="gg-page gap-5 pb-10 pt-4">
           <View className="gap-3">
             <Text className="text-h2 text-text-primary" accessibilityRole="header">
               This account has no password
@@ -177,8 +178,8 @@ export default function ChangePasswordScreen() {
    */
   if (done) {
     return (
-      <FormScreen>
-        <View className="gg-page gap-8 pb-16 pt-4">
+      <FormScreen overScrollMode="never">
+        <View className="gg-page gap-5 pb-10 pt-4">
           <View className="gap-3">
             <Text className="text-h2 text-text-primary" accessibilityRole="header">
               Password changed
@@ -192,12 +193,15 @@ export default function ChangePasswordScreen() {
   }
 
   return (
-    <FormScreen overlay={<LoadingOverlay visible={busy} label="Changing your password…" />}>
-      <View className="gg-page gap-8 pb-16 pt-4">
+    <FormScreen overScrollMode="never" overlay={<LoadingOverlay visible={busy} label="Changing your password…" />}>
+      <View className="gg-page gap-5 pb-10 pt-4">
         <View className="gap-2">
-          <Text className="text-h2 text-text-primary" accessibilityRole="header">
-            Change your password
-          </Text>
+          <View className="flex-row items-center gap-3">
+            <PrintSticker name="key" size={38} />
+            <Text className="min-w-0 flex-1 text-h3 text-text-primary" accessibilityRole="header">
+              Change your password
+            </Text>
+          </View>
           <Text className="text-body text-text-secondary">
             This is the password you sign in to GRIDGO with. If you have forgotten it, sign
             out and use “Forgot password” on the sign-in screen instead.

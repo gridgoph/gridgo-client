@@ -151,7 +151,7 @@ export function OrderStageRail({ currentIndex, kind = "delivery", variant = "ful
               maxFontSizeMultiplier={1.4}
               className={
                 current
-                  ? "text-caption font-medium text-text-primary"
+                  ? "text-caption font-bold text-text-primary"
                   : reached
                     ? "text-caption text-text-secondary"
                     : "text-caption text-text-muted"
@@ -171,7 +171,7 @@ const COMPACT_GAP = 6;
 
 const compactLabelClass = (reached: boolean, here: boolean) =>
   here
-    ? "text-caption font-medium text-text-primary"
+    ? "text-caption font-bold text-text-primary"
     : reached
       ? "text-caption text-text-secondary"
       : "text-caption text-text-muted";
@@ -213,7 +213,7 @@ function CompactRail({ stages, currentIndex, label }: { stages: OrderStage[]; cu
               {/* Segments carry the position; the labels under them say what
                   the position means. Filled versus outlined, never colour
                   alone, so the bar reads the same in greyscale. */}
-              <View className={reached ? "h-1 rounded-pill bg-accent" : "h-1 rounded-pill bg-outline"} />
+              <View className={reached ? "h-1.5 rounded-pill bg-brand" : "h-1.5 rounded-pill bg-outline"} />
               {fits ? (
                 <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className={compactLabelClass(reached, index === currentIndex)}>
                   {stage.label}

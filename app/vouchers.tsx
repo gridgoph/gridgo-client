@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
 import { ClaimOutcome, InviteFriendCard, RedeemOfferCard } from "@/components/LaunchOfferCards";
+import { PrintSticker } from "@/components/PrintSticker";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { VoucherCodeField } from "@/components/VoucherCodeField";
 import { TicketAction, VoucherTicket } from "@/components/VoucherTicket";
@@ -77,8 +78,8 @@ export default function VouchersScreen() {
   const openOrder = () => router.push(basketOpen ? "/checkout" : "/request/category");
 
   return (
-    <FormScreen>
-      <View className="gg-page gap-6 pb-10 pt-4">
+    <FormScreen overScrollMode="never">
+      <View className="gg-page gap-4 pb-10 pt-3">
         {/*
           The launch offers lead (gridgo-api#315): an unclaimed Founding 30 or
           Friend Pass is the one thing on this screen worth acting on first,
@@ -100,7 +101,7 @@ export default function VouchersScreen() {
         </View>
 
         <View className="gap-4">
-          <View className="flex-row gap-2" accessibilityRole="tablist">
+          <View className="flex-row flex-wrap gap-2" accessibilityRole="tablist">
             {WALLET_TABS.map((name) => {
               const selected = name === tab;
               return (
@@ -112,12 +113,12 @@ export default function VouchersScreen() {
                   accessibilityLabel={`${WALLET_TAB_LABEL[name]}, ${counts[name]}`}
                   className={
                     selected
-                      ? "gg-chip gg-touch min-w-0 flex-1 justify-center border-accent bg-accent px-2"
-                      : "gg-chip gg-touch min-w-0 flex-1 justify-center bg-surface px-2"
+                      ? "gg-chip gg-touch min-w-24 flex-1 justify-center border-accent bg-accent px-2"
+                      : "gg-chip gg-touch min-w-24 flex-1 justify-center bg-surface px-2"
                   }
                   style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
                 >
-                  <Text className={selected ? "text-button text-accent-on" : "text-button text-text-secondary"}>
+                  <Text className={selected ? "shrink text-center text-button text-accent-on" : "shrink text-center text-button text-text-secondary"}>
                     {WALLET_TAB_LABEL[name]}
                     {list ? ` ${counts[name]}` : ""}
                   </Text>
@@ -159,7 +160,11 @@ export default function VouchersScreen() {
               })}
             </View>
           ) : list ? (
-            <EmptyState {...EMPTY[tab]} {...(tab === "available" ? { onAction: () => router.push("/request/category") } : {})} />
+            <EmptyState
+              {...EMPTY[tab]}
+              illustration={<PrintSticker name="gift" size={54} />}
+              onAction={tab === "available" ? () => router.push("/request/category") : undefined}
+            />
           ) : null}
 
           {error && list ? <Text className="text-caption text-error">{error}</Text> : null}
@@ -174,7 +179,7 @@ export default function VouchersScreen() {
 const EMPTY: Record<WalletTab, { title: string; body: string; actionLabel?: string }> = {
   available: {
     title: "No vouchers to use",
-    body: "When GRIDGO gives you one, or you add a code above, it shows here and comes off your next order.",
+    body: "Enter a code above or check back for offers. You can apply a voucher at checkout.",
     actionLabel: "Start a print job",
   },
   used: { title: "Nothing used yet", body: "Vouchers you have used on an order are kept here." },

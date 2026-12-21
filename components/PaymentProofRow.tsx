@@ -1,5 +1,6 @@
 import { Check, RotateCw, Trash2 } from "lucide-react-native";
 import { ActivityIndicator, Image, Text, View } from "react-native";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
 import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
@@ -18,6 +19,7 @@ import { uploadStage, uploadStageLine } from "@/lib/upload/policy";
  */
 export function PaymentProofRow({
   simulated = false,
+  compact = false,
   state,
   disabled = false,
   reading,
@@ -28,6 +30,7 @@ export function PaymentProofRow({
   onRetry,
 }: {
   simulated?: boolean;
+  compact?: boolean;
   state: ReturnType<typeof usePaymentProof>["state"];
   reading: boolean;
   disabled?: boolean;
@@ -46,9 +49,10 @@ export function PaymentProofRow({
   const retryable = state.phase === "failed" && Boolean(onRetry) && Boolean(state.localUri);
 
   return (
-    <View className={error ? "gg-card gap-3 border-error" : "gg-card gap-3"}>
-      <View className="flex-row items-center justify-between gap-3">
-        <Text className="min-w-0 flex-1 text-body-lg font-medium text-text-primary">
+    <View className={error ? "gap-3 border-t border-error pt-4" : "gap-3 border-t border-outline pt-4"}>
+      <View className="flex-row flex-wrap items-center gap-2">
+        <PrintSticker name="photo" size={26} />
+        <Text className="min-w-0 shrink text-body-lg font-bold text-text-primary">
           {simulated ? "Sample receipt" : "Payment screenshot"}
         </Text>
         {reading ? (
@@ -73,33 +77,29 @@ export function PaymentProofRow({
           <Image
             source={{ uri: state.localUri }}
             accessibilityLabel="Payment screenshot preview"
-            resizeMode="cover"
+            resizeMode="contain"
             style={{ height: 160, width: "100%", borderRadius: 8 }}
           />
         </Pressable>
       ) : null}
 
-      <Text
-        className={
-          error || state.phase === "failed" ? "text-caption text-error" : "text-caption text-text-muted"
-        }
-      >
-        {error
-          ? error
-          : state.phase === "empty"
-          ? (simulated ? "Upload a sample receipt for this review order." : "The screenshot of your QR transfer, so Operations can match it.")
-          : state.phase === "sending"
-            ? uploadStageLine(stage, state.progress, { slow, noun: "screenshot" })
-            : stored
-              ? "Tap the picture to view it."
-              : (state.error ?? "That screenshot did not reach GRIDGO.")}
-      </Text>
+      {(!compact || error || state.phase !== "empty" || simulated) && (
+        <Text className={error || state.phase === "failed" ? "text-caption text-error" : "text-caption text-text-secondary"}>
+          {error || (state.phase === "empty"
+            ? (simulated ? "Upload a sample receipt for this review order." : "The screenshot of your QR transfer, so Operations can match it.")
+            : state.phase === "sending"
+              ? uploadStageLine(stage, state.progress, { slow, noun: "screenshot" })
+              : stored
+                ? "Tap the picture to view it."
+                : (state.error ?? "That screenshot did not reach GRIDGO."))}
+        </Text>
+      )}
 
       {sending ? <UploadBar stage={stage} progress={state.progress} /> : null}
 
       {!simulated && <WhyWeAsk>GRIDGO uses this screenshot only to match your payment to your order.</WhyWeAsk>}
 
-      <View className="flex-row gap-2">
+      <View className="flex-row flex-wrap items-center gap-2">
         {retryable ? (
           <Pressable
             onPress={onRetry}
@@ -107,7 +107,7 @@ export function PaymentProofRow({
             accessibilityRole="button"
             accessibilityLabel="Send the same screenshot again"
             accessibilityState={{ disabled }}
-            className={disabled ? "gg-btn-secondary gg-disabled flex-1" : "gg-btn-secondary flex-1"}
+            className={disabled ? "gg-btn-secondary gg-disabled min-w-32 flex-1" : "gg-btn-secondary min-w-32 flex-1"}
             style={({ pressed }) => (pressed && !disabled ? { opacity: 0.85 } : undefined)}
           >
             <RotateCw size={16} color={colors.textPrimary} strokeWidth={2} aria-hidden />
@@ -123,7 +123,7 @@ export function PaymentProofRow({
           // "Add the screenshot" (gg-e2e-dev-run-e, checkout).
           accessibilityLabel={stored || retryable ? "Choose another screenshot" : "Add screenshot"}
           accessibilityState={{ disabled: sending || disabled }}
-          className={sending || disabled ? "gg-btn-secondary gg-disabled flex-1" : "gg-btn-secondary flex-1"}
+          className={sending || disabled ? "gg-btn-secondary gg-disabled min-w-32 flex-1" : "gg-btn-secondary min-w-32 flex-1"}
           style={({ pressed }) => (pressed && !sending && !disabled ? { opacity: 0.85 } : undefined)}
         >
           <Text className="text-button text-text-primary">

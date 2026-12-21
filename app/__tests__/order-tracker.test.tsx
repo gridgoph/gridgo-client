@@ -56,3 +56,13 @@ it("keeps GRIDGO the counter on an ordinary order", async () => {
   expect(screen.getByText("Delivered")).toBeTruthy();
   expect(screen.queryByText("Show your PIN at the counter")).toBeNull();
 });
+
+it("keeps the reference readable and avoids promising a time without an estimate", async () => {
+  const steps = pinTracker().steps.map((step) => ({ ...step, expectedAt: null }));
+  jest.mocked(api.getOrder).mockResolvedValue(pinOrder({}, { tracker: pinTracker({ readyBy: null, steps }) }));
+  await renderScreen(<OrderTrackerRoute />);
+  expect(await screen.findByText("Ready time pending")).toBeTruthy();
+  expect(screen.queryByText("READY BY ABOUT")).toBeNull();
+  expect(screen.queryByTestId("tracker-ready-by")).toBeNull();
+  expect(screen.getByTestId("order-reference")).toBeTruthy();
+});

@@ -52,6 +52,9 @@ export function ClientMonogram({ name, size = 56, imageUrl, highlight = false }:
         />
       ) : initials ? (
         <Text
+          maxFontSizeMultiplier={1.15}
+          adjustsFontSizeToFit
+          numberOfLines={1}
           className={highlight ? "font-bold text-action-yellow-on" : "font-medium text-text-primary"}
           // Scales with the tile: the type scale's steps are for running text,
           // and a monogram is a piece of geometry inside a known square.

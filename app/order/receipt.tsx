@@ -10,6 +10,7 @@ import { OrganizationDiscountRow } from "@/components/OrganizationDiscount";
 import { VoucherDiscountRow } from "@/components/VoucherDiscountRow";
 import { MEMBER_PERK_LABEL } from "@/lib/memberships";
 import { VOUCHER_SHARE_LABEL } from "@/lib/vouchers";
+import { PrintSticker } from "@/components/PrintSticker";
 import { OrderReference } from "@/components/OrderReference";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { PrintedReceipt } from "@/components/PrintedReceipt";
@@ -235,11 +236,16 @@ export default function OrderReceiptScreen() {
   return (
     <Screen edges={["bottom"]}>
       {headerEscape}
-      <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-8 pb-16 pt-4">
+      <ScrollView overScrollMode="never" className="gg-screen" contentContainerClassName="gg-page gap-5 pb-12 pt-3">
         <View className="gap-3">
-          <Text className="text-h1 text-text-primary">{RECEIPT_HEADLINE}</Text>
+          <View className="flex-row items-center gap-3">
+            <PrintSticker name="receipt" size={44} />
+            <View className="min-w-0 flex-1 gap-1">
+              <Text accessibilityRole="header" className="text-h3 text-text-primary">{RECEIPT_HEADLINE}</Text>
+              <OrderReference id={view.orderId} wrap />
+            </View>
+          </View>
           <Text className="text-body text-text-secondary">{RECEIPT_BLURB}</Text>
-          <OrderReference id={view.orderId} />
         </View>
 
         <View className="gg-card">
@@ -333,7 +339,7 @@ export default function OrderReceiptScreen() {
                 rateBps={view.money.serviceFeeRateBps}
               />
             ) : null}
-            <View className="flex-row items-baseline justify-between gap-4 pt-3">
+            <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pt-3">
               <Text className="text-body-lg text-text-secondary">Total</Text>
               <Text className="text-h3 text-text-primary">{formatPhp(view.money.totalMinor)}</Text>
             </View>

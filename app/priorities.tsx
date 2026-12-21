@@ -113,7 +113,7 @@ export default function PrioritiesScreen() {
   return (
     /* Bottom only — the stack header above has already cleared the status bar. */
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen" contentContainerClassName="gg-page pb-8 pt-2">
+      <ScrollView overScrollMode="never" className="gg-screen" contentContainerClassName="gg-page pb-8 pt-2">
         <Text className="text-display text-text-primary">
           What matters most on a print job?
         </Text>

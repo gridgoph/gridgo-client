@@ -84,8 +84,8 @@ export default function MyFilesScreen() {
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen">
-        <View className="gg-page gap-6 pb-16 pt-4">
+      <ScrollView overScrollMode="never" className="gg-screen">
+        <View className="gg-page gap-4 pb-10 pt-3">
           {choosing ? (
             <Text className="text-body text-text-secondary">
               {forExpress

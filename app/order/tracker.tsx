@@ -12,7 +12,6 @@ import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
-import { orderReference } from "@/lib/orderReference";
 import { trackerOf, trackerProductLine, usesPickupPin } from "@/lib/orderTracker";
 import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 
@@ -54,7 +53,7 @@ export default function OrderTrackerRoute() {
     return () => clearInterval(timer);
   }, [finished, foreground, load]);
 
-  const title = id ? `Order ${orderReference(id) ?? ""}`.trim() : "Order";
+  const title = "Track order";
   if (error && !order) {
     return (
       <Screen edges={["bottom"]}>

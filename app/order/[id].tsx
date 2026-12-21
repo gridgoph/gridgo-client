@@ -2,7 +2,8 @@ import { OrderNotices } from "@/components/OrderNotices";
 import { CashOrderCard } from "@/components/CashOrderCard";
 import { cashDebtOutstanding, cashOrderLine, isCashOrder } from "@/lib/cash";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { ChevronLeft, ChevronRight, LifeBuoy, MessageCircle, ReceiptText, ScrollText, Share2, Star } from "lucide-react-native";
+import { PrintSticker } from "@/components/PrintSticker";
+import { ChevronLeft, ChevronRight, LifeBuoy, MessageCircle, ScrollText, Share2, Star } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -570,9 +571,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       onPress={() => router.push({ pathname: "/order/share", params: { orderId: order.id, presentation: "manual" } })}
       accessibilityRole="button"
       accessibilityLabel={SHARE_ORDER_A11Y}
-      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       testID="order-share"
-      className="gg-chip bg-surface"
+      className="gg-touch min-h-11 flex-row items-center gap-1.5 rounded-pill border border-outline bg-surface px-3 py-1"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
       <Share2 size={14} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
@@ -586,13 +586,12 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       onPress={() => router.push({ pathname: "/order/receipt", params: { orderId: order.id } })}
       accessibilityRole="button"
       accessibilityLabel="View receipt"
-      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
       testID="order-receipt"
-      className="gg-chip bg-surface"
+      className="gg-touch min-h-11 flex-row items-center gap-1.5 rounded-pill border border-outline bg-surface px-3 py-1"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
-      <ReceiptText size={14} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
-      <Text className="text-caption font-medium text-text-primary">Receipt</Text>
+      <PrintSticker name="receipt" size={24} />
+      <Text className="text-body font-medium text-text-primary">Receipt</Text>
     </Pressable>
   ) : null;
 
@@ -600,12 +599,14 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     <View className="gap-2">
       {request && !shopDecision && !cashDebt && !order.refundHold && (finished || order.state === "awaiting_collection" || order.state === "production") &&
         <OrderSummary order={order} request={request} otp={handover !== "error" && isHubHandover(handover) ? handover.otp : undefined} />}
-      <Text className="text-h1 text-text-primary">{order.title}</Text>
+      <Text accessibilityRole="header" className="text-h2 text-text-primary">{order.title}</Text>
       {/* Wraps: at large text on a 320 dp phone the reference and its actions do not fit on
           one line, and Receipt was clipped (QA dev-voucherhistory-20261218). The actions then
           sit under the reference, whole. */}
       <View testID="order-heading-row" className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <OrderReference id={order.id} />
+        <View className="max-w-full">
+          <OrderReference id={order.id} wrap />
+        </View>
         {receiptButton || shareButton ? (
           <View testID="order-heading-actions" className="flex-row flex-wrap items-center gap-2">
             {receiptButton}
@@ -657,22 +658,15 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     firstPaymentRejected: firstPaymentDueAfterRejection(order),
   });
   const latestProgress = (
-    <>
-      <LatestProgressCard
-        order={order}
-        note={
-          !nextAction && !underReview && !finished && !shopDecision && !groupStopped && !reviewWait && !changeView && actionZone !== "express_receipt"
-            ? (waitingOn ?? "This job is in progress.")
-            : null
-        }
-      />
-      {trackable ? (
-        <SecondaryButton
-          label="Track order"
-          onPress={() => router.push({ pathname: "/order/tracker", params: { id: order.id } })}
-        />
-      ) : null}
-    </>
+    <LatestProgressCard
+      order={order}
+      onTrack={trackable ? () => router.push({ pathname: "/order/tracker", params: { id: order.id } }) : undefined}
+      note={
+        !nextAction && !underReview && !finished && !shopDecision && !groupStopped && !reviewWait && !changeView && actionZone !== "express_receipt"
+          ? (waitingOn ?? "This job is in progress.")
+          : null
+      }
+    />
   );
 
   /* A settled, refused or withdrawn refund stays on the job's record. */
@@ -963,7 +957,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   );
 
   const content = received ? (
-    <View className="gg-page gap-6 pb-16 pt-4">
+    <View className="gg-page gap-4 pb-12 pt-3">
       {heading}
       <OrderNotices order={order} />
 
@@ -1016,7 +1010,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       </View>
     </View>
   ) : (
-      <View className={delivering ? "gap-6" : "gg-page gap-6 pb-16 pt-4"}>
+      <View className={delivering ? "gap-4" : "gg-page gap-4 pb-12 pt-3"}>
         {/* At the door, the code the client reads to the rider is the thing to find first. */}
         {delivering && handover && handover !== "error" ? (
           <DeliveryHandoverCard orderId={order.id} handover={handover} />
@@ -1156,7 +1150,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       action zone, and the description on an issue report. FormScreen keeps the
       caret above the keyboard for both.
     */
-    <FormScreen overlay={headerEscape}>{content}</FormScreen>
+    <FormScreen overScrollMode="never" overlay={headerEscape}>{content}</FormScreen>
   );
 }
 

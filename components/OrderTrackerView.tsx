@@ -3,6 +3,8 @@ import { Bell, Check, TriangleAlert } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 
+import { OrderReference } from "@/components/OrderReference";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { Pressable } from "@/components/Pressable";
 import { useThemeColors } from "@/hooks/useTheme";
 import {
@@ -50,11 +52,17 @@ function headline(tracker: Tracker, now: number, held: boolean): { overline: str
   const last = tracker.steps.find((step) => step.key === "picked_up" || step.key === "delivered");
   if (tracker.status === "cancelled") return { overline: "CANCELLED", time: null };
   if (last?.status === "done") {
-    return { overline: last.key === "delivered" ? "DELIVERED AT" : "PICKED UP AT", time: readyByLabel(last.at, now) };
+    const time = readyByLabel(last.at, now);
+    const action = last.key === "delivered" ? "DELIVERED" : "PICKED UP";
+    return { overline: time ? action + " AT" : action, time };
   }
   if (held) return { overline: VOUCHER_CASH_ON_HOLD.toUpperCase(), time: null };
-  if (ready?.status === "done" || ready?.status === "current") return { overline: "READY SINCE", time: readyByLabel(ready.at, now) };
-  return { overline: "READY BY ABOUT", time: readyByLabel(tracker.readyBy, now) };
+  if (ready?.status === "done" || ready?.status === "current") {
+    const time = readyByLabel(ready.at, now);
+    return { overline: time ? "READY SINCE" : "READY", time };
+  }
+  const time = readyByLabel(tracker.readyBy, now) ?? readyByLabel(ready?.expectedAt, now);
+  return { overline: time ? "READY BY ABOUT" : "Ready time pending", time };
 }
 
 /**
@@ -74,20 +82,25 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
   return (
     <View className="flex-1 bg-canvas">
       {/* Scrolls when larger text (or the cash-blocked message) makes it taller than the screen. */}
-      <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }}>
-        <View className="gap-0.5 rounded-card bg-surface-variant px-4 py-3" accessible accessibilityRole="summary">
-          <Text className="text-overline font-medium text-text-secondary">{top.overline}</Text>
-          {top.time ? (
-            <Text
-              className={top.time.length > 9 ? "text-h1 font-bold text-text-primary" : "text-display font-bold text-text-primary"}
-              numberOfLines={1}
-              testID="tracker-ready-by"
-            >
-              {top.time}
-            </Text>
-          ) : null}
+      <ScrollView overScrollMode="never" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }}>
+        <View className="gg-card gap-2">
+          <OrderReference id={orderId} wrap />
+          <View className="flex-row items-center gap-3" accessible accessibilityRole="summary">
+            <QuickActionIcon name={delivery ? "track" : "start"} size={38} disabled={false} />
+            <View className="min-w-0 flex-1">
+              <Text className={top.time ? "text-caption font-medium text-text-secondary" : "text-body-lg font-bold text-text-primary"}>{top.overline}</Text>
+              {top.time ? (
+                <Text
+                  className={top.time.length > 9 ? "text-h1 font-bold text-text-primary" : "text-display font-bold text-text-primary"}
+                  testID="tracker-ready-by"
+                >
+                  {top.time}
+                </Text>
+              ) : null}
+            </View>
+          </View>
           {productLine ? (
-            <Text className="text-body text-text-secondary" numberOfLines={2}>
+            <Text className="text-body text-text-secondary">
               {productLine}
             </Text>
           ) : null}

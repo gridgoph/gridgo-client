@@ -33,6 +33,7 @@ jest.mock("@/components/ConfirmDialog", () => ({ ConfirmDialog: "ConfirmDialog" 
 jest.mock("@/components/ErrorState", () => ({ ErrorState: "ErrorState" }));
 jest.mock("@/components/form/FormField", () => ({ FormField: "FormField" }));
 jest.mock("@/components/form/TextField", () => ({ TextField: "TextField" }));
+jest.mock("@/components/PrintSticker", () => ({ PrintSticker: "PrintSticker" }));
 jest.mock("@/components/PaymentProofRow", () => ({ PaymentProofRow: "PaymentProofRow" }));
 jest.mock("@/components/PrimaryButton", () => ({ PrimaryButton: "PrimaryButton" }));
 jest.mock("@/components/SecondaryButton", () => ({ SecondaryButton: "SecondaryButton" }));

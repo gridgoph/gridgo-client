@@ -7,12 +7,12 @@ import type { QuickActionKey } from "@/lib/quickActions";
 const ink = colors.light.actionYellowOn;
 const paper = colors.light.surface;
 
-export function QuickActionIcon({ name, disabled }: { name: QuickActionKey; disabled: boolean }) {
-  const size = name === "start" ? 46 : name === "report" || name === "missions" ? 30 : 38;
+export function QuickActionIcon({ name, disabled, size }: { name: QuickActionKey; disabled: boolean; size?: number }) {
+  const edge = size ?? (name === "start" ? 46 : name === "report" || name === "missions" ? 30 : 38);
   const yellow = disabled ? colors.light.outline : colors.light.actionYellow;
 
   return (
-    <Svg width={size} height={size} viewBox="0 0 44 44" aria-hidden pointerEvents="none">
+    <Svg width={edge} height={edge} viewBox="0 0 44 44" aria-hidden pointerEvents="none">
       <G stroke={ink} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill={paper}>
         {name === "start" && (
           <>

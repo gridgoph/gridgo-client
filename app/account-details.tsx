@@ -8,11 +8,10 @@ import { Pressable } from "@/components/Pressable";
 import { DangerZone } from "@/components/AccountPrivacy";
 import { ClientMonogram } from "@/components/ClientMonogram";
 import { ErrorState } from "@/components/ErrorState";
-import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
+import { PrintSticker } from "@/components/PrintSticker";
 import { FormScreen } from "@/components/FormScreen";
 import { LoadingOverlay } from "@/components/LoadingOverlay";
 import { PrimaryButton } from "@/components/PrimaryButton";
-import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
@@ -280,6 +279,12 @@ export default function AccountDetailsScreen() {
 
   return (
     <FormScreen
+      overScrollMode="never"
+      footer={changed && account && draft ? (
+        <View className="border-t border-outline-subtle bg-canvas px-4 py-3">
+          <PrimaryButton label={saving ? "Saving…" : "Save changes"} disabled={saving} onPress={() => void save()} />
+        </View>
+      ) : undefined}
       overlay={
         <LoadingOverlay
           visible={saving || photoBusy}
@@ -287,58 +292,28 @@ export default function AccountDetailsScreen() {
         />
       }
     >
-      <View className="gg-page gap-8 pb-16 pt-4">
-        {/*
-          The record this screen is about, before the fields that change it. A
-          client arriving from the identity card should see the same thing they
-          tapped, so the two read as one place rather than a card and an
-          unrelated form. This block is drawn from Clerk and the session alone
-          and has no loading state of its own — that is the whole fix.
-        */}
-        <View className="items-center gap-3">
-          <Pressable
-            onPress={() => void changePhoto()}
-            disabled={!clerkUser || photoBusy}
-            accessibilityRole="button"
-            accessibilityLabel={identity.hasPhoto ? "Change your picture" : "Add a picture"}
-            accessibilityHint="Opens your photo library"
-            style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-          >
-            <ClientMonogram name={headline} size={88} imageUrl={identity.imageUrl} />
-          </Pressable>
-
-          <View className="items-center gap-1">
-            <Text
-              className="text-center text-h3 text-text-primary"
-              numberOfLines={2}
-              accessibilityRole="header"
-            >
-              {headline}
-            </Text>
-            <View className="gg-chip border-outline">
-              <Text className="text-caption text-text-secondary">
-                {accountTypeOption(accountType).label} client
+      <View className="gg-page gap-6 pb-10 pt-3">
+        <Pressable
+          onPress={() => void changePhoto()}
+          disabled={!clerkUser || photoBusy}
+          accessibilityRole="button"
+          accessibilityLabel={identity.hasPhoto ? "Change your picture" : "Add a picture"}
+          accessibilityHint={`${headline}. ${accountTypeOption(accountType).label} client. Opens your photo library. Your picture is only used in the app.`}
+          className="flex-row items-center gap-4"
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+        >
+          <ClientMonogram name={headline} size={76} highlight imageUrl={identity.imageUrl} />
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="text-h3 text-text-primary">{headline}</Text>
+            <Text className="text-body text-text-secondary">{accountTypeOption(accountType).label} client</Text>
+            <View className="flex-row items-center gap-1.5 pt-1">
+              <PrintSticker name="photo" size={22} />
+              <Text className="shrink text-body font-bold text-text-primary">
+                {photoBusy ? "Saving…" : identity.hasPhoto ? "Change photo" : "Add a photo"}
               </Text>
             </View>
           </View>
-
-          {/* Fixed width so the control does not resize under the thumb when
-              its label changes to "Saving…" and back. Monochrome: the one
-              yellow on this screen belongs to Save. */}
-          <View className="w-44">
-            <SecondaryButton
-              label={
-                photoBusy ? "Saving…" : identity.hasPhoto ? "Change photo" : "Add a photo"
-              }
-              disabled={!clerkUser || photoBusy}
-              onPress={() => void changePhoto()}
-            />
-          </View>
-        </View>
-
-        <WhyWeAsk>
-          Optional. Your photo only marks your account in the app, so you know it is yours.
-        </WhyWeAsk>
+        </Pressable>
 
         {photoProblem ? (
           <ErrorState
@@ -356,34 +331,10 @@ export default function AccountDetailsScreen() {
         ) : null}
 
         {/*
-          The sign-in. Rows, not fields: each one is a commitment with steps
-          behind it — a photo library, a code sent to a new address, a password
-          typed twice — and drawing any of them as an input would promise that
-          typing in it does something.
-        */}
-        <View className="gap-3">
-          <Text className="text-overline text-text-muted">HOW YOU SIGN IN</Text>
-          <View className="gap-2">
-            <IdentityRow
-              label="Email"
-              value={identity.email || "—"}
-              hint="Change the address you sign in with"
-              onPress={() => router.push("/change-email")}
-            />
-            <IdentityRow
-              label="Password"
-              value="••••••••"
-              hint="Set a new password for your GRIDGO sign-in"
-              onPress={() => router.push("/change-password")}
-            />
-          </View>
-        </View>
-
-        {/*
           What GRIDGO holds. Fields with one Save, and only these need `/me`.
         */}
         <View className="gap-4">
-          <Text className="text-overline text-text-muted">YOUR ACCOUNT</Text>
+          <Text accessibilityRole="header" className="text-h3 text-text-primary">Contact details</Text>
 
           {/*
             Only the GRIDGO half ever waits, and only when the session had
@@ -426,7 +377,7 @@ export default function AccountDetailsScreen() {
 
           {account && draft ? (
             <>
-              <View className="gap-6">
+              <View className="gap-4">
                 {showsOrgName ? (
                   <FormField
                     label="Organisation name"
@@ -446,7 +397,7 @@ export default function AccountDetailsScreen() {
 
                 <FormField
                   label="Your name"
-                  helper="Who GRIDGO asks for when a job needs a decision. This is the name on your sign-in too."
+                  helper="Also used for your GRIDGO sign-in."
                   error={fieldError("name")}
                 >
                   <TextField
@@ -493,20 +444,28 @@ export default function AccountDetailsScreen() {
                 />
               ) : null}
 
-              {changed ? (
-                <PrimaryButton
-                  label={saving ? "Saving…" : "Save changes"}
-                  disabled={saving}
-                  onPress={() => void save()}
-                />
-              ) : (
-                // Nothing to save is not worth a dead yellow button.
-                <Text className="text-caption text-text-muted">
-                  These are the details GRIDGO has for your account. Change one to save it.
-                </Text>
-              )}
             </>
           ) : null}
+        </View>
+
+        <View className="gap-3">
+          <Text accessibilityRole="header" className="text-h3 text-text-primary">Sign-in &amp; security</Text>
+          <View className="gg-card-flush">
+            <IdentityRow
+              icon="email"
+              label="Email"
+              value={identity.email || "—"}
+              hint="Change the address you sign in with"
+              onPress={() => router.push("/change-email")}
+            />
+            <IdentityRow
+              icon="key"
+              label="Password"
+              value="••••••••"
+              hint="Set a new password for your GRIDGO sign-in"
+              onPress={() => router.push("/change-password")}
+            />
+          </View>
         </View>
 
         {/*
@@ -528,11 +487,13 @@ export default function AccountDetailsScreen() {
  * would send them into a screen to find out.
  */
 function IdentityRow({
+  icon,
   label,
   value,
   hint,
   onPress,
 }: {
+  icon: "email" | "key";
   label: string;
   value: string;
   hint: string;
@@ -546,12 +507,13 @@ function IdentityRow({
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${value}`}
       accessibilityHint={hint}
-      className="gg-touch flex-row items-center gap-3 rounded-card border border-outline bg-surface px-4 py-3"
+      className={`gg-touch flex-row items-center gap-3 px-4 py-3 ${icon === "key" ? "border-t border-outline-subtle" : ""}`}
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
+      <PrintSticker name={icon} size={32} />
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-caption text-text-muted">{label}</Text>
-        <Text className="text-body-lg text-text-primary" numberOfLines={1}>
+        <Text className="text-body-lg font-bold text-text-primary">{label}</Text>
+        <Text className="text-body text-text-secondary">
           {value}
         </Text>
       </View>

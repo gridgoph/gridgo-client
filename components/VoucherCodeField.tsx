@@ -1,6 +1,6 @@
 import { CircleAlert, CircleCheck } from "lucide-react-native";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { SecondaryButton } from "@/components/SecondaryButton";
 
 import { TextField } from "@/components/form/TextField";
@@ -26,6 +26,7 @@ export function VoucherCodeField({
   onSubmit: (code: string) => Promise<boolean>;
   label?: string;
 }) {
+  const { fontScale } = useWindowDimensions();
   const [code, setCode] = useState("");
   const busy = useVouchers((state) => state.codeBusy);
   const notice = useVouchers((state) => state.codeNotice);
@@ -42,8 +43,10 @@ export function VoucherCodeField({
   return (
     <View className="gap-2">
       <Text className="text-body font-medium text-text-primary">{label}</Text>
-      <View className="flex-row items-center gap-2">
-        <View className="min-w-0 flex-1">
+      {/* Reserve space for both controls. A growing button label otherwise
+          consumes the entire row and leaves the input under the button. */}
+      <View className="flex-row flex-wrap items-center gap-2">
+        <View style={{ flexGrow: 3, flexBasis: 164 * fontScale, maxWidth: "100%" }}>
           <TextField
             value={code}
             onChangeText={setCode}
@@ -57,14 +60,16 @@ export function VoucherCodeField({
             onSubmitEditing={() => void submit()}
           />
         </View>
-        <SecondaryButton
-          label={busy ? "Checking" : "Add"}
-          accessibilityLabel="Add code"
-          disabled={blocked}
-          busy={busy}
-          tall
-          onPress={() => void submit()}
-        />
+        <View style={{ flexGrow: 1, flexBasis: (busy ? 132 : 80) * fontScale, maxWidth: "100%" }}>
+          <SecondaryButton
+            label={busy ? "Checking" : "Add"}
+            accessibilityLabel="Add code"
+            disabled={blocked}
+            busy={busy}
+            tall
+            onPress={() => void submit()}
+          />
+        </View>
       </View>
 
       {locked ? (

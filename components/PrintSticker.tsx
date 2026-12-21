@@ -4,7 +4,7 @@ import { colors } from "@/constants/theme";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { DocsGlyph } from "@/lib/docsPage";
 
-type Sticker = DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet"
+type Sticker = "email" | "key" | "receipt" | DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet"
   | "pin" | "folder" | "gift" | "building" | "settings" | "priorities" | "shield" | "tour";
 
 /** Flat paper illustrations shared by the header, Home, Docs and Alerts. */
@@ -16,6 +16,27 @@ export function PrintSticker({ name, size = 40 }: { name: Sticker; size?: number
   return (
     <Svg width={size} height={size} viewBox="0 0 44 44" aria-hidden pointerEvents="none">
       <G fill={paper} stroke={ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+        {name === "email" && (
+          <G transform="rotate(-7 22 22)">
+            <Rect x={3} y={9} width={38} height={27} rx={4} fill={yellow} />
+            <Path d="m5 34 14-12h6l14 12q-1 2-4 2H9q-3 0-4-2Z" />
+            <Path d="M4 12q1-3 4-3h28q3 0 4 3L25 24q-3 2-6 0Z" />
+          </G>
+        )}
+        {name === "key" && (
+          <G transform="rotate(-42 22 22)">
+            <Path d="M21 18h19v10h-5v-4h-4v3h-5v-3h-5a10 10 0 1 1 0-6Z" fill={yellow} />
+            <Circle cx={9} cy={21} r={3} />
+          </G>
+        )}
+        {name === "receipt" && (
+          <G transform="rotate(7 22 22)">
+            <Path d="M8 40V4l5 3 5-3 5 3 5-3 6 3v33l-6-3-5 3-5-3-5 3-3-2Z" />
+            <Path d="M14 14h14m-14 6h9m-9 6h5" />
+            <Circle cx={32} cy={29} r={9} fill={yellow} />
+            <Path d="m28 29 3 3 5-6" fill="none" />
+          </G>
+        )}
         {name === "pin" && (
           <>
             <Path d="M22 41C16 34 7 25 7 17a15 15 0 0 1 30 0c0 8-9 17-15 24Z" fill={yellow} />

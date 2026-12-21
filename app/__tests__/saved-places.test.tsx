@@ -65,11 +65,16 @@ describe("Saved Places", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     };
-    api.listAddresses.mockResolvedValueOnce([home]);
+    const named = { ...home, id: "addr_named", label: "City Hall, Davao City", addressLine: "City Hall, Davao City", isDefault: false };
+    api.listAddresses.mockResolvedValueOnce([home, named]);
     await renderInSafeArea(<SavedPlacesScreen />);
 
     expect(await screen.findByLabelText("Delete Home")).toBeTruthy();
     expect(screen.getByLabelText("Home, default address")).toBeTruthy();
+    expect(screen.getByText(home.addressLine)).toBeTruthy();
+    expect(screen.getAllByText(named.addressLine)).toHaveLength(1);
+    fireEvent.press(screen.getByLabelText(named.label));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/saved-place", params: { addressId: named.id } });
   });
 
   it("opens the editor to add a new place", async () => {

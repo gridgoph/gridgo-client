@@ -63,7 +63,9 @@ export function PaperSheet({ paper, layout, colour, sides, uri, cacheKey = null,
             <Image
               source={cacheKey ? { uri, cacheKey } : { uri }}
               cachePolicy={cacheKey ? "memory-disk" : undefined}
-              contentFit="fill"
+              // While page dimensions are loading, the box has the paper's ratio.
+              // Keep the entire preview proportional inside it.
+              contentFit="contain"
               style={{ width: "100%", height: "100%", ...(colour === "bw" ? { filter: [{ grayscale: 1 }] } : {}) }}
               accessibilityIgnoresInvertColors
             />

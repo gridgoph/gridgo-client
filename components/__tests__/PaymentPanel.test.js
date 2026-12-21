@@ -15,6 +15,7 @@ jest.mock("@/components/ConfirmDialog", () => ({ ConfirmDialog: "ConfirmDialog" 
 jest.mock("@/components/ErrorState", () => ({ ErrorState: "ErrorState" }));
 jest.mock("@/components/form/FormField", () => ({ FormField: "FormField" }));
 jest.mock("@/components/form/TextField", () => ({ TextField: "TextField" }));
+jest.mock("@/components/PrintSticker", () => ({ PrintSticker: "PrintSticker" }));
 jest.mock("@/components/PaymentProofRow", () => ({ PaymentProofRow: "PaymentProofRow" }));
 jest.mock("@/components/PrimaryButton", () => ({ PrimaryButton: "PrimaryButton" }));
 jest.mock("@/components/SecondaryButton", () => ({ SecondaryButton: "SecondaryButton" }));
@@ -95,4 +96,20 @@ it("says the shop could start before the check only when it was allowed to", asy
   expect(text()).not.toContain("starts production once");
   await act(async () => view.update(React.createElement(PaymentUnderReviewCard, { order: { ...pending, state: "initial_payment_review", expressOrder: undefined }, installment: "downpayment" })));
   expect(text()).toContain("Your supplier starts production once Operations confirms this.");
+});
+it("only highlights the QR for a fresh payment, even if a rejection has no reason", async () => {
+  mockProof.state.phase = "empty";
+  mockProof.state.fileId = null;
+  mockProof.ocr.status = "unreadable";
+  await act(async () => useOrderPayment.getState().setReference(""));
+  expect(primary().props.label).toBe("Show payment QR");
+
+  const rejected = { ...order, payments: { ...order.payments, final_online: { ...order.payments.final_online, status: "rejected" } } };
+  await act(async () => view.update(React.createElement(PaymentPanel, { order: rejected, installment: "balance", onSubmitted: mockOnSubmitted })));
+  expect(view.root.findByType("ErrorState").props.body).toContain("Check the existing transfer");
+  expect(primary().props.label).toBe("Review payment details");
+  await act(async () => primary().props.onPress());
+  expect(view.root.findByType("PaymentProofRow").props.error).toContain("Add the receipt");
+  expect(dialog().props.visible).toBe(false);
+  expect(mockSubmit).not.toHaveBeenCalled();
 });

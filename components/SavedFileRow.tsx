@@ -1,5 +1,7 @@
-import { CircleAlert, ExternalLink, FileImage, FileText, Trash2 } from "lucide-react-native";
+import { CircleAlert, ExternalLink, Trash2 } from "lucide-react-native";
 import { Text, View } from "react-native";
+import { PrintSticker } from "@/components/PrintSticker";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { Pressable } from "@/components/Pressable";
 
 import { CropMarkFrame } from "@/components/CropMarkFrame";
@@ -65,17 +67,18 @@ export function SavedFileRow({
               onStale={onStale}
               altText={`Preview of ${file.originalFilename}`}
               gutter="tight"
+              contentFit="contain"
             />
           ) : (
             <TypeTile image={file.detectedContentType.startsWith("image/")} />
           )}
         </View>
         <View className="min-w-0 flex-1 gap-0.5 pt-1">
-          <Text className="text-body-lg text-text-primary" numberOfLines={2}>
+          <Text className="text-body font-bold text-text-primary">
             {file.originalFilename}
           </Text>
-          <Text className="text-caption text-text-muted">{facts}</Text>
-          <Text className="text-caption text-text-muted">
+          <Text className="text-caption text-text-secondary">{facts}</Text>
+          <Text className="text-caption text-text-secondary">
             {kind ? `${kind} · ${savedDateLine(file.savedAt)}` : savedDateLine(file.savedAt)}
           </Text>
         </View>
@@ -91,18 +94,14 @@ export function SavedFileRow({
       ) : null}
 
       <View className="flex-row flex-wrap items-center gap-2">
-        <Pressable
+        <SecondaryButton
+          label={use.label}
+          className="min-w-36 flex-1"
           onPress={use.onPress}
           disabled={Boolean(use.refusal)}
-          accessibilityRole="button"
           accessibilityLabel={`${use.label}: ${file.originalFilename}`}
           accessibilityHint={use.refusal ?? undefined}
-          accessibilityState={{ disabled: Boolean(use.refusal) }}
-          className={use.refusal ? "gg-btn-secondary gg-disabled px-4" : "gg-btn-secondary px-4"}
-          style={({ pressed }) => (pressed && !use.refusal ? { opacity: 0.7 } : undefined)}
-        >
-          <Text className="text-button text-text-primary">{use.label}</Text>
-        </Pressable>
+        />
         {file.unavailable ? null : (
           <QuietButton
             icon={ExternalLink}
@@ -137,12 +136,10 @@ export function SavedFileRow({
 
 /** A file with no picture: its kind, on the same trimmed sheet. */
 function TypeTile({ image }: { image: boolean }) {
-  const colors = useThemeColors();
-  const Icon = image ? FileImage : FileText;
   return (
     <CropMarkFrame gutter="tight">
       <View className="w-full items-center justify-center" style={{ aspectRatio: 1 }} aria-hidden>
-        <Icon size={24} color={colors.textSecondary} strokeWidth={1.75} />
+        <PrintSticker name={image ? "photo" : "document"} size={38} />
       </View>
     </CropMarkFrame>
   );
@@ -171,13 +168,11 @@ function QuietButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
-      className={disabled ? "gg-disabled min-h-11 flex-row items-center gap-2 px-3" : "min-h-11 flex-row items-center gap-2 px-3"}
+      className={disabled ? "gg-disabled min-h-11 min-w-11 max-w-full flex-row items-center justify-center gap-1 px-1" : "min-h-11 min-w-11 max-w-full flex-row items-center justify-center gap-1 px-1"}
       style={({ pressed }) => (pressed && !disabled ? { opacity: 0.7 } : undefined)}
     >
       <Icon size={16} color={tone === "error" ? colors.error : colors.textSecondary} strokeWidth={2} aria-hidden />
-      <Text className={tone === "error" ? "text-body font-medium text-error" : "text-body font-medium text-text-primary"}>
-        {label}
-      </Text>
+      {tone !== "error" && <Text className="shrink text-body font-medium text-text-primary">{label}</Text>}
     </Pressable>
   );
 }

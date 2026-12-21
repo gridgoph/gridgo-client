@@ -1,3 +1,4 @@
+import { PrintSticker } from "@/components/PrintSticker";
 import { useUser } from "@clerk/expo";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -122,7 +123,7 @@ export default function ChangeEmailScreen() {
 
   if (isLoaded && !clerkUser) {
     return (
-      <FormScreen>
+      <FormScreen overScrollMode="never">
         <View className="gg-page gap-6 pt-4">
           <ErrorState
             label="Sign-in unavailable"
@@ -145,8 +146,8 @@ export default function ChangeEmailScreen() {
    */
   if (split) {
     return (
-      <FormScreen>
-        <View className="gg-page gap-8 pb-16 pt-4">
+      <FormScreen overScrollMode="never">
+        <View className="gg-page gap-5 pb-10 pt-4">
           <View className="gap-3">
             <Text className="text-h2 text-text-primary" accessibilityRole="header">
               Your sign-in moved. GRIDGO’s copy did not.
@@ -161,7 +162,7 @@ export default function ChangeEmailScreen() {
 
   if (pending) {
     return (
-      <FormScreen overlay={<LoadingOverlay visible={busy} label="Checking that code…" />}>
+      <FormScreen overScrollMode="never" overlay={<LoadingOverlay visible={busy} label="Checking that code…" />}>
         <View className="gg-page gap-6 pb-16 pt-4">
           <OtpCodeStep
             heading="Check your new email"
@@ -191,12 +192,15 @@ export default function ChangeEmailScreen() {
   }
 
   return (
-    <FormScreen overlay={<LoadingOverlay visible={busy} label="Sending your code…" />}>
-      <View className="gg-page gap-8 pb-16 pt-4">
+    <FormScreen overScrollMode="never" overlay={<LoadingOverlay visible={busy} label="Sending your code…" />}>
+      <View className="gg-page gap-5 pb-10 pt-4">
         <View className="gap-2">
-          <Text className="text-h2 text-text-primary" accessibilityRole="header">
-            Change your sign-in email
-          </Text>
+          <View className="flex-row items-center gap-3">
+            <PrintSticker name="email" size={38} />
+            <Text className="min-w-0 flex-1 text-h3 text-text-primary" accessibilityRole="header">
+              Change your sign-in email
+            </Text>
+          </View>
           <Text className="text-body text-text-secondary">
             {currentEmail
               ? `You sign in to GRIDGO with ${currentEmail}. Enter the address you want to use instead and GRIDGO sends it a six-digit code.`

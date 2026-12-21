@@ -42,7 +42,8 @@ it("leads with the order's last step on a tie and keeps the packing photo in the
   const headline = screen.getAllByText(last).filter((node) => String(node.props.className).includes("text-h3"));
   expect(headline).toHaveLength(1);
   expect(screen.queryByText(PACKED_UPDATE)).toBeNull();
-  const button = screen.getByRole("button");
+  const button = screen.getByRole("button", { name: /^Latest progress/ });
+  expect(screen.getByRole("button", { name: "Full history" })).toBeTruthy();
   expect(button.props.accessibilityLabel).not.toContain(PACKED_UPDATE);
   expect(button.props.accessibilityLabel).toContain(last);
   await view.unmount();

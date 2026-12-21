@@ -1,10 +1,12 @@
-import { Briefcase, ChevronRight, Home, MapPin, Plus } from "lucide-react-native";
+import { ChevronRight, Plus } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 
 import { AddressDeletion, DeleteAddressButton } from "@/components/AddressDeletion";
 import { ErrorState } from "@/components/ErrorState";
+import { TabSticker } from "@/components/TabSticker";
+import { PrintSticker } from "@/components/PrintSticker";
 import { FormScreen } from "@/components/FormScreen";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -58,10 +60,10 @@ export default function SavedPlacesScreen() {
   const grouped = groupSavedPlaces(visible);
 
   return (
-    <FormScreen>
-      <View className="gg-page gap-6 pb-16 pt-2">
+    <FormScreen overScrollMode="never">
+      <View className="gg-page gap-4 pb-10 pt-3">
         <Text className="text-body-lg text-text-secondary">
-          GRIDGO prices delivery from these pins. Add Home so the next drop-off is one tap.
+          Save a pin for faster checkout. Your delivery fee depends on its location.
         </Text>
 
         {error ? <ErrorState label="Saved places" body={error} onRetry={() => void load()} /> : null}
@@ -87,7 +89,7 @@ export default function SavedPlacesScreen() {
             ) : (
               <InviteRow
                 title="Add home"
-                detail="A pin GRIDGO can come back to"
+                detail="Save your home address"
                 icon="home"
                 onPress={() => router.push({ pathname: "/saved-place", params: { preset: "home" } })}
               />
@@ -104,7 +106,7 @@ export default function SavedPlacesScreen() {
             ) : (
               <InviteRow
                 title="Add work"
-                detail="The office, the shop, the stall"
+                detail="Save your workplace address"
                 icon="work"
                 onPress={() => router.push({ pathname: "/saved-place", params: { preset: "work" } })}
               />
@@ -165,17 +167,17 @@ function PlaceRow({
           <>
             <PlaceIcon kind={icon} color={colors.textMuted} />
             <View className="min-w-0 flex-1">
-              <View className="flex-row items-center gap-2">
-                <Text className="text-body-lg font-medium text-text-primary">{address.label}</Text>
+              <View className="flex-row flex-wrap items-center gap-2">
+                <Text className="max-w-full text-body-lg font-bold text-text-primary">{address.label}</Text>
                 {address.isDefault ? (
                   <Text className="rounded-pill bg-surface-variant px-2 text-caption text-text-secondary">
                     Default
                   </Text>
                 ) : null}
               </View>
-              <Text className="text-caption text-text-muted" numberOfLines={2}>
-                {address.addressLine}
-              </Text>
+              {address.addressLine.trim() !== address.label.trim() ? (
+                <Text className="text-body text-text-secondary">{address.addressLine}</Text>
+              ) : null}
             </View>
             <ChevronRight
               size={20}
@@ -215,8 +217,8 @@ function InviteRow({
         <>
           <PlaceIcon kind={icon} color={colors.textPrimary} />
           <View className="min-w-0 flex-1">
-            <Text className="text-body-lg font-medium text-text-primary">{title}</Text>
-            <Text className="text-caption text-text-muted">{detail}</Text>
+            <Text className="max-w-full text-body-lg font-bold text-text-primary">{title}</Text>
+            <Text className="text-body text-text-secondary">{detail}</Text>
           </View>
           <ChevronRight
             size={20}
@@ -237,16 +239,7 @@ function PlaceIcon({
   kind: "home" | "work" | "named" | "add";
   color: string;
 }) {
-  const props = {
-    size: 18,
-    color,
-    strokeWidth: 2,
-    "aria-hidden": true,
-  };
-  if (kind === "home") return <Home {...props} />;
-  if (kind === "work") return <Briefcase {...props} />;
-  if (kind === "add") return <Plus {...props} />;
-  return <MapPin {...props} />;
+  if (kind === "home") return <TabSticker name="home" focused size={32} />;
+  if (kind === "add") return <Plus size={24} color={color} strokeWidth={2} aria-hidden />;
+  return <PrintSticker name={kind === "work" ? "building" : "pin"} size={32} />;
 }
-
-

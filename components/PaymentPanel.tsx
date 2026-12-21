@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
 import { PaymentProofRow } from "@/components/PaymentProofRow";
+import { PrintSticker } from "@/components/PrintSticker";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
 import { SecondaryButton } from "@/components/SecondaryButton";
@@ -79,6 +80,11 @@ function PaymentForm({ order, installment, basket, onSubmitted, expressResume = 
   const ocrReading = proof.ocr.status === "reading";
   const ready = proof.state.phase === "stored" && Boolean(proof.state.fileId) && check.ok && !ocrReading && dueMinor !== null;
   const frozen = busy || confirming;
+  // Never highlight a second transfer when correcting a receipt or resuming proof.
+  const correcting = record?.status === "rejected" || Boolean(record?.rejectionReason);
+  const startWithQr = !correcting && proof.state.phase === "empty" && !reference.trim() && dueMinor !== null;
+  const QrButton = startWithQr ? PrimaryButton : SecondaryButton;
+  const ReviewButton = startWithQr ? SecondaryButton : PrimaryButton;
 
   async function submit() {
     if (sending.current || !ready || !proof.state.fileId) return;
@@ -108,12 +114,20 @@ function PaymentForm({ order, installment, basket, onSubmitted, expressResume = 
   }
 
   return (
-    <View className="gg-card gap-5">
+    <View className="gg-card gap-4">
       <View className="gap-2">
-        <Text className="text-h2 text-text-primary">{installment === "balance" ? "Final payment due" : inFull ? "Pay in full" : "Initial payment due"}</Text>
-        <Text className="text-body text-text-secondary">{payInstruction(installment)}</Text>
-        <Text className="text-display text-text-primary">{dueMinor !== null ? formatPhp(dueMinor) : "Amount unavailable"}</Text>
-        <Text className="text-body text-text-secondary">{afterPayCopy(installment)}</Text>
+        <View className="flex-row items-center gap-3">
+          <PrintSticker name="wallet" size={42} />
+          <View className="min-w-0 flex-1">
+            <Text accessibilityRole="header" className="text-body font-medium text-text-secondary">
+              {installment === "balance" ? "Final payment due" : inFull ? "Pay in full" : "Initial payment due"}
+            </Text>
+            <Text selectable className="text-h1 text-text-primary">
+              {dueMinor !== null ? formatPhp(dueMinor) : "Amount unavailable"}
+            </Text>
+          </View>
+        </View>
+        {startWithQr ? <Text className="text-body text-text-secondary">{payInstruction(installment)}</Text> : null}
         {basketId && basket ? (
           <Text className="text-body text-text-secondary">
             One payment for {allGroupsPhrase(basket)}.
@@ -121,12 +135,12 @@ function PaymentForm({ order, installment, basket, onSubmitted, expressResume = 
         ) : null}
       </View>
 
-      {record?.rejectionReason ? <ErrorState label="Payment needs correction" body={`${record.rejectionReason} Check the existing transfer before paying again.`} /> : null}
+      {correcting ? <ErrorState label="Payment needs correction" body={`${record?.rejectionReason || "Your receipt was rejected."} Check the existing transfer before paying again.`} /> : null}
       {settingsError ? <ErrorState label="QR unavailable" body={settingsError} onRetry={() => void loadSettings()} /> : null}
-      <SecondaryButton label={!settings && !settingsError ? "Loading payment QR…" : "Show payment QR"} disabled={!settings || frozen || dueMinor === null} onPress={() => setShowQr(true)} />
+      <QrButton label={!settings && !settingsError ? "Loading payment QR…" : "Show payment QR"} disabled={!settings || frozen || dueMinor === null} onPress={() => setShowQr(true)} />
       <QrPaySheet open={showQr} onClose={() => setShowQr(false)} downpaymentMinor={dueMinor} downpaymentPercent={downpaymentPercentOf(order)} paymentKind={installment === "balance" ? "final" : "initial"} imageUrl={paymentQrFromSettings(settings)?.imageUrl} />
 
-      <PaymentProofRow state={proof.state} reading={ocrReading} disabled={frozen}
+      <PaymentProofRow compact state={proof.state} reading={ocrReading} disabled={frozen}
         error={touched && !proof.state.fileId ? "Add the receipt screenshot from your wallet to continue." : null}
         onPick={() => void proof.pick()} onView={() => setViewingProof(true)} onReset={proof.reset} onRetry={() => void proof.retry()} />
       <FormField label="Payment reference" error={touched && !check.ok && !ocrReading ? check.reason : null}
@@ -135,10 +149,12 @@ function PaymentForm({ order, installment, basket, onSubmitted, expressResume = 
           accessibilityLabel="Payment reference" placeholder="Reference from your receipt" autoCapitalize="characters" autoCorrect={false} maxLength={64} editable={!frozen} />
       </FormField>
       {error ? <ErrorState label="Not sent" body={error} /> : null}
-      <PrimaryButton label={busy ? "Sending receipt…" : ocrReading ? "Reading the reference…" : "Review payment details"}
+      <ReviewButton label={busy ? "Sending receipt…" : ocrReading ? "Reading the reference…" : "Review payment details"}
         disabled={frozen || ocrReading || proof.state.phase === "sending"}
         onPress={() => { setTouched(true); if (ready) setConfirming(true); }} />
-      <Text className="text-caption text-text-muted">Uploading a receipt does not confirm payment. Operations checks the transfer against the GRIDGO wallet.</Text>
+      <Text className="text-caption text-text-secondary">
+        Uploading a receipt does not confirm payment. {afterPayCopy(installment, order)}
+      </Text>
 
       <ConfirmDialog visible={confirming} question="Send this payment for checking?"
         body={`Amount: ${dueMinor !== null ? formatPhp(dueMinor) : "—"}. Reference: ${reference.trim()}. Confirm that this matches your receipt. Operations still needs to verify the transfer.`}

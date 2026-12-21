@@ -22,15 +22,15 @@ type Props = {
 export function FormField({ label, children, helper, error, optional }: Props) {
   return (
     <View className="gap-2">
-      <View className="flex-row items-baseline gap-2">
-        <Text className="text-caption text-text-muted">{label}</Text>
+      <View className="flex-row flex-wrap items-baseline gap-x-2 gap-y-1">
+        <Text className="max-w-full text-body font-medium text-text-primary">{label}</Text>
         {optional ? <Text className="text-caption text-text-muted">Optional</Text> : null}
       </View>
       {children}
       {error ? (
         <Text className="text-caption text-error">{error}</Text>
       ) : helper ? (
-        <Text className="text-caption text-text-muted">{helper}</Text>
+        <Text className="text-caption text-text-secondary">{helper}</Text>
       ) : null}
     </View>
   );
