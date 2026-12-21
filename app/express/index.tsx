@@ -23,6 +23,7 @@ import { planTypeParam } from "@/lib/planExpress";
 import { useExpressLinkBusy } from "@/components/express/ExpressLinks";
 import { useExpressGroup } from "@/store/expressGroup";
 import { currentPrinters, preparationKey, printerPickReady, useExpress, type ExpressStep } from "@/store/express";
+import { scanCopyOn } from "@/lib/scanCopy";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 const TITLES: Record<ExpressStep, string> = { files: "Your files", preview: "Preview", printer: "Who prints it?", pay: "Pay" };
@@ -53,9 +54,9 @@ const DRAFT_SETTLE_MS = 450;
  */
 export default function ExpressScreen() {
   const enabled = usePlatformSettings(s => oneOrderOn(s.settings));
-  const special = useExpress(s => !!(s.group || s.sample || s.rerouteFor || s.files.length));
-  const { plan } = useLocalSearchParams<{ plan?: string }>();
-  if (enabled && !special) return <Redirect href={planTypeParam(plan) ? oneStartHref("", null, true) : documentsHref()} />;
+  const special = useExpress(s => !!(s.group || s.sample || s.rerouteFor || s.files.length || s.paperOriginal));
+  const { plan, scanCopy } = useLocalSearchParams<{ plan?: string; scanCopy?: string }>();
+  if (enabled && !special && scanCopy !== "1") return <Redirect href={planTypeParam(plan) ? oneStartHref("", null, true) : documentsHref()} />;
   return <ExpressDraft />;
 }
 
@@ -64,6 +65,7 @@ function ExpressDraft() {
   const files = useExpress((state) => state.files);
   const uploads = useExpress((state) => state.uploads);
   const prints = useExpress((state) => state.prints);
+  const paperOriginal = useExpress((state) => state.paperOriginal);
   const supplierId = useExpress((state) => state.supplierId);
   const chosenShop = useExpress((state) => state.chosenShop);
   const fareLimit = useExpress((state) => state.fareLimit);
@@ -90,23 +92,27 @@ function ExpressDraft() {
   const groupBusy = useExpressGroup((state) => state.busy === "files");
   const groupError = useExpressGroup((state) => state.error);
   const router = useRouter();
-  const routeParams = useLocalSearchParams<{ plan?: string; category?: string; subcategory?: string; from?: string }>();
+  const routeParams = useLocalSearchParams<{ plan?: string; category?: string; subcategory?: string; from?: string; scheduledDate?: string; scanCopy?: string }>();
   // Opened by "How soon do you need it?": that question is this attempt's parent on the stack.
   const openedFrom = routeParams.from === "how-soon" ? "how-soon" : null;
   const planPreset = planTypeParam(routeParams.plan);
   // The plan card Express was opened from, for "Order the regular way".
   const planCategory = typeof routeParams.category === "string" ? routeParams.category : null;
   const planSubcategory = typeof routeParams.subcategory === "string" ? routeParams.subcategory : null;
+  const scheduledDateParam = typeof routeParams.scheduledDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(routeParams.scheduledDate)
+    ? routeParams.scheduledDate
+    : null;
+  const settings = usePlatformSettings((state) => state.settings);
 
   const hasFilePrinters = useExpress((state) => currentPrinters(state).printers !== null);
-  const needsLocations = !group && !sample && !rerouteFor && whoPrints !== "off" && !hasFilePrinters;
+  const needsLocations = !group && !sample && !rerouteFor && !paperOriginal && whoPrints !== "off" && !hasFilePrinters;
   const locations = usePrinterLocations(prints, !!planPreset, fulfilment, needsLocations);
 
   const links = useExpress((state) => state.links);
   // Continue waits for a pasted link's check, so the link is on the order or plainly refused.
   const linkBusy = useExpressLinkBusy();
-  const filesReady = files.length > 0 && uploads.length === 0 && files.every((file) => !expressFileProblem(file));
-  const offersA3 = !group && !sample && whoPrints !== "off";
+  const filesReady = paperOriginal != null || (files.length > 0 && uploads.length === 0 && files.every((file) => !expressFileProblem(file)));
+  const offersA3 = !group && !sample && !paperOriginal && whoPrints !== "off";
   const hasA3Doc =
     offersA3 &&
     filesReady &&
@@ -171,6 +177,16 @@ function ExpressDraft() {
     useExpress.getState().setOpenedFrom(openedFrom);
   }, [openedFrom]);
 
+  useEffect(() => {
+    if (scheduledDateParam) useExpress.getState().setScheduledDate(scheduledDateParam);
+  }, [scheduledDateParam]);
+
+  useEffect(() => {
+    if (routeParams.scanCopy === "1" && scanCopyOn(settings) && !useExpress.getState().paperOriginal) {
+      useExpress.getState().addPaperOriginal(planPreset ? "a1" : "a4");
+    }
+  }, [routeParams.scanCopy, settings, planPreset]);
+
   // A leftover flow is dropped when the route goes.
   useEffect(() => () => useExpress.getState().reset(), []);
 
@@ -178,7 +194,7 @@ function ExpressDraft() {
   // between Files, Preview and Printer does not change the rendered document.
   const renderFiles = preparationKey(prints);
   useEffect(() => {
-    if (!filesReady || group || sample || printVersion !== 2) return;
+    if (!filesReady || group || sample || paperOriginal || printVersion !== 2) return;
     const store = useExpress.getState();
     if (store.step === "files") {
       void store.preparePreview();
@@ -186,15 +202,15 @@ function ExpressDraft() {
     }
     const timer = setTimeout(() => void useExpress.getState().preparePreview(), DRAFT_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [filesReady, group, sample, printVersion, renderFiles]);
+  }, [filesReady, group, sample, paperOriginal, printVersion, renderFiles]);
 
   // Every change makes a fresh draft once the settings settle: that is what
   // prices the order, and what the server's preview fingerprint checks.
   useEffect(() => {
-    if (step === "files" || !filesReady || group) return;
+    if (step === "files" || !filesReady || group || paperOriginal) return;
     const timer = setTimeout(() => void useExpress.getState().refreshDraft(), DRAFT_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [step, filesReady, group, prints, previews, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly, links]);
+  }, [step, filesReady, group, paperOriginal, prints, previews, supplierId, chosenShop, fareLimit, whoPrints, fulfilment, place, shopsOnly, verifiedOnly, links]);
 
   useExpressPrinterRead(filesReady && !group && !sample, focused);
 

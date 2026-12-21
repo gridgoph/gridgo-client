@@ -25,6 +25,8 @@ import { MissedCallNotice } from "@/components/call/MissedCallNotice";
 import { PickupCounterCard } from "@/components/PickupCounterCard";
 import { DeliveryHandoverCard } from "@/components/DeliveryHandoverCard";
 import { HubClaimCard } from "@/components/HubClaimCard";
+import { DropOffPill } from "@/components/express/ExpressChrome";
+import { DropOffOrderCard } from "@/components/scanCopy/DropOffOrderCard";
 import { FormScreen } from "@/components/FormScreen";
 import { IssueWindowCard } from "@/components/IssueWindowCard";
 import { JobCompleteCard } from "@/components/JobCompleteCard";
@@ -383,6 +385,42 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
             <SkeletonList count={2} />
           </View>
         </View>
+      </Screen>
+    );
+  }
+
+  if (order.orderType === "scan_copy" && order.scanCopy && full !== "1") {
+    const ref = orderReference(order.id);
+    const headerTitle = ref ? `Order #${ref}` : "Order";
+    return (
+      <Screen edges={["bottom"]}>
+        <Stack.Screen
+          options={{
+            title: headerTitle,
+            headerRight: () => <DropOffPill />,
+            ...(stranded
+              ? {
+                  headerLeft: () => (
+                    <Pressable
+                      onPress={exitToOrders}
+                      accessibilityRole="button"
+                      accessibilityLabel="Back to orders"
+                      hitSlop={12}
+                      className="flex-row items-center gap-1 pr-3"
+                    >
+                      <ChevronLeft size={24} color={colors.textPrimary} strokeWidth={2} />
+                      <Text className="text-body-lg text-text-primary">Orders</Text>
+                    </Pressable>
+                  ),
+                }
+              : {}),
+          }}
+        />
+        <DropOffOrderCard
+          order={order}
+          onReload={() => void load()}
+          onFullDetails={() => router.push({ pathname: "/order/[id]", params: { id: order.id, full: "1" } })}
+        />
       </Screen>
     );
   }
