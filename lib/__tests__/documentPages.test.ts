@@ -11,6 +11,7 @@ test("validates page ranges and allows blank to select all pages", () => {
 test("summaries and production specs keep actual page numbers distinct from the count", () => {
   const documentPages = { total: 30, range: "1-4, 8", printed: 5 };
   expect(documentPagesSummary(documentPages)).toBe("Pages 1-4, 8 · 5 per copy");
+  expect(documentPagesSummary({ total: 1, range: null, printed: 1 })).toBe("1 page per copy");
   expect(documentPagesSummary({ total: 30, range: null, printed: 30 })).toBe("All 30 pages · 30 per copy");
   const item = { quantity: 2, measurement: { pages: 5 }, documentPages } as ProductionItem;
   expect(productionSpecRows(item)).toEqual(expect.arrayContaining([

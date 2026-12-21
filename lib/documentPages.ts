@@ -17,6 +17,7 @@ export function pageRangeError(text: string, total: number): string | null {
 }
 
 export function documentPagesSummary(pages: DocumentPages): string {
+  if (pages.total === 1 && pages.printed === 1) return "1 page per copy";
   return `${pages.range ? `Pages ${pages.range}` : `All ${pages.total} pages`} · ${pages.printed} per copy`;
 }
 

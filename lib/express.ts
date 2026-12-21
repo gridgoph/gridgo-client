@@ -391,7 +391,7 @@ export function expressWarnings(file: StoredFile, print: ExpressPrint): ExpressW
 }
 
 /** "30×40 in", "A1": the plan size as the Size picker names it. */
-function planLabel(size: ExpressPlanSize): string {
+export function planLabel(size: ExpressPlanSize): string {
   const inches = /^(\d+)x(\d+)$/.exec(size);
   return inches ? `${inches[1]}×${inches[2]} in` : size.toUpperCase();
 }

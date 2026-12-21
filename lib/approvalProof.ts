@@ -41,7 +41,7 @@ export const APPROVAL_STATEMENT = "I approve this order";
 
 /** What an approval binds the client to, said before they give it. */
 export const APPROVAL_MEANING =
-  "GRIDGO keeps this approval with your order. If there is ever a disagreement about the print, what you approved here is what a correct print is.";
+  "We save this version to check the finished print against if there’s a dispute.";
 
 export const DRAWN_REASON =
   "This order includes custom merchandise, so GRIDGO asks for your signature rather than a tap.";

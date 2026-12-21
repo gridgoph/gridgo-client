@@ -1,4 +1,6 @@
 import { Text, View } from "react-native";
+import { PrintSticker } from "@/components/PrintSticker";
+import { PrintTimingIcon } from "@/components/PrintTimingArt";
 import { Pressable } from "@/components/Pressable";
 import { Easing, LinearTransition, ReduceMotion } from "react-native-reanimated";
 
@@ -33,7 +35,7 @@ export function PriorityCard({
   compact?: boolean;
 }) {
   const placed = rank != null;
-  const shape = compact ? "flex-row items-center gap-4 py-3" : "flex-row gap-4";
+  const shape = compact ? "flex-row items-center gap-3 py-3" : "flex-row gap-4";
 
   return (
     <Pressable
@@ -44,7 +46,7 @@ export function PriorityCard({
       accessibilityHint={
         placed ? "Removes it and anything ranked after it" : "Puts it next in your order"
       }
-      className={placed ? `gg-panel-high ${shape}` : `gg-card ${shape}`}
+      className={placed && !compact ? `gg-panel-high ${shape}` : `gg-card ${shape}`}
       style={({ pressed }) => (pressed ? { opacity: 0.92 } : undefined)}
     >
       <View
@@ -70,6 +72,11 @@ export function PriorityCard({
           <Text className="text-body text-text-secondary">{priorityBlurb(priority)}</Text>
         )}
       </View>
+      {compact && (priority === "speed" ? (
+        <PrintTimingIcon answer="soon" size={32} />
+      ) : (
+        <PrintSticker name={priority === "quality" ? "certificate" : priority === "cost" ? "wallet" : "pin"} size={32} />
+      ))}
     </Pressable>
   );
 }

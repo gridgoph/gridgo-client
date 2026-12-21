@@ -38,6 +38,6 @@ it("offline, the profile says it did not load and the open card is unchanged", a
   expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Order the regular way" })).toBeTruthy();
   tapPin("shop_b");
-  expect(await screen.findByRole("button", { name: "Send order" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Review order" })).toBeTruthy();
   expect(screen.queryByTestId("shop-sheet-preview")).toBeNull();
 });

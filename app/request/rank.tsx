@@ -164,16 +164,18 @@ export default function JobRankingScreen() {
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen" contentContainerClassName="gg-page pb-6 pt-2">
+      <ScrollView overScrollMode="never" className="gg-screen" contentContainerClassName="gg-page pb-6 pt-2">
         <MatchPrepNote current="priorities" />
         <Text className="text-h2 text-text-primary">What matters most for this job?</Text>
-        <Text className="mt-2 text-body-lg text-text-secondary">
-          {changing
-            ? "Tap to re-rank and GRIDGO matches this job again. Your usual order stays as it is."
-            : "This is your usual order. Keep it, or tap to re-rank for this job only."}
+        <Text className="mt-2 text-body text-text-secondary">
+          {!complete
+            ? "Tap the remaining priorities in the order you want."
+            : changing
+              ? "Tap a rank to change it and the priorities below it. We’ll find a new match."
+              : "Keep this order or tap a rank to change it and the priorities below it."}
         </Text>
 
-        <View className="mt-6 gap-3">
+        <View className="mt-4 gap-2">
           {displayOrder(order).map((priority) => (
             <Animated.View key={priority} layout={PRIORITY_CARD_MOVE}>
               <PriorityCard

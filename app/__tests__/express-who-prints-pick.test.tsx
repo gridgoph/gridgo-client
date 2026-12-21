@@ -12,8 +12,8 @@ jest.mock("@/lib/api", () => ({
   listAddresses: jest.fn(async () => []),
 }));
 
-// gridgo-client#478 (1A336F51). One test: a pin tap, then Send order.
-it("a pin opens the shop's card, and Send order takes that shop on to Pay", async () => {
+// gridgo-client#478 (1A336F51). One test: a pin tap, then Review order.
+it("a pin opens the shop's card, and Review order takes that shop on to Pay", async () => {
   const shop = printerCard({
     supplierId: "shop_b",
     name: "Sample Print Hub",
@@ -34,6 +34,6 @@ it("a pin opens the shop's card, and Send order takes that shop on to Pay", asyn
   expect(screen.getByText("Verified shop")).toBeTruthy();
   expect(screen.getByText(/^250 m · 3 min walk · 1 in line · ready in ~1\d min$/)).toBeTruthy();
   expect(screen.getByText("₱43.50")).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: "Send order" }));
+  fireEvent.press(screen.getByRole("button", { name: "Review order" }));
   await waitFor(() => expect(useExpress.getState()).toMatchObject({ supplierId: "shop_b", step: "pay", fareLimit: null }));
 });

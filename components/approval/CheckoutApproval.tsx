@@ -44,12 +44,11 @@ export function CheckoutApproval({ method, lines, items, status, signature, onTa
 
   return (
     <View className="gap-3">
-      <Text className="text-body text-text-secondary">{APPROVAL_MEANING}</Text>
-
       <View className="gg-card gap-2">
-        <Text className="text-overline text-text-muted">WHAT YOU ARE APPROVING</Text>
         <ApprovalReviewList items={items ?? lines.map(cartLineReview)} />
       </View>
+
+      <Text className="text-caption text-text-secondary">{APPROVAL_MEANING}</Text>
 
       {status === "stale" ? (
         <Text className="text-caption text-warning" accessibilityRole="alert">
@@ -63,7 +62,7 @@ export function CheckoutApproval({ method, lines, items, status, signature, onTa
           onChange={onTap}
           disabled={disabled}
           label={APPROVAL_STATEMENT}
-          hint="The items, options, artwork and accepted warnings above, as they are now."
+          hint="Includes these options, files and accepted warnings."
         />
       ) : (
         <View className="gap-3">

@@ -213,7 +213,7 @@ describe("a basket line GRIDGO could not price", () => {
     api.getCart.mockResolvedValue(basket);
     useCart.setState({ cart: basket });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(
       screen.getByText("No price at this quantity — this shop takes orders of 10 and up."),

@@ -40,7 +40,7 @@ it("places an unpriced directory pin until the file-aware read returns its own l
   }]} />);
   expect(screen.getByText("Checking printers for your files…")).toBeTruthy();
   expect(screen.getByTestId("printer-map").props.source.html).toContain("Directory Print");
-  expect(screen.queryByText("Send order")).toBeNull();
+  expect(screen.queryByText("Review order")).toBeNull();
   await act(async () => useExpress.setState({ printers: printersRead([]), shops: [] }));
   expect(await screen.findByText("No printer can take these files right now")).toBeTruthy();
 });

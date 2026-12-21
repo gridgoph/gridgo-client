@@ -43,5 +43,5 @@ it("shows every printer by default, and a greyed shop says why with the regular 
   expect(await screen.findByText("Sample Paper Shop")).toBeTruthy();
   expect(screen.getByText("Not taking Express orders right now")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Order the regular way" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Send order" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review order" })).toBeNull();
 });

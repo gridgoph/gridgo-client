@@ -136,7 +136,7 @@ describe("checkout OCR fill", () => {
 
   it("fills Payment reference from a successful receipt read", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByLabelText("Payment reference").props.value).toBe("1234567890123");
   });

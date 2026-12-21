@@ -64,7 +64,7 @@ it("narrows the picker to PDF and Word, and says so on the card", async () => {
   );
   expect(screen.getByLabelText("Upload from phone").props.accessibilityHint).toBe(
     "PDF or Word document, up to 100 MB (Word documents up to 16 MB). " +
-      "Word documents are printed as you send them, not converted to PDF. GRIDGO checks every file before it prints. " +
+      "We check Word files and print them as sent, without PDF conversion. " +
       "Add up to 10 files and design links to this item.",
   );
   // Listed on the card before the picker opens, not only inside the picker.

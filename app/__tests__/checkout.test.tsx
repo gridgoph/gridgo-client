@@ -207,7 +207,7 @@ describe("CheckoutScreen", () => {
     await renderInSafeArea(<CheckoutScreen />);
 
     expect(await screen.findByText("Ready by Sat, Sep 26, 2026 · 2:00 PM")).toBeTruthy();
-    expect(screen.getByText("Includes artwork review, jobs ahead and opening hours.")).toBeTruthy();
+    expect(screen.getByLabelText(/Includes artwork review, jobs ahead and opening hours/)).toBeTruthy();
   });
 
   it("says when GRIDGO reviews the artwork when the order is placed out of hours", async () => {
@@ -228,11 +228,11 @@ describe("CheckoutScreen", () => {
     useCart.setState({ cart: afterHours });
     await renderInSafeArea(<CheckoutScreen />);
 
-    expect(await screen.findByText("GRIDGO is closed right now")).toBeTruthy();
+    expect(await screen.findByText("You can order while we’re closed.")).toBeTruthy();
     expect(screen.getByText("Ready by, estimated")).toBeTruthy();
     expect(screen.getByText("Wed, Sep 30, 2026 · 2:00 PM")).toBeTruthy();
     // Being closed never holds the order back.
-    expect(screen.getByText(/You can still place your order and pay/)).toBeTruthy();
+    expect(screen.getByTestId("review-schedule").props.accessibilityState.expanded).toBe(false);
   });
 
   it("draws no review notice while GRIDGO is open", async () => {
@@ -245,7 +245,7 @@ describe("CheckoutScreen", () => {
   it("groups the order as GRIDGO's print run, not a shop's", async () => {
     await renderInSafeArea(<CheckoutScreen />);
 
-    expect(await screen.findByText("WHAT GRIDGO IS PRINTING")).toBeTruthy();
+    expect(await screen.findByText("Your order")).toBeTruthy();
     expect(screen.getByText("Flyers")).toBeTruthy();
     expect(screen.getByText("A4")).toBeTruthy();
 
@@ -255,12 +255,12 @@ describe("CheckoutScreen", () => {
     expect(screen.queryByText(/Lovis/i)).toBeNull();
     expect(screen.queryByLabelText(/Lovis/i)).toBeNull();
     expect(screen.queryByText(/Bajada/i)).toBeNull();
-    expect(screen.getByText("Add more from this shop")).toBeTruthy();
+    expect(screen.getByLabelText("Add more from this shop")).toBeTruthy();
   });
 
   it("shows GRIDGO printing, delivery and total without adding the fee twice", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
     await screen.findByText("Service fee");
 
     // ₱40 shop + live 10% = ₱44 GRIDGO printing + the under-5km delivery band.
@@ -294,7 +294,7 @@ describe("CheckoutScreen", () => {
     api.getCart.mockResolvedValue(inFull);
     useCart.setState({ cart: inFull });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
     expect((await screen.findAllByText("₱44.00")).length).toBeGreaterThan(0);
 
     expect(screen.queryByText(/Service fee/)).toBeNull();
@@ -345,14 +345,14 @@ describe("CheckoutScreen", () => {
     api.getCart.mockResolvedValue(unpriced);
     useCart.setState({ cart: unpriced });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText(/No price for this pick/)).toBeTruthy();
   });
 
   it("splits the payment 75/25 rather than asking for all of it", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("Send now (75%)")).toBeTruthy();
     expect(screen.getByText("Before delivery (25%)")).toBeTruthy();
@@ -362,10 +362,10 @@ describe("CheckoutScreen", () => {
 
   it("offers QR Ph and nothing else", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("QR Ph")).toBeTruthy();
-    expect(screen.getByText("Only method")).toBeTruthy();
+    expect(screen.getByText("Show payment QR")).toBeTruthy();
     // Both are retired server-side, so neither is a control a client can pick.
     // The notice deliberately *says* there is no cash on delivery — that is the
     // constraint stated before someone hits it, not an option being offered.
@@ -380,7 +380,7 @@ describe("CheckoutScreen", () => {
 
   it("gives one payment instruction, with the wallet notes folded", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText(/Scan the QR and pay the amount shown/)).toBeTruthy();
     expect(screen.getByLabelText(/^About paying by QR\./).props.accessibilityState).toEqual({
@@ -396,7 +396,7 @@ describe("CheckoutScreen", () => {
 
   it("does not re-ask when the job is wanted", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.queryByText("WHEN YOU WANT IT")).toBeNull();
     expect(screen.queryByLabelText("Standard")).toBeNull();
@@ -405,27 +405,28 @@ describe("CheckoutScreen", () => {
     expect(screen.queryByText("Express")).toBeNull();
   });
 
-  it("says swipe left to delete on the order", async () => {
+  it("offers a visible delete action alongside swipe", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
-    expect(screen.getByText("Swipe left to delete")).toBeTruthy();
+    expect(screen.getByLabelText("Delete Flyers")).toBeTruthy();
   });
 
   it("asks for the receipt and the reference before it will place anything", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByLabelText("Add screenshot")).toBeTruthy();
     expect(screen.getByLabelText("Payment reference")).toBeTruthy();
 
-    const button = screen.getByLabelText("Place this order");
+    const button = screen.getByLabelText("Review total");
     expect(button.props.accessibilityState.disabled).toBe(false);
-    expect(screen.getByText("The screenshot of your QR transfer, so Operations can match it.")).toBeTruthy();
+    expect(screen.getByLabelText("Show the GRIDGO QR to scan")).toBeTruthy();
 
     await fireEvent.press(button);
+    expect(screen.getByLabelText("Show QR")).toBeTruthy();
     expect(api.checkoutCart).not.toHaveBeenCalled();
-    expect(screen.getAllByText("Add the screenshot of your QR payment.").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Add the screenshot of your QR payment.")).toBeNull();
   });
 
   it("names the item still waiting for artwork", async () => {
@@ -433,7 +434,7 @@ describe("CheckoutScreen", () => {
     api.getCart.mockResolvedValue(withoutArt);
     useCart.setState({ cart: withoutArt });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await fireEvent.press(screen.getByLabelText("Place this order"));
     expect(screen.getByText("Attach artwork to Flyers before you place this.")).toBeTruthy();
@@ -444,7 +445,7 @@ describe("CheckoutScreen", () => {
     api.getCart.mockResolvedValue(noAddress);
     useCart.setState({ cart: noAddress });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     // Invoice and pinned commit bar withhold the same total.
     expect(screen.getAllByText("Not yet")).toHaveLength(2);
@@ -456,7 +457,7 @@ describe("CheckoutScreen", () => {
     api.getCart.mockResolvedValue(noAddress);
     useCart.setState({ cart: noAddress });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await fireEvent.press(screen.getByLabelText("Show the GRIDGO QR to scan"));
 
@@ -468,7 +469,7 @@ describe("CheckoutScreen", () => {
 
   it("keeps the order when the client goes Home", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await fireEvent.press(screen.getByLabelText("Go to Home and keep this order"));
 
@@ -480,7 +481,7 @@ describe("CheckoutScreen", () => {
 
   it("says how delivery is priced without giving away where it is printed", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(
       screen.getByText(
@@ -495,7 +496,7 @@ describe("CheckoutScreen", () => {
     api.getCart.mockResolvedValue(collecting);
     useCart.setState({ cartId: "cart_1", cart: collecting, loading: false, busy: false, error: null });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
     await screen.findByText("Service fee");
 
     expect(screen.getByText("GRIDGO Office")).toBeTruthy();
@@ -519,7 +520,7 @@ describe("CheckoutScreen", () => {
 
   it("shows where the client is in the run", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByLabelText("Step 4 of 4: Review & pay, where you are now.")).toBeTruthy();
     expect(screen.getByLabelText("Step 3 of 4: Artwork, done. Go back to it.")).toBeTruthy();
@@ -527,7 +528,7 @@ describe("CheckoutScreen", () => {
 
   it("opens the QR to scan, rather than only naming the method", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.queryByLabelText("GRIDGO's QR Ph code")).toBeNull();
 
@@ -548,7 +549,7 @@ describe("CheckoutScreen", () => {
       paymentQr: { method: "qr_manual", caption: "QR Ph", imageUrl: "/public/payment-qr?v=file_live" },
     } as PlatformSettings);
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await fireEvent.press(screen.getByLabelText("Show the GRIDGO QR to scan"));
 
@@ -587,7 +588,7 @@ describe("CheckoutScreen", () => {
     expect(useCart.getState().cartId).toBe("cart_1");
 
     await fireEvent.press(retry);
-    expect(await screen.findByText("WHAT GRIDGO IS PRINTING")).toBeTruthy();
+    expect(await screen.findByText("Your order")).toBeTruthy();
     expect(api.getCart).toHaveBeenLastCalledWith("cart_1");
     expect(screen.queryByText("Try again")).toBeNull();
   });
@@ -603,7 +604,7 @@ describe("CheckoutScreen", () => {
     await renderInSafeArea(<CheckoutScreen />);
 
     expect(screen.getByText("Loading your order…")).toBeTruthy();
-    expect(screen.queryByText("HOW IT GETS TO YOU")).toBeNull();
+    expect(screen.queryByText("Delivery or pickup")).toBeNull();
     expect(screen.queryByText("Your bag is empty")).toBeNull();
   });
 
@@ -628,15 +629,15 @@ describe("CheckoutScreen", () => {
     useCart.setState({ cartId: "cart_1", cart: compact, loading: false, hydrated: true });
     await renderInSafeArea(<CheckoutScreen />);
 
-    expect(await screen.findByText("WHAT GRIDGO IS PRINTING")).toBeTruthy();
+    expect(await screen.findByText("Your order")).toBeTruthy();
     expect(screen.getByText("Flyers")).toBeTruthy();
     expect(screen.getByText("A4")).toBeTruthy();
-    expect(screen.getByText("HOW IT GETS TO YOU")).toBeTruthy();
+    expect(screen.getByText("Delivery or pickup")).toBeTruthy();
   });
 
   it("keeps Home in the footer and leaves Multi-drop unpressable", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByLabelText("Go to Home and keep this order")).toBeTruthy();
     expect(screen.queryByText("Leaving keeps everything here — it is waiting when you come back.")).toBeNull();
@@ -665,7 +666,7 @@ describe("CheckoutScreen", () => {
     api.setCartDropoffs.mockResolvedValue(withHome);
     useCart.setState({ cart: noAddress });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await screen.findByText("Home");
     expect(api.setCartDropoffs).toHaveBeenCalledWith("cart_1", {

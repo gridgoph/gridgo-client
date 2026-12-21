@@ -493,6 +493,10 @@ export default function ListingScreen() {
   });
   const shopUnit = unitPriceMinor(item, selection);
   const kind = measurementKind(item);
+  // Page count comes from the artwork. The customer chooses copies here.
+  const quantityCaption = kind === "pages"
+    ? quantity === 1 ? "1 copy" : `${quantity} copies`
+    : quantityLine(item, quantity);
   // The header's price of one, at GRIDGO's figures when the listing carries
   // them; an older payload is marked up from the shop's. For an Add products
   // listing with a complete pick, wait for the server quote rather than
@@ -775,14 +779,15 @@ export default function ListingScreen() {
       <KeyboardAwareScrollView
         ref={scrollRef}
         className="gg-screen"
+        overScrollMode="never"
         contentContainerClassName="pb-8"
         bottomOffset={KEYBOARD_CARET_GAP}
         keyboardShouldPersistTaps="handled"
       >
-        <ListingGallery photos={item.photos} name={item.name} onStale={onStalePhoto} />
+        <ListingGallery compact={kind === "pages"} photos={item.photos} name={item.name} onStale={onStalePhoto} />
 
         <View
-          className="gg-page pt-6"
+          className="gg-page pt-3"
           testID="listing-page"
           onLayout={(event) => {
             pageOffset.current = event.nativeEvent.layout.y;
@@ -794,7 +799,7 @@ export default function ListingScreen() {
 
           {/* GRIDGO's price for one unit as configured — the shop's figure
               plus GRIDGO's charge, never the shop's figure on its own. */}
-          <View className="mt-3 flex-row items-baseline gap-2">
+          <View className="mt-2 flex-row flex-wrap items-baseline gap-x-2 gap-y-1">
             <GridgoPrice
               clientMinor={clientUnit}
               supplierMinor={headerSupplierUnit}
@@ -821,7 +826,7 @@ export default function ListingScreen() {
           ) : null}
 
           {item.description ? (
-            <Text className="mt-6 text-body text-text-secondary">{item.description}</Text>
+            <Text className="mt-3 text-body text-text-secondary">{item.description}</Text>
           ) : null}
 
           {item.prepSteps.length ? (
@@ -1090,19 +1095,19 @@ export default function ListingScreen() {
           ) : null}
 
           <View
-            className="mt-10 gap-3"
+            className="mt-6 gap-3"
             testID="listing-field-quantity"
             collapsable={false}
             onLayout={(event) => {
               fieldLocalY.current.quantity = event.nativeEvent.layout.y;
             }}
           >
-            <Text className="text-overline text-text-muted">HOW MANY</Text>
+            <Text className="text-overline text-text-secondary">{kind === "pages" ? "COPIES" : "HOW MANY"}</Text>
             <Stepper
               value={quantity}
               min={orderFloor(item)}
               onChange={setQuantity}
-              caption={quantityLine(item, quantity)}
+              caption={quantityCaption}
               error={listingProblemMessage(shownProblems, "quantity")}
             />
             {!listingProblemMessage(shownProblems, "quantity") &&
@@ -1155,7 +1160,7 @@ export default function ListingScreen() {
           <View className="min-w-0 flex-1 gap-1">
             <Text className="text-body text-text-secondary">{sampleLeads ? "Your batch" : "Printing"}</Text>
             <Text className="text-caption text-text-muted">
-              {quantityLine(item, quantity)}
+              {quantityCaption}
               {measurement ? ` · ${measurementSummary(item, measurement)}` : ""}
             </Text>
           </View>

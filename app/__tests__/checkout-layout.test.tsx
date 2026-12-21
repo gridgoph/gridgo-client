@@ -74,7 +74,7 @@ afterEach(async () => {
 describe("checkout and the print layout", () => {
   it("holds the order until a layout is chosen, and says where to choose it", async () => {
     await show(checkoutCart({ lines: [checkoutLine({ listing: LAYOUT_LISTING, printLayout: null, printLayoutCheck: null })] }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("No layout chosen yet. Open Artwork to choose one.")).toBeTruthy();
     expect(screen.getByText("Choose how Flyers sits on the paper. Open its Artwork to choose.")).toBeTruthy();
@@ -102,7 +102,7 @@ describe("checkout and the print layout", () => {
         ],
       }),
     );
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("Layout: Actual size, centred. Parts are cut off on A4.")).toBeTruthy();
     expect(screen.queryByText(/sits on the paper/)).toBeNull();
@@ -120,7 +120,7 @@ describe("checkout and the print layout", () => {
     );
     useCheckoutPayment.getState().setReference("1234567890123");
     await show(checkoutCart({ lines: [checkoutLine({ listing: LAYOUT_LISTING, printLayout: "fit_to_paper", printLayoutCheck: null })] }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await fireEvent.press(screen.getByLabelText("Place this order"));
 

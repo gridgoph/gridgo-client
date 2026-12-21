@@ -154,7 +154,7 @@ export const PAYMENT_CHOICE_BLURB =
  * screenshot and reference below the fold (ux-findings-1030 #4).
  */
 export const CHECKOUT_PAY_INSTRUCTION =
-  "Scan the QR and pay the amount shown. Then add your wallet screenshot and its reference number, and GRIDGO confirms it by hand in working hours.";
+  "Scan the QR and pay the amount shown. We verify receipts during opening hours.";
 
 export const PAYMENT_DETAILS_TITLE = "About paying by QR";
 
@@ -176,7 +176,7 @@ export function invoiceNote(showServiceFee: boolean): string {
   const lists = showServiceFee
     ? "printing, delivery, the service fee and your payment reference"
     : "printing, delivery, the total and your payment reference";
-  return `GRIDGO issues a receipt with this order. You can open it the moment it is placed — ${lists}.`;
+  return `Your receipt includes ${lists}.`;
 }
 
 /** Screenshot rules, said before a client picks a file GRIDGO cannot store. */

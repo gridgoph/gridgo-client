@@ -186,7 +186,7 @@ describe("the checkout visit", () => {
     useCart.setState({ cartId: "cart_1", cart: cart(), loading: false, busy: false, error: null, hydrated: true });
 
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await waitFor(() => expect(api.recordCheckoutVisit).toHaveBeenCalledWith("cart_1"));
     expect(api.recordCheckoutVisit).toHaveBeenCalledTimes(1);

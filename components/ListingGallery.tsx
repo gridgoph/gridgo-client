@@ -20,6 +20,7 @@ import { samplePhotoCacheKey, samplePhotoUri } from "@/lib/listing";
 
 type Props = {
   photos: CatalogPhoto[];
+  compact?: boolean;
   /** The listing's name, for photos the shop gave no description. */
   name: string;
   /** Asks the sheet for fresh links when one has expired. */
@@ -40,7 +41,7 @@ type Props = {
  * A screen reader steps through the photos on the position control (swiping
  * is not an accessible gesture), the same way the viewer's counter works.
  */
-export function ListingGallery({ photos, name, onStale }: Props) {
+export function ListingGallery({ photos, name, onStale, compact = false }: Props) {
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const [viewerAt, setViewerAt] = useState<number | null>(null);
@@ -67,7 +68,7 @@ export function ListingGallery({ photos, name, onStale }: Props) {
           // No photo at all is the same "No sample photo" plate in a banner
           // strip: a full 4:3 well with nothing in it took a third of the
           // phone and read as a photo still loading (ux-findings-1030 #6).
-          ratio={count === 0 ? "banner" : "wide"}
+          ratio={count === 0 || compact ? "banner" : "wide"}
           emptyLabel="No sample photo"
         />
       </View>

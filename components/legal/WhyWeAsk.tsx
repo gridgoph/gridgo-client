@@ -18,8 +18,8 @@ export function WhyWeAsk({ children }: { children: string }) {
       accessible
       accessibilityLabel={`Why we ask: ${children}`}
     >
-      <Info size={14} color={colors.textMuted} style={{ marginTop: 2 }} aria-hidden />
-      <Text className="min-w-0 flex-1 text-caption text-text-muted">{children}</Text>
+      <Info size={14} color={colors.textSecondary} style={{ marginTop: 2 }} aria-hidden />
+      <Text className="min-w-0 flex-1 text-caption text-text-secondary">{children}</Text>
     </View>
   );
 }

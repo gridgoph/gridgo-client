@@ -49,7 +49,7 @@ export function PaymentProofRow({
   const retryable = state.phase === "failed" && Boolean(onRetry) && Boolean(state.localUri);
 
   return (
-    <View className={error ? "gap-3 border-t border-error pt-4" : "gap-3 border-t border-outline pt-4"}>
+    <View className="gap-3 pt-2">
       <View className="flex-row flex-wrap items-center gap-2">
         <PrintSticker name="photo" size={26} />
         <Text className="min-w-0 shrink text-body-lg font-bold text-text-primary">
@@ -84,7 +84,10 @@ export function PaymentProofRow({
       ) : null}
 
       {(!compact || error || state.phase !== "empty" || simulated) && (
-        <Text className={error || state.phase === "failed" ? "text-caption text-error" : "text-caption text-text-secondary"}>
+        <Text
+          accessibilityRole={error || state.phase === "failed" ? "alert" : undefined}
+          className={error || state.phase === "failed" ? "text-caption text-error" : "text-caption text-text-secondary"}
+        >
           {error || (state.phase === "empty"
             ? (simulated ? "Upload a sample receipt for this review order." : "The screenshot of your QR transfer, so Operations can match it.")
             : state.phase === "sending"
@@ -97,7 +100,7 @@ export function PaymentProofRow({
 
       {sending ? <UploadBar stage={stage} progress={state.progress} /> : null}
 
-      {!simulated && <WhyWeAsk>GRIDGO uses this screenshot only to match your payment to your order.</WhyWeAsk>}
+      {!simulated && <WhyWeAsk>Used only to match your payment to this order.</WhyWeAsk>}
 
       <View className="flex-row flex-wrap items-center gap-2">
         {retryable ? (

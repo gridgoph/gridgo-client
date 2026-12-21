@@ -25,7 +25,7 @@ it("lists the printers in the panel, and a row opens that shop's card", async ()
   await renderScreen(<PrinterStep />);
 
   const row = await screen.findByRole("button", { name: /^Sample Print Hub, ₱43\.50 total/ });
-  expect(screen.queryByRole("button", { name: "Send order" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review order" })).toBeNull();
   fireEvent.press(row);
-  expect(await screen.findByRole("button", { name: "Send order" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Review order" })).toBeTruthy();
 });

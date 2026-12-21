@@ -224,7 +224,11 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
   const method = home || order.payments?.initial?.simulated || resending ? availableQr : selected;
   const { fontScale } = useWindowDimensions();
   const compact = expressPillCompact(fontScale);
-  const title = resending ? (compact ? "New receipt" : "Send a new receipt") : stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method, compact });
+  const title = resending
+    ? (compact ? "New receipt" : "Send a new receipt")
+    : stage === "printing_receipt" && express.status === "accepted"
+      ? "Accepted"
+      : stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method, compact });
   const router = useRouter();
   // An older GRIDGO's answer, a refusal or a failure lasts only this visit to Pay.
   useEffect(() => () => useExpressPayStart.getState().leave(order.id), [order.id]);
@@ -1993,6 +1997,7 @@ function CheckingPaymentPanel({ order, shop }: PanelProps) {
 }
 
 function PrintingReceiptPanel({ order, now, shop, onShowOrder }: PanelProps) {
+  const printing = order.expressOrder?.status === "printing";
   const colors = useThemeColors();
   const reference = (order.payments?.initial as { reference?: string } | undefined)?.reference ?? null;
   return (
@@ -2003,7 +2008,7 @@ function PrintingReceiptPanel({ order, now, shop, onShowOrder }: PanelProps) {
         </TitleMark>
         <View className="min-w-0 flex-1">
           <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
-            {shop.name} is printing
+            {printing ? `${shop.name} is printing` : `${shop.name} accepted your order`}
           </Text>
           <Text className="text-body text-text-secondary">{readyLine(order, shop, now)}</Text>
         </View>
@@ -2012,7 +2017,7 @@ function PrintingReceiptPanel({ order, now, shop, onShowOrder }: PanelProps) {
         steps={[
           { label: shop.home ? "Printer accepted" : "Shop accepted", state: "done" },
           { label: reference ? `Receipt sent · Ref ${reference}` : "Receipt sent", state: "done" },
-          { label: "Printing now", state: "current" },
+          { label: printing ? "Printing now" : "Cleared to print", state: "current" },
           { label: "GRIDGO confirms your payment", state: "next" },
         ]}
       />

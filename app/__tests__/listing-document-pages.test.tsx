@@ -156,6 +156,8 @@ it("adds document printing without asking for a typed page count", async () => {
   await renderInSafeArea(<ListingScreen />);
   expect(screen.queryByLabelText("How many pages")).toBeNull();
   expect(screen.getByText("Total after artwork")).toBeTruthy();
+  expect(screen.getAllByText("1 copy").length).toBeGreaterThan(0);
+  expect(screen.queryByText("1 piece")).toBeNull();
   await waitFor(() => expect(api.createCart).toHaveBeenCalled());
   await fireEvent.press(screen.getByLabelText("Add to my order"));
   await waitFor(() => expect(api.addCartLine).toHaveBeenCalledWith("cart_1", expect.objectContaining({ measurement: null })));

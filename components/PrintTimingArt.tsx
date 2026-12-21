@@ -41,9 +41,9 @@ export function PrintTimingArt() {
   );
 }
 
-export function PrintTimingIcon({ answer }: { answer: HowSoonAnswer }) {
+export function PrintTimingIcon({ answer, size = 44 }: { answer: HowSoonAnswer; size?: number }) {
   return (
-    <Svg width={44} height={44} viewBox="0 0 48 48" aria-hidden pointerEvents="none">
+    <Svg width={size} height={size} viewBox="0 0 48 48" aria-hidden pointerEvents="none">
       <G stroke={ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" fill={paper}>
         {answer === "soon" ? (
           <>

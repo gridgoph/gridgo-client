@@ -56,7 +56,7 @@ beforeEach(() => {
 describe("Checkout with a voucher GRIDGO applied", () => {
   it("draws Voucher −₱15.00 and the lower total, with no sign of the fee while the switch is off", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     // ₱44 printing + ₱25 delivery − ₱15 voucher = ₱54, paid in full.
     expect(screen.getByLabelText("Voucher, minus ₱15.00")).toBeTruthy();

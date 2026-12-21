@@ -72,8 +72,8 @@ afterEach(async () => {
 describe("approving the basket at checkout", () => {
   it("asks a standard order for one tap, after restating what it covers", async () => {
     await show(checkoutCart({ lines: [checkoutLine({ approvalMethod: "one_tap" })] }));
-    expect(await screen.findByText("APPROVE YOUR ORDER")).toBeTruthy();
-    expect(screen.getByText("WHAT YOU ARE APPROVING")).toBeTruthy();
+    expect(await screen.findByText("Final approval")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Final approval" })).toBeTruthy();
     const box = screen.getByRole("checkbox", { name: "I approve this order" });
     expect(box.props.accessibilityState.checked).toBe(false);
     expect(screen.queryByRole("button", { name: "Sign to approve this order" })).toBeNull();
@@ -112,7 +112,7 @@ describe("approving the basket at checkout", () => {
 
   it("asks nothing on an API that names no approval method", async () => {
     await show(checkoutCart({ lines: [checkoutLine()] }));
-    expect(await screen.findByText("WHAT GRIDGO IS PRINTING")).toBeTruthy();
-    expect(screen.queryByText("APPROVE YOUR ORDER")).toBeNull();
+    expect(await screen.findByText("Your order")).toBeTruthy();
+    expect(screen.queryByText("Final approval")).toBeNull();
   });
 });

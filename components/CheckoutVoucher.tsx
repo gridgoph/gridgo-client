@@ -154,7 +154,7 @@ export function CheckoutVoucher({ cartId, quote, isOrganization, showServiceFee,
             accessibilityRole="button"
             accessibilityState={{ expanded: false }}
             accessibilityLabel={`Use a different voucher. ${view.others.length} more in your wallet`}
-            className="gg-touch flex-row items-center gap-2 self-start"
+            className="gg-touch flex-row items-center gap-2 rounded-field border border-outline-subtle bg-surface px-3 py-3"
             style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
           >
             <Text className="text-button text-text-primary underline">
@@ -171,11 +171,11 @@ export function CheckoutVoucher({ cartId, quote, isOrganization, showServiceFee,
           onPress={() => setCodeOpen(true)}
           accessibilityRole="button"
           accessibilityLabel="Add a voucher code"
-          className="gg-touch flex-row items-center gap-2 self-start"
+          className="gg-touch flex-row items-center gap-2 rounded-field border border-outline-subtle bg-surface px-3 py-3"
           style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
         >
           <TicketPercent size={16} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-          <Text className="text-button text-text-primary underline">
+          <Text className="text-button text-text-primary">
             {view.kind === "none" ? "Have a voucher code?" : "Add a code"}
           </Text>
         </Pressable>

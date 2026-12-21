@@ -1,10 +1,11 @@
 import { useRouter, type Href } from "expo-router";
-import { Bike, ChevronDown, House, MapPin, Receipt, RotateCw, Store, Wallet, X } from "lucide-react-native";
+import { Bike, ChevronDown, RotateCw, Store, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { ExpressBigOrderNotice } from "@/components/BigOrderNotice";
 import { Pressable } from "@/components/Pressable";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
 import { MemberPerkNote } from "@/components/MemberParts";
 import { PayWithSheet, PlaceSheet, ShopSheet, ShopTags, shopFacts } from "@/components/express/PaySheets";
@@ -30,7 +31,7 @@ import {
   settleCheckoutKey,
 } from "@/lib/checkoutReconcile";
 import { userFacingError } from "@/lib/copy";
-import { choicesKey, expressPayBlocker, looksRightHolds, noExpressShopLine, payableMinor } from "@/lib/express";
+import { choicesKey, filePageCount, paperLabel, planLabel, selectedPages, expressPayBlocker, looksRightHolds, noExpressShopLine, payableMinor } from "@/lib/express";
 import { HOME_PICKUP_BEFORE_PAYMENT, isHomePrinter, printerName, printerPhrase } from "@/lib/homePrinter";
 import {
   expectedMemberPerk,
@@ -200,7 +201,6 @@ function ShopRow({ onPress }: { onPress: () => void }) {
  * "Just print it" names the printer GRIDGO picked once the draft has one.
  */
 function PrinterRow() {
-  const colors = useThemeColors();
   const fareLimit = useExpress((state) => state.fareLimit);
   const fulfilment = useExpress((state) => state.fulfilment);
   const place = useExpress((state) => state.place);
@@ -209,7 +209,6 @@ function PrinterRow() {
   const printer = fareLimit ? (draft?.shop ?? null) : (chosenShop ?? draft?.shop ?? null);
   const name = printerName(printer);
   const home = isHomePrinter(printer);
-  const Glyph = home ? House : Store;
   const title = fareLimit ? "Just print it" : (name ?? "Choose a printer");
   const how = fulfilment === "delivery" ? `Deliver to ${place?.label ?? "…"}` : "You pick it up";
   const picked = fareLimit && name ? `GRIDGO picked ${printerPhrase(printer, "a")}` : null;
@@ -224,9 +223,9 @@ function PrinterRow() {
       className="min-h-14 flex-row items-center gap-3 px-4 py-2.5"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
-      <Glyph size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
+      <PrintSticker name={home ? "pin" : "building"} size={28} />
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body font-bold text-text-primary" numberOfLines={1}>
+        <Text className="text-body font-bold text-text-primary">
           {title}
         </Text>
         {picked ? (
@@ -234,7 +233,7 @@ function PrinterRow() {
             {picked}
           </Text>
         ) : null}
-        <Text className="text-caption text-text-secondary" numberOfLines={1}>
+        <Text className="text-caption text-text-secondary">
           {how}
         </Text>
         {homePickup ? <Text className="text-caption text-text-secondary">{homePickup}</Text> : null}
@@ -346,7 +345,36 @@ function Breakdown({ quote, cartId, delivery }: { quote: api.ExpressQuote; cartI
   );
 }
 
-/** Step three: where, which shop, how to pay, and the total. Sheets hold the long parts. */
+/** The same files and print choices the customer confirmed in Preview. */
+function PrintRecap() {
+  const files = useExpress((state) => state.files);
+  const prints = useExpress((state) => state.prints);
+  if (!files.length) return null;
+  return (
+    <View className="gg-card gap-3">
+      {files.map((file) => {
+        const print = prints.find((row) => row.fileId === file.fileId);
+        const pages = filePageCount(file);
+        const count = print && pages ? selectedPages(pages, print.pageRange) : pages;
+        const facts = [
+          count ? `${count} ${count === 1 ? "page" : "pages"}` : null,
+          print && (print.product === "plans" ? planLabel(print.planSize) : paperLabel(print.paper)),
+          print && `${print.copies} ${print.copies === 1 ? "copy" : "copies"}`,
+        ];
+        return (
+          <View key={file.fileId} className="flex-row items-center gap-3">
+            <PrintSticker name="document" size={34} />
+            <View className="min-w-0 flex-1">
+              <Text className="text-body font-bold text-text-primary">{file.originalFilename}</Text>
+              <Text className="text-caption text-text-secondary">{facts.filter(Boolean).join(" · ")}</Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 export function PayStep() {
   const router = useRouter();
   const fulfilment = useExpress((state) => state.fulfilment);
@@ -389,6 +417,7 @@ export function PayStep() {
   return (
     <View className="gap-3">
       {settings?.bigOrders?.enabled === true ? <ExpressBigOrderNotice /> : null}
+      {paperOriginal ? null : <PrintRecap />}
       {withPrinter ? null : (
         <ChoiceChips
           label="Pick up or deliver"
@@ -409,7 +438,7 @@ export function PayStep() {
               <ShopRow onPress={() => setSheet("shop")} />
             </GuideTarget>
             <ExpressRow
-              icon={fulfilment === "delivery" ? Bike : MapPin}
+              icon={fulfilment === "delivery" ? Bike : "pin"}
               title={fulfilment === "delivery" ? "Deliver to" : "Near"}
               value={place ? (fulfilment === "delivery" && !place.addressId ? "Choose a saved place" : place.label) : "Choose"}
               onToggle={() => setSheet("place")}
@@ -418,23 +447,23 @@ export function PayStep() {
         )}
         {payLater ? (
           <ExpressRow
-            icon={Wallet}
+            icon="wallet"
             title="Pay"
             value={payValue}
             trailing={<Text className="text-body text-text-secondary">After the shop accepts</Text>}
           />
         ) : payShut ? (
           <ExpressRow
-            icon={Wallet}
+            icon="wallet"
             title="Pay with"
             value="Not yet"
             trailing={<Text className="text-body text-text-muted">Not yet</Text>}
           />
         ) : (
-          <ExpressRow icon={Wallet} title="Pay with" value={payValue} onToggle={() => setSheet("pay")} />
+          <ExpressRow icon="wallet" title="Pay with" value={payValue} onToggle={() => setSheet("pay")} />
         )}
         <ExpressRow
-          icon={Receipt}
+          icon="receipt"
           title="Total"
           value={totalValue}
           open={totalOpen}

@@ -206,7 +206,7 @@ describe("placing the order", () => {
     });
 
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await fireEvent.changeText(screen.getByLabelText("Payment reference"), "1234567890123");
     await waitFor(() =>

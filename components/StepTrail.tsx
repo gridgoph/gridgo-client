@@ -15,6 +15,7 @@ type Props = {
   /** Where the client is standing. */
   current: OrderStepId;
   paymentMethod?: "cash";
+  showCaption?: boolean;
   /**
    * Where a finished step goes back to. Return null for a step this screen
    * cannot address — the trail draws it as done but leaves it unpressable
@@ -44,7 +45,7 @@ type Props = {
  * content — a shop's sample, trimmed — so spending them on chrome is what would
  * turn the motif into decoration.
  */
-export function StepTrail({ current, onStep, canGo, paymentMethod }: Props) {
+export function StepTrail({ current, onStep, canGo, paymentMethod, showCaption = true }: Props) {
   const steps = orderSteps(current);
   const caption = orderStepCaption(current, paymentMethod);
 
@@ -70,7 +71,7 @@ export function StepTrail({ current, onStep, canGo, paymentMethod }: Props) {
           />
         ))}
       </View>
-      {caption ? (
+      {showCaption && caption ? (
         <Text className="text-caption text-text-secondary" numberOfLines={2}>
           {caption}
         </Text>
@@ -110,8 +111,8 @@ function TrailStep({
         {onPress ? (
           <ChevronLeft size={14} color={colors.textSecondary} strokeWidth={2} aria-hidden />
         ) : null}
-        <Text className={`min-w-0 flex-shrink ${label}`} numberOfLines={1}>
-          {step.label}
+        <Text className={`min-w-0 flex-shrink ${label}`}>
+          {onPress && step.id === "listing" ? "Details" : step.label}
         </Text>
       </View>
     </>

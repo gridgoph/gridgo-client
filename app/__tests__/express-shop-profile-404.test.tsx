@@ -39,6 +39,6 @@ it("a 404 keeps today's closed card and sheet", async () => {
   await waitFor(() => expect(screen.queryByTestId("shop-profile")).toBeNull());
   expect(screen.getByRole("button", { name: "Order the regular way" })).toBeTruthy();
   tapPin("shop_b");
-  expect(await screen.findByRole("button", { name: "Send order" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Review order" })).toBeTruthy();
   expect(screen.queryByTestId("shop-sheet-preview")).toBeNull();
 });

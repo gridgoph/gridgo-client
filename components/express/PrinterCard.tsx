@@ -305,7 +305,9 @@ function SendButton({
   // A card whose price waits on the files' preparation is never sent (gridgo-api#543),
   // nor one while the map's printers are being read again.
   const open = isOpenPrinter(card) && !isPricePending(card) && cardTotal(card) != null && !sending && !held;
-  const label = sending ? "Sending…" : isOpenPrinter(card) ? "Send order" : closedWords(card, fulfilment);
+  const rerouting = useExpress((state) => state.rerouteFor != null);
+  const action = rerouting ? "Send order" : "Review order";
+  const label = sending ? "Sending…" : isOpenPrinter(card) ? action : closedWords(card, fulfilment);
   return (
     <Pressable
       onPress={onSend}
@@ -314,9 +316,9 @@ function SendButton({
       accessibilityState={{ disabled: !open }}
       // "Send order, dimmed" alone does not say why (UX review of #529).
       accessibilityHint={held && !sending ? SEND_WAITS_FOR_SEARCH : isPricePending(card) && !sending ? SEND_WAITS_FOR_PRICE : undefined}
-      className={`${open ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}${wide ? "" : " px-6"}`}
+      className={`${open ? "gg-btn-primary" : "gg-btn-primary gg-disabled"} h-auto min-h-11 py-2${wide ? "" : " max-w-[52%] px-3"}`}
     >
-      <Text className="text-button text-action-yellow-on">{label}</Text>
+      <Text className="shrink text-center text-button text-action-yellow-on">{label}</Text>
     </Pressable>
   );
 }

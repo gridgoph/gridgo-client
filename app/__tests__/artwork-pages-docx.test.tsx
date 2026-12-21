@@ -117,7 +117,7 @@ it("keeps a Word file's own count read-only, as it does a PDF's", async () => {
   await renderInSafeArea(<ArtworkScreen />);
 
   expect(screen.getByText("8 pages in this file")).toBeTruthy();
-  expect(screen.getByText("Read from your file. Copies are set at checkout.")).toBeTruthy();
+  expect(screen.getByLabelText("Pages to print")).toBeTruthy();
   expect(screen.queryByLabelText("Total pages in this file")).toBeNull();
   expect(screen.getByLabelText("Go to checkout").props.accessibilityState.disabled).toBe(false);
 });

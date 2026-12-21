@@ -84,7 +84,7 @@ describe("checkout with a required cover and spine missing", () => {
   it("takes the client to the book's form instead of placing the order", async () => {
     useCheckoutPayment.getState().setReference("1234567890123");
     await show(checkoutCart({ lines: [checkoutLine({ listing: BOOK, coverSpine: null, coverSpineRequired: true })] }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await fireEvent.press(screen.getByLabelText("Place this order"));
 

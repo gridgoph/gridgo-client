@@ -26,7 +26,7 @@ import { currentPrinters, preparationKey, printerPickReady, useExpress, type Exp
 import { scanCopyOn } from "@/lib/scanCopy";
 import { usePlatformSettings } from "@/store/platformSettings";
 
-const TITLES: Record<ExpressStep, string> = { files: "Your files", preview: "Preview", printer: "Who prints it?", pay: "Pay" };
+const TITLES: Record<ExpressStep, string> = { files: "Your files", preview: "Preview", printer: "Who prints it?", pay: "Review" };
 /** A group member's own files stop at Preview: the host pays for everyone. */
 const GROUP_STEPS: ExpressStep[] = ["files", "preview"];
 

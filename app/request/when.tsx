@@ -263,6 +263,7 @@ function WhenStep() {
     const found = findCategory(api.productCategoriesNow(), category ?? "")?.subcategories.find(
       (entry) => entry.code === subcategory,
     );
+    if (subcategory === "document_printing") return "documents";
     return found ? inSentence(found.name) : "this";
   }, [category, subcategory]);
 
@@ -367,6 +368,7 @@ function WhenStep() {
       <ScrollView
         className="gg-screen flex-1"
         contentContainerClassName="gg-page pb-4 pt-2"
+        overScrollMode="never"
         showsVerticalScrollIndicator={false}
       >
         {groupMode ? null : <MatchPrepNote current="date" />}
@@ -409,7 +411,7 @@ function WhenStep() {
           (gridgo-api#203).
         */}
         {availability && !availabilityFailed && closedNowLine(operatingStatus) ? (
-          <Text className="mt-1 text-caption text-text-muted">{closedNowLine(operatingStatus)}</Text>
+          <Text className="mt-1 text-caption text-text-secondary">{closedNowLine(operatingStatus)}</Text>
         ) : null}
 
         {inOrder.length > 0 ? (
@@ -433,7 +435,7 @@ function WhenStep() {
           </View>
         ) : null}
 
-        <TourTarget step="when" className="mt-4">
+        <TourTarget step="when" className="mt-3">
           {/*
             Held until GRIDGO answers. Painting an optimistic month and then
             repainting most of it unavailable a moment later is a flicker on

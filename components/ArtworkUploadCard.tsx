@@ -255,10 +255,9 @@ export function AcceptedFiles({ formats, note }: { formats: AcceptedFormat[]; no
   const colors = useThemeColors();
   return (
     <View className="gap-3">
-      <Text className="text-body text-text-secondary">Send the file you want printed.</Text>
-      <View className="gap-2">
-        <Text className="text-caption text-text-muted">Accepted files</Text>
-        <View className="flex-row flex-wrap gap-2">
+      <View className="flex-row flex-wrap items-center gap-2">
+        <Text className="text-caption text-text-secondary">Accepted files</Text>
+        <View className="max-w-full flex-row flex-wrap gap-2">
           {acceptedFormatNames(formats).map((name) => (
             <View key={name} className="rounded-pill bg-surface-variant px-3 py-1">
               <Text className="text-caption font-medium text-text-primary">{name}</Text>

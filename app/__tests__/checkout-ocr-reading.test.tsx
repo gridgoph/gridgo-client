@@ -136,7 +136,7 @@ describe("checkout OCR pending", () => {
     });
 
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getAllByText(OCR_READING)).toHaveLength(2);
     expect(screen.queryByText("Enter the reference number from your payment receipt.")).toBeNull();

@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { CircleAlert, CircleCheck, FileText, FolderOpen, Image as ImageIcon, Link2, Smartphone, Undo2, X } from "lucide-react-native";
+import { CircleAlert, CircleCheck, FolderOpen, Link2, Smartphone, Undo2, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -7,6 +7,7 @@ import { A3PaperAsk } from "@/components/express/A3PaperAsk";
 import { ExpressLinkField, ExpressLinkRow } from "@/components/express/ExpressLinks";
 import { GroupOrderCard } from "@/components/express/GroupOrderCard";
 import { DropOffSwitchNotice, PaperCopyEntryButton, PaperOriginalCard } from "@/components/express/PaperOriginalCard";
+import { PrintSticker } from "@/components/PrintSticker";
 import { GuideTarget } from "@/components/GuideTarget";
 import { UploadRow } from "@/components/upload/UploadRow";
 import { useScreenReader } from "@/hooks/useScreenReader";
@@ -44,7 +45,7 @@ function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boole
   const problem = expressFileProblem(file);
   const pages = filePageCount(file);
   const paper = filePaperName(file.detected);
-  const Icon = file.detectedContentType.startsWith("image/") ? ImageIcon : FileText;
+  const image = file.detectedContentType.startsWith("image/");
   const facts = [pages ? `${pages} ${pages === 1 ? "page" : "pages"}` : null, paper, formatStorage(file.size)]
     .filter(Boolean)
     .join(" · ");
@@ -56,14 +57,12 @@ function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boole
   return (
     <View className={divided ? "border-t border-outline-subtle" : undefined}>
       <View className="flex-row items-center gap-3 py-2 pl-4">
-        <View className="h-10 w-10 items-center justify-center rounded-md bg-surface-variant">
-          <Icon size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-        </View>
+        <PrintSticker name={image ? "photo" : "document"} size={38} />
         <View className="min-w-0 flex-1">
-          <Text className="text-body font-medium text-text-primary" numberOfLines={1}>
+          <Text className="text-body font-medium text-text-primary">
             {file.originalFilename}
           </Text>
-          <Text className={problem ? "text-caption text-error" : "text-caption text-text-muted"} numberOfLines={2}>
+          <Text className={problem ? "text-caption text-error" : "text-caption text-text-secondary"}>
             {problem ?? facts}
           </Text>
         </View>
@@ -167,10 +166,10 @@ function AddButton({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      className={[disabled ? `${look} gg-disabled` : look, fill ? "flex-1" : ""].join(" ")}
+      className={[disabled ? `${look} gg-disabled` : look, "h-auto min-h-11 py-2", fill ? "basis-32 grow" : ""].join(" ")}
     >
       <Icon size={18} color={ink} strokeWidth={2} aria-hidden />
-      <Text className="text-button" style={{ color: ink }}>{label}</Text>
+      <Text className="shrink text-center text-button" style={{ color: ink }}>{label}</Text>
     </Pressable>
   );
 }
@@ -178,7 +177,6 @@ function AddButton({
 /** Step one: the documents. Each shows what GRIDGO read from it before anything is priced. */
 export function FilesStep({ focused = true }: { focused?: boolean }) {
   const router = useRouter();
-  const colors = useThemeColors();
   const files = useExpress((state) => state.files);
   const uploads = useExpress((state) => state.uploads);
   const prints = useExpress((state) => state.prints);
@@ -288,7 +286,7 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
       <View className="gap-3">
         <DropOffSwitchNotice scheduledDate={paperOriginal.scheduledDate} />
         <PaperOriginalCard paperOriginal={paperOriginal} />
-        <View className="flex-row gap-2">
+        <View className="flex-row flex-wrap gap-2">
           <AddButton icon={Smartphone} label="This phone" onPress={() => undefined} disabled />
           <AddButton icon={FolderOpen} label="My files" onPress={() => undefined} disabled />
         </View>
@@ -309,10 +307,10 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
           onPress={() => void pickFromPhone()}
           accessibilityRole="button"
           accessibilityLabel={plan ? "Add your plans from this phone" : "Add your documents from this phone"}
-          className="items-center gap-2 rounded-card border border-dashed border-outline bg-surface px-6 py-10"
+          className="items-center gap-2 rounded-card bg-surface px-5 py-6"
         >
-          <FileText size={36} color={colors.textMuted} strokeWidth={1.5} aria-hidden />
-          <Text className="text-h3 font-bold text-text-primary">{plan ? "Add your plans" : "Add your documents"}</Text>
+          <PrintSticker name="folder" size={68} />
+          <Text className="text-center text-h3 font-bold text-text-primary">{plan ? "Add your plans" : "Add your documents"}</Text>
           <Text className="text-center text-body text-text-secondary">
             {plan ? planFilesLine(plan) : "PDF, Word or photos, up to 64 MB each. We count the pages."}
           </Text>
@@ -349,8 +347,8 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
       )}
       <RemovedFileNotice />
 
-      <View className="flex-row gap-2">
-        <GuideTarget step="express.upload" className="flex-1">
+      <View className="flex-row flex-wrap gap-2">
+        <GuideTarget step="express.upload" className="basis-32 grow">
           {/* Yellow until something is added; when Scan & Copy is on, the entry card below holds the yellow accent. */}
           <AddButton icon={Smartphone} label="This phone" onPress={() => void pickFromPhone()} disabled={full} fill={false} primary={empty && !scanCopyEnabled} />
         </GuideTarget>

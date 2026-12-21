@@ -1,8 +1,9 @@
 import { useRouter } from "expo-router";
-import { Banknote, Check, Clock, LocateFixed, MapPin, Plus, QrCode } from "lucide-react-native";
+import { Banknote, Check, Clock, LocateFixed, Plus, QrCode } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { FormField } from "@/components/form/FormField";
@@ -217,10 +218,12 @@ export function PlaceSheet({ open, onClose }: { open: boolean; onClose: () => vo
               accessibilityState={{ selected: chosen }}
               className="min-h-12 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"
             >
-              <MapPin size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
+              <PrintSticker name="pin" size={28} />
               <View className="min-w-0 flex-1">
-                <Text className="text-body font-medium text-text-primary" numberOfLines={1}>{address.label}</Text>
-                <Text className="text-caption text-text-muted" numberOfLines={1}>{address.addressLine}</Text>
+                <Text className="text-body font-medium text-text-primary">{address.label}</Text>
+                {address.addressLine.trim() !== address.label.trim() ? (
+                  <Text className="text-caption text-text-secondary">{address.addressLine}</Text>
+                ) : null}
               </View>
               {chosen ? <Check size={18} color={colors.textPrimary} strokeWidth={2.5} aria-hidden /> : null}
             </Pressable>

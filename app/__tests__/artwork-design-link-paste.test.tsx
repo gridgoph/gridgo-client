@@ -158,7 +158,7 @@ describe("ArtworkScreen design link paste", () => {
     expect(api.checkArtworkLink).toHaveBeenCalledWith(LINK);
     // This line is from a GRIDGO before the list, so the link goes in the old fields.
     expect(api.updateCartLine).toHaveBeenCalledWith("cart_1", "cline_1", { artworkFileId: null, artworkLinks: [LINK] });
-    expect(await screen.findByLabelText("Go to checkout")).toBeTruthy();
+    expect(await screen.findByLabelText("Review print rights")).toBeTruthy();
     expect(screen.getByLabelText("Design link").props.value).toBe("");
   });
 });

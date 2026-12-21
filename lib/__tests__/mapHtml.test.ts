@@ -45,10 +45,23 @@ describe("buildMapHtml", () => {
     expect(html).toContain('crossorigin="anonymous"');
   });
 
-  it("swaps to dark tiles with their own attribution", () => {
-    const dark = buildMapHtml({ ...model, theme: "dark" });
-    expect(dark).toContain("basemaps.cartocdn.com/dark_all");
-    expect(dark).toContain("carto.com/attributions");
+  it("uses dark CARTO tiles only with a key and otherwise shades the OSM tile layer", () => {
+    const previous = process.env.EXPO_PUBLIC_CARTO_API_KEY;
+    try {
+      process.env.EXPO_PUBLIC_CARTO_API_KEY = "test-key";
+      const dark = buildMapHtml({ ...model, theme: "dark" });
+      expect(dark).toContain("basemaps.cartocdn.com/dark_all");
+      expect(dark).toContain("carto.com/attributions");
+      expect(dark).not.toContain(".dark-attr .leaflet-tile-pane");
+      delete process.env.EXPO_PUBLIC_CARTO_API_KEY;
+      const fallback = buildMapHtml({ ...model, theme: "dark" });
+      expect(fallback).not.toContain("basemaps.cartocdn.com");
+      expect(fallback).toContain("tile.openstreetmap.org");
+      expect(fallback).toContain(".dark-attr .leaflet-tile-pane");
+    } finally {
+      if (previous === undefined) delete process.env.EXPO_PUBLIC_CARTO_API_KEY;
+      else process.env.EXPO_PUBLIC_CARTO_API_KEY = previous;
+    }
   });
 
   it("carries the model into the document", () => {

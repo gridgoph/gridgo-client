@@ -17,7 +17,7 @@
  * Attribution is a licence condition — always visible.
  */
 
-import { cartoDarkTileUrl } from "@/lib/cartoTiles";
+import { cartoApiKey, cartoDarkTileUrl } from "@/lib/cartoTiles";
 import { FAN_ZOOM, type PinGroups } from "@/lib/pinGroups";
 import type { PrinterPin } from "@/lib/printerMap";
 import type { GeoPoint, LonLat } from "@/lib/tracking";
@@ -149,6 +149,9 @@ export function externalPinScript(point: GeoPoint, accuracyMeters?: number | nul
  * Leaflet is loaded from unpkg (the same connectivity bar as the OSM tiles).
  */
 export function buildMapHtml(model: MapModel): string {
+  // Without a configured key CARTO serves a watermarked image with HTTP 200.
+  // Keep the normal street map usable and tint only the tiles, never the pins.
+  const darkTiles = cartoApiKey() ? cartoDarkTileUrl() : null;
   const payload = JSON.stringify(model);
   // Escape for embedding inside a <script> as a JSON assignment.
   const safe = payload.replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
@@ -181,6 +184,7 @@ export function buildMapHtml(model: MapModel): string {
     html, body, #map { margin: 0; padding: 0; height: 100%; width: 100%; background: #f0f0f0; }
     /* A long press drops a pin; it must not select text or open a callout. */
     body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+    ${darkTiles ? "" : ".dark-attr .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(1.25) saturate(.7); }"}
     body.dark-attr, body.dark-attr #map { background: #1e1e1e; }
     .leaflet-control-attribution {
       font-size: 10px !important;
@@ -1078,8 +1082,9 @@ export function buildMapHtml(model: MapModel): string {
       var zoomControl = document.querySelector('.leaflet-control-zoom');
       if (zoomControl) zoomControl.style.display = m.hideZoom ? 'none' : '';
 
-      var url = isDark ? ${JSON.stringify(cartoDarkTileUrl())} : ${JSON.stringify(LIGHT_TILES)};
-      var attr = isDark
+      var carto = isDark && ${JSON.stringify(darkTiles)};
+      var url = carto || ${JSON.stringify(LIGHT_TILES)};
+      var attr = carto
         ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
         : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
       // Rebuild tiles only when the URL actually changes (a theme flip). A

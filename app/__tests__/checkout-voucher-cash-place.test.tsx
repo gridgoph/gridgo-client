@@ -55,7 +55,7 @@ it("still sends the QR reference and screenshot when cash is owed", async () => 
   );
 
   await renderInSafeArea(<CheckoutScreen />);
-  await screen.findByText("WHAT GRIDGO IS PRINTING");
+  await screen.findByText("Your order");
   expect(screen.queryByText("Nothing to pay now")).toBeNull();
 
   await fireEvent.changeText(screen.getByLabelText("Payment reference"), "1234567890123");

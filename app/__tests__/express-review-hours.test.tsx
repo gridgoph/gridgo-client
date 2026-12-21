@@ -108,7 +108,7 @@ it("keeps counter cash quiet below the limit and lets the client send from the c
   expect(screen.queryByText(tomorrow)).toBeNull();
   await rerender(<PrinterCard {...props} card={priced(87000, opens)} />);
   expect(screen.getByText(tomorrow)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Send order" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Review order" })).toBeEnabled();
   await rerender(<PrinterCard {...props} card={priced(92000, opens)} />);
   expect(screen.getByText(tomorrow)).toBeTruthy();
   await rerender(<PrinterCard {...props} card={priced(87000)} />);

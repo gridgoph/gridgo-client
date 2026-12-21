@@ -198,7 +198,7 @@ beforeEach(() => {
 describe("CheckoutScreen, paid in full", () => {
   it("asks for the whole total now, with no balance before delivery", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("Pay in full now")).toBeTruthy();
     // ₱40 + 10% fee = ₱44 printing, + ₱25 delivery: the whole ₱69 is paid now.
@@ -212,7 +212,7 @@ describe("CheckoutScreen, paid in full", () => {
 
   it("titles the QR for the whole total", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     await fireEvent.press(screen.getByLabelText("Show the GRIDGO QR to scan"));
 

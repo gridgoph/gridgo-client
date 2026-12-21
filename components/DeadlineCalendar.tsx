@@ -60,10 +60,9 @@ import {
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
 const MONTHS = [
-  "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
-  "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER",
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
 ] as const;
-const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 /**
  * Two indicators, plus the earliest line on the screen above.
@@ -86,7 +85,7 @@ const PALETTE = {
     past: "#ECECEC",
     onOpen: "#1A1A1A",
     onTight: "#1A1A1A",
-    onPast: "#B4B4B4",
+    onPast: "#686868",
   },
   dark: {
     open: "#FFFFFF",
@@ -94,7 +93,7 @@ const PALETTE = {
     past: "#1F1F1F",
     onOpen: "#1A1A1A",
     onTight: "#1A1A1A",
-    onPast: "#585858",
+    onPast: "#999999",
   },
 } as const;
 
@@ -216,13 +215,6 @@ export function DeadlineCalendar({
     [month, cachedDays],
   );
   const days = pages[1].days;
-
-  const headline = useMemo(() => {
-    const selected = days.find((day) => day.dayKey === selectedDayKey);
-    return selected ?? days.find((day) => day.isToday && day.inMonth) ?? null;
-  }, [days, selectedDayKey]);
-
-  const headlineDate = headline ? new Date(`${headline.dayKey}T12:00:00`) : month;
 
   /*
     Which season messages are open. A chosen day opens the seasons it sits in,
@@ -405,43 +397,15 @@ export function DeadlineCalendar({
 
   return (
     <View>
-      {/*
-        The masthead. The numeral, then the month with the year quieter under
-        it, and the weekday off to the right on the month's own line — the
-        reference's arrangement exactly.
-      */}
-      <Text
-        className="font-bold"
-        // Well past the top of the type scale, deliberately: the date is the
-        // whole question this screen asks. Gold rather than the primary
-        // yellow, which belongs to the one control a screen is for.
-        style={{ fontSize: 88, lineHeight: 90, letterSpacing: -4, color: proposal ? colors.textPrimary : colors.brand }}
-        accessibilityRole="header"
-      >
-        {String(headlineDate.getDate()).padStart(2, "0")}
-      </Text>
-
-      <View className="flex-row items-start justify-between gap-3">
+      <View className="flex-row items-center gap-2">
         <View className="min-w-0 flex-1">
-          <Text className="text-h2 text-text-primary">{MONTHS[headlineDate.getMonth()]}</Text>
-          <Text className="text-h3 text-text-muted">{headlineDate.getFullYear()}</Text>
-        </View>
-
-        <View className="items-end">
-          <Text className="text-h3 text-text-secondary">
-            {WEEKDAY_NAMES[headlineDate.getDay()]}
+          <Text accessibilityRole="header" className="text-h3 text-text-primary">
+            {MONTHS[month.getMonth()]} {month.getFullYear()}
           </Text>
           <ShopClock />
-          {/*
-            Arrows, not a swipe alone. A swipe is invisible until it is guessed
-            at, and reaching another month is the difference between "GRIDGO
-            cannot print this" and "not this month".
-          */}
-          <View className="mt-1 flex-row items-center">
-            <StepButton direction="back" disabled={!canStepBack} onPress={() => stepWithSlide(-1)} />
-            <StepButton direction="forward" disabled={!canStepForward} onPress={() => stepWithSlide(1)} />
-          </View>
         </View>
+        <StepButton direction="back" disabled={!canStepBack} onPress={() => stepWithSlide(-1)} />
+        <StepButton direction="forward" disabled={!canStepForward} onPress={() => stepWithSlide(1)} />
       </View>
 
       <View className="mt-3 flex-row">
@@ -873,7 +837,7 @@ const DayCell = memo(function DayCell({
           // Today wears the accent as a ring, the way the reference marks it.
           borderWidth: day.isToday ? 2 : needsEdge ? 1.5 : 0,
           borderColor: day.isToday ? colors.brand : colors.textPrimary,
-          opacity: paintedChoice(day.choice) === "past" ? 0.5 : 1,
+          opacity: day.inMonth ? 1 : 0.35,
         }}
       >
         {/*
@@ -975,17 +939,9 @@ export function DeadlineCalendarSkeleton() {
 
   return (
     <View accessibilityLabel="Loading which dates are possible">
-      <View
-        style={{
-          width: 150,
-          height: 78,
-          borderRadius: 12,
-          backgroundColor: colors.surfaceVariant,
-        }}
-      />
-      <View style={{ marginTop: 8, gap: 6 }}>
-        <View style={{ width: 130, height: 20, borderRadius: 6, backgroundColor: colors.surfaceVariant }} />
-        <View style={{ width: 70, height: 16, borderRadius: 6, backgroundColor: colors.surfaceVariant }} />
+      <View style={{ gap: 6 }}>
+        <View style={{ width: 165, height: 22, borderRadius: 6, backgroundColor: colors.surfaceVariant }} />
+        <View style={{ width: 120, height: 16, borderRadius: 6, backgroundColor: colors.surfaceVariant }} />
       </View>
 
       <View style={{ marginTop: 24, flexDirection: "row", flexWrap: "wrap" }}>
