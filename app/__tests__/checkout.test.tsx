@@ -561,8 +561,8 @@ describe("CheckoutScreen", () => {
     useCart.setState({ cart: cart({ lines: [] }), loading: false, hydrated: true });
     await renderInSafeArea(<CheckoutScreen />);
 
-    expect(await screen.findByRole("header", { name: "Nothing to print yet" })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Start a print job" }));
+    expect(await screen.findByRole("header", { name: "Your bag is empty" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Browse products" }));
     expect(mockReplace).toHaveBeenCalledWith("/request/category");
   });
 
@@ -574,6 +574,22 @@ describe("CheckoutScreen", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Go to Home" }));
     expect(mockDismissTo).toHaveBeenCalledWith("/(tabs)/home");
     expect(mockReplace).not.toHaveBeenCalledWith("/(tabs)/home");
+  });
+
+  it("retries a failed read of the saved order without inviting a new one", async () => {
+    api.getCart.mockRejectedValueOnce(new Error("Network request failed"));
+    useCart.setState({ cart: null });
+    await renderInSafeArea(<CheckoutScreen />);
+
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("Your bag is empty")).toBeNull();
+    expect(screen.queryByText("Browse products")).toBeNull();
+    expect(useCart.getState().cartId).toBe("cart_1");
+
+    await fireEvent.press(retry);
+    expect(await screen.findByText("WHAT GRIDGO IS PRINTING")).toBeTruthy();
+    expect(api.getCart).toHaveBeenLastCalledWith("cart_1");
+    expect(screen.queryByText("Try again")).toBeNull();
   });
 
   it("does not paint the Pay sheet while an empty basket is still loading", async () => {
@@ -588,7 +604,7 @@ describe("CheckoutScreen", () => {
 
     expect(screen.getByText("Loading your order…")).toBeTruthy();
     expect(screen.queryByText("HOW IT GETS TO YOU")).toBeNull();
-    expect(screen.queryByText("Nothing to print yet")).toBeNull();
+    expect(screen.queryByText("Your bag is empty")).toBeNull();
   });
 
   it("keeps the sheet up when a line only has the compact listing add returned", async () => {

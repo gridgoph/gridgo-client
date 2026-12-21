@@ -43,5 +43,5 @@ it("keeps saying the order is being placed when a refresh drops the checked-out 
   });
 
   expect(await screen.findByText("Placing your order…")).toBeTruthy();
-  expect(screen.queryByText("Nothing to print yet")).toBeNull();
+  expect(screen.queryByText("Your bag is empty")).toBeNull();
 });
