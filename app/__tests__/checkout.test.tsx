@@ -424,7 +424,8 @@ describe("CheckoutScreen", () => {
     expect(screen.getByLabelText("Show the GRIDGO QR to scan")).toBeTruthy();
 
     await fireEvent.press(button);
-    expect(screen.getByLabelText("Show QR")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Go to payment"));
+    expect(screen.getByLabelText("Review total")).toBeTruthy();
     expect(api.checkoutCart).not.toHaveBeenCalled();
     expect(screen.queryByText("Add the screenshot of your QR payment.")).toBeNull();
   });
@@ -539,7 +540,9 @@ describe("CheckoutScreen", () => {
     // The 75% of ₱69.00, over the code it is being sent with.
     expect(screen.getAllByText("₱51.75").length).toBeGreaterThan(0);
     // The parts Operations matches by hand stay out on the sheet behind.
-    expect(screen.getByLabelText("Add screenshot")).toBeTruthy();
+    expect(screen.getAllByLabelText("Add screenshot")).toHaveLength(1);
+    expect(screen.queryByLabelText("Add receipt")).toBeNull();
+    expect(screen.getByLabelText("Review total")).toBeTruthy();
     expect(screen.getByLabelText("Payment reference")).toBeTruthy();
   });
 

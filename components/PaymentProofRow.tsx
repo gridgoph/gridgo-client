@@ -1,5 +1,7 @@
 import { Check, RotateCw, Trash2 } from "lucide-react-native";
 import { ActivityIndicator, Image, Text, View } from "react-native";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
@@ -20,6 +22,7 @@ import { uploadStage, uploadStageLine } from "@/lib/upload/policy";
 export function PaymentProofRow({
   simulated = false,
   compact = false,
+  primaryUpload = false,
   state,
   disabled = false,
   reading,
@@ -31,6 +34,7 @@ export function PaymentProofRow({
 }: {
   simulated?: boolean;
   compact?: boolean;
+  primaryUpload?: boolean;
   state: ReturnType<typeof usePaymentProof>["state"];
   reading: boolean;
   disabled?: boolean;
@@ -46,6 +50,7 @@ export function PaymentProofRow({
   const stored = state.phase === "stored";
   const stage = uploadStage(state.progress);
   const slow = useSlowCheck(sending && stage === "checking");
+  const PickButton = primaryUpload && state.phase === "empty" ? PrimaryButton : SecondaryButton;
   const retryable = state.phase === "failed" && Boolean(onRetry) && Boolean(state.localUri);
 
   return (
@@ -117,22 +122,13 @@ export function PaymentProofRow({
             <Text className="text-button text-text-primary">Try again</Text>
           </Pressable>
         ) : null}
-        <Pressable
+        <PickButton
+          label={stored || retryable ? "Choose another" : "Add screenshot"}
+          accessibilityLabel={stored || retryable ? "Choose another screenshot" : "Add screenshot"}
           onPress={onPick}
           disabled={sending || disabled}
-          accessibilityRole="button"
-          // The name holds the words on the button (Label in Name): a role
-          // or voice-control "Add screenshot" found nothing when it read
-          // "Add the screenshot" (gg-e2e-dev-run-e, checkout).
-          accessibilityLabel={stored || retryable ? "Choose another screenshot" : "Add screenshot"}
-          accessibilityState={{ disabled: sending || disabled }}
-          className={sending || disabled ? "gg-btn-secondary gg-disabled min-w-32 flex-1" : "gg-btn-secondary min-w-32 flex-1"}
-          style={({ pressed }) => (pressed && !sending && !disabled ? { opacity: 0.85 } : undefined)}
-        >
-          <Text className="text-button text-text-primary">
-            {state.phase === "stored" || retryable ? "Choose another" : "Add screenshot"}
-          </Text>
-        </Pressable>
+          className="min-w-32 flex-1"
+        />
         {stored && state.localUri ? (
           <Pressable
             onPress={onView}

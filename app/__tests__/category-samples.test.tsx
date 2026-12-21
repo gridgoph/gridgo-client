@@ -175,7 +175,7 @@ describe("CategoryScreen samples", () => {
     api.productCategoriesNow.mockReturnValue(long);
     api.getProductCategories.mockResolvedValue(long);
     await renderInSafeArea(<CategoryScreen />);
-    await screen.findByText("GRIDGO PRINTS THESE NOW");
+    await screen.findByLabelText(/^Custom apparel/);
 
     await fireEvent.press(screen.getByLabelText("Show as a wall"));
     expect(screen.getByLabelText(/Custom apparel/)).toBeTruthy();
@@ -227,7 +227,7 @@ it("keeps current category prices when an old board request finishes late", asyn
 
 it("shows a newly published subcategory when its tree and board refresh", async () => {
   await renderInSafeArea(<CategoryScreen />);
-  await screen.findByText("GRIDGO PRINTS THESE NOW");
+  await screen.findByLabelText(/^Custom apparel/);
   const name = "New printed notebooks";
   expect(screen.queryByLabelText(new RegExp(name))).toBeNull();
   api.getProductCategories.mockResolvedValue(PRODUCT_CATEGORY_SEED.map((category) =>

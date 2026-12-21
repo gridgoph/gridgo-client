@@ -1,9 +1,11 @@
+import { ChevronRight } from "lucide-react-native";
 import { Text, View, useWindowDimensions } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { GridgoPrice, gridgoPriceLabel } from "@/components/GridgoPrice";
 import { SamplePhoto } from "@/components/SamplePhoto";
 import { ShopHoursLine } from "@/components/ShopHoursLine";
+import { useThemeColors } from "@/hooks/useTheme";
 import { spacing, typography } from "@/constants/theme";
 import type { CatalogItem, CatalogPhoto } from "@/lib/api";
 import { listingSummaryLine, minimumTag, printTimeLine, samplePhotoCacheKey, samplePhotoUri, unitLine } from "@/lib/listing";
@@ -111,14 +113,17 @@ function sampleOriginalUrl(listing: SampleListing | null): string | null {
  * sold on a row of their own — the same strip a shop scans on its own board, minus the
  * press's name. A client picking flyers is choosing the work, not the shop.
  */
-export function CategorySampleRow({ subcategory, listing, onPress, onStalePhoto, hours }: Props) {
+export function CategorySampleRow({
+  subcategory, listing, onPress, onStalePhoto, hours, showExamples = true,
+}: Props & { showExamples?: boolean }) {
+  const colors = useThemeColors();
   const rate = useServiceFeeRateBps();
   const money = moneyLine(listing, rate);
   const summaryLine = listingSummaryLine(listing) ?? printTimeLine(listing);
 
   return (
-    <View className="flex-row items-start gap-3 rounded-card border border-outline bg-surface py-1 pr-4">
-      <View className="w-28 shrink-0">
+    <View className="flex-row items-center gap-3 rounded-card border border-outline-subtle bg-surface pl-3">
+      <View className="w-20 shrink-0 py-3">
         <SamplePhoto
           url={sampleUrl(listing)}
           expiresAt={listing?.photos[0]?.downloadUrlExpiresAt}
@@ -128,43 +133,38 @@ export function CategorySampleRow({ subcategory, listing, onPress, onStalePhoto,
           onStale={onStalePhoto}
           altText={listing?.photos[0]?.altText ?? subcategory.name}
           emptyLabel="No sample"
-          gutter="tight"
+          frame="plain"
         />
       </View>
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={sampleLabel(subcategory.name, money, hours)}
-        accessibilityHint="Finds GRIDGO's printer for this"
-        className="min-w-0 flex-1 gap-1 py-3"
-        style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+        accessibilityLabel={[sampleLabel(subcategory.name, money, null), summaryLine, hours && shopHoursSpoken(hours)].filter(Boolean).join(", ")}
+        accessibilityHint="Choose this product to start a print job"
+        className="gg-touch min-w-0 flex-1 flex-row items-center gap-1 self-stretch py-3 pr-2"
+        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
       >
-        <Text className="text-body font-medium text-text-primary" numberOfLines={2}>
-          {subcategory.name}
-        </Text>
-        {/* The price sits under the name across the card's full width. In a third column beside
-            the text it was held to 42% of the row and one line, so the figure a client compares
-            was the one thing cut off ("From ₱580...."), and the text beside it wrapped into six
-            or seven short lines. Same words, own row; the unit follows it and wraps if it must. */}
-        {money ? (
-          <View className="flex-row flex-wrap items-baseline gap-x-2">
-            <GridgoPrice
-              clientMinor={money.clientMinor}
-              supplierMinor={money.supplierMinor}
-              prefix="From "
-              className="text-body-lg font-medium text-text-primary"
-              waitingWidth="w-20"
-            />
-            <Text className="text-caption text-text-secondary">{money.unit}</Text>
-          </View>
-        ) : null}
-        {subcategory.examples ? (
-          <Text className="text-caption text-text-muted" numberOfLines={2}>
-            {subcategory.examples}
-          </Text>
-        ) : null}
-        {summaryLine ? <Text className="text-caption text-text-muted">{summaryLine}</Text> : null}
-        <ShopHoursLine view={hours ?? null} />
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-body-lg font-bold text-text-primary">{subcategory.name}</Text>
+          {money ? (
+            <View className="flex-row flex-wrap items-baseline gap-x-1.5">
+              <GridgoPrice
+                clientMinor={money.clientMinor}
+                supplierMinor={money.supplierMinor}
+                prefix="From "
+                className="text-body font-medium text-text-primary"
+                waitingWidth="w-20"
+              />
+              <Text className="text-caption text-text-secondary">{money.unit}</Text>
+            </View>
+          ) : null}
+          {showExamples && subcategory.examples ? (
+            <Text className="text-caption text-text-secondary">{subcategory.examples}</Text>
+          ) : null}
+          {summaryLine ? <Text className="text-caption text-text-secondary">{summaryLine}</Text> : null}
+          <ShopHoursLine view={hours ?? null} />
+        </View>
+        <ChevronRight size={16} strokeWidth={2} color={colors.textSecondary} aria-hidden />
       </Pressable>
     </View>
   );

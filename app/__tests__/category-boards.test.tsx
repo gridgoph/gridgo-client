@@ -201,8 +201,24 @@ describe("CategoryScreen with a 13-board directory", () => {
     expect(await screen.findByLabelText(/^Flyers/)).toBeTruthy();
     expect(api.getCatalogShop).toHaveBeenCalledTimes(13);
     // Flyers is not among the products said to be quoted by Operations.
-    expect(screen.getByText(/None of them is on a press today/)).toBeTruthy();
+    expect(screen.getByText(/Contact GRIDGO for pricing/)).toBeTruthy();
   });
+});
+
+it.each([true, false])("shares identical hours only across a fully closed list (both closed: %s)", async (bothClosed) => {
+  mockOpenCategory = "marketing_collateral";
+  const board = (code: string, closed: boolean) => ({
+    ...SHOP,
+    supplierId: code,
+    hours: { isOpenNow: !closed, temporarilyClosed: false, nextOpeningAt: null },
+    services: [{ ...BOARD.services[0], items: [listing(code, 500)] }],
+  });
+  api.catalogBoardPage.mockResolvedValue({ shops: [board("flyers", true), board("brochures", bothClosed)] });
+  await renderInSafeArea(<CategoryScreen />);
+  await screen.findByLabelText(/^Brochures.*₱/);
+  expect(screen.getAllByText("Closed")).toHaveLength(1);
+  expect(Boolean(screen.queryByLabelText(/^Flyers.*Shop closed/))).toBe(!bothClosed);
+  expect(screen.queryByLabelText(/^Brochures.*Shop closed/)).toBeNull();
 });
 
 it("shows the first priced card while the rest load, then adds later prints and the lowest price", async () => {
@@ -218,12 +234,12 @@ it("shows the first priced card while the rest load, then adds later prints and 
     .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
   await renderInSafeArea(<CategoryScreen />);
   expect(await screen.findByLabelText(/^Brochures.*₱5.50/)).toBeTruthy();
-  expect(screen.queryByText(/None of them is on a press today/)).toBeNull();
+  expect(screen.queryByText(/Contact GRIDGO for pricing/)).toBeNull();
   expect(screen.queryByLabelText(/^Flyers/)).toBeNull();
   await act(() => finish(later));
   expect(await screen.findByLabelText(/^Flyers.*₱/)).toBeTruthy();
   expect(screen.getByLabelText(/^Brochures.*₱1.10/)).toBeTruthy();
-  expect(screen.getByText(/None of them is on a press today/)).toBeTruthy();
+  expect(screen.getByText(/Contact GRIDGO for pricing/)).toBeTruthy();
 });
 
 it("retains the priced wall and retries a failed cursor from the end of the list", async () => {
@@ -236,7 +252,7 @@ it("retains the priced wall and retries a failed cursor from the end of the list
   expect(screen.queryByText("Prices not loaded")).toBeNull();
   expect(screen.getByLabelText(/^Custom apparel.*₱/i)).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByText(/None of them is on a press today/)).toBeTruthy();
+  expect(await screen.findByText(/Contact GRIDGO for pricing/)).toBeTruthy();
   expect(api.catalogBoardPage).toHaveBeenLastCalledWith("corporate_event_merch", "more", true);
 });
 
@@ -246,9 +262,9 @@ it("keeps priced cards and offers a retry before drawing any negative availabili
   await renderInSafeArea(<CategoryScreen />);
   const retry = await screen.findByRole("button", { name: "Try again" });
   expect(screen.getByLabelText(/^Custom apparel.*₱/i)).toBeTruthy();
-  expect(screen.queryByText(/None of them is on a press today/)).toBeNull();
+  expect(screen.queryByText(/Contact GRIDGO for pricing/)).toBeNull();
   await fireEvent.press(retry);
-  expect(await screen.findByText(/None of them is on a press today/)).toBeTruthy();
+  expect(await screen.findByText(/Contact GRIDGO for pricing/)).toBeTruthy();
   expect(api.getCatalogShop).toHaveBeenCalledTimes(2);
 });
 

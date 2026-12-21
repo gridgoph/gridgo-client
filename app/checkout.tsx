@@ -241,7 +241,7 @@ export default function CheckoutScreen() {
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
-  const [paymentGuide, setPaymentGuide] = useState<{ quote: string; step: "qr" | "receipt" } | null>(null);
+  const [paymentGuide, setPaymentGuide] = useState<{ quote: string; step: "breakdown" | "proof" } | null>(null);
   /** "About paying by QR": the wallets and the plan, folded until asked for. */
   const [payDetailsOpen, setPayDetailsOpen] = useState(false);
   const [viewingProof, setViewingProof] = useState(false);
@@ -1017,30 +1017,19 @@ export default function CheckoutScreen() {
   const needsPayment =
     blockers[0] === "proof" && !ocrReading && !placing && placeStatus === null &&
     !(travel === "pickup" && !hubPickupEnabled(settings));
-  // Out of hours: when GRIDGO reviews the artwork, and the estimate that
-  // counts it (gridgo-api#203). Never a reason to hold the order back.
-
-  // A change in the cart or amount starts the guide at the new breakdown.
-  // The inline QR and upload controls always work independently of this shortcut.
+  // The footer navigates between the quote and the form. Only the form
+  // opens the QR and the screenshot picker, including after cancellation.
   const quoteKey = JSON.stringify([cartId, reviewedVersion, totals.totalMinor, totals.downpaymentMinor]);
-  const paymentStep = paymentGuide?.quote === quoteKey ? paymentGuide.step : null;
+  const step = paymentGuide?.quote === quoteKey ? paymentGuide.step : null;
+  const readyToUpload = needsPayment && step === "proof";
+  const FooterButton = readyToUpload ? SecondaryButton : PrimaryButton;
   const uploading = proof.state.phase === "sending";
-  const showPaymentQr = () => {
-    setPaymentGuide({ quote: quoteKey, step: "receipt" });
-    setShowQr(true);
-  };
   const guidePayment = () => {
-    if (uploading) return;
-    if (!paymentStep) {
-      setPaymentGuide({ quote: quoteKey, step: "qr" });
-      scrollToField("priceBreakdown");
-      return;
-    }
-    scrollToField("proof");
-    if (paymentStep === "qr") showPaymentQr();
-    else void proof.pick();
+    const next = step === "breakdown" ? "proof" : "breakdown";
+    setPaymentGuide({ quote: quoteKey, step: next });
+    scrollToField(next === "proof" ? "proof" : "priceBreakdown");
   };
-  const paymentLabel = uploading ? "Uploading…" : paymentStep === "receipt" ? "Add receipt" : paymentStep === "qr" ? "Show QR" : "Review total";
+  const paymentLabel = uploading ? "Uploading…" : step === "breakdown" ? "Go to payment" : "Review total";
   const actionLabel = placeStatus === "placed"
     ? "Opening your order…"
     : placeStatus === "checking"
@@ -1073,7 +1062,7 @@ export default function CheckoutScreen() {
                   {totals.totalMinor == null ? "Not yet" : formatPhp(totals.totalMinor)}
                 </Text>
               </View>
-              <PrimaryButton
+              <FooterButton
                 label={actionLabel}
                 accessibilityLabel={needsPayment ? paymentLabel : "Place this order"}
                 disabled={placeLocked || (needsPayment && uploading)}
@@ -1576,7 +1565,10 @@ export default function CheckoutScreen() {
                   </>
                 ) : null}
                 <Pressable
-                  onPress={showPaymentQr}
+                  onPress={() => {
+                    setPaymentGuide({ quote: quoteKey, step: "proof" });
+                    setShowQr(true);
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel="Show the GRIDGO QR to scan"
                   className="gg-touch mt-3 flex-row items-center gap-3 rounded-field bg-surface-variant px-3 py-3"
@@ -1592,6 +1584,7 @@ export default function CheckoutScreen() {
               {multi ? <MultiShopPaymentNote groups={groups} /> : null}
 
               <PaymentProofRow
+                primaryUpload={readyToUpload}
                 compact
                 state={proof.state}
                 reading={ocrReading}

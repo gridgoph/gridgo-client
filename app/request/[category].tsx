@@ -9,6 +9,8 @@ import { CategoryHuntField } from "@/components/CategoryHuntField";
 import { CategorySampleCard, CategorySampleRow } from "@/components/CategorySample";
 import { CategoryViewToggle } from "@/components/CategoryViewToggle";
 import { ErrorState } from "@/components/ErrorState";
+import { HomeCategoryIcon } from "@/components/HomeCategoryIcon";
+import { ShopHoursLine } from "@/components/ShopHoursLine";
 import { FormScreen } from "@/components/FormScreen";
 import { PlanExpressRow, PlanExpressTile } from "@/components/PlanExpressCard";
 import { QuoteInvite } from "@/components/QuoteInvite";
@@ -21,6 +23,7 @@ import { useStartPrintJob } from "@/hooks/useStartPrintJob";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
+import { categoryGlyph } from "@/lib/categoryLook";
 import { isHunting, subcategoryMatchesHunt } from "@/lib/categoryBrowse";
 import { boardListings } from "@/lib/photoLinks";
 import { userFacingError } from "@/lib/copy";
@@ -164,8 +167,8 @@ function Category({ categoryCode }: { categoryCode: string }) {
   const customOnBoards = quotesShown
     ? huntedOnBoards.find((subcategory) => isQuotedProduct(subcategory.code)) ?? null
     : null;
-  const split = huntedOnBoards.length > 0 && huntedQuoted.length > 0 && !hunting;
   const shownQuoted = quotesShown ? huntedQuoted : [];
+  const split = huntedOnBoards.length > 0 && shownQuoted.length > 0 && !hunting;
   const huntMissed = hunting && huntedOnBoards.length === 0 && shownQuoted.length === 0;
   // Search and the wall/list switch earn their place only on a long page (UX review C-14).
   const longPage = onBoards.length + (quotesShown ? quotedByOperations.length : 0) > CATEGORY_TOOLS_FROM;
@@ -186,13 +189,28 @@ function Category({ categoryCode }: { categoryCode: string }) {
     );
   }
 
+  // Compare the same projected hours across the complete, visible list.
+  // Unknown hours and pauses must never be mistaken for a shared reopening.
+  const now = new Date();
+  const hours = huntedOnBoards.map(({ code }) => boards ? subcategoryHoursView(boards, code, now) : null);
+  const first = hours[0];
+  const sharedHours = complete && hours.length > 1 && first?.kind === "closed" &&
+    hours.every((item) => item?.kind === first.kind && item.label === first.label)
+    ? first : null;
+
   return (
-    <FormScreen>
-      {/* The Docs layout on every category (UX review C-14): its short name in the header (`categoryHeaderTitle`), one line under it. */}
+    <FormScreen overScrollMode="never">
       <View className="gg-page pb-16 pt-2">
-        <Text className="text-body text-text-secondary" numberOfLines={2} accessibilityRole="header" accessibilityLabel={category.name}>
-          {category.bestFor || category.name}
-        </Text>
+        <View className="flex-row items-center gap-3">
+          <HomeCategoryIcon glyph={categoryGlyph(category)} express={false} />
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="text-h3 font-bold text-text-primary" accessibilityRole="header" accessibilityLabel={category.name}>
+              {hunting ? "Search results" : "Choose a product"}
+            </Text>
+            {sharedHours ? <ShopHoursLine view={sharedHours} /> : null}
+          </View>
+          {tools ? <CategoryViewToggle view={view} onViewChange={setView} /> : null}
+        </View>
 
         {boardsError && !boards ? (
           <View className="mt-6">
@@ -204,25 +222,15 @@ function Category({ categoryCode }: { categoryCode: string }) {
           </View>
         ) : null}
 
-        <View className="mt-6 gap-3">
-          <View className="flex-row items-center gap-3">
-            <View className="min-w-0 flex-1">
-              {listed && huntedOnBoards.length > 0 ? (
-                <Text className="text-overline text-text-muted">
-                  {split ? "GRIDGO PRINTS THESE NOW" : "ON PRESS TODAY"}
-                </Text>
-              ) : null}
-            </View>
-            {tools ? <CategoryViewToggle view={view} onViewChange={setView} /> : null}
-          </View>
-          {tools ? (
+        {tools ? (
+          <View className="mt-3">
             <CategoryHuntField
               value={hunt}
               onChange={setHunt}
               categoryName={category.name}
             />
-          ) : null}
-        </View>
+          </View>
+        ) : null}
 
         {!boards && !boardsError ? (
           <View
@@ -250,7 +258,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
         ) : null}
 
         {boards && huntedOnBoards.length ? (
-          <View className="mt-3">
+          <View className="mt-4">
             {view === "wall" ? (
               <View className="-mx-1.5 flex-row flex-wrap">
                 {huntedOnBoards.map((subcategory, index) => {
@@ -264,7 +272,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
                           name={subcategory.name}
                           plan={plan}
                           listing={pickListingFor(boards, subcategory.code)}
-                          hours={subcategoryHoursView(boards, subcategory.code)}
+                          hours={sharedHours ? null : hours[index]}
                           onPress={() => openPlan(subcategory)}
                           onStalePhoto={onStalePhoto}
                         />
@@ -273,7 +281,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
                           <CategorySampleCard
                             subcategory={subcategory}
                             listing={pickListingFor(boards, subcategory.code)}
-                            hours={subcategoryHoursView(boards, subcategory.code)}
+                            hours={sharedHours ? null : hours[index]}
                             onPress={() => startJob(category.code, subcategory.code)}
                             onStalePhoto={onStalePhoto}
                           />
@@ -282,7 +290,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
                         <CategorySampleCard
                           subcategory={subcategory}
                           listing={pickListingFor(boards, subcategory.code)}
-                          hours={subcategoryHoursView(boards, subcategory.code)}
+                          hours={sharedHours ? null : hours[index]}
                           onPress={() => startJob(category.code, subcategory.code)}
                           onStalePhoto={onStalePhoto}
                         />
@@ -302,7 +310,7 @@ function Category({ categoryCode }: { categoryCode: string }) {
                         name={subcategory.name}
                         plan={plan}
                         listing={pickListingFor(boards, subcategory.code)}
-                        hours={subcategoryHoursView(boards, subcategory.code)}
+                        hours={sharedHours ? null : hours[index]}
                         onPress={() => openPlan(subcategory)}
                         onStalePhoto={onStalePhoto}
                       />
@@ -312,8 +320,9 @@ function Category({ categoryCode }: { categoryCode: string }) {
                     <CategorySampleRow
                       key={subcategory.code}
                       subcategory={subcategory}
+                      showExamples={hunting}
                       listing={pickListingFor(boards, subcategory.code)}
-                      hours={subcategoryHoursView(boards, subcategory.code)}
+                      hours={sharedHours ? null : hours[index]}
                       onPress={() => startJob(category.code, subcategory.code)}
                       onStalePhoto={onStalePhoto}
                     />
@@ -381,11 +390,10 @@ function QuotedPanel({
   return (
     <View className="mt-8 gap-3">
       {split ? (
-        <Text className="text-overline text-text-muted">QUOTED BY OPERATIONS</Text>
+        <Text className="text-h3 font-bold text-text-primary" accessibilityRole="header">By quote</Text>
       ) : null}
       <Text className="text-body text-text-secondary">
-        GRIDGO prints {split ? "these too" : "these"}. None of them is on a press
-        today, so Operations quotes them with you directly.
+        Contact GRIDGO for pricing on these products.
       </Text>
       <View className="gg-panel gap-4">
         {items.map((subcategory) =>
@@ -401,7 +409,7 @@ function QuotedPanel({
               <View className="min-w-0 flex-1 gap-1">
                 <Text className="text-body-lg text-text-primary">{subcategory.name}</Text>
                 {subcategory.examples ? (
-                  <Text className="text-caption text-text-muted">{subcategory.examples}</Text>
+                  <Text className="text-caption text-text-secondary">{subcategory.examples}</Text>
                 ) : null}
                 <Text className="text-body font-medium text-text-primary">Request a quote</Text>
               </View>
@@ -411,7 +419,7 @@ function QuotedPanel({
             <View key={subcategory.code} className="gap-1">
               <Text className="text-body-lg text-text-primary">{subcategory.name}</Text>
               {subcategory.examples ? (
-                <Text className="text-caption text-text-muted">{subcategory.examples}</Text>
+                <Text className="text-caption text-text-secondary">{subcategory.examples}</Text>
               ) : null}
             </View>
           ),

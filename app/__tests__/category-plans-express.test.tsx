@@ -93,8 +93,8 @@ describe("Specialized & Prototyping plan cards (35BF569B)", () => {
     expect(screen.queryByTestId("plan-express-three_d_printing_scale_models")).toBeNull();
 
     // Packaging is quoted by Operations: hidden here for now, heading kept.
-    expect(screen.getByText("GRIDGO PRINTS THESE NOW")).toBeTruthy();
-    expect(screen.queryByText("QUOTED BY OPERATIONS")).toBeNull();
+    expect(screen.getByText("Choose a product")).toBeTruthy();
+    expect(screen.queryByText("By quote")).toBeNull();
     expect(screen.queryByText("Packaging & Box Production")).toBeNull();
     expect(screen.queryByText("No fixed price for custom work?")).toBeNull();
   });
