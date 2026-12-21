@@ -24,7 +24,7 @@ export function EmptyCheckout({ onStart, onHome }: Props) {
   const compact = height / fontScale < 650;
 
   return (
-    <FormScreen contentContainerStyle={{ flexGrow: 1 }}>
+    <FormScreen overScrollMode="never" contentContainerStyle={{ flexGrow: 1 }}>
       <View className="gg-page grow items-center justify-center py-6">
         <Animated.View
           entering={enter}

@@ -469,6 +469,7 @@ export function QuestStreet({
       {questComplete ? (
         /* Quest complete: the banner takes the HUD's place (67, 14, 256 x 48 with a 5 px drop). */
         <PixelPanel
+          fillHeight
           testID="quest-complete-banner"
           fill={questColors.yellow}
           line={questColors.ink}
@@ -488,6 +489,7 @@ export function QuestStreet({
         <>
           {/* HUD: STAGE 1 (10, 13), stars (90, 13), ? help (334, 10) */}
           <PixelPanel
+            fillHeight
             testID="quest-hud"
             fill={questColors.yellow}
             line={questColors.ink}
@@ -507,7 +509,7 @@ export function QuestStreet({
             accessibilityLabel={`${doneCount} of ${totalSteps} stars done`}
             style={{ position: "absolute", left: 90 * scale, top: 13 * scale, width: 64 * scale, height: 40 * scale }}
           >
-            <PixelPanel fill={HUD_DARK} line={questColors.ink} bevel={HUD_DARK_BEVEL} bevelHeight={4 * scale} radius={6 * scale} style={{ flex: 1 }}>
+            <PixelPanel fillHeight fill={HUD_DARK} line={questColors.ink} bevel={HUD_DARK_BEVEL} bevelHeight={4 * scale} radius={6 * scale} style={{ flex: 1 }}>
               <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 * scale, paddingBottom: 3 * scale }}>
                 <PixelStar cell={2 * scale} color={questColors.yellow} />
                 <QuestLabel bold color={questColors.yellow}>
@@ -531,7 +533,7 @@ export function QuestStreet({
               opacity: pressed ? 0.8 : 1,
             })}
           >
-            <PixelPanel fill={questColors.red} line={questColors.ink} bevel={questColors.redBevel} bevelHeight={5 * scale} radius={6 * scale} style={{ flex: 1 }}>
+            <PixelPanel fillHeight fill={questColors.red} line={questColors.ink} bevel={questColors.redBevel} bevelHeight={5 * scale} radius={6 * scale} style={{ flex: 1 }}>
               <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 4 * scale }}>
                 <PixelText size={Math.round(10 * scale)} color={questColors.white}>
                   ?

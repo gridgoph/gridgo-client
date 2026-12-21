@@ -102,6 +102,7 @@ export function OrderFilterBar({
           scrolling content, so a chip that continues past the edge reads as
           more to come rather than as a chip somebody cut in half. */}
       <ScrollView
+        overScrollMode="never"
         horizontal
         showsHorizontalScrollIndicator={false}
         className="-mx-4"

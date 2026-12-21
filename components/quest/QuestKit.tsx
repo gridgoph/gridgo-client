@@ -24,6 +24,7 @@ export function useQuestPalette(): QuestPalette {
  */
 export function PixelPanel({
   fill,
+  fillHeight = false,
   line,
   lineWidth = 3,
   bevel,
@@ -36,6 +37,8 @@ export function PixelPanel({
   testID,
 }: {
   fill: string;
+  /** Only for panels in a sized slot. Dialogs and labels must fit their content. */
+  fillHeight?: boolean;
   line: string;
   lineWidth?: number;
   bevel?: string;
@@ -65,7 +68,7 @@ export function PixelPanel({
       ) : null}
       <View
         style={{
-          flexGrow: 1,
+          flexGrow: fillHeight ? 1 : 0,
           borderRadius: radius,
           borderWidth: lineWidth,
           borderColor: line,

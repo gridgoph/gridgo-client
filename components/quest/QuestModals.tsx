@@ -114,7 +114,8 @@ function QuestDialog({
   const headerHeight = useContext(HeaderHeightContext) ?? insets.top + 64;
   const roomy = height - insets.top - insets.bottom >= 720;
   const belowStreetTop = headerHeight + streetMetrics(Math.min(width, 480)).height + BELOW_STREET_GAP;
-  const fitsBelowStreet = height - belowStreetTop - insets.bottom - 16 >= BONUS_DIALOG_ROOM;
+  const fontScale = useFontScale();
+  const fitsBelowStreet = fontScale <= 1 && height - belowStreetTop - insets.bottom - 24 >= BONUS_DIALOG_ROOM;
   const place =
     placement === "belowStreet" ? (fitsBelowStreet ? "belowStreet" : "bottom") : roomy ? placement : "center";
   const pop = useSharedValue(reduceMotion ? 1 : 0);
@@ -139,35 +140,22 @@ function QuestDialog({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
-      {placement === "top" ? (
-        <ScrollView
-          testID="quest-level-scroll"
-          style={{ flex: 1, backgroundColor: palette.scrim }}
-          contentContainerStyle={{
-            flexGrow: 1,
-            alignItems: "center",
-            justifyContent: roomy ? "flex-start" : "center",
-            paddingTop: roomy ? insets.top + 80 : 24,
-            paddingBottom: insets.bottom + 24,
-          }}
-          bounces={false}
-        >
-          {panel}
-        </ScrollView>
-      ) : (
-        <View
-          style={{
-            flex: 1,
-            alignItems: "center",
-            justifyContent: place === "belowStreet" ? "flex-start" : place === "bottom" ? "flex-end" : "center",
-            backgroundColor: palette.scrim,
-            paddingTop: place === "belowStreet" ? belowStreetTop : 24,
-            paddingBottom: place === "bottom" ? insets.bottom + 24 : 24,
-          }}
-        >
-          {panel}
-        </View>
-      )}
+      <ScrollView
+        key={testID}
+        testID={placement === "top" ? "quest-level-scroll" : testID + "-scroll"}
+        overScrollMode="never"
+        bounces={false}
+        style={{ flex: 1, backgroundColor: palette.scrim }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          alignItems: "center",
+          justifyContent: place === "center" ? "center" : place === "bottom" ? "flex-end" : "flex-start",
+          paddingTop: place === "belowStreet" ? belowStreetTop : place === "top" ? insets.top + 80 : insets.top + 24,
+          paddingBottom: insets.bottom + 24,
+        }}
+      >
+        {panel}
+      </ScrollView>
     </Modal>
   );
 }
@@ -269,7 +257,7 @@ function LevelClearBody({
                 paddingVertical: 8,
               }}
             >
-              <PixelPanel fill={questColors.white} line={questColors.ink} radius={2} style={{ width: 42, height: 36 }}>
+              <PixelPanel fillHeight fill={questColors.white} line={questColors.ink} radius={2} style={{ width: 42, height: 36 }}>
                 <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
                   <PixelText size={8} color={questColors.ink}>
                     {level + 1}
@@ -314,14 +302,14 @@ function StreetSnapshot({
     <PixelPanel fill={questColors.white} line={questColors.ink} radius={2}>
       <View
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        style={{ height: Math.round(SNAPSHOT_ROWS * (scale || 326 / STREET_WIDTH)), overflow: "hidden" }}
+        style={{ width: "100%", aspectRatio: STREET_WIDTH / SNAPSHOT_ROWS, overflow: "hidden" }}
       >
         {width > 0 ? (
           <>
             <Image
               testID={`quest-modal-stage-${stage}`}
               source={images.quest.stages[stage]}
-              resizeMode="stretch"
+              resizeMode="contain"
               fadeDuration={0}
               style={[{ position: "absolute", left: 0, top: -SNAPSHOT_TOP * scale, width, height: STREET_HEIGHT * scale }, PIXEL_IMAGE_STYLE]}
             />
@@ -337,7 +325,7 @@ function StreetSnapshot({
             >
               <Image
                 source={crowned ? images.quest.xenoCrown : images.quest.xeno}
-                resizeMode="stretch"
+                resizeMode="contain"
                 fadeDuration={0}
                 style={[{ width: XENO_BOX.stripWidth * scale, height: XENO_BOX.height * scale }, PIXEL_IMAGE_STYLE]}
               />
@@ -379,7 +367,7 @@ function BonusBody({
       </PixelText>
       <Image
         source={sprite}
-        resizeMode="stretch"
+        resizeMode="contain"
         fadeDuration={0}
         style={[{ marginTop: 16, width: spriteWidth, height: spriteHeight }, PIXEL_IMAGE_STYLE]}
       />
@@ -405,7 +393,7 @@ function QuestButton({ label, onPress, testID }: { label: string; onPress: () =>
       accessibilityLabel={label}
       style={({ pressed }) => ({ height: 58, opacity: pressed ? 0.85 : 1 })}
     >
-      <PixelPanel fill={questColors.yellow} line={questColors.ink} bevel={questColors.yellowBevel} bevelHeight={5} radius={6} style={{ flex: 1 }}>
+      <PixelPanel fillHeight fill={questColors.yellow} line={questColors.ink} bevel={questColors.yellowBevel} bevelHeight={5} radius={6} style={{ flex: 1 }}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 4 }}>
           <PixelText size={9} color={questColors.yellowOn} numberOfLines={1} adjustsFontSizeToFit>
             {label}
@@ -424,25 +412,23 @@ export function QuestHelpModal({ open, onClose }: { open: boolean; onClose: () =
 
   return (
     <QuestDialog testID="quest-help-modal" onClose={onClose}>
-      <View style={{ paddingTop: 16, paddingBottom: 16, paddingHorizontal: 14, maxHeight: 560 }}>
+      <View style={{ paddingTop: 16, paddingBottom: 16, paddingHorizontal: 14 }}>
         <PixelText size={10} color={palette.yellowInk} style={{ textAlign: "center" }}>
           HOW IT WORKS
         </PixelText>
-        <ScrollView style={{ marginTop: 14 }} showsVerticalScrollIndicator={false}>
-          <View style={{ gap: 10 }}>
-            <Text style={[line, { color: palette.title }]}>
-              Each Founding User step you finish on a real GRIDGO order builds Xeno&apos;s shop one level, from the empty lot to the road to Stage 2.
-            </Text>
-            <Text style={line}>A step counts once GRIDGO confirms it. Tap a tile to see what it builds.</Text>
-            <Text style={line}>
-              Finish all five for your Founding User label and a voucher valid {FOUNDING_TESTER_REWARD_DAYS} days.
-            </Text>
-            <Text style={line}>
-              The park gets a gold trophy when GRIDGO accepts a bug report of yours, and a friend at a drafting table when a friend signs up with your link.
-            </Text>
-            <Text style={[line, { fontSize: 14, color: palette.label }]}>Tap Xeno, the durian cart or Mt. Apo for fun. Nothing is saved.</Text>
-          </View>
-        </ScrollView>
+        <View style={{ marginTop: 14, gap: 10 }}>
+          <Text style={[line, { color: palette.title }]}>
+            Each Founding User step you finish on a real GRIDGO order builds Xeno&apos;s shop one level, from the empty lot to the road to Stage 2.
+          </Text>
+          <Text style={line}>A step counts once GRIDGO confirms it. Tap a tile to see what it builds.</Text>
+          <Text style={line}>
+            Finish all five for your Founding User label and a voucher valid {FOUNDING_TESTER_REWARD_DAYS} days.
+          </Text>
+          <Text style={line}>
+            The park gets a gold trophy when GRIDGO accepts a bug report of yours, and a friend at a drafting table when a friend signs up with your link.
+          </Text>
+          <Text style={[line, { fontSize: 14, color: palette.label }]}>Tap Xeno, the durian cart or Mt. Apo for fun. Nothing is saved.</Text>
+        </View>
         <View style={{ marginTop: 16 }}>
           <QuestButton testID="quest-help-close" label="GOT IT" onPress={onClose} />
         </View>

@@ -1,4 +1,4 @@
-import { type StyleProp, type ViewStyle } from "react-native";
+import { type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import type { ReactNode, Ref } from "react";
 
@@ -23,6 +23,7 @@ type Props = {
    */
   edges?: readonly Edge[];
   contentContainerStyle?: StyleProp<ViewStyle>;
+  overScrollMode?: ScrollViewProps["overScrollMode"];
   children: ReactNode;
   /**
    * Anything that belongs beside the scroll rather than inside it — the
@@ -74,6 +75,7 @@ type Props = {
 export function FormScreen({
   edges = BOTTOM_ONLY,
   contentContainerStyle,
+  overScrollMode,
   children,
   overlay,
   footer,
@@ -86,6 +88,7 @@ export function FormScreen({
     <Screen edges={edges}>
       <KeyboardAwareScrollView
         ref={scrollRef as never}
+        overScrollMode={overScrollMode}
         style={{ flex: 1, backgroundColor: colors.canvas }}
         contentContainerStyle={contentContainerStyle}
         bottomOffset={bottomOffset}

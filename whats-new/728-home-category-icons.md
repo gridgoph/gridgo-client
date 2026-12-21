@@ -1,1 +1,0 @@
-- Shop by category on Home has new illustrations and more room for names in light and dark mode.

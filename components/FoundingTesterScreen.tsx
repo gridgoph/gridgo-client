@@ -215,7 +215,7 @@ export function FoundingTesterScreen({ popup = false }: { popup?: boolean }) {
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView style={{ flex: 1, backgroundColor: palette.page }} contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView overScrollMode="never" style={{ flex: 1, backgroundColor: palette.page }} contentContainerStyle={{ paddingBottom: 32 }}>
         {view ? (
           <>
             {/* 1. 8-bit Davao street + HUD (exact 390:420, no layout shift) */}
@@ -407,7 +407,7 @@ function PixelButton({
       accessibilityLabel={label}
       style={({ pressed }) => ({ height, opacity: pressed ? 0.85 : 1 })}
     >
-      <PixelPanel fill={questColors.yellow} line={questColors.ink} bevel={questColors.yellowBevel} bevelHeight={5} radius={6} style={{ flex: 1 }}>
+      <PixelPanel fillHeight fill={questColors.yellow} line={questColors.ink} bevel={questColors.yellowBevel} bevelHeight={5} radius={6} style={{ flex: 1 }}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 4 }}>
           <PixelText size={9} color={questColors.yellowOn}>
             {label}
@@ -510,7 +510,7 @@ function UpgradeTile({
       accessibilityLabel={stepAccessibilityLabel(step, index, total)}
       style={({ pressed }) => ({ flex: 1, height: 72, opacity: pressed ? 0.8 : 1 })}
     >
-      <PixelPanel fill={fill} line={line} bevel={bevel} bevelHeight={4} radius={8} style={{ flex: 1 }}>
+      <PixelPanel fillHeight fill={fill} line={line} bevel={bevel} bevelHeight={4} radius={8} style={{ flex: 1 }}>
         <Animated.View style={[{ flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingBottom: 4 }, isNext ? blinkStyle : undefined]}>
           {Icon ? (
             <Icon size={24} color={ink} strokeWidth={2} />
@@ -669,7 +669,7 @@ function RewardRow({
   const palette = useQuestPalette();
   return (
     <View accessible accessibilityLabel={`${title}. ${detail}`} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <PixelPanel fill={iconFill} line={questColors.ink} radius={6} style={{ width: 50, height: 46 }}>
+      <PixelPanel fillHeight fill={iconFill} line={questColors.ink} radius={6} style={{ width: 50, height: 46 }}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <Icon size={22} color={questColors.ink} strokeWidth={2.25} />
         </View>
@@ -732,9 +732,9 @@ function FooterTile({
       accessibilityLabel={`${title}. ${detail}`}
       style={({ pressed }) => ({ flex: 1, minHeight: 102, opacity: pressed ? 0.8 : 1 })}
     >
-      <PixelPanel fill={palette.panel} line={palette.footerLine} bevel={palette.line} bevelHeight={4} radius={10} style={{ flex: 1 }}>
+      <PixelPanel fillHeight fill={palette.panel} line={palette.footerLine} bevel={palette.line} bevelHeight={4} radius={10} style={{ flex: 1 }}>
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 14, paddingRight: 6, paddingVertical: 10 }}>
-          <PixelPanel fill={highlight ? questColors.yellow : palette.panelHigh} line={palette.line} lineWidth={2} radius={6} style={{ width: 40, height: 40 }}>
+          <PixelPanel fillHeight fill={highlight ? questColors.yellow : palette.panelHigh} line={palette.line} lineWidth={2} radius={6} style={{ width: 40, height: 40 }}>
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
               <Icon size={20} color={highlight ? questColors.ink : palette.title} strokeWidth={2} />
             </View>

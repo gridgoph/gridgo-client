@@ -458,7 +458,7 @@ export default function HomeScreen() {
   const [promoTileHeight, setPromoTileHeight] = useState(0);
   const { width: windowWidth } = useWindowDimensions();
   const fontScale = useFontScale();
-  const stackBottomTiles = homeTilesStack(windowWidth, fontScale);
+  const stackBottomTiles = homeTilesStack(windowWidth, fontScale, promos);
   const bottomRowMinHeight = Math.max(smartTileHeight, reorderTileHeight, promos.length ? promoTileHeight : 0);
   const rotatingMinHeight = stackBottomTiles
     ? Math.max(reorderTileHeight, promos.length ? promoTileHeight : 0)
@@ -473,6 +473,7 @@ export default function HomeScreen() {
         nothing scrolls unless the phone is too small to hold it.
       */}
       <KeyboardAwareScrollView
+        overScrollMode="never"
         className="gg-screen"
         contentContainerStyle={{ flexGrow: 1 }}
         bottomOffset={KEYBOARD_CARET_GAP}
@@ -605,6 +606,7 @@ export default function HomeScreen() {
                   reorder={
                     <GuideTarget step="home.express" className="grow">
                       <HomeExpressTile
+                        stacked={stackBottomTiles}
                         minHeight={rotatingMinHeight}
                         onIntrinsicHeight={setReorderTileHeight}
                         onPress={() => {

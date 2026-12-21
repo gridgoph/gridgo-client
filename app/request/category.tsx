@@ -101,7 +101,7 @@ export default function ChooseCategoryScreen() {
       once the list is longer than the screen the field has to be scrolled
       clear of the keyboard rather than left underneath it.
     */
-    <FormScreen>
+    <FormScreen overScrollMode="never">
       <View className="gg-page pb-16 pt-2">
         {/* The one bold moment on this screen. Everything below stays quiet. */}
         <Text className="text-h2 text-text-primary">What are you printing?</Text>

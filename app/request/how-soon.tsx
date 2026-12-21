@@ -62,6 +62,7 @@ function HowSoonQuestion({ plan, target }: ReturnType<typeof readHowSoonParams>)
   return (
     <Screen edges={["bottom"]}>
       <ScrollView
+        overScrollMode="never"
         className="gg-screen flex-1"
         contentContainerClassName="gg-page grow items-center justify-center py-6"
       >

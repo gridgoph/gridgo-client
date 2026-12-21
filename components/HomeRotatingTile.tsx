@@ -86,7 +86,7 @@ function Rotator({
   const cardMinHeight = Math.max(HOME_TILE_MIN_HEIGHT, minHeight ?? 0, maxPromoHeight);
 
   useEffect(() => {
-    if (maxPromoHeight > 0) onIntrinsicHeight?.(maxPromoHeight);
+    onIntrinsicHeight?.(maxPromoHeight);
   }, [maxPromoHeight, onIntrinsicHeight]);
   const reducedMotion = useReducedMotion();
   const slides = homeSlides(promos);
@@ -199,6 +199,7 @@ function Rotator({
       onTouchCancel={release}
     >
       <ScrollView
+        overScrollMode="never"
         ref={scroll}
         testID="home-rotating-scroll"
         horizontal
@@ -227,6 +228,7 @@ function Rotator({
               ) : (
                 <HomePromoTile
                   promo={page.promo}
+                  stacked={stacked}
                   minHeight={cardMinHeight}
                   onIntrinsicHeight={(height) =>
                     setPromoHeights((prev) => (prev[page.promo.id] === height ? prev : { ...prev, [page.promo.id]: height }))

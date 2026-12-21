@@ -199,6 +199,7 @@ export function QuickActionsSheet({ bottom }: { bottom: number }) {
           <Text className="text-h2 text-text-primary" accessibilityRole="header">Quick actions</Text>
         </View>
         <ScrollView
+          overScrollMode="never"
           testID="quick-actions-list"
           contentContainerClassName="gg-page pb-7"
           alwaysBounceVertical={false}

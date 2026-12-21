@@ -133,7 +133,7 @@ export default function AccountScreen() {
 
   return (
     <TabScreen>
-      <ScrollView className="gg-screen" showsVerticalScrollIndicator={false}>
+      <ScrollView overScrollMode="never" className="gg-screen" showsVerticalScrollIndicator={false}>
         <View className="gg-page gap-4 pt-2" style={{ paddingBottom: tabPad }}>
           <ScreenHeader title="Account" />
 

@@ -8,6 +8,7 @@ type Props = {
   onPress: () => void;
   onIntrinsicHeight?: (height: number) => void;
   minHeight?: number;
+  stacked?: boolean;
 };
 
 /**
@@ -16,7 +17,7 @@ type Props = {
  * tab and in the "+" sheet. Yellow by the captain's call: on Home it is the
  * one way to print a document now.
  */
-export function HomeExpressTile({ onPress, onIntrinsicHeight, minHeight }: Props) {
+export function HomeExpressTile({ onPress, onIntrinsicHeight, minHeight, stacked }: Props) {
   const colors = useThemeColors();
   const floor = Math.max(HOME_TILE_MIN_HEIGHT, minHeight ?? 0);
   return (
@@ -31,6 +32,7 @@ export function HomeExpressTile({ onPress, onIntrinsicHeight, minHeight }: Props
       {({ pressed }) => (
         <>
           <HomeTileSlots
+            centerBody={stacked}
             onIntrinsicHeight={onIntrinsicHeight}
             top={
               <View

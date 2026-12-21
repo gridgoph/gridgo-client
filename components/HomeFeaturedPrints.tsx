@@ -117,6 +117,7 @@ export function HomeFeaturedPrints({ samples, loading, onPick, onSeeAll, onStale
           </View>
         ) : (
           <FlatList
+            overScrollMode="never"
             testID="featured-row"
             horizontal
             data={samples}

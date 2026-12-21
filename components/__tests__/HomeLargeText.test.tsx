@@ -76,6 +76,16 @@ it("stacks Home's lower tiles into one full-width column at 2.0x and on narrow p
   expect(homeTilesStack(320, 2.0)).toBe(true);
 });
 
+it("keeps a long promotion from stretching the job card and recovers when the feed changes", () => {
+  const longName = { ...PROMO, name: "Davao print and design cooperative for schools and local businesses" };
+  const longLink = { ...PROMO, linkText: "Reserve a slot for your entire campus group today" };
+  expect(homeTilesStack(360, 1, [PROMO])).toBe(false);
+  expect(homeTilesStack(360, 1, [PROMO, longName])).toBe(true);
+  expect(homeTilesStack(360, 1, [longLink])).toBe(true);
+  expect(homeTilesStack(820, 1, [longName])).toBe(false);
+  expect(homeTilesStack(360, 1, [])).toBe(false);
+});
+
 it("drops flexBasis 0 on HomeRotatingTile when stacked so the full-width carousel keeps its height", async () => {
   await render(
     <HomeRotatingTile

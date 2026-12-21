@@ -155,6 +155,7 @@ function OrdersList() {
           the keyboard-aware scroll like every other one — the tab bar sits at
           the bottom and a covered field would be invisible behind it. */}
       <KeyboardAwareScrollView
+        overScrollMode="never"
         className="gg-screen"
         bottomOffset={KEYBOARD_CARET_GAP}
         keyboardShouldPersistTaps="handled"

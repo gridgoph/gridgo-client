@@ -106,7 +106,7 @@ export default function DocsScreen() {
     */
     <Screen edges={["bottom"]}>
       <HomeEscape />
-      <ScrollView className="gg-screen" contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView overScrollMode="never" className="gg-screen" contentContainerStyle={{ paddingBottom: 32 }}>
         <View className="gg-page pt-2">
           {error ? (
             <ErrorState label={boards?.length ? "Some products did not load" : "Products not loaded"} body={error} onRetry={() => void load()} />

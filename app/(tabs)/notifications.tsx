@@ -19,6 +19,7 @@ export default function NotificationsScreen() {
   return (
     <TabScreen>
       <ScrollView
+        overScrollMode="never"
         className="gg-screen"
         onScroll={list.onScroll}
         scrollEventThrottle={16}

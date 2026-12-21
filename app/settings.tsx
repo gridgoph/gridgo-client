@@ -31,7 +31,7 @@ export default function SettingsScreen() {
   return (
     /* Bottom only — the stack header above has already cleared the status bar. */
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen">
+      <ScrollView overScrollMode="never" className="gg-screen">
         <View className="gg-page gap-6 pb-12 pt-4">
           <Pressable
             accessibilityRole="button"

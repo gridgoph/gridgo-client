@@ -1,1 +1,1 @@
-- Choose a theme, browse illustrated print categories and see what’s due on each order.
+- Choose your theme, browse illustrated print options and see what’s due on each order.

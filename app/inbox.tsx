@@ -21,6 +21,7 @@ export default function InboxScreen() {
     /* Bottom only — the stack header above has already cleared the status bar. */
     <Screen edges={["bottom"]}>
       <ScrollView
+        overScrollMode="never"
         className="gg-screen"
         onScroll={list.onScroll}
         scrollEventThrottle={16}

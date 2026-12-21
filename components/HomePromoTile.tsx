@@ -18,6 +18,7 @@ type Props = {
   onCardImageError?: (uri: string) => void;
   onIntrinsicHeight?: (height: number) => void;
   minHeight?: number;
+  stacked?: boolean;
 };
 
 /**
@@ -37,7 +38,7 @@ type Props = {
  * which React Native's `Pressable` does not invoke and `View` ignores — dropping
  * `backgroundColor` and `borderColor` on Android and iOS.
  */
-export function HomePromoTile({ promo, onPress, onCardImageError, onIntrinsicHeight, minHeight }: Props) {
+export function HomePromoTile({ promo, onPress, onCardImageError, onIntrinsicHeight, minHeight, stacked }: Props) {
   const colors = useThemeColors();
   // The failure belongs to the URL that failed: the next feed's fresh link gets its own attempt.
   const [failedCardUri, setFailedCardUri] = useState<string | null>(null);
@@ -107,7 +108,10 @@ export function HomePromoTile({ promo, onPress, onCardImageError, onIntrinsicHei
             }
             title={
               <View className="flex-row items-center gap-1" style={{ minWidth: 0 }}>
-                <Text className="flex-1 text-h3" style={{ minWidth: 0, color: card.ink }}>
+                <Text
+                  className={stacked ? "flex-1 text-body-lg font-bold" : "flex-1 text-h3"}
+                  style={{ minWidth: 0, color: card.ink }}
+                >
                   {promo.name}
                 </Text>
                 {promo.tapAction === "link" ? (

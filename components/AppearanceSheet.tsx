@@ -24,7 +24,7 @@ export function AppearanceSheet({ open, onClose }: { open: boolean; onClose: () 
 
   return (
     <Sheet title="Appearance" open={open} onClose={onClose} header="grabber" maxHeightRatio={0.9}>
-      <ScrollView bounces={false} contentContainerClassName="w-full max-w-xl self-center gap-3 px-4 pb-4">
+      <ScrollView overScrollMode="never" bounces={false} contentContainerClassName="w-full max-w-xl self-center gap-3 px-4 pb-4">
         <View className="flex-row items-center gap-2">
           <Text accessibilityRole="header" className="min-w-0 flex-1 text-h2 text-text-primary">Appearance</Text>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"
