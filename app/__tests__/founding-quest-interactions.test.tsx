@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 
 import FoundingTesterScreen from "@/app/founding-tester";
 import { foundingTesterView } from "@/lib/foundingTester";
@@ -101,6 +101,31 @@ it("plays Level clear once when GRIDGO confirms a new step, then closes on CONTI
   await fireEvent.press(screen.getByTestId("quest-modal-continue"));
   expect(screen.queryByTestId("quest-modal-level_clear")).toBeNull();
   expect(useFoundingTester.getState().questMemory.u1?.seenSteps).toBe(2);
+});
+
+it("keeps the delivery scooter upgrade, next step and Continue in the same scrollable dialog", async () => {
+  const tracked = {
+    ...STEPS_TWO_DONE,
+    completedCount: 3,
+    missions: { ...STEPS_TWO_DONE.missions, tracked: true },
+  };
+  setUpTester(tracked);
+  api.getFoundingTester.mockResolvedValue({
+    serverTime: "2026-12-10T08:00:00.000Z",
+    foundingTester: tracked,
+    invites: { code: null, link: null, invited: 0, joined: 0, completed: 0 },
+  });
+  useFoundingTester.setState({ questMemory: { u1: { seenSteps: 2 } } });
+  await renderScreen(<FoundingTesterScreen />);
+
+  const dialog = within(await screen.findByTestId("quest-level-scroll"));
+  const badge = within(dialog.getByTestId("quest-upgrade-badge"));
+  expect(badge.getByText("NEW: DELIVERY SCOOTER")).toBeTruthy();
+  expect(dialog.getByLabelText("3 of 5 stars")).toBeTruthy();
+  expect(dialog.getByText("Receive your order")).toBeTruthy();
+  await fireEvent.press(dialog.getByRole("button", { name: "CONTINUE" }));
+  expect(screen.queryByTestId("quest-level-scroll")).toBeNull();
+  expect(useFoundingTester.getState().questMemory.u1?.seenSteps).toBe(3);
 });
 
 it("shows Quest complete after step 5 and spends the moment once its stars have popped", async () => {

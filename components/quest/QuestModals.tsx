@@ -18,6 +18,7 @@ import { PixelPanel, PixelStar, PixelText, QuestLabel, useQuestPalette } from "@
 import { fontFamily } from "@/constants/fonts";
 import { images, type QuestStageKey } from "@/constants/images";
 import { questColors } from "@/constants/theme";
+import { useFontScale } from "@/hooks/useFontScale";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { STREET_HEIGHT, STREET_WIDTH, XENO_BOX, levelSpec, streetMetrics, type QuestMoment } from "@/lib/foundingQuest";
 import { FOUNDING_TESTER_REWARD_DAYS, type StepRow } from "@/lib/foundingTester";
@@ -128,24 +129,45 @@ function QuestDialog({
 
   const style = useAnimatedStyle(() => ({ opacity: pop.value, transform: [{ scale: 0.92 + pop.value * 0.08 }] }));
 
+  const panel = (
+    <Animated.View testID={testID} style={[{ width: Math.min(MODAL_WIDTH, width - 40) }, style]}>
+      <PixelPanel fill={palette.panel} line={questColors.yellow} lineWidth={4} drop={questColors.yellowDrop} dropHeight={8} radius={12}>
+        {children}
+      </PixelPanel>
+    </Animated.View>
+  );
+
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
-      <View
-        style={{
-          flex: 1,
-          alignItems: "center",
-          justifyContent: place === "top" || place === "belowStreet" ? "flex-start" : place === "bottom" ? "flex-end" : "center",
-          backgroundColor: palette.scrim,
-          paddingTop: place === "top" ? insets.top + 80 : place === "belowStreet" ? belowStreetTop : 24,
-          paddingBottom: place === "bottom" ? insets.bottom + 24 : 24,
-        }}
-      >
-        <Animated.View testID={testID} style={[{ width: Math.min(MODAL_WIDTH, width - 40) }, style]}>
-          <PixelPanel fill={palette.panel} line={questColors.yellow} lineWidth={4} drop={questColors.yellowDrop} dropHeight={8} radius={12}>
-            {children}
-          </PixelPanel>
-        </Animated.View>
-      </View>
+      {placement === "top" ? (
+        <ScrollView
+          testID="quest-level-scroll"
+          style={{ flex: 1, backgroundColor: palette.scrim }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: "center",
+            justifyContent: roomy ? "flex-start" : "center",
+            paddingTop: roomy ? insets.top + 80 : 24,
+            paddingBottom: insets.bottom + 24,
+          }}
+          bounces={false}
+        >
+          {panel}
+        </ScrollView>
+      ) : (
+        <View
+          style={{
+            flex: 1,
+            alignItems: "center",
+            justifyContent: place === "belowStreet" ? "flex-start" : place === "bottom" ? "flex-end" : "center",
+            backgroundColor: palette.scrim,
+            paddingTop: place === "belowStreet" ? belowStreetTop : 24,
+            paddingBottom: place === "bottom" ? insets.bottom + 24 : 24,
+          }}
+        >
+          {panel}
+        </View>
+      )}
     </Modal>
   );
 }
@@ -167,6 +189,7 @@ function LevelClearBody({
   const palette = useQuestPalette();
   const reduceMotion = useReducedMotion();
   const spec = levelSpec(level);
+  const stacked = useFontScale() > 1.5;
   const [shown, setShown] = useState<QuestStageKey>(reduceMotion ? toStage : fromStage);
   const flash = useSharedValue(0);
   const tag = useSharedValue(reduceMotion ? 1 : 0);
@@ -189,8 +212,10 @@ function LevelClearBody({
       <QuestLabel color={palette.label}>LEVEL {level}</QuestLabel>
       <PixelText
         size={20}
+        numberOfLines={1}
+        adjustsFontSizeToFit
         color={palette.yellowInk}
-        style={{ marginTop: 14, textShadowColor: questColors.yellowDrop, textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 0 }}
+        style={{ maxWidth: "92%", marginTop: 14, textShadowColor: questColors.yellowDrop, textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 0 }}
       >
         CLEAR!
       </PixelText>
@@ -199,14 +224,24 @@ function LevelClearBody({
         <StreetSnapshot stage={shown} crowned={toStage >= 5} flash={flash} />
       </View>
 
-      <Animated.View style={[{ marginTop: 12 }, tagStyle]}>
-        <PixelPanel fill={questColors.yellow} line={questColors.ink} radius={4}>
-          <View style={{ height: 26, justifyContent: "center", paddingHorizontal: 12 }}>
-            <QuestLabel bold color={questColors.yellowOn}>
-              NEW: {spec.upgrade.toUpperCase()}
-            </QuestLabel>
-          </View>
-        </PixelPanel>
+      {/* Size the badge to its label. A growing panel in this animated wrapper
+          can take the full window height during native modal measurement. */}
+      <Animated.View
+        testID="quest-upgrade-badge"
+        style={[{
+          marginTop: 12,
+          maxWidth: "92%",
+          paddingHorizontal: 12,
+          paddingVertical: 6,
+          borderWidth: 3,
+          borderRadius: 4,
+          borderColor: questColors.ink,
+          backgroundColor: questColors.yellow,
+        }, tagStyle]}
+      >
+        <QuestLabel bold color={questColors.yellowOn} style={{ textAlign: "center" }}>
+          NEW: {spec.upgrade.toUpperCase()}
+        </QuestLabel>
       </Animated.View>
 
       <View style={{ marginTop: 12, flexDirection: "row", gap: 14 }} accessible accessibilityLabel={`${level} of 5 stars`}>
@@ -224,7 +259,16 @@ function LevelClearBody({
       <View style={{ marginTop: 14, alignSelf: "stretch", paddingHorizontal: 14, gap: 12 }}>
         {nextStep ? (
           <PixelPanel fill={palette.panelHigh} line={palette.line} radius={6}>
-            <View style={{ height: 60, flexDirection: "row", alignItems: "center", gap: 16, paddingHorizontal: 12 }}>
+            <View
+              style={{
+                minHeight: 60,
+                flexDirection: stacked ? "column" : "row",
+                alignItems: "center",
+                gap: stacked ? 6 : 16,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+              }}
+            >
               <PixelPanel fill={questColors.white} line={questColors.ink} radius={2} style={{ width: 42, height: 36 }}>
                 <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
                   <PixelText size={8} color={questColors.ink}>
@@ -232,9 +276,9 @@ function LevelClearBody({
                   </PixelText>
                 </View>
               </PixelPanel>
-              <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={stacked ? { alignItems: "center" } : { flex: 1, minWidth: 0 }}>
                 <QuestLabel color={palette.yellowInk}>NEXT LEVEL</QuestLabel>
-                <Text numberOfLines={1} style={{ marginTop: 2, fontFamily: fontFamily.bold, fontSize: 18, lineHeight: 24, color: palette.title }}>
+                <Text style={{ marginTop: 2, fontFamily: fontFamily.bold, fontSize: 18, lineHeight: 24, color: palette.title, textAlign: stacked ? "center" : "left" }}>
                   {nextStep.title}
                 </Text>
               </View>
@@ -363,7 +407,7 @@ function QuestButton({ label, onPress, testID }: { label: string; onPress: () =>
     >
       <PixelPanel fill={questColors.yellow} line={questColors.ink} bevel={questColors.yellowBevel} bevelHeight={5} radius={6} style={{ flex: 1 }}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 4 }}>
-          <PixelText size={9} color={questColors.yellowOn}>
+          <PixelText size={9} color={questColors.yellowOn} numberOfLines={1} adjustsFontSizeToFit>
             {label}
           </PixelText>
         </View>

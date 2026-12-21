@@ -121,6 +121,7 @@ export function PixelText({
   children,
   testID,
   numberOfLines,
+  adjustsFontSizeToFit,
 }: {
   size: number;
   color: string;
@@ -128,11 +129,13 @@ export function PixelText({
   children: ReactNode;
   testID?: string;
   numberOfLines?: number;
+  adjustsFontSizeToFit?: boolean;
 }) {
   return (
     <Text
       testID={testID}
       numberOfLines={numberOfLines}
+      adjustsFontSizeToFit={adjustsFontSizeToFit}
       style={[{ fontFamily: fontFamily.pixel, fontSize: size, lineHeight: Math.round(size * 1.5), color }, style]}
     >
       {children}
