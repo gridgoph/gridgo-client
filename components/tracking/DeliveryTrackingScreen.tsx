@@ -16,6 +16,8 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
 import { CallRiderButton } from "@/components/call/CallRiderButton";
 import { DeliveryMap } from "@/components/DeliveryMap";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { ProofTearLine, ProofTicket, useProofTicketColors } from "@/components/ProofTicket";
 import { Screen } from "@/components/Screen";
 import { MilestoneList, MilestoneRail } from "@/components/tracking/DeliveryMilestones";
 import { TrackingPanel } from "@/components/tracking/TrackingPanel";
@@ -83,6 +85,7 @@ export function DeliveryTrackingScreen({
   onOrderChanged,
 }: Props) {
   const colors = useThemeColors();
+  const ticket = useProofTicketColors();
   const reducedMotion = useReducedMotion();
   const staleAfter = usePlatformSettings(
     (state) => state.settings?.riderLocationStaleAfterSeconds ?? null,
@@ -232,106 +235,120 @@ export function DeliveryTrackingScreen({
           onExpandedChange={setExpanded}
           onPeekLayout={setPeekHeight}
           peek={
-            <View className="gap-3 px-4 pb-4">
-              <View className="flex-row items-start gap-3">
-                <View className="flex-1 gap-1">
-                  <Text className="text-h2 text-text-primary" accessibilityRole="header">
-                    {current?.label ?? "Rider assigned"}
-                  </Text>
-                  <Text className="text-body text-text-secondary">
-                    {milestoneLine(current?.code ?? "rider_assigned")}
-                  </Text>
-                </View>
-                {chatOpen ? (
-                  <Pressable
-                    onPress={onOpenChat}
-                    accessibilityRole="button"
-                    accessibilityLabel="Message your rider about this delivery"
-                    accessibilityHint="Share a gate code or landmark. Your phone number stays private."
-                    className="gg-touch items-center gap-1 py-1"
-                    style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-                  >
-                    <View
-                      className="h-11 w-11 items-center justify-center rounded-pill"
-                      style={{ backgroundColor: colors.accent }}
+            <View className="gap-3 px-3 pb-4">
+              <ProofTicket testID="tracking-ticket" compact>
+                <View className="flex-row items-start gap-3">
+                  <View className="min-w-0 flex-1 gap-1">
+                    <Text
+                      className="text-h2 font-bold"
+                      style={{ color: ticket.ink }}
+                      accessibilityRole="header"
                     >
-                      <MessageCircle
-                        size={18}
-                        color={colors.accentOn}
+                      {current?.label ?? "Rider assigned"}
+                    </Text>
+                    <Text className="text-body" style={{ color: ticket.inkMuted }}>
+                      {milestoneLine(current?.code ?? "rider_assigned")}
+                    </Text>
+                  </View>
+                  {chatOpen ? (
+                    <Pressable
+                      onPress={onOpenChat}
+                      accessibilityRole="button"
+                      accessibilityLabel="Message your rider about this delivery"
+                      accessibilityHint="Share a gate code or landmark. Your phone number stays private."
+                      className="gg-touch items-center gap-1 py-1"
+                      style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+                    >
+                      <View
+                        className="h-11 w-11 items-center justify-center rounded-pill"
+                        style={{
+                          backgroundColor: ticket.controlFill,
+                          borderWidth: 1,
+                          borderColor: ticket.controlBorder,
+                        }}
+                      >
+                        <MessageCircle
+                          size={18}
+                          color={ticket.ink}
+                          strokeWidth={2}
+                          aria-hidden
+                        />
+                      </View>
+                      <Text className="text-caption font-medium" style={{ color: ticket.inkMuted }}>
+                        Message
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {chatOpen && showCall ? <CallRiderButton orderId={order.id} onTicket /> : null}
+                </View>
+
+                <View className="mt-3 gap-2">
+                  <MilestoneRail milestones={milestones} onTicket />
+                  {next ? (
+                    <Text className="text-caption" style={{ color: ticket.inkMuted }}>
+                      Next: {next.label}
+                    </Text>
+                  ) : null}
+                </View>
+
+                <ProofTearLine notchColor={colors.surface} spacing={10} />
+
+                <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <View className="min-w-0 flex-shrink flex-row items-center gap-2">
+                    {failed ? (
+                      <CircleAlert size={16} color={ticket.error} strokeWidth={2} aria-hidden />
+                    ) : (
+                      <StatusIcon
+                        size={16}
+                        color={ticketToneColor(view.status.tone, ticket)}
                         strokeWidth={2}
                         aria-hidden
                       />
-                    </View>
-                    <Text className="text-caption font-medium text-text-primary">Message</Text>
-                  </Pressable>
-                ) : null}
-                {chatOpen && showCall ? <CallRiderButton orderId={order.id} /> : null}
-              </View>
-
-              <View className="gap-2">
-                <MilestoneRail milestones={milestones} />
-                {next ? (
-                  <Text className="text-caption text-text-muted">Next: {next.label}</Text>
-                ) : null}
-              </View>
-
-              <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                <View className="flex-shrink flex-row items-center gap-2">
-                  {failed ? (
-                    <CircleAlert size={16} color={colors.error} strokeWidth={2} aria-hidden />
-                  ) : (
-                    <StatusIcon size={16} color={statusColor} strokeWidth={2} aria-hidden />
-                  )}
-                  <Text
-                    className={
-                      failed
-                        ? "flex-shrink text-caption text-error"
-                        : "flex-shrink text-caption text-text-secondary"
-                    }
+                    )}
+                    <Text
+                      className="flex-shrink text-caption"
+                      style={{ color: failed ? ticket.error : ticket.inkMuted }}
+                    >
+                      {failed
+                        ? "Could not check just now. Showing the last update."
+                        : (view.freshness ?? freshnessFallback(view.phase))}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      void refresh();
+                      onOrderChanged?.();
+                    }}
+                    disabled={checking}
+                    accessibilityRole="button"
+                    accessibilityLabel="Check for an update"
+                    accessibilityState={{ busy: checking }}
+                    style={({ pressed }) => ({
+                      minHeight: 44,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                      paddingHorizontal: 8,
+                      opacity: pressed || checking ? 0.65 : 1,
+                    })}
                   >
-                    {failed
-                      ? "Could not check just now. Showing the last update."
-                      : (view.freshness ?? freshnessFallback(view.phase))}
-                  </Text>
+                    <RefreshCw size={16} color={ticket.ink} strokeWidth={2} aria-hidden />
+                    <Text className="text-button" style={{ color: ticket.ink }}>
+                      {checking ? "Checking…" : "Check for an update"}
+                    </Text>
+                  </Pressable>
                 </View>
-                <Pressable
-                  onPress={() => {
-                    void refresh();
-                    onOrderChanged?.();
-                  }}
-                  disabled={checking}
-                  accessibilityRole="button"
-                  accessibilityLabel="Check for an update"
-                  accessibilityState={{ busy: checking }}
-                  className="h-11 flex-row items-center gap-2 rounded-pill border px-4"
-                  style={({ pressed }) => ({
-                    borderColor: colors.outline,
-                    opacity: pressed ? 0.7 : 1,
-                  })}
-                >
-                  <RefreshCw size={16} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-                  <Text className="text-button text-text-primary">
-                    {checking ? "Checking…" : "Check for an update"}
-                  </Text>
-                </Pressable>
-              </View>
+              </ProofTicket>
 
               {nextAction && !expanded ? (
-                <Pressable
-                  onPress={() => setExpanded(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${nextAction}. Show order details`}
-                  className="flex-row items-center gap-3 rounded-field border px-4 py-3"
-                  style={({ pressed }) => ({
-                    borderColor: colors.warning,
-                    opacity: pressed ? 0.7 : 1,
-                  })}
-                >
-                  <CircleAlert size={18} color={colors.warning} strokeWidth={2} aria-hidden />
-                  <Text className="flex-1 text-body font-medium text-text-primary">
-                    {nextAction}
-                  </Text>
-                </Pressable>
+                <View className="px-1">
+                  <PrimaryButton
+                    label={nextAction}
+                    accessibilityLabel={`${nextAction}. Show order details`}
+                    icon={<TriangleAlert size={18} color={colors.actionYellowOn} strokeWidth={2} aria-hidden />}
+                    onPress={() => setExpanded(true)}
+                  />
+                </View>
               ) : null}
             </View>
           }
@@ -377,5 +394,21 @@ function toneColor(tone: TrackingTone, colors: ReturnType<typeof useThemeColors>
       return colors.info;
     default:
       return colors.textSecondary;
+  }
+}
+
+function ticketToneColor(
+  tone: TrackingTone,
+  ticket: ReturnType<typeof useProofTicketColors>,
+): string {
+  switch (tone) {
+    case "success":
+      return ticket.success;
+    case "warning":
+      return ticket.warning;
+    case "error":
+      return ticket.error;
+    default:
+      return ticket.inkMuted;
   }
 }

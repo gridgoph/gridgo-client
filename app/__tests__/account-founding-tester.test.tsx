@@ -74,7 +74,7 @@ async function renderAccount() {
   await waitFor(() => expect(api.getAccount).toHaveBeenCalled());
 }
 
-it("shows the five-step path to an eligible account, with the count and the way to invite", async () => {
+it("shows the folded Founding User progress row and the way to invite", async () => {
   signedIn({
     ...EARNED,
     label: null,
@@ -86,12 +86,11 @@ it("shows the five-step path to an eligible account, with the count and the way 
   });
   await renderAccount();
 
-  expect(await screen.findByText("FOUNDING USER")).toBeTruthy();
+  expect(await screen.findByTestId("founding-tester-row")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Become a Founding User" })).toBeTruthy();
   expect(screen.getByText("2 of 5 done")).toBeTruthy();
-  // Account has not read the orders, so "Track your order" opens the Orders tab.
-  expect(screen.getByRole("button", { name: "Open your orders. Step 3 of 5, Track your order, next step" })).toBeTruthy();
   expect(screen.queryByTestId("founding-tester-chip")).toBeNull();
-  // UX review C-17: once, on the card — not again as an Account row.
+  // One "Invite a friend" on the page.
   expect(screen.getAllByRole("button", { name: "Invite a friend" })).toHaveLength(1);
 });
 
@@ -101,7 +100,7 @@ it("puts the earned label on the account and lets the missions go", async () => 
 
   expect(await screen.findByTestId("founding-tester-chip")).toBeTruthy();
   expect(screen.getByText("Founding User")).toBeTruthy();
-  expect(screen.queryByTestId("founding-tester-card")).toBeNull();
+  expect(screen.queryByTestId("founding-tester-row")).toBeNull();
   // Inviting goes on after the label.
   expect(screen.getByRole("button", { name: "Invite a friend" })).toBeTruthy();
 });
@@ -111,7 +110,7 @@ it("shows no missions to a client who joined after the launch date, and still le
   await renderAccount();
 
   expect(await screen.findByText("Personal account")).toBeTruthy();
-  expect(screen.queryByTestId("founding-tester-card")).toBeNull();
+  expect(screen.queryByTestId("founding-tester-row")).toBeNull();
   expect(screen.queryByTestId("founding-tester-chip")).toBeNull();
   expect(screen.queryByText(/Founding (Tester|User)/)).toBeNull();
   expect(screen.getByRole("button", { name: "Invite a friend" })).toBeTruthy();

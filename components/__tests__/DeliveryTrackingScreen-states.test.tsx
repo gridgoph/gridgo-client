@@ -92,4 +92,18 @@ it("says plainly when a read fails, and keeps the last answer", async () => {
   await show(order("out_for_delivery", 4));
   expect(await screen.findByText("Could not check just now. Showing the last update.")).toBeTruthy();
   expect(screen.getAllByText("On the way to you").length).toBeGreaterThan(0);
+  expect(screen.getByTestId("tracking-ticket")).toBeTruthy();
+});
+
+it("promotes the next delivery action as the primary yellow button below the ticket", async () => {
+  jest.mocked(api.getRiderTracking).mockResolvedValue({ ping: null, tracking: tracking({ status: "live" }) });
+  await render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <DeliveryTrackingScreen order={order("picked_up", 3)} nextAction="Confirm your delivery pin">
+        {null}
+      </DeliveryTrackingScreen>
+    </SafeAreaProvider>,
+  );
+  expect(await screen.findByLabelText("Confirm your delivery pin. Show order details")).toBeTruthy();
+  expect(screen.getByTestId("tracking-ticket")).toBeTruthy();
 });

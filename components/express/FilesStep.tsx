@@ -8,6 +8,7 @@ import { ExpressLinkField, ExpressLinkRow } from "@/components/express/ExpressLi
 import { GroupOrderCard } from "@/components/express/GroupOrderCard";
 import { GuideTarget } from "@/components/GuideTarget";
 import { UploadRow } from "@/components/upload/UploadRow";
+import { useScreenReader } from "@/hooks/useScreenReader";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
 import {
@@ -28,7 +29,7 @@ import { usePickerResume } from "@/store/pickerResume";
 import { liveGeneration } from "@/lib/live";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { measureFileSize } from "@/lib/upload/fileSize";
-import { activeExpressUploads, cancelFromPriceReads, fromKey, previewsSettled, REMOVED_FILE_UNDO_MS, useExpress } from "@/store/express";
+import { activeExpressUploads, cancelFromPriceReads, fromKey, previewsSettled, removedFileUndoMs, useExpress } from "@/store/express";
 import { usePlatformSettings } from "@/store/platformSettings";
 
 function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boolean; offersA3: boolean }) {
@@ -102,18 +103,21 @@ function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boole
  */
 function RemovedFileNotice() {
   const colors = useThemeColors();
+  const screenReader = useScreenReader();
+  const duration = removedFileUndoMs(screenReader);
   const removed = useExpress((state) => state.removed);
   const fileId = removed?.file.fileId ?? null;
   const at = removed?.at ?? null;
   useEffect(() => {
     if (!fileId || at == null) return;
     // Counted from the tap, so coming back to this step never restarts it.
+    // Screen-reader users get longer to hear the notice and reach Undo.
     const timer = setTimeout(
       () => useExpress.getState().forgetRemoved(fileId),
-      Math.max(0, at + REMOVED_FILE_UNDO_MS - Date.now()),
+      Math.max(0, at + duration - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [fileId, at]);
+  }, [fileId, at, duration]);
   if (!removed) return null;
   const name = removed.file.originalFilename;
   return (

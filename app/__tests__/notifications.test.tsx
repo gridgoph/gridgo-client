@@ -301,7 +301,9 @@ describe("NotificationsScreen", () => {
     });
     await renderInSafeArea(<NotificationsScreen />);
 
-    expect(await screen.findByLabelText("Your order, empty")).toBeTruthy();
+    expect(await screen.findByText("Alerts")).toBeTruthy();
+    expect(screen.queryByText("Notifications")).toBeNull();
+    expect(screen.getByLabelText("Your order, empty")).toBeTruthy();
     expect(screen.getByLabelText("Light theme")).toBeTruthy();
     expect(screen.queryByLabelText("Chat")).toBeNull();
     expect(
@@ -312,5 +314,28 @@ describe("NotificationsScreen", () => {
         "Tap an update to open the job, or swipe it left to mark it read.",
       ),
     ).toBeNull();
+  });
+
+  it("labels a cancelled pickup job as CANCELLED rather than COLLECT AT GRIDGO OFFICE", async () => {
+    api.listNotifications.mockResolvedValue({
+      notifications: [
+        {
+          ...assignment,
+          id: "ntf_cancel",
+          type: "order_cancelled",
+          orderState: "cancelled",
+          fulfillmentMode: "pickup",
+          title: "Your job was cancelled",
+          body: "This order is no longer going ahead.",
+        },
+      ],
+      snapshot: "ntf_cancel",
+    });
+
+    await renderInSafeArea(<NotificationsScreen />);
+
+    expect(await screen.findByText("CANCELLED")).toBeTruthy();
+    expect(screen.getByText("Your job was cancelled")).toBeTruthy();
+    expect(screen.queryByText("COLLECT AT GRIDGO OFFICE")).toBeNull();
   });
 });

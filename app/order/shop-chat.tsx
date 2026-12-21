@@ -9,6 +9,7 @@ import { ExpressChat } from "@/components/express/ExpressChat";
 import { Screen } from "@/components/Screen";
 import { ShopChatConversation } from "@/components/ShopChatConversation";
 import { SkeletonBlock } from "@/components/Skeleton";
+import { useAppActive } from "@/hooks/useAppActive";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
@@ -144,9 +145,11 @@ function ChatFor({
   const stage = live?.expressOrder ? acceptFirstStage(live, now) : "later";
   const discussing = stage === "discussing" || stage === "discussion_choice";
 
+  const foreground = useAppActive();
   // Each focus starts unconfirmed: a price card may have closed while the client was away.
   useFocusEffect(
     useCallback(() => {
+      if (!foreground) return;
       setFresh(false);
       void read();
       const timer = setInterval(() => void read(), discussing ? DISCUSSION_READ_MS : ORDER_READ_MS);
@@ -154,7 +157,7 @@ function ChatFor({
         sequence.current++;
         clearInterval(timer);
       };
-    }, [read, discussing]),
+    }, [foreground, read, discussing]),
   );
 
   // GRIDGO moved the request to another shop while the chat was open: its waiting screen leads.

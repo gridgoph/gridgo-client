@@ -1,4 +1,5 @@
 import { fireEvent, screen, within } from "@testing-library/react-native";
+import { Dimensions } from "react-native";
 
 import DocsScreen from "@/app/docs";
 import { renderScreen } from "@/test/renderScreen";
@@ -38,6 +39,40 @@ it("draws Express Documents first with the bolt, and the other products without 
   // Listed by nobody: left off rather than drawn empty.
   expect(screen.queryByTestId("docs-row-risograph")).toBeNull();
   expect(screen.getAllByText("EXPRESS")).toHaveLength(1);
+});
+
+describe("Documents price", () => {
+  const normal = Dimensions.get("window");
+  afterAll(() => Dimensions.set({ window: normal }));
+
+  // Jest renders the layout chosen by the component, but does not run Yoga.
+  // Check the actual Android line breaks with scripts/check-docs-card.py.
+  it.each([320, 360, 390].flatMap(width => [1, 1.35, 2].map(fontScale => [width, fontScale])))(
+    "places the full price at %d dp and %sx",
+    async (width, fontScale) => {
+      Dimensions.set({ window: { width, height: 800, scale: 2, fontScale } });
+      await renderScreen(<DocsScreen />);
+      const row = within(screen.getByTestId("docs-express"));
+      const price = await row.findByText("from ₱2.90");
+      const heading = row.getByText("Documents").parent!;
+      const details = heading.parent!;
+      const column = price.parent!;
+      const content = details.parent!;
+
+      expect(row.getByTestId("docs-express-bolt").parent).toBe(heading);
+      expect(heading.props.className).toContain("flex-wrap");
+      expect(content.children).toEqual([details, column]);
+      expect(column.props.className).not.toContain("max-w-");
+      expect(price.props.numberOfLines).toBeUndefined();
+      expect(row.getByText("per page").parent).toBe(column);
+      if (fontScale === 1) {
+        expect(content.props.className).toContain("flex-row");
+      } else {
+        expect(content.props.className).toContain("flex-col");
+        expect(details.props.style?.flexBasis).toBeUndefined();
+      }
+    },
+  );
 });
 
 it("asks how soon from the pinned row before the Express upload", async () => {

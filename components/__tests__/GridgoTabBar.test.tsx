@@ -1,6 +1,7 @@
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
+import { Dimensions } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import {
@@ -14,7 +15,9 @@ import {
   tabBarTopGap,
   tabScreenContentPadding,
 } from "@/components/GridgoTabBar";
+import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { isBarTab, TABS } from "@/constants/tabs";
+import { useLegalConsent } from "@/store/legalConsent";
 import { useNotifications } from "@/store/notifications";
 import { useOrganization } from "@/store/organization";
 import { useSession } from "@/store/session";
@@ -28,7 +31,6 @@ function flatten(style: unknown): Record<string, number | undefined> {
   return Array.isArray(style) ? Object.assign({}, ...style) : ((style ?? {}) as never);
 }
 
-/** Twelve unread updates, so the badge has to fall back to "9+". */
 function unreadNotifications(count: number) {
   return Array.from({ length: count }, (_unused, index) => ({
     id: `ntf_${index}`,
@@ -398,5 +400,37 @@ describe("tabScreenContentPadding", () => {
     expect(tabScreenContentPadding(0)).toBe(16);
     expect(tabScreenContentPadding(34)).toBe(16);
     expect(tabScreenContentPadding(48)).toBe(16);
+  });
+});
+
+describe("14 unread alerts on a 390px phone", () => {
+  const normal = Dimensions.get("window");
+  afterAll(() => Dimensions.set({ window: normal }));
+
+  it.each([1, 1.35, 2])("fits 9+ on the tab and pushed header at %sx", async (fontScale) => {
+    Dimensions.set({ window: { width: 390, height: 844, scale: 2, fontScale } });
+    useSession.setState({ user: { id: "user_client" } as never });
+    useLegalConsent.setState({ userId: "user_client", status: "clear" });
+    useNotifications.setState({ items: unreadNotifications(14), readIds: [] });
+    await renderInSafeArea(<>
+      <GridgoTabBar {...tabBarProps(0)} />
+      <HeaderNotificationBell />
+    </>);
+
+    const badges = screen.getAllByText("9+");
+    expect(badges).toHaveLength(2);
+    expect(badges[0].parent!.props.accessibilityLabel).toBe("14 unread");
+    expect(screen.getByLabelText("Alerts, 14 unread")).toBeTruthy();
+    for (const numeral of badges) {
+      const plate = flatten(numeral.parent!.props.style);
+      const scale = Math.min(fontScale, numeral.props.maxFontSizeMultiplier ?? Infinity);
+      // Satoshi "9+" needs about 13px at 10pt, 17px at 12pt with tabular figures.
+      const ink = numeral.props.style.fontSize === 10 ? 13 : 17;
+      const inset = (plate.paddingHorizontal ?? 0) + (plate.borderWidth ?? 0);
+      expect(numeral.props.numberOfLines).toBe(1);
+      expect(plate.width).toBeGreaterThanOrEqual(ink * scale + 2 * inset);
+      expect(plate.height).toBeGreaterThanOrEqual(12 * scale + 2 * (plate.borderWidth ?? 0));
+      expect(plate.height).toBeLessThanOrEqual(24);
+    }
   });
 });

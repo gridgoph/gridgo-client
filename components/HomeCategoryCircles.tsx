@@ -3,6 +3,7 @@ import { Text, useWindowDimensions, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { CATEGORY_ICONS } from "@/components/HomeCategoryRow";
+import { useFontScale } from "@/hooks/useFontScale";
 import { useThemeColors } from "@/hooks/useTheme";
 import { categoryCircleName, categoryGlyph } from "@/lib/categoryLook";
 import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCategories";
@@ -42,6 +43,16 @@ export function categoryCircleSize(windowWidth: number): number {
 }
 
 /**
+ * At ordinary text sizes all five circles share one row. Past 1.25x (Android
+ * 1.35x Large and 2.0x Display/Font), five narrow columns clip and jam
+ * "Marketing", "Awards" and "Prototype"; wrapping into a centered 3 + 2 grid
+ * keeps every label full and separated while leaving 1.0x unchanged.
+ */
+export function categoryCirclesWrap(fontScale: number): boolean {
+  return fontScale > 1.25;
+}
+
+/**
  * The product families as one row of round buttons (client#335).
  *
  * Five tall rows used to fill half of Home; one row keeps the whole start
@@ -52,14 +63,23 @@ export function categoryCircleSize(windowWidth: number): number {
 export function HomeCategoryCircles({ categories, onPress, expressBadge = false }: Props) {
   const colors = useThemeColors();
   const { width } = useWindowDimensions();
-  const circle = categoryCircleSize(width);
+  const fontScale = useFontScale();
+  const wrapped = categoryCirclesWrap(fontScale);
+  const circle = wrapped ? CATEGORY_CIRCLE : categoryCircleSize(width);
   return (
-    <View className="flex-row justify-between">
+    <View
+      testID="home-category-circles"
+      className={wrapped ? "flex-row flex-wrap justify-center gap-y-3" : "flex-row justify-between"}
+    >
       {categories.slice(0, 5).map((category) => {
         const Icon = CATEGORY_ICONS[categoryGlyph(category)];
         const express = expressBadge && canonicalCategoryCode(category.code) === EXPRESS_CATEGORY_CODE;
         return (
-          <View key={category.code} className="flex-1 items-center">
+          <View
+            key={category.code}
+            className={wrapped ? "items-center px-1" : "flex-1 items-center"}
+            style={wrapped ? { width: "33.333%" } : undefined}
+          >
             <Pressable
               onPress={() => onPress(category)}
               accessibilityRole="button"
@@ -73,7 +93,17 @@ export function HomeCategoryCircles({ categories, onPress, expressBadge = false 
               >
                 <Icon size={22} color={colors.textPrimary} strokeWidth={1.75} />
               </View>
-              <Text className="text-caption font-medium text-text-primary" numberOfLines={1}>
+              <Text
+                className={
+                  wrapped
+                    ? "text-center text-caption font-medium text-text-primary"
+                    : "text-caption font-medium text-text-primary"
+                }
+                numberOfLines={1}
+                maxFontSizeMultiplier={wrapped ? 1.5 : 1.25}
+                adjustsFontSizeToFit
+                minimumFontScale={wrapped ? 0.75 : 0.85}
+              >
                 {categoryCircleName(category)}
               </Text>
             </Pressable>

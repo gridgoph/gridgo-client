@@ -22,6 +22,7 @@ import {
 } from "@/components/express/GroupCards";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock, SkeletonLine } from "@/components/Skeleton";
+import { useAppActive } from "@/hooks/useAppActive";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
@@ -179,14 +180,15 @@ export default function GroupScreen() {
   // Joins and files land without a pull while the group is open; the rider's
   // position at GRIDGO's own cadence while it is on the way. Once the timer
   // runs out, read again until GRIDGO has opened checkout.
+  const foreground = useAppActive();
   const closed = phase === "open" && group ? timeLeft(group.closesAt, now) == null : false;
   const refreshMs =
     phase === "open" ? (closed ? 4_000 : OPEN_REFRESH_MS) : phase === "checkout" ? OPEN_REFRESH_MS : phase === "ordered" ? trackingRefreshMs(tracking?.riderTracking ?? null, null) : null;
   useEffect(() => {
-    if (!refreshMs) return;
+    if (!refreshMs || !foreground) return;
     const timer = setInterval(() => void load(), refreshMs);
     return () => clearInterval(timer);
-  }, [refreshMs, load]);
+  }, [refreshMs, foreground, load]);
 
   const headerEscape = !router.canGoBack() ? (
     <Stack.Screen

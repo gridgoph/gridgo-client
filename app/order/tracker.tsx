@@ -7,6 +7,7 @@ import { useShopFacts } from "@/components/express/PickupPinScreens";
 import { OrderTrackerView } from "@/components/OrderTrackerView";
 import { Screen } from "@/components/Screen";
 import { SkeletonLine, SkeletonPill } from "@/components/Skeleton";
+import { useAppActive } from "@/hooks/useAppActive";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
@@ -44,13 +45,14 @@ export default function OrderTrackerRoute() {
       void load();
     }, [load]),
   );
+  const foreground = useAppActive();
   const tracker = trackerOf(order);
   const finished = !tracker || ["picked_up", "delivered", "cancelled"].includes(tracker.status);
   useEffect(() => {
-    if (finished) return;
+    if (finished || !foreground) return;
     const timer = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(timer);
-  }, [finished, load]);
+  }, [finished, foreground, load]);
 
   const title = id ? `Order ${orderReference(id) ?? ""}`.trim() : "Order";
   if (error && !order) {

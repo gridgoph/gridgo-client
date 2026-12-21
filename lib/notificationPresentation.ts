@@ -216,7 +216,15 @@ function completeCopy(collect: boolean): { title: string; body: string; hint: st
   };
 }
 
+function isCancelledNotice(
+  notification: Pick<Notification, "type">,
+  state: string | undefined,
+): boolean {
+  return state === "cancelled" || notification.type === "order_cancelled";
+}
+
 function collectStamp(state: string | undefined, hold: boolean): string {
+  if (state === "cancelled") return "CANCELLED";
   if (hold) return "COLLECT · PAY FIRST";
   if (isJobComplete(state)) return "JOB COMPLETE";
   if (state === "awaiting_collection") return "COLLECT AT THE COUNTER";
@@ -226,6 +234,7 @@ function collectStamp(state: string | undefined, hold: boolean): string {
 
 function deliveryStamp(state: string | undefined): string | null {
   if (!state) return null;
+  if (state === "cancelled") return "CANCELLED";
   if (isJobComplete(state)) return "JOB COMPLETE";
   if (state === "out_for_delivery" || state === "picked_up" || state === "rider_assigned") {
     return "ON THE WAY TO YOU";
@@ -655,7 +664,11 @@ export function presentNotification(
   return {
     stamp:
       (superseded ? priceNoticeStamp("express_price_lowered") : priceNoticeStamp(notification.type)) ??
-      (collect ? collectStamp(eventState, hold && eventState === notification.orderState) : deliveryStamp(eventState)),
+      (isCancelledNotice(notification, eventState)
+        ? "CANCELLED"
+        : collect
+          ? collectStamp(eventState, hold && eventState === notification.orderState)
+          : deliveryStamp(eventState)),
     title: overlay.title,
     body: overlay.body,
     jobLine: notification.orderTitle?.trim() || null,

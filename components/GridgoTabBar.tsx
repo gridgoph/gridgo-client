@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BellSwing } from "@/components/BellSwing";
 import { QuickActionsSheet } from "@/components/QuickActionsSheet";
 import { isBarTab, TABS, type BarTabName } from "@/constants/tabs";
+import { useFontScale } from "@/hooks/useFontScale";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useUnreadCount } from "@/store/notifications";
 import { useQuickActions } from "@/store/quickActions";
@@ -391,8 +392,11 @@ type TabItemProps = {
   badge?: number;
 };
 
+const BADGE_MAX_SCALE = 1.4;
+
 function TabItem({ name, label, focused, onPress, badge = 0 }: TabItemProps) {
   const colors = useThemeColors();
+  const badgeScale = Math.min(BADGE_MAX_SCALE, Math.max(1, useFontScale()));
   const Icon = ICONS[name];
   const glyph = (
     <Icon size={24} strokeWidth={2} color={focused ? colors.textPrimary : colors.textMuted} />
@@ -432,11 +436,18 @@ function TabItem({ name, label, focused, onPress, badge = 0 }: TabItemProps) {
               )}
               {badge > 0 ? (
                 <View
-                  className="absolute -right-2 -top-1 min-h-4 min-w-4 items-center justify-center rounded-pill bg-error px-1"
+                  className="absolute -right-2 bottom-3 items-center justify-center rounded-pill bg-error"
+                  // An auto-width overlay is measured against the 24px bell.
+                  style={{
+                    width: Math.ceil((badge > 9 ? 14 : 8) * badgeScale) + 8,
+                    height: Math.ceil(12 * badgeScale) + 4,
+                  }}
                   accessibilityLabel={`${badge} unread`}
                 >
                   <Text
                     className="text-caption text-accent-on"
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={BADGE_MAX_SCALE}
                     style={{
                       includeFontPadding: false,
                       fontSize: 10,

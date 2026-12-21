@@ -52,9 +52,9 @@ describe("shouldChime", () => {
 
 describe("words", () => {
   it("says the count with the bell's name", () => {
-    expect(bellLabel(0)).toBe("Notifications");
-    expect(bellLabel(1)).toBe("Notifications, 1 unread");
-    expect(bellLabel(4)).toBe("Notifications, 4 unread");
+    expect(bellLabel(0)).toBe("Alerts");
+    expect(bellLabel(1)).toBe("Alerts, 1 unread");
+    expect(bellLabel(4)).toBe("Alerts, 4 unread");
   });
 
   it("announces one update by its title, several by count", () => {
