@@ -49,6 +49,27 @@ it("asks whether the client will be at the pin, with the one change on offer", a
   expect(screen.getByText("You can change this pin once, until a rider is assigned.")).toBeTruthy();
 });
 
+it("keeps the production pin readable without offering unsupported cash actions", async () => {
+  const cashOrder: api.Order = {
+    ...order(basePin),
+    state: "production",
+    cash: { method: "cash", version: 1, status: "due" },
+  };
+  await render(<DeliveryPinCard order={cashOrder} {...props} />);
+  expect(screen.getByText(point.label)).toBeTruthy();
+  expect(screen.queryByText("Yes, I'll be here")).toBeNull();
+  expect(screen.queryByText("Change pin")).toBeNull();
+  expect(screen.queryByText("Add notes or someone else's name")).toBeNull();
+  expect(screen.queryByText(/A rider is assigned/)).toBeNull();
+});
+
+it("respects a closed confirmation window on a non-cash delivery", async () => {
+  const closed = order({ ...basePin, canConfirm: false, canChange: false });
+  await render(<DeliveryPinCard order={{ ...closed, state: "delivered" }} {...props} />);
+  expect(screen.getByText(point.label)).toBeTruthy();
+  expect(screen.queryByText("Yes, I'll be here")).toBeNull();
+});
+
 it("offers no change once a rider is assigned, but still takes the confirmation", async () => {
   await render(<DeliveryPinCard order={order({ ...basePin, canChange: false })} {...props} />);
   expect(screen.getByText("Yes, I'll be here")).toBeTruthy();

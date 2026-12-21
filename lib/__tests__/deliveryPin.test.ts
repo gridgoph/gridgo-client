@@ -54,6 +54,13 @@ const order = (deliveryPin: DeliveryPin | null, patch: Partial<Order> = {}) =>
   ({ id: "ord_1", state: "ready_for_dispatch", fulfillmentMode: "delivery", deliveryPin, ...patch }) as Order;
 
 describe("deliveryPinView", () => {
+  it("does not prompt for cash even when the projected pin permits confirmation and changes", () => {
+    const cash = order(pin(), { state: "production", cash: { method: "cash", version: 1, status: "due" } });
+    expect(deliveryPinNeedsClient(cash)).toBe(false);
+    expect(deliveryPinNextAction(cash)).toBeNull();
+    expect(deliveryPinView(cash)?.kind).toBe("set");
+  });
+
   it("asks while the pin is unconfirmed and still confirmable", () => {
     expect(deliveryPinView(order(pin()))?.kind).toBe("ask");
     expect(deliveryPinNeedsClient(order(pin()))).toBe(true);

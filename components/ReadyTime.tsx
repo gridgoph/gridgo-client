@@ -15,17 +15,19 @@ export function ReadyTime({
   promiseBy,
   early,
   showExplanation = true,
+  showNearLine = true,
   textColor,
 }: {
   promiseBy?: string | null;
   early?: string | null;
   /** Set false in dense lists that show the ready-time note once above the list. */
   showExplanation?: boolean;
+  showNearLine?: boolean;
   /** Override ink colour when drawn inside a `ProofTicket`. */
   textColor?: string;
 }) {
   const date = readyByDate(promiseBy);
-  const near = nearReadyLine(promiseBy);
+  const near = showNearLine ? nearReadyLine(promiseBy) : null;
   if (!date) return early ? <StatusChip tone="success" label={early} icon="clock-check" /> : null;
   return (
     <View className="gap-1">

@@ -66,6 +66,7 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
   const attempt = useRef<{ body: string; key: string } | null>(null);
   if (!view) return null;
   const { pin } = view;
+  const readOnly = view.kind === "set" && view.readOnly;
   const current = details ?? pinDetailsFrom(pin);
   const confirmed = pin.status === "confirmed";
   const chip = view.kind === "set" && !confirmed
@@ -73,7 +74,7 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
     : CHIP[view.kind];
 
   const confirm = async (withDetails: boolean) => {
-    if (sending.current) return;
+    if (sending.current || readOnly) return;
     const problem = withDetails ? pinDetailsProblem(current) : null;
     if (problem) {
       setError(problem);
@@ -179,15 +180,15 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
         />
       ) : null}
 
-      {editing ? (
+      {editing && !readOnly ? (
         <View pointerEvents={busy ? "none" : "auto"} className="gap-4">
           <PinDetailsFields value={current} onChange={setDetails} disabled={busy} />
         </View>
       ) : null}
 
-      {error ? <ErrorState label="Not saved" body={error} /> : null}
+      {error && !readOnly ? <ErrorState label="Not saved" body={error} /> : null}
 
-      {view.kind === "ask" ? (
+      {readOnly ? null : view.kind === "ask" ? (
         <View className="gap-3">
           <MainButton
             label={busy ? "Sending…" : "Yes, I'll be here"}
@@ -219,7 +220,7 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
         <QuietLink label="Keep the pin in use instead" onPress={() => void confirm(false)} />
       ) : null}
 
-      <AllowanceLine text={changeAllowanceLine(pin, view)} detail={applied} />
+      {!readOnly ? <AllowanceLine text={changeAllowanceLine(pin, view)} detail={applied} /> : null}
     </View>
   );
 }

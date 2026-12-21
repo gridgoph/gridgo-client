@@ -117,6 +117,28 @@ describe("the latest photo beside the headline", () => {
 
   beforeEach(() => useOrderSections.setState({ open: { ...ORDER_SECTIONS_FOLDED, history: false } }));
 
+  it.each([320, 360])("keeps the production chip whole with a progress photo at text 2.0 on %i dp", async (width) => {
+    const order: Order = {
+      ...withPhoto,
+      state: "production",
+      timeline: [{ at: AT, state: "production", note: "In production" }],
+      productionProgress: withPhoto.packingProgress,
+      packingProgress: null,
+    };
+    await render(<LatestProgressCard order={order} />);
+    expect(screen.getAllByText("In production")).toHaveLength(1);
+    expect(within(top()).getByTestId("latest-progress-photo")).toBeTruthy();
+
+    // At 2x the 140 dp label plus the icon, gap, padding and border needs 185 dp.
+    await lay(width - 66, 115, 140);
+    expect(top().props.className.includes("flex-row")).toBe(width === 360);
+    // A wider font must also be able to move the photo below on 360.
+    await lay(width - 66, 150, 175);
+    expect(top().props.className).not.toContain("flex-row");
+    await lay(width - 66, 58, 70); // Back to 1x.
+    expect(top().props.className).toContain("flex-row");
+  });
+
   it("goes under the headline at text 2.0 on 320, where a word would not fit beside it", async () => {
     await render(<LatestProgressCard order={withPhoto} />);
     // 320 at 2.0: a 256 dp top leaves 164 beside the photo; "Completed" needs about 200.
