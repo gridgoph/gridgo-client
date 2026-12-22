@@ -30,6 +30,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { PhotoThumbStrip } from "@/components/PhotoThumbStrip";
 import {
   clampPhotoIndex,
@@ -80,6 +81,7 @@ type Props = {
  * bottom still step through, and step out of the zoom as they go.
  */
 export function SamplePhotoViewer({ photos, index = 0, open, onClose }: Props) {
+  const reducedMotion = useReducedMotion();
   // The system back button closes the Modal from outside the stage, so the
   // page the stage is showing is mirrored here for it.
   const shownRef = useRef(index);
@@ -103,7 +105,7 @@ export function SamplePhotoViewer({ photos, index = 0, open, onClose }: Props) {
     <Modal
       visible={open}
       transparent
-      animationType="fade"
+      animationType={reducedMotion ? "none" : "fade"}
       onRequestClose={() => onClose(shownRef.current)}
       statusBarTranslucent
     >
@@ -133,6 +135,7 @@ function ViewerStage({
   onShown: (index: number) => void;
   onClose: (lastIndex: number) => void;
 }) {
+  const reducedMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
   const top = viewerTopInset(insets.top, Platform.OS, StatusBar.currentHeight) + 8;
   const bottom = insets.bottom + 12;
@@ -163,9 +166,9 @@ function ViewerStage({
       setZoomed(false);
       setResets((n) => n + 1);
     }
-    jumpingTo.current = target !== shown ? target : null;
+    jumpingTo.current = !reducedMotion && target !== shown ? target : null;
     setCurrent(target);
-    listRef.current?.scrollToIndex({ index: target, animated: true });
+    listRef.current?.scrollToIndex({ index: target, animated: !reducedMotion });
   };
 
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -368,6 +371,7 @@ export function ZoomablePhoto({
   /** A single tap at rest; the plan viewer leaves it out so a tap never closes it. */
   onTap?: () => void;
 }) {
+  const reducedMotion = useReducedMotion();
   const scale = useSharedValue(1);
   const startScale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -385,9 +389,9 @@ export function ZoomablePhoto({
     })
     .onEnd(() => {
       if (scale.value <= 1.05) {
-        scale.value = withSpring(MIN_SCALE);
-        translateX.value = withSpring(0);
-        translateY.value = withSpring(0);
+        scale.value = reducedMotion ? MIN_SCALE : withSpring(MIN_SCALE);
+        translateX.value = reducedMotion ? 0 : withSpring(0);
+        translateY.value = reducedMotion ? 0 : withSpring(0);
         runOnJS(onZoomChange)(false);
         return;
       }
@@ -411,13 +415,13 @@ export function ZoomablePhoto({
     .numberOfTaps(2)
     .onEnd(() => {
       if (scale.value > 1) {
-        scale.value = withSpring(MIN_SCALE);
-        translateX.value = withSpring(0);
-        translateY.value = withSpring(0);
+        scale.value = reducedMotion ? MIN_SCALE : withSpring(MIN_SCALE);
+        translateX.value = reducedMotion ? 0 : withSpring(0);
+        translateY.value = reducedMotion ? 0 : withSpring(0);
         runOnJS(onZoomChange)(false);
         return;
       }
-      scale.value = withSpring(2);
+      scale.value = reducedMotion ? 2 : withSpring(2);
       runOnJS(onZoomChange)(true);
     });
 

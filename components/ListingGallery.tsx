@@ -7,6 +7,7 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { PhotoThumbStrip } from "@/components/PhotoThumbStrip";
 import { SamplePhoto } from "@/components/SamplePhoto";
 import { SamplePhotoViewer, type ViewerPhoto } from "@/components/SamplePhotoViewer";
@@ -42,6 +43,7 @@ type Props = {
  * is not an accessible gesture), the same way the viewer's counter works.
  */
 export function ListingGallery({ photos, name, onStale, compact = false }: Props) {
+  const reducedMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const [viewerAt, setViewerAt] = useState<number | null>(null);
@@ -56,7 +58,7 @@ export function ListingGallery({ photos, name, onStale, compact = false }: Props
 
   if (count <= 1) {
     return (
-      <View className="bg-surface-variant px-2 pt-2">
+      <View className={compact ? "w-full" : "bg-surface-variant px-2 pt-2"}>
         <SamplePhoto
           url={samplePhotoUri(photos[0], "medium")}
           expiresAt={photos[0]?.downloadUrlExpiresAt}
@@ -68,7 +70,8 @@ export function ListingGallery({ photos, name, onStale, compact = false }: Props
           // No photo at all is the same "No sample photo" plate in a banner
           // strip: a full 4:3 well with nothing in it took a third of the
           // phone and read as a photo still loading (ux-findings-1030 #6).
-          ratio={count === 0 || compact ? "banner" : "wide"}
+          ratio={count === 0 ? "banner" : compact ? "square" : "wide"}
+          contentFit="contain"
           emptyLabel="No sample photo"
         />
       </View>
@@ -100,7 +103,8 @@ export function ListingGallery({ photos, name, onStale, compact = false }: Props
     thumbCacheKey,
   }));
 
-  const goTo = (page: number, animated: boolean) => {
+  const goTo = (page: number, animate: boolean) => {
+    const animated = animate && !reducedMotion;
     const target = clampPhotoIndex(page, count);
     setIndex(target);
     if (width <= 0) return;
@@ -135,6 +139,7 @@ export function ListingGallery({ photos, name, onStale, compact = false }: Props
         onStale={onStale}
         altText={altOf(photo)}
         ratio="wide"
+        contentFit="contain"
         emptyLabel="No sample photo"
         onOpen={viewerIndex >= 0 ? () => setViewerAt(viewerIndex) : undefined}
       />
