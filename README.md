@@ -224,12 +224,12 @@ inlined in `base/assets/index.android.bundle`. Unless **submit_to_play** is sele
 the run publishes nothing: no APK, no landing-site upload, no GitHub Release, no release push and no What's new record. The
 artifact is kept for 30 days.
 
-The run sets `EXPO_PUBLIC_APP_DISTRIBUTION=play` when it builds. Google Play does not
-allow an app installed from Play to offer an APK from somewhere else. With the flag set,
-the update sheet, the pinned update card, the "Updated to" item and the release push's
-download link are all off (`lib/buildDistribution.ts`, `offersSideloadUpdates` in
-`lib/appUpdate.ts`). Play delivers the updates. When the flag is not set, the build is the
-side-load APK, and it behaves as before.
+A Play build from `main` carries the native `production-play` update channel.
+Client checks that channel even if an over-the-air update loses the JavaScript
+flag `EXPO_PUBLIC_APP_DISTRIBUTION=play`. The flag also identifies Play builds on
+the shared preview channel. Both testing and production installs register for
+Play notices, hide APK updates and open the app’s Play listing. Sideloaded APKs
+keep their download prompt.
 
 **versionCode.** Play accepts only a versionCode higher than every one it has seen for
 the app. The versionCode is the workflow's run number (`GRIDGO_BUILD_NUMBER`, see
