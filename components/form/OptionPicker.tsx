@@ -68,6 +68,9 @@ export function OptionPicker({
    * dropped — say so rather than dressing it up as a deliberate choice.
    */
   const staleValue = isCustom && !custom && options.length > 0;
+  const display = selected?.label ?? (staleValue
+    ? `${value} — no longer offered`
+    : isCustom ? `${value} (custom)` : placeholder);
 
   return (
     <>
@@ -75,7 +78,7 @@ export function OptionPicker({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{ disabled: Boolean(disabled), expanded: open }}
-        accessibilityValue={{ text: value || placeholder }}
+        accessibilityValue={{ text: display }}
         disabled={disabled}
         onPress={() => setOpen(true)}
         className={
@@ -92,14 +95,8 @@ export function OptionPicker({
                 ? "flex-1 text-body text-warning"
                 : "flex-1 text-body text-text-muted"
           }
-          numberOfLines={1}
         >
-          {selected?.label ??
-            (staleValue
-              ? `${value} — no longer offered`
-              : isCustom
-                ? `${value} (custom)`
-                : placeholder)}
+          {display}
         </Text>
         <ChevronDown size={18} color={colors.textMuted} strokeWidth={2} />
       </Pressable>

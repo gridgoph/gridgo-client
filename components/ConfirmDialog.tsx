@@ -95,12 +95,14 @@ export function ConfirmDialog({
   );
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={dismiss}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => { if (!busy) dismiss(); }}>
       <View className="flex-1 justify-center bg-scrim px-6">
         {dismissable ? (
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={onDismiss ? "Close" : cancelLabel}
+            accessible={Boolean(onDismiss)}
+            focusable={Boolean(onDismiss)}
+            accessibilityRole={onDismiss ? "button" : undefined}
+            accessibilityLabel={onDismiss ? "Close" : undefined}
             onPress={dismiss}
             style={ABSOLUTE_FILL}
           />
