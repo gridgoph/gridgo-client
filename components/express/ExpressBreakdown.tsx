@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { MemberPerkNote } from "@/components/MemberParts";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { VoucherCodeField } from "@/components/VoucherCodeField";
@@ -56,6 +58,7 @@ export function ExpressBreakdown({ cartId, quote, delivery, group, payLater, dis
   const pending = useVouchers((state) => state.changingCartId === cartId);
   const notice = useVouchers((state) => state.codeNotice?.cartId === cartId ? state.codeNotice : null);
   const locked = disabled || pending;
+  const [codeOpen, setCodeOpen] = useState(false);
   const voucherOff = quote.voucherDiscountMinor ?? 0;
   const orgOff = quote.organizationDiscountMinor ?? 0;
   const split = expressShowsServiceFee(quote.gridgoFeeMinor)
@@ -108,7 +111,18 @@ export function ExpressBreakdown({ cartId, quote, delivery, group, payLater, dis
       {!payLater && quote.downpaymentMinor != null && quote.totalMinor != null && quote.downpaymentMinor !== quote.totalMinor ? (
         <MoneyLine label="Pay now" value={api.formatPhp(quote.downpaymentMinor)} />
       ) : null}
-      {voucherOff > 0 ? null : (
+      {voucherOff > 0 ? null : group && !codeOpen && !notice ? (
+        <Pressable
+          className="gg-touch flex-row items-center gap-2 self-start"
+          onPress={() => setCodeOpen(true)}
+          disabled={locked}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: false, disabled: locked }}
+        >
+          <PrintSticker name="gift" size={24} />
+          <Text className="shrink text-button text-text-primary">Add a voucher code</Text>
+        </Pressable>
+      ) : (
         <View className="mt-2">
           <VoucherCodeField cartId={cartId} disabled={locked} onSubmit={change} label="Voucher code" />
         </View>

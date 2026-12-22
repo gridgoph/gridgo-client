@@ -62,7 +62,7 @@ it("with no open shop for pick-up, says why and what next, and keeps payment shu
   // The payment row reads Not yet and cannot open a sheet.
   expect(screen.queryByLabelText(/^Pay with: QR Ph/)).toBeNull();
   expect(screen.queryByText("QR Ph · add receipt")).toBeNull();
-  expect(screen.queryByText("Show the QR to scan")).toBeNull();
+  expect(screen.queryByText("Show QR Ph code")).toBeNull();
   expect(screen.queryByText(/₱0\.00/)).toBeNull();
   expect(screen.getByText("Place order opens once a shop can take it.")).toBeTruthy();
   expect(screen.getByLabelText("Total: Not priced")).toBeTruthy();
@@ -103,6 +103,10 @@ it("shows the QR fields after a switch from cash delivery to pickup", async () =
   await act(() => useExpressPayment.getState().chooseMethod("cash"));
   await fireEvent.press(screen.getByLabelText("Pay with: QR Ph · add receipt"));
   expect(await screen.findByLabelText("Payment reference")).toBeTruthy();
+  expect(screen.getByTestId("express-payment-fields").props.keyboardShouldPersistTaps).toBe("handled");
+  expect(screen.getByText("Show QR Ph code")).toBeTruthy();
+  expect(screen.queryByRole("radio", { name: "QR Ph" })).toBeNull();
+  expect(screen.getAllByRole("button", { name: "Add screenshot" })).toHaveLength(1);
   expect(screen.queryByText("Pay the rider when it arrives.")).toBeNull();
   useExpressPayment.getState().reset();
 });

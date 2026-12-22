@@ -173,12 +173,14 @@ export function MemberRow({
   divided,
   onManage,
   showPaidBack,
+  hideAmount = false,
 }: {
   member: api.ExpressGroupAmount;
   isHostRow: boolean;
   divided: boolean;
   onManage: (() => void) | null;
   showPaidBack: boolean;
+  hideAmount?: boolean;
 }) {
   const colors = useThemeColors();
   const view = shareView(member);
@@ -187,7 +189,7 @@ export function MemberRow({
   // Without any files the host can still cover the difference on whole-peso delivery shares.
   const adjustment = isHostRow && !member.fileCount && member.amountOwedMinor != null && member.amountOwedMinor !== 0;
   const amount = adjustment ? member.amountOwedMinor : view.kind === "priced" ? view.owedMinor : null;
-  const owed = amount == null ? (view.kind === "pending" ? "Not priced" : null)
+  const owed = hideAmount ? null : amount == null ? (view.kind === "pending" ? "Not priced" : null)
     : amount < 0 ? `−${api.formatPhp(-amount)}` : api.formatPhp(amount);
   const caption = adjustment ? "Delivery rounding" : isHostRow ? "Your part" : member.paidBack ? "Paid back" : showPaidBack ? "Not paid back" : "Owes you";
   const label = [member.name, facts, owed && caption, owed].filter(Boolean).join(". ");

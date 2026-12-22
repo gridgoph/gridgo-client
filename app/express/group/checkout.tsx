@@ -1,14 +1,16 @@
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { Check, House, Receipt, Store, Users, Wallet } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { PrintSticker } from "@/components/PrintSticker";
 import { GroupBigOrderNotice } from "@/components/BigOrderNotice";
 import { ExpressRow } from "@/components/express/ExpressChrome";
 import { GroupNotice } from "@/components/express/GroupNotice";
 import { MemberRow } from "@/components/express/GroupCards";
 import { ExpressBreakdown } from "@/components/express/ExpressBreakdown";
-import { PayWithSheet, shopFacts } from "@/components/express/PaySheets";
+import { ExpressShopChoice, PayWithSheet } from "@/components/express/PaySheets";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
 import { FormScreen } from "@/components/FormScreen";
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
@@ -16,13 +18,13 @@ import { QrPaySheet, paymentQrFromSettings } from "@/components/QrPaySheet";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { useVouchers } from "@/store/vouchers";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
-import { useThemeColors } from "@/hooks/useTheme";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { cashErrorMessage, expressCashChoice } from "@/lib/cash";
 import { distanceLabel, payableMinor } from "@/lib/express";
 import { homeDistanceLine, isHomePrinter, printerName } from "@/lib/homePrinter";
-import { firstName, isHost, pagesLine, timeLeft } from "@/lib/expressGroup";
+import { isHost, pagesLine, timeLeft } from "@/lib/expressGroup";
 import {
   expectedMemberPerk,
   MEMBER_PERK_CHANGED,
@@ -46,46 +48,71 @@ import { useGroupCheckout } from "@/store/groupCheckout";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useSession } from "@/store/session";
 
-/** Pickup: the host picks the shop everyone's prints wait at. */
-function ShopChoice() {
-  const colors = useThemeColors();
+/** Keep the chosen shop in view. Every nearby option remains reachable. */
+function ShopChoice({ group, locked, onChoose }: {
+  group: api.ExpressGroup;
+  locked: boolean;
+  onChoose: (supplierId: string) => void;
+}) {
   const shops = useGroupCheckout((state) => state.shops);
   const shopsError = useGroupCheckout((state) => state.shopsError);
   const supplierId = useGroupCheckout((state) => state.supplierId);
-  const preparing = useGroupCheckout((state) => state.preparing);
-  if (shopsError) return <Text className="text-caption text-error">{shopsError}</Text>;
+  const [showAll, setShowAll] = useState(false);
+  const reload = async () => {
+    if (!group.location) await useExpressGroup.getState().load(group.id);
+    const latest = useExpressGroup.getState().byId[group.id];
+    if (latest?.state === "checkout_open" && useGroupCheckout.getState().groupId === group.id) {
+      await useGroupCheckout.getState().start(latest);
+    }
+  };
+  if (shopsError || shops?.length === 0) {
+    return (
+      <View className="gap-2">
+        <Text accessibilityRole="alert" className="text-body text-text-secondary">
+          {shopsError ?? "No pickup shops are open nearby."}
+        </Text>
+        <SecondaryButton label="Refresh shops" onPress={() => void reload()} />
+      </View>
+    );
+  }
   if (!shops) return <SkeletonBlock className="h-28" />;
-  if (!shops.length) return <Text className="text-body text-text-secondary">No Express shop is open near you right now.</Text>;
+  const selected = shops.find((shop) => shop.supplierId === supplierId);
+  const visible = showAll ? shops : selected ? [selected] : shops.slice(0, 3);
   return (
-    <View className="gap-2" accessibilityRole="radiogroup" accessibilityLabel="Pick up from">
-      {shops.slice(0, 6).map((shop) => {
-        const chosen = shop.supplierId === supplierId;
-        return (
-          <Pressable
-            key={shop.supplierId}
-            onPress={() => void useGroupCheckout.getState().chooseShop(shop.supplierId)}
-            disabled={preparing}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: chosen, disabled: preparing }}
-            className={chosen ? "min-h-14 flex-row items-center gap-3 rounded-card border-2 border-accent bg-surface px-3 py-2" : "min-h-14 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"}
-          >
-            {isHomePrinter(shop) ? (
-              <House size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-            ) : (
-              <Store size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-            )}
-            <View className="min-w-0 flex-1">
-              <Text className="text-body font-bold text-text-primary" numberOfLines={1}>
-                {printerName(shop)}
-              </Text>
-              <Text className="text-caption text-text-secondary" numberOfLines={1}>
-                {shopFacts(shop)}
-              </Text>
-            </View>
-            {chosen ? <Check size={18} color={colors.textPrimary} strokeWidth={2.5} aria-hidden /> : null}
+    <View className="gap-2">
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+        <Text className="text-body font-bold text-text-primary" accessibilityRole="header">
+          {selected ? "Pickup shop" : "Choose a pickup shop"}
+        </Text>
+        {selected && shops.length > 1 ? (
+          <Pressable className="gg-touch justify-center" accessibilityRole="button"
+            accessibilityState={{ expanded: showAll, disabled: locked }}
+            disabled={locked} onPress={() => setShowAll(!showAll)}>
+            <Text className="text-button text-text-primary">{showAll ? "Show selected" : "Change shop"}</Text>
           </Pressable>
-        );
-      })}
+        ) : null}
+      </View>
+      <View className="gap-2" accessibilityRole="radiogroup" accessibilityLabel="Pickup shop">
+        {visible.map((shop) => (
+          <ExpressShopChoice
+            key={shop.supplierId}
+            shop={shop}
+            selected={shop.supplierId === supplierId}
+            disabled={locked}
+            onPress={() => {
+              setShowAll(false);
+              if (shop.supplierId !== supplierId || !useGroupCheckout.getState().prepared) onChoose(shop.supplierId);
+            }}
+          />
+        ))}
+      </View>
+      {!selected && shops.length > 3 ? (
+        <SecondaryButton
+          label={showAll ? "Show fewer" : `See all ${shops.length} shops`}
+          disabled={locked}
+          onPress={() => setShowAll(!showAll)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -150,7 +177,12 @@ export default function GroupCheckoutScreen() {
 function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: string }) {
   const { id } = group;
   const router = useRouter();
-  const colors = useThemeColors();
+  const reducedMotion = useReducedMotion();
+  const scrollRef = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
+  const positions = useRef({ prints: 0, rights: 0 });
+  const scrollTo = (key: keyof typeof positions.current) => {
+    scrollRef.current?.scrollTo?.({ y: Math.max(0, positions.current[key] - 12), animated: !reducedMotion });
+  };
   const prepared = useGroupCheckout((state) => state.groupId === id ? state.prepared : null);
   const preparing = useGroupCheckout((state) => state.preparing);
   const prepareError = useGroupCheckout((state) => state.error);
@@ -168,8 +200,8 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
   const closeSheet = (own: "pay" | "qr", next: "pay" | null = null) => () =>
     setSheet((current) => afterSheetClose(current, own, next));
   const [peopleOpen, setPeopleOpen] = useState(false);
-  const [ticked, setTicked] = useState(false);
-  const [attempted, setAttempted] = useState(false);
+  const [reviewed, setReviewed] = useState<api.ExpressGroupPrepared | null>(null);
+  const ticked = !!prepared && reviewed === prepared;
   const [placing, setPlacing] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
@@ -192,7 +224,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
   const noCash = voucherSettlesUpFront(quote);
   // Never ₱0.00 and never a QR before a shop has priced the order.
   const amountMinor = payableMinor({ downpaymentMinor: quote?.downpaymentMinor ?? quote?.totalMinor });
-  const payShut = !noCash && amountMinor == null;
+  const payShut = quote?.totalMinor == null || (!noCash && amountMinor == null);
   const cash = expressCashChoice(settings, user, group.fulfillmentMode, quote, prepared?.shop, true);
   const cashSelected = cash.eligible && method === "cash";
   const paid = noCash || cashSelected || (proofState.phase === "stored" && Boolean(proofState.fileId) && checkPaymentReference(reference).ok);
@@ -200,20 +232,19 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
   const printing = members.filter((member) => member.fileCount > 0);
   const pages = printing.reduce((sum, member) => sum + (member.pageCount ?? 0), 0);
 
-  const blocker = !prepared
-    ? pickup && !preparing ? "Choose a pickup shop." : "Waiting for the price."
+  const blocker = !prepared || payShut
+    ? "Waiting for the price."
     : !ticked
       ? "Check the list of prints."
-      : !paid
-        ? "Add your payment receipt and reference."
-        : !rights
-          ? "Confirm your right to print these files."
+      : !rights
+        ? "Confirm your right to print these files."
+        : !paid
+          ? "Choose a payment method or add a receipt."
           : null;
 
   const changingVoucher = useVouchers((state) => state.changingCartId === prepared?.cartId);
   const sending = useRef(false);
   const place = async () => {
-    setAttempted(true);
     const current = () => useGroupCheckout.getState().prepared === prepared && useExpressPayment.getState().cartId === owner;
     if (blocker || !prepared || !current() || sending.current || useVouchers.getState().changingCartId === prepared.cartId) return;
     sending.current = true;
@@ -236,7 +267,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
         const checked = await wallet.verifyExpressPrice(prepared.cartId, prepared.quote);
         if (!current() || !useArtworkRights.getState().agreed[owner]) return;
         if (checked !== "same") {
-          if (checked !== "unavailable") useGroupCheckout.getState().adoptQuote(checked);
+          if (checked !== "unavailable") void useGroupCheckout.getState().prepare();
           setPlaceError(checked === "unavailable" ? VOUCHER_PRICE_UNAVAILABLE : VOUCHER_PRICE_CHANGED);
           return;
         }
@@ -299,76 +330,86 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
   };
 
   const payValue = noCash
-    ? "Voucher covers it"
+    ? (quote?.totalMinor ? "Voucher covers today’s payment" : "Covered by voucher")
     : cashSelected
       ? "Cash on delivery"
       : proofState.phase === "stored"
-        ? "QR Ph · receipt added"
+        ? "QR Ph · uploaded"
         : "QR Ph · add receipt";
-  const message = placeError ?? prepareError ?? (attempted ? blocker : null);
-
-  const footer = (
-    <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-      <CheckboxRow checked={ticked} onChange={setTicked} label="The list looks right" hint="Each person set their own pages and copies" />
-      {message ? (
-        <Text className="text-caption text-error" accessibilityRole="alert">
-          {message}
-        </Text>
-      ) : null}
-      <Pressable
-        onPress={() => void place()}
-        // Stays pressable while something is missing, so a press says what.
-        disabled={placing || changingVoucher}
-        accessibilityState={{ disabled: placing || changingVoucher, busy: placing || changingVoucher }}
-        accessibilityRole="button"
+  const working = placing || preparing || changingVoucher;
+  const pending = Boolean(prepareError || payShut || !prepared);
+  const reviewMismatch = !prepared || quote?.totalMinor == null ||
+    prepared.group.totalMinor !== quote.totalMinor ||
+    members.some((member) => member.amountOwedMinor == null) ||
+    members.reduce((sum, member) => sum + (member.amountOwedMinor ?? 0), 0) !== quote.totalMinor;
+  const rows = members.filter((member) => member.fileCount > 0 || (
+    !reviewMismatch && member.userId === group.host.id && !!member.amountOwedMinor
+  ));
+  const amount = noCash || cashSelected ? quote?.totalMinor : amountMinor;
+  const suffix = amount != null && amount > 0 ? ` · ${api.formatPhp(amount)}` : "";
+  const next = !ticked ? "Review prints" : !rights ? "Review rights"
+    : !paid ? (cash.eligible ? "Choose payment" : proofState.phase === "stored" ? "Check reference" : "Open QR payment")
+      : "Place group order";
+  const advance = () => {
+    if (working || pending) return;
+    if (!ticked) {
+      setPeopleOpen(true);
+      scrollTo("prints");
+    } else if (!rights) {
+      scrollTo("rights");
+    } else if (!paid) {
+      setSheet("pay");
+    } else {
+      void place();
+    }
+  };
+  const footer = !prepared || pending ? null : (
+    <View className="gap-2 border-t border-outline-subtle bg-surface px-4 py-2">
+      {placeError ? <Text className="text-caption text-error" accessibilityRole="alert">{placeError}</Text> : null}
+      <PrimaryButton
+        label={reconciling ? "Checking your order…" : placing ? "Placing order…" : changingVoucher ? "Updating total…" : next + suffix}
+        disabled={working}
+        busy={working}
         accessibilityHint={blocker ?? undefined}
-        className={placing || changingVoucher || blocker ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-      >
-        <Text className="text-button text-action-yellow-on">
-          {reconciling ? "Checking your order…" : placing ? "Placing order…" : `Pay for the group${quote?.totalMinor != null ? ` · ${api.formatPhp(quote.totalMinor)}` : ""}`}
-        </Text>
-      </Pressable>
+        onPress={advance}
+      />
     </View>
   );
 
   return (
-    <FormScreen footer={footer} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
-      <View className="flex-row items-center justify-between gap-3">
-        <Text className="min-w-0 flex-1 text-body text-text-secondary">You pay GRIDGO once for everyone.</Text>
-        {payLeft ? (
-          <Text className="text-body font-bold text-text-primary" accessibilityLabel={`${payLeft} left to pay`} style={{ fontVariant: ["tabular-nums"] }}>
+    <FormScreen scrollRef={scrollRef} footer={footer} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <View className="max-w-full flex-row items-center gap-2">
+          <PrintSticker name="clock" size={26} />
+          <Text className="shrink text-body font-bold text-text-primary" accessibilityLabel={`${payLeft} left to pay`} style={{ fontVariant: ["tabular-nums"] }}>
             {payLeft} left
           </Text>
-        ) : null}
+        </View>
+        <Text className="text-caption text-text-secondary">{pickup ? "Pickup by you" : "One delivery"}</Text>
       </View>
 
       {settings?.bigOrders?.enabled === true ? <GroupBigOrderNotice pages={pages} /> : null}
       {pickup ? (
-        <View className="gap-2">
-          <Text className="text-body font-bold text-text-primary">Pick up from</Text>
-          <ShopChoice />
-        </View>
+        <ShopChoice group={group} locked={working} onChoose={(supplierId) => {
+          setPlaceError(null);
+          void useGroupCheckout.getState().chooseShop(supplierId);
+        }} />
       ) : prepared?.shop ? (
-        <View className="flex-row items-center gap-3 rounded-card border border-outline bg-surface px-4 py-3">
-          {isHomePrinter(prepared.shop) ? (
-            <House size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-          ) : (
-            <Store size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-          )}
-          <View className="min-w-0 flex-1">
-            <Text className="text-body font-bold text-text-primary" numberOfLines={1}>
-              {printerName(prepared.shop)}
-            </Text>
-            <Text className="text-caption text-text-secondary" numberOfLines={1}>
-              {isHomePrinter(prepared.shop) ? "Nearest open printer" : "Nearest open shop"} · {isHomePrinter(prepared.shop) ? homeDistanceLine(prepared.shop.distanceMeters) : distanceLabel(prepared.shop.distanceMeters)} · delivers to {group?.dropoff?.label ?? "you"}
+        <View className="flex-row items-center gap-3">
+          <PrintSticker name="pin" size={30} />
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="text-body font-bold text-text-primary">{printerName(prepared.shop)}</Text>
+            <Text className="text-caption text-text-secondary">
+              {isHomePrinter(prepared.shop) ? homeDistanceLine(prepared.shop.distanceMeters) : distanceLabel(prepared.shop.distanceMeters)}
+              {" · "}{group.dropoff?.label ?? "Delivery to you"}
             </Text>
           </View>
         </View>
       ) : null}
 
-      <View className="gg-card-flush">
+      <View className="gg-card-flush" onLayout={({ nativeEvent }) => { positions.current.prints = nativeEvent.layout.y; }}>
         <ExpressRow
-          icon={Users}
+          icon="members"
           title="Prints by person"
           value={`${printing.length} ${printing.length === 1 ? "person" : "people"} · ${pagesLine(pages)}`}
           open={peopleOpen}
@@ -376,47 +417,84 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
           divided={false}
         >
           <View className="-mx-4">
-            {printing.map((member, index) => (
-              <MemberRow key={member.userId} member={member} isHostRow={member.userId === group?.host.id} divided={index > 0} onManage={null} showPaidBack={false} />
+            {rows.map((member, index) => (
+              <MemberRow
+                key={member.userId}
+                member={member}
+                isHostRow={member.userId === group.host.id}
+                divided={index > 0}
+                onManage={null}
+                showPaidBack={false}
+                hideAmount={reviewMismatch}
+              />
             ))}
           </View>
+          {reviewMismatch ? (
+            <Text className="text-caption text-text-secondary">Shares update when GRIDGO prices the group.</Text>
+          ) : null}
         </ExpressRow>
-        {payShut ? (
-          <ExpressRow icon={Wallet} title="Pay with" value="Not yet" trailing={<Text className="text-body text-text-muted">Not yet</Text>} />
-        ) : (
-          <ExpressRow icon={Wallet} title="Pay with" value={payValue} onToggle={() => setSheet("pay")} />
-        )}
-        {quote && prepared ? (
-          <View className="border-t border-outline-subtle px-4 py-3">
-            <ExpressBreakdown
-              key={prepared.cartId}
-              quote={quote}
-              cartId={prepared.cartId}
-              group
-              delivery={!pickup}
-              disabled={placing}
-              current={() => !sending.current && useGroupCheckout.getState().prepared === prepared}
-              onChange={(next) => useGroupCheckout.getState().adoptQuote(next)}
+        {!pending && prepared ? (
+          <View className="border-t border-outline-subtle px-4 py-1">
+            <CheckboxRow
+              checked={ticked}
+              onChange={(yes) => setReviewed(yes ? prepared : null)}
+              disabled={working}
+              label="The list looks right"
             />
           </View>
-        ) : (
-          <View className="flex-row items-center gap-3 border-t border-outline-subtle px-4 py-3">
-            <Receipt size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-            <Text className="min-w-0 flex-1 text-body text-text-secondary">
-              {preparing ? "Pricing everyone's files…" : pickup ? "Choose a shop to see the total." : "Not priced yet."}
-            </Text>
-          </View>
-        )}
+        ) : null}
       </View>
 
-      <Text className="text-caption text-text-muted">
-        {group ? `Each person pays you back what their row says, in cash or by e-wallet, outside the app. GRIDGO only collects from you, ${firstName(group.host.name)}.` : ""}
-      </Text>
+      {preparing ? (
+        <View accessibilityRole="progressbar" accessibilityLabel="Updating group total" className="gap-2">
+          <Text accessibilityLiveRegion="polite" className="text-body text-text-secondary">Pricing everyone’s files…</Text>
+          <SkeletonBlock className="h-24" />
+        </View>
+      ) : prepareError || (prepared && payShut) ? (
+        <View className="gap-2">
+          <Text className="text-body text-error" accessibilityRole="alert">
+            {prepareError ?? "The price isn’t ready yet."}
+          </Text>
+          <SecondaryButton label="Retry pricing" disabled={working} onPress={() => void useGroupCheckout.getState().prepare()} />
+        </View>
+      ) : null}
 
-      <ArtworkRightsBox scope={owner} disabled={placing} onOpen={(href: Href) => router.push(href)} />
+      {quote && prepared && !pending ? (
+        <>
+          <View className="gg-card-flush">
+            <View className="px-4 py-3">
+              <ExpressBreakdown
+                key={prepared.cartId}
+                quote={quote}
+                cartId={prepared.cartId}
+                group
+                delivery={!pickup}
+                disabled={placing}
+                current={() => !sending.current && useGroupCheckout.getState().prepared === prepared}
+                onChange={() => {
+                  setPlaceError(null);
+                  // The cart route only prices the host. Prepare the same
+                  // basket to get everyone’s shares and a fresh confirmation.
+                  void useGroupCheckout.getState().prepare();
+                }}
+              />
+            </View>
+            {noCash ? (
+              <ExpressRow icon="wallet" title="Payment" value={payValue}
+                trailing={<Text className="text-body text-success">{payValue}</Text>} />
+            ) : (
+              <ExpressRow icon="wallet" title="Pay with" value={payValue} disabled={working} onToggle={() => setSheet("pay")} />
+            )}
+          </View>
+          <View className="gap-2" onLayout={({ nativeEvent }) => { positions.current.rights = nativeEvent.layout.y; }}>
+            <Text className="text-caption text-text-secondary">You pay GRIDGO once. Collect each share outside the app.</Text>
+            <ArtworkRightsBox scope={owner} disabled={working} onOpen={(href: Href) => router.push(href)} />
+          </View>
+        </>
+      ) : null}
 
       <PayWithSheet
-        open={sheet === "pay" && !payShut}
+        open={sheet === "pay" && !noCash && !pending}
         onClose={closeSheet("pay")}
         onShowQr={() => setSheet("qr")}
         proof={proof}
@@ -424,10 +502,11 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
         amountMinor={amountMinor}
       />
       <QrPaySheet
-        open={sheet === "qr" && amountMinor != null}
+        open={sheet === "qr" && !noCash && !pending}
         onClose={closeSheet("qr", "pay")}
         downpaymentMinor={amountMinor}
-        downpaymentPercent={100}
+        downpaymentPercent={amountMinor === quote?.totalMinor ? 100 : quote?.downpaymentPercent}
+        paymentKind={amountMinor === quote?.totalMinor ? "checkout" : "initial"}
         imageUrl={paymentQrFromSettings(settings)?.imageUrl}
       />
     </FormScreen>

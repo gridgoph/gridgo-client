@@ -38,7 +38,7 @@ it("doesn't price a missing link or present another group's total", async () => 
   expect(screen.getByText("Group unavailable")).toBeTruthy();
   expect(api.getExpressGroup).not.toHaveBeenCalled();
   expect(api.prepareExpressGroup).not.toHaveBeenCalled();
-  expect(screen.queryByText(/Pay for the group|₱501/)).toBeNull();
+  expect(screen.queryByText(/Review prints|Place group order|₱501/)).toBeNull();
 });
 
 it("handles a revoked membership without presenting payment controls", async () => {
@@ -60,7 +60,7 @@ it.each([
   await renderScreen(<GroupCheckoutScreen />);
   expect(screen.getByText(title)).toBeTruthy();
   expect(screen.getByText("View group")).toBeTruthy();
-  expect(screen.queryByText(/Pay for the group|₱501/)).toBeNull();
+  expect(screen.queryByText(/Review prints|Place group order|₱501/)).toBeNull();
   expect(api.prepareExpressGroup).not.toHaveBeenCalled();
 });
 
@@ -74,7 +74,7 @@ it("binds the rights agreement to one group and leaves an unknown subtotal blank
     shop: { name: "QA shop", supplierId: "s_1", distanceMeters: 300 },
   } as never);
   await renderScreen(<GroupCheckoutScreen />);
-  expect(await screen.findByText(/Pay for the group.*72/)).toBeTruthy();
+  expect(await screen.findByText(/Review prints.*72/)).toBeTruthy();
   expect(screen.getAllByRole("checkbox", { checked: false })).toHaveLength(2);
   expect(screen.queryByText("₱0.00")).toBeNull();
 });

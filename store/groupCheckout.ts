@@ -22,7 +22,6 @@ type GroupCheckoutState = {
   start: (group: api.ExpressGroup) => Promise<void>;
   chooseShop: (supplierId: string) => Promise<void>;
   prepare: () => Promise<void>;
-  adoptQuote: (quote: api.ExpressQuote) => void;
   reset: () => void;
 };
 
@@ -64,13 +63,14 @@ export const useGroupCheckout = create<GroupCheckoutState>((set, get) => ({
   },
 
   chooseShop: async (supplierId) => {
+    if (get().preparing) return;
     set({ supplierId });
     await get().prepare();
   },
 
   prepare: async () => {
     const { groupId, supplierId } = get();
-    if (!groupId) return;
+    if (!groupId || get().preparing) return;
     const mine = ++seq;
     set({ preparing: true, prepared: null, error: null });
     try {
@@ -86,11 +86,6 @@ export const useGroupCheckout = create<GroupCheckoutState>((set, get) => ({
       if (mine !== seq) return;
       set({ preparing: false, prepared: null, error: groupError(error, "GRIDGO could not price the group. Try again.") });
     }
-  },
-
-  adoptQuote: (quote) => {
-    const prepared = get().prepared;
-    if (prepared) set({ prepared: { ...prepared, quote } });
   },
 
   reset: () => {

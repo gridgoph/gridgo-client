@@ -235,6 +235,7 @@ export function ExpressRow({
   value,
   open,
   onToggle,
+  disabled = false,
   divided = true,
   children,
   trailing,
@@ -245,6 +246,7 @@ export function ExpressRow({
   open?: boolean;
   /** Absent for a row that opens a sheet instead of folding open. */
   onToggle?: () => void;
+  disabled?: boolean;
   divided?: boolean;
   children?: ReactNode;
   /** Replaces the chevron, for a row whose control sits inline. */
@@ -272,9 +274,10 @@ export function ExpressRow({
       ) : (
         <Pressable
           onPress={onToggle}
+          disabled={disabled}
           accessibilityRole="button"
           accessibilityLabel={`${title}: ${value}`}
-          accessibilityState={folds ? { expanded: Boolean(open) } : undefined}
+          accessibilityState={{ disabled, ...(folds ? { expanded: Boolean(open) } : {}) }}
           className="min-h-12 flex-row items-center gap-3 px-4 py-2.5"
           style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
         >
