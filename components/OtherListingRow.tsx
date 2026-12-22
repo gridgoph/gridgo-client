@@ -29,6 +29,8 @@ type Props = {
    * the same number on every row and compare nothing.
    */
   showPlace?: boolean;
+  /** A group header already shows this estimate for every item. */
+  sharedReady?: boolean;
 };
 
 /**
@@ -43,7 +45,7 @@ type Props = {
  * Nothing on the row says whose it is. The API sends these listings with no
  * shop on them at all, and the row would not draw one if it did.
  */
-export function OtherListingRow({ listing, onPress, onStalePhoto, showPlace = true }: Props) {
+export function OtherListingRow({ listing, onPress, onStalePhoto, showPlace = true, sharedReady = false }: Props) {
   const colors = useThemeColors();
   const rate = useServiceFeeRateBps();
   const photo = listing.photos[0];
@@ -93,7 +95,7 @@ export function OtherListingRow({ listing, onPress, onStalePhoto, showPlace = tr
           ) : null}
 
           <View className="gg-card-flush min-w-0 flex-1 flex-row items-center gap-3 p-3">
-            <View className="w-20">
+            <View className={showPlace ? "w-20" : "w-16"}>
               <SamplePhoto
                 url={samplePhotoUri(photo, "thumb")}
                 expiresAt={photo?.downloadUrlExpiresAt}
@@ -116,7 +118,7 @@ export function OtherListingRow({ listing, onPress, onStalePhoto, showPlace = tr
                 className="text-body font-bold text-text-primary"
               />
               {minTag ? <Text className="text-caption text-text-muted">{minTag}</Text> : null}
-              {readyIn ? <Text className="text-caption text-text-muted">{readyIn}</Text> : null}
+              {readyIn && !sharedReady ? <Text className="text-caption text-text-muted">{readyIn}</Text> : null}
               {cap ? <Text className="text-caption text-text-muted">{cap}</Text> : null}
               <ShopHoursLine view={hours} />
               <ZoneRatingLine

@@ -18,25 +18,29 @@ import type { CartGroupEmptyReason, MatchInput, MatchResult } from "@/lib/api";
 import { groupDateLabel } from "@/lib/basketGroups";
 import type { PickableListing } from "@/lib/match";
 
-/** The one line under every way out of an empty group. */
-const ANOTHER_SHOP =
-  "You can still add something from another shop. It joins your order as its own group, with its own delivery fee.";
+/** Keep the cost of switching shops clear without promising delivery for a pickup. */
+export function anotherShopNote(pickup: boolean): string {
+  return pickup
+    ? "Other shops may have different pickup times."
+    : "Another shop has a separate delivery fee.";
+}
 
 /** What an empty group says, in place of an empty list or an error. */
 export function groupListingsEmpty(
   reason: CartGroupEmptyReason | null,
   label: string,
   deadline: string | null,
+  pickup = false,
 ): { title: string; body: string } {
   if (reason === "deadline_not_met") {
     return {
       title: `Nothing more fits ${groupDateLabel(deadline)}`,
-      body: `No more products can be added to ${label} for this date. ${ANOTHER_SHOP}`,
+      body: `No more products can be added to ${label} for this date. ${anotherShopNote(pickup)}`,
     };
   }
   return {
     title: `Nothing more to add from ${label}`,
-    body: `No products are currently available to add from ${label}. ${ANOTHER_SHOP}`,
+    body: `No products are currently available to add from ${label}. ${anotherShopNote(pickup)}`,
   };
 }
 
