@@ -1,3 +1,4 @@
+import "react-native-gesture-handler/jestSetup";
 import { fireEvent, screen } from "@testing-library/react-native";
 
 import { FileViewer } from "@/components/express/FileViewer";
