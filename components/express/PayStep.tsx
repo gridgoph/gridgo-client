@@ -46,6 +46,7 @@ import { checkPaymentReference } from "@/lib/payment";
 import { expressPaymentLine } from "@/lib/printerMap";
 import { serverNow } from "@/lib/serverClock";
 import { afterSheetClose } from "@/lib/sheet";
+import { findUnheardScanCopyOrder, placeScanCopyOrder, scanCopyUnheard } from "@/lib/scanCopyAttempt";
 import { liveGeneration } from "@/lib/live";
 import { useNewTotals } from "@/store/newTotals";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
@@ -512,6 +513,8 @@ export function PayFooter() {
   // Set once GRIDGO has the order: the screen is on its way out.
   const leaving = useExpress((state) => state.leaving);
   const placed = useRef(false);
+  /** The last Scan and copy try has no answer: Place order stays open to ask again, whatever else is asked for. */
+  const [scanUnheard, setScanUnheard] = useState(() => scanCopyUnheard(expressFlow()));
   const asksNewTotal = useNewTotals((state) => Boolean(draft && state.asked[draft.cartId]));
 
   // The tick and the receipt belong to the order just sent. They are cleared
@@ -547,15 +550,30 @@ export function PayFooter() {
     if (useExpress.getState().sample || placing.current || placed.current || leaving || placedNote) return;
     if (paperOriginal) {
       const print = prints[0];
-      if (blocker || !chosenShop || !place || !print || !quote?.totalMinor || busy) return;
+      if (busy) return;
+      const totalMinor = quote?.totalMinor;
+      const ready = !blocker && chosenShop && place && print && totalMinor;
+      if (!ready && !scanUnheard) return;
       placing.current = true;
       setBusy(true);
       setError(null);
       setPlacedNote(null);
       const flow = expressFlow();
       const current = () => expressFlow() === flow;
-      const scanKey = `scan_copy_${chosenShop.supplierId}_${paperOriginal.size}_${paperOriginal.sheets}_${print.copies}_${quote.totalMinor}`;
+      const openScanOrder = (orderId: string) => {
+        if (!current()) return;
+        placed.current = true;
+        useExpress.getState().leave();
+        requestAnimationFrame(() => router.replace({ pathname: "/order/[id]", params: { id: orderId } }));
+      };
       try {
+        if (!ready) {
+          // Something is asked for again, and the last try may already be an order: look before the client pays twice.
+          const orderId = await findUnheardScanCopyOrder();
+          if (current()) setScanUnheard(false);
+          if (orderId) openScanOrder(orderId);
+          return;
+        }
         const artworkRights = await artworkRightsPayload();
         if (!current() || useExpress.getState().leaving) return;
         const base = scanCopyRequestBody({
@@ -565,11 +583,11 @@ export function PayFooter() {
           place,
           sort: useExpress.getState().printerSort,
         });
-        const { order } = await api.createScanCopyOrder(
+        const orderId = await placeScanCopyOrder(
           {
             ...base,
             supplierId: chosenShop.supplierId,
-            expectedTotalMinor: quote.totalMinor,
+            expectedTotalMinor: totalMinor,
             ...(print.note.trim() ? { note: print.note.trim() } : {}),
             payment: {
               method: "qr_manual",
@@ -578,15 +596,17 @@ export function PayFooter() {
             },
             artworkRights,
           },
-          checkoutKey(scanKey),
+          flow,
         );
-        settleCheckoutKey(scanKey);
-        if (!current()) return;
-        placed.current = true;
-        useExpress.getState().leave();
-        requestAnimationFrame(() => router.replace({ pathname: "/order/[id]", params: { id: order.id } }));
+        openScanOrder(orderId);
       } catch (failure) {
-        settleCheckoutKey(scanKey);
+        if (!current()) return;
+        const waiting = scanCopyUnheard(flow);
+        setScanUnheard(waiting);
+        if (waiting) {
+          setError(CHECKOUT_UNCONFIRMED);
+          return;
+        }
         const code = apiErrorCode(failure);
         if (code === "scan_copy_shop_unavailable" || code === "scan_copy_price_changed") {
           void useExpress.getState().loadPrinters();
@@ -748,7 +768,7 @@ export function PayFooter() {
   };
 
   const amount = quote?.totalMinor != null ? ` · ${api.formatPhp(quote.totalMinor)}` : "";
-  const disabled = busy || changingVoucher || leaving || Boolean(blocker || placedNote);
+  const disabled = busy || changingVoucher || leaving || Boolean((blocker && !(paperOriginal && scanUnheard)) || placedNote);
   const guidance = payBlocker?.kind === "no_shop" ? "Place order opens once a shop can take it." : blocker;
   const label = placedNote || leaving
     ? "Opening your order…"
