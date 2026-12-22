@@ -52,7 +52,7 @@ it("chooses for the item: says why a file it cannot take is not offered", async 
 
   expect(await screen.findByLabelText("Add to this item: opening-banner.png")).toBeTruthy();
   expect(screen.getByLabelText("Add to this item: layers.psd").props.accessibilityState).toMatchObject({ disabled: true });
-  expect(screen.getByText("T-shirts does not take this kind of file.")).toBeTruthy();
+  expect(screen.getByText("Choose a file in PNG or PDF format.")).toBeTruthy();
   expect(screen.queryByLabelText("Delete opening-banner.png")).toBeNull();
 });
 

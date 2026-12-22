@@ -93,7 +93,8 @@ it("treats an entered total like a counted file: ranges, copies and checkout", a
   expect(screen.getByLabelText("Total pages in this file").props.value).toBe("12");
   expect(screen.queryByText("Save page count")).toBeNull();
   expect(screen.getByLabelText("Pages to print")).toBeTruthy();
-  expect(screen.getByText("All 12 pages · 12 per copy")).toBeTruthy();
+  expect(screen.getByPlaceholderText("All pages")).toBeTruthy();
+  expect(screen.getByText(/Choose pages like 1-2, 7/)).toBeTruthy();
   expect(screen.getByLabelText("Go to checkout").props.accessibilityState.disabled).toBe(false);
 });
 

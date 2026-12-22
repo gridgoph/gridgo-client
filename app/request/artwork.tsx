@@ -1,6 +1,6 @@
 import { CircleAlert, FileCheck } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image, Text, TextInput, View } from "react-native";
+import { Image, Platform, Text, TextInput, View } from "react-native";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -56,7 +56,7 @@ import { useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
 import { reorderArtworkNote } from "@/lib/reorder";
 import { leaveToTab } from "@/lib/tabReturn";
-import { documentPagesSummary, pageRangeError, pageTotalError } from "@/lib/documentPages";
+import { pageExample, pageRangeError, pageTotalError } from "@/lib/documentPages";
 import { userFacingError } from "@/lib/copy";
 import { isFullListing, listingTrusted, takeListing } from "@/lib/listingCache";
 import { THIN_FILE_NOTE, describeArtworkFile } from "@/lib/requestValidation";
@@ -557,7 +557,11 @@ export default function ArtworkScreen() {
   }
 
   const size = typeof line.structuredSpec.size === "string" ? line.structuredSpec.size : "";
-  const summary = detectedSummary(detected);
+  // The page selector below shows the server count. Keep file details like
+  // orientation and page size, without repeating the same count above it.
+  const summary = detectedSummary(detected && line.documentPages && line.documentPages.total === detected.pageCount
+    ? { ...detected, pageCount: null }
+    : detected);
   // GRIDGO's own check of each file, at the size ordered. Absent on an older API.
   const lineGuidance = line.artworkGuidance ?? null;
   // The byte count is a proxy, said only on an API that does not judge resolution.
@@ -923,12 +927,16 @@ export default function ArtworkScreen() {
             ) : null}
             {documentPages ? (
               <>
-                {!manualTotal ? (
-                  <Text className="text-body-lg font-medium text-text-primary">{pageCountLabel}</Text>
-                ) : null}
+                <View className="flex-row flex-wrap items-baseline justify-between gap-1">
+                  {documentPages.total > 1 || rangeText || rangeDirty ? (
+                    <Text className="text-body font-medium text-text-primary">Pages to print</Text>
+                  ) : null}
+                  {!manualTotal ? (
+                    <Text className="text-caption text-text-secondary">{pageCountLabel}</Text>
+                  ) : null}
+                </View>
                 {documentPages.total > 1 || rangeText || rangeDirty ? (
                   <>
-                    <Text className="text-body font-medium text-text-primary">Pages to print</Text>
                     <TextInput
                       value={rangeText}
                       onChangeText={(text) => setRangeDraft({ fileId: line.artworkFileId ?? "", text })}
@@ -936,21 +944,29 @@ export default function ArtworkScreen() {
                       placeholder="All pages"
                       placeholderTextColor={colors.textMuted}
                       accessibilityLabel="Pages to print"
+                      accessibilityHint={`${pageCountLabel}. Leave blank for all pages, or enter ${pageExample(documentPages.total)}. Duplicates print once.`}
+                      keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
+                      returnKeyType="done"
                       autoCapitalize="none"
                       autoCorrect={false}
                       maxLength={1000}
                       className="gg-field px-4 text-body-lg text-text-primary"
                     />
-                    <Text className="text-caption text-text-secondary">
-                      Leave blank for all pages or enter a range like 1-4, 7. Duplicates print once.
-                    </Text>
-                    {rangeError ? <Text accessibilityRole="alert" className="text-body text-error">{rangeError}</Text> : null}
+                    {rangeError ? (
+                      <Text accessibilityRole="alert" className="text-body text-error">{rangeError}</Text>
+                    ) : (
+                      <Text className="text-caption text-text-secondary">
+                        {rangeText ? "Clear for all pages." : `Choose pages like ${pageExample(documentPages.total)}.`} Duplicates print once.
+                      </Text>
+                    )}
                     {rangeDirty ? (
                       <SecondaryButton label="Apply pages" disabled={saving || Boolean(rangeError)}
                         onPress={() => void savePageRange(rangeText.trim() || null)} />
-                    ) : (
-                      <Text className="text-body text-text-primary">{documentPagesSummary(documentPages)}</Text>
-                    )}
+                    ) : documentPages.range ? (
+                      <Text className="text-body text-text-primary" accessibilityLiveRegion="polite">
+                        {documentPages.printed} {documentPages.printed === 1 ? "page" : "pages"} per copy
+                      </Text>
+                    ) : null}
                   </>
                 ) : null}
               </>
