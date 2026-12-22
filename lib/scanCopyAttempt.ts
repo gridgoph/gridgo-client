@@ -1,5 +1,5 @@
 import * as api from "@/lib/api";
-import { isUncertainCheckout, placedFrom } from "@/lib/checkoutReconcile";
+import { placedFrom, RECONCILE_DELAYS_MS } from "@/lib/checkoutReconcile";
 import { liveGeneration } from "@/lib/live";
 import { newUploadKey } from "@/lib/upload/send";
 
@@ -20,16 +20,31 @@ export const scanCopyUnheard = (flow: number) => held()?.flow === flow;
 /** What was ordered, without when and on which device the rights were agreed to. */
 const asked = ({ artworkRights: _rights, ...body }: api.CreateScanCopyOrderBody) => JSON.stringify(body);
 
+/** GRIDGO read the request and said no. Anything else, a 429 or a 500 included, says nothing about the order. */
+const refused = (error: unknown) =>
+  error instanceof api.ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /**
- * The order the unheard try became, looked up by its receipt. None: it is let
- * go, and nothing was placed. A look-up that fails throws and keeps it.
+ * The order the unheard try became, looked up by its receipt for as long as
+ * GRIDGO may still be saving it. None by then: it is let go, and nothing was
+ * placed. A look-up that fails throws and keeps it.
  */
 export async function findUnheardScanCopyOrder(): Promise<string | null> {
   const attempt = held();
   if (!attempt) return null;
-  const orderId = await placedFrom(() => api.listOrders(), proofOf(attempt.body), null);
+  for (const delay of RECONCILE_DELAYS_MS) {
+    if (delay) await wait(delay);
+    if (held() !== attempt) return null;
+    const orderId = await placedFrom(() => api.listOrders(), proofOf(attempt.body), null);
+    if (orderId) {
+      if (unheard === attempt) unheard = null;
+      return orderId;
+    }
+  }
   if (unheard === attempt) unheard = null;
-  return orderId;
+  return null;
 }
 
 /**
@@ -39,21 +54,27 @@ export async function findUnheardScanCopyOrder(): Promise<string | null> {
  */
 export async function placeScanCopyOrder(body: api.CreateScanCopyOrderBody, flow: number): Promise<string> {
   const owner = liveGeneration();
-  // A new Express order with a receipt of its own is not a retry of the last one.
+  // A new Express order with a receipt of its own is not a retry of the last one:
+  // opening that one instead would leave this payment with no order.
   if (unheard && (unheard.owner !== owner || (unheard.flow !== flow && proofOf(unheard.body) !== proofOf(body)))) unheard = null;
   if (unheard && asked(unheard.body) !== asked(body)) {
     const earlier = await findUnheardScanCopyOrder();
     if (earlier) return earlier;
     if (liveGeneration() !== owner) throw new Error("Request cancelled");
   }
-  const attempt = unheard ?? { owner, flow, key: newUploadKey(), body };
+  const again = unheard !== null;
+  const attempt: Attempt = unheard ? { ...unheard, flow } : { owner, flow, key: newUploadKey(), body };
   unheard = attempt;
   try {
     const { order } = await api.createScanCopyOrder(attempt.body, attempt.key);
     if (unheard === attempt) unheard = null;
     return order.id;
   } catch (failure) {
-    if (!isUncertainCheckout(failure) && unheard === attempt) unheard = null;
+    if (!refused(failure) || unheard !== attempt) throw failure;
+    // Refused after a lost answer: the first send may still have become an order.
+    const earlier = again ? await placedFrom(() => api.listOrders(), proofOf(attempt.body), null) : null;
+    if (unheard === attempt) unheard = null;
+    if (earlier) return earlier;
     throw failure;
   }
 }

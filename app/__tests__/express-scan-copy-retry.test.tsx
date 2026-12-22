@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { EXPRESS_RIGHTS_SCOPE, PayFooter } from "@/components/express/PayStep";
 import * as api from "@/lib/api";
@@ -54,7 +54,7 @@ async function show() {
 }
 const tap = async () => fireEvent.press(await screen.findByRole("button", { name: /^Place order/ }));
 
-afterEach(async () => { await cleanup(); });
+afterEach(async () => { jest.useRealTimers(); await cleanup(); });
 
 it("sends the same key and body again after a lost answer, and opens the order that made", async () => {
   await show();
@@ -79,16 +79,33 @@ it("finds the earlier order by its receipt before a changed one goes out", async
   expect(create).toHaveBeenCalledTimes(1);
 });
 
-it("looks for it even when the form asks for a receipt again, and then asks for one", async () => {
+it("keeps looking when the form asks for a receipt again, because GRIDGO may still be saving the order", async () => {
   await show();
   create.mockRejectedValue(timeout());
   await tap();
   await screen.findByText(/has not confirmed this order yet/);
   await waitFor(() => { useExpressPayment.setState({ reference: "" }); });
+  jest.useFakeTimers();
   await tap();
-  await waitFor(() => expect(api.listOrders).toHaveBeenCalled());
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Place order/ })).toBeDisabled());
+  await act(async () => { await jest.advanceTimersByTimeAsync(1_000); });
+  expect(screen.getByText(/Checking whether your order went through/)).toBeTruthy();
+  jest.mocked(api.listOrders).mockResolvedValue([{ id: "ord_slow", createdAt: "2026-12-23T00:00:00Z", payments: { initial: { proofFileId: "file_1" } } }] as never);
+  await act(async () => { await jest.advanceTimersByTimeAsync(3_000); });
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "ord_slow" } });
   expect(create).toHaveBeenCalledTimes(1);
+});
+
+it("a server error is not a refusal: the same request goes out again", async () => {
+  await show();
+  create.mockRejectedValueOnce(timeout()).mockRejectedValueOnce(new api.ApiError(500, { error: "internal" })).mockResolvedValue({ order: { id: "ord_1" } as api.Order });
+  await tap();
+  await screen.findByText(/has not confirmed this order yet/);
+  await tap();
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  await screen.findByText(/has not confirmed this order yet/);
+  await tap();
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(3));
+  expect(create.mock.calls[2]).toEqual(create.mock.calls[0]);
 });
 
 it("a refusal ends the try: the next one is a new request", async () => {

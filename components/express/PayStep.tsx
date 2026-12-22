@@ -569,6 +569,7 @@ export function PayFooter() {
       try {
         if (!ready) {
           // Something is asked for again, and the last try may already be an order: look before the client pays twice.
+          setReconciling(true);
           const orderId = await findUnheardScanCopyOrder();
           if (current()) setScanUnheard(false);
           if (orderId) openScanOrder(orderId);
@@ -621,6 +622,7 @@ export function PayFooter() {
         }
       } finally {
         placing.current = false;
+        setReconciling(false);
         setBusy(false);
       }
       return;
