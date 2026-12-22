@@ -13,8 +13,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 
-import { Pressable } from "@/components/Pressable";
-import { PixelPanel, PixelStar, PixelText, QuestLabel, useQuestPalette } from "@/components/quest/QuestKit";
+import { PixelPanel, PixelStar, PixelText, QuestButton, QuestLabel, useQuestPalette } from "@/components/quest/QuestKit";
 import { fontFamily } from "@/constants/fonts";
 import { images, type QuestStageKey } from "@/constants/images";
 import { questColors } from "@/constants/theme";
@@ -37,12 +36,10 @@ const MODAL_WIDTH = 350;
 export function QuestMomentModal({
   moment,
   steps,
-  bugAmount,
   onContinue,
 }: {
   moment: QuestMoment | null;
   steps: readonly StepRow[];
-  bugAmount: string | null;
   onContinue: () => void;
 }) {
   if (!moment || moment.kind === "quest_complete") return null;
@@ -63,7 +60,7 @@ export function QuestMomentModal({
           spriteWidth={60}
           spriteHeight={90}
           title="Gold bug trophy"
-          body={`Xeno turned your bug report into a trophy for your street.${bugAmount ? `\n${bugAmount} is yours once GRIDGO checks the report.` : ""}`}
+          body="Your confirmed bug report added a trophy to the park. Check your wallet for any reward."
           button="NICE"
           onContinue={onContinue}
         />
@@ -74,7 +71,7 @@ export function QuestMomentModal({
           spriteWidth={126}
           spriteHeight={66}
           title="A new neighbor"
-          body="Your friend downloaded GRIDGO with your link and set up a drafting table on your street. You both get a voucher after their first paid order."
+          body="A friend joined GRIDGO through your link. Look for their drafting table in the park."
           button="YAY"
           onContinue={onContinue}
         />
@@ -384,26 +381,6 @@ function BonusBody({
   );
 }
 
-function QuestButton({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
-  return (
-    <Pressable
-      testID={testID}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({ height: 58, opacity: pressed ? 0.85 : 1 })}
-    >
-      <PixelPanel fillHeight fill={questColors.yellow} line={questColors.ink} bevel={questColors.yellowBevel} bevelHeight={5} radius={6} style={{ flex: 1 }}>
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 4 }}>
-          <PixelText size={9} color={questColors.yellowOn} numberOfLines={1} adjustsFontSizeToFit>
-            {label}
-          </PixelText>
-        </View>
-      </PixelPanel>
-    </Pressable>
-  );
-}
-
 /** The ? help: how the game works, in the pop-ups' own panel. */
 export function QuestHelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const palette = useQuestPalette();
@@ -418,16 +395,10 @@ export function QuestHelpModal({ open, onClose }: { open: boolean; onClose: () =
         </PixelText>
         <View style={{ marginTop: 14, gap: 10 }}>
           <Text style={[line, { color: palette.title }]}>
-            Each Founding User step you finish on a real GRIDGO order builds Xeno&apos;s shop one level, from the empty lot to the road to Stage 2.
+            Tap a step to see what to do. Your shop grows as GRIDGO confirms each step.
           </Text>
-          <Text style={line}>A step counts once GRIDGO confirms it. Tap a tile to see what it builds.</Text>
-          <Text style={line}>
-            Finish all five for your Founding User label and a voucher valid {FOUNDING_TESTER_REWARD_DAYS} days.
-          </Text>
-          <Text style={line}>
-            The park gets a gold trophy when GRIDGO accepts a bug report of yours, and a friend at a drafting table when a friend signs up with your link.
-          </Text>
-          <Text style={[line, { fontSize: 14, color: palette.label }]}>Tap Xeno, the durian cart or Mt. Apo for fun. Nothing is saved.</Text>
+          <Text style={line}>Finish all five to qualify for the Founding User label and a {FOUNDING_TESTER_REWARD_DAYS}-day voucher.</Text>
+          <Text style={line}>Confirmed bugs add trophies. Friends who join appear in the park.</Text>
         </View>
         <View style={{ marginTop: 16 }}>
           <QuestButton testID="quest-help-close" label="GOT IT" onPress={onClose} />

@@ -18,7 +18,7 @@
  *   or rider could read it — this app is the client's alone.
  */
 
-import type { FoundingTester, Order, OrderSurvey, TesterInvites, User } from "@/lib/api";
+import type { FoundingTester, HomeTesterVoucher, Order, OrderSurvey, TesterInvites, User } from "@/lib/api";
 import { isFinishedOrderState } from "@/lib/homeJobs";
 import type { StartPrintHref } from "@/lib/startPrint";
 import { installmentUnderReview, isInstallmentConfirmed, paymentInstallment, payableInstallment } from "@/lib/payment";
@@ -427,6 +427,28 @@ export function stepStatusLine(step: StepRow, index: number): string {
  * is the mission's own. Another programme voucher (an invite, a bug report)
  * is never shown as the mission's reward.
  */
-export function missionVoucher<T extends { kind: string; code: string }>(voucher: T | null | undefined): T | null {
+export function missionVoucher<T extends { kind: string; code: string | null }>(voucher: T | null | undefined): T | null {
   return voucher && voucher.kind === "mission" && voucher.code ? voucher : null;
+}
+
+/** The profile keeps the award permanently. Only the matching live summary can offer redemption. */
+export function missionVoucherState(
+  view: EarnedView,
+  voucher: HomeTesterVoucher | null,
+  now: number,
+): { detail: string; canUse: boolean } {
+  const wallet = (detail: string) => ({ detail, canUse: false });
+  if (view.rewardStatus === "existing_survey_reward") return wallet("Your earlier survey voucher counts");
+  if (view.rewardStatus === "voided" || view.reward?.status === "void") return wallet("Withdrawn by GRIDGO");
+  if (view.reward?.status === "used") return wallet("Used on an order");
+  const match = view.reward && view.reward.id !== voucher?.voucherId ? null : missionVoucher(voucher);
+  const expires = match?.expiresAt ?? view.reward?.expiresAt;
+  if (view.reward?.status === "expired" || (expires && Date.parse(expires) <= now)) return wallet("Expired");
+  if (match?.reserved) return wallet("Held for an order");
+  if (match?.redeemable === false) return wallet("Offer paused");
+  if (view.rewardStatus !== "issued" || (view.reward?.status && view.reward.status !== "available") ||
+      !match?.redeemable || !(Date.parse(match.expiresAt) > now)) {
+    return wallet("Check your wallet for availability");
+  }
+  return { detail: `Valid until ${exactTime(match.expiresAt)}`, canUse: true };
 }

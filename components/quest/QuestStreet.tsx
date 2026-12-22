@@ -480,50 +480,44 @@ export function QuestStreet({
           style={{ position: "absolute", left: 67 * scale, top: 14 * scale, width: 256 * scale, height: 48 * scale }}
         >
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-            <PixelText size={Math.round(13 * scale)} color={questColors.yellowOn}>
+            <PixelText numberOfLines={1} adjustsFontSizeToFit style={{ maxWidth: "94%" }} size={Math.round(13 * scale)} color={questColors.yellowOn}>
               QUEST COMPLETE!
             </PixelText>
           </View>
         </PixelPanel>
       ) : (
         <>
-          {/* HUD: STAGE 1 (10, 13), stars (90, 13), ? help (334, 10) */}
-          <PixelPanel
-            fillHeight
-            testID="quest-hud"
-            fill={questColors.yellow}
-            line={questColors.ink}
-            bevel={questColors.yellowBevel}
-            bevelHeight={4 * scale}
-            radius={6 * scale}
-            style={{ position: "absolute", left: 10 * scale, top: 13 * scale, width: 72 * scale, height: 40 * scale }}
-          >
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 3 * scale }}>
-              <QuestLabel bold color={questColors.yellowOn}>
-                {STREET_HUD_STAGE}
-              </QuestLabel>
-            </View>
-          </PixelPanel>
-          <View
-            accessible
-            accessibilityLabel={`${doneCount} of ${totalSteps} stars done`}
-            style={{ position: "absolute", left: 90 * scale, top: 13 * scale, width: 64 * scale, height: 40 * scale }}
-          >
-            <PixelPanel fillHeight fill={HUD_DARK} line={questColors.ink} bevel={HUD_DARK_BEVEL} bevelHeight={4 * scale} radius={6 * scale} style={{ flex: 1 }}>
-              <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 * scale, paddingBottom: 3 * scale }}>
-                <PixelStar cell={2 * scale} color={questColors.yellow} />
-                <QuestLabel bold color={questColors.yellow}>
-                  {doneCount}/{totalSteps}
-                </QuestLabel>
+          {/* Grow across the sky while keeping the help target clear. */}
+          <View style={{ position: "absolute", left: 10 * scale, right: 66 * scale, top: 13 * scale, flexDirection: "row", gap: 8 * scale }}>
+            <PixelPanel
+              fillHeight
+              testID="quest-hud"
+              fill={questColors.yellow}
+              line={questColors.ink}
+              bevel={questColors.yellowBevel}
+              bevelHeight={4 * scale}
+              radius={6 * scale}
+              style={{ minWidth: 72 * scale, flexShrink: 1 }}
+            >
+              <View style={{ flexGrow: 1, minHeight: 40 * scale - 6, alignItems: "center", justifyContent: "center", paddingHorizontal: 8, paddingTop: 4, paddingBottom: 7 }}>
+                <QuestLabel fit bold color={questColors.yellowOn}>{STREET_HUD_STAGE}</QuestLabel>
               </View>
             </PixelPanel>
+            <View accessible accessibilityLabel={`${doneCount} of ${totalSteps} stars done`} style={{ minWidth: 64 * scale }}>
+              <PixelPanel fillHeight fill={HUD_DARK} line={questColors.ink} bevel={HUD_DARK_BEVEL} bevelHeight={4 * scale} radius={6 * scale} style={{ flexGrow: 1 }}>
+                <View style={{ flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 * scale, paddingHorizontal: 7, paddingTop: 4, paddingBottom: 7 }}>
+                  <PixelStar cell={2 * scale} color={questColors.yellow} />
+                  <QuestLabel bold color={questColors.yellow}>{doneCount}/{totalSteps}</QuestLabel>
+                </View>
+              </PixelPanel>
+            </View>
           </View>
           <Pressable
             testID="quest-help-button"
             onPress={onHelp}
             accessibilityRole="button"
             accessibilityLabel="How Xeno's Printshop Builder works"
-            hitSlop={4}
+            hitSlop={7}
             style={({ pressed }) => ({
               position: "absolute",
               left: 334 * scale,
@@ -535,7 +529,7 @@ export function QuestStreet({
           >
             <PixelPanel fillHeight fill={questColors.red} line={questColors.ink} bevel={questColors.redBevel} bevelHeight={5 * scale} radius={6 * scale} style={{ flex: 1 }}>
               <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 4 * scale }}>
-                <PixelText size={Math.round(10 * scale)} color={questColors.white}>
+                <PixelText numberOfLines={1} adjustsFontSizeToFit size={Math.round(10 * scale)} color={questColors.white}>
                   ?
                 </PixelText>
               </View>

@@ -3824,7 +3824,7 @@ export type HomeTesterVoucher = {
   voucherId: string;
   kind: "mission" | "referral" | "bug_report" | (string & {});
   valueMinor: number;
-  code: string;
+  code: string | null;
   expiresAt: string;
   secondsRemaining: number;
   daysLeft: number;
