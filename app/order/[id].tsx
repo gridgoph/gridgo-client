@@ -534,7 +534,8 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   const designLinkRows = designLinks.map(({ link, label, itemName }) => (
     <DesignLinkRow key={`${itemName}:${link.formatCode}:${link.url}`} link={link} name={label} />
   ));
-  const openChat = () => router.push("/chat");
+  const reference = orderReference(order.id);
+  const openChat = () => router.push(reference ? { pathname: "/chat", params: { orderRef: reference } } : "/chat");
   // While the rider has the job the tracking card carries the way in; once it
   // is delivered the conversation is read-only for a day and sits down here.
   const chatSummary = deliveryChatOf(order);
@@ -926,7 +927,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
           icon={<QuickActionIcon name="chat" size={36} disabled={false} />}
           title="Message GRIDGO"
           accessibilityLabel="Message GRIDGO about this order"
-          detail="Share the order number above."
+          detail={reference ? "Your draft will include the order number." : "Ask Operations about your order."}
           onPress={openChat}
         />
       </View>

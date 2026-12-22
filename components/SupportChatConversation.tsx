@@ -37,10 +37,12 @@ import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
 
 export function SupportChatConversation({
   threadId,
+  orderRef,
   peerName = "Operations",
   peerRole = "GRIDGO support",
 }: {
   threadId?: string;
+  orderRef?: string;
   peerName?: string;
   peerRole?: string;
 }) {
@@ -54,7 +56,7 @@ export function SupportChatConversation({
   const [messages, setMessages] = useState<api.SupportChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(() => orderRef ? `Order #${orderRef} ` : "");
   const [sending, setSending] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [query, setQuery] = useState("");

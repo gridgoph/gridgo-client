@@ -9,7 +9,7 @@ import type * as api from "@/lib/api";
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockStackScreen = jest.fn((_props: { options?: unknown }) => null);
-let mockParams: { thread?: string } = {};
+let mockParams: { thread?: string; orderRef?: string } = {};
 let mockCanGoBack = true;
 
 jest.mock("expo-router", () => ({
@@ -21,7 +21,7 @@ jest.mock("expo-router", () => ({
   }),
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void | (() => void)) => {
-    const { useEffect } = require("react");
+    const { useEffect } = jest.requireActual("react");
     useEffect(effect, [effect]);
   },
   Stack: { Screen: (props: { options?: { headerRight?: () => ReactElement; headerTitle?: () => ReactElement } }) => {
@@ -31,7 +31,7 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  const { View } = require("react-native");
+  const { View } = jest.requireActual("react-native");
   return { KeyboardAvoidingView: View };
 });
 
@@ -54,6 +54,7 @@ const mockMarkSupportChatRead = jest.fn<Promise<SupportChatRead>, unknown[]>(asy
 }));
 
 jest.mock("@/lib/api", () => ({
+  ApiError: jest.requireActual("@/lib/api").ApiError,
   getSupportChatMe: (...args: unknown[]) => mockGetSupportChatMe(...args),
   getSupportChatThread: (...args: unknown[]) => mockGetSupportChatThread(...args),
   openSupportChatThread: (...args: unknown[]) => mockOpenSupportChatThread(...args),
@@ -109,6 +110,7 @@ beforeEach(() => {
   mockCanGoBack = true;
   mockGetSupportChatMe.mockResolvedValue({ thread: null, threads: [], messages: [], unreadCount: 0 });
   mockOpenSupportChatThread.mockReset();
+  mockSendSupportChatMessage.mockReset();
   mockGetSupportChatThread.mockReset();
 });
 
@@ -140,11 +142,26 @@ describe("chat history", () => {
       unreadCount: 1,
     });
     await renderInSafeArea(<ChatListScreen />);
-    fireEvent.press(await screen.findByLabelText("Operations, The colours look off."));
+    await fireEvent.press(await screen.findByLabelText("Operations, The colours look off."));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/chat/[thread]",
       params: { thread: historyThread.id },
     });
+  });
+
+  it("recovers when the first conversation cannot be opened and passes the order reference to the draft", async () => {
+    mockParams = { orderRef: "ABC1-2345" };
+    mockOpenSupportChatThread.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ thread: historyThread });
+    await renderInSafeArea(<ChatListScreen />);
+    expect(await screen.findByText("Order #ABC1-2345")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("New chat"));
+    expect(await screen.findByText("Could not start a chat")).toBeTruthy();
+    expect(mockPush).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText("New chat"));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/chat/[thread]", params: { thread: historyThread.id, orderRef: "ABC1-2345" },
+    });
+    expect(mockSendSupportChatMessage).not.toHaveBeenCalled();
   });
 
   it("starts a new chat from the history screen", async () => {
@@ -152,7 +169,7 @@ describe("chat history", () => {
       thread: { ...historyThread, id: "3d2c1b0a-9e8d-4c3b-8a21-234567890abc", lastMessageAt: null, lastMessagePreview: null, unreadCount: 0 },
     });
     await renderInSafeArea(<ChatListScreen />);
-    fireEvent.press(await screen.findByLabelText("New chat"));
+    await fireEvent.press(await screen.findByLabelText("New chat"));
     await waitFor(() => {
       expect(mockOpenSupportChatThread).toHaveBeenCalled();
     });
@@ -188,6 +205,18 @@ describe("a chat thread route", () => {
     expect(screen.queryByText("Chat")).toBeNull();
   });
 
+  it("helps with an order in an editable draft and clears it on thread change", async () => {
+    mockParams = { thread: historyThread.id, orderRef: "ABC1-2345" };
+    mockGetSupportChatThread.mockResolvedValue({ thread: historyThread, messages: [] });
+    const { rerender } = await renderInSafeArea(<ChatThreadScreen />);
+    expect((await screen.findByLabelText("Message Operations")).props.value).toBe("Order #ABC1-2345 ");
+    await fireEvent.changeText(screen.getByLabelText("Message Operations"), "Draft only");
+    mockParams = { thread: "3d2c1b0a-9e8d-4c3b-8a21-234567890abc", orderRef: "not an order" };
+    await rerender(<ChatThreadScreen />);
+    expect((await screen.findByLabelText("Message Operations")).props.value).toBe("");
+    expect(mockSendSupportChatMessage).not.toHaveBeenCalled();
+  });
+
   it("removes a pending photo without sending it or losing the draft", async () => {
     mockParams = { thread: historyThread.id };
     mockGetSupportChatThread.mockResolvedValue({ thread: historyThread, messages: [] });
@@ -221,9 +250,9 @@ describe("a chat thread route", () => {
     });
     await renderInSafeArea(<ChatThreadScreen />);
     await screen.findByLabelText("Message Operations");
-    fireEvent.changeText(screen.getByPlaceholderText("Write to Operations"), "Need a reprint.");
+    await fireEvent.changeText(screen.getByPlaceholderText("Write to Operations"), "Need a reprint.");
     await screen.findByDisplayValue("Need a reprint.");
-    fireEvent.press(screen.getByLabelText("Send"));
+    await fireEvent.press(screen.getByLabelText("Send"));
     await waitFor(() => {
       expect(mockSendSupportChatMessage).toHaveBeenCalledWith("Need a reprint.", historyThread.id);
     });
@@ -246,7 +275,7 @@ describe("a chat thread route", () => {
     await renderInSafeArea(<ChatThreadScreen />);
 
     expect(screen.getByText("No such conversation")).toBeTruthy();
-    fireEvent.press(screen.getByText("Open chat history"));
+    await fireEvent.press(screen.getByText("Open chat history"));
     expect(mockReplace).toHaveBeenCalledWith("/chat");
   });
 });
