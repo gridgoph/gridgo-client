@@ -9,7 +9,7 @@ import { AlertTriangle, EyeOff, FileText, Flag, Info, Lock, Paperclip } from "lu
 
 import { ChatTitle } from "@/components/ChatTitle";
 import { ChatPhoto } from "@/components/ChatPhoto";
-import { EmptyState } from "@/components/EmptyState";
+import { ChatIntro, OrderChatState } from "@/components/OrderChatState";
 import { ErrorState } from "@/components/ErrorState";
 import { OrderChatBubble } from "@/components/OrderChatBubble";
 import { OrderChatComposer } from "@/components/OrderChatComposer";
@@ -178,12 +178,17 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
   const open = chat?.status === "open";
 
   if (unavailable) {
+    return <OrderChatState peer="shop" {...unavailable} onOpenOrder={onOpenOrder} />;
+  }
+  if (chat?.status === "unavailable" && !messages.length && !chat.warning) {
     return (
-      <Screen edges={["bottom"]}>
-        <View className="gg-page pt-6">
-          <EmptyState title={unavailable.title} body={unavailable.body} actionLabel="Back to the order" onAction={onOpenOrder} />
-        </View>
-      </Screen>
+      <OrderChatState
+        peer="shop"
+        waiting
+        title="Waiting for the shop"
+        body={shopChatNotice(chat)}
+        onOpenOrder={onOpenOrder}
+      />
     );
   }
 
@@ -241,7 +246,7 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
               ref={listRef}
               testID="shop-chat-transcript"
               className="flex-1"
-              contentContainerClassName="grow justify-end gap-3 pb-2"
+              contentContainerClassName={messages.length ? "grow justify-end gap-3 pb-2" : "grow justify-center gap-3 pb-2"}
               keyboardShouldPersistTaps="handled"
               onScroll={trackEnd}
               scrollEventThrottle={32}
@@ -254,15 +259,9 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
                   <SkeletonBlock className="h-10 w-1/2 self-end rounded-card" />
                 </View>
               ) : messages.length === 0 ? (
-                <EmptyState
-                  title={chat?.status === "unavailable" ? "The print shop has not accepted yet" : "No messages yet"}
-                  body={
-                    chat?.status === "unavailable"
-                      ? "You can message the print shop once it accepts this order."
-                      : open
-                        ? `Ask the print shop about your job: a colour, a finish, a file it needs. ${SHOP_CHAT_CHANGE_HELP}`
-                        : "Nobody wrote while this conversation was open."
-                  }
+                <ChatIntro
+                  title="No messages yet"
+                  body={open ? `Ask about a file or finish. ${SHOP_CHAT_CHANGE_HELP}` : "No messages were sent for this order."}
                 />
               ) : (
                 messages.map((message) => (

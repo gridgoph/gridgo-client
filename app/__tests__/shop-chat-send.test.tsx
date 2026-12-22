@@ -11,16 +11,14 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ orderId: "order_1" }),
   useFocusEffect: (effect: () => void | (() => void)) => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { useEffect } = require("react");
+    const { useEffect } = jest.requireActual("react");
     useEffect(effect, [effect]);
   },
   Stack: { Screen: (props: { options?: unknown }) => mockStackScreen(props) },
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { View } = require("react-native");
+  const { View } = jest.requireActual("react-native");
   return { KeyboardAvoidingView: View };
 });
 
@@ -36,6 +34,7 @@ const mockSendShopChatMessage = jest.fn();
 const mockReportShopChatMessage = jest.fn();
 const mockUploadFile = jest.fn();
 jest.mock("@/lib/api", () => ({
+  getOrder: async () => ({ id: "order_1", orderType: "regular" }),
   getShopChat: (...args: unknown[]) => mockGetShopChat(...args),
   sendShopChatMessage: (...args: unknown[]) => mockSendShopChatMessage(...args),
   reportShopChatMessage: (...args: unknown[]) => mockReportShopChatMessage(...args),
@@ -84,11 +83,11 @@ it("shows the masked text the server returns for the client's own message, and i
   await renderScreen(<ShopChatScreen />);
 
   const field = await screen.findByPlaceholderText("Write to the print shop");
-  fireEvent.changeText(field, "Call 0917.123.4567 or hello at example dot com");
+  await fireEvent.changeText(field, "Call 0917.123.4567 or hello at example dot com");
   await waitFor(() =>
     expect(screen.getByPlaceholderText("Write to the print shop").props.value).toBe("Call 0917.123.4567 or hello at example dot com"),
   );
-  fireEvent.press(screen.getByLabelText("Send"));
+  await fireEvent.press(screen.getByLabelText("Send"));
 
   await waitFor(() =>
     expect(mockSendShopChatMessage).toHaveBeenCalledWith("order_1", "Call 0917.123.4567 or hello at example dot com", []),

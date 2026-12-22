@@ -7,7 +7,7 @@ import { ImagePlus, Lock } from "lucide-react-native";
 
 import { ChatTitle } from "@/components/ChatTitle";
 import { ChatPhoto } from "@/components/ChatPhoto";
-import { EmptyState } from "@/components/EmptyState";
+import { ChatIntro, OrderChatState } from "@/components/OrderChatState";
 import { ErrorState } from "@/components/ErrorState";
 import { OrderChatBubble } from "@/components/OrderChatBubble";
 import { OrderChatComposer } from "@/components/OrderChatComposer";
@@ -36,7 +36,7 @@ import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
 
 const EMPTY_TITLE = "No messages yet";
 const EMPTY_BODY =
-  "Tell your rider anything that helps them find you: a gate code, a landmark, a photo of your gate, or who will receive it.";
+  "Share a landmark or a photo of your gate to help your rider find you.";
 
 /**
  * The client's side of one delivery's conversation with its rider.
@@ -131,18 +131,7 @@ export function DeliveryChatConversation({
   const open = chat?.status === "open";
 
   if (unavailable) {
-    return (
-      <Screen edges={["bottom"]}>
-        <View className="gg-page pt-6">
-          <EmptyState
-            title={unavailable.title}
-            body={unavailable.body}
-            actionLabel="Back to the order"
-            onAction={onOpenOrder}
-          />
-        </View>
-      </Screen>
-    );
+    return <OrderChatState peer="rider" {...unavailable} onOpenOrder={onOpenOrder} />;
   }
 
   return (
@@ -186,7 +175,7 @@ export function DeliveryChatConversation({
               ref={listRef}
               testID="delivery-chat-transcript"
               className="flex-1"
-              contentContainerClassName="grow justify-end gap-3 pb-2"
+              contentContainerClassName={messages.length ? "grow justify-end gap-3 pb-2" : "grow justify-center gap-3 pb-2"}
               keyboardShouldPersistTaps="handled"
               onScroll={trackEnd}
               scrollEventThrottle={32}
@@ -199,7 +188,7 @@ export function DeliveryChatConversation({
                   <SkeletonBlock className="h-10 w-1/2 self-end rounded-card" />
                 </View>
               ) : messages.length === 0 ? (
-                <EmptyState
+                <ChatIntro
                   title={EMPTY_TITLE}
                   body={open ? EMPTY_BODY : "Nobody wrote during this delivery."}
                 />
@@ -248,7 +237,7 @@ export function DeliveryChatConversation({
               clearPendingLabel={pending.length === 1 ? "Remove the photo" : "Remove the photos"}
               onClearPending={clearPending}
               pendingNote={
-                <WhyWeAsk>Your rider and GRIDGO Operations see these photos, to help with this delivery.</WhyWeAsk>
+                <WhyWeAsk>Only you and your rider can view these photos.</WhyWeAsk>
               }
             />
           ) : chat ? (

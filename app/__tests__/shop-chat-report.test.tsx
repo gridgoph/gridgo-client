@@ -11,16 +11,14 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ orderId: "order_1" }),
   useFocusEffect: (effect: () => void | (() => void)) => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { useEffect } = require("react");
+    const { useEffect } = jest.requireActual("react");
     useEffect(effect, [effect]);
   },
   Stack: { Screen: (props: { options?: unknown }) => mockStackScreen(props) },
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { View } = require("react-native");
+  const { View } = jest.requireActual("react-native");
   return { KeyboardAvoidingView: View };
 });
 
@@ -36,6 +34,7 @@ const mockSendShopChatMessage = jest.fn();
 const mockReportShopChatMessage = jest.fn();
 const mockUploadFile = jest.fn();
 jest.mock("@/lib/api", () => ({
+  getOrder: async () => ({ id: "order_1", orderType: "regular" }),
   getShopChat: (...args: unknown[]) => mockGetShopChat(...args),
   sendShopChatMessage: (...args: unknown[]) => mockSendShopChatMessage(...args),
   reportShopChatMessage: (...args: unknown[]) => mockReportShopChatMessage(...args),
@@ -76,12 +75,12 @@ it("reports a message to GRIDGO with one of the API's reasons", async () => {
   });
   await renderScreen(<ShopChatScreen />);
 
-  fireEvent.press(await screen.findByLabelText("Report this message"));
+  await fireEvent.press(await screen.findByLabelText("Report this message"));
   expect(await screen.findByText("Why are you reporting this?")).toBeTruthy();
   expect(screen.getByLabelText("Rude or inappropriate")).toBeTruthy();
   expect(screen.getByLabelText("Changing the order in chat")).toBeTruthy();
   expect(screen.getByLabelText("Something else")).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("Sharing contact details"));
+  await fireEvent.press(screen.getByLabelText("Sharing contact details"));
 
   await waitFor(() => expect(mockReportShopChatMessage).toHaveBeenCalledWith("order_1", "m2", "contact_sharing"));
   expect(await screen.findByText("Reported to GRIDGO")).toBeTruthy();

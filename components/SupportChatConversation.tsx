@@ -17,6 +17,7 @@ import { ChatPhoto } from "@/components/ChatPhoto";
 import { ConversationDetails } from "@/components/ConversationDetails";
 import { ErrorState } from "@/components/ErrorState";
 import { Screen } from "@/components/Screen";
+import { ChatIntro } from "@/components/OrderChatState";
 import { ChatTitle } from "@/components/ChatTitle";
 import { OrderChatBubble } from "@/components/OrderChatBubble";
 import { OrderChatComposer } from "@/components/OrderChatComposer";
@@ -147,12 +148,7 @@ export function SupportChatConversation({
                 onLayout={keepEndInView}
               >
                 {messages.length === 0 ? (
-                  <View className="items-center gap-2 px-6 py-4">
-                    <Text className="text-center text-h3 font-bold text-text-primary">How can we help?</Text>
-                    <Text className="text-center text-body text-text-secondary">
-                      Send a message or share a photo. Operations will reply here.
-                    </Text>
-                  </View>
+                  <ChatIntro title="How can we help?" body="Send a message or share a photo. Operations will reply here." />
                 ) : (
                   messages.map((message, index) => {
                     const previous = messages[index - 1];
