@@ -190,8 +190,16 @@ export function refundPolicyCopy(entry: Extract<RefundEntry, { kind: "eligible" 
  * Before production nothing has been spent; after it, the shop keeps the part
  * it was owed for starting, and only that.
  */
-export function cancellationQuoteCopy(quote: CancellationQuote): { headline: string; detail: string } {
+export function cancellationQuoteCopy(quote: CancellationQuote, fulfillment?: Order["fulfillmentMode"]): { headline: string; detail: string } {
   const total = formatPhp(quote.refund.totalMinor);
+  if (fulfillment === "pickup" || !quote.refund.deliveryMinor) {
+    return {
+      headline: `You get back ${total}`,
+      detail: quote.beforeProduction
+        ? "Full refund. Printing hasn’t started."
+        : "This excludes completed work.",
+    };
+  }
   return quote.beforeProduction
     ? {
         headline: `You get back ${total}`,
@@ -487,7 +495,7 @@ export function refundBreakdown(
   settlement: RefundAmounts,
   order: Pick<
     Order,
-    "payments" | "subtotalMinor" | "serviceFeeMinor" | "deliveryFeeMinor" | "totalMinor" | "fulfillmentMode"
+    "payments" | "subtotalMinor" | "serviceFeeMinor" | "deliveryFeeMinor" | "totalMinor" | "fulfillmentMode" | "state" | "timeline" | "issueWindowOpenedAt"
   >,
 ): RefundBreakdown {
   const paidMinor = confirmedPaidMinor(order);
@@ -497,9 +505,12 @@ export function refundBreakdown(
   const keptParts: string[] = [];
   if (!full) {
     if (chargedPrinting == null || printing < chargedPrinting) keptParts.push("printing work the shop had already done");
-    // A new pick-up order's hub fee rides in the same slot; a legacy one is 0.
-    const deliveryFee = order.deliveryFeeMinor ?? 0;
-    if (deliveryFee > 0 && settlement.deliveryMinor < deliveryFee) keptParts.push("the delivery trip that was made");
+    // A staged payment may only cover part of a fee. Comparing a refund
+    // with the full order fee cannot establish a rider trip or a deduction.
+    const fee = order.deliveryFeeMinor ?? 0;
+    if (order.totalMinor != null && paidMinor >= order.totalMinor && fee > settlement.deliveryMinor && handoverCompleted(order)) {
+      keptParts.push(order.fulfillmentMode === "pickup" ? "the pick-up fee" : "the delivery trip that was made");
+    }
   }
   return {
     printingMinor: printing,

@@ -243,7 +243,7 @@ function RefundRequest({ orderId }: { orderId: string }) {
     );
   }
 
-  const policy = quote ? cancellationQuoteCopy(quote)
+  const policy = quote ? cancellationQuoteCopy(quote, order.fulfillmentMode)
     : refusal ? { headline: "Refund review", detail: refusal.message }
     : cancelledAwaitingRefund(order)
       ? { headline: `Full refund · ${api.formatPhp(entry.paidMinor)}`, detail: "No shop could take this order. GRIDGO cancelled it for you." }

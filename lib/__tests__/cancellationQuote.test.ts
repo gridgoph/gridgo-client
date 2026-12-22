@@ -59,3 +59,13 @@ describe("cancellationQuoteRefusal", () => {
     expect(cancellationQuoteRefusal(new ApiError(500, { error: "internal" }))).toBeNull();
   });
 });
+
+it("does not invent a rider trip on a pickup or treat an unpaid fee balance as a deduction", () => {
+  const staged = refundOrder({ fulfillmentMode: "pickup", totalMinor: 160000, deliveryFeeMinor: 10000 });
+  expect(cancellationQuoteCopy(cancellationQuote(), "pickup").detail).not.toMatch(/delivery/);
+  expect(cancellationQuoteCopy(BEFORE_PRODUCTION_QUOTE, "pickup").detail).not.toMatch(/delivery/);
+  expect(refundBreakdown(cancellationQuote().refund, staged).kept).not.toMatch(/delivery|pick-up/);
+  expect(refundBreakdown(cancellationQuote().refund, { ...staged, fulfillmentMode: "delivery" }).kept).not.toMatch(/delivery/);
+  const collected = refundOrder({ fulfillmentMode: "pickup", state: "completed", deliveryFeeMinor: 10000 });
+  expect(refundBreakdown(cancellationQuote().refund, collected).kept).toContain("pick-up fee");
+});
