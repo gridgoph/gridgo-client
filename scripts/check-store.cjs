@@ -42,6 +42,18 @@ async function check({ root = kit, generate = false } = {}) {
       const colors = [pixels.subarray(0, 3), pixels.subarray(-3)].map((rgb) => rgb.toString("hex"));
       assert.deepEqual(colors, feature ? ["000000", "ffde58"] : ["ffde58", "000000"],
         name + " must use GRIDGO yellow and black");
+      // Inside the black logo area the app mark has light dots and yellow GO.
+      const header = feature
+        ? { left: 124, top: 92, width: 188, height: 43 }
+        : { left: Math.round(width * .39), top: 1, width: Math.round(width * .22), height: Math.round(width * .08) };
+      const logo = await sharp(bytes).extract(header).raw().toBuffer();
+      let dots = 0, go = 0;
+      for (let i = 0; i < logo.length; i += 3) {
+        const x = (i / 3) % header.width;
+        if (x < header.width / 4 && logo[i] > 210 && logo[i + 2] > 210) dots++;
+        if (x > header.width * .65 && logo[i] > 240 && logo[i + 1] > 195 && logo[i + 2] < 120) go++;
+      }
+      assert(dots > 100 && go > 100, name + " is missing the GRIDGO header logo");
     }
     const sum = createHash("sha256").update(bytes).digest("hex");
     assert(!seen.has(sum), "Repeated image " + name);
@@ -52,7 +64,7 @@ async function check({ root = kit, generate = false } = {}) {
     assert(alt.trim() && alt.length <= 140, "Check alt text for " + shots[index]);
     return shots[index] + "\n" + alt;
   });
-  alt.push("feature.png\nA yellow GRIDGO printer and clock beside the words “From file to print.”");
+  alt.push("feature.png\nThe GRIDGO logo above “From file to print.” beside a yellow printer and clock.");
   const manifest = { "SHA256SUMS": hashes.join("\n") + "\n", "alt-text.txt": alt.join("\n\n") + "\n" };
   for (const [file, text] of Object.entries(manifest)) {
     const dest = path.join(root, file);

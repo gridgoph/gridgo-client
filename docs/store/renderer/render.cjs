@@ -133,9 +133,15 @@ async function featureBox(page, scene) {
 async function capture(browser, scenes, targets = Object.keys(devices)) {
   fs.mkdirSync(out, { recursive: true });
   const [script, css] = await Promise.all([bundle(), styles()]);
-  const results = {};
+  // Render the app's dark lockup at high resolution for the black header.
+  // Native capture imports use the same logo even when no scenes are staged.
+  const logoDevice = { width: 520, height: 120, scale: 2, platform: "ios", theme: "dark", scene: "logo" };
+  const frames = [{ device: logoDevice }];
   for (const scene of scenes) for (const target of targets) {
-    const device = { ...devices[target], theme: scene.theme, scene: scene.id };
+    frames.push({ target, scene, device: { ...devices[target], theme: scene.theme, scene: scene.id } });
+  }
+  let logo;
+  for (const { device, target, scene } of frames) {
     const { page, failures } = await offlinePage(browser, device);
     try {
       await page.evaluate((metrics) => { window.storeDevice = metrics; }, device);
@@ -150,6 +156,13 @@ async function capture(browser, scenes, targets = Object.keys(devices)) {
         await new Promise(requestAnimationFrame);
       });
       if (failures.length) throw Error(failures.join("\n"));
+      if (device.scene === "logo") {
+        const lockup = page.getByTestId("gridgo-lockup-text").locator("..");
+        assert.equal(await lockup.locator("circle").count(), 9, "Missing GRIDGO mark");
+        assert.equal((await lockup.innerText()).replace(/\s/g, ""), "GRIDGO", "Missing wordmark");
+        logo = await lockup.screenshot({ animations: "disabled" });
+        continue;
+      }
       const basename = target + "-" + scene.id;
       const data = await page.screenshot({ animations: "disabled" });
       await sharp(data).removeAlpha().png().toFile(path.join(out, basename + ".png"));
@@ -165,13 +178,13 @@ async function capture(browser, scenes, targets = Object.keys(devices)) {
       assert(summary.text.includes(scene.expect), "Check the app content for " + basename);
       const box = await featureBox(page, scene);
       assert(box.y + box.height <= device.height - device.bottom && box.x + box.width <= device.width, "Control does not fit");
-      results[basename] = { ...summary, box };
       fs.writeFileSync(path.join(out, basename + ".json"), JSON.stringify({ ...summary, box }, null, 2));
     } finally {
       await page.close();
     }
   }
-  return results;
+  assert(logo, "Missing GRIDGO header logo");
+  return logo;
 }
 module.exports = { browserForArtwork, offlinePage, capture, fonts, out, devices };
 

@@ -125,6 +125,7 @@ function Navigation({ title, chat }) {
 }
 
 const screens = {
+  logo: { title: "", screen: <GridgoLogo size={96} /> },
   home: { title: "", screen: <Home /> },
   timing: { title: "New request", screen: <HowSoonScreen /> },
   priorities: { title: "Your priorities", screen: <PrioritiesScreen /> },

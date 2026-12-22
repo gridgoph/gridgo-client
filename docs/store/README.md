@@ -6,7 +6,7 @@
 
 ## Choose a set
 
-Every framed image uses the same GRIDGO yellow and black background. The screens keep their own colors in Light and Dark. The first two pictures answer what can be printed and when. The rest cover choosing a printer, checking the artwork, following a job and asking the shop a question. Keep the numbered order. The two Play sets tell the same story. Pick one set per placement.
+Every framed image uses the GRIDGO logo above the headline on a yellow and black background. The Play feature graphic uses the same logo. The screens keep their own colors in Light and Dark. The first two pictures answer what can be printed and when. The rest cover choosing a printer, checking the artwork, following a job and asking the shop a question. Keep the numbered order. The two Play sets tell the same story. Pick one set per placement.
 
 | Files | Format | Use |
 |---|---|---|
@@ -33,7 +33,7 @@ node scripts/store.cjs
 node scripts/check-store.cjs --pack
 ```
 
-The last step uses zip and unzip to produce `dist/GRIDGO-store-kit.zip` with the selected public-safe files and handoff documents. It checks dimensions, yellow and black backgrounds, PNG color channels, opacity, private metadata, image sequence, duplicates, descriptions and [checksums](SHA256SUMS). The ZIP carries the committed draft series. Review the visual diff when fonts, OS or Chrome change. To check the pictures without installing packages, run `shasum -a 256 -c SHA256SUMS` from the kit directory.
+The last step uses zip and unzip to produce `dist/GRIDGO-store-kit.zip` with the selected public-safe files and handoff documents. It checks dimensions, the header logo, yellow and black backgrounds, PNG color channels, opacity, private metadata, image sequence, duplicates, descriptions and [checksums](SHA256SUMS). The ZIP carries the committed draft series. Review the visual diff when fonts, OS or Chrome change. To check the pictures without installing packages, run `shasum -a 256 -c SHA256SUMS` from the kit directory.
 
 ## Substitute native captures
 
@@ -49,4 +49,4 @@ This produces an independent `dist/store-native/` preview, two framed sets, a pl
 
 - The two request routes, Home sections, artwork preview, tracker and shop conversation come from client code. See `docs/store/renderer/views.jsx` in the repo for the composition and `scenes.json` for copy, themes and image descriptions.
 - The product photos use GRIDGO’s catalog starter assets for CAD plotting, flyers and custom apparel. The Market Day artwork is a purpose-made sample. The prices, time, conversation and order are examples. No device session, user upload, contact information or production request is involved in rendering.
-- The gallery uses Satoshi, GRIDGO’s icons and the printer from the timing screen. The app does not import the artwork tooling. Working files stay under `dist/store/`.
+- The header and feature graphic render the app’s dark `GridgoLogo` directly from `components/GridgoLogo.tsx`. The gallery also uses Satoshi, GRIDGO’s icons and the printer from the timing screen. The app does not import the artwork tooling. Working files stay under `dist/store/`.

@@ -85,6 +85,13 @@ async function raster(browser, width, height, markup, target) {
         }
         if (line.scrollWidth > line.clientWidth) throw Error("Store copy exceeds canvas");
       }
+      const header = document.querySelector("header");
+      if (header) {
+        const [brand, title, caption] = Array.from(header.children, (el) => el.getBoundingClientRect());
+        if (brand.bottom > title.top || title.bottom > caption.top || caption.bottom > header.getBoundingClientRect().bottom) {
+          throw Error("Store header overlaps the logo, text or phone");
+        }
+      }
     }, markup);
     assert.deepEqual(failures, []);
     const data = await page.screenshot({ animations: "disabled" });
@@ -96,7 +103,7 @@ async function raster(browser, width, height, markup, target) {
 
 // Only pixels from the relevant control are lifted. Its center stays aligned
 // with the same feature in the screen. The phone and its content scale together.
-async function frame(browser, target, scene, file, native) {
+async function frame(browser, target, scene, file, native, logo) {
   const { width, height, top, rim, curve } = layout[target];
   const device = devices[target];
   const ios = target === "iphone";
@@ -111,8 +118,13 @@ async function frame(browser, target, scene, file, native) {
   const content = `<img src="${src(image)}">${native ? "" : status(screen, h, ios, dark, !plain)}`;
   if (plain) return raster(browser, width, height, content, file);
   const line = "position:absolute;left:4%;width:92%;text-align:center;white-space:nowrap;line-height:1.08;color:" + black;
-  const header = `<div data-fit style="${line};font-family:Satoshi-Black;font-size:${width*.088}px;letter-spacing:-.046em;top:${height*.026}px">${scene.title}</div>
-    <div data-fit style="${line};font-size:${width*.038}px;letter-spacing:-.018em;top:${height*.093}px">${scene.caption}</div>`;
+  const header = `<header style="position:absolute;inset:0 0 auto;height:${top}px">
+    <div style="display:flex;align-items:center;justify-content:center;margin:auto;background:${black};width:27%;height:${width*.083}px;border-radius:0 0 ${width*.019}px ${width*.019}px">
+      <img alt="GRIDGO" style="width:78%;height:auto" src="${src(logo)}">
+    </div>
+    <div data-fit style="${line};font-family:Satoshi-Black;font-size:${width*.084}px;letter-spacing:-.046em;top:${top*.35}px">${scene.title}</div>
+    <div data-fit style="${line};font-size:${width*.038}px;letter-spacing:-.018em;top:${top * (ios ? .696 : .732)}px">${scene.caption}</div>
+  </header>`;
   const pw = screen + 2 * rim;
   const radius = curve + rim;
   const buttons = [[-5, .21, .058], [-5, .28, .058], [pw - 3, .27, .096]]
@@ -156,7 +168,7 @@ async function frame(browser, target, scene, file, native) {
   return raster(browser, width, height, frameHtml + focus, file);
 }
 
-async function feature(browser, destination) {
+async function feature(browser, destination, logo) {
   // The printer is the actual PrintTimingArt vector, drawn by the app above.
   const printer = fs.readFileSync(path.join(out, "printer.svg"), "utf8");
   const background = `<svg width="1024" height="500" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -166,7 +178,7 @@ async function feature(browser, destination) {
     ${registration(65, 60, 26, yellow)}${registration(963, 425, 25, black)}
   </svg>`;
   const flyer = `<div style="position:absolute;top:160px;left:121px;font:83px/1.02 Satoshi-Black;letter-spacing:-3.6px;color:${yellow}">From file<br>to print.</div>
-    <div style="position:absolute;top:114px;left:124px;font:27px Satoshi-Black;letter-spacing:2px;color:${yellow}">GRIDGO</div>
+    <img alt="GRIDGO" src="${src(logo)}" style="position:absolute;top:92px;left:124px;width:188px;height:auto">
     <div style="position:absolute;top:91px;left:503px;width:446px;height:321px;transform:rotate(-5deg)">${printer}</div>`;
   await raster(browser, 1024, 500, background + flyer, path.join(destination, "play/feature.png"));
 }
@@ -197,13 +209,13 @@ async function series() {
   fs.mkdirSync(path.join(destination, "play"), { recursive: true });
   const browser = await browserForArtwork();
   try {
+    const logo = await capture(browser, native ? [] : scenes);
     if (native) {
       for (const file of ["feature.png", "icon.png"]) {
         fs.copyFileSync(path.join(kit, "play", file), path.join(destination, "play", file));
       }
     } else {
-      await capture(browser, scenes);
-      await feature(browser, destination);
+      await feature(browser, destination, logo);
       await sharp(path.join(kit, "../../assets/images/icon.png")).resize(512).ensureAlpha().png().toFile(path.join(kit, "play/icon.png"));
     }
     const previews = [];
@@ -215,7 +227,7 @@ async function series() {
         const file = path.join(destination, folder, name);
         const shot = native?.get((target === "iphone" ? "iphone/" : "play/") + name);
         assert(!native || shot, "Missing device capture " + name);
-        await frame(browser, target, scene, file, shot);
+        await frame(browser, target, scene, file, shot, logo);
         if (target !== "frameless") {
           previews.push({ input: await sharp(file).resize(286).png().toBuffer(), left: 294*index, top: target === "iphone" ? 0 : 630 });
         }

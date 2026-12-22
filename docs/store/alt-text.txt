@@ -17,4 +17,4 @@ A delivery order in production shows a progress bar and estimated ready time.
 The customer and print shop discuss a matte paper finish in the order chat.
 
 feature.png
-A yellow GRIDGO printer and clock beside the words “From file to print.”
+The GRIDGO logo above “From file to print.” beside a yellow printer and clock.
