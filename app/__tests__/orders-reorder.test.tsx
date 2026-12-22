@@ -1,11 +1,12 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import type * as api from "@/lib/api";
+import * as api from "@/lib/api";
+import { useReorderJob } from "@/store/reorderJob";
 import { clearRecentOrders, recentOrders } from "@/lib/recentOrders";
 import { invalidate } from "@/lib/live";
 import OrdersScreen from "@/app/(tabs)/orders";
-import { CURRENT_FLOW_ORDER, expectCurrentFlowFlyers, resetReorder } from "@/test/reorderFixtures";
+import { CURRENT_FLOW_ORDER, expectCurrentFlowFlyers, KEPT_FILE, resetReorder } from "@/test/reorderFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
 let mockFocused = true;
@@ -29,6 +30,7 @@ beforeEach(() => {
   mockFocused = true;
   clearRecentOrders();
   mockPush.mockClear();
+  jest.mocked(api.getFile).mockClear();
   mockListOrders.mockReset().mockResolvedValue([CURRENT_FLOW_ORDER]);
   resetReorder();
 });
@@ -40,6 +42,49 @@ it("takes the Orders tab's Reorder into the current flow with the job carried", 
 
   await waitFor(() => expect(mockPush).toHaveBeenCalled());
   expectCurrentFlowFlyers(mockPush);
+});
+
+const firstItem = CURRENT_FLOW_ORDER.productionItems![0];
+const multipleProducts = {
+  ...CURRENT_FLOW_ORDER,
+  material: "Gloss",
+  productionItems: [firstItem, {
+    ...firstItem, id: "item_2", subcategoryCode: "brochures", itemName: "Brochures", quantity: 3,
+    artworkFileId: "file_brochure", options: [], structuredSpec: { size: "A5" },
+  }],
+};
+
+it("lets me choose a second item and carries only its own file and options", async () => {
+  mockListOrders.mockResolvedValueOnce([multipleProducts]);
+  jest.mocked(api.getFile).mockResolvedValueOnce({
+    ...KEPT_FILE, fileId: "file_brochure", originalFilename: "brochure.pdf",
+  } as Awaited<ReturnType<typeof api.getFile>>);
+  await renderScreen(<OrdersScreen />);
+  await fireEvent.press(await screen.findByLabelText("Reorder Flyers + Brochures"));
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(api.getFile).not.toHaveBeenCalled();
+  await fireEvent.press(await screen.findByLabelText(/^Reorder Brochures, A5/));
+  await waitFor(() => expect(mockPush).toHaveBeenCalledWith({
+    pathname: "/request/when", params: { subcategory: "brochures", category: "marketing_collateral" },
+  }));
+  expect(api.getFile).toHaveBeenCalledTimes(1);
+  expect(api.getFile).toHaveBeenCalledWith("file_brochure");
+  expect(useReorderJob.getState().job).toMatchObject({
+    subcategory: "brochures",
+    files: [{ fileId: "file_brochure" }],
+    answers: { quantity: 3, options: [{ groupName: null, label: "A5" }] },
+  });
+});
+
+it("retires an open item picker when an order is invalidated", async () => {
+  mockListOrders.mockResolvedValueOnce([multipleProducts]);
+  await renderScreen(<OrdersScreen />);
+  await fireEvent.press(await screen.findByLabelText("Reorder Flyers + Brochures"));
+  expect(await screen.findByLabelText(/^Reorder Brochures,/)).toBeTruthy();
+  await act(async () => invalidate("orders"));
+  expect(await screen.findByLabelText("Reorder Flyers")).toBeEnabled();
+  expect(screen.queryByLabelText(/^Reorder Brochures,/)).toBeNull();
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 it("withholds an invalidated action on returning to Orders and when the new read fails", async () => {

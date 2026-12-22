@@ -1,15 +1,16 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "expo-router";
 
 import { beginPrintJob, whenHref } from "@/hooks/useStartPrintJob";
 import * as api from "@/lib/api";
 import { asksHowSoon, howSoonHref } from "@/lib/howSoon";
 import { artworkCheckFailure } from "@/lib/artworkUpload";
-import { newJobTicket, ticketIsCurrent } from "@/lib/jobTicket";
+import { newJobTicket, ticketIsCurrent, type JobTicket } from "@/lib/jobTicket";
 import {
   reorderAnswers,
   reorderArtworkFileIds,
   reorderFulfilment,
+  reorderLine,
   reorderTarget,
   type ReorderTarget,
 } from "@/lib/reorder";
@@ -58,10 +59,13 @@ async function keptArtwork(order: api.Order): Promise<ReorderFile[]> {
  * Document printing asks "How soon do you need it?" first, like any new
  * document order; "Plan it for later" continues this prepared job.
  *
- * Home's tile, the "+" sheet and the Orders tab all reorder through here.
+ * The "+" sheet and the Orders tab both reorder through here.
  */
 export function useReorder() {
   const router = useRouter();
+  const ownerId = useSession((s) => s.user?.id ?? null);
+  const generation = useReorderJob((s) => s.generation);
+  const [choice, setChoice] = useState<{ order: api.Order; ticket: JobTicket } | null>(null);
 
   const reorder = useCallback(
     async (order: api.Order) => {
@@ -71,6 +75,10 @@ export function useReorder() {
       const requestId = reorderRequest(order.id);
       if (requestId) {
         router.push({ pathname: "/services", params: { requestId, one: "1", repeat: order.id } });
+        return;
+      }
+      if ((order.productionItems?.length ?? 0) > 1) {
+        setChoice({ order, ticket });
         return;
       }
       const target = await findTarget(order);
@@ -113,5 +121,16 @@ export function useReorder() {
     [router],
   );
 
-  return { reorder };
+  const picker = choice && choice.ticket.ownerId === ownerId && choice.ticket.generation === generation ? {
+    order: choice.order,
+    onClose: () => setChoice(null),
+    onChoose: (item: api.ProductionItem) => {
+      setChoice(null);
+      if (ticketIsCurrent(choice.ticket) && choice.order.productionItems?.includes(item)) {
+        void reorder(reorderLine(choice.order, item));
+      }
+    },
+  } : null;
+
+  return { reorder, picker };
 }

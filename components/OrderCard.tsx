@@ -253,7 +253,7 @@ export function OrderCard({
               accessibilityState={{ busy: updating, disabled: updating }}
               onPress={onReorder}
               accessibilityRole="button"
-              accessibilityLabel={`Reorder ${order.title}`}
+              accessibilityLabel={`Reorder ${name}`}
               style={({ pressed }) => ({
                 minHeight: 44,
                 flexDirection: "row",
@@ -356,7 +356,7 @@ export function OrderCard({
           accessibilityState={{ busy: updating, disabled: updating }}
           onPress={onReorder}
           accessibilityRole="button"
-          accessibilityLabel={`Reorder ${order.title}`}
+          accessibilityLabel={`Reorder ${name}`}
           style={updating ? { opacity: 0.5 } : undefined}
           className="gg-touch flex-row items-center gap-2 border-t border-outline-subtle px-4 py-3"
         >

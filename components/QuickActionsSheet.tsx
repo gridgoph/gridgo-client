@@ -15,6 +15,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Pressable } from "@/components/Pressable";
 import { QuickActionArrow, QuickActionIcon, QuickActionProgress } from "@/components/QuickActionIcon";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { ReorderPicker } from "@/components/ReorderPicker";
+import { orderDisplayTitle } from "@/lib/productionSpecs";
 import { useReorder } from "@/hooks/useReorder";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
@@ -42,7 +44,7 @@ export function QuickActionsSheet({ bottom }: { bottom: number }) {
   const summary = useOwnHomeSummary();
   const chatUnread = useSupportChatStore((s) => s.unreadCount);
   const schedule = usePlatformSettings((s) => s.settings?.operatingHours?.schedule ?? null);
-  const { reorder } = useReorder();
+  const { reorder, picker } = useReorder();
   const owner = user?.id;
   const [history, setHistory] = useState<{ owner: string; previous: api.Order | null } | null>(null);
 
@@ -81,7 +83,7 @@ export function QuickActionsSheet({ bottom }: { bottom: number }) {
     chatUnread,
     supportLine: supportHoursLine(schedule),
     activeOrder: summary?.activeOrder ?? null,
-    reorderTitle: previous?.title ?? null,
+    reorderTitle: previous ? orderDisplayTitle(previous) : null,
     bugReward: bugRewardTag(summary),
     missions,
   });
@@ -175,7 +177,7 @@ export function QuickActionsSheet({ bottom }: { bottom: number }) {
     hide();
   };
 
-  if (!open && !closing) return null;
+  if (!open && !closing) return picker ? <ReorderPicker {...picker} /> : null;
 
   return (
     <View

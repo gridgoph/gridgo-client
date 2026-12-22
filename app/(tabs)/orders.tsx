@@ -17,6 +17,7 @@ import { OrderFilterBar } from "@/components/OrderFilterBar";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { KEYBOARD_CARET_GAP } from "@/components/FormScreen";
 import { SkeletonOrderList } from "@/components/Skeleton";
+import { ReorderPicker } from "@/components/ReorderPicker";
 import { useReorder } from "@/hooks/useReorder";
 import { useRowsInSteps } from "@/hooks/useRowsInSteps";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
@@ -66,7 +67,7 @@ function OrdersList() {
   const router = useRouter();
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
   const requests = usePendingRequests();
-  const { reorder } = useReorder();
+  const { reorder, picker } = useReorder();
 
   const { orders: snapshot, updating } = useVisibleOrders();
   const orders = snapshot ?? EMPTY_ORDERS;
@@ -322,6 +323,7 @@ function OrdersList() {
           ) : null}
         </View>
       </KeyboardAwareScrollView>
+      {picker && !updating && orders.includes(picker.order) ? <ReorderPicker {...picker} /> : null}
     </TabScreen>
   );
 }
