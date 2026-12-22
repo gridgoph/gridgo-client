@@ -377,7 +377,7 @@ export function voucherErrorMessage(error: unknown, fallback: string): string {
     case "voucher_already_checked_out":
       return "This voucher is already on an order you placed. It is used once GRIDGO confirms that payment.";
     case "voucher_not_better_than_organization":
-      return "Your organization discount saves as much or more on this order, so it stays. The voucher stays in your wallet.";
+      return "This voucher won’t lower your total. It stays in your wallet.";
     case "cart_checked_out":
     case "cart_not_found":
       return "This order has already been placed. Start a new order to use a voucher.";

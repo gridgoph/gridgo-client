@@ -5,7 +5,7 @@ import { useCart } from "@/store/cart";
 import { useCheckoutPayment } from "@/store/checkoutPayment";
 import { useVouchers } from "@/store/vouchers";
 import { renderInSafeArea, VOUCHER_SETTINGS, voucherCart } from "@/test/checkoutVoucherHarness";
-import { voucher } from "@/test/voucherFixtures";
+import { voucher, withVoucher } from "@/test/voucherFixtures";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), navigate: jest.fn(), back: jest.fn() }),
@@ -51,7 +51,7 @@ beforeEach(() => {
     serverTime: new Date().toISOString(),
     vouchers: [{ ...first, expiresAt: week() }, { ...second, expiresAt: week() }],
   });
-  api.applyCartVoucher.mockResolvedValue({ cart: voucherCart(), serverTime: new Date().toISOString() });
+  api.applyCartVoucher.mockResolvedValue({ cart: withVoucher(voucherCart(), second), serverTime: new Date().toISOString() });
   useCart.setState({ cartId: "cart_1", cart: voucherCart(), loading: false, busy: false, error: null, hydrated: true });
 });
 
@@ -65,5 +65,16 @@ describe("Checkout with two vouchers that fit", () => {
     await fireEvent.press(screen.getAllByLabelText("Apply: ₱15.00 voucher")[1]);
 
     await waitFor(() => expect(api.applyCartVoucher).toHaveBeenCalledWith("cart_1", { voucherId: "vch_b" }));
+    expect(await screen.findByTestId("voucher-applied")).toBeTruthy();
+    expect(useCart.getState().cart?.clientQuote?.totalMinor).toBe(5400);
+  });
+
+  it("keeps a lost basket's choice off any replacement order", async () => {
+    api.applyCartVoucher.mockRejectedValueOnce(new api.ApiError(409, { error: "cart_checked_out" }));
+    await renderInSafeArea(<CheckoutScreen />);
+    await fireEvent.press((await screen.findAllByLabelText("Apply: ₱15.00 voucher"))[0]);
+    expect(await screen.findByText(/already been placed/)).toBeTruthy();
+    expect(useCart.getState().cartId).toBe("cart_1");
+    expect(useCart.getState().cart?.clientQuote?.voucher).toBeFalsy();
   });
 });

@@ -8,6 +8,7 @@ import {
   lockedUntilOf,
   normalizeCode,
   voucherErrorMessage,
+  voucherLabel,
   type CodeOutcome,
 } from "@/lib/vouchers";
 import { userFacingError } from "@/lib/copy";
@@ -24,6 +25,17 @@ import { effectiveOffsetMs } from "@/lib/serverClock";
  */
 type CodeNotice = { ok: boolean; text: string };
 
+export type CartVoucherChoice = { code: string } | { voucherId: string } | null;
+
+type CartVoucherChange = {
+  cartId: string;
+  choice: CartVoucherChoice;
+  /** The same checkout is still showing this order. */
+  current: () => boolean;
+  /** Only called with the server's updated price for this exact cart. */
+  adopt: (cart: api.Cart, voucherId: string | null) => void;
+};
+
 type VouchersState = {
   list: api.VoucherList | null;
   /** GRIDGO's clock minus the phone's, from the last read. */
@@ -36,6 +48,9 @@ type VouchersState = {
   codeNotice: (CodeNotice & { cartId: string | null }) | null;
   /** A code is with GRIDGO now. */
   codeBusy: boolean;
+  /** Includes the claim, reservation or removal, and any recovery read. */
+  changingCartId: string | null;
+  changeCartVoucher: (input: CartVoucherChange) => Promise<boolean>;
   setCodeNotice: (notice: CodeNotice | null, cartId?: string | null) => void;
   /** Baskets the client took a voucher off this session (GRIDGO stops picking one). */
   removedCarts: string[];
@@ -59,6 +74,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
   lockedUntil: null,
   codeNotice: null,
   codeBusy: false,
+  changingCartId: null,
   removedCarts: [],
 
   setCodeNotice: (notice, cartId = null) => set({ codeNotice: notice ? { ...notice, cartId } : null }),
@@ -111,6 +127,60 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
     }
   },
 
+  changeCartVoucher: async ({ cartId, choice, current, adopt }) => {
+    if (!cartId || !current() || get().changingCartId || get().codeBusy) return false;
+    const mine = generation;
+    const live = () => mine === generation && current();
+    set({ changingCartId: cartId, codeNotice: null });
+    let sent = false;
+    try {
+      let voucherId = choice && "voucherId" in choice ? choice.voucherId : null;
+      let success: CodeNotice | null = null;
+      if (choice && "code" in choice) {
+        const claim = await get().addCode(choice.code, cartId);
+        if (!live() || !claim.ok || !claim.usable) return false;
+        voucherId = claim.voucher.id;
+        success = { ok: true, text: `${voucherLabel(claim.voucher)} applied.` };
+        set({ codeNotice: null });
+      }
+
+      let result: api.CartVoucherResult;
+      try {
+        sent = true;
+        result = voucherId
+          ? await api.applyCartVoucher(cartId, { voucherId })
+          : await api.removeCartVoucher(cartId);
+      } catch (error) {
+        if (!live() || (error instanceof api.ApiError && error.status >= 400 && error.status < 500)) throw error;
+        // A lost reply is ambiguous. Read the same cart once, never replay a
+        // reservation or removal on a replacement basket.
+        result = await api.getCartVoucher(cartId);
+      }
+      if (!live()) return false;
+      const { cart, serverTime } = result;
+      if (cart.id !== cartId || !cart.clientQuote || (cart.clientQuote.voucher?.id ?? null) !== voucherId) {
+        get().setCodeNotice({ ok: false, text: "Check the current total and try again." }, cartId);
+        return false;
+      }
+      get().adoptClock(serverTime);
+      get().markRemoved(cartId, !voucherId);
+      get().setCodeNotice(success, cartId);
+      adopt(cart, voucherId);
+      return true;
+    } catch (error) {
+      if (live()) get().setCodeNotice({
+        ok: false,
+        text: voucherErrorMessage(error, userFacingError(error, "Couldn’t update the voucher. Try again.")),
+      }, cartId);
+      return false;
+    } finally {
+      if (mine === generation) {
+        set({ changingCartId: null });
+        if (sent) void get().load();
+      }
+    }
+  },
+
   adoptClock: (serverTime) => {
     if (serverTime) set({ offsetMs: clockOffsetMs(serverTime) });
   },
@@ -133,6 +203,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
       lockedUntil: null,
       codeNotice: null,
       codeBusy: false,
+      changingCartId: null,
       removedCarts: [],
     });
   },

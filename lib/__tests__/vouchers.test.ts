@@ -194,7 +194,7 @@ describe("adding a code", () => {
     expect(lockedUntilOf(locked)).toBe(at(15 * 60_000));
     expect(voucherErrorMessage(locked, "x")).toBe("Too many attempts. Try again at 4:15 PM.");
     expect(voucherErrorMessage(new ApiError(409, { error: "voucher_not_better_than_organization" }), "x")).toMatch(
-      /organization discount saves as much or more/,
+      /won’t lower your total/,
     );
     expect(voucherErrorMessage(new ApiError(500, { error: "boom" }), "fallback")).toBe("fallback");
     for (const message of [invalid, locked].map((e) => voucherErrorMessage(e, ""))) {

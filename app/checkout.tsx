@@ -167,7 +167,7 @@ import { useCheckoutPayment } from "@/store/checkoutPayment";
 import { useIsApprovedOrganization } from "@/store/organization";
 import { useMemberships } from "@/store/memberships";
 import { useNotificationNudge } from "@/store/notificationNudge";
-import { useVouchers } from "@/store/vouchers";
+import { type CartVoucherChoice, useVouchers } from "@/store/vouchers";
 import {
   expectedMemberPerk,
   MEMBER_PERK_CHANGED,
@@ -175,7 +175,7 @@ import {
   memberPerkOf,
 } from "@/lib/memberships";
 import { apiErrorCode } from "@/lib/whoPrints";
-import { voucherDiscountOf, voucherErrorMessage, voucherLabel, voucherSettlesUpFront } from "@/lib/vouchers";
+import { voucherDiscountOf, voucherErrorMessage, voucherSettlesUpFront } from "@/lib/vouchers";
 import { discountLineLabel } from "@/lib/promotions";
 import { artworkSignature, checkKey, useDesignLink } from "@/store/designLink";
 import {
@@ -224,7 +224,11 @@ export default function CheckoutScreen() {
   const loading = useCart((state) => state.loading);
   const cartError = useCart((state) => state.error);
   const hydrated = useCart((state) => state.hydrated);
-  const busy = useCart((state) => state.busy);
+  const cartBusy = useCart((state) => state.busy);
+  const changingVoucher = useVouchers((state) => !!cartId && state.changingCartId === cartId);
+  const [savingPerk, setSavingPerk] = useState(false);
+  const busy = cartBusy || changingVoucher || savingPerk;
+  const committing = useRef(false);
   const loadCart = useCart((state) => state.load);
   const autofillDropoff = useCart((state) => state.autofillDropoff);
   const run = useCart((state) => state.run);
@@ -460,69 +464,41 @@ export default function CheckoutScreen() {
    * after, because applying holds a voucher and removing lets it go.
    */
   const isOrganization = useIsApprovedOrganization();
-  const voucherChange = async (
-    work: (id: string) => Promise<api.CartVoucherResult>,
-    after?: () => void,
-  ): Promise<boolean> => {
-    const vouchers = useVouchers.getState();
-    vouchers.setCodeNotice(null);
-    try {
-      const result = await run(work);
-      adopt(result.cart);
-      vouchers.adoptClock(result.serverTime);
-      after?.();
-      return true;
-    } catch (e) {
-      vouchers.setCodeNotice({
-        ok: false,
-        text: voucherErrorMessage(e, userFacingError(e, "GRIDGO could not change the voucher on your order. Try again in a moment.")),
-      }, cartId);
-      return false;
-    } finally {
-      void useVouchers.getState().load();
-    }
+  const voucherChange = async (choice: CartVoucherChoice) => {
+    if (!cartId || busy || placing || committing.current || useCart.getState().busy) return false;
+    return useVouchers.getState().changeCartVoucher({
+      cartId, choice, adopt,
+      current: () => useCart.getState().cartId === cartId && !committing.current,
+    });
   };
   // A stale saved choice may disappear entirely from the refreshed quote.
   // In that case the next explicit Place tap must confirm null and zero.
   const stalePerkCart = useRef<string | null>(null);
   const choosePerk = async (membershipId: string | null) => {
+    if (!cartId || busy || placing || committing.current || useVouchers.getState().changingCartId === cartId) return;
+    const current = () => useCart.getState().cartId === cartId;
+    setSavingPerk(true);
     try {
-      const result = await run((id) => api.chooseCartPerk(id, membershipId));
+      const result = await api.chooseCartPerk(cartId, membershipId);
+      if (!current() || result.cart.id !== cartId) return;
       adopt(result.cart);
       setPlaceError(null);
     } catch (error) {
+      if (!current()) return;
       await loadCart();
+      if (!current()) return;
       setPlaceError(apiErrorCode(error) === "member_perk_unavailable"
         ? "That perk is no longer available. Check the current discount before paying."
         : "Could not change your member perk. Check the current discount and try again.");
     } finally {
-      void useVouchers.getState().load();
+      setSavingPerk(false);
+      if (current()) void useVouchers.getState().load();
     }
   };
 
-  const applyVoucher = (voucherId: string) =>
-    void voucherChange(
-      (id) => api.applyCartVoucher(id, { voucherId }),
-      () => cartId && useVouchers.getState().markRemoved(cartId, false),
-    );
-  const removeVoucher = () =>
-    void voucherChange(
-      (id) => api.removeCartVoucher(id),
-      () => cartId && useVouchers.getState().markRemoved(cartId, true),
-    );
-  /** A code typed at checkout: into the wallet first, so its answer is precise, then onto this order. */
-  const applyCode = async (code: string): Promise<boolean> => {
-    const outcome = await useVouchers.getState().addCode(code, cartId);
-    if (!outcome.ok || !outcome.usable) return false;
-    const applied = await voucherChange(
-      (id) => api.applyCartVoucher(id, { voucherId: outcome.voucher.id }),
-      () => cartId && useVouchers.getState().markRemoved(cartId, false),
-    );
-    if (applied) {
-      useVouchers.getState().setCodeNotice({ ok: true, text: `${voucherLabel(outcome.voucher)} added and applied to this order.` }, cartId);
-    }
-    return applied;
-  };
+  const applyVoucher = (voucherId: string) => void voucherChange({ voucherId });
+  const removeVoucher = () => void voucherChange(null);
+  const applyCode = (code: string) => voucherChange({ code });
 
   useEffect(() => {
     if (travel !== "delivery" || !cartId || cart?.id !== cartId || cart?.defaultDropoff) return;
@@ -714,7 +690,9 @@ export default function CheckoutScreen() {
 
   const place = async () => {
     const proofFileId = proof.state.fileId;
-    if (blockers.length || ocrReading || placing || !cartId || (!noProof && !proofFileId)) return;
+    if (blockers.length || ocrReading || placing || busy || !cartId || (!noProof && !proofFileId)) return;
+    if (committing.current || useCart.getState().cartId !== cartId || useVouchers.getState().changingCartId === cartId) return;
+    committing.current = true;
     setPlacing(true);
     setPlaceError(null);
     setApprovalError(null);
@@ -954,6 +932,7 @@ export default function CheckoutScreen() {
             ),
       );
     } finally {
+      committing.current = false;
       setPlacing(false);
     }
   };
