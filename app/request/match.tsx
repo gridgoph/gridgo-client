@@ -200,10 +200,7 @@ export default function MatchScreen() {
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
-    // `dropoffKey` is the pin, not the object: a cart hydrate that keeps the
-    // same coordinates must not look like a new drop-off. `rankingKey` is read
-    // through `withJobRanking`; it is here because a changed order rematches.
-  }, [subcategory, dropoffKey, deadline, rankingKey, targetGroupId]);
+  }, [subcategory, deadline, rankingKey, targetGroupId]);
 
   // Deliberately not `useFocusEffect`: coming back from a listing sheet must
   // not re-run the match and quietly move the client to a different shop.
@@ -214,7 +211,9 @@ export default function MatchScreen() {
     void (async () => {
       await load();
     })();
-  }, [load]);
+    // Re-match when the actual pin or delivery method changes. Hydrating a
+    // new object at identical coordinates must keep the existing selection.
+  }, [load, dropoffKey]);
 
   /*
     The one exception to not rematching on focus: picks that can no longer be
@@ -563,16 +562,14 @@ export default function MatchScreen() {
           />
         ) : null}
 
-        <View className="mt-4">
+        <View className="mt-4 gap-3">
           <TopPickCard
             match={match}
             listing={topPick}
             onPress={() => chooseListing(topPick)}
             onStalePhoto={onStalePhoto}
           />
-          <View className="mt-3">
-            <SampleOfferButton listing={topPick} onPress={() => chooseListing(topPick, true)} />
-          </View>
+          <SampleOfferButton listing={topPick} onPress={() => chooseListing(topPick, true)} />
         </View>
 
         {others.length ? (
@@ -594,14 +591,14 @@ export default function MatchScreen() {
         ) : null}
 
         {fulfilment ? (
-          <Text className="mt-6 text-caption text-text-muted">
+          <Text className="mt-4 text-body text-text-secondary">
             {fulfilmentSummary(fulfilment)}.{" "}
             {fulfilment.fulfillmentMode === "pickup"
               ? "Collection hours are on your order."
               : "Delivery is charged by zone at checkout."}
           </Text>
         ) : !dropoff ? (
-          <Text className="mt-6 text-caption text-text-muted">
+          <Text className="mt-4 text-body text-text-secondary">
             GRIDGO works out delivery once you set the address at checkout.
           </Text>
         ) : null}
@@ -611,11 +608,9 @@ export default function MatchScreen() {
         <View className="flex-1">
           <SecondaryButton label="Cancel" onPress={cancel} />
         </View>
-        {/* The tour lights Proceed: the pick fills the first screen and the
-            other listings sit below it, so this is the one control always in
-            view. */}
+        {/* The tour keeps this shortcut to the top pick in view. */}
         <TourTarget step="match" className="flex-1">
-          <PrimaryButton label="Proceed" onPress={() => chooseListing(topPick)} />
+          <PrimaryButton label="Print options" onPress={() => chooseListing(topPick)} />
         </TourTarget>
       </View>
 

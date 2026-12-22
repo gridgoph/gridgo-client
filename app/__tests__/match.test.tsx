@@ -109,11 +109,10 @@ describe("MatchScreen — the Top Pick (#154)", () => {
     // The rating star and the zone word, never a distance on a near shop.
     expect(screen.getByText("4.3 (12)")).toBeTruthy();
     expect(screen.getAllByText("Nearby").length).toBeGreaterThan(0);
-    // The queue place, large, and the client promise with how far off it is.
-    expect(screen.getByText("YOUR PLACE")).toBeTruthy();
-    expect(screen.getByText("4th")).toBeTruthy();
-    expect(screen.getByText("READY BY")).toBeTruthy();
+    // Queue and ready time share a line, below the exact promise.
+    expect(screen.getByText("4th in line")).toBeTruthy();
     expect(screen.getByText("Ready in 2 days")).toBeTruthy();
+    expect(screen.getByText("READY BY")).toBeTruthy();
   });
 
   it("dates the pick by its client promise, in Davao time", async () => {
@@ -154,7 +153,7 @@ describe("MatchScreen — the Top Pick (#154)", () => {
     await renderInSafeArea(<MatchScreen />);
     await screen.findByText("TOP PICK");
 
-    expect(screen.getByText("MATCHED ON")).toBeTruthy();
+    expect(screen.getByText("Your priorities")).toBeTruthy();
     expect(screen.getByLabelText("1: Cost")).toBeTruthy();
     expect(screen.getByLabelText("2: Speed")).toBeTruthy();
     expect(screen.getByLabelText("3: Quality")).toBeTruthy();
@@ -265,11 +264,11 @@ describe("MatchScreen — other listings, and no shop identity", () => {
 });
 
 describe("MatchScreen — choosing", () => {
-  it("Proceed opens the Top Pick, carrying its pick token", async () => {
+  it("Print options opens the Top Pick, carrying its pick token", async () => {
     await renderInSafeArea(<MatchScreen />);
     await screen.findByText("TOP PICK");
 
-    fireEvent.press(screen.getByRole("button", { name: "Proceed" }));
+    fireEvent.press(screen.getByRole("button", { name: "Print options" }));
 
     // No shop name travels with the listing.
     expect(mockPush).toHaveBeenCalledWith({

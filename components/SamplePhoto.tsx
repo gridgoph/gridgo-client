@@ -38,9 +38,8 @@ type Props = {
   /** What the sample shows, for anyone who cannot see it. */
   altText?: string | null;
   /**
-   * Square on a list row, wider on a sheet header, and a short banner strip on
-   * the match's Top Pick, where the queue and date under it must stay in view.
-   * The loupe still opens the whole photo.
+   * Square on a match or list row, wider on a sheet, or a short strip on
+   * a compact gallery. The loupe still opens the whole photo.
    */
   ratio?: "square" | "wide" | "banner";
   gutter?: "tight" | "standard";
@@ -171,7 +170,7 @@ export function SamplePhoto({
               accessibilityLabel={`Open ${alt} larger`}
               accessibilityHint={
                 onOpen
-                  ? "Opens the samples full screen so you can swipe between them and pinch to zoom"
+                  ? "Opens the full-screen preview"
                   : "Opens the sample full screen so you can pinch to zoom"
               }
               style={{ width: "100%", height: "100%" }}
