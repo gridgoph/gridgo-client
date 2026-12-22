@@ -168,6 +168,15 @@ describe("orderNextAction", () => {
     ).toBe("Pay the 75% downpayment");
   });
 
+  it("tells a proof the client turned down from a file Operations turned down", () => {
+    const at = "2026-12-22T17:59:00Z";
+    const via = (...states: string[]) => order({ state: "client_correction", timeline: states.map((state) => ({ at, state })) as never });
+    const asked = orderNextAction(via("needs_qa", "proof_approval", "client_correction", "client_correction"));
+    expect(asked?.title).toBe("Send your artwork again");
+    expect(asked?.body).toMatch(/You asked for a change to your proof/);
+    expect(orderNextAction(via("proof_approval", "client_correction", "needs_qa", "client_correction"))?.title).toBe("Replace the artwork");
+  });
+
   it("asks for the downpayment with the real figures on it", () => {
     const body = orderNextAction(pricedOrder({ state: "awaiting_downpayment" }))?.body ?? "";
     expect(body).toContain("₱843.75");

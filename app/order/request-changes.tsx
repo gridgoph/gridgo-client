@@ -97,7 +97,7 @@ export default function RequestChangesSheet() {
         <View className="gap-2">
           <Text className="text-h2 text-text-primary">What needs to change?</Text>
           <Text className="text-body text-text-secondary">
-            Tell Operations what to fix and where. You’ll get a new proof to review.
+            Tell Operations what to fix and where. Next, you’ll send your artwork again so they can check it.
           </Text>
         </View>
 

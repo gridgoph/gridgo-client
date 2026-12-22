@@ -412,6 +412,25 @@ const STATE_ACTIONS: Record<string, OrderNextAction> = {
   },
 };
 
+/**
+ * The client turned the proof down, rather than Operations the file: the state is
+ * the same, and only the step before it tells them apart. The order still waits
+ * for the client's file, because nothing else moves it on (rel731 A-46).
+ */
+export function askedForProofChange(order: Pick<Order, "state" | "timeline">): boolean {
+  if (order.state !== "client_correction") return false;
+  const states = (Array.isArray(order.timeline) ? order.timeline : []).flatMap((entry) => (entry?.state ? [entry.state] : []));
+  const before = states.filter((state, index) => state !== states[index - 1]);
+  return before.at(-1) === "client_correction" && before.at(-2) === "proof_approval";
+}
+
+const PROOF_CHANGE_ACTION: OrderNextAction = {
+  title: "Send your artwork again",
+  body: "You asked for a change to your proof. Send your file again so Operations can check it. The order, its price and any payment stay as they are.",
+  tone: "warning",
+  icon: "upload",
+};
+
 /** The same two moments, for a client who is coming to fetch the job. */
 const COLLECT_STATE_ACTIONS: Record<string, OrderNextAction> = {
   awaiting_collection: {
@@ -506,6 +525,7 @@ export function orderNextAction(order: Order): OrderNextAction | null {
   // The shop asked to change the job (report F9FCD485): only open while it prints.
   const change = changeNextAction(order);
   if (change) return change;
+  if (askedForProofChange(order)) return PROOF_CHANGE_ACTION;
   // Either counter: what the client checks is what they collected.
   if (order.fulfillmentMode === "pickup") return COLLECT_STATE_ACTIONS[order.state] ?? STATE_ACTIONS[order.state] ?? null;
   return deliveryPinNextAction(order) ?? STATE_ACTIONS[order.state] ?? null;

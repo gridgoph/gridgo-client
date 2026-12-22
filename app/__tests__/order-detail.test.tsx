@@ -444,6 +444,21 @@ describe("OrderDetailScreen", () => {
     ).toBeTruthy();
   });
 
+  it("never says Operations turned the file back when the client asked for the change", async () => {
+    setOrder({
+      state: "client_correction",
+      correction: null,
+      timeline: [
+        { at: "2026-08-09T10:00:00+08:00", state: "proof_approval", note: "Proof ready for approval" },
+        { at: "2026-08-09T11:00:00+08:00", state: "client_correction", note: "Artwork needs a change" },
+      ],
+    });
+    await renderInSafeArea(<OrderDetailScreen />);
+    expect(await screen.findByText("You asked for a change")).toBeTruthy();
+    expect(screen.getByText("Choose your file")).toBeTruthy();
+    expect(screen.queryByText(/What Operations found|turned back|did not leave a note/)).toBeNull();
+  });
+
   it("shows Operations' own reason for a correction from the plain projection", async () => {
     setOrder({
       state: "client_correction",
