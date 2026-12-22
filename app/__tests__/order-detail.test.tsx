@@ -456,6 +456,7 @@ describe("OrderDetailScreen", () => {
     await renderInSafeArea(<OrderDetailScreen />);
     expect(await screen.findByText("You asked for a change")).toBeTruthy();
     expect(screen.getByText("Choose your file")).toBeTruthy();
+    expect(screen.getByText(/exactly as they are\. Send your file again/)).toBeTruthy();
     expect(screen.queryByText(/What Operations found|turned back|did not leave a note/)).toBeNull();
   });
 

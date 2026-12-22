@@ -75,7 +75,7 @@ export function CorrectionCard({ order, onUpdated, onOpen }: Props) {
       <View className="gap-2">
         <Text className="text-h2 text-text-primary">{asked ? "Send your artwork again" : "Replace the artwork"}</Text>
         <Text className="text-body text-text-secondary">
-          This is the same job — its history, price and any payment stay exactly as they are.
+          This is the same job — its history, price and any payment stay exactly as they are.{" "}
           {asked ? "Send your file again and Operations checks it before anything is printed." : "Send a corrected file and it goes back into the same queue."}
         </Text>
       </View>
