@@ -179,7 +179,7 @@ export function Segments<T extends string>({
             }
             style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
           >
-            <Text className={selected ? "text-button text-text-primary" : "text-body text-text-muted"}>{option.label}</Text>
+            <Text className={selected ? "text-center text-button text-text-primary" : "text-center text-body text-text-secondary"}>{option.label}</Text>
           </Pressable>
         );
       })}

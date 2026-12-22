@@ -46,6 +46,7 @@ import {
 } from "@/lib/deadline";
 import { describeQuantity } from "@/lib/quantity";
 import { continueLabel, REQUEST_STEPS, validateStep } from "@/lib/requestValidation";
+import { physicalSizeMilli } from "@/lib/printSize";
 import { describeSize, sizeCatalogFor, type SizeCatalogEntry } from "@/lib/sizes";
 import {
   resumeSubmitPhase,
@@ -698,27 +699,21 @@ function ReviewStep({
   onEdit: () => void;
   onEditArtwork: () => void;
 }) {
+  const size = describeSize(draft.family, draft.size);
   return (
-    <View className="gap-6">
-      <View className="gap-1">
-        <Text className="text-h2 text-text-primary">{draft.title || draft.productName}</Text>
-        <Text className="text-body text-text-secondary">
-          {describeQuantity(draft.quantity, draft.unit)} ·{" "}
-          {describeSize(draft.family, draft.size)}
-        </Text>
-      </View>
-
+    <View className="gap-4">
+      <Text className="text-h2 text-text-primary">{draft.title || draft.productName}</Text>
       <ProductPreview
         family={draft.family}
         artworkName={draft.artworkName}
         productName={draft.productName}
-        size={describeSize(draft.family, draft.size)}
+        printSize={physicalSizeMilli(size)}
         artworkFileId={draft.artworkFileId}
       />
 
       <View className="gg-card">
         <SpecRow label="Product" value={draft.productName || "—"} />
-        <SpecRow label="Size" value={describeSize(draft.family, draft.size)} />
+        <SpecRow label="Size" value={size} />
         <SpecRow label="Material" value={draft.material || "—"} />
         {draft.finish ? <SpecRow label="Finish" value={draft.finish} /> : null}
         <SpecRow label="Quantity" value={describeQuantity(draft.quantity, draft.unit)} />

@@ -8,6 +8,8 @@ import { useOrganization } from "@/store/organization";
 import { useSession } from "@/store/session";
 import { useStatements } from "@/store/statements";
 
+jest.mock("@/lib/organizationMembersApi");
+
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn() },
   useRouter: () => ({ push: jest.fn(), navigate: jest.fn(), back: jest.fn() }),

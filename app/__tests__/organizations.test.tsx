@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -96,7 +96,7 @@ function renderInSafeArea(ui: ReactElement) {
   });
 }
 
-/* Render-only: no presses in this file (see AGENTS.md on RNTL 14). */
+jest.mock("@/lib/organizationMembersApi");
 describe("the Organizations tab", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -123,12 +123,17 @@ describe("the Organizations tab", () => {
   it("asks the quarterly question, shows the officer, the notices and the statement", async () => {
     await renderInSafeArea(<OrganizationsScreen />);
 
-    await screen.findByText("₱3,150.00");
+    await screen.findByTestId("officer-card");
     expect(screen.getByText("Is Ana Reyes still your officer?")).toBeTruthy();
     expect(screen.getByText("Confirm Ana Reyes is still the officer")).toBeTruthy();
     expect(screen.getByText("No, change officer")).toBeTruthy();
     expect(screen.getByTestId("officer-card")).toBeTruthy();
     expect(screen.getByText("Uniform orders close Friday")).toBeTruthy();
+
+    expect(api.getOrganizationStatement).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("tab", { name: "Statements" }));
+    expect(await screen.findByText("₱3,150.00")).toBeOnTheScreen();
+    expect(screen.queryByTestId("officer-card")).toBeNull();
 
     // Summary: total spend, orders, discount earned, and the savings line.
     expect(screen.getByText("Total spend")).toBeTruthy();

@@ -62,7 +62,7 @@ export default function MemberInviteScreen() {
     <Screen edges={["bottom"]}>
       <ScrollView className="gg-screen">
         <PartnerGate>
-          <View className="gg-page gap-6 pb-16 pt-4">
+          <View className="gg-page gap-4 pb-10 pt-3">
             {invite && label ? (
               <InviteCard
                 label={label}
@@ -83,17 +83,17 @@ export default function MemberInviteScreen() {
             )}
 
             <View className="gap-2">
-              <Text className="text-overline text-text-muted">ALREADY HAVE A LIST?</Text>
+              <Text className="text-h3 text-text-primary">Member list</Text>
               <View className="gg-card-flush">
                 <LinkRow
                   title="Upload member list"
-                  detail="Invite everyone at once, or add people one by one"
+                  detail="Add a group or one person"
                   onPress={() => router.push(MEMBER_LIST_ROUTE)}
                 />
                 <LinkRow
                   divided
                   title="Waiting to confirm"
-                  detail={waiting ? `${countOf(waiting, "person", "people")} from your list not confirmed yet` : "People from your list who have not confirmed yet"}
+                  detail={waiting ? `${countOf(waiting, "person", "people")} from your list not confirmed yet` : "Check outstanding invites"}
                   onPress={() => router.push(MEMBER_WAITING_ROUTE)}
                 />
               </View>
@@ -151,7 +151,7 @@ function InviteCard({ label, term, link }: { label: string; term: { label: strin
         </Text>
       </View> : null}
 
-      <View className="gg-card items-center gap-2">
+      <View className="gg-card items-center gap-3">
         {branded ? (
           <View className="w-full flex-row items-center gap-3">
             <OrgTile entry={summary} size={40} />
@@ -163,7 +163,7 @@ function InviteCard({ label, term, link }: { label: string; term: { label: strin
         ) : null}
         <MemberQr ref={svg} width={branded ? 196 : undefined} link={link} label={label} term={term.label} />
         <Text className="text-center text-caption text-text-muted">
-          Scan with the GRIDGO app → Join an org. Each request waits for your approval.
+          Scan in GRIDGO under “Join an org”. You approve each request.
         </Text>
         <View className="w-full flex-row gap-2">
           <View className="flex-1"><PrimaryButton label="Share link" onPress={() => void share()} disabled={replacing} /></View>
@@ -183,7 +183,7 @@ function InviteCard({ label, term, link }: { label: string; term: { label: strin
 
       <View className="items-center">
         <Text className="text-center text-caption text-text-muted">
-          Works for {term.label}. {termEndsLine(term)}, then you get a new link.
+          {term.label} · {termEndsLine(term)}
         </Text>
         <TextButton
           label={replacing ? "Making a new link…" : branded ? "Make a new QR" : "Make a new link"}

@@ -1,8 +1,9 @@
 import { router, useFocusEffect } from "expo-router";
-import { ChevronRight, Plus, Search, X } from "lucide-react-native";
+import { ChevronRight, Search, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, TextInput, View, type TextStyle } from "react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { MemberCardScan } from "@/components/organization/MemberCardScan";
 import { ClientMonogram } from "@/components/ClientMonogram";
@@ -10,7 +11,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
-import { DoneLine, NotFresh, PartnerGate, ProblemLine, Segments, StatTile } from "@/components/organization/MemberParts";
+import { DoneLine, NotFresh, PartnerGate, ProblemLine, Segments } from "@/components/organization/MemberParts";
 import { Pressable } from "@/components/Pressable";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock, SkeletonList } from "@/components/Skeleton";
@@ -79,35 +80,33 @@ export default function MembersScreen() {
         <View className="gg-page gap-4 pb-16 pt-4">
           {summary ? (
             <>
-              <View className="flex-row items-center gap-3">
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <Text className="text-caption text-text-muted" numberOfLines={2}>
-                    {summary.label} · {summary.term.label}
-                  </Text>
-                  {!cards ? <Text className="text-h2 text-text-primary" accessibilityRole="header">
-                    {memberCountLine(summary.memberCount)}
-                  </Text> : null}
-                  <Text className="text-caption text-text-muted">{termEndsLine(summary.term)}</Text>
-                </View>
-                <InviteButton />
-              </View>
-
-              {cards ? (
-                <>
-                  <View className="flex-row gap-2">
-                    {([
-                      ["Active", summary.memberCount.toLocaleString("en-PH")],
-                      ["Waiting", summary.requestCount.toLocaleString("en-PH")],
-                      ["Saved by members", saved == null ? "—" : formatPhp(saved)],
-                    ] as const).map(([label, value]) => (
-                      <View key={label} className="min-w-0 flex-1 rounded-field border border-outline bg-surface p-3">
-                        <StatTile label={label} value={value} />
-                      </View>
-                    ))}
+              <View className="gg-card-flush gap-3 p-3.5">
+                <View className="flex-row items-center gap-3">
+                  <PrintSticker name="members" size={38} />
+                  <View className="min-w-0 flex-1 gap-0.5">
+                    {cards ? (
+                      <Text className="text-body-lg font-bold text-text-primary">{summary.label}</Text>
+                    ) : (
+                      <>
+                        <Text className="text-caption text-text-secondary">{summary.label} · {summary.term.label}</Text>
+                        <Text className="text-h2 text-text-primary" accessibilityRole="header">
+                          {memberCountLine(summary.memberCount)}
+                        </Text>
+                      </>
+                    )}
+                    <Text className="text-caption text-text-secondary">
+                      {cards ? `${summary.term.label} · ` : ""}{termEndsLine(summary.term)}
+                    </Text>
                   </View>
-                  <MemberCardScan />
-                </>
-              ) : null}
+                </View>
+                {cards && saved != null ? (
+                  <View className="flex-row flex-wrap items-center justify-between gap-1">
+                    <Text className="text-caption text-text-secondary">Saved by members</Text>
+                    <Text className="text-body font-bold text-text-primary">{formatPhp(saved)}</Text>
+                  </View>
+                ) : null}
+                {cards ? <MemberCardScan invite={<InviteButton />} /> : <InviteButton />}
+              </View>
               {!cards && summary.expiredCount ? (
                 <View className="gg-card gap-3" testID="renew-card">
                   <View className="gap-1">
@@ -161,18 +160,10 @@ export default function MembersScreen() {
 }
 
 function InviteButton() {
-  const colors = useThemeColors();
   return (
-    <Pressable
-      onPress={() => router.push(MEMBER_INVITE_ROUTE)}
-      accessibilityRole="button"
-      accessibilityLabel="Invite members"
-      className="gg-btn bg-accent"
-      style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
-    >
-      <Plus size={18} color={colors.accentOn} strokeWidth={2} aria-hidden />
-      <Text className="text-button text-accent-on">Invite</Text>
-    </Pressable>
+    <PrimaryButton label="Invite" accessibilityLabel="Invite members"
+      icon={<PrintSticker name="invite" size={24} />}
+      onPress={() => router.push(MEMBER_INVITE_ROUTE)} />
   );
 }
 
@@ -258,7 +249,7 @@ function Requests({ label }: { label: string }) {
         />
       ) : null}
       <Text className="text-center text-caption text-text-muted">
-        Approve only people you know are members. They get the {label} member label on their GRIDGO account.
+        Only approve people you recognize as {label} members.
       </Text>
       <DeclineDialog request={declining} onClose={() => setDeclining(null)} />
     </View>
@@ -271,7 +262,7 @@ function RequestCard({ request, busy, onDecline }: { request: MemberRequest; bus
       <View className="flex-row items-center gap-3">
         <ClientMonogram name={request.name} size={44} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-body-lg font-medium text-text-primary" numberOfLines={2}>
+          <Text className="text-body-lg font-bold text-text-primary">
             {request.name}
           </Text>
           <Text className="text-caption text-text-muted">{askedLine(request.requestedAt, request.source)}</Text>
@@ -430,7 +421,7 @@ function SearchField({ value, onChange, label = "Search members" }: { label?: st
     >
       <Search size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
       <TextInput
-        className="h-12 flex-1 text-body text-text-primary"
+        className="min-h-12 flex-1 text-body text-text-primary"
         style={NO_NATIVE_OUTLINE}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -506,7 +497,7 @@ function MemberRow({ member, divided }: { member: OrganizationMember; divided: b
     >
       <ClientMonogram name={member.name} size={44} />
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body-lg font-medium text-text-primary" numberOfLines={2}>
+        <Text className="text-body-lg font-bold text-text-primary">
           {member.name}
         </Text>
         <Text className="text-caption text-text-muted">{since}</Text>

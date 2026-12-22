@@ -1,6 +1,7 @@
 import { router } from "expo-router";
-import { BadgePercent, ChevronRight, ReceiptText } from "lucide-react-native";
+import { BadgePercent, ChevronRight } from "lucide-react-native";
 import { Text, View } from "react-native";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 
 import { useThemeColors } from "@/hooks/useTheme";
@@ -31,7 +32,7 @@ export function PeriodSelector({
   return (
     <View className="gap-2">
       <View
-        className="flex-row rounded-field border border-outline bg-surface-variant p-1"
+        className="flex-row gap-1"
         accessibilityRole="tablist"
       >
         {PERIOD_OPTIONS.map((option) => {
@@ -45,14 +46,14 @@ export function PeriodSelector({
               accessibilityLabel={option.label}
               className={
                 selected
-                  ? "min-h-11 flex-1 items-center justify-center rounded-md bg-surface-high"
-                  : "min-h-11 flex-1 items-center justify-center rounded-md"
+                  ? "min-h-11 flex-1 items-center justify-center rounded-pill bg-accent"
+                  : "min-h-11 flex-1 items-center justify-center rounded-pill border border-outline bg-surface"
               }
               style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
             >
               <Text
                 className={
-                  selected ? "text-button text-text-primary" : "text-body text-text-muted"
+                  selected ? "text-center text-caption font-bold text-accent-on" : "text-center text-caption font-medium text-text-secondary"
                 }
               >
                 {option.label}
@@ -88,16 +89,16 @@ export function StatementSummary({ statement }: { statement: OrganizationStateme
   const period = periodRange(statement.period.from, statement.period.to);
   return (
     <View className="overflow-hidden rounded-card border border-outline bg-surface" testID="statement-summary">
-      <View className="gap-4 p-4">
+      <View className="gap-3 p-4">
         <View className="flex-row items-center gap-2">
-          <ReceiptText size={16} color={colors.textMuted} strokeWidth={2} aria-hidden />
-          <Text className="text-caption text-text-muted">Spend statement · {period}</Text>
+          <PrintSticker name="receipt" size={28} />
+          <Text className="min-w-0 flex-1 text-caption text-text-secondary">Closed orders · {period}</Text>
         </View>
-        <View className="gap-1" accessible accessibilityLabel={`Total spend ${formatPhp(statement.totalSpendMinor)}`}>
-          <Text className="text-display text-text-primary">{formatPhp(statement.totalSpendMinor)}</Text>
+        <View className="flex-row flex-wrap items-center justify-between gap-1" accessible accessibilityLabel={`Total spend ${formatPhp(statement.totalSpendMinor)}`}>
           <Text className="text-body text-text-secondary">Total spend</Text>
+          <Text className="text-h2 text-text-primary" numberOfLines={1} adjustsFontSizeToFit>{formatPhp(statement.totalSpendMinor)}</Text>
         </View>
-        <View className="flex-row border-t border-outline-subtle pt-4">
+        {statement.orderCount > 0 ? <View className="flex-row border-t border-outline-subtle pt-3">
           <View className="flex-1 gap-1" accessible accessibilityLabel={orderCountLabel(statement.orderCount)}>
             <Text className="text-h3 text-text-primary">{statement.orderCount}</Text>
             <Text className="text-caption text-text-muted">
@@ -112,7 +113,7 @@ export function StatementSummary({ statement }: { statement: OrganizationStateme
             <Text className="text-h3 text-text-primary">{formatPhp(statement.discountEarnedMinor)}</Text>
             <Text className="text-caption text-text-muted">Discount earned</Text>
           </View>
-        </View>
+        </View> : <Text className="text-body text-text-secondary">No closed orders in this period</Text>}
         {statement.discountEarnedMinor > 0 ? (
           <View className="flex-row items-center gap-2">
             <BadgePercent size={16} color={colors.success} strokeWidth={2} aria-hidden />

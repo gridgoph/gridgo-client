@@ -3,12 +3,13 @@ import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { DangerButton } from "@/components/DangerButton";
+import { PrintSticker } from "@/components/PrintSticker";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { Pressable } from "@/components/Pressable";
 import { ErrorState } from "@/components/ErrorState";
 import { EventStatusChip, PACK_NOTE, PackButton, PackNotice } from "@/components/organization/EventParts";
-import { NotFresh, PartnerGate, ProblemLine } from "@/components/organization/MemberParts";
+import { NotFresh, PartnerGate, ProblemLine, TextButton } from "@/components/organization/MemberParts";
 import { Screen } from "@/components/Screen";
-import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { formatPhp } from "@/lib/api";
 import { manilaDay } from "@/lib/organization";
@@ -34,7 +35,7 @@ export default function EventScreen() {
     <Screen edges={["bottom"]}>
       <ScrollView className="gg-screen">
         <PartnerGate>
-          <View className="gg-page gap-6 pb-16 pt-4">
+          <View className="gg-page gap-4 pb-10 pt-3">
             {event ? (
               <>
                 {status === "failed" && error ? (
@@ -70,28 +71,31 @@ function EventDetail({ event }: { event: OrganizationEventDetail }) {
 
   return (
     <>
-      <View className="gap-2">
-        <Text className="text-h2 text-text-primary" accessibilityRole="header">
-          {event.name}
-        </Text>
-        <View className="flex-row flex-wrap items-center gap-2">
-          <EventStatusChip status={event.status} />
+      <View className="flex-row items-center gap-3">
+        <PrintSticker name="events" size={42} />
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-h3 text-text-primary" accessibilityRole="header">{event.name}</Text>
           <Text className="text-body text-text-secondary">
             {countOf(event.orderCount, "order", "orders")} · {formatPhp(event.totalMinor)}
           </Text>
         </View>
+        <EventStatusChip status={event.status} />
       </View>
 
       {event.orders.length ? (
         <View className="gg-card-flush">
           {event.orders.map((order, index) => (
-            <View
+            <Pressable
               key={order.orderId}
+              accessibilityRole="button"
+              accessibilityHint="Open order details"
+              onPress={() => router.push(`/order/${order.orderId}`)}
+              style={({ pressed }) => pressed ? { opacity: 0.65 } : undefined}
               className={index ? "flex-row items-start gap-3 border-t border-outline-subtle px-4 py-3" : "flex-row items-start gap-3 px-4 py-3"}
               accessible
             >
               <View className="min-w-0 flex-1 gap-0.5">
-                <Text className="text-body font-medium text-text-primary" numberOfLines={2}>
+                <Text className="text-body font-bold text-text-primary">
                   {order.product || "Print order"}
                 </Text>
                 <Text className="text-caption text-text-muted">
@@ -99,8 +103,11 @@ function EventDetail({ event }: { event: OrganizationEventDetail }) {
                 </Text>
                 {order.closed ? null : <Text className="text-caption text-text-secondary">Still in progress</Text>}
               </View>
-              <Text className="text-body font-medium text-text-primary">{formatPhp(order.amountMinor)}</Text>
-            </View>
+              <View className="max-w-[46%] items-end gap-1">
+                <Text className="text-body font-bold text-text-primary">{formatPhp(order.amountMinor)}</Text>
+                <Text className="text-caption font-medium text-text-secondary">View order →</Text>
+              </View>
+            </Pressable>
           ))}
         </View>
       ) : (
@@ -110,8 +117,11 @@ function EventDetail({ event }: { event: OrganizationEventDetail }) {
       )}
 
       {event.orders.length ? (
-        <View className="gap-3">
-          <Text className="text-overline text-text-muted">STATEMENT PACK</Text>
+        <View className="gg-panel gap-2">
+          <View className="flex-row items-center gap-2">
+            <PrintSticker name="receipt" size={26} />
+            <Text className="text-body font-bold text-text-primary">Event statement</Text>
+          </View>
           {closed ? (
             <>
               <View className="flex-row gap-3">
@@ -125,20 +135,20 @@ function EventDetail({ event }: { event: OrganizationEventDetail }) {
               <PackNotice id={event.id} />
             </>
           ) : null}
-          <Text className="text-caption text-text-muted">
+          <Text className="text-caption text-text-secondary">
             {!closed
               ? "The pack is ready once an order in this event is complete. "
               : open
                 ? `The pack lists complete orders only. ${countOf(open, "order is", "orders are")} still in progress. `
                 : ""}
-            {PACK_NOTE}
+            {closed ? PACK_NOTE : null}
           </Text>
         </View>
       ) : null}
 
       <View className="gap-3">
         {deleteError ? <ProblemLine message={deleteError} /> : null}
-        <SecondaryButton
+        <PrimaryButton
           label="Edit event"
           disabled={deleting}
           onPress={() => {
@@ -146,7 +156,7 @@ function EventDetail({ event }: { event: OrganizationEventDetail }) {
             router.push(EVENT_EDIT_ROUTE);
           }}
         />
-        <DangerButton label={deleting ? "Deleting…" : "Delete event"} disabled={deleting} onPress={() => setAsking(true)} />
+        <TextButton tone="error" label={deleting ? "Deleting…" : "Delete event"} disabled={deleting} onPress={() => setAsking(true)} />
       </View>
 
       <ConfirmDialog

@@ -37,6 +37,7 @@ const categories = {
 } satisfies Record<ComponentProps<typeof HomeCategoryIcon>["glyph"], string>;
 
 const stickers = {
+  members: "Organization members", invite: "Member invite", events: "Organization events",
   email: "Sign-in email", key: "Password", receipt: "Order receipt",
   bag: "Shopping bag", search: "Search", light: "Light mode", dark: "Dark mode",
   wallet: "Wallet", id: "ID card", pin: "Saved places", folder: "My files", gift: "Invite a friend",

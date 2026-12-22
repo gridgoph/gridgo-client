@@ -4,7 +4,7 @@ import { colors } from "@/constants/theme";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { DocsGlyph } from "@/lib/docsPage";
 
-type Sticker = "sample" | "email" | "key" | "receipt" | DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet"
+type Sticker = "members" | "invite" | "events" | "sample" | "email" | "key" | "receipt" | DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet"
   | "pin" | "folder" | "gift" | "building" | "settings" | "priorities" | "shield" | "clock" | "tour";
 
 /** Flat paper illustrations shared by the header, Home, Docs and Alerts. */
@@ -16,6 +16,31 @@ export function PrintSticker({ name, size = 40 }: { name: Sticker; size?: number
   return (
     <Svg width={size} height={size} viewBox="0 0 44 44" aria-hidden pointerEvents="none">
       <G fill={paper} stroke={ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+        {name === "members" && (
+          <>
+            <Path d="M19 33q0-12 11-12t11 12v2H19Z" />
+            <Circle cx={30} cy={15} r={7} />
+            <Path d="M3 38v-3q0-13 13-13t13 13v3Z" fill={yellow} />
+            <Circle cx={16} cy={14} r={9} fill={yellow} />
+            <Path d="M13 16q3 3 6 0" fill="none" strokeWidth={2} />
+          </>
+        )}
+        {name === "invite" && (
+          <G transform="rotate(-8 22 22)">
+            <Rect x={3} y={5} width={33} height={33} rx={5} />
+            <Path d="M9 11h7v7H9Zm14 0h7v7h-7ZM9 25h7v7H9Z" fill={ink} />
+            <Circle cx={32} cy={31} r={10} fill={yellow} />
+            <Path d="M32 26v10m-5-5h10" />
+          </G>
+        )}
+        {name === "events" && (
+          <G transform="rotate(7 22 22)">
+            <Rect x={4} y={7} width={36} height={33} rx={5} />
+            <Path d="M4 17v-5q0-5 5-5h26q5 0 5 5v5Z" fill={yellow} />
+            <Path d="M13 4v7m18-7v7" />
+            <Path d="m22 20 2.8 5 6 .9-4.4 4.2 1 6-5.4-3-5.4 3 1-6-4.4-4.2 6-.9Z" fill={yellow} strokeWidth={2} />
+          </G>
+        )}
         {name === "sample" && (
           <>
             <G transform="rotate(-16 20 22)">

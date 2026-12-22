@@ -273,26 +273,15 @@ export default function AccountScreen() {
           {approvedOrganization ? (
             <View className="gap-2">
               <Text className="text-h3 text-text-primary">Your organization</Text>
-              <AccountPartnerRows />
               <RowGroup label="Your organization">
-                {/*
-                  The officer of record, on the account it answers for (#164).
-                  The detail is the name itself, so a treasurer can check it
-                  without opening anything; Organizations holds the rest.
-                */}
                 <DestinationRow
-                  leading={<PrintSticker name="id" size={30} />}
-                  title="Officer of record"
+                  leading={<PrintSticker name="building" size={34} />}
+                  title="Organization hub"
                   detail={officerRowDetail(organization)}
                   onPress={() => router.navigate(ORGANIZATIONS_ROUTE)}
                 />
-                <DestinationRow
-                  leading={<PrintSticker name="building" size={30} />}
-                  title="Organizations"
-                  detail={`${organization?.name || user?.orgName || "Your organization"} · statements, the officer and notices from Operations`}
-                  onPress={() => router.navigate(ORGANIZATIONS_ROUTE)}
-                />
               </RowGroup>
+              <AccountPartnerRows />
             </View>
           ) : null}
 
@@ -582,13 +571,13 @@ function officerRowDetail(organization: ClientOrganization | null): string {
   const name = organization?.currentOfficer?.fullName;
   switch (officerState(organization)) {
     case "no_officer":
-      return "No verified officer yet. Verify one so their name goes on invoices";
+      return "Officer verification needed";
     case "handover_pending":
-      return `${name} · a change of officer is with Operations`;
+      return `${name} · Officer change in review`;
     case "confirmation_due":
       return `${name} · confirm they are still the officer`;
     default:
-      return `${name} · printed on invoices and statements`;
+      return `${name} · Officer & statements`;
   }
 }
 

@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import MyFilesScreen from "@/app/my-files";
+import { useExpress } from "@/store/express";
 import { useMyFiles } from "@/store/myFiles";
 
 import { FRONT, holdShirtLine } from "../../test/artworkAttachmentFixtures";
@@ -9,6 +10,7 @@ import { renderScreen } from "../../test/renderScreen";
 import { savedFile, savedFilesPage } from "../../test/myFilesFixtures";
 
 const mockBack = jest.fn();
+let mockParams: { lineId?: string; for?: string };
 
 jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void | (() => void)) => {
@@ -17,7 +19,7 @@ jest.mock("expo-router", () => ({
     useEffect(effect, [effect]);
   },
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: mockBack }),
-  useLocalSearchParams: () => ({ lineId: "cline_1" }),
+  useLocalSearchParams: () => mockParams,
 }));
 
 jest.mock("@/lib/api", () => ({
@@ -31,6 +33,8 @@ jest.mock("@/lib/api", () => ({
 const api = require("@/lib/api");
 
 beforeEach(() => {
+  jest.clearAllMocks();
+  mockParams = { lineId: "cline_1" };
   useMyFiles.getState().reset();
   holdShirtLine([FRONT]);
   api.listSavedFiles.mockResolvedValue(
@@ -51,7 +55,14 @@ it("chooses for the item: says why a file it cannot take is not offered", async 
   expect(screen.queryByLabelText("Delete opening-banner.png")).toBeNull();
 });
 
-// One press per file (AGENTS.md): this test goes last.
+it("identifies a file already on this item and leaves Open available", async () => {
+  api.listSavedFiles.mockResolvedValue(savedFilesPage([savedFile({ fileId: "file_front" })]));
+  await renderScreen(<MyFilesScreen />);
+  expect(await screen.findByLabelText("Attached: opening-banner.png")).toBeOnTheScreen();
+  expect(screen.queryByText("Add to this item")).toBeNull();
+  expect(screen.getByLabelText("Open opening-banner.png")).toBeEnabled();
+});
+
 it("puts the saved file on the item and goes back to the Artwork step", async () => {
   await renderScreen(<MyFilesScreen />);
 
@@ -63,4 +74,46 @@ it("puts the saved file on the item and goes back to the Artwork step", async ()
     }),
   );
   await waitFor(() => expect(mockBack).toHaveBeenCalled());
+});
+
+it("marks only the selected file busy, blocks a second add and recovers on failure", async () => {
+  api.listSavedFiles.mockResolvedValue(savedFilesPage([
+    savedFile(),
+    savedFile({ fileId: "file_second", originalFilename: "second.png" }),
+  ]));
+  let fail!: () => void;
+  api.updateCartLine.mockReturnValueOnce(new Promise((_, reject) => {
+    fail = () => reject(new Error("offline"));
+  }));
+  await renderScreen(<MyFilesScreen />);
+  await fireEvent.press(await screen.findByLabelText("Add to this item: second.png"));
+  expect(screen.getByLabelText("Adding…: second.png").props.accessibilityState.busy).toBe(true);
+  const other = screen.getByLabelText("Add to this item: opening-banner.png");
+  expect(other).toBeDisabled();
+  await fireEvent.press(other);
+  expect(api.updateCartLine).toHaveBeenCalledTimes(1);
+  fail();
+  await waitFor(() => expect(screen.getByLabelText("Add to this item: second.png")).toBeEnabled());
+  expect(screen.getByLabelText("Add to this item: opening-banner.png")).toBeEnabled();
+});
+
+it("keeps Express busy on just the chosen row and shows a refusal without leaving", async () => {
+  mockParams = { for: "express" };
+  let refuse!: (reason: string) => void;
+  const add = jest.spyOn(useExpress.getState(), "addSavedFile").mockReturnValueOnce(
+    new Promise((resolve) => { refuse = resolve; }),
+  );
+  try {
+    await renderScreen(<MyFilesScreen />);
+    await fireEvent.press(await screen.findByLabelText("Add to Express: opening-banner.png"));
+    expect(screen.getByLabelText("Adding…: opening-banner.png").props.accessibilityState.busy).toBe(true);
+    expect(screen.getByLabelText("Add to Express: layers.psd")).toBeDisabled();
+    expect(add).toHaveBeenCalledWith("file_banner");
+    refuse("File is too large for Express.");
+    expect(await screen.findByText("File is too large for Express.")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Add to Express: opening-banner.png")).toBeEnabled();
+    expect(mockBack).not.toHaveBeenCalled();
+  } finally {
+    add.mockRestore();
+  }
 });

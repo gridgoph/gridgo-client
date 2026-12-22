@@ -2,10 +2,13 @@ import { Download } from "lucide-react-native";
 import { Text, View } from "react-native";
 
 import { DoneLine, ProblemLine } from "@/components/organization/MemberParts";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 import { StatusChip } from "@/components/StatusChip";
 import { useThemeColors } from "@/hooks/useTheme";
-import { eventLine } from "@/lib/organizationMembers";
+import { formatPhp } from "@/lib/api";
+import { memberSinceLabel } from "@/lib/memberships";
+import { countOf, eventLine } from "@/lib/organizationMembers";
 import type { OrganizationEvent } from "@/lib/organizationMembersApi";
 import { useOrganizationEvents, type PackFormat } from "@/store/organizationEvents";
 
@@ -33,13 +36,19 @@ export function EventRow({ event, divided, onOpen }: { event: OrganizationEvent;
         className="gg-touch flex-row items-center gap-3"
         style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
       >
+        <PrintSticker name="events" size={34} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-body-lg font-medium text-text-primary" numberOfLines={2}>
+          <Text className="text-body-lg font-bold text-text-primary">
             {event.name}
           </Text>
-          <Text className="text-caption text-text-muted">{eventLine(event)}</Text>
+          <Text className="text-caption text-text-secondary">
+            {countOf(event.orderCount, "order", "orders")} · {memberSinceLabel(event.month) ?? event.month}
+          </Text>
         </View>
-        <EventStatusChip status={event.status} />
+        <View className="max-w-[45%] items-end gap-1">
+          <Text className="text-body font-bold text-text-primary">{formatPhp(event.totalMinor)}</Text>
+          <EventStatusChip status={event.status} />
+        </View>
       </Pressable>
       {/* An open event may have nothing complete to list; its own screen says what is ready. */}
       {event.status === "complete" ? (

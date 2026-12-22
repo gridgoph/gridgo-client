@@ -6,6 +6,7 @@ import { ScrollView, Text, View } from "react-native";
 import { ErrorState } from "@/components/ErrorState";
 import { EventRow, PACK_NOTE } from "@/components/organization/EventParts";
 import { LinkRow, NotFresh, PartnerBadge, PartnerGate } from "@/components/organization/MemberParts";
+import { PrintSticker } from "@/components/PrintSticker";
 import { PartnerLogo } from "@/components/organization/PartnerLogo";
 import { StatusChip } from "@/components/StatusChip";
 import { Screen } from "@/components/Screen";
@@ -55,7 +56,7 @@ export default function PartnershipScreen() {
     <Screen edges={["bottom"]}>
       <ScrollView className="gg-screen">
         <PartnerGate>
-          <View className="gg-page gap-6 pb-16 pt-4">
+          <View className="gg-page gap-4 pb-10 pt-3">
             {partnership ? (
               <>
                 {status === "failed" && error ? <NotFresh message={error} onRetry={() => void load()} /> : null}
@@ -86,9 +87,13 @@ function Content({ partnership }: { partnership: Partnership }) {
   return (
     <>
       {partnership.version != null ? (
-        <Text className="text-body text-text-secondary">
-          {partnership.label} · GRIDGO Partner since {memberSinceLabel(partnership.partnerSince.slice(0, 10)) ?? since}
-        </Text>
+        <View className="flex-row items-center gap-3">
+          <PrintSticker name="certificate" size={44} />
+          <View className="min-w-0 flex-1">
+            <Text className="text-h3 text-text-primary">{partnership.label}</Text>
+            <Text className="text-caption text-text-secondary">Partner since {memberSinceLabel(partnership.partnerSince.slice(0, 10)) ?? since}</Text>
+          </View>
+        </View>
       ) : (
         <View className="gap-2">
           <Text className="text-h2 text-text-primary" accessibilityRole="header">
@@ -100,12 +105,11 @@ function Content({ partnership }: { partnership: Partnership }) {
           </View>
         </View>
       )}
-      <PartnerLogo partnership={partnership} />
       <PerkCard perk={perk} status={perkStatus} />
       {printingDiscount ? <PrintingDiscount discount={printingDiscount} /> : null}
 
       <View className="gap-2">
-        <Text className="text-overline text-text-muted">RESULTS · {results.term.label.toUpperCase()}</Text>
+        <Text className="text-h3 text-text-primary">Results · {results.term.label}</Text>
         <View className="gg-card-flush">
           <ResultLine label="Members" value={results.memberCount.toLocaleString("en-PH")} />
           <ResultLine divided label="Members who ordered" value={results.membersOrdered.toLocaleString("en-PH")} />
@@ -115,7 +119,7 @@ function Content({ partnership }: { partnership: Partnership }) {
       </View>
 
       <View className="gap-2">
-        <Text className="text-overline text-text-muted">LIQUIDATION RECORDS</Text>
+        <Text className="text-h3 text-text-primary">Event records</Text>
         {events.length ? (
           <View className="gg-card-flush">
             {events.slice(0, EVENTS_SHOWN).map((event, index) => (
@@ -143,7 +147,7 @@ function Content({ partnership }: { partnership: Partnership }) {
 
       {benefits.length ? (
         <View className="gap-2">
-          <Text className="text-overline text-text-muted">PARTNER BENEFITS</Text>
+          <Text className="text-h3 text-text-primary">Partner benefits</Text>
           <View className="gg-card gap-2">
             {benefits.map((line) => (
               <Text key={line} className="text-body text-text-primary">
@@ -154,8 +158,9 @@ function Content({ partnership }: { partnership: Partnership }) {
         </View>
       ) : null}
 
+      <PartnerLogo partnership={partnership} />
       <View className="gap-2">
-        <Text className="text-overline text-text-muted">NEW OFFICERS</Text>
+        <Text className="text-h3 text-text-primary">Officer handover</Text>
         <View className="gg-card-flush">
           <LinkRow
             title="Hand over to a new officer"
@@ -173,7 +178,7 @@ function PrintingDiscount({ discount }: { discount: NonNullable<Partnership["pri
   const pesos = (minor: number) => formatPhp(minor).replace(/\.00$/, "");
   return (
     <View className="gg-card gap-2">
-      <Text className="text-overline text-text-muted">ORG PRINTING DISCOUNT</Text>
+      <Text className="text-body font-bold text-text-primary">Tiered printing discounts</Text>
       {discount.tiers.map(({ fromMinor, rateBps }, i) => {
         const next = discount.tiers[i + 1];
         const label = !next ? `${pesos(fromMinor)} and up`
@@ -201,7 +206,7 @@ function PerkCard({ perk, status }: { perk: Partnership["perk"]; status: Partner
     const end = lastDay(status?.endsAt ?? perk?.endsAt);
     return (
       <View className="gg-card gap-3" testID="perk-card">
-        <Text className="text-overline text-text-muted">MEMBER PERK</Text>
+        <Text className="text-body font-bold text-text-primary">Member perk</Text>
         <View className="flex-row items-center gap-2">
           <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary">
             {live ? isMonthly(perk) ? `${percentOff(perk)} printing${showFee ? " + GRIDGO fee" : ""}` : perkHeadline(perk.amountMinor) : "No perk right now"}
@@ -236,7 +241,7 @@ function PerkCard({ perk, status }: { perk: Partnership["perk"]; status: Partner
       ) : (
         <View className="gap-1">
           <Text className="text-h3 text-text-primary">No perk right now</Text>
-          <Text className="text-body text-text-secondary">When GRIDGO sets one, your members get it at checkout by itself.</Text>
+          <Text className="text-body text-text-secondary">New perks apply automatically at checkout.</Text>
         </View>
       )}
     </View>

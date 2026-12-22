@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import EventScreen from "@/app/organization/event/[id]";
 import EventsScreen from "@/app/organization/events";
@@ -78,4 +78,11 @@ it("invites the first event", async () => {
   api.listOrganizationEvents.mockResolvedValue([]);
   await renderScreen(<EventsScreen />);
   expect(await screen.findByText("No events yet")).toBeOnTheScreen();
+});
+
+
+it("opens the selected event order by its own id", async () => {
+  await renderScreen(<EventScreen />);
+  await fireEvent.press(await screen.findByText("Tarpaulin 4x8"));
+  expect(mockPush).toHaveBeenCalledWith("/order/ord_3ff0128e105a");
 });
