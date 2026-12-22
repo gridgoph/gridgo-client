@@ -25,9 +25,9 @@ type Props = {
 /**
  * `FormScreen`'s `bottomOffset` while a code is typed: from the caret down past
  * Resend and the submit button, which the number pad hid on a small iPhone.
- * iOS also floats its own Go key above the pad.
+ * iOS also lays a 48-point bar with its own Go key above the pad.
  */
-export const OTP_KEYBOARD_CLEARANCE = Platform.OS === "ios" ? 212 : 156;
+export const OTP_KEYBOARD_CLEARANCE = Platform.OS === "ios" ? 260 : 156;
 
 /**
  * The emailed / MFA one-time code. Not the password-recovery field.
