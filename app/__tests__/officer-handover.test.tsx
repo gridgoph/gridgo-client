@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import OfficerHandoverScreen from "@/app/officer-handover";
-import type { ClientOrganization } from "@/lib/api";
+import { getOrganization, type ClientOrganization } from "@/lib/api";
 import { useClientApplication } from "@/store/clientApplication";
 import { useOrganization } from "@/store/organization";
 import { useSession } from "@/store/session";
@@ -12,8 +12,13 @@ jest.mock("expo-router", () => ({ router: { back: jest.fn(), push: jest.fn() } }
 jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
 jest.mock("@/lib/api", () => {
   const actual = jest.requireActual("@/lib/api");
-  return { ...actual, getApplicationChecklist: jest.fn(async () => ({ businessPermitRequired: false })) };
+  return { ...actual, getOrganization: jest.fn(), getApplicationChecklist: jest.fn(async () => ({ businessPermitRequired: false })) };
 });
+
+const OFFICER = {
+  id: "u1", email: "pta@school.edu.ph", name: "Ana Reyes", role: "client", accountType: "organization",
+  approvalCase: { id: "apc_1", kind: "business_client", status: "approved", version: 7 },
+} as const;
 
 const ORGANIZATION: ClientOrganization = {
   userId: "u1",
@@ -25,7 +30,7 @@ const ORGANIZATION: ClientOrganization = {
   nextConfirmationAt: null,
   confirmationRequestedAt: null,
   approvalCase: { id: "apc_1", status: "approved", version: 7 },
-  actions: [],
+  actions: ["confirm_officer", "change_officer"],
 };
 
 function renderInSafeArea(ui: ReactElement) {
@@ -43,9 +48,45 @@ function renderInSafeArea(ui: ReactElement) {
   });
 }
 
+it("loads the organization on a cold link and waits for a permitted record", async () => {
+  useSession.setState({ user: OFFICER, signingOut: false });
+  useOrganization.getState().reset();
+  let finish!: (record: ClientOrganization) => void;
+  jest.mocked(getOrganization).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  await renderInSafeArea(<OfficerHandoverScreen />);
+  expect(screen.queryByLabelText("Full name")).toBeNull();
+  await act(async () => { finish(ORGANIZATION); });
+  expect(screen.getByText("Who is the new officer?")).toBeOnTheScreen();
+  await act(async () => useSession.setState({ user: { ...OFFICER, id: "other", accountType: "individual" } }));
+  expect(screen.queryByLabelText("Full name")).toBeNull();
+  expect(screen.getByText("Application unavailable")).toBeOnTheScreen();
+});
+
+it.each([
+  { ...ORGANIZATION, actions: ["confirm_officer"] },
+  { ...ORGANIZATION, currentOfficer: null },
+  { ...ORGANIZATION, approvalCase: { ...ORGANIZATION.approvalCase!, status: "suspended" as const } },
+])("does not collect private details without an authorized handover %#", async (organization) => {
+  useSession.setState({ user: OFFICER, signingOut: false });
+  useOrganization.getState().adopt(organization);
+  await renderInSafeArea(<OfficerHandoverScreen />);
+  expect(screen.getByText("Application unavailable")).toBeOnTheScreen();
+  expect(screen.queryByLabelText("Full name")).toBeNull();
+});
+
+it("blocks a second handover while the first is under review", async () => {
+  useSession.setState({ user: OFFICER, signingOut: false });
+  useOrganization.getState().adopt({
+    ...ORGANIZATION, approvalCase: { ...ORGANIZATION.approvalCase!, status: "pending", version: 8 },
+  });
+  await renderInSafeArea(<OfficerHandoverScreen />);
+  expect(screen.getByText("Officer change in review")).toBeOnTheScreen();
+  expect(screen.queryByLabelText("Full name")).toBeNull();
+});
+
 it("starts at the new officer and says the current one stays until Operations approves", async () => {
   useSession.setState({
-    user: { id: "u1", email: "pta@school.edu.ph", name: "Ana Reyes", role: "client", accountType: "organization" },
+    user: OFFICER,
     source: "clerk",
     loading: false,
     error: null,
@@ -73,7 +114,7 @@ it("moves an expired review back to email without requesting another code or era
   jest.useFakeTimers();
   try {
     useSession.setState({
-      user: { id: "u1", email: "pta@school.edu.ph", name: "Ana Reyes", role: "client", accountType: "organization" },
+      user: OFFICER,
       loading: false, source: "clerk",
     });
     useOrganization.setState({ organization: ORGANIZATION, ownerId: "u1", status: "ready" });

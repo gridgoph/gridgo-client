@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import BusinessApplyScreen from "@/app/business-apply";
 import { useClientApplication } from "@/store/clientApplication";
+import { useOrganization } from "@/store/organization";
 import { useSession } from "@/store/session";
 
 const mockParams: { mode?: string } = {};
@@ -18,7 +19,7 @@ jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
 
 jest.mock("@/lib/api", () => {
   const actual = jest.requireActual("@/lib/api");
-  return { ...actual, getApplicationChecklist: jest.fn(async () => ({ businessPermitRequired: false })) };
+  return { ...actual, getClientApplication: jest.fn(async () => ({ application: null, approvalCase: null })), getApplicationChecklist: jest.fn(async () => ({ businessPermitRequired: false })) };
 });
 
 const CLIENT = {
@@ -29,6 +30,12 @@ const CLIENT = {
   phone: "+639171234567",
   accountType: "individual" as const,
   version: 3,
+};
+
+const ORGANIZATION = {
+  userId: "u1", name: "Grade 10 PTA", email: CLIENT.email, school: "DCNHS", currentOfficer: null,
+  confirmedAt: null, nextConfirmationAt: null, confirmationRequestedAt: null, actions: ["submit_application"],
+  approvalCase: { id: "apc_1", status: "approved" as const, version: 4 },
 };
 
 function renderInSafeArea(ui: ReactElement) {
@@ -56,6 +63,7 @@ describe("the account application", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     delete mockParams.mode;
+    useOrganization.getState().reset();
     useClientApplication.getState().reset();
     useSession.setState({ user: CLIENT, source: "clerk", loading: false, error: null });
   });
@@ -124,12 +132,34 @@ describe("the account application", () => {
         approvalCase: { id: "apc_1", kind: "business_client", status: "approved", version: 4 },
       },
     });
+    useOrganization.getState().adopt(ORGANIZATION);
     await renderInSafeArea(<BusinessApplyScreen />);
 
     expect(screen.getByText("Confirm your organization")).toBeTruthy();
     expect(screen.queryByLabelText("Business")).toBeNull();
     expect(useClientApplication.getState().expectedVersion).toBe(4);
   });
+  it("keeps the first officer route closed on a personal account", async () => {
+    mockParams.mode = "first_officer";
+    await renderInSafeArea(<BusinessApplyScreen />);
+    expect(screen.getByText("Application unavailable")).toBeOnTheScreen();
+    expect(screen.queryByText("Confirm your organization")).toBeNull();
+  });
+
+  it("corrects a pending officer change without asking to rename the organization", async () => {
+    const approvalCase = { id: "apc_1", kind: "business_client", status: "pending", version: 5 } as const;
+    useSession.setState({ user: { ...CLIENT, accountType: "organization", approvalCase } });
+    useOrganization.getState().adopt({
+      ...ORGANIZATION, approvalCase, actions: ["change_officer", "confirm_officer"],
+      currentOfficer: { id: "officer_1", fullName: "Ana Reyes", verifiedAt: "2026-07-01T00:00:00Z" },
+    });
+    await renderInSafeArea(<BusinessApplyScreen />);
+    await fireEvent.press(screen.getByText("Open the application"));
+    expect(await screen.findByText("Who is the new officer?")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("School")).toBeNull();
+    expect(useClientApplication.getState()).toMatchObject({ mode: "handover", expectedVersion: 5 });
+  });
+
   // Last in the file: moving the step from outside React spends the render budget.
   it("lists every required document for the track, with who can see them", async () => {
     await renderInSafeArea(<BusinessApplyScreen />);
