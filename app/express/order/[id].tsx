@@ -31,6 +31,9 @@ import {
   ShopCard,
 } from "@/components/express/ExpressOrderCards";
 import { GuideTarget } from "@/components/GuideTarget";
+import { PrintSticker } from "@/components/PrintSticker";
+import { GroupRail } from "@/components/express/GroupCards";
+import { trackingIndex } from "@/lib/expressGroup";
 import { PaymentPanel } from "@/components/PaymentPanel";
 import { Screen } from "@/components/Screen";
 import { SkeletonLine, SkeletonPill } from "@/components/Skeleton";
@@ -75,6 +78,15 @@ const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment", "r
 const POLL_MS = 5000;
 /** The shop's steps after acceptance (printing, ready, handed over) come slower. */
 const PIN_POLL_MS = 15000;
+
+function OrderDetailsLink({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="link" className="gg-btn-secondary">
+      <PrintSticker name="receipt" size={26} />
+      <Text className="shrink text-center text-button text-text-primary">Order details</Text>
+    </Pressable>
+  );
+}
 
 export default function ExpressOrderRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -354,9 +366,7 @@ function ExpressOrderScreen() {
         </Text>
         <OrderNotices order={order} />
         {replacementCard}
-        <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
-          <Text className="text-body text-text-secondary underline">Order details</Text>
-        </Pressable>
+        <OrderDetailsLink onPress={details} />
         </FormScreen>
       </View>
     );
@@ -447,6 +457,9 @@ function ExpressOrderScreen() {
   const countdown = clockKnown && (view.phase === "sending" || view.phase === "moved") ? acceptCountdown(express.acceptBy, now) : null;
   const point = mappablePickup(order.pickup ?? known?.location ?? null, home);
   const done = view.phase === "done";
+  const groupMode = pickup ? "pickup" : "delivery";
+  const groupStep = order.groupOrder && view.railIndex != null
+    ? trackingIndex(express.status, order.state, groupMode) : null;
   const cutoff = Date.parse(order.issueWindowExpiresAt ?? "");
   const windowOpen = order.state === "issue_window_open" && !(clockKnown && now >= cutoff);
   const reportProblem = () => {
@@ -505,7 +518,9 @@ function ExpressOrderScreen() {
         <OrderSummary order={order} request={request} />}
       <ExpressHero phase={view.phase} title={view.title} line={view.line} countdown={countdown} payCountdown={payLeft} />
       <OrderNotices order={order} />
-      {view.railIndex != null ? <ExpressRail index={view.railIndex} pickup={pickup} /> : null}
+      {groupStep != null ? (
+        <GroupRail index={groupStep} mode={groupMode} />
+      ) : view.railIndex != null ? <ExpressRail index={view.railIndex} pickup={pickup} /> : null}
 
       {replacementCard}
 
@@ -543,7 +558,7 @@ function ExpressOrderScreen() {
         />
       ) : view.phase !== "cancelled" && !done && !canRepick ? (
         <ShopCard
-          name={known?.name ?? null}
+          name={order.shopName?.trim() || known?.name || null}
           address={known?.address ?? null}
           point={pickup ? point : null}
           orderId={order.id}
@@ -639,9 +654,7 @@ function ExpressOrderScreen() {
         </View>
       ) : null}
 
-      <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
-        <Text className="text-body text-text-secondary underline">Order details</Text>
-      </Pressable>
+      <OrderDetailsLink onPress={details} />
     </FormScreen>
   );
 }

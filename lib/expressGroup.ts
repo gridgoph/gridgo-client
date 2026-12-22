@@ -287,13 +287,17 @@ export function trackingIndex(status: string, state: string | null | undefined, 
 }
 
 /** One line under the stops, for the person reading. Only the host collects. */
-export function trackingLine(index: number | null, mode: string, host: boolean, hostName: string): string {
+export function trackingLine(index: number | null, mode: string, host: boolean, hostName: string, state?: string): string {
   const who = firstName(hostName);
   if (index == null) return "This group order was cancelled.";
   const delivery = mode === "delivery";
   switch (index) {
     case 0:
-      return "GRIDGO is checking the payment, then sends it to the shop. Files are checked automatically.";
+      if (state === "initial_payment_review") return host
+        ? "We’re checking your payment. Your files were checked automatically."
+        : delivery ? `The order will go to ${who}.` : `${who} will collect everyone’s prints.`;
+      if (state === "awaiting_initial_payment") return host ? "Check the payment details to continue." : `Waiting for ${who} to pay.`;
+      return "Waiting for the shop to accept.";
     case 1:
       return "The shop accepted. Printing starts soon.";
     case 2:

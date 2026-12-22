@@ -30,13 +30,13 @@ export type ExpressView = {
   phase: ExpressPhase;
   title: string;
   line: string;
-  /** 0 Sent, 1 Printing, 2 Ready, 3 Picked up / Delivered. Null when cancelled. */
+  /** 0 Placed, 1 Printing, 2 Ready, 3 Picked up / Delivered. Null when cancelled. */
   railIndex: number | null;
   /** Free cancellation holds until a shop accepts. */
   cancellable: boolean;
 };
 
-export const RAIL_LABELS = (pickup: boolean) => ["Sent", "Printing", "Ready", pickup ? "Picked up" : "Delivered"];
+export const RAIL_LABELS = (pickup: boolean) => ["Placed", "Printing", "Ready", pickup ? "Picked up" : "Delivered"];
 
 /** The newest event that is not the plain "sending" restart. */
 function lastTurn(events: ExpressEvent[]): ExpressEvent | null {
@@ -122,10 +122,12 @@ export function expressView(
       if (!express.acceptBy) {
         return {
           phase: "checking",
-          title: "Checking your order",
+          title: !after && order.state === "initial_payment_review" ? "Payment review" : "Checking your order",
           line: after
             ? "Sending it to the shop. You pay once the shop accepts."
-            : "GRIDGO checks your payment, then sends it. Your files were checked automatically.",
+            : order.state === "initial_payment_review"
+              ? "We’re checking your payment. Your files were checked automatically."
+              : "Your files were checked automatically. Waiting for the shop.",
           railIndex: 0,
           cancellable: true,
         };

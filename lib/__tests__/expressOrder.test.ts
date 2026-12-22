@@ -27,6 +27,12 @@ describe("expressView", () => {
     expect(expressView(order({}), "Corner Print")).toMatchObject({ phase: "checking", railIndex: 0, cancellable: true });
   });
 
+  it("distinguishes payment review from a shop yet to receive a paid order", () => {
+    const sending = order({});
+    expect(expressView({ ...sending, state: "initial_payment_review" }, "Shop").title).toBe("Payment review");
+    expect(expressView({ ...sending, state: "payment_authorized" }, "Shop").line).not.toMatch(/payment/);
+  });
+
   it("is sending once the five minutes run", () => {
     const view = expressView(order({ acceptBy: "2026-11-19T01:05:00.000Z" }), "Corner Print");
     expect(view).toMatchObject({ phase: "sending", title: "Sending to Corner Print…", cancellable: true });

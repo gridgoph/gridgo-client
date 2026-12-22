@@ -127,6 +127,25 @@ export function MyShareCard({
   const estimated = group.state === "open" || group.state === "checkout_open";
   const fare = host ? (group.deliveryFeeMinor ?? null) : null;
   const hostName = firstName(group.host.name);
+  if (!host && !estimated && !delivery && view.kind === "priced" && view.owedMinor === view.printsMinor) {
+    const owes = view.owedMinor > 0;
+    return (
+      <View className="gg-card gap-2">
+        <View className="flex-row items-center gap-3">
+          <PrintSticker name="wallet" size={36} />
+          <View className="min-w-0 flex-1">
+            <Text className="text-body font-bold text-text-primary">
+              {!owes ? "Nothing to repay" : group.me.paidBack ? `You paid ${hostName}` : `You owe ${hostName}`}
+            </Text>
+            <Text className="text-caption text-text-secondary">{filesLine(group.me.fileCount)} · {pagesLine(view.pages)}</Text>
+          </View>
+        </View>
+        <Text className="text-h2 text-text-primary">{api.formatPhp(view.owedMinor)}</Text>
+        {owes && !group.me.paidBack ? <Text className="text-body text-text-secondary">Pay by cash or e-wallet.</Text> : null}
+        {children}
+      </View>
+    );
+  }
   return (
     <View className="gg-card gap-2">
       <Text className="text-body-lg font-bold text-text-primary">{host ? "Your prints" : view.kind === "none" ? "Your files" : group.me.paidBack || estimated ? "Your share" : "What you owe"}</Text>
@@ -191,7 +210,7 @@ export function MemberRow({
   const amount = adjustment ? member.amountOwedMinor : view.kind === "priced" ? view.owedMinor : null;
   const owed = hideAmount ? null : amount == null ? (view.kind === "pending" ? "Not priced" : null)
     : amount < 0 ? `−${api.formatPhp(-amount)}` : api.formatPhp(amount);
-  const caption = adjustment ? "Delivery rounding" : isHostRow ? "Your part" : member.paidBack ? "Paid back" : showPaidBack ? "Not paid back" : "Owes you";
+  const caption = adjustment ? "Delivery rounding" : isHostRow ? "Your part" : member.paidBack ? "Paid back" : amount === 0 ? "Nothing owed" : showPaidBack ? "Not paid back" : "Owes you";
   const label = [member.name, facts, owed && caption, owed].filter(Boolean).join(". ");
   const content = (
     <>

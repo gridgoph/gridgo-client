@@ -3,6 +3,7 @@ import { ChevronLeft, CircleX, MapPin, Store } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { GroupNotice } from "@/components/express/GroupNotice";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrimaryButton } from "@/components/PrimaryButton";
@@ -153,7 +154,7 @@ export default function GroupScreen() {
   const now = useServerNow(1000);
   const [inviteOpen, setInviteOpen] = useState(invite === "1");
   const [managing, setManaging] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<"leave" | "cancel" | "remove" | null>(null);
+  const [confirm, setConfirm] = useState<"leave" | "cancel" | "remove" | "close" | null>(null);
   // Who "Remove" is about. The manage sheet closes under the question, so it
   // cannot be read back from the sheet.
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null);
@@ -276,6 +277,20 @@ export default function GroupScreen() {
 
   const checkout = () => router.push({ pathname: "/express/group/checkout", params: { id: group.id } });
 
+  const closeForCheckout = async () => {
+    const live = useExpressGroup.getState().byId[group.id];
+    if (!editable || !hasFiles || !host || live?.state !== "open" || live.me.userId !== userId) return;
+    const locked = await useExpressGroup.getState().close(group.id);
+    const current = useExpressGroup.getState().byId[group.id];
+    if (locked && focused.current && current?.state === "checkout_open" && current.me.userId === userId) checkout();
+  };
+  const reviewing = index === 0 && view?.state === "initial_payment_review";
+  // Pickup is a single amount. The host already sees their files and part in Everyone.
+  const inHostList = !editable && !delivery && host && group.members?.some((row) =>
+    row.userId === userId && row.amountOwedMinor === group.me.amountOwedMinor &&
+    row.amountOwedMinor === row.printSubtotalMinor && row.fileCount === group.me.fileCount,
+  );
+
   const fileAction = (
     <View className="gap-2 pt-1">
       {editable ? (
@@ -334,11 +349,14 @@ export default function GroupScreen() {
 
         {phase === "ordered" || phase === "completed" ? (
           <View className="gg-card gap-3" accessibilityLiveRegion="polite">
-            <Text className="text-body-lg font-bold text-text-primary">
-              {done ? (delivery ? "Delivered" : "Picked up") : index == null ? "Cancelled" : "Your group order"}
-            </Text>
+            <View className="flex-row items-center gap-2">
+              <PrintSticker name={reviewing ? "clock" : done ? "bag" : "members"} size={32} />
+              <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary" accessibilityRole="header">
+                {done ? (delivery ? "Delivered" : "Picked up") : index == null ? "Cancelled" : reviewing ? "Payment review" : "Group progress"}
+              </Text>
+            </View>
             {index != null ? <GroupRail index={index} mode={group.fulfillmentMode} /> : null}
-            <Text className="text-body text-text-secondary">{trackingLine(index, group.fulfillmentMode, host, group.host.name)}</Text>
+            <Text className="text-body text-text-secondary">{trackingLine(index, group.fulfillmentMode, host, group.host.name, view?.state)}</Text>
             {arrival ? <Text className="text-body text-text-primary">{arrival}</Text> : null}
           </View>
         ) : null}
@@ -377,12 +395,12 @@ export default function GroupScreen() {
         ) : null}
 
         {/* A host who brought no files has nothing of their own to show once files lock. */}
-        {phase !== "cancelled" && (editable || group.me.fileCount > 0) ? (
+        {phase !== "cancelled" && !inHostList && (editable || group.me.fileCount > 0) ? (
           <MyShareCard group={group} host={host}>
             {phase === "ordered" || phase === "completed" ? (
-              !host && group.me.fileCount > 0 ? (
+              !host && group.me.fileCount > 0 && (group.me.amountOwedMinor ?? 0) > 0 ? (
                 <Text className={group.me.paidBack ? "text-caption font-bold text-success" : "text-caption text-text-secondary"}>
-                  {group.me.paidBack ? `${hostName} marked you as paid back.` : `${hostName} has not marked you as paid back yet.`}
+                  {group.me.paidBack ? `${hostName} marked you as paid back.` : "Repayment not recorded yet."}
                 </Text>
               ) : null
             ) : (
@@ -404,9 +422,9 @@ export default function GroupScreen() {
 
         {editable && host ? (
           <View className="gap-2">
-            <PrimaryAction label={hasFiles ? "Close and check out" : "Waiting for files"} disabled={!hasFiles || busy === "close"} onPress={() => void useExpressGroup.getState().close(group.id)} />
+            <PrimaryAction label={hasFiles ? "Close and check out" : "Waiting for files"} disabled={!hasFiles || busy != null} onPress={() => setConfirm("close")} />
             <Text className="text-center text-caption text-text-muted">
-              Checkout opens by itself when the time is up. Closing now stops new files.
+              Checkout opens automatically when time runs out.
             </Text>
           </View>
         ) : null}
@@ -433,7 +451,7 @@ export default function GroupScreen() {
         ) : null}
 
         {host && view?.orderId && phase !== "cancelled" ? (
-          <QuietLink label={done ? "Rate the shop and see the receipt" : "Order and payment details"} onPress={() => router.push({ pathname: "/express/order/[id]", params: { id: view.orderId } })} />
+          <SecondaryAction label="Order and payment details" onPress={() => router.push({ pathname: "/express/order/[id]", params: { id: view.orderId } })} />
         ) : null}
         {editable && !host ? <QuietLink label="Leave group" tone="danger" onPress={() => setConfirm("leave")} /> : null}
         {(phase === "open" || phase === "checkout") && host ? <QuietLink label="Cancel group" tone="danger" onPress={() => setConfirm("cancel")} /> : null}
@@ -454,7 +472,20 @@ export default function GroupScreen() {
         }}
       />
       <ConfirmDialog
-        visible={confirm != null}
+        visible={confirm === "close" && host && editable}
+        question="Lock everyone’s files?"
+        body="No one can add or edit files after this. Review the total before you place the order."
+        confirmLabel="Lock files and continue"
+        cancelLabel="Keep collecting"
+        busy={busy != null}
+        onConfirm={() => {
+          setConfirm(null);
+          void closeForCheckout();
+        }}
+        onCancel={() => setConfirm(null)}
+      />
+      <ConfirmDialog
+        visible={confirm != null && confirm !== "close"}
         question={
           confirm === "leave" ? "Leave this group?" : confirm === "remove" ? `Remove ${removing ? firstName(removing.name) : "them"}?` : "Cancel the group?"
         }

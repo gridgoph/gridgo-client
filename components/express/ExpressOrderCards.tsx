@@ -21,6 +21,7 @@ import {
 import { useEffect, useState } from "react";
 import { Linking, Pressable, Share, Text, useWindowDimensions, View } from "react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { DeliveryMap } from "@/components/DeliveryMap";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
@@ -35,7 +36,7 @@ import {
 
 const RAIL_ICONS: LucideIcon[] = [Send, Printer, Package, Hand];
 
-/** Sent · Printing · Ready · Picked up. Done stops are ink, the current one yellow. */
+/** Placed · Printing · Ready · Picked up. Done stops are ink, the current one yellow. */
 export function ExpressRail({ index, pickup }: { index: number; pickup: boolean }) {
   const colors = useThemeColors();
   const labels = RAIL_LABELS(pickup);
@@ -84,8 +85,7 @@ export function ExpressRail({ index, pickup }: { index: number; pickup: boolean 
   );
 }
 
-const HERO_ICONS: Record<ExpressPhase, LucideIcon> = {
-  checking: Send,
+const HERO_ICONS: Record<Exclude<ExpressPhase, "checking">, LucideIcon> = {
   sending: Send,
   moved: Send,
   accepted: CircleCheck,
@@ -114,13 +114,13 @@ export function ExpressHero({
   payCountdown?: string | null;
 }) {
   const colors = useThemeColors();
-  const Icon = HERO_ICONS[phase];
+  const Icon = phase === "checking" ? null : HERO_ICONS[phase];
   const tone = phase === "cancelled" ? colors.error : ["ready", "done", "accepted"].includes(phase) ? colors.success : colors.textPrimary;
   return (
     <View className="flex-row items-center gap-4" accessibilityRole="header">
-      <Icon size={44} color={tone} strokeWidth={1.75} aria-hidden />
+      {Icon ? <Icon size={44} color={tone} strokeWidth={1.75} aria-hidden /> : <PrintSticker name="clock" size={44} />}
       <View className="min-w-0 flex-1">
-        <Text className="text-h2 font-bold text-text-primary" numberOfLines={2}>
+        <Text className="text-h2 font-bold text-text-primary">
           {title}
         </Text>
         <Text className="text-body text-text-secondary">{line}</Text>
@@ -170,6 +170,8 @@ export function ShopCard({
 }) {
   const router = useRouter();
   const colors = useThemeColors();
+  const { width, fontScale } = useWindowDimensions();
+  const stack = width - 64 < 266 * fontScale;
   return (
     <View className="gg-card-flush">
       {showMap && point ? (
@@ -181,20 +183,20 @@ export function ShopCard({
         <View>
           <Text className="text-body-lg font-bold text-text-primary">{name ?? "Your Express shop"}</Text>
           {address || point?.label ? (
-            <Text className="text-caption text-text-muted" numberOfLines={1}>
+            <Text className="text-caption text-text-secondary" selectable>
               {address || point?.label}
             </Text>
           ) : null}
         </View>
-        <View className="flex-row gap-2">
+        <View className={stack ? "gap-2" : "flex-row gap-2"}>
           {point ? (
             <Pressable
               onPress={() => void Linking.openURL(directionsUrl(point))}
               accessibilityRole="link"
-              className="gg-btn-secondary flex-1"
+              className={stack ? "gg-btn-secondary" : "gg-btn-secondary flex-1"}
             >
               <Navigation size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-              <Text className="text-button text-text-primary">Directions</Text>
+              <Text className="shrink text-center text-button text-text-primary">Directions</Text>
             </Pressable>
           ) : null}
           {canMessage ? (
@@ -202,10 +204,10 @@ export function ShopCard({
               onPress={() => router.push({ pathname: "/order/shop-chat", params: { orderId } })}
               accessibilityRole="button"
               accessibilityLabel="Message the shop"
-              className="gg-btn-secondary flex-1"
+              className={stack ? "gg-btn-secondary" : "gg-btn-secondary flex-1"}
             >
               <MessageCircle size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-              <Text className="text-button text-text-primary">Message</Text>
+              <Text className="shrink text-center text-button text-text-primary">Message</Text>
             </Pressable>
           ) : null}
         </View>

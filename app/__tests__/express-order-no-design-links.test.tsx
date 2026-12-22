@@ -30,3 +30,19 @@ it("draws no design links section on an order without any", async () => {
   expect(await screen.findByText("Order details")).toBeTruthy();
   expect(screen.queryByText("Design links")).toBeNull();
 });
+
+it("keeps group progress and the full pickup address on a host’s order during receipt review", async () => {
+  const base = acceptedA3Order({ status: "sending", paymentTiming: "checkout", payBy: null, acceptBy: null }, "initial_payment_review");
+  const label = "Building 12, second floor, first door on the left, Davao City";
+  jest.mocked(api.getOrder).mockResolvedValue({
+    ...base, fulfillmentMode: "pickup", groupOrder: { id: "grp_1" },
+    pickup: { lat: 7.07, lng: 125.61, label }, shopName: "Lovis Printshop",
+  } as api.Order);
+  await renderScreen(<ExpressOrderRoute />);
+  expect(await screen.findByText("Payment review")).toBeTruthy();
+  expect(screen.getByLabelText("Step 1 of 5: Placed")).toBeTruthy();
+  expect(screen.getByText("Lovis Printshop")).toBeTruthy();
+  expect(screen.getByText(label).props.numberOfLines).toBeUndefined();
+  expect(screen.getByRole("link", { name: "Order details" })).toBeTruthy();
+  expect(screen.queryByText("Sent")).toBeNull();
+});
