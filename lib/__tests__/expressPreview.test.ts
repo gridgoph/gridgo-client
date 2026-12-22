@@ -2,6 +2,7 @@ import type { StoredFile } from "@/lib/api";
 import { choicesKey, defaultPrint, defaultPrintV2, expressWarnings, filePlanSize, type ExpressPrint } from "@/lib/express";
 import {
   colourHelp,
+  reviewInk,
   countsLine,
   geometryKey,
   measuredColourPages,
@@ -171,10 +172,18 @@ describe("Plans and orientation", () => {
     expect(printsLandscape("landscape", null)).toBe(true);
   });
 
-  it("explains colour in the report's words", () => {
+  it("reviews original page numbers, empty selections and legacy whole-file colour", () => {
+    const chosen = print({ colour: "bw", pageRange: "1, 3", colourMode: "choose", colourPages: "3" });
+    expect(reviewInk(chosen, true)).toBe("Colour on page 3");
+    expect(reviewInk({ ...chosen, colourPages: "1, 3" }, true)).toBe("Colour on pages 1, 3");
+    expect(reviewInk({ ...chosen, colourPages: "" }, true)).toBe("B&W");
+    expect(reviewInk(chosen, false)).toBe("B&W");
+  });
+
+  it("shows the actual detected rate and one-sided plan rules", () => {
     const one = pageViews([{ page: 1, strongColourBps: 0 }], print(), 2500);
     expect(colourHelp(print(), one)).toBe(
-      "Auto: GRIDGO reads the colour on every page and prices each one. This page: B&W. Orientation Auto follows the file.",
+      "B&W rate · based on your file",
     );
     expect(planHelp({ planType: "blue_paper" })).toBe("Plans always print on one side. Every colour in your file prints as blue.");
     expect(planHelp({ planType: "whiteprint" })).toBe("Plans always print on one side. Colour is checked against your file.");

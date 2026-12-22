@@ -110,7 +110,7 @@ it("draws a one-page file's settings with its paper warning, and holds Looks rig
     expect(screen.getAllByLabelText(label).length).toBeGreaterThan(0);
   }
   expect(
-    screen.getByText("Auto: GRIDGO reads the colour on every page and prices each one. This page: B&W. Orientation Auto follows the file."),
+    screen.getByText("B&W rate · based on your file"),
   ).toBeTruthy();
   expect(screen.getByLabelText("Pages: All 1. Change pages")).toBeTruthy();
   expect(screen.getByText("1 copy")).toBeTruthy();

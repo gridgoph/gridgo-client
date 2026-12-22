@@ -5,6 +5,7 @@ import { Text, View } from "react-native";
 import { ExpressBigOrderNotice } from "@/components/BigOrderNotice";
 import { Pressable } from "@/components/Pressable";
 
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { PrintSticker } from "@/components/PrintSticker";
 import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
 import { MemberPerkNote } from "@/components/MemberParts";
@@ -32,6 +33,7 @@ import {
 } from "@/lib/checkoutReconcile";
 import { userFacingError } from "@/lib/copy";
 import { choicesKey, filePageCount, paperLabel, planLabel, selectedPages, expressPayBlocker, looksRightHolds, noExpressShopLine, payableMinor } from "@/lib/express";
+import { reviewInk } from "@/lib/expressPreview";
 import { HOME_PICKUP_BEFORE_PAYMENT, isHomePrinter, printerName, printerPhrase } from "@/lib/homePrinter";
 import {
   expectedMemberPerk,
@@ -347,6 +349,7 @@ function Breakdown({ quote, cartId, delivery }: { quote: api.ExpressQuote; cartI
 
 /** The same files and print choices the customer confirmed in Preview. */
 function PrintRecap() {
+  const perPage = useExpress((state) => state.printVersion === 2);
   const files = useExpress((state) => state.files);
   const prints = useExpress((state) => state.prints);
   if (!files.length) return null;
@@ -357,16 +360,23 @@ function PrintRecap() {
         const pages = filePageCount(file);
         const count = print && pages ? selectedPages(pages, print.pageRange) : pages;
         const facts = [
-          count ? `${count} ${count === 1 ? "page" : "pages"}` : null,
+          print?.pageRange
+            ? `${count === 1 ? "Page" : "Pages"} ${print.pageRange.replace(/,\s*/g, ", ")}`
+            : count ? `${count} ${count === 1 ? "page" : "pages"}` : null,
           print && (print.product === "plans" ? planLabel(print.planSize) : paperLabel(print.paper)),
           print && `${print.copies} ${print.copies === 1 ? "copy" : "copies"}`,
         ];
         return (
           <View key={file.fileId} className="flex-row items-center gap-3">
             <PrintSticker name="document" size={34} />
-            <View className="min-w-0 flex-1">
+            <View className="min-w-0 flex-1 gap-0.5">
               <Text className="text-body font-bold text-text-primary">{file.originalFilename}</Text>
-              <Text className="text-caption text-text-secondary">{facts.filter(Boolean).join(" · ")}</Text>
+              <Text className="text-body text-text-secondary">{facts.filter(Boolean).join(" · ")}</Text>
+              {print ? (
+                <Text className="text-body text-text-secondary">
+                  {[reviewInk(print, perPage), print.sides === "two" ? "Two-sided" : null].filter(Boolean).join(" · ")}
+                </Text>
+              ) : null}
             </View>
           </View>
         );
@@ -542,7 +552,7 @@ function blockerLine(input: {
   if (!input.draft) return "Waiting for the price.";
   if (!input.ticked) return "Tick Looks right.";
   if (!input.paid) return "Add your payment receipt and reference.";
-  if (!input.rights) return "Tick that you may print these files.";
+  if (!input.rights) return "Confirm your print rights above.";
   return null;
 }
 
@@ -568,7 +578,7 @@ export function PayFooter() {
   const reference = useExpressPayment((state) => state.reference);
   const rights = useArtworkRights((state) => state.agreed[EXPRESS_RIGHTS_SCOPE] === true);
   const [busy, setBusy] = useState(false);
-  const [attempted, setAttempted] = useState(false);
+  const placing = useRef(false);
   const [checkoutError, setError] = useState<string | PaymentRefusal | null>(null);
   const error = useCheckoutError(checkoutError, quote);
   const [reconciling, setReconciling] = useState(false);
@@ -602,11 +612,11 @@ export function PayFooter() {
 
   const placeOrder = async () => {
     // How to order's sample is never placed.
-    if (useExpress.getState().sample) return;
-    setAttempted(true);
+    if (useExpress.getState().sample || placing.current || placed.current || leaving || placedNote) return;
     if (paperOriginal) {
       const print = prints[0];
       if (blocker || !chosenShop || !place || !print || !quote?.totalMinor || busy) return;
+      placing.current = true;
       setBusy(true);
       setError(null);
       setPlacedNote(null);
@@ -658,11 +668,13 @@ export function PayFooter() {
           setError(userFacingError(failure, "Your order was not placed. Try again."));
         }
       } finally {
+        placing.current = false;
         setBusy(false);
       }
       return;
     }
     if (blocker || !draft || busy) return;
+    placing.current = true;
     setBusy(true);
     setError(null);
     setPlacedNote(null);
@@ -769,25 +781,21 @@ export function PayFooter() {
         setError(userFacingError(failure, "Your order was not placed. Try again."));
       }
     } finally {
+      placing.current = false;
       setBusy(false);
     }
   };
 
   const amount = quote?.totalMinor != null ? ` · ${api.formatPhp(quote.totalMinor)}` : "";
-  // No shop or no price is said straight away; the rest once Place order is tried.
-  // No shop or no amount will not clear by waiting: the button is shut, and said why.
-  const shut = payBlocker?.kind === "no_shop" || payBlocker?.kind === "stop";
-  // The shop row above already says why there is no shop; this says what that means here.
-  const stopped = error
-    ? null
-    : payBlocker?.kind === "stop"
-      ? payBlocker.line
-      : payBlocker?.kind === "no_shop"
-        ? "Place order opens once a shop can take it."
-        : null;
-  // A blocker is news only while the client can act on it: not while the order
-  // is being sent, and never once it has gone through.
-  const message = leaving ? null : (error ?? (attempted && !busy ? blocker : null));
+  const disabled = busy || leaving || Boolean(blocker || placedNote);
+  const guidance = payBlocker?.kind === "no_shop" ? "Place order opens once a shop can take it." : blocker;
+  const label = placedNote || leaving
+    ? "Opening your order…"
+    : reconciling
+      ? "Checking your order…"
+      : busy
+        ? draft?.acceptFirst ? "Sending…" : "Placing order…"
+        : draft?.acceptFirst ? `Send order${amount}` : `Place order${amount}`;
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
       {!ticked ? (
@@ -806,34 +814,24 @@ export function PayFooter() {
         <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
           GRIDGO is taking longer than usual. Checking whether your order went through…
         </Text>
-      ) : stopped ? (
-        <Text className="text-caption text-text-secondary">{stopped}</Text>
-      ) : message ? (
-        <Text className="text-caption text-error" accessibilityRole="alert">
-          {message}
-        </Text>
-      ) : payLater ? (
+      ) : error ? (
+        <Text className="text-caption text-error" accessibilityRole="alert">{error}</Text>
+      ) : !busy && guidance && payBlocker?.kind !== "error" ? (
+        <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">{guidance}</Text>
+      ) : !busy && payLater ? (
         <Text className="text-caption text-text-secondary">
           {draft?.acceptFirst
-            ? "No payment yet. The shop has 1 minute to accept, then you pay."
-            : "You pay once the shop accepts. You then have 5 minutes to pay."}
+            ? "Pay after the shop accepts your order."
+            : "Pay within 5 minutes of the shop accepting."}
         </Text>
       ) : null}
-      <Pressable
+      <PrimaryButton
+        label={label}
+        disabled={disabled}
+        busy={busy}
+        accessibilityHint={busy || leaving || placedNote ? undefined : guidance ?? undefined}
         onPress={() => void placeOrder()}
-        disabled={busy || shut || leaving || Boolean(placedNote)}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: busy || leaving || Boolean(blocker) }}
-        className={blocker || busy || leaving ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-      >
-        <Text className="text-button text-action-yellow-on">{placedNote || leaving
-            ? "Opening your order…"
-            : reconciling
-            ? "Checking your order…"
-            : busy
-            ? draft?.acceptFirst ? "Sending…" : "Placing order…"
-            : draft?.acceptFirst ? `Send order${amount}` : `Place order${amount}`}</Text>
-      </Pressable>
+      />
     </View>
   );
 }

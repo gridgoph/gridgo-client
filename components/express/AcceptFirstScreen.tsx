@@ -25,7 +25,6 @@ import {
   CountdownRing,
   MoneyBox,
   PrimaryButton,
-  SecondaryButton,
   SentStepLine,
   StepList,
   type StepState,
@@ -37,6 +36,8 @@ import { TextField } from "@/components/form/TextField";
 import { PrintSticker } from "@/components/PrintSticker";
 import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
+import { ShopMessageButton } from "@/components/ShopMessageButton";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { Pressable } from "@/components/Pressable";
 import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
@@ -81,7 +82,6 @@ import {
   walkLine,
   type AcceptFirstStage,
 } from "@/lib/acceptFirst";
-import { ShopMessageButton } from "@/components/ShopMessageButton";
 import { directionsUrl } from "@/lib/expressOrder";
 import { acceptWindowWords } from "@/lib/express";
 import { orderReadyAt, paidInFull, paymentConfirmed } from "@/lib/orderTracker";
@@ -790,12 +790,12 @@ function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelP
       </View>
       <ErrorLine text={action.error ?? mine.error} />
       <View className="flex-row gap-2">
-        <SecondaryButton label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton className="flex-1" label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
         {/* A paid request is not cancelled here: GRIDGO refuses it (409 express_cancel_unavailable). */}
         {paymentConfirmed(order) ? (
-          <SecondaryButton label="Message GRIDGO" onPress={() => router.push("/chat")} />
+          <SecondaryButton className="flex-1" label="Message GRIDGO" onPress={() => router.push("/chat")} />
         ) : (
-          <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+          <SecondaryButton className="flex-1" label="Cancel" onPress={() => setAsking(true)} />
         )}
       </View>
       <CancelDialog
@@ -878,7 +878,7 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
         }
       />
       <View className="flex-row">
-        <SecondaryButton label={mine.busy ? "Opening…" : "Pick another shop on the map"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton className="flex-1" label={mine.busy ? "Opening…" : "Pick another shop on the map"} onPress={() => void mine.pick()} disabled={mine.busy} />
       </View>
       {paymentConfirmed(order) ? (
         <MessageGridgoLink />
@@ -953,8 +953,8 @@ function ExhaustedPanel({ order, context, onResult }: PanelProps) {
         onPress={() => void action.run(choice, () => api.rerouteExpress(order.id, { action: choice }))}
       />
       <View className="flex-row gap-2">
-        <SecondaryButton label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
-        <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+        <SecondaryButton className="flex-1" label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton className="flex-1" label="Cancel" onPress={() => setAsking(true)} />
       </View>
       <CancelDialog
         open={asking}
@@ -1014,8 +1014,8 @@ function RetryingPanel({ order, now, context, onResult }: PanelProps) {
       </View>
       <ErrorLine text={action.error ?? mine.error} />
       <View className="flex-row gap-2">
-        <SecondaryButton label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
-        <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+        <SecondaryButton className="flex-1" label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton className="flex-1" label="Cancel" onPress={() => setAsking(true)} />
       </View>
       <CancelDialog
         open={asking}
@@ -1944,11 +1944,13 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
       </View>
       <View className="flex-row gap-2">
         <SecondaryButton
+          className="flex-1"
           label="Directions"
           onPress={() => void Linking.openURL(directionsUrl(point))}
           icon={<Navigation size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}
         />
         <SecondaryButton
+          className="flex-1"
           label="Message"
           onPress={openChat}
           icon={<MessageSquare size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}

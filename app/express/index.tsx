@@ -1,9 +1,10 @@
 import { usePreventRemove } from "expo-router/react-navigation";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { documentsHref, oneOrderOn, oneStartHref } from "@/lib/oneOrder";
 import { Redirect, Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { ExpressStepBar } from "@/components/express/ExpressChrome";
 import { FilesStep } from "@/components/express/FilesStep";
@@ -249,16 +250,12 @@ function ExpressDraft() {
       />
     ) : step === "files" ? (
       <View className="border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-        <Pressable
+        <PrimaryButton
+          label="Continue"
           onPress={() => useExpress.getState().goTo("preview")}
           disabled={!canContinueFiles}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canContinueFiles }}
           accessibilityHint={a3Pending ? "Choose Print on A3 or Shrink to fit A4 first" : undefined}
-          className={canContinueFiles ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
-        >
-          <Text className="text-button text-action-yellow-on">Continue</Text>
-        </Pressable>
+        />
       </View>
     ) : step === "preview" ? (
       <GuideTarget step="express.preview">

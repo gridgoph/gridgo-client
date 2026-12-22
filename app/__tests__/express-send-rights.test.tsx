@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { EXPRESS_RIGHTS_SCOPE, PayFooter } from "@/components/express/PayStep";
 import * as api from "@/lib/api";
@@ -49,16 +49,34 @@ it("never shows the rights error while a sent order opens, and clears the tick o
   } as unknown as api.ExpressDraft;
   useExpress.setState({ draft: { status: "ready", key, draft } });
   useExpress.getState().setTicked(true);
-  agreeArtworkRights(EXPRESS_RIGHTS_SCOPE);
-  jest.mocked(api.checkoutExpress).mockResolvedValue({ order: { id: "ord_sent" } } as never);
+  let complete!: () => void;
+  jest.mocked(api.checkoutExpress).mockImplementation(
+    () => new Promise((resolve) => { complete = () => resolve({ order: { id: "ord_sent" } } as never); }),
+  );
 
   const view = await renderScreen(<PayFooter />);
-  fireEvent.press(screen.getByText("Place order · ₱40.00"));
+  const confirm = "Confirm your print rights above.";
+  expect(screen.getByText(confirm)).toBeTruthy();
+  const button = screen.getByRole("button", { name: "Place order · ₱40.00" });
+  expect(button).toBeDisabled();
+  expect(button.props.accessibilityHint).toBe(confirm);
+  await fireEvent.press(button);
+  expect(api.checkoutExpress).not.toHaveBeenCalled();
+  await act(async () => { agreeArtworkRights(EXPRESS_RIGHTS_SCOPE); });
+  const ready = screen.getByRole("button", { name: "Place order · ₱40.00" });
+  expect(ready).toBeEnabled();
+  await fireEvent.press(ready);
+  const pending = await screen.findByRole("button", { name: "Placing order…" });
+  expect(pending).toBeDisabled();
+  await fireEvent.press(pending);
+  await waitFor(() => expect(api.checkoutExpress).toHaveBeenCalledTimes(1));
+  await act(async () => complete());
 
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "ord_sent" } }));
   // Still on screen while the order screen comes up: ticked, no error, no second Send.
   expect(await screen.findByText("Opening your order…")).toBeTruthy();
-  expect(screen.queryByText("Tick that you may print these files.")).toBeNull();
+  expect(screen.queryByText(confirm)).toBeNull();
+  expect(api.checkoutExpress).toHaveBeenCalledTimes(1);
   expect(useArtworkRights.getState().agreed[EXPRESS_RIGHTS_SCOPE]).toBe(true);
 
   await view.unmount();
