@@ -1,8 +1,21 @@
+import { Text } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
 
 describe("OtpCodeStep", () => {
+  it("drops the last code's error once another is typed, and shows the next one", async () => {
+    await render(
+      <OtpCodeStep heading="Enter the code" body="Sent." code="123456" onChangeCode={() => undefined} onSubmit={() => undefined}
+        onResend={() => undefined} busy={false} submitLabel="Verify code" error={<Text>Incorrect code</Text>} />,
+    );
+    expect(screen.getByText("Incorrect code")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Verification code"), "12345");
+    expect(screen.queryByText("Incorrect code")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Verify code" }));
+    expect(screen.getByText("Incorrect code")).toBeTruthy();
+  });
+
   it("is a six-digit autofill field, not a recovery-code form", async () => {
     const onChangeCode = jest.fn();
     await render(

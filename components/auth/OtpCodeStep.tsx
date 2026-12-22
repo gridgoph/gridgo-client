@@ -51,6 +51,12 @@ export function OtpCodeStep({
   const colors = useThemeColors();
   const digits = normalizeOtp(code);
   const ready = otpReady(digits);
+  /** The error is about the last code sent, so it goes once the client types another, and the button comes back above the number pad. */
+  const [edited, setEdited] = useState(false);
+  const submit = () => {
+    setEdited(false);
+    onSubmit();
+  };
   const caret = Math.min(digits.length, OTP_LENGTH - 1);
 
   return (
@@ -89,7 +95,10 @@ export function OtpCodeStep({
           </View>
           <TextInput
             value={digits}
-            onChangeText={(value) => onChangeCode(normalizeOtp(value))}
+            onChangeText={(value) => {
+              setEdited(true);
+              onChangeCode(normalizeOtp(value));
+            }}
             keyboardType="number-pad"
             textContentType="oneTimeCode"
             autoComplete="one-time-code"
@@ -101,7 +110,7 @@ export function OtpCodeStep({
             editable={!busy}
             returnKeyType="go"
             onSubmitEditing={() => {
-              if (ready && !busy) onSubmit();
+              if (ready && !busy) submit();
             }}
             accessibilityLabel="Verification code"
             style={[
@@ -115,16 +124,16 @@ export function OtpCodeStep({
           />
         </View>
         {onResend ? (
-          <ResendControl key={resendAfter} deadline={resendAfter} onPress={onResend} busy={busy} />
+          <ResendControl key={resendAfter} deadline={resendAfter} onPress={() => { setEdited(false); onResend(); }} busy={busy} />
         ) : null}
       </View>
 
-      {error}
+      {edited ? null : error}
 
       <PrimaryButton
         label={busy ? busyLabel : submitLabel}
         disabled={!ready || busy}
-        onPress={onSubmit}
+        onPress={submit}
       />
     </View>
   );
