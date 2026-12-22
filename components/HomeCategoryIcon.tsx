@@ -7,6 +7,7 @@ import type { CategoryGlyph } from "@/lib/categoryLook";
 type Props = {
   glyph: CategoryGlyph;
   express: boolean;
+  size?: number;
 };
 
 // The printed areas stay yellow and white on both canvases. Free-standing
@@ -15,10 +16,10 @@ const paper = colors.light.surface;
 const ink = colors.light.actionYellowOn;
 const yellow = colors.light.actionYellow;
 
-export function HomeCategoryIcon({ glyph, express }: Props) {
+export function HomeCategoryIcon({ glyph, express, size = 48 }: Props) {
   const { textPrimary } = useThemeColors();
   return (
-    <Svg width={48} height={48} viewBox="0 0 52 52" aria-hidden pointerEvents="none">
+    <Svg width={size} height={size} viewBox="0 0 52 52" aria-hidden pointerEvents="none">
       <G fill={yellow} stroke={ink} strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round">
         {glyph === "megaphone" && (
           <>

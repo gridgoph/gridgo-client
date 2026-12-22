@@ -1,6 +1,8 @@
 import { router } from "expo-router";
 import { BadgePercent, ChevronRight } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { useState } from "react";
+import { Text, useWindowDimensions, View } from "react-native";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 
@@ -16,7 +18,7 @@ import {
   STATEMENT_NOTICE,
   type PeriodKind,
 } from "@/lib/organization";
-import { orderReference } from "@/lib/orderReference";
+import { orderReference, orderReferenceSpoken } from "@/lib/orderReference";
 
 /** This month / This quarter / Custom — one control, monochrome. */
 export function PeriodSelector({
@@ -29,6 +31,8 @@ export function PeriodSelector({
   customLabel: string | null;
   onChange: (kind: PeriodKind) => void;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width - 40 < 250 * fontScale;
   return (
     <View className="gap-2">
       <View
@@ -46,8 +50,8 @@ export function PeriodSelector({
               accessibilityLabel={option.label}
               className={
                 selected
-                  ? "min-h-11 flex-1 items-center justify-center rounded-pill bg-accent"
-                  : "min-h-11 flex-1 items-center justify-center rounded-pill border border-outline bg-surface"
+                  ? "min-h-11 flex-1 items-center justify-center rounded-pill bg-accent py-1"
+                  : "min-h-11 flex-1 items-center justify-center rounded-pill border border-outline bg-surface py-1"
               }
               style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
             >
@@ -56,7 +60,7 @@ export function PeriodSelector({
                   selected ? "text-center text-caption font-bold text-accent-on" : "text-center text-caption font-medium text-text-secondary"
                 }
               >
-                {option.label}
+                {compact && option.kind !== "custom" ? (option.kind === "this_month" ? "Month" : "Quarter") : option.label}
               </Text>
             </Pressable>
           );
@@ -67,10 +71,13 @@ export function PeriodSelector({
           onPress={() => router.push("/statement-period")}
           accessibilityRole="button"
           accessibilityLabel={`Custom period ${customLabel}. Change dates`}
-          className="gg-touch flex-row items-center justify-between"
+          className="gg-touch flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-field border border-outline px-3 py-2"
         >
           <Text className="text-body text-text-secondary">{customLabel}</Text>
-          <Text className="text-button text-text-primary underline">Change dates</Text>
+          <View className="flex-row items-center gap-2">
+            <PrintSticker name="events" size={25} />
+            <Text className="shrink text-button text-text-primary">Change dates</Text>
+          </View>
         </Pressable>
       ) : null}
     </View>
@@ -98,19 +105,19 @@ export function StatementSummary({ statement }: { statement: OrganizationStateme
           <Text className="text-body text-text-secondary">Total spend</Text>
           <Text className="text-h2 text-text-primary" numberOfLines={1} adjustsFontSizeToFit>{formatPhp(statement.totalSpendMinor)}</Text>
         </View>
-        {statement.orderCount > 0 ? <View className="flex-row border-t border-outline-subtle pt-3">
-          <View className="flex-1 gap-1" accessible accessibilityLabel={orderCountLabel(statement.orderCount)}>
+        {statement.orderCount > 0 ? <View className="flex-row flex-wrap gap-2 border-t border-outline-subtle pt-3">
+          <View className="min-w-20 flex-1 gap-1" accessible accessibilityLabel={orderCountLabel(statement.orderCount)}>
             <Text className="text-h3 text-text-primary">{statement.orderCount}</Text>
             <Text className="text-caption text-text-muted">
               {statement.orderCount === 1 ? "Order" : "Orders"}
             </Text>
           </View>
           <View
-            className="flex-1 gap-1"
+            className="min-w-32 flex-1 gap-1"
             accessible
             accessibilityLabel={`Discount earned ${formatPhp(statement.discountEarnedMinor)}`}
           >
-            <Text className="text-h3 text-text-primary">{formatPhp(statement.discountEarnedMinor)}</Text>
+            <Text className="text-h3 text-text-primary" numberOfLines={1} adjustsFontSizeToFit>{formatPhp(statement.discountEarnedMinor)}</Text>
             <Text className="text-caption text-text-muted">Discount earned</Text>
           </View>
         </View> : <Text className="text-body text-text-secondary">No closed orders in this period</Text>}
@@ -137,64 +144,59 @@ export function StatementSummary({ statement }: { statement: OrganizationStateme
   );
 }
 
-/**
- * The orders behind the totals, as a ledger a phone can hold: six columns do
- * not fit 390 points, so each order is one row with the date leading, the
- * amount trailing, and the order, invoice and officer stacked under the
- * product — every column of the export, none of them truncated.
- */
+const PAGE_SIZE = 8;
+
+/** The amount and date can wrap independently. Even a long product gets a full line. */
 export function StatementLedger({ rows }: { rows: StatementRow[] }) {
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const remaining = rows.length - visibleCount;
   return (
-    <View className="gg-card-flush" testID="statement-ledger">
-      <View className="flex-row gap-3 border-b border-outline px-4 py-2">
-        <Text className="w-14 text-caption text-text-muted">Date</Text>
-        <Text className="min-w-0 flex-1 text-caption text-text-muted">Order</Text>
-        <Text className="text-caption text-text-muted">Amount</Text>
+    <View className="gap-3" testID="statement-ledger">
+      <Text className="text-h3 text-text-primary" accessibilityRole="header">Closed orders</Text>
+      <View className="gg-card-flush">
+        {rows.slice(0, visibleCount).map((row, index) => (
+          <LedgerRow key={row.orderId} row={row} divided={index > 0} />
+        ))}
       </View>
-      {rows.map((row, index) => (
-        <LedgerRow key={row.orderId} row={row} last={index === rows.length - 1} />
-      ))}
+      {remaining > 0 ? (
+        <SecondaryButton
+          label={`Show ${Math.min(PAGE_SIZE, remaining)} more ${remaining === 1 ? "order" : "orders"}`}
+          onPress={() => setVisibleCount((shown) => shown + PAGE_SIZE)}
+        />
+      ) : null}
     </View>
   );
 }
 
-function LedgerRow({ row, last }: { row: StatementRow; last: boolean }) {
+function LedgerRow({ row, divided }: { row: StatementRow; divided: boolean }) {
   const colors = useThemeColors();
-  const officer = officerOfRecordName(row.officerOfRecord);
+  const officer = officerOfRecordName(row.officerOfRecord) ?? "Not recorded";
   const reference = orderReference(row.orderId) ?? row.orderId;
+  const date = manilaDay(row.date) ?? row.date;
+  const amount = formatPhp(row.amountMinor);
+  const savings = row.organizationDiscountMinor > 0 ? `Saved ${formatPhp(row.organizationDiscountMinor)}` : "";
+  const product = row.product || "Print order";
   return (
     <Pressable
-      onPress={() => router.push(`/order/${row.orderId}`)}
+      onPress={() => router.push({ pathname: "/order/[id]", params: { id: row.orderId } })}
       accessibilityRole="button"
-      accessibilityLabel={`${manilaDay(row.date) ?? row.date}, ${row.product || "Order"}, ${formatPhp(row.amountMinor)}`}
+      accessibilityLabel={[date, product, amount, savings, orderReferenceSpoken(row.orderId), row.invoiceNumber && `Invoice ${row.invoiceNumber}`, `Officer: ${officer}`].filter(Boolean).join(". ")}
       accessibilityHint="Opens this order"
-      className={last ? "flex-row gap-3 px-4 py-3" : "flex-row gap-3 border-b border-outline-subtle px-4 py-3"}
+      className={divided ? "gap-1 border-t border-outline-subtle px-4 py-4" : "gap-1 px-4 py-4"}
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
-      <Text className="w-14 text-body text-text-secondary">{manilaDay(row.date, { year: false }) ?? row.date}</Text>
-      <View className="min-w-0 flex-1 gap-0.5">
-        {/* Product and amount share the first line; the references below get
-            the column's whole width, so an invoice number never breaks. */}
-        <View className="flex-row items-start gap-3">
-          <Text className="min-w-0 flex-1 text-body font-medium text-text-primary" numberOfLines={2}>
-            {row.product || "Print order"}
-          </Text>
-          <View className="items-end">
-            <Text className="text-body font-medium text-text-primary">{formatPhp(row.amountMinor)}</Text>
-            {row.organizationDiscountMinor > 0 ? (
-              <Text className="text-caption text-success">−{formatPhp(row.organizationDiscountMinor)}</Text>
-            ) : null}
-          </View>
+      <View className="flex-row items-center gap-2">
+        <View className="min-w-0 flex-1 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <Text className="text-caption text-text-secondary">{date}</Text>
+          <Text className="text-body font-bold text-text-primary">{amount}</Text>
         </View>
-        <Text className="text-caption text-text-muted">{reference}</Text>
-        <Text className="text-caption text-text-muted" numberOfLines={1}>
-          Invoice {row.invoiceNumber || "—"}
-        </Text>
-        <Text className="text-caption text-text-muted">Officer: {officer ?? "Not recorded"}</Text>
+        <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
       </View>
-      <View className="justify-center">
-        <ChevronRight size={16} color={colors.textMuted} aria-hidden />
-      </View>
+      <Text className="text-body font-medium text-text-primary">{product}</Text>
+      {savings ? <Text className="text-caption text-success">{savings}</Text> : null}
+      <Text className="text-caption text-text-secondary" textBreakStrategy="balanced" lineBreakStrategyIOS="standard">{reference}</Text>
+      <Text className="text-caption text-text-secondary" textBreakStrategy="balanced" lineBreakStrategyIOS="standard">Invoice {row.invoiceNumber || "—"}</Text>
+      <Text className="text-caption text-text-secondary">Officer: {officer}</Text>
     </Pressable>
   );
 }

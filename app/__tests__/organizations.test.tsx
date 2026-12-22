@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -156,6 +157,29 @@ describe("the Organizations tab", () => {
     expect(screen.getByText("Export CSV")).toBeTruthy();
     // GRIDGO's fee is never on this screen.
     expect(screen.queryByText(/service fee/i)).toBeNull();
+  });
+
+  it("keeps long invoice and product names readable and opens the right order from additional results", async () => {
+    const product = "Year-end workshop kits and volunteer identification cards for Design Week";
+    const invoiceNumber = "GG-PRO-FORMA-EXTENDED-2026-TERM-1-0010";
+    const orders = Array.from({ length: 9 }, (_, index) => ({
+      ...STATEMENT.orders[0],
+      orderId: `ord_autumn_${index}`,
+      product: index === 8 ? product : `Workshop ${index}`,
+      invoiceNumber: index === 8 ? invoiceNumber : `GG-${index}`,
+    }));
+    api.getOrganizationStatement.mockResolvedValueOnce({ ...STATEMENT, orderCount: 9, orders });
+    await renderInSafeArea(<OrganizationsScreen />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Statements" }));
+    const more = await screen.findByRole("button", { name: "Show 1 more order" });
+    expect(screen.queryByText(product)).toBeNull();
+    await fireEvent.press(more);
+    expect(screen.getByText(product).props.numberOfLines).toBeUndefined();
+    expect(screen.getByText(`Invoice ${invoiceNumber}`).props.numberOfLines).toBeUndefined();
+    expect(screen.queryByText("Show 1 more order")).toBeNull();
+    const order = screen.getByRole("button", { name: /Year-end workshop kits.*₱1,200\.00.*Saved ₱35\.00.*EXTENDED.*Ana Reyes/ });
+    await fireEvent.press(order);
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "ord_autumn_8" } });
   });
 
   it("says a handover is with Operations and keeps the current officer on record", async () => {

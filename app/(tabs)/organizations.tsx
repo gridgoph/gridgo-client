@@ -1,11 +1,12 @@
 import { router, useFocusEffect } from "expo-router";
-import { ArrowLeft, ChevronRight, Megaphone } from "lucide-react-native";
+import { ArrowLeft, ChevronRight } from "lucide-react-native";
 import { useCallback } from "react";
-import { BackHandler, ScrollView, Text, View } from "react-native";
+import { BackHandler, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EmptyState } from "@/components/EmptyState";
+import { HomeCategoryIcon } from "@/components/HomeCategoryIcon";
 import { ErrorState } from "@/components/ErrorState";
 import { tabScreenContentPadding } from "@/components/GridgoTabBar";
 import { OfficerCard, OfficerReminderCard } from "@/components/organization/OfficerCard";
@@ -156,6 +157,8 @@ export default function OrganizationsScreen() {
 }
 
 function Statements() {
+  const { width, fontScale } = useWindowDimensions();
+  const stack = width - 40 < 224 * fontScale;
   const statements = useStatements();
   const statement = useOwnStatement();
   const customLabel =
@@ -195,16 +198,18 @@ function Statements() {
       ) : (
         <>
           <StatementSummary statement={statement} />
-          <View className="flex-row gap-3">
-            <View className="flex-1">
+          <View className={stack ? "gap-2" : "flex-row gap-3"}>
+            <View className={stack ? undefined : "flex-1"}>
               <SecondaryButton
+                busy={statements.exporting === "pdf"}
                 label={statements.exporting === "pdf" ? "Preparing…" : "Export PDF"}
                 disabled={Boolean(statements.exporting)}
                 onPress={() => void statements.exportAs("pdf")}
               />
             </View>
-            <View className="flex-1">
+            <View className={stack ? undefined : "flex-1"}>
               <SecondaryButton
+                busy={statements.exporting === "csv"}
                 label={statements.exporting === "csv" ? "Preparing…" : "Export CSV"}
                 disabled={Boolean(statements.exporting)}
                 onPress={() => void statements.exportAs("csv")}
@@ -213,6 +218,7 @@ function Statements() {
           </View>
           {statements.exportNotice ? (
             <Text
+              accessibilityLiveRegion="polite"
               className={
                 statements.exportNotice.tone === "error"
                   ? "text-caption text-error"
@@ -222,7 +228,7 @@ function Statements() {
               {statements.exportNotice.message}
             </Text>
           ) : null}
-          {statement.orders.length ? <StatementLedger rows={statement.orders} /> : null}
+          {statement.orders.length ? <StatementLedger key={`${statement.period.from}:${statement.period.to}`} rows={statement.orders} /> : null}
         </>
       )}
     </View>
@@ -251,11 +257,13 @@ function OrganizationIdentity({ name, school, logoFileId }: {
           className="gg-touch flex-row items-center gap-2 px-4 py-2"
           style={({ pressed }) => ({ backgroundColor: colors.actionYellowOn + (pressed ? "30" : "12") })}
         >
-          <Text className="min-w-0 flex-1 text-caption font-bold text-action-yellow-on">
-            {summary.memberCount === 1 ? "1 member" : `${summary.memberCount} members`}
-            {summary.requestCount ? ` · ${summary.requestCount} waiting` : ""}
-          </Text>
-          <Text className="text-caption text-action-yellow-on">{summary.term.label}</Text>
+          <View className="min-w-0 flex-1 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <Text className="text-caption font-bold text-action-yellow-on">
+              {summary.memberCount === 1 ? "1 member" : `${summary.memberCount} members`}
+              {summary.requestCount ? ` · ${summary.requestCount} waiting` : ""}
+            </Text>
+            <Text className="text-caption text-action-yellow-on">{summary.term.label}</Text>
+          </View>
           <ChevronRight size={16} color={colors.actionYellowOn} aria-hidden />
         </Pressable>
       ) : null}
@@ -265,10 +273,12 @@ function OrganizationIdentity({ name, school, logoFileId }: {
 
 /** Notices Operations sent this organization, newest first. They also sit in Notifications. */
 function Notices({ items }: { items: { id: string; title: string; body: string; at: string }[] }) {
-  const colors = useThemeColors();
   return (
     <View className="gap-3">
-      <Text className="text-h3 text-text-primary">From Operations</Text>
+      <View className="flex-row items-center gap-2">
+        <HomeCategoryIcon glyph="megaphone" express={false} size={30} />
+        <Text className="min-w-0 flex-1 text-h3 text-text-primary" accessibilityRole="header">From Operations</Text>
+      </View>
       <View className="gg-card-flush">
         {items.map((item, index) => (
           <View
@@ -279,12 +289,9 @@ function Notices({ items }: { items: { id: string; title: string; body: string; 
                 : "flex-row gap-3 border-b border-outline-subtle px-4 py-3"
             }
           >
-            <View className="mt-0.5">
-              <Megaphone size={18} color={colors.info} strokeWidth={2} aria-hidden />
-            </View>
             <View className="min-w-0 flex-1 gap-1">
-              <View className="flex-row items-baseline justify-between gap-2">
-                <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">{item.title}</Text>
+              <View className="flex-row flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <Text className="text-body font-medium text-text-primary">{item.title}</Text>
                 <Text className="text-caption text-text-muted">{formatRelativeTime(item.at)}</Text>
               </View>
               <Text className="text-body text-text-secondary">{item.body}</Text>
@@ -307,7 +314,7 @@ function OrganizationHeader({ onBack }: { onBack: () => void }) {
           className="gg-touch items-center justify-center">
           <ArrowLeft size={22} color={colors.textPrimary} aria-hidden />
         </Pressable>
-        <Text className="min-w-0 flex-1 text-h3 text-text-primary">Organization</Text>
+        <Text accessibilityRole="header" className="min-w-0 flex-1 text-h3 text-text-primary" numberOfLines={1} adjustsFontSizeToFit>Organization</Text>
       </View>
     </ScreenHeader>
   );

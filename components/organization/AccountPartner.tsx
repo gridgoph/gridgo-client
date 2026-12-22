@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 
 import { Pressable } from "@/components/Pressable";
 import { PrintSticker } from "@/components/PrintSticker";
@@ -24,6 +24,8 @@ export function AccountPartnerBadge() {
 
 /** Read the partner-only actions again on focus, including after reviewing a request. */
 export function AccountPartnerRows() {
+  const { width, fontScale } = useWindowDimensions();
+  const wrap = width - 40 < fontScale * 264;
   const partner = useOrganizationMembers((s) => s.partner);
   const summary = useOrganizationMembers((s) => s.summary);
   const partnership = useOrganizationMembers((s) => s.partnership);
@@ -46,17 +48,17 @@ export function AccountPartnerRows() {
     { icon: "certificate", label: "Partner", title: "Partnership", route: PARTNERSHIP_ROUTE, detail: partnershipRowDetail(partnership) },
   ] as const;
   return (
-    <View testID="account-partner-rows" className="flex-row items-start py-1">
+    <View testID="account-partner-rows" className="flex-row flex-wrap items-start py-1">
       {actions.map(({ icon, title, label, route, detail }) => (
         <Pressable key={icon} onPress={() => router.push(route)}
           accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail}
-          className="min-w-0 flex-1 items-center gap-1 py-2"
+          className={wrap ? "w-1/2 items-center gap-1 py-2" : "w-1/4 items-center gap-1 py-2"}
           style={({ pressed }) => pressed ? { opacity: 0.65 } : undefined}
         >
           <View>
             <PrintSticker name={icon} size={36} />
             {icon === "members" && !!summary?.requestCount ? (
-              <View className="absolute -right-3 -top-1 min-w-5 items-center rounded-pill border border-surface bg-action-yellow px-1">
+              <View className="absolute left-7 -top-1 min-w-5 items-center rounded-pill border border-surface bg-action-yellow px-1">
                 <Text className="text-caption font-bold text-action-yellow-on">{summary.requestCount > 99 ? "99+" : summary.requestCount}</Text>
               </View>
             ) : null}
