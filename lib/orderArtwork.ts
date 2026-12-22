@@ -76,7 +76,9 @@ export async function readOrderArtwork(reference: ArtworkReference, orderId: str
   getDownloadUrl: (id: string) => Promise<{ url: string }>;
 }): Promise<{ file: StoredFile; previewUrl: string | null }> {
   const file = await reader.getFile(reference.fileId);
-  if (!isOrderArtwork(file, orderId, reference.kind)) throw new Error("not_production_artwork");
+  if (file.fileId !== reference.fileId || !isOrderArtwork(file, orderId, reference.kind)) {
+    throw new Error("not_production_artwork");
+  }
   // A removed file has no bytes to sign; its row says so instead.
   const link = isArtworkImage(file) && !isArtworkRemoved(file) ? await reader.getDownloadUrl(reference.fileId) : null;
   return { file, previewUrl: link?.url ?? null };

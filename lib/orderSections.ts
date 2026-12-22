@@ -126,13 +126,10 @@ export function specificationsSummary(
 export function artworkSummary({
   files,
   links,
-  inProof,
 }: {
   files: number;
   links: number;
-  inProof: boolean;
 }): string {
-  if (inProof && !links) return "See proof in Status";
   const parts: string[] = [];
   if (files) parts.push(countLabel(files, "file", "files"));
   if (links) parts.push(countLabel(links, "design link", "design links"));

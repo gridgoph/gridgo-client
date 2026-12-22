@@ -82,9 +82,9 @@ describe("folded summaries", () => {
   });
 
   it("counts files and links, and defers to the proof while it is being decided", () => {
-    expect(artworkSummary({ files: 2, links: 1, inProof: false })).toBe("2 files · 1 design link");
-    expect(artworkSummary({ files: 0, links: 0, inProof: false })).toBe("None added");
-    expect(artworkSummary({ files: 1, links: 0, inProof: true })).toBe("See proof in Status");
+    expect(artworkSummary({ files: 2, links: 1 })).toBe("2 files · 1 design link");
+    expect(artworkSummary({ files: 0, links: 0 })).toBe("None added");
+    expect(artworkSummary({ files: 1, links: 0 })).toBe("1 file");
   });
 
   it("keeps the cash status separate from confirmed QR changes", () => {

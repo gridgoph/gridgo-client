@@ -79,6 +79,12 @@ describe("production artwork", () => {
     await expect(readOrderArtwork({ fileId: "art1", kind: "artwork" }, "order1", reader)).resolves.toMatchObject({ previewUrl: null });
     expect(reader.getDownloadUrl).not.toHaveBeenCalled();
   });
+  it("never opens another file from the same order under the wrong label", async () => {
+    const reader = { getFile: jest.fn(async () => file({ fileId: "art2", detectedContentType: "image/png" })), getDownloadUrl: jest.fn() };
+    await expect(readOrderArtwork({ fileId: "art1", kind: "artwork" }, "order1", reader)).rejects.toThrow("not_production_artwork");
+    expect(reader.getDownloadUrl).not.toHaveBeenCalled();
+  });
+
   it("gets a fresh image URL and fails closed before downloading unrelated evidence", async () => {
     const reader = { getFile: jest.fn(async () => file({ detectedContentType: "image/png" })), getDownloadUrl: jest.fn(async () => ({ url: "fresh-signed" })) };
     await expect(readOrderArtwork({ fileId: "art1", kind: "artwork" }, "order1", reader)).resolves.toMatchObject({ previewUrl: "fresh-signed" });

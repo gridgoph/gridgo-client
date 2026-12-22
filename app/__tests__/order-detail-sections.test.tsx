@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import OrderDetailScreen from "@/app/order/[id]";
 import type { ProductionItem } from "@/lib/api";
 import { ORDER_SECTIONS_FOLDED, useOrderSections } from "@/store/orderSections";
+import { storedArtwork } from "@/test/artworkFixtures";
 import { refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
@@ -173,6 +174,31 @@ it("opens Files & links with each file's type and size, and the design link", as
   expect(screen.getByLabelText(/^Open flyer-front\.pdf/)).toBeTruthy();
   expect(screen.getByText("Canva link")).toBeTruthy();
   await waitFor(() => expect(api.getFile).toHaveBeenCalledWith("file_art"));
+});
+
+it("keeps all attachments reachable while Status is previewing a proof", async () => {
+  api.getFile.mockImplementation(async (fileId: string) => storedArtwork({
+    fileId,
+    originalFilename: fileId === "file_art" ? "flyer-front.pdf" : "flyer-back.pdf",
+    references: [{ type: "order", id: "ord_refund_1" }],
+  }));
+  api.getOrder.mockResolvedValue(refundOrder({
+    state: "proof_approval",
+    artworkFileIds: ["file_art", "other_file"],
+    productionItems: [flyers],
+    approvalProof: { requirement: { method: "drawn", required: true, version: 1 }, records: [] },
+  }));
+  await renderScreen(<OrderDetailScreen />);
+  expect(await screen.findByText("Review sample")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "Details" }));
+  expect(screen.getByTestId("fold-summary-artwork")).toHaveTextContent("2 files · 1 design link");
+  await fireEvent.press(sectionButton("Files & links"));
+  expect(await screen.findByText("flyer-front.pdf")).toBeTruthy();
+  expect(screen.getByText("Canva link")).toBeTruthy();
+  expect(await screen.findByLabelText(/^Open flyer-back\.pdf/)).toBeTruthy();
+  expect(screen.getByLabelText(/^Open flyer-front\.pdf/)).toBeTruthy();
+  expect(api.getFile).toHaveBeenCalledWith("other_file");
+  expect(screen.queryByText(/Open Status to review/)).toBeNull();
 });
 
 it("opens Payment details with the breakdown and the total, and GRIDGO's cut in no peso figure", async () => {

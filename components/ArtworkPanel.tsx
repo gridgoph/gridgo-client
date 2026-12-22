@@ -4,6 +4,7 @@ import { ExternalLink, Trash2 } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { PrintSticker } from "@/components/PrintSticker";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { Pressable } from "@/components/Pressable";
 
 import { ArtworkDeletion } from "@/components/ArtworkDeletion";
@@ -192,7 +193,7 @@ function ArtworkFile({ orderId, reference, guidance, onRead }: {
               source={{ uri: state.previewUrl }}
               // Third-party Image does not receive NativeWind's RN import transform.
               style={{ width: "100%", height: "100%" }}
-              contentFit="cover"
+              contentFit="contain"
               cachePolicy="none"
               transition={0}
               accessibilityLabel={`${kindLabel}: ${state.file.originalFilename}`}
@@ -203,7 +204,7 @@ function ArtworkFile({ orderId, reference, guidance, onRead }: {
           )}
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-body font-medium text-text-primary" numberOfLines={1} ellipsizeMode="middle">{title}</Text>
+          <Text className="text-body font-medium text-text-primary" numberOfLines={2} ellipsizeMode="middle">{title}</Text>
           <Text className="text-caption text-text-secondary">{opening ? "Opening…" : detail}</Text>
         </View>
         {file ? <ExternalLink size={18} color={colors.textSecondary} aria-hidden /> : null}
@@ -212,11 +213,7 @@ function ArtworkFile({ orderId, reference, guidance, onRead }: {
       {state.kind === "error" ? <Text accessibilityRole="alert" className="text-body text-error">{state.message}</Text> : null}
       {previewFailed && state.kind !== "error" ? <Text className="text-caption text-text-muted">Preview unavailable. Open the file to see it.</Text> : null}
       {openError ? <Text accessibilityRole="alert" className="text-body text-error">{openError}</Text> : null}
-      {failed ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Retry attachment" onPress={retry} className="gg-btn-secondary">
-          <Text className="text-button text-text-primary">Retry attachment</Text>
-        </Pressable>
-      ) : null}
+      {failed ? <SecondaryButton label="Retry attachment" onPress={retry} /> : null}
     </View>
   );
 }
@@ -234,7 +231,7 @@ function RemovedFile({ file, itemName, kind, label }: { file: StoredFile; itemNa
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
           <Text className="text-body text-text-secondary" numberOfLines={1} ellipsizeMode="middle">{file.originalFilename}</Text>
-          <Text className="text-caption text-text-muted" numberOfLines={1}>{detail}</Text>
+          <Text className="text-caption text-text-muted">{detail}</Text>
         </View>
       </View>
     </View>

@@ -429,7 +429,6 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   const installmentDue = groupStopped ? null : payableInstallment(order);
   const payable = isAcceptFirst(order.expressOrder) && installmentDue === "downpayment" ? null : installmentDue;
   const underReview = groupStopped ? null : installmentUnderReview(order);
-  const showsOwnPreview = isProofApprovalState(order.state);
   /*
     A closed job tells its own story in the card below the title: how it
     arrived, that nothing was wrong with it, that it is paid. The one-line
@@ -835,20 +834,11 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         summary={artworkSummary({
           files: artworkFiles.length,
           links: designLinks.length,
-          inProof: showsOwnPreview,
         })}
         divided
       >
-        {/* The Status tab already draws the artwork it asks about;
-            loading every file twice would only slow that decision. */}
-        {showsOwnPreview ? (
-          <Text className="py-3 text-body text-text-secondary">
-            Open Status to review your proof.
-          </Text>
-        ) : null}
-        {/* Links sit with the files, above the retention line and the
-            delete action that close the section. */}
-        {!showsOwnPreview && (artworkFiles.length || !designLinks.length) ? (
+        {/* The Status preview only covers one file. Load the full list on demand. */}
+        {artworkFiles.length || !designLinks.length ? (
           <ArtworkPanel order={order} refunds={refunds}>{designLinkRows}</ArtworkPanel>
         ) : designLinkRows}
       </FoldSection>

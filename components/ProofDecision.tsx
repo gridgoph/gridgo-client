@@ -17,6 +17,9 @@ import { orderFileGuidance } from "@/lib/artworkGuidance";
 import { userFacingError } from "@/lib/copy";
 import { formatDeadline } from "@/lib/deadline";
 import { formatPriceRange } from "@/lib/orderState";
+import { lineAttachments } from "@/lib/artworkAttachments";
+import { orderArtwork } from "@/lib/orderArtwork";
+import { artworkSummary } from "@/lib/orderSections";
 import { describeQuantity } from "@/lib/quantity";
 
 type Props = {
@@ -54,7 +57,10 @@ export function ProofDecision({
   const [error, setError] = useState<string | null>(null);
   const [confirmApprove, setConfirmApprove] = useState(false);
 
-  const artworkFileId = order.artworkFileIds?.[order.artworkFileIds.length - 1] ?? null;
+  const files = orderArtwork(order);
+  const links = (order.productionItems ?? []).flatMap(lineAttachments).filter((entry) => entry.kind === "link");
+  const artworkFileId = order.artworkFileIds?.at(-1) ?? files.find((file) => file.kind === "artwork")?.fileId;
+  const moreFiles = files.length > (artworkFileId ? 1 : 0) || links.length > 0;
   const range = order.priceRange;
   // The print check recorded with the order: what was flagged, and what the client accepted.
   const checks = [...orderFileGuidance(order.productionItems).values()].filter(
@@ -117,7 +123,11 @@ export function ProofDecision({
         <SpecRow label="Material" value={materialLabel} whole />
         {finishLabel ? <SpecRow label="Finish" value={finishLabel} whole /> : null}
         <SpecRow label="Deadline" value={formatDeadline(order.deadline)} whole />
-        {!artworkFileId && !order.artworkName ? <SpecRow label="Artwork" value="No file attached" whole /> : null}
+        {moreFiles ? (
+          <SpecRow label="Files in Details" value={artworkSummary({ files: files.length, links: links.length })} whole />
+        ) : !artworkFileId && !order.artworkName ? (
+          <SpecRow label="Artwork" value="No file attached" whole />
+        ) : null}
         {range ? (
           <View className="gap-1 pt-3">
             <View className="flex-row flex-wrap items-baseline justify-between gap-x-4">

@@ -14,6 +14,7 @@ jest.mock("@/lib/api", () => ({
     size: 40_960,
     preview: { status: "ready", downloadUrlPath: `/files/${fileId}/preview-url`, retryPath: `/files/${fileId}/preview` },
   })),
+  getFileDownloadUrl: jest.fn(),
   getFilePreviewUrl: jest.fn(async (fileId: string) => ({
     fileId,
     contentType: "image/png",
@@ -28,7 +29,14 @@ jest.mock("@/lib/api", () => ({
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const api = require("@/lib/api");
 
-// One test per file: the hook writes state from an async read (AGENTS.md, "Running and testing").
+it("does not sign metadata returned for a different attachment", async () => {
+  api.getFile.mockResolvedValueOnce({ fileId: "file_other", detectedContentType: "image/png" });
+  const { result } = await renderHook(() => useArtworkImage("file_first"));
+  await waitFor(() => expect(result.current.view.kind).toBe("failed"));
+  expect(result.current.file).toBeNull();
+  expect(api.getFilePreviewUrl).not.toHaveBeenCalled();
+  expect(api.getFileDownloadUrl).not.toHaveBeenCalled();
+});
 it("re-signs a picture that failed on an expiring link instead of calling it broken", async () => {
   const { result } = await renderHook(() => useArtworkImage("file_pdf"));
   await waitFor(() => expect(result.current.view.kind).toBe("image"));
