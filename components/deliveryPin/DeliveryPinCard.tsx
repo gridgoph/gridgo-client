@@ -1,8 +1,10 @@
-import { MapPinned, Repeat2, UserRound } from "lucide-react-native";
+import { ChevronDown, ChevronUp, Repeat2 } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
+import { PrintSticker } from "@/components/PrintSticker";
+import { TabSticker } from "@/components/TabSticker";
 import { DeliveryMap } from "@/components/DeliveryMap";
 import { PinDetailsFields, pinDetailsFrom, pinDetailsProblem, receiverFor, type PinDetails } from "@/components/deliveryPin/PinDetailsFields";
 import { PinPaymentForm } from "@/components/deliveryPin/PinPaymentForm";
@@ -39,8 +41,7 @@ type Props = {
   onRefresh: () => void;
 };
 
-const CHIP: Record<DeliveryPinView["kind"], { tone: StatusTone; icon: StatusIconName; label: string }> = {
-  ask: { tone: "warning", icon: "map-pin", label: "Production finished" },
+const CHIP: Record<Exclude<DeliveryPinView["kind"], "ask">, { tone: StatusTone; icon: StatusIconName; label: string }> = {
   pay: { tone: "warning", icon: "clock", label: "New pin not saved yet" },
   checking: { tone: "info", icon: "clock", label: "Payment being checked" },
   set: { tone: "success", icon: "circle-check", label: "You'll be there" },
@@ -55,7 +56,12 @@ const CHIP: Record<DeliveryPinView["kind"], { tone: StatusTone; icon: StatusIcon
  * drawn as a proposal beside the pin in use, never as the pin, until
  * Operations confirms its payment.
  */
-export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, onUpdated, onRefresh }: Props) {
+export function DeliveryPinCard(props: Props) {
+  // A different order or a new server version must not inherit a receiver draft.
+  return <PinCard key={JSON.stringify([props.order.id, props.order.deliveryPin?.version])} {...props} />;
+}
+
+function PinCard({ order, primary, showMap = true, onChangePin, onUpdated, onRefresh }: Props) {
   const view = deliveryPinView(order);
   const settings = usePlatformSettings((state) => state.settings);
   const [editing, setEditing] = useState(false);
@@ -71,10 +77,12 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
   const confirmed = pin.status === "confirmed";
   const chip = view.kind === "set" && !confirmed
     ? { tone: "neutral" as const, icon: "clock" as const, label: "Not confirmed" }
-    : CHIP[view.kind];
+    : view.kind === "set" && pin.receiverName.trim()
+      ? { ...CHIP.set, label: "Receiver confirmed" }
+      : view.kind === "ask" ? null : CHIP[view.kind];
 
   const confirm = async (withDetails: boolean) => {
-    if (sending.current || readOnly) return;
+    if (sending.current || readOnly || !pin.canConfirm) return;
     const problem = withDetails ? pinDetailsProblem(current) : null;
     if (problem) {
       setError(problem);
@@ -103,7 +111,7 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
     }
   };
 
-  const heading =
+  const heading = editing ? "Notes and receiver" :
     view.kind === "ask"
       ? "Will you be at this pin?"
       : view.kind === "pay"
@@ -111,18 +119,13 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
         : view.kind === "checking"
           ? "We are checking your pin payment"
           : "Your delivery pin";
-  const intro =
-    view.kind === "ask"
-      ? pin.canChange
-        ? "Your order is ready. Confirm you’ll be here or move the pin."
-        : "Your rider is bringing your order to this pin. Tell us you will be here to receive it."
-      : view.kind === "pay"
-        ? "Delivery costs more at the new pin. The pin below stays active until Operations confirms payment."
-        : view.kind === "checking"
-          ? "Operations is checking your payment. Your rider still has the pin below."
-          : confirmed
-            ? `${pin.receiverName.trim() ? `You confirmed ${pin.receiverName.trim()} will be here` : "You said you will be here"}${pin.confirmedAt ? ` (${formatTimelineStamp(pin.confirmedAt)})` : ""}. Your rider is given this pin with your notes.`
-            : "Nobody confirmed this pin, so your rider goes to it as it was saved.";
+  const intro = view.kind === "pay" || view.kind === "checking"
+    ? "Your original pin stays in use until Operations confirms payment."
+    : view.kind === "set" && confirmed && pin.confirmedAt
+      ? `Confirmed ${formatTimelineStamp(pin.confirmedAt)}`
+      : null;
+  const editDetails = () => { setError(null); setEditing(true); };
+  const cancelEdit = () => { setDetails(null); setError(null); setEditing(false); };
 
   const MainButton = primary ? PrimaryButton : SecondaryButton;
   const applied = appliedChangeLine(pin.change);
@@ -130,20 +133,18 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
   return (
     <View className="gg-card gap-4" testID="delivery-pin-card">
       <View className="gap-2">
-        <View className="flex-row">
-          <StatusChip tone={chip.tone} icon={chip.icon} label={chip.label} />
-        </View>
-        <Text accessibilityRole="header" className="text-h2 text-text-primary">{heading}</Text>
-        <Text className="text-body text-text-secondary">{intro}</Text>
+        {chip && !editing ? <StatusChip tone={chip.tone} icon={chip.icon} label={chip.label} /> : null}
+        <Text accessibilityRole="header" className="text-h3 text-text-primary">{heading}</Text>
+        {intro && !editing ? <Text className="text-caption text-text-secondary">{intro}</Text> : null}
       </View>
 
-      {showMap && isGeoPoint(pin.point) ? (
-        <View className="overflow-hidden rounded-card">
-          <DeliveryMap pickup={null} dropoff={pin.point} rider={null} stale={false} route={[]} routed={false} />
-        </View>
-      ) : null}
-
-      <PinFacts pin={pin} zone={pinZoneLabel(pin.zone, settings)} title={view.kind === "pay" || view.kind === "checking" ? "Pin in use" : null} />
+      <PinFacts
+        pin={pin}
+        zone={pinZoneLabel(pin.zone, settings)}
+        title={view.kind === "pay" || view.kind === "checking" ? "Pin in use" : null}
+        showMap={showMap && isGeoPoint(pin.point)}
+        editing={editing}
+      />
 
       {view.kind === "pay" || view.kind === "checking" ? (
         <View className="gg-panel gap-1">
@@ -182,7 +183,7 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
 
       {editing && !readOnly ? (
         <View pointerEvents={busy ? "none" : "auto"} className="gap-4">
-          <PinDetailsFields value={current} onChange={setDetails} disabled={busy} />
+          <PinDetailsFields value={current} onChange={(next) => { setError(null); setDetails(next); }} disabled={busy} />
         </View>
       ) : null}
 
@@ -191,25 +192,29 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
       {readOnly ? null : view.kind === "ask" ? (
         <View className="gap-3">
           <MainButton
-            label={busy ? "Sending…" : "Yes, I'll be here"}
+            label={busy ? "Sending…" : (editing ? current.someoneElse : !!pin.receiverName.trim()) ? "Confirm receiver" : "Yes, I'll be here"}
             disabled={busy}
             onPress={() => void confirm(editing)}
           />
-          {pin.canChange ? <SecondaryButton label="Change pin" disabled={busy} onPress={onChangePin} /> : null}
-          {!editing ? (
-            <QuietLink label="Add notes or someone else's name" onPress={() => { setError(null); setEditing(true); }} />
-          ) : null}
+          {editing ? (
+            <QuietLink label="Cancel" onPress={cancelEdit} disabled={busy} />
+          ) : (
+            <>
+              {pin.canChange ? <SecondaryButton label="Change pin" disabled={busy} onPress={onChangePin} /> : null}
+              <QuietLink label="Notes and receiver" onPress={editDetails} disabled={busy} />
+            </>
+          )}
         </View>
       ) : view.kind === "set" && editing ? (
         <View className="gap-3">
           <SecondaryButton label={busy ? "Saving…" : "Save these details"} disabled={busy} onPress={() => void confirm(true)} />
-          <QuietLink label="Cancel" onPress={() => { setEditing(false); setDetails(null); setError(null); }} />
+          <QuietLink label="Cancel" onPress={cancelEdit} disabled={busy} />
         </View>
       ) : view.kind === "set" ? (
         <View className="gap-3">
           {pin.canChange ? <SecondaryButton label="Change pin" onPress={onChangePin} /> : null}
           {pin.canConfirm && confirmed ? (
-            <QuietLink label="Edit notes or receiver" onPress={() => { setError(null); setEditing(true); }} />
+            <QuietLink label="Edit notes or receiver" onPress={editDetails} disabled={busy} />
           ) : null}
         </View>
       ) : view.kind === "pay" ? (
@@ -220,29 +225,60 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
         <QuietLink label="Keep the pin in use instead" onPress={() => void confirm(false)} />
       ) : null}
 
-      {!readOnly ? <AllowanceLine text={changeAllowanceLine(pin, view)} detail={applied} /> : null}
+      {!editing && !readOnly && (view.kind === "ask" || view.kind === "set") && (pin.canConfirm || pin.canChange || pin.changeUsed) ? (
+        <AllowanceLine text={changeAllowanceLine(pin, view)} detail={applied} />
+      ) : null}
     </View>
   );
 }
 
 /** The pin in use: address, zone, notes and receiver. */
-function PinFacts({ pin, zone, title }: { pin: api.DeliveryPin; zone: string | null; title: string | null }) {
+function PinFacts({ pin, zone, title, showMap, editing }: {
+  pin: api.DeliveryPin;
+  zone: string | null;
+  title: string | null;
+  showMap: boolean;
+  editing: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
   const colors = useThemeColors();
+  const Chevron = expanded ? ChevronUp : ChevronDown;
   return (
-    <View className="gg-panel gap-3">
-      <View className="flex-row gap-3">
-        <MapPinned size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+    <View className="gap-2">
+      <View className="flex-row items-start gap-3">
+        <PrintSticker name="pin" size={28} />
         <View className="min-w-0 flex-1 gap-1">
-          {title ? <Text className="text-caption text-text-muted">{title}</Text> : null}
-          <Text className="text-body-lg text-text-primary">{pin.point.label}</Text>
-          {zone ? <Text className="text-caption text-text-muted">{zone}</Text> : null}
-          {pin.notes.trim() ? <Text className="text-body text-text-secondary">{pin.notes}</Text> : null}
+          {title ? <Text className="text-caption text-text-secondary">{title}</Text> : null}
+          <Text className="text-body font-medium text-text-primary">{pin.point.label}</Text>
+          {zone ? <Text className="text-caption text-text-secondary">{zone}</Text> : null}
         </View>
       </View>
-      <View className="flex-row items-center gap-3">
-        <UserRound size={20} color={colors.textMuted} strokeWidth={2} aria-hidden />
-        <Text className="min-w-0 flex-1 text-body text-text-secondary">{receiverLine(pin)}</Text>
-      </View>
+      {!editing ? (
+        <View className="flex-row items-start gap-3">
+          <TabSticker name="account" focused={false} size={28} />
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="text-body text-text-primary">{receiverLine(pin)}</Text>
+            {pin.notes.trim() ? <Text className="text-caption text-text-secondary">{pin.notes}</Text> : null}
+          </View>
+        </View>
+      ) : null}
+      {showMap ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          accessibilityLabel={expanded ? "Hide map" : "Show map"}
+          className="gg-touch flex-row items-center justify-between gap-2"
+          onPress={() => setExpanded((open) => !open)}
+        >
+          <Text className="min-w-0 flex-1 text-button text-text-primary">{expanded ? "Hide map" : "Show map"}</Text>
+          <Chevron size={20} color={colors.textSecondary} aria-hidden />
+        </Pressable>
+      ) : null}
+      {showMap && expanded ? (
+        <View className="overflow-hidden rounded-card">
+          <DeliveryMap pickup={null} dropoff={pin.point} rider={null} stale={false} route={[]} routed={false} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -261,16 +297,18 @@ function AllowanceLine({ text, detail }: { text: string; detail: string | null }
   );
 }
 
-function QuietLink({ label, onPress }: { label: string; onPress: () => void }) {
+function QuietLink({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
       className="gg-touch items-center justify-center"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
-      <Text className="text-button text-text-primary underline">{label}</Text>
+      <Text className="text-center text-button text-text-primary">{label}</Text>
     </Pressable>
   );
 }
