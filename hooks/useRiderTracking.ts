@@ -34,7 +34,7 @@ export type RiderTrackingState = {
  * the pick-up that opens it, the delivery that closes it — because the order
  * itself has changed and is worth reading again.
  */
-export function useRiderTracking(orderId: string, onWindowChange?: () => void): RiderTrackingState {
+export function useRiderTracking(orderId: string, orderState: string, onWindowChange?: () => void): RiderTrackingState {
   const settingSeconds = usePlatformSettings(
     (state) => state.settings?.riderLocationRefreshIntervalSeconds ?? null,
   );
@@ -69,6 +69,7 @@ export function useRiderTracking(orderId: string, onWindowChange?: () => void): 
           ping: ping ? { lat: ping.lat, lng: ping.lng, at: ping.at } : null,
           tracking,
           receivedAt,
+          orderState,
         },
       });
       setNow(receivedAt);
@@ -84,7 +85,8 @@ export function useRiderTracking(orderId: string, onWindowChange?: () => void): 
     } finally {
       if (mine === sequence.current) setChecking(false);
     }
-  }, [orderId]);
+    // A new state asks again at once: the pick-up is what opens the window.
+  }, [orderId, orderState]);
 
   useLiveRefresh(["location", "dispatch"], refresh, { refreshOnFocus: false });
 
