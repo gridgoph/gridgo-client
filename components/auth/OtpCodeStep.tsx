@@ -54,7 +54,7 @@ export function OtpCodeStep({
       <View className="gap-3">
         <Text className="text-caption text-text-muted">Verification code</Text>
         <View className="relative">
-          <View className="flex-row gap-2" pointerEvents="none">
+          <View className="flex-row gap-2" pointerEvents="none" aria-hidden>
             {Array.from({ length: OTP_LENGTH }, (_, index) => {
               const filled = Boolean(digits[index]);
               const current = !busy && index === caret && digits.length < OTP_LENGTH;
@@ -69,7 +69,9 @@ export function OtpCodeStep({
                         : "h-14 flex-1 items-center justify-center rounded-field border border-outline bg-surface"
                   }
                 >
-                  <Text className="text-h2 font-bold text-text-primary">{digits[index] ?? ""}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit className="text-h2 font-bold text-text-primary">
+                    {digits[index] ?? ""}
+                  </Text>
                 </View>
               );
             })}
@@ -106,6 +108,7 @@ export function OtpCodeStep({
             accessibilityRole="button"
             accessibilityLabel="Resend code"
             disabled={busy}
+            accessibilityState={{ disabled: busy }}
             onPress={onResend}
             className="gg-touch -mt-1 self-start justify-center"
           >

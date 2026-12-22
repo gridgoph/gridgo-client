@@ -6,13 +6,14 @@ import { useThemeColors } from "@/hooks/useTheme";
 
 type Props = Pick<
   TextInputProps,
-  "onBlur" | "onFocus" | "onSubmitEditing" | "returnKeyType" | "textContentType"
+  "onBlur" | "onFocus" | "onSubmitEditing" | "returnKeyType" | "textContentType" | "editable"
 > & {
   value: string;
   onChangeText: (value: string) => void;
   accessibilityLabel: string;
   placeholder?: string;
   inputRef?: Ref<TextInput>;
+  invalid?: boolean;
 };
 
 /** GRIDGO field primitive with an accessible show/hide password action. */
@@ -22,6 +23,8 @@ export function PasswordField({
   accessibilityLabel,
   placeholder,
   inputRef,
+  editable,
+  invalid,
   onBlur,
   onFocus,
   onSubmitEditing,
@@ -35,7 +38,8 @@ export function PasswordField({
     <View className="relative justify-center">
       <TextInput
         ref={inputRef}
-        className="gg-field"
+        editable={editable}
+        className={invalid ? "gg-field border-error" : "gg-field"}
         style={{
           paddingStart: 16,
           paddingEnd: 64,

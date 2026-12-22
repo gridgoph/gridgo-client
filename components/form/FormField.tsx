@@ -28,7 +28,7 @@ export function FormField({ label, children, helper, error, optional }: Props) {
       </View>
       {children}
       {error ? (
-        <Text className="text-caption text-error">{error}</Text>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-caption text-error">{error}</Text>
       ) : helper ? (
         <Text className="text-caption text-text-secondary">{helper}</Text>
       ) : null}

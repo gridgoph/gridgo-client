@@ -75,9 +75,12 @@ describe("changing the sign-in password", () => {
 
     // Promised before the tap, not reported after it.
     expect(
-      screen.getByText(/signs you out everywhere else you are signed in/i),
+      screen.getByText(/All other devices will sign out/i),
     ).toBeTruthy();
 
+    expect(screen.getByLabelText("Current password").props.returnKeyType).toBe("next");
+    expect(screen.getByLabelText("New password").props.returnKeyType).toBe("next");
+    expect(screen.getByLabelText("Confirm new password").props.returnKeyType).toBe("go");
     await type("Current password", "old-gridgo-password");
     await type("New password", "Eight-ok");
     await type("Confirm new password", "Eight-ok");

@@ -28,7 +28,7 @@ it("keeps the new password hint when Clerk also refuses the current password", a
   });
   await submitChange();
   expect(await screen.findByText(PASSWORD_WRONG_CURRENT)).toBeTruthy();
-  expect(screen.queryByText("The one you sign in with now.")).toBeNull();
+  expect(screen.queryByText("Forgot it? Sign out and choose “Forgot password”.")).toBeNull();
   expect(screen.getByText(PASSWORD_RULE)).toBeTruthy();
 });
 

@@ -664,11 +664,11 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="change-email"
-                  options={pushedScreenOptions("Email")}
+                  options={pushedScreenOptions("Change email")}
                 />
                 <Stack.Screen
                   name="change-password"
-                  options={pushedScreenOptions("Password")}
+                  options={pushedScreenOptions("Change password")}
                 />
                 {/*
                   Becoming an organization or business client, and handing an
