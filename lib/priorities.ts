@@ -163,3 +163,31 @@ export function movePriority(order: PriorityRanking, from: number, to: number): 
   next.splice(to, 0, factor);
   return isCompleteRanking(next) ? next : order;
 }
+
+/**
+ * Swap once the leading edge crosses the next row's midpoint. Comparing
+ * centres leaves the last rank unreachable when the drag is clamped to
+ * the list, especially with different row heights at large text sizes.
+ */
+export function priorityDrag(
+  rows: readonly ({ y: number; height: number } | undefined)[],
+  from: number,
+  dy: number,
+) {
+  const origin = rows[from];
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  if (!origin || !first || !last || rows.some((row) => !row)) return { from, to: from, offset: 0 };
+
+  const offset = Math.max(first.y - origin.y, Math.min(dy, last.y + last.height - origin.y - origin.height));
+  const top = origin.y + offset;
+  const bottom = top + origin.height;
+  let to = from;
+  rows.forEach((row, index) => {
+    if (!row || index === from) return;
+    const middle = row.y + row.height / 2;
+    if (index < from && top <= middle) to--;
+    if (index > from && bottom >= middle) to++;
+  });
+  return { from, to, offset };
+}

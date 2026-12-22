@@ -3,7 +3,7 @@ import { PanResponder, Pressable, Text, View, type LayoutRectangle } from "react
 
 import { PrintSticker } from "@/components/PrintSticker";
 import { PrintTimingIcon } from "@/components/PrintTimingArt";
-import { movePriority, priorityLabel, type Priority, type PriorityRanking } from "@/lib/priorities";
+import { movePriority, priorityDrag, priorityLabel, type Priority, type PriorityRanking } from "@/lib/priorities";
 
 const hints: Record<Priority, string> = {
   quality: "Ratings and print options",
@@ -21,7 +21,8 @@ type Props = {
   placement?: { count: number; onPlace: (priority: Priority) => void };
 };
 
-type Drag = { from: number; to: number; offset: number; gap: number };
+const ROW_GAP = 8;
+type Drag = ReturnType<typeof priorityDrag> & { gap: number };
 
 /** Keep rows mounted while dragging so the handle keeps its touch responder.
  * Measure each one independently for wrapped labels and large system fonts. */
@@ -37,18 +38,11 @@ export function PrioritySorter({ order, disabled, onChange, onDragging, placemen
 
   function position(from: number, dy: number): Drag {
     const rows = order.map((key) => frames.current[key]);
-    const origin = rows[from];
-    const first = rows[0];
-    const last = rows[rows.length - 1];
-    if (!origin || !first || !last) return { from, to: from, offset: 0, gap: 0 };
-    const offset = Math.max(first.y - origin.y, Math.min(dy, last.y + last.height - origin.y - origin.height));
-    const center = origin.y + origin.height / 2 + offset;
-    const to = rows.filter((row, i) => i !== from && row && row.y + row.height / 2 < center).length;
-    return { from, to, offset, gap: origin.height + 8 };
+    return { ...priorityDrag(rows, from, dy), gap: (rows[from]?.height ?? 0) + ROW_GAP };
   }
 
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: ROW_GAP }}>
       {order.map((priority, index) => {
         const active = drag?.from === index;
         const shift = !drag ? 0 : active ? drag.offset

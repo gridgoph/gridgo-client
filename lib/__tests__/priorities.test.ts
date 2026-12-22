@@ -2,6 +2,7 @@ import {
   PRIORITIES,
   displayOrder,
   movePriority,
+  priorityDrag,
   isCompleteRanking,
   rankOf,
   rankingSentence,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/priorities";
 
 describe("isCompleteRanking", () => {
-  it("accepts all three, each once", () => {
+  it("accepts all four, each once", () => {
     expect(isCompleteRanking(["speed", "quality", "cost", "distance"])).toBe(true);
   });
 
@@ -112,4 +113,29 @@ it("moves a factor without dropping other ranks or changing the saved order", ()
     }
   }
   expect(saved).toEqual(["quality", "speed", "cost", "distance"]);
+});
+
+describe("priorityDrag", () => {
+  const rows = [0, 72, 144, 216].map((y) => ({ y, height: 64 }));
+
+  it("can reach both ends including a drop beyond the list", () => {
+    expect(priorityDrag(rows, 0, 216)).toEqual({ from: 0, to: 3, offset: 216 });
+    expect(priorityDrag(rows, 0, 300)).toEqual({ from: 0, to: 3, offset: 216 });
+    expect(priorityDrag(rows, 3, -300)).toEqual({ from: 3, to: 0, offset: -216 });
+  });
+
+  it("only changes rank after the dragging edge reaches the next row's midpoint", () => {
+    expect(priorityDrag(rows, 0, 39).to).toBe(0);
+    expect(priorityDrag(rows, 0, 40).to).toBe(1);
+    expect(priorityDrag(rows, 3, -39).to).toBe(3);
+    expect(priorityDrag(rows, 3, -40).to).toBe(2);
+    expect(priorityDrag(rows, 2, 0).to).toBe(2);
+  });
+
+  it("handles wrapping, and waits for every measured row", () => {
+    const wrapped = [{ y: 0, height: 60 }, { y: 68, height: 104 }, { y: 180, height: 62 }];
+    expect(priorityDrag(wrapped, 1, 90).to).toBe(2);
+    expect(priorityDrag(wrapped, 1, -90).to).toBe(0);
+    expect(priorityDrag([wrapped[0], undefined, wrapped[2]], 0, 330).to).toBe(0);
+  });
 });
