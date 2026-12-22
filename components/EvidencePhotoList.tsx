@@ -32,6 +32,7 @@ export function EvidencePhotoList({ photos, max, disabled, onAdd, onRemove, onRe
           key={slot.key}
           slot={slot}
           index={index}
+          disabled={disabled}
           onRemove={() => onRemove(slot.key)}
           onRetry={onRetry && slot.localUri ? () => onRetry(slot.key) : undefined}
         />
@@ -44,11 +45,13 @@ export function EvidencePhotoList({ photos, max, disabled, onAdd, onRemove, onRe
 function EvidencePhotoRow({
   slot,
   index,
+  disabled,
   onRemove,
   onRetry,
 }: {
   slot: ImageUpload;
   index: number;
+  disabled?: boolean;
   onRemove: () => void;
   onRetry?: () => void;
 }) {
@@ -57,31 +60,45 @@ function EvidencePhotoRow({
   const stage = uploadStage(slot.progress);
   const slow = useSlowCheck(sending && stage === "checking");
   return (
-    <View className="gg-card flex-row items-center gap-3 p-3">
-      {slot.localUri ? (
-        <Image
-          source={{ uri: slot.localUri }}
-          accessibilityLabel={`Photo ${index + 1}`}
-          resizeMode="cover"
-          style={{ width: 48, height: 48, borderRadius: 8 }}
-        />
-      ) : null}
-      <View className="min-w-0 flex-1 gap-1">
-        <Text numberOfLines={1} className="text-body text-text-primary">{slot.fileName || `Photo ${index + 1}`}</Text>
-        <Text
-          className={slot.phase === "failed" ? "text-caption text-error" : "text-caption text-text-muted"}
-          accessibilityLiveRegion="polite"
+    <View className="gg-card gap-2 p-3">
+      <View className="flex-row items-center gap-3">
+        {slot.localUri ? (
+          <Image
+            source={{ uri: slot.localUri }}
+            accessibilityLabel={`Photo ${index + 1}`}
+            resizeMode="cover"
+            style={{ width: 48, height: 48, borderRadius: 8 }}
+          />
+        ) : null}
+        <View className="min-w-0 flex-1 gap-1">
+          <Text numberOfLines={1} className="text-body text-text-primary">{slot.fileName || `Photo ${index + 1}`}</Text>
+          <Text
+            className={slot.phase === "failed" ? "text-caption text-error" : "text-caption text-text-muted"}
+            accessibilityLiveRegion="polite"
+          >
+            {slot.phase === "failed"
+              ? slot.error
+              : sending
+                ? uploadStageLine(stage, slot.progress, { slow, noun: "photo" })
+                : "Uploaded"}
+          </Text>
+          {sending ? <UploadBar stage={stage} progress={slot.progress} /> : null}
+        </View>
+        <Pressable
+          disabled={disabled}
+          onPress={onRemove}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !!disabled }}
+          accessibilityLabel={`Remove photo ${index + 1}`}
+          className="gg-touch items-center justify-center"
         >
-          {slot.phase === "failed"
-            ? slot.error
-            : sending
-              ? uploadStageLine(stage, slot.progress, { slow, noun: "photo" })
-              : "Uploaded"}
-        </Text>
-        {sending ? <UploadBar stage={stage} progress={slot.progress} /> : null}
+          <Trash2 size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
+        </Pressable>
       </View>
       {slot.phase === "failed" && onRetry ? (
         <Pressable
+          disabled={disabled}
+          accessibilityState={{ disabled: !!disabled }}
           onPress={onRetry}
           accessibilityRole="button"
           accessibilityLabel={`Send photo ${index + 1} again`}
@@ -91,14 +108,6 @@ function EvidencePhotoRow({
           <Text className="text-caption font-medium text-text-primary">Try again</Text>
         </Pressable>
       ) : null}
-      <Pressable
-        onPress={onRemove}
-        accessibilityRole="button"
-        accessibilityLabel={`Remove photo ${index + 1}`}
-        className="gg-touch items-center justify-center"
-      >
-        <Trash2 size={18} color={colors.textSecondary} strokeWidth={2} />
-      </Pressable>
     </View>
   );
 }
