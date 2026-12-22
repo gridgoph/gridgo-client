@@ -10,7 +10,9 @@ import { useExpressGroup } from "@/store/expressGroup";
 import { claimAppleRevocation, forgetAppleRevocation, useAccountDeletion } from "@/store/accountDeletion";
 import { useCart } from "@/store/cart";
 import { useListingDraft } from "@/store/listingDraft";
-import { useCashPayment, useCheckoutPayment, useOrderPayment } from "@/store/checkoutPayment";
+import {
+  useCashPayment, useChangePayment, useCheckoutPayment, useExpressPayment, useOrderPayment, usePinPayment,
+} from "@/store/checkoutPayment";
 import { useHandoverActions } from "@/store/handoverActions";
 import { useNotifications } from "@/store/notifications";
 import { useQuotes } from "@/store/quotes";
@@ -474,6 +476,13 @@ useSession.subscribe((state, previous) => {
     // These confirmations contain names, addresses and private file IDs.
     useAddressDeletion.setState(useAddressDeletion.getInitialState(), true);
     useArtworkDeletion.setState(useArtworkDeletion.getInitialState(), true);
+    // Some forms reuse a fixed key (e.g. "express"). Drop both the images
+    // and their upload generations before another account can bind that key.
+    for (const draft of [useCashPayment, useChangePayment, useCheckoutPayment, useExpressPayment, useOrderPayment, usePinPayment]) {
+      draft.getState().clearAll();
+    }
+    clearExpressReceipts();
+    useCashRepayment.getState().reset();
   }
   // The basket goes on a real sign-out, and when a different account signs in
   // (`claim`). An empty `user` alone is neither: every launch starts with one
@@ -516,13 +525,8 @@ useSession.subscribe((state, previous) => {
     useCart.getState().claim(id);
     claimAppleRevocation(id);
   }
-  useCheckoutPayment.getState().reset();
-  clearExpressReceipts();
   // Groups are read per account; held invite tokens survive a launch restore.
   useExpressGroup.setState({ available: "unknown", mine: null, byId: {}, tracking: {}, loadError: {}, gone: {}, busy: null, error: null });
-  useOrderPayment.getState().reset();
-  useCashPayment.getState().reset();
-  useCashRepayment.getState().reset();
   useHandoverActions.getState().reset();
   // Uploads in flight belong to the account that started them.
   useArtworkAttachments.getState().reset();
