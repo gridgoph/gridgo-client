@@ -1,14 +1,13 @@
+import { printLine } from "@/lib/orderTracker";
 import type { Order } from "@/lib/api";
 import { extrasRows, moneyRows } from "@/lib/acceptFirst";
 import {
-  CALL_LATER,
   bodySegments,
   expressChatFrom,
   expressMessageFrom,
   initialsOf,
   noteAfterId,
   chatFileLabel,
-  chatPrintLine,
   clientFileIds,
   orderBar,
   privacyNote,
@@ -89,15 +88,13 @@ describe("words", () => {
     expect(systemLine(message({ systemEvent: "ready" }), "Corner Copy Shop")).toBe("Corner Copy Shop marked it ready");
   });
 
-  it("says what is hidden, and mentions the call button only once calls work", () => {
-    expect(privacyNote(false, false)).toBe(
-      "Numbers, wallet numbers and payment QR codes are hidden. Keep the chat about the job.",
+  it("says what is hidden and who can reply", () => {
+    expect(privacyNote(false)).toBe(
+      "Phone numbers, wallet numbers and payment QR codes stay hidden.",
     );
-    expect(privacyNote(false, true)).toMatch(/Call the shop with the call button\.$/);
-    expect(privacyNote(true, false)).toBe(
-      "Anyone on the shop team can reply. You see who answered. Numbers and payment QR codes stay hidden.",
+    expect(privacyNote(true)).toBe(
+      "Anyone on the shop team can reply. Numbers and payment QR codes stay hidden.",
     );
-    expect(CALL_LATER).toBe("Calls come in a later update");
   });
 
   it("draws the shop's initials", () => {
@@ -123,6 +120,13 @@ describe("the order bar", () => {
       reroute: { status: "exhausted" } as never,
     });
     expect(orderBar(order, Date.now())).toMatchObject({ tone: "plain", title: "Finding a shop" });
+  });
+
+  it("separates an accepted order awaiting payment review from printing", () => {
+    const accepted = acceptedOrder([], { status: "accepted" }, { state: "payment_authorized" });
+    const printing = acceptedOrder([], { status: "printing" }, { state: "production" });
+    expect(orderBar(accepted, Date.now()).title).toBe("Order accepted");
+    expect(orderBar(printing, Date.now()).title).toBe("Printing now");
   });
 
   it("is ready for pickup with the reference and the agreed extra", () => {
@@ -190,7 +194,7 @@ describe("the file in the order bar (UX review C-15)", () => {
       printSettings: [{ ...prepared, sourceFileId: undefined, printVersion: undefined, colour: "bw" }] as never,
     });
     expect(chatFileLabel(order, null)).toBe("Class-Report.pdf");
-    expect(chatPrintLine(order)).toBe("12 pages · A4 · B&W");
+    expect(printLine(order)).toBe("12 pages · A4 · B&W");
   });
 });
 

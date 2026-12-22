@@ -6,7 +6,6 @@ import {
   Info,
   MessageSquare,
   Navigation,
-  Phone,
   Radio,
   Receipt,
   RotateCw,
@@ -82,7 +81,7 @@ import {
   walkLine,
   type AcceptFirstStage,
 } from "@/lib/acceptFirst";
-import { CALL_LATER } from "@/lib/expressChat";
+import { ShopMessageButton } from "@/components/ShopMessageButton";
 import { directionsUrl } from "@/lib/expressOrder";
 import { acceptWindowWords } from "@/lib/express";
 import { orderReadyAt, paidInFull, paymentConfirmed } from "@/lib/orderTracker";
@@ -532,7 +531,6 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
   const windowSeconds = express.acceptWindowSeconds && express.acceptWindowSeconds > 0 ? express.acceptWindowSeconds : null;
   const window = windowSeconds ?? 60;
   const clock = clockLabel(express.acceptBy, now) ?? "0:00";
-  const openChat = useOpenShopChat(order.id);
   const [asking, setAsking] = useState(false);
   const action = useRequestAction(onResult);
   const facts = shopFactsLine({ zone: shop.card?.zone?.label ?? null, rating: shop.card?.rating ?? null });
@@ -592,24 +590,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
             : `${moveLine}${paidSome ? "" : " Nothing is charged."}`}
         </Text>
       </View>
-      <View className="flex-row gap-2">
-        <SecondaryButton
-          filled
-          label={`Message ${short}`}
-          onPress={openChat}
-          icon={<MessageSquare size={18} color={colors.accentOn} strokeWidth={2} aria-hidden />}
-        />
-        <View style={{ flexBasis: "34%" }}>
-          <SecondaryButton
-            label="Call"
-            disabled
-            accessibilityHint={CALL_LATER}
-            onPress={() => undefined}
-            icon={<Phone size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}
-          />
-        </View>
-      </View>
-      <Text className="-mt-1 text-right text-caption text-text-muted">{CALL_LATER}</Text>
+      <ShopMessageButton orderId={order.id} label={`Message ${short}`} />
       {paid ? (
         <PrimaryButton label="Already paid" onPress={() => undefined} disabled />
       ) : paidSome ? null : (

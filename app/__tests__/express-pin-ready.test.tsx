@@ -55,8 +55,8 @@ it("tells the shop the client is coming when they tap I'm on my way", async () =
   expect(screen.getByText("Pay at the counter")).toBeTruthy();
   expect(screen.getByText("₱43.50 cash")).toBeTruthy();
   expect(screen.getByText("Padulong na ko")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Message" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Call" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Message the shop" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Call" })).toBeNull();
   expect(screen.getByText("QUICK MESSAGES")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Send: I'll be there in 10 mins" })).toBeTruthy();
   expect(screen.getByRole("button", { name: /^Send: Please keep it until \d{1,2} (AM|PM)$/ })).toBeTruthy();

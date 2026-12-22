@@ -17,10 +17,6 @@ jest.mock("expo-router", () => {
     useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
   };
 });
-jest.mock("react-native-keyboard-controller", () => {
-  const { View } = jest.requireActual("react-native");
-  return { KeyboardAvoidingView: View };
-});
 jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => undefined }));
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
@@ -43,7 +39,7 @@ it("opens on the shop, the order bar, the conversation with a hidden number, qui
   expect(await screen.findByText("Pwede i-staple by set? 3 sets.")).toBeTruthy();
   expect(screen.getByText(/^Waiting for them to accept · \d:\d\d$/)).toBeTruthy();
   expect(screen.getByText("Class-Report.pdf · 12 pages · A4 · B&W")).toBeTruthy();
-  expect(screen.getByText("Chat opens once your order is sent")).toBeTruthy();
+  expect(screen.queryByText("Chat opens once your order is sent")).toBeNull();
   // The staff member's first name and the shop over the reply.
   expect(screen.getByText("Mila")).toBeTruthy();
   expect(screen.getByText("Yes po, ₱1 per set. Ready in 10 mins.")).toBeTruthy();
@@ -51,15 +47,13 @@ it("opens on the shop, the order bar, the conversation with a hidden number, qui
   expect(screen.getByText("If may problema text me at")).toBeTruthy();
   expect(screen.getByLabelText("number hidden")).toBeTruthy();
   expect(screen.queryByText(/\[number hidden\]/)).toBeNull();
-  expect(screen.getByLabelText("Numbers, wallet numbers and payment QR codes are hidden. Keep the chat about the job.")).toBeTruthy();
+  expect(screen.getByLabelText("Phone numbers, wallet numbers and payment QR codes stay hidden.")).toBeTruthy();
   for (const reply of ["Can you staple it?", "Colour cover only", "Is it ready?"]) {
     expect(screen.getByRole("button", { name: `Send: ${reply}` })).toBeTruthy();
   }
-  expect(screen.getByPlaceholderText("Message about your order")).toBeTruthy();
+  expect(screen.getByLabelText("Message about your order")).toBeTruthy();
 
   // The header names the shop; Call is off until calling is built.
   expect(screen.getByRole("header", { name: "Lantaw Prints" })).toBeTruthy();
-  const call = screen.getByRole("button", { name: "Call Lantaw Prints" });
-  expect(call.props.accessibilityHint).toBe("Calls come in a later update");
-  expect(call.props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.queryByRole("button", { name: /Call / })).toBeNull();
 });

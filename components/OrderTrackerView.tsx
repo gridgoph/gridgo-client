@@ -1,11 +1,9 @@
-import { useRouter } from "expo-router";
 import { Bell, Check, TriangleAlert } from "lucide-react-native";
-import { useState } from "react";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
 import { OrderReference } from "@/components/OrderReference";
 import { QuickActionIcon } from "@/components/QuickActionIcon";
-import { Pressable } from "@/components/Pressable";
+import { ShopMessageButton } from "@/components/ShopMessageButton";
 import { useThemeColors } from "@/hooks/useTheme";
 import {
   progressLine,
@@ -17,8 +15,6 @@ import {
   type TrackerStep,
 } from "@/lib/orderTracker";
 import { VOUCHER_CASH_ON_HOLD } from "@/lib/voucherCashBlocked";
-
-export const TRACKER_CALL_SOON = "Calls come in a later update. Message the shop for now.";
 
 type Props = {
   orderId: string;
@@ -34,17 +30,6 @@ type Props = {
   cashBlockedMessage?: string | null;
   now: number;
 };
-
-/**
- * The footer's two buttons sit side by side only while both labels fit whole;
- * at larger text or on a narrow phone they stack, so "Message the shop" and
- * "Call in app" are never cut to "Message" and "Call in".
- */
-export function trackerFooterStacks(width: number, fontScale: number): boolean {
-  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
-  // Each button gets half of the row less the page padding and the gap; the longer label needs ~150 pt at 1×.
-  return (width - 40) / 2 < 150 * scale;
-}
 
 /** The headline: when it will be ready, or when it was. A held order has no ready time to promise. */
 function headline(tracker: Tracker, now: number, held: boolean): { overline: string; time: string | null } {
@@ -73,10 +58,6 @@ function headline(tracker: Tracker, now: number, held: boolean): { overline: str
  */
 export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop, pin, cashBlockedMessage = null, now }: Props) {
   const colors = useThemeColors();
-  const router = useRouter();
-  const [calling, setCalling] = useState(false);
-  const { width, fontScale } = useWindowDimensions();
-  const stacked = trackerFooterStacks(width, fontScale);
   const held = Boolean(cashBlockedMessage);
   const top = headline(tracker, now, held);
   return (
@@ -131,41 +112,16 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
         <View className="flex-row gap-2 rounded-card border border-outline px-4 py-3">
           <Bell size={16} color={colors.brand} strokeWidth={2} aria-hidden />
           <Text className="min-w-0 flex-1 text-body text-text-secondary">
-            We notify you at every step. You don&apos;t need to keep this open.
+            We’ll notify you at each step.
           </Text>
         </View>
       </ScrollView>
-      <View className="gap-2 px-4 pb-3 pt-2">
-        {calling ? (
-          <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
-            {TRACKER_CALL_SOON}
-          </Text>
-        ) : null}
-        <View className={stacked ? "gap-2" : "flex-row gap-2"} testID={stacked ? "tracker-footer-stacked" : "tracker-footer-row"}>
-          <Pressable
-            onPress={() => router.push({ pathname: "/order/shop-chat", params: { orderId } })}
-            accessibilityRole="button"
-            className={stacked ? "gg-btn-secondary" : "gg-btn-secondary flex-1"}
-            style={FOOTER_BUTTON}
-          >
-            <Text className="text-center text-button text-text-primary">Message the shop</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setCalling(true)}
-            accessibilityRole="button"
-            className={stacked ? "gg-btn-secondary" : "gg-btn-secondary flex-1"}
-            style={FOOTER_BUTTON}
-          >
-            <Text className="text-center text-button text-text-primary">Call in app</Text>
-          </Pressable>
-        </View>
+      <View className="px-4 pb-3 pt-2">
+        <ShopMessageButton orderId={orderId} />
       </View>
     </View>
   );
 }
-
-/** A label that wraps grows its button rather than being cut by the fixed 44 pt height. */
-const FOOTER_BUTTON = { height: "auto", minHeight: 44, paddingVertical: 10 } as const;
 
 function StepRow({
   step,

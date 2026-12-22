@@ -2,11 +2,12 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { PrintSticker } from "@/components/PrintSticker";
 import { Stack, useRouter } from "expo-router";
-import { Check, MessageSquare, Phone, PersonStanding } from "lucide-react-native";
+import { Check, PersonStanding } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ShopMessageButton } from "@/components/ShopMessageButton";
 import { OrderNotices } from "@/components/OrderNotices";
 import { BottomPanel, SentStepLine } from "@/components/express/AcceptFirstParts";
 import { MapBackdrop, shopOf, type ShopFacts } from "@/components/express/AcceptFirstScreen";
@@ -33,9 +34,6 @@ import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { useExpressRequest } from "@/store/expressRequest";
 import { useExpressShops } from "@/store/expressShops";
-
-/** Until in-app calling ships, Call says so instead of doing nothing. */
-export const CALL_SOON = "Calls come in a later update. Message the shop for now.";
 
 type Props = {
   order: api.Order;
@@ -192,40 +190,6 @@ function PayRow({ order }: { order: api.Order }) {
     <View className="flex-row flex-wrap items-center justify-between gap-x-3 rounded-card bg-surface-variant px-4 py-3">
       <Text className="min-w-0 shrink text-body-lg text-text-secondary">{pay.label}</Text>
       <Text className="ml-auto text-right text-body-lg font-bold text-text-primary">{pay.value}</Text>
-    </View>
-  );
-}
-
-/** Message opens the shop chat; Call says calling is not live yet. */
-function ContactRow({ order }: { order: api.Order }) {
-  const colors = useThemeColors();
-  const router = useRouter();
-  const [calling, setCalling] = useState(false);
-  return (
-    <View className="gap-2">
-      <View className="flex-row gap-2">
-        <Pressable
-          onPress={() => router.push({ pathname: "/order/shop-chat", params: { orderId: order.id } })}
-          accessibilityRole="button"
-          className="gg-btn-secondary flex-1 flex-row items-center justify-center gap-2"
-        >
-          <MessageSquare size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-          <Text className="text-button text-text-primary">Message</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setCalling(true)}
-          accessibilityRole="button"
-          className="gg-btn-secondary flex-1 flex-row items-center justify-center gap-2"
-        >
-          <Phone size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-          <Text className="text-button text-text-primary">Call</Text>
-        </Pressable>
-      </View>
-      {calling ? (
-        <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
-          {CALL_SOON}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -402,7 +366,7 @@ function ReadyActions({
           {error}
         </Text>
       ) : null}
-      <ContactRow order={order} />
+      <ShopMessageButton orderId={order.id} />
       <QuickMessages order={order} stage="ready" now={now} heading />
     </>
   );
@@ -469,7 +433,7 @@ function OnMyWayDetails({ order, shop, now }: { order: api.Order; shop: ShopFact
       )}
       <PayRow order={order} />
       <QuickMessages order={order} stage="on_my_way" now={now} heading={false} />
-      <ContactRow order={order} />
+      <ShopMessageButton orderId={order.id} />
     </>
   );
 }

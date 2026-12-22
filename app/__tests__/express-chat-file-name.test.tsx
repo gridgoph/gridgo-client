@@ -17,10 +17,6 @@ jest.mock("expo-router", () => {
     useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
   };
 });
-jest.mock("react-native-keyboard-controller", () => {
-  const { View } = jest.requireActual("react-native");
-  return { KeyboardAvoidingView: View };
-});
 jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => undefined }));
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),

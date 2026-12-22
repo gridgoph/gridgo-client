@@ -32,9 +32,9 @@ it("draws the ready time and every step with who did it", async () => {
   expect(screen.getByText("60 of 100 pages")).toBeTruthy();
   expect(screen.getByTestId("tracker-detail-ready").props.children).toMatch(/^about /);
   expect(screen.getByText("Show your PIN at the counter")).toBeTruthy();
-  expect(screen.getByText("We notify you at every step. You don't need to keep this open.")).toBeTruthy();
+  expect(screen.getByText("We’ll notify you at each step.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Message the shop" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Call in app" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Call in app" })).toBeNull();
 });
 
 // Every product has a tracker; only Express names the shop it chose.
