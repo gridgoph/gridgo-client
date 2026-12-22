@@ -108,7 +108,12 @@ export const usePriorities = create<PrioritiesState>()((set, get) => ({
       // A match started under the old order would be served to the next
       // screen that asks, and it would be the old order's shop.
       clearMatchPrefetch();
+      // This write is newer than any read still pending for this account.
+      // Its response must stay authoritative if that read resolves last.
+      loadGeneration++;
+      pendingRead = null;
       set({
+        loading: false,
         ranking: completeRanking(saved.ranking) ?? ranking,
         firstRankingSaved: get().firstRankingSaved || saved.version === 1,
         loaded: true,

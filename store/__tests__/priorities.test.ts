@@ -112,6 +112,23 @@ describe("saving", () => {
     expect(usePriorities.getState().firstRankingSaved).toBe(false);
   });
 
+  it("keeps an explicit save when an older read arrives after its response", async () => {
+    let finishRead!: (value: unknown) => void;
+    api.getPreferences.mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve; }));
+    const read = usePriorities.getState().load();
+    const ranking = ["speed", "quality", "distance", "cost"] as const;
+    api.savePreferences.mockResolvedValueOnce({ version: 2, ranking });
+    expect(await usePriorities.getState().save(ranking)).toBe(true);
+    finishRead({ version: 1, ranking: ["quality", "speed", "distance", "cost"] });
+    await read;
+    expect(usePriorities.getState()).toMatchObject({ ranking, loading: false, saving: false });
+
+    const next = ["distance", "cost", "speed", "quality"];
+    api.getPreferences.mockResolvedValueOnce({ version: 3, ranking: next });
+    await usePriorities.getState().load();
+    expect(usePriorities.getState().ranking).toEqual(next);
+  });
+
   it("keeps what GRIDGO stored, not what was sent", async () => {
     api.savePreferences.mockResolvedValue({
       ranking: ["distance", "quality", "cost", "speed"],

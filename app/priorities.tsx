@@ -8,14 +8,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Screen } from "@/components/Screen";
 
 import { useThemeColors } from "@/hooks/useTheme";
-import {
-  displayOrder,
-  isCompleteRanking,
-  rankingSentence,
-  sameRanking,
-  togglePlacement,
-  type Priority,
-} from "@/lib/priorities";
+import { usePriorityDraft } from "@/hooks/usePriorityDraft";
+import { isCompleteRanking, rankingSentence } from "@/lib/priorities";
 import { leaveToTab } from "@/lib/tabReturn";
 import { usePriorities } from "@/store/priorities";
 
@@ -28,20 +22,12 @@ export default function PrioritiesScreen() {
   const router = useRouter();
   const colors = useThemeColors();
   const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
-  const saved = usePriorities((state) => state.ranking);
+  const { order, rows, placement, upToDate, ranked: editing, reorder, restore } = usePriorityDraft();
   const saveRanking = usePriorities((state) => state.save);
   const saving = usePriorities((state) => state.saving);
   const saveError = usePriorities((state) => state.saveError);
-  const clearSaveError = usePriorities((state) => state.clearSaveError);
-  // Opening the screen to change a saved ranking starts from that ranking, so
-  // a client who only wants to swap two of them does not retype the rest.
-  const [order, setOrder] = useState<Priority[]>(() => (saved ? [...saved] : []));
   const [dragging, setDragging] = useState(false);
   const complete = isCompleteRanking(order);
-  const rows = displayOrder(order);
-  const editing = Boolean(saved);
-  /** What is on screen is what GRIDGO holds, so there is nothing to save. */
-  const upToDate = editing && sameRanking(order, saved);
   const canSave = complete && !saving && !upToDate && !dragging;
   const mounted = useRef(true);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -59,14 +45,6 @@ export default function PrioritiesScreen() {
     },
     [],
   );
-
-  const place = (priority: Priority) => {
-    // Functional update, not `togglePlacement(order, …)`: several taps in quick
-    // succession all read the same render's `order`, so the second would drop
-    // what the first had just placed.
-    setOrder((current) => togglePlacement(current, priority));
-    if (saveError) clearSaveError();
-  };
 
   const save = async () => {
     if (!isCompleteRanking(order) || saving) return;
@@ -100,23 +78,22 @@ export default function PrioritiesScreen() {
         <View className="gap-2">
           <Text accessibilityRole="header" className="text-h2 text-text-primary">Your defaults</Text>
           <Text className="text-body text-text-secondary">
-            {editing ? "Drag or tap to rank future jobs." : "Tap your top choice first, or drag to rank all four."}
+            {placement ? "Tap your top choice first, or drag to rank all four." : "Drag or tap to rank future jobs."}
           </Text>
         </View>
         {isCompleteRanking(rows) ? (
           <PrioritySorter
             order={rows}
-            placement={editing ? undefined : { count: order.length, onPlace: place }}
+            placement={placement}
             disabled={saving}
             onDragging={setDragging}
             onChange={(next) => {
               if (leaveTimer.current) clearTimeout(leaveTimer.current);
-              setOrder([...next]);
-              clearSaveError();
+              reorder(next);
             }}
           />
         ) : null}
-        {!editing ? <Text className="text-caption text-text-secondary">{rankingSentence(order)}</Text> : null}
+        {placement ? <Text className="text-caption text-text-secondary">{rankingSentence(order)}</Text> : null}
       </ScrollView>
       <View className="gg-page gap-2 pb-2 pt-2">
         {saveError && !saving ? (
@@ -131,7 +108,7 @@ export default function PrioritiesScreen() {
               disabled={saving || dragging}
               accessibilityRole="button"
               accessibilityLabel={editing ? "Restore saved order" : "Start over"}
-              onPress={() => { setOrder(saved ? [...saved] : []); clearSaveError(); }}
+              onPress={restore}
               className="gg-touch max-w-[35%] items-center justify-center px-1 active:opacity-60"
             >
               <Text className="text-center text-button text-text-secondary">{editing ? "Restore" : "Start over"}</Text>

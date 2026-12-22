@@ -27,14 +27,9 @@ import {
 } from "@/lib/onboardingFlow";
 import { resolveOnboardingDismissTarget } from "@/lib/onboardingExit";
 import { estimatePagerHeight } from "@/lib/onboardingStage";
-import {
-  displayOrder,
-  isCompleteRanking,
-  sameRanking,
-  togglePlacement,
-  type Priority,
-} from "@/lib/priorities";
-import { hasRanked, usePriorities } from "@/store/priorities";
+import { usePriorityDraft } from "@/hooks/usePriorityDraft";
+import { isCompleteRanking } from "@/lib/priorities";
+import { usePriorities } from "@/store/priorities";
 import { usePush } from "@/store/push";
 import { usePushPrompt } from "@/store/pushPrompt";
 import { useSession } from "@/store/session";
@@ -81,14 +76,10 @@ export default function OnboardingScreen() {
   const step = onboardingSteps[index];
 
   // Ranking: the order on screen, against the one GRIDGO holds.
-  const saved = usePriorities((s) => s.ranking);
-  const ranked = usePriorities(hasRanked);
+  const { order, rows, placement, upToDate, ranked, reorder, restore } = usePriorityDraft();
   const saving = usePriorities((s) => s.saving);
   const saveError = usePriorities((s) => s.saveError);
-  const [order, setOrder] = useState<Priority[]>(() => (saved ? [...saved] : []));
-  const rows = displayOrder(order);
 
-  // Notifications: what this phone can do, read without asking for anything.
   const pushSupported = usePush((s) => s.supported);
   const permission = usePush((s) => s.permission);
   const pushBusy = usePush((s) => s.busy);
@@ -151,17 +142,6 @@ export default function OnboardingScreen() {
     else dismiss();
   }
 
-  function place(priority: Priority) {
-    // Functional update: quick taps all read the same render's `order`.
-    setOrder((current) => togglePlacement(current, priority));
-    if (saveError) usePriorities.getState().clearSaveError();
-  }
-
-  function resetRanking() {
-    setOrder(saved ? [...saved] : []);
-    if (saveError) usePriorities.getState().clearSaveError();
-  }
-
   async function saveRanking() {
     if (saving || dragging || !isCompleteRanking(order)) return;
     const kept = await usePriorities.getState().save(order);
@@ -179,7 +159,7 @@ export default function OnboardingScreen() {
   const rankingButton = onboardingRankingButton({
     complete: isCompleteRanking(order),
     saving,
-    upToDate: sameRanking(order, saved),
+    upToDate,
     failed: Boolean(saveError),
   });
 
@@ -284,7 +264,7 @@ export default function OnboardingScreen() {
                     <View className="gap-2">
                       <Text className="text-h1 text-text-primary" accessibilityRole="header">{page.title}</Text>
                       <Text className="text-body text-text-secondary">
-                        {ranked ? "Drag the handles or tap a row to change your order."
+                        {!placement ? "Drag the handles or tap a row to change your order."
                           : order.length === 4 ? "Drag to adjust your choices, then save."
                           : order.length > 0 ? "Tap your next choice. Tap a number to undo from there."
                           : page.body}
@@ -294,22 +274,19 @@ export default function OnboardingScreen() {
                       <PrioritySorter
                         order={rows}
                         disabled={saving}
-                        placement={ranked ? undefined : { count: order.length, onPlace: place }}
+                        placement={placement}
                         onDragging={setDragging}
-                        onChange={(next) => {
-                          setOrder([...next]);
-                          usePriorities.getState().clearSaveError();
-                        }}
+                        onChange={reorder}
                       />
                     ) : null}
                     <View className="flex-row flex-wrap items-center justify-between gap-1">
-                      {!ranked ? (
+                      {placement ? (
                         <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
                           {order.length} of 4 ranked
                         </Text>
                       ) : null}
-                      {order.length > 0 && !sameRanking(order, saved) ? (
-                        <Pressable onPress={resetRanking} disabled={locked} accessibilityRole="button"
+                      {order.length > 0 && !upToDate ? (
+                        <Pressable onPress={restore} disabled={locked} accessibilityRole="button"
                           className="gg-touch items-center justify-center active:opacity-60">
                           <Text className="text-button text-text-secondary">{ranked ? "Restore saved order" : "Start over"}</Text>
                         </Pressable>

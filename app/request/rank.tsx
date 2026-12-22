@@ -67,8 +67,9 @@ export default function JobRankingScreen() {
   // What this job matches on as the screen opens: an earlier re-rank of it,
   // else the usual order. Never blank — a client confirming should not have
   // to rebuild an order they already chose.
-  const [current] = useState<PriorityRanking>(() => jobRanking ?? usual ?? PLATFORM_DEFAULT);
-  const [order, setOrder] = useState<PriorityRanking>(current);
+  const current = jobRanking ?? usual ?? PLATFORM_DEFAULT;
+  const [draft, setOrder] = useState<PriorityRanking | null>(null);
+  const order = draft ?? current;
   const [dragging, setDragging] = useState(false);
   const [makeUsual, setMakeUsual] = useState(false);
 
