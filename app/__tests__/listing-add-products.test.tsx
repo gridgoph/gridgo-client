@@ -73,6 +73,8 @@ const SETTINGS = {
 };
 
 beforeEach(() => {
+  // Exercise the real quote debounce without racing CI wall time.
+  jest.useFakeTimers();
   mockReplace.mockReset();
   clearListingCache();
   useListingDraft.getState().clear();
@@ -85,6 +87,7 @@ beforeEach(() => {
   api.getSettings.mockReset();
   api.getSettings.mockResolvedValue(SETTINGS);
   api.catalogQuote.mockReset();
+  api.catalogQuote.mockReturnValue(new Promise(() => {}));
   api.addCartLine.mockReset();
   api.updateCartLine.mockReset();
   api.createCart.mockReset();
@@ -92,6 +95,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await cleanup();
+  jest.useRealTimers();
 });
 
 describe("ListingScreen with Add products table choices", () => {
