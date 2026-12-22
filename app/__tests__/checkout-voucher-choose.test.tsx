@@ -55,7 +55,7 @@ beforeEach(() => {
   useCart.setState({ cartId: "cart_1", cart: voucherCart(), loading: false, busy: false, error: null, hydrated: true });
 });
 
-/* GRIDGO does not pick between two vouchers; the client does. One press, last. */
+/* A basket with no voucher selected can offer a choice. One press, last. */
 describe("Checkout with two vouchers that fit", () => {
   it("asks which one and applies the one picked", async () => {
     await renderInSafeArea(<CheckoutScreen />);

@@ -1,6 +1,6 @@
 import { Building2, CircleCheck, Clock, Info, TicketPercent } from "lucide-react-native";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { Pressable } from "@/components/Pressable";
 
@@ -8,7 +8,7 @@ import { StatusChip } from "@/components/StatusChip";
 import { VoucherCodeField } from "@/components/VoucherCodeField";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
-import { formatPhp, type CartQuote, type Voucher } from "@/lib/api";
+import { formatPhp, type CartQuote, type FulfilmentMode, type Voucher } from "@/lib/api";
 import {
   appliedNote,
   checkoutCandidates,
@@ -19,6 +19,8 @@ import {
   expiryTone,
   msLeft,
   voucherAmount,
+  voucherDescription,
+  voucherLabel,
   voucherRuleLine,
   voucherTitle,
 } from "@/lib/vouchers";
@@ -26,6 +28,7 @@ import { useVouchers } from "@/store/vouchers";
 
 type Props = {
   cartId: string | null;
+  fulfillmentMode?: FulfilmentMode | null;
   quote: CartQuote | null | undefined;
   isOrganization: boolean;
   showServiceFee: boolean;
@@ -39,14 +42,13 @@ type Props = {
 /**
  * Checkout's voucher: what is on this order, and the way to change it.
  *
- * GRIDGO picks the one voucher that fits on its own, so most clients holding
- * one see it already applied with a Remove beside it and do nothing. With
- * several, GRIDGO does not choose for them; with an organization discount
+ * A fresh quote can pick the best eligible voucher automatically.
+ * Clients can remove it or choose another. With an organization discount
  * that saves more, it keeps that one and says so. A code can still be typed
  * here, behind a quiet link — most orders have no code, and an open field on
  * every checkout reads as a step everyone must fill.
  */
-export function CheckoutVoucher({ cartId, quote, isOrganization, showServiceFee, busy, onApply, onRemove, onCode }: Props) {
+export function CheckoutVoucher({ cartId, fulfillmentMode, quote, isOrganization, showServiceFee, busy, onApply, onRemove, onCode }: Props) {
   const colors = useThemeColors();
   const wallet = useVouchers((state) => state.list);
   const removedCarts = useVouchers((state) => state.removedCarts);
@@ -54,13 +56,16 @@ export function CheckoutVoucher({ cartId, quote, isOrganization, showServiceFee,
   const now = useServerNow(30_000);
   const [codeOpen, setCodeOpen] = useState(false);
   const [othersOpen, setOthersOpen] = useState(false);
-  const candidates = checkoutCandidates(wallet?.vouchers ?? null, cartId, now);
+  const candidates = checkoutCandidates(wallet?.vouchers ?? null, cartId, now, fulfillmentMode);
   const view = checkoutVoucherView({
     quote,
     candidates,
     isOrganization,
     removed: cartId ? removedCarts.includes(cartId) : false,
   });
+  const deliveryOnly = view.kind === "applied"
+    ? view.voucher.kind === "delivery_reward"
+    : view.kind !== "none" && view.candidates.every((item) => item.kind === "delivery_reward");
   const showCode = codeOpen || (view.kind === "none" && Boolean(notice));
 
   return (
@@ -73,7 +78,7 @@ export function CheckoutVoucher({ cartId, quote, isOrganization, showServiceFee,
               <Text className="text-body-lg font-medium text-text-primary">{voucherTitle(view.voucher)}</Text>
               <View className="flex-row items-center gap-1.5" accessible accessibilityLabel={`Applied. ${formatPhp(view.amountMinor)} off this order`}>
                 <CircleCheck size={16} color={colors.success} strokeWidth={2} aria-hidden />
-                <Text className="text-body font-medium text-success">{voucherAmount(view.amountMinor)} on this order</Text>
+                <Text className="shrink text-body font-medium text-success">{voucherAmount(view.amountMinor)} on this order</Text>
               </View>
               <Text className="text-caption text-text-secondary">{appliedNote(view)}</Text>
             </View>
@@ -101,7 +106,7 @@ export function CheckoutVoucher({ cartId, quote, isOrganization, showServiceFee,
           <View className="min-w-0 flex-1 gap-1">
             <Text className="text-body font-medium text-text-primary">Your organization discount applies</Text>
             <Text className="text-caption text-text-secondary">
-              It saves as much as or more than your {formatPhp(view.candidates[0].valueMinor)} voucher on this
+              It saves as much as or more than your {voucherLabel(view.candidates[0])} on this
               order, and the two never combine. The voucher stays in your wallet for another order.
             </Text>
           </View>
@@ -113,7 +118,9 @@ export function CheckoutVoucher({ cartId, quote, isOrganization, showServiceFee,
           <Clock size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
           <Text className="min-w-0 flex-1 text-caption text-text-secondary">
             {view.candidates.length === 1
-              ? `Your ${formatPhp(view.candidates[0].valueMinor)} voucher comes off once GRIDGO has your total.`
+              ? view.candidates[0].kind === "delivery_reward"
+                ? "Delivery savings appear once GRIDGO has your total."
+                : `Your ${voucherLabel(view.candidates[0])} comes off once GRIDGO has your total.`
               : "Your vouchers can be used once GRIDGO has your total."}{" "}
             Finish the steps above first.
           </Text>
@@ -157,7 +164,7 @@ export function CheckoutVoucher({ cartId, quote, isOrganization, showServiceFee,
             className="gg-touch flex-row items-center gap-2 rounded-field border border-outline-subtle bg-surface px-3 py-3"
             style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
           >
-            <Text className="text-button text-text-primary underline">
+            <Text className="shrink text-button text-text-primary">
               Use a different voucher ({view.others.length} more)
             </Text>
           </Pressable>
@@ -175,7 +182,7 @@ export function CheckoutVoucher({ cartId, quote, isOrganization, showServiceFee,
           style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
         >
           <TicketPercent size={16} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-          <Text className="text-button text-text-primary">
+          <Text className="shrink text-button text-text-primary">
             {view.kind === "none" ? "Have a voucher code?" : "Add a code"}
           </Text>
         </Pressable>
@@ -187,7 +194,7 @@ export function CheckoutVoucher({ cartId, quote, isOrganization, showServiceFee,
         </Text>
       ) : null}
 
-      {view.kind !== "none" ? <Text className="text-caption text-text-muted">{voucherRuleLine(showServiceFee, view.kind === "applied" && coversOrderTotal(view.voucher))}</Text> : null}
+      {view.kind !== "none" && !deliveryOnly ? <Text className="text-caption text-text-muted">{voucherRuleLine(showServiceFee, view.kind === "applied" && coversOrderTotal(view.voucher))}</Text> : null}
     </View>
   );
 }
@@ -206,14 +213,23 @@ function VoucherChoice({
   label?: string;
   onApply: () => void;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 350 || label === "Use instead";
+  const title = voucherTitle(voucher);
+  const benefit = voucherLabel(voucher);
+  const description = voucherDescription(voucher);
   const remaining = msLeft(voucher.expiresAt, now);
   const tone = expiryTone(remaining);
   return (
-    <View className="gg-card-flush flex-row items-center gap-3 p-3" testID={`voucher-choice-${voucher.id}`}>
-      <TicketMark live />
-      <View className="min-w-0 flex-1 gap-1" accessible accessibilityLabel={`${formatPhp(voucher.valueMinor)} voucher, ${voucherTitle(voucher)}. Expires ${exactTime(voucher.expiresAt)}`}>
+    <View className={`gg-card-flush gap-3 p-3 ${stacked ? "" : "flex-row items-center"}`} testID={`voucher-choice-${voucher.id}`}>
+      {!stacked ? <TicketMark live /> : null}
+      <View
+        className={`min-w-0 gap-1 ${stacked ? "" : "flex-1"}`}
+        accessible
+        accessibilityLabel={`${description}. Expires ${exactTime(voucher.expiresAt)}`}
+      >
         <Text className="text-body font-medium text-text-primary">
-          {formatPhp(voucher.valueMinor)} · {voucherTitle(voucher)}
+          {voucher.kind === "delivery_reward" || title === benefit ? description : `${formatPhp(voucher.valueMinor)} · ${title}`}
         </Text>
         <Text className="text-caption text-text-muted">Expires {exactTime(voucher.expiresAt)}</Text>
         {tone === "soon" || tone === "urgent" ? (
@@ -228,7 +244,7 @@ function VoucherChoice({
       </View>
       <SecondaryButton
         label={label}
-        accessibilityLabel={`${label}: ${formatPhp(voucher.valueMinor)} voucher`}
+        accessibilityLabel={`${label}: ${benefit}`}
         disabled={busy}
         onPress={onApply}
       />

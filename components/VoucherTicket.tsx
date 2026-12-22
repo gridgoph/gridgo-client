@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Text, View, type LayoutChangeEvent } from "react-native";
+import { Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import Svg, { Line } from "react-native-svg";
 
@@ -7,7 +8,7 @@ import { StatusChip, type StatusIconName, type StatusTone } from "@/components/S
 import { VoucherCodeRow } from "@/components/VoucherCodeRow";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
-import { formatPhp, type Voucher } from "@/lib/api";
+import type { Voucher } from "@/lib/api";
 import {
   countdownLabel,
   countdownTickMs,
@@ -15,6 +16,7 @@ import {
   expiryTone,
   msLeft,
   stubAmount,
+  voucherDescription,
   voucherState,
   voucherStateLine,
   voucherTitle,
@@ -23,6 +25,7 @@ import {
 } from "@/lib/vouchers";
 
 export const NOTCH = 16;
+const DELIVERY_NOTE = "See your savings at checkout on eligible deliveries.";
 
 /**
  * One voucher, drawn as what it is: a tear-off ticket.
@@ -49,7 +52,11 @@ export function VoucherTicket({
   action?: ReactNode;
 }) {
   const colors = useThemeColors();
-  const [stubWidth, setStubWidth] = useState(0);
+  const { width, fontScale } = useWindowDimensions();
+  const [tear, setTear] = useState(0);
+  const amount = voucher.kind === "delivery_reward" ? null : stubAmount(voucher.valueMinor);
+  // Keep both the stub and the text readable on narrower screens.
+  const stacked = width < 350 || fontScale > 1.25 || (amount?.length ?? 0) * 17 * fontScale + 254 > width;
   // One clock per ticket: a second hand under an hour, every 30 s otherwise.
   const [tick, setTick] = useState(30_000);
   const now = useServerNow(tick);
@@ -61,31 +68,41 @@ export function VoucherTicket({
   const live = state.kind === "ready" || state.kind === "held" || state.kind === "paused";
   const stateLine = voucherStateLine(state, voucher);
   const title = voucherTitle(voucher);
-  const onStubLayout = (event: LayoutChangeEvent) => setStubWidth(event.nativeEvent.layout.width);
+  const onStubLayout = (event: LayoutChangeEvent) => {
+    const layout = event.nativeEvent.layout;
+    setTear(stacked ? layout.height : layout.width);
+  };
 
   return (
     <View className="overflow-hidden rounded-card border border-outline bg-surface" testID={`voucher-${voucher.id}`}>
       <View className="overflow-hidden">
-        <View className="flex-row">
+        <View className={stacked ? "" : "flex-row"}>
           <View
             onLayout={onStubLayout}
             aria-hidden
-            className={`min-w-24 items-center justify-center px-4 py-5 ${live ? "bg-surface-variant" : "bg-surface"}`}
+            className={`min-w-24 items-center justify-center px-4 ${stacked ? "flex-row flex-wrap gap-2 py-3" : "py-5"} ${live ? "bg-surface-variant" : "bg-surface"}`}
           >
-            <Text
-              className={`text-h1 font-bold ${live ? "text-text-primary" : "text-text-muted"}`}
-              style={{ fontVariant: ["tabular-nums"] }}
-            >
-              {stubAmount(voucher.valueMinor)}
-            </Text>
-            <Text className="text-caption text-text-muted">voucher</Text>
+            {amount ? (
+              <Text
+                className={`shrink text-h1 font-bold ${live ? "text-text-primary" : "text-text-muted"}`}
+                style={{ fontVariant: ["tabular-nums"] }}
+              >
+                {amount}
+              </Text>
+            ) : <QuickActionIcon name="track" disabled={!live} size={40} />}
+            {amount || (stacked && !/delivery reward/i.test(title)) ? (
+              <Text className="shrink text-center text-caption text-text-secondary">{amount ? "voucher" : "Delivery reward"}</Text>
+            ) : null}
           </View>
 
-          <Perforation />
+          {stacked ? <View aria-hidden className="border-t border-dashed border-outline" /> : <Perforation />}
 
-          <View className="min-w-0 flex-1 gap-3 p-4">
-            <View className="gap-1" accessible accessibilityLabel={ticketLabel(voucher, title, state, remaining)}>
+          <View className={`min-w-0 gap-3 p-4 ${stacked ? "" : "flex-1"}`}>
+            <View className="gap-1" accessible accessibilityLabel={ticketLabel(voucher, state, remaining)}>
               <Text className={`text-body-lg font-medium ${live ? "text-text-primary" : "text-text-secondary"}`}>{title}</Text>
+              {live && !amount ? (
+                <Text className="text-caption text-text-secondary">{DELIVERY_NOTE}</Text>
+              ) : null}
               {live ? (
                 <Text className="text-caption text-text-secondary">Expires {exactTime(voucher.expiresAt)}</Text>
               ) : null}
@@ -99,10 +116,15 @@ export function VoucherTicket({
         </View>
 
         {/* The two half-circle bites where the stub tears off. */}
-        {stubWidth > 0 ? (
+        {tear > 0 && stacked ? (
           <>
-            <Notch left={stubWidth - NOTCH / 2} top={-NOTCH / 2} color={colors.canvas} />
-            <Notch left={stubWidth - NOTCH / 2} bottom={-NOTCH / 2} color={colors.canvas} />
+            <Notch left={-NOTCH / 2} top={tear - NOTCH / 2} color={colors.canvas} />
+            <Notch right={-NOTCH / 2} top={tear - NOTCH / 2} color={colors.canvas} />
+          </>
+        ) : tear > 0 ? (
+          <>
+            <Notch left={tear - NOTCH / 2} top={-NOTCH / 2} color={colors.canvas} />
+            <Notch left={tear - NOTCH / 2} bottom={-NOTCH / 2} color={colors.canvas} />
           </>
         ) : null}
       </View>
@@ -118,8 +140,8 @@ export function VoucherTicket({
 }
 
 /** "₱15.00 voucher, Soft-launch tester thanks. Expires … 1 day 6 h left." — one announcement. */
-function ticketLabel(voucher: Voucher, title: string, state: VoucherState, remaining: number): string {
-  const head = `${formatPhp(voucher.valueMinor)} voucher, ${title}.`;
+function ticketLabel(voucher: Voucher, state: VoucherState, remaining: number): string {
+  const head = `${voucherDescription(voucher)}.`;
   switch (state.kind) {
     case "used":
       return `${head} Used.`;
@@ -128,7 +150,7 @@ function ticketLabel(voucher: Voucher, title: string, state: VoucherState, remai
     case "expired":
       return `${head} Expired ${exactTime(voucher.expiresAt)}.`;
     default:
-      return `${head} Expires ${exactTime(voucher.expiresAt)}. ${countdownLabel(remaining)}.${
+      return `${head}${voucher.kind === "delivery_reward" ? " " + DELIVERY_NOTE : ""} Expires ${exactTime(voucher.expiresAt)}. ${countdownLabel(remaining)}.${
         state.kind === "held" ? " Held for an order." : state.kind === "paused" ? " Paused by GRIDGO." : ""
       }`;
   }
@@ -188,13 +210,13 @@ export function Perforation() {
   );
 }
 
-export function Notch({ left, top, bottom, color }: { left: number; top?: number; bottom?: number; color: string }) {
+export function Notch({ left, right, top, bottom, color }: { left?: number; right?: number; top?: number; bottom?: number; color: string }) {
   return (
     <View
       pointerEvents="none"
       aria-hidden
       className="absolute rounded-pill border border-outline"
-      style={{ left, top, bottom, width: NOTCH, height: NOTCH, backgroundColor: color }}
+      style={{ left, right, top, bottom, width: NOTCH, height: NOTCH, backgroundColor: color }}
     />
   );
 }

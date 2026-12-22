@@ -175,7 +175,7 @@ import {
   memberPerkOf,
 } from "@/lib/memberships";
 import { apiErrorCode } from "@/lib/whoPrints";
-import { voucherDiscountOf, voucherErrorMessage, voucherSettlesUpFront } from "@/lib/vouchers";
+import { voucherDiscountOf, voucherErrorMessage, voucherLabel, voucherSettlesUpFront } from "@/lib/vouchers";
 import { discountLineLabel } from "@/lib/promotions";
 import { artworkSignature, checkKey, useDesignLink } from "@/store/designLink";
 import {
@@ -519,7 +519,7 @@ export default function CheckoutScreen() {
       () => cartId && useVouchers.getState().markRemoved(cartId, false),
     );
     if (applied) {
-      useVouchers.getState().setCodeNotice({ ok: true, text: `${formatPhp(outcome.voucher.valueMinor)} voucher added and applied to this order.` });
+      useVouchers.getState().setCodeNotice({ ok: true, text: `${voucherLabel(outcome.voucher)} added and applied to this order.` });
     }
     return applied;
   };
@@ -1440,6 +1440,7 @@ export default function CheckoutScreen() {
         <View className="mt-3">
           <CheckoutVoucher
             cartId={cartId}
+            fulfillmentMode={cart?.fulfillmentMode}
             quote={cart?.clientQuote}
             isOrganization={isOrganization}
             showServiceFee={serviceFeeVisibleToClient(settings)}

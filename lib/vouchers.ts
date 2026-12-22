@@ -225,9 +225,20 @@ export function voucherDisplayName(name: string | null | undefined, fallback = V
   return name?.trim().replace(/\bFounding Tester\b/gi, "Founding User") || fallback;
 }
 
+export function voucherLabel(voucher: Pick<Voucher, "valueMinor">): string {
+  return voucher.valueMinor == null ? "Delivery reward" : `${formatPhp(voucher.valueMinor)} voucher`;
+}
+
 /** What a wallet item is called: its offer's name, or plainly what it is. */
 export function voucherTitle(voucher: Pick<Voucher, "name" | "valueMinor">): string {
-  return voucherDisplayName(voucher.name, `${formatPhp(voucher.valueMinor)} voucher`);
+  return voucherDisplayName(voucher.name, voucherLabel(voucher));
+}
+
+/** Avoid reading the same benefit twice when GRIDGO already names it in the offer. */
+export function voucherDescription(voucher: Voucher): string {
+  const title = voucherTitle(voucher);
+  const label = voucherLabel(voucher);
+  return title.toLowerCase().includes(label.toLowerCase()) ? title : `${label}, ${title}`;
 }
 
 /** "₱15" for a whole amount, "₱12.50" otherwise — the stub's big figure. */
@@ -240,7 +251,7 @@ export function walletSummary(list: VoucherList | null, serverNow: number): stri
   const ready = list ? walletTab(list.vouchers, "available", serverNow) : [];
   if (!ready.length) return "Add a voucher code or view history";
   const first = ready[0];
-  const count = ready.length === 1 ? `${formatPhp(first.valueMinor)} voucher` : `${ready.length} vouchers`;
+  const count = ready.length === 1 ? voucherLabel(first) : `${ready.length} vouchers`;
   return `${count} · the next expires ${exactTime(first.expiresAt)}`;
 }
 
@@ -285,7 +296,7 @@ export type CodeOutcome =
  */
 export function codeAdded(result: { voucher: Voucher; issued: boolean }, serverNow: number): CodeOutcome {
   const { voucher, issued } = result;
-  const amount = formatPhp(voucher.valueMinor);
+  const label = voucherLabel(voucher);
   const tab = walletTabOf(voucher, serverNow);
   if (tab === "used") {
     return { ok: true, usable: false, voucher, message: "You have already used the voucher from this code." };
@@ -301,13 +312,23 @@ export function codeAdded(result: { voucher: Voucher; issued: boolean }, serverN
           : `The voucher from this code expired ${exactTime(voucher.expiresAt)}.`,
     };
   }
+  if (!voucher.redeemable || voucher.reservation) {
+    return {
+      ok: true,
+      usable: false,
+      voucher,
+      message: voucher.reservation
+        ? "This voucher is already held for an order."
+        : "This offer is paused. Your voucher stays in your wallet.",
+    };
+  }
   return {
     ok: true,
     usable: true,
     voucher,
     message: issued
-      ? `${amount} voucher added. Use it before ${exactTime(voucher.expiresAt)}.`
-      : `This ${amount} voucher is already in your wallet.`,
+      ? `${label} added. Use it before ${exactTime(voucher.expiresAt)}.`
+      : `This ${label} is already in your wallet.`,
   };
 }
 
@@ -392,11 +413,13 @@ export function checkoutCandidates(
   wallet: readonly Voucher[] | null,
   cartId: string | null,
   serverNow: number,
+  fulfillmentMode?: "delivery" | "pickup" | null,
 ): Voucher[] {
   if (!wallet) return [];
-  return walletTab([...wallet], "available", serverNow).filter((voucher) =>
-    voucher.reservation ? Boolean(cartId) && voucher.reservation.cartId === cartId : voucher.redeemable,
-  );
+  return walletTab([...wallet], "available", serverNow).filter((voucher) => {
+    if (voucher.kind === "delivery_reward" && fulfillmentMode !== "delivery") return false;
+    return voucher.reservation ? Boolean(cartId) && voucher.reservation.cartId === cartId : voucher.redeemable;
+  });
 }
 
 export function checkoutVoucherView({
@@ -439,7 +462,9 @@ export function checkoutVoucherView({
  */
 export function appliedNote(view: Extract<CheckoutVoucherView, { kind: "applied" }>): string {
   const parts: string[] = [];
-  if (view.amountMinor < view.voucher.valueMinor && coversOrderTotal(view.voucher)) {
+  if (view.voucher.kind === "delivery_reward") {
+    parts.push("This reward reduces your delivery fee.");
+  } else if (view.amountMinor < view.voucher.valueMinor && coversOrderTotal(view.voucher)) {
     parts.push(
       `${formatPhp(view.amountMinor)} of this ${formatPhp(view.voucher.valueMinor)} voucher applies here, because that is the whole order. The rest is not kept, and you pay nothing.`,
     );

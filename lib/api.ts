@@ -4895,11 +4895,10 @@ export type VoucherStatus = "available" | "used" | "expired" | "void" | (string 
  * else's. `redeemable` is false while it is held for an order (`reservation`)
  * or its offer is paused — it still sits under Available.
  */
-export type Voucher = {
+type VoucherBase = {
   id: string;
   campaignId: string;
   name: string | null;
-  valueMinor: number;
   status: VoucherStatus;
   issuedAt: string;
   expiresAt: string;
@@ -4925,6 +4924,10 @@ export type Voucher = {
   /** When GRIDGO raised a Friend Pass to the Founding amount; null otherwise. */
   upgradedAt?: string | null;
 };
+
+export type FixedVoucher = VoucherBase & { kind?: never; valueMinor: number };
+/** A delivery reward has no face value. Only the cart quote supplies its savings. */
+export type Voucher = FixedVoucher | (VoucherBase & { kind: "delivery_reward"; valueMinor?: never });
 
 /** The voucher as an order or invoice snapshotted it. */
 export type VoucherLine = {
@@ -5029,14 +5032,14 @@ export type Promotions = {
     amountMinor: number;
     slotsLeft: number;
     endsAt: string;
-    voucher: Voucher | null;
+    voucher: FixedVoucher | null;
   };
   friendPass: {
     canInvite: boolean;
     invite: PromotionInvite | null;
     invites?: PromotionInvite[];
     offer: PromotionOffer | null;
-    voucher: Voucher | null;
+    voucher: FixedVoucher | null;
   };
 };
 
@@ -5109,7 +5112,7 @@ export type OrderSurvey = {
   answers: SurveyAnswers | null;
   needsFollowUp: boolean;
   rewardStatus: "issued" | "cooldown" | (string & {}) | null;
-  reward: Voucher | null;
+  reward: FixedVoucher | null;
   /** A preview, not a reservation: another order's survey can use it first. */
   rewardEligible: boolean;
   nextRewardAt: string | null;

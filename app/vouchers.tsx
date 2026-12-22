@@ -20,6 +20,7 @@ import {
   voucherState,
   voucherTitle,
   walletTab,
+  walletTabOf,
   type WalletTab,
 } from "@/lib/vouchers";
 import { claimOffer } from "@/lib/promotions";
@@ -94,7 +95,7 @@ export default function VouchersScreen() {
             label="Have a voucher code?"
             onSubmit={async (code) => {
               const outcome = await addCode(code);
-              if (outcome.ok) setTab(outcome.usable ? "available" : outcome.voucher.status === "used" ? "used" : "expired");
+              if (outcome.ok) setTab(walletTabOf(outcome.voucher, now));
               return outcome.ok;
             }}
           />

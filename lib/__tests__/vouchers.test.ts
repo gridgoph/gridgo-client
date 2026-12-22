@@ -13,6 +13,7 @@ import {
   expiryTone,
   lockedUntilOf,
   stubAmount,
+  voucherDescription,
   voucherErrorMessage,
   voucherNotificationCopy,
   voucherRuleLine,
@@ -23,7 +24,7 @@ import {
   walletTab,
   walletTabOf,
 } from "@/lib/vouchers";
-import { HOUR, VOUCHER_NOW, voucher } from "@/test/voucherFixtures";
+import { deliveryReward, HOUR, VOUCHER_NOW, voucher } from "@/test/voucherFixtures";
 
 const at = (ms: number) => new Date(VOUCHER_NOW + ms).toISOString();
 
@@ -88,6 +89,25 @@ describe("the countdown", () => {
 });
 
 describe("the wallet", () => {
+  it("shows delivery rewards only for deliveries and formats Account without a face value", () => {
+    const reward = deliveryReward();
+    expect(voucherDescription({ ...reward, name: "Friend Pass delivery reward" })).toBe("Friend Pass delivery reward");
+    expect(voucherTitle({ ...reward, name: null })).toBe("Delivery reward");
+    expect(walletSummary({ serverTime: "", vouchers: [reward] }, VOUCHER_NOW)).toMatch(/^Delivery reward ·/);
+    expect(checkoutCandidates([reward], "c", VOUCHER_NOW, "delivery")).toEqual([reward]);
+    expect(checkoutCandidates([reward], "c", VOUCHER_NOW, "pickup")).toEqual([]);
+    expect(checkoutCandidates([reward], "c", VOUCHER_NOW)).toEqual([]);
+  });
+
+  it("keeps an existing paused or reserved code in the wallet without trying to apply it", () => {
+    for (const item of [
+      voucher({ redeemable: false }),
+      voucher({ reservation: { id: "r", cartId: "other", expiresAt: at(HOUR) } }),
+    ]) {
+      expect(codeAdded({ voucher: item, issued: false }, VOUCHER_NOW)).toMatchObject({ ok: true, usable: false });
+    }
+  });
+
   const wallet = [
     voucher({ id: "late", expiresAt: at(100 * HOUR) }),
     voucher({ id: "soon", expiresAt: at(10 * HOUR) }),

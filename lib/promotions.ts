@@ -12,7 +12,7 @@
  * does not earn another.
  */
 
-import { ApiError, formatPhp, type PromotionInvite, type Promotions, type Voucher } from "@/lib/api";
+import { ApiError, formatPhp, type FixedVoucher, type PromotionInvite, type Promotions, type Voucher } from "@/lib/api";
 import { SURVEY_REWARD_MINOR } from "@/lib/survey";
 import { stubAmount, voucherDisplayName, VOUCHER_LABEL, VOUCHER_TIME_ZONE } from "@/lib/vouchers";
 
@@ -31,7 +31,7 @@ export type ClaimKind = ClaimOffer["kind"];
  */
 export function claimedOffer(
   offer: ClaimOffer | null,
-  voucher: Pick<Voucher, "valueMinor" | "expiresAt"> | null | undefined,
+  voucher: Pick<FixedVoucher, "valueMinor" | "expiresAt"> | null | undefined,
 ): ClaimOffer | null {
   if (!offer || !voucher) return offer;
   return { ...offer, amountMinor: voucher.valueMinor, endsAt: voucher.expiresAt };
@@ -270,6 +270,6 @@ export function promotionErrorMessage(error: unknown, action: PromotionAction, f
 /** "₱200.00 Founding 30 voucher added." */
 export function claimedLine(voucher: Voucher | null, kind: ClaimKind): string {
   const name = kind === "founding" ? "Founding 30" : "Friend Pass";
-  const what = voucher ? `${formatPhp(voucher.valueMinor)} ${name} voucher` : `${name} voucher`;
+  const what = voucher?.valueMinor != null ? `${formatPhp(voucher.valueMinor)} ${name} voucher` : `${name} voucher`;
   return `${what} added. GRIDGO takes it off your next order by itself.`;
 }
