@@ -1,8 +1,9 @@
-import { AlertCircle, Award, Clock, Plus, Ticket } from "lucide-react-native";
+import { AlertCircle, Clock, Plus, Ticket } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { HOME_TILE_MIN_HEIGHT, HomeTileSlots } from "@/components/HomeTileSlots";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { fontFamily } from "@/constants/fonts";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -85,7 +86,7 @@ function TileBody({
       return (
         <HomeTileSlots
           onIntrinsicHeight={onIntrinsicHeight}
-          top={<Overline text="FOUNDING USER" icon={<Award size={18} color={colors.textPrimary} strokeWidth={2} />} />}
+          top={<Overline text="FOUNDING USER" icon={<QuickActionIcon name="missions" disabled={false} size={22} />} />}
           title={
             <Text className="text-text-primary" style={{ fontFamily: fontFamily.black, fontSize: 24, lineHeight: 26 }}>
               {view.done}

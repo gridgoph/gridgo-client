@@ -128,7 +128,7 @@ it("wires minHeight propagation and leaves text uncapped across Your order, Expr
     const promoStyle = StyleSheet.flatten(screen.getByTestId("promo-tile-promo_davaogo").props.style);
     expect(promoStyle.minHeight).toBe(rowHeight);
 
-    expect(screen.getAllByText("Print your docs now", { includeHiddenElements: true })[0].props.numberOfLines).toBeUndefined();
+    expect(screen.getAllByText("Print docs now", { includeHiddenElements: true })[0].props.numberOfLines).toBeUndefined();
     expect(screen.getByText("DavaoGo").props.numberOfLines).toBeUndefined();
     expect(screen.getByText("Plan your commute").props.numberOfLines).toBeUndefined();
     expect(screen.getByText("Sponsored").props.numberOfLines).toBeUndefined();

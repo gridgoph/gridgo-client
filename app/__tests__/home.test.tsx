@@ -238,7 +238,7 @@ describe("Home on one screen", () => {
       { id: "ord_new", title: "Event tarpaulin", state: "completed", createdAt: "2026-09-01T00:00:00Z" },
     ]);
     await renderInSafeArea(<HomeScreen />);
-    expect(await screen.findByLabelText("Express. Print your docs now")).toBeTruthy();
+    expect(await screen.findByLabelText("Express. Print docs now")).toBeTruthy();
     expect(screen.queryByLabelText("Reorder Event tarpaulin")).toBeNull();
   });
 

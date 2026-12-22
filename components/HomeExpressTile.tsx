@@ -1,7 +1,7 @@
-import { Zap } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 
 import { HOME_TILE_MIN_HEIGHT, HomeTileSlots } from "@/components/HomeTileSlots";
+import { PrintTimingIcon } from "@/components/PrintTimingArt";
 import { useThemeColors } from "@/hooks/useTheme";
 
 type Props = {
@@ -25,7 +25,7 @@ export function HomeExpressTile({ onPress, onIntrinsicHeight, minHeight, stacked
       testID="express-tile"
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Express. Print your docs now"
+      accessibilityLabel="Express. Print docs now"
       className="w-full grow overflow-hidden rounded-card bg-action-yellow p-3"
       style={{ minHeight: floor, minWidth: 0, borderWidth: 1, borderColor: colors.actionYellow }}
     >
@@ -34,17 +34,10 @@ export function HomeExpressTile({ onPress, onIntrinsicHeight, minHeight, stacked
           <HomeTileSlots
             centerBody={stacked}
             onIntrinsicHeight={onIntrinsicHeight}
-            top={
-              <View
-                className="h-8 w-8 items-center justify-center rounded-pill"
-                style={{ backgroundColor: colors.actionYellowOn }}
-              >
-                <Zap size={16} color={colors.actionYellow} fill={colors.actionYellow} strokeWidth={2} />
-              </View>
-            }
+            top={<PrintTimingIcon answer="soon" size={32} />}
             title={
               <Text className="text-body-lg font-bold text-action-yellow-on">
-                Print your docs now
+                Print docs now
               </Text>
             }
             subtitle={

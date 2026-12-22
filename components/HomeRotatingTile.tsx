@@ -180,8 +180,9 @@ function Rotator({
     slide.kind === "promo"
       ? promoCardColors(slide.promo, colors.canvas, colors.outline, promoShowsCardImage(slide.promo, failedCardImages))
       : null;
-  const dotOn = card ? card.ink : colors.textPrimary;
-  const dotOff = card ? card.muted : colors.textMuted;
+  // Express stays yellow in both themes. The canvas ink turns white in Dark.
+  const dotOn = card ? card.ink : colors.actionYellowOn;
+  const dotOff = card ? card.muted : colors.actionYellowOnMuted;
 
   return (
     <View

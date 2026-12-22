@@ -485,7 +485,7 @@ export default function HomeScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={KEYBOARD_DISMISS_MODE}
       >
-        <View className="gg-page flex-1 gap-3 pb-3 pt-2">
+        <View className="gg-page grow gap-3 pb-3 pt-2">
           <ScreenHeader>
             <GridgoLogo role={logoRoleForClientAccount(user?.accountType)} />
           </ScreenHeader>
@@ -592,7 +592,7 @@ export default function HomeScreen() {
 
               <View
                 testID="home-bottom-tiles"
-                className={stackBottomTiles ? "mt-2 flex-col gap-3" : "mt-2 flex-row items-stretch gap-3"}
+                className={stackBottomTiles ? "flex-col gap-3" : "flex-row items-stretch gap-3"}
               >
                 {/* A bare column: flex-basis counts a tile's own padding and border, and only the left tile carries them. */}
                 <View

@@ -47,7 +47,7 @@ beforeEach(() => {
 it("keeps the Express tile alone when nothing is live", async () => {
   api.getHomePromotions.mockResolvedValue({ promotions: [] });
   await renderHome(<HomeScreen />);
-  expect(await screen.findByLabelText("Express. Print your docs now")).toBeTruthy();
+  expect(await screen.findByLabelText("Express. Print docs now")).toBeTruthy();
   expect(screen.queryByTestId("home-rotating-scroll")).toBeNull();
 });
 
