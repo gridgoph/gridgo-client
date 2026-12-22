@@ -36,38 +36,37 @@ type Props = {
  * and this card is the record it sits under.
  */
 export function JobCompleteCard({ order, paidComplaint, compact = false }: Props) {
-  const [issues, setIssues] = useState<Issue[] | null>(null);
+  const [result, setResult] = useState<{ orderId: string; issues: Issue[] } | null>(null);
 
   useEffect(() => {
     let live = true;
     api
       .listIssues(order.id)
       .then((list) => {
-        if (live) setIssues(list);
+        if (live) setResult({ orderId: order.id, issues: list });
       })
       .catch(() => {
-        if (live) setIssues(null);
+        if (live) setResult(null);
       });
     return () => {
       live = false;
     };
   }, [order.id]);
 
-  const summary = summarizeJobComplete(order, issues, paidComplaint);
+  const summary = summarizeJobComplete(order, result?.orderId === order.id ? result.issues : null, paidComplaint);
 
   return (
     <View
-      className="gg-card gap-4"
+      className="gg-card gap-3"
+      accessible={compact}
       accessibilityRole="summary"
-      accessibilityLabel={`${summary.headline}. ${summary.body}`}
+      accessibilityLabel={compact ? `${summary.headline}. ${summary.body}` : undefined}
     >
-      <View className="flex-row items-center gap-4">
-        <CompletedMark size={44} />
-        <View className="flex-1 gap-1">
-          <Text className="text-h3 text-text-primary">{summary.headline}</Text>
-          <Text className="text-body text-text-secondary">{summary.body}</Text>
-        </View>
+      <View className="flex-row items-center gap-2">
+        <CompletedMark size={28} />
+        <Text className="flex-1 text-h3 text-text-primary" accessibilityRole="header">{summary.headline}</Text>
       </View>
+      <Text className="text-body text-text-secondary">{summary.body}</Text>
       {compact ? null : (
         <View>
           {summary.facts.map((fact) => (

@@ -31,7 +31,7 @@ describe("a Founding Tester survey", () => {
     expect(surveyReward(tester)).toEqual({ kind: "founding_tester" });
     const words = [rewardBadge(tester), rewardOffer(tester), rewardMeterLine(1, surveyReward(tester)), rewardMeterLine(3, surveyReward(tester))];
     for (const line of words) expect(line).not.toMatch(/₱|\d+\.\d{2}/);
-    expect(rewardBadge(tester)).toBe("Counts as your Founding User survey step. Your voucher comes with all five steps.");
+    expect(rewardBadge(tester)).toBe("Founding User step. Finish all five to qualify for a voucher.");
     expect(rewardMeterLine(1, surveyReward(tester))).toBe("1 of 3 answered. 2 more to finish your Founding User survey step.");
     expect(rewardMeterLine(3, surveyReward(tester))).toBe("Ready to send. It finishes your Founding User survey step.");
   });

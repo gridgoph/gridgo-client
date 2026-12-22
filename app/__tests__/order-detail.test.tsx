@@ -1095,7 +1095,7 @@ describe("OrderDetailScreen", () => {
       expect(screen.queryByText("Get these on your phone")).toBeNull();
       expect(screen.queryByText("Get GRIDGO news on this phone")).toBeNull();
       // The rating prompt stays the finished job's one action.
-      expect(screen.getByText("How did it go?")).toBeTruthy();
+      expect(screen.getByText("Print rating")).toBeTruthy();
     });
 
     it("tells a client who reported a problem that it was settled, not that nothing happened", async () => {

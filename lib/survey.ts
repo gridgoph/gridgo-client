@@ -421,7 +421,7 @@ export function rewardBadge(
   const reward = surveyReward(survey, rewardMinor);
   if (!reward) return null;
   return reward.kind === "founding_tester"
-    ? "Counts as your Founding User survey step. Your voucher comes with all five steps."
+    ? "Founding User step. Finish all five to qualify for a voucher."
     : `${reward.amount} voucher for the first three answers`;
 }
 

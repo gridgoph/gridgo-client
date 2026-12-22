@@ -1,6 +1,8 @@
 import { useRouter, type Href } from "expo-router";
-import { ChevronRight, CircleCheck, MessageSquareText, Ticket } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { ChevronRight, CircleCheck } from "lucide-react-native";
+import { Text, View, useWindowDimensions } from "react-native";
+import { PrintSticker } from "@/components/PrintSticker";
+import { useFontScale } from "@/hooks/useFontScale";
 import { Pressable } from "@/components/Pressable";
 
 import { PrimaryButton } from "@/components/PrimaryButton";
@@ -47,45 +49,43 @@ export function SurveyCard({ orderId, primary }: { orderId: string; primary: boo
   const error = useSurvey((state) => state.errors[orderId] ?? null);
   const dismiss = useSurvey((state) => state.dismiss);
   const rewardMinor = usePromotions((state) => surveyRewardAmount(state.data));
+  const { width } = useWindowDimensions();
+  const stacked = useFontScale() * 202 + 104 > width;
   const now = useServerNow(60_000);
-  const view = surveyView(survey, now);
+  const view = surveyView(survey?.orderId === orderId ? survey : null, now);
   if (!view) return null;
 
   const open = () => router.push(surveyRoute(orderId, "order") as Href);
 
   if (view.kind === "invite") {
     const reward = rewardBadge(view.survey, rewardMinor);
+    const Answer = primary ? PrimaryButton : SecondaryButton;
     return (
-      <View className="gg-card gap-4" testID="survey-card">
-        <View className="gap-2">
-          <Text className="text-h3 text-text-primary">How did your order go?</Text>
-          <Text className="text-body text-text-secondary">
-            Three quick questions, and a few more if you like. About 30 seconds.
-          </Text>
+      <View className="gg-card gap-3" testID="survey-card">
+        <View className="gap-1">
+          <View className="flex-row items-center gap-2">
+            <PrintSticker name="receipt" size={28} />
+            <Text className="flex-1 text-h3 text-text-primary">GRIDGO survey</Text>
+          </View>
+          <Text className="text-body text-text-secondary">3 questions · About 30 seconds</Text>
         </View>
         {reward ? (
-          <View className="flex-row items-center gap-3 rounded-field bg-surface-variant px-3 py-2">
-            <Ticket size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            <Text className="flex-1 text-body text-text-primary">
-              {reward}
-            </Text>
+          <View className="flex-row items-start gap-2">
+            <PrintSticker name="gift" size={22} />
+            <Text className="flex-1 text-caption text-text-secondary">{reward}</Text>
           </View>
         ) : null}
-        <Text className="text-caption text-text-muted">{openUntilLine(view.survey)}</Text>
+        <Text className="text-caption text-text-secondary">{openUntilLine(view.survey)}</Text>
         {error ? <Text className="text-caption text-error" accessibilityRole="alert">{error}</Text> : null}
-        <View className="gap-2">
-          {primary ? (
-            <PrimaryButton label="Answer the survey" onPress={open} disabled={busy != null} />
-          ) : (
-            <SecondaryButton label="Answer the survey" onPress={open} disabled={busy != null} />
-          )}
+        <View className={stacked ? "gap-1" : "flex-row items-center gap-3"}>
+          <Answer label="Answer survey" accessibilityLabel="Answer the survey" onPress={open} disabled={busy != null} className={stacked ? undefined : "flex-1"} />
           <Pressable
             onPress={() => void dismiss(orderId)}
             disabled={busy != null}
             accessibilityRole="button"
             accessibilityLabel="Skip the survey"
             accessibilityState={{ disabled: busy != null }}
-            className="gg-touch items-center justify-center"
+            className="gg-touch min-w-16 items-center justify-center"
             style={({ pressed }) => (pressed ? { opacity: 0.6 } : busy ? { opacity: 0.38 } : undefined)}
           >
             <Text className="text-button text-text-secondary">{busy === "dismissing" ? "Skipping…" : "Skip"}</Text>
@@ -115,7 +115,7 @@ export function SurveyCard({ orderId, primary }: { orderId: string; primary: boo
       {sent ? (
         <CircleCheck size={20} color={colors.success} strokeWidth={2} aria-hidden />
       ) : (
-        <MessageSquareText size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
+        <PrintSticker name="receipt" size={24} />
       )}
       <View className="flex-1 gap-0.5">
         <Text className="text-body font-medium text-text-primary">{title}</Text>

@@ -4,7 +4,8 @@ import { CashOrderCard } from "@/components/CashOrderCard";
 import { cashDebtOutstanding, cashOrderLine, isCashOrder } from "@/lib/cash";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { PrintSticker } from "@/components/PrintSticker";
-import { ChevronRight, Share2, Star } from "lucide-react-native";
+import { RatingStar } from "@/components/icons/RatingStar";
+import { ChevronRight, Share2 } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -718,11 +719,11 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
           be the screen's second yellow control.
         */
         <View className="gg-card gap-3 p-4">
-          <Text className="text-h3 text-text-primary">How did it go?</Text>
-          <Text className="text-body text-text-secondary">
-            Rate this job and GRIDGO sends your next one to a shop that did well by
-            you. Three questions, and it takes a moment.
-          </Text>
+          <View className="flex-row items-center gap-2">
+            <RatingStar size={28} filled />
+            <Text className="flex-1 text-h3 text-text-primary">Print rating</Text>
+          </View>
+          <Text className="text-body text-text-secondary">Quality, speed and value</Text>
           <PrimaryButton
             label="Rate this order"
             onPress={() =>
@@ -1120,16 +1121,10 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
  * answers "did I rate this?" without a control that has nothing left to do.
  */
 function RatedNote() {
-  const colors = useThemeColors();
   return (
-    <View className="gg-card flex-row items-center gap-3" accessible accessibilityRole="text">
-      <Star size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-      <View className="flex-1 gap-0.5">
-        <Text className="text-body font-medium text-text-primary">You rated this order</Text>
-        <Text className="text-caption text-text-muted">
-          Thank you. GRIDGO uses it to choose the shop for your next job.
-        </Text>
-      </View>
+    <View className="flex-row items-center gap-2 px-1" accessible accessibilityRole="text">
+      <RatingStar size={22} filled />
+      <Text className="flex-1 text-body font-medium text-text-primary">You rated this order</Text>
     </View>
   );
 }

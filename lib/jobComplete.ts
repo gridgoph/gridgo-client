@@ -110,16 +110,16 @@ export function summarizeJobComplete(
   } else {
     switch (outcome) {
       case "none":
-        body = `Your order was ${handover} and the check window closed with nothing reported.${settled} This job is closed, and nothing more is needed from you.`;
+        body = `Your order was ${handover} and the check window closed with nothing reported.${settled}`;
         break;
       case "resolved":
-        body = `Your order was ${handover}. The problem you reported was settled by Operations, and this job is now closed.${settled}`;
+        body = `Your order was ${handover}. The problem you reported was settled by Operations.${settled}`;
         break;
       case "open":
-        body = `Your order was ${handover}. Your report is still with Operations, and you will be notified when there is a decision.`;
+        body = `Your order was ${handover}. Your report is still with Operations. We’ll notify you of the decision.`;
         break;
       default:
-        body = `Your order was ${handover} and the check window has closed.${settled} This job is closed.`;
+        body = `Your order was ${handover} and the check window has closed.${settled}`;
     }
   }
 
