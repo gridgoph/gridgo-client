@@ -103,9 +103,11 @@ describe("WhenScreen, with an order already started", () => {
     try {
       mockParams.current = { mode: "group", lineIds: "cline_2", label: "Shop A", subcategory: "brochures" };
       const cart = datedCart();
+      // Midnight on the phone's clock, which is the clock a picked day is read on.
+      const ready = new Date(2026, 9, 16).toISOString();
       const groups = cart.groups!.map((group) =>
         group.lineIds.includes("cline_2")
-          ? { ...group, scheduling: { status: "secured", earliestReadyBy: "2026-10-15T16:00:00.000Z", securedReadyBy: "2026-10-15T16:00:00.000Z" } }
+          ? { ...group, scheduling: { status: "secured", earliestReadyBy: ready, securedReadyBy: ready } }
           : group);
       useCart.setState({ cart: { ...cart, groups } });
       api.deadlineDays.mockResolvedValue({

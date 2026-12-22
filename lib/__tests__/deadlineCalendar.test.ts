@@ -375,7 +375,8 @@ describe("today's last order time", () => {
       { day: "2027-01-01", state: "open", status: "secured" },
       { day: "2027-01-02", state: "open", status: "secured" },
     ];
-    const shop = { status: "secured", earliestReadyBy: "2026-12-31T16:00:00.000Z", securedReadyBy: "2027-01-02T01:00:00.000Z" };
+    // On the phone's clock, as `deadlineFor` is: a fixed UTC time falls on another day elsewhere.
+    const shop = { status: "secured", earliestReadyBy: new Date(2027, 0, 1).toISOString(), securedReadyBy: new Date(2027, 0, 2, 9).toISOString() };
 
     it("offers only days this shop can make, each with the shop's own ready time", () => {
       expect(daysForShop(days, shop).map((entry) => [entry.status, entry.reason, entry.readyBy])).toEqual([
