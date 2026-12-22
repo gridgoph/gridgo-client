@@ -19,6 +19,8 @@ type Props = {
   onChange: (signature: Signature) => void;
   disabled?: boolean;
   height?: number;
+  /** Wait for the signing gesture before scrolling its parent. */
+  parentScroll?: ReturnType<typeof Gesture.Native>;
 };
 
 /** On web the pad also takes a mouse, and the page must not scroll or select under it. */
@@ -29,19 +31,20 @@ const WEB_SURFACE = Platform.OS === "web" ? ({ touchAction: "none", userSelect: 
  *
  * Black ink on white paper in both themes, like the claim slip: the PNG GRIDGO
  * keeps is black on white, and the pad shows exactly that. The stroke is
- * tracked by react-native-gesture-handler, and the pad is drawn on a screen
- * of its own that does not scroll (`app/approval/sign.tsx`), so nothing
- * competes with a downstroke; on web the same gesture takes a mouse or a
+ * tracked by react-native-gesture-handler. A stroke inside the pad takes
+ * priority over the surrounding page. Web also accepts a mouse or a
  * finger. A drag that leaves the box keeps drawing on its edge.
  *
  * Clearing is the caller's control, outside the pad, so it can never be hit
  * by a stroke.
  */
-export function SignaturePad({ value, onChange, disabled = false, height = 180 }: Props) {
+export function SignaturePad({ value, onChange, disabled = false, height = 180, parentScroll }: Props) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [live, setLive] = useState<SignaturePoint[] | null>(null);
   // The stroke under the pen, read by the gesture's callbacks between renders.
   const stroke = useSharedValue<SignaturePoint[]>([]);
+  // The last finger left the pad by itself, rather than the system taking the touch.
+  const lifted = useSharedValue(false);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height: measured } = event.nativeEvent.layout;
@@ -62,7 +65,7 @@ export function SignaturePad({ value, onChange, disabled = false, height = 180 }
       stroke.set(grown);
       setLive(grown);
     };
-    return Gesture.Pan()
+    const gesture = Gesture.Pan()
       .withTestId("signature-pad")
       .enabled(!disabled && width > 0)
       .runOnJS(true)
@@ -70,19 +73,27 @@ export function SignaturePad({ value, onChange, disabled = false, height = 180 }
       .shouldCancelWhenOutside(false)
       .onBegin((event) => {
         const first = [point(event.x, event.y)];
+        lifted.set(false);
         stroke.set(first);
         setLive(first);
       })
       // The move that activates the pan arrives as `onStart`, every later one as `onUpdate`.
       .onStart((event) => extend(event.x, event.y))
       .onUpdate((event) => extend(event.x, event.y))
-      .onFinalize(() => {
+      .onTouchesUp((event) => {
+        if (event.numberOfTouches === 0) lifted.set(true);
+      })
+      // A pan starts on iPhone and web only once the finger moves, so a still
+      // tap (the dot on an "i") ends as a failed gesture. Only a stroke the
+      // system took away is dropped.
+      .onFinalize((_event, success) => {
         const done = stroke.get();
-        if (done.length) onChange({ width, height: tall, strokes: [...base.strokes, done] });
+        if ((success || lifted.get()) && done.length) onChange({ width, height: tall, strokes: [...base.strokes, done] });
         stroke.set([]);
         setLive(null);
       });
-  }, [disabled, height, onChange, size, stroke, value]);
+    return parentScroll ? gesture.blocksExternalGesture(parentScroll) : gesture;
+  }, [disabled, height, lifted, onChange, parentScroll, size, stroke, value]);
 
   const strokes = [...(value?.strokes ?? []), ...(live ? [live] : [])];
   const blank = strokes.length === 0;
@@ -127,10 +138,8 @@ export function SignaturePad({ value, onChange, disabled = false, height = 180 }
           </Svg>
         ) : null}
         {blank ? (
-          <View pointerEvents="none" className="absolute bottom-3 left-5 right-5">
-            <Text className="text-caption text-slip-ink-muted">
-              {Platform.OS === "web" ? "Sign above the line with your finger or mouse" : "Sign above the line with your finger"}
-            </Text>
+          <View pointerEvents="none" className="absolute inset-x-4 bottom-12 top-2 items-center justify-center">
+            <Text className="text-center text-body text-slip-ink-muted">Sign here</Text>
           </View>
         ) : null}
       </View>

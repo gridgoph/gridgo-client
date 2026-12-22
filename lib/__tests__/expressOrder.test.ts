@@ -27,6 +27,12 @@ describe("expressView", () => {
     expect(expressView(order({}), "Corner Print")).toMatchObject({ phase: "checking", railIndex: 0, cancellable: true });
   });
 
+  it("distinguishes payment review from a shop yet to receive a paid order", () => {
+    const sending = order({});
+    expect(expressView({ ...sending, state: "initial_payment_review" }, "Shop").title).toBe("Payment review");
+    expect(expressView({ ...sending, state: "payment_authorized" }, "Shop").line).not.toMatch(/payment/);
+  });
+
   it("is sending once the five minutes run", () => {
     const view = expressView(order({ acceptBy: "2026-11-19T01:05:00.000Z" }), "Corner Print");
     expect(view).toMatchObject({ phase: "sending", title: "Sending to Corner Print…", cancellable: true });
@@ -50,6 +56,16 @@ describe("expressView", () => {
     ["delivered", "done", 3],
   ])("maps %s", (status, phase, railIndex) => {
     expect(expressView(order({ status }), "Shop")).toMatchObject({ phase, railIndex, cancellable: false });
+  });
+
+  // Redmi check, 23 Dec 2026: the package was still at the shop.
+  it.each([
+    ["ready_for_dispatch", "Ready for the rider", "A rider collects it from the shop next."],
+    ["rider_assigned", "Ready for the rider", "A rider is collecting it from the shop."],
+    ["picked_up", "On its way", "A rider is bringing your print."],
+    ["out_for_delivery", "On its way", "A rider is bringing your print."],
+  ] as const)("says where a delivery is at %s", (state, title, line) => {
+    expect(expressView({ ...order({ status: "ready" }, "delivery"), state }, "Shop")).toMatchObject({ title, line, phase: "on_the_way" });
   });
 
   it("is ready with a code for pickup and on its way for delivery", () => {

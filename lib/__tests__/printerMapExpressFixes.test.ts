@@ -109,7 +109,7 @@ describe("night and no-shop states", () => {
     expect(
       noShopNotice({ greyed: cards, pause: { opens: "8:00 AM tomorrow", known: true }, canSwitch: true, now: NOW }),
     ).toEqual({
-      title: "No printer can take this Express order",
+      title: "Express unavailable",
       body: "Delivery opens at 8:00 AM tomorrow. Switch to Pick up to see which shops can take it now.",
     });
   });

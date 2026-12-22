@@ -1,163 +1,193 @@
-import { useCallback, useEffect, useState } from "react";
-import { Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { Keyboard, Text, View } from "react-native";
 
 import { DropoffDetails } from "@/components/DropoffDetails";
 import { DropoffLocator } from "@/components/DropoffLocator";
+import { EmptyState } from "@/components/EmptyState";
+import { ErrorScreenState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
+import { PrintSticker } from "@/components/PrintSticker";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { SkeletonBlock } from "@/components/Skeleton";
 import { useDropoffEditor } from "@/hooks/useDropoffEditor";
+import { editableAddress } from "@/lib/address";
 import * as api from "@/lib/api";
-import { parseAddress } from "@/lib/address";
-import { userFacingError } from "@/lib/copy";
-import { HOME_LABEL, isHomeLabel, isWorkLabel, WORK_LABEL } from "@/lib/savedPlaces";
+import { SAVED_PLACES_READ_ERROR, userFacingError } from "@/lib/copy";
+import { HOME_LABEL, WORK_LABEL } from "@/lib/savedPlaces";
 import { isGeoPoint } from "@/lib/tracking";
 import { useExpress } from "@/store/express";
+import { useSession } from "@/store/session";
 
-/**
- * Add or confirm a saved place. Same editor as Where is it going?, without
- * applying the pin to a basket — Account is not checkout.
- */
+type Params = {
+  preset?: string;
+  addressId?: string;
+  lat?: string;
+  lng?: string;
+  for?: string;
+};
+
 export default function SavedPlaceScreen() {
-  const router = useRouter();
-  const { preset, addressId, lat, lng, for: forFlow } = useLocalSearchParams<{
-    preset?: string;
-    addressId?: string;
-    /** A spot pressed on the Express map (gridgo-client#499), pinned here to be named. */
-    lat?: string;
-    lng?: string;
-    /** `express`: the saved place becomes the Express order's place. */
-    for?: string;
-  }>();
-  const pressed = { lat: Number(lat), lng: Number(lng) };
-  const spot = lat && lng && isGeoPoint(pressed) ? pressed : null;
+  const params = useLocalSearchParams<Params>();
+  const owner = useSession((state) => state.user?.id);
+  const key = [owner, params.addressId, params.preset, params.lat, params.lng, params.for].join("|");
+  return <PlaceEditor key={key} {...params} owner={owner} />;
+}
 
-  const lockedLabel =
-    preset === "home" ? HOME_LABEL : preset === "work" ? WORK_LABEL : "";
+function PlaceEditor({ addressId, preset, lat, lng, for: forFlow, owner }: Params & { owner?: string }) {
+  const router = useRouter();
+  const spot = !addressId && lat && lng ? { lat: Number(lat), lng: Number(lng) } : null;
+  const hasSpot = !!spot && isGeoPoint(spot);
+  const presetLabel = preset === "home" ? HOME_LABEL : preset === "work" ? WORK_LABEL : "";
+  const lockedLabel = addressId ? "" : presetLabel;
   const editor = useDropoffEditor({
     initialLabel: lockedLabel,
-    skipPrePin: Boolean(addressId) || spot != null,
+    skipPrePin: Boolean(addressId) || hasSpot,
   });
-
-  // The spot pressed on the map is the pin; the street is read from it.
-  useEffect(() => {
-    if (spot) editor.pickPin(spot);
-    // Once, for the spot this screen was opened with.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lat, lng]);
-
+  const { loadSaved } = editor;
+  const [original, setOriginal] = useState<api.ClientAddress | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [loadedId, setLoadedId] = useState<string | null>(null);
+  const pending = useRef<symbol | null>(null);
+
+  useEffect(() => {
+    // Pressing a spot on the Express map pre-fills the pin once.
+    if (spot && hasSpot) editor.pickPin(spot);
+    return () => { pending.current = null; };
+    // Route inputs are stable for the lifetime of this keyed editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!addressId) return;
     let cancelled = false;
     void api.listAddresses().then((addresses) => {
       if (cancelled) return;
-      const existing = addresses.find((row) => row.id === addressId);
-      if (!existing) return;
-      const parts = parseAddress(existing.addressLine);
-      editor.loadSaved({
-        label: existing.label,
-        line1: parts.line1,
-        landmark: parts.landmark,
-        point: { lat: existing.point.lat, lng: existing.point.lng },
+      const address = addresses.find((row) => row.id === addressId);
+      if (!address) {
+        setMissing(true);
+        return;
+      }
+      loadSaved({
+        label: address.label,
+        ...editableAddress(address.addressLine),
+        point: { lat: address.point.lat, lng: address.point.lng },
       });
-      setLoadedId(existing.id);
+      setOriginal(address);
+    }).catch((error) => {
+      if (!cancelled) setLoadError(userFacingError(error, SAVED_PLACES_READ_ERROR));
     });
-    return () => {
-      cancelled = true;
-    };
-    // Load once per id; the editor object is stable enough for this screen.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addressId]);
+    return () => { cancelled = true; };
+  }, [addressId, attempt, loadSaved]);
 
-  const heading = lockedLabel
-    ? `Add ${lockedLabel.toLowerCase()}`
-    : loadedId
-      ? editor.label.trim() || "Saved place"
-      : "Add a place";
+  // Never present a blank creation form while an existing address is loading.
+  if (addressId && !original) {
+    return (
+      <FormScreen>
+        {missing ? (
+          <View className="gg-page pt-4">
+            <EmptyState
+              title="Address removed"
+              illustration={<PrintSticker name="pin" size={52} />}
+              body="This address is no longer in Saved Places."
+              actionLabel="View saved places"
+              onAction={() => router.dismissTo("/saved-places")}
+            />
+          </View>
+        ) : loadError ? (
+          <ErrorScreenState
+            label="Couldn’t open address"
+            body={loadError}
+            onRetry={() => { setLoadError(null); setAttempt((n) => n + 1); }}
+          />
+        ) : (
+          <View className="gg-page gap-3 pt-3" accessible accessibilityLabel="Loading address">
+            <SkeletonBlock className="h-12 rounded-field" />
+            <SkeletonBlock className="h-64 rounded-card" />
+          </View>
+        )}
+      </FormScreen>
+    );
+  }
 
-  const save = useCallback(async () => {
+  const label = lockedLabel || editor.saveLabel;
+  const previous = original ? editableAddress(original.addressLine) : null;
+  const unchanged = !!original && !!previous && original.label === label &&
+    previous.line1 === editor.line1.trim() && previous.landmark === editor.landmark.trim() &&
+    original.point.lat === editor.point?.lat && original.point.lng === editor.point?.lng;
+  const heading = original?.label || (lockedLabel ? `Add ${lockedLabel.toLowerCase()}` : "Add a place");
+  // POST /me/addresses always creates a new row. A copy never removes or
+  // replaces the existing default and never changes an open basket.
+  const action = unchanged ? (forFlow === "express" ? "Use this address" : "Done")
+    : original ? "Save a copy" : "Save this address";
+
+  async function save() {
+    if (pending.current || useSession.getState().user?.id !== owner) return;
     editor.setTouched(true);
-    if (!editor.ready || !editor.point || busy) return;
+    if (!editor.point || (!unchanged && !editor.ready)) return;
+    const token = Symbol();
+    pending.current = token;
+    Keyboard.dismiss();
     setBusy(true);
     setSaveError(null);
-    const label = lockedLabel || editor.saveLabel;
     try {
-      const existing = loadedId ? (await api.listAddresses()).find((row) => row.id === loadedId) : null;
-      const unchanged =
-        existing &&
-        existing.addressLine === editor.addressLine &&
-        existing.point.lat === editor.point.lat &&
-        existing.point.lng === editor.point.lng &&
-        existing.label === label;
-      if (!unchanged) {
-        const saved = await api.saveAddress({
-          label,
-          addressLine: editor.addressLine,
-          point: { ...editor.point, label: editor.addressLine },
-          isDefault: false,
+      const saved = unchanged && original ? original : await api.saveAddress({
+        label,
+        addressLine: editor.addressLine,
+        point: { ...editor.point, label: editor.addressLine },
+        isDefault: false,
+      });
+      if (pending.current !== token || useSession.getState().user?.id !== owner) return;
+      if (forFlow === "express") {
+        useExpress.getState().setPlace({
+          lat: saved.point.lat,
+          lng: saved.point.lng,
+          label: saved.addressLine || saved.label,
+          addressId: saved.id,
         });
-        if (forFlow === "express") {
-          useExpress.getState().setPlace({
-            lat: saved.point.lat,
-            lng: saved.point.lng,
-            label: saved.addressLine || saved.label,
-            addressId: saved.id,
-          });
-        }
       }
       router.back();
     } catch (error) {
-      setSaveError(
-        userFacingError(error, "GRIDGO could not save that address. Try again in a moment."),
-      );
+      if (pending.current !== token) return;
+      pending.current = null;
+      setSaveError(userFacingError(error, "Couldn’t save this address. Try again."));
       setBusy(false);
     }
-  }, [busy, editor, forFlow, loadedId, lockedLabel, router]);
+  }
 
-  const labelLocked = Boolean(lockedLabel) || (loadedId ? isHomeLabel(editor.label) || isWorkLabel(editor.label) : false);
+  const guidance = editor.touched && !editor.ready && !unchanged
+    ? editor.outside ? "Move the pin inside Davao City."
+    : editor.reversing || editor.locating ? "Checking your pin…"
+    : editor.point ? "Enter the street and building."
+    : "Search or tap the map to set a pin."
+    : null;
 
   return (
-    <FormScreen>
-      <View className="gg-page gap-8 pb-16 pt-2">
-        <View className="gap-3">
-          <Text className="text-h1 text-text-primary">{heading}</Text>
-          <Text className="text-body-lg text-text-secondary">
-            Search, use your location, or tap the map. GRIDGO prices delivery from this pin.
-          </Text>
-        </View>
-
-        <DropoffLocator editor={editor} />
-        <DropoffDetails
-          editor={editor}
-          labelLocked={labelLocked}
-          namePlaceholder={lockedLabel || "Shop"}
-        />
-
-        {editor.notice ? <Text className="text-body text-text-secondary">{editor.notice}</Text> : null}
-        {saveError ? <Text className="text-body text-error">{saveError}</Text> : null}
-
-        <View className="gap-3">
-          <PrimaryButton
-            label={busy ? "Saving…" : "Save this address"}
-            onPress={() => void save()}
-            disabled={busy}
-          />
-          {editor.touched && !editor.ready ? (
-            <Text className="text-center text-caption text-text-muted">
-              {editor.outside
-                ? "Move the pin into Davao City — GRIDGO only delivers there."
-                : editor.reversing || editor.locating
-                ? "Wait a moment — the map is still reading this pin."
-                : editor.point
-                ? "Add the street and number so a rider can find it."
-                : "Search, use your location, or tap the map — GRIDGO prices delivery from this pin."}
+    <FormScreen
+      footer={
+        <View className="gg-page gap-2 bg-canvas py-2">
+          {saveError || guidance ? (
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-caption text-error">
+              {saveError || guidance}
             </Text>
           ) : null}
+          <PrimaryButton label={busy ? "Saving…" : action} onPress={() => void save()} disabled={busy} />
         </View>
+      }
+    >
+      <View className="gg-page gap-4 pb-5 pt-2" pointerEvents={busy ? "none" : "auto"}>
+        <View className="gap-1">
+          <Text accessibilityRole="header" className="text-h2 text-text-primary">{heading}</Text>
+          <Text className="text-body text-text-secondary">
+            {original ? "Changes save as a copy." : "The map pin sets your delivery fee."}
+          </Text>
+        </View>
+        <DropoffLocator editor={editor} />
+        <DropoffDetails editor={editor} labelLocked={!!lockedLabel} namePlaceholder={lockedLabel || "Studio"} />
+        {editor.notice ? <Text className="text-body text-text-secondary">{editor.notice}</Text> : null}
       </View>
     </FormScreen>
   );

@@ -1,8 +1,9 @@
-import { AlertCircle, Award, Clock, Plus, Ticket } from "lucide-react-native";
+import { CircleAlert, Clock, Plus, Ticket } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { HOME_TILE_MIN_HEIGHT, HomeTileSlots } from "@/components/HomeTileSlots";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { fontFamily } from "@/constants/fonts";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -85,7 +86,7 @@ function TileBody({
       return (
         <HomeTileSlots
           onIntrinsicHeight={onIntrinsicHeight}
-          top={<Overline text="FOUNDING USER" icon={<Award size={18} color={colors.textPrimary} strokeWidth={2} />} />}
+          top={<Overline text="FOUNDING USER" icon={<QuickActionIcon name="missions" disabled={false} size={22} />} />}
           title={
             <Text className="text-text-primary" style={{ fontFamily: fontFamily.black, fontSize: 24, lineHeight: 26 }}>
               {view.done}
@@ -104,7 +105,7 @@ function TileBody({
               text={view.more ? `YOUR ORDER · +${view.more}` : "YOUR ORDER"}
               icon={
                 view.needsAction ? (
-                  <AlertCircle size={16} color={colors.warning} strokeWidth={2} />
+                  <CircleAlert size={16} color={colors.warning} strokeWidth={2} aria-hidden />
                 ) : view.needsPayment ? (
                   <Clock size={16} color={colors.warning} strokeWidth={2} />
                 ) : undefined
@@ -115,7 +116,7 @@ function TileBody({
           subtitle={
             view.detail ? (
               <View className="flex-row items-center gap-1" style={{ minWidth: 0 }}>
-                {view.overdue ? <AlertCircle size={14} color={colors.error} strokeWidth={2} /> : null}
+                {view.overdue ? <CircleAlert size={14} color={colors.error} strokeWidth={2} aria-hidden /> : null}
                 <Text
                   className={view.overdue ? "shrink text-caption text-error" : "shrink text-caption text-text-secondary"}
                   style={{ lineHeight: 18 }}

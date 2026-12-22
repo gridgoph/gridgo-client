@@ -45,7 +45,7 @@ it("keeps the screenshot while OCR is reading it, then drops it after a successf
   mockRead.mockImplementation(() => new Promise((resolve) => { finish = () => resolve({ text: "", confidence: 0 }); }));
   const { result } = await renderHook(useProof);
   await act(async () => result.current.pick());
-  expect(usePayment.getState().proof.phase).toBe("stored");
+  expect(usePayment.getState().proof).toMatchObject({ phase: "stored", localUri: null });
   expect(mockDiscard).not.toHaveBeenCalledWith(file.uri);
   await act(async () => finish());
   expect(mockDiscard).toHaveBeenCalledWith(file.uri);

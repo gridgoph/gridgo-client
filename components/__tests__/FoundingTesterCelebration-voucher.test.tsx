@@ -16,7 +16,7 @@ it("plays over the order a survey finished, and leads to the voucher", async () 
   await renderCelebration();
   expect(await screen.findByText(CELEBRATION_TITLE)).toBeTruthy();
 
-  fireEvent.press(screen.getByText("See my voucher"));
+  await fireEvent.press(screen.getByText("See my voucher"));
 
   expect(mockPush).toHaveBeenCalledWith("/vouchers");
   expect(useFoundingTester.getState().showing).toBeNull();

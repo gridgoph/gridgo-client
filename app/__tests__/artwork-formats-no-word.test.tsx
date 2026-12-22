@@ -67,7 +67,7 @@ it("lists the accepted types and says Word is not one of them before the picker 
   for (const name of ["JPEG", "PDF", "PNG"]) expect(screen.getByText(name)).toBeTruthy();
   expect(screen.getByText("Up to 100 MB.")).toBeTruthy();
   expect(
-    screen.getByText("Flyers does not take Word files. Save your document as a PDF first, then choose the PDF."),
+    screen.getByText("Save Word files as PDF before uploading to Flyers."),
   ).toBeTruthy();
 
   fireEvent.press(screen.getByLabelText("Upload from phone"));

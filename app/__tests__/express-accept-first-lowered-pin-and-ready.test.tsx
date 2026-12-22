@@ -84,7 +84,7 @@ it("keeps the lowered total (₱19.25) on the Ready for pickup map backdrop too"
       tracker: pinTracker({ status: "ready", readyBy: ORDER_PROMISE }),
     },
   );
-  await renderScreen(<PickupPinScreen order={ready} stage="ready" now={RUN_NOW} onResult={jest.fn()} />);
+  await renderScreen(<PickupPinScreen order={ready} stage="ready" now={RUN_NOW} onResult={jest.fn()} onDetails={jest.fn()} />);
   const html = screen.getByTestId("printer-map").props.source.html as string;
   expect(html).toContain("₱19.25");
   expect(html).not.toContain('"₱24"');

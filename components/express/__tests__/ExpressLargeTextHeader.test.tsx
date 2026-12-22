@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react-native";
 import { useWindowDimensions } from "react-native";
 
 import { ExpressHeaderPill } from "@/components/express/ExpressChrome";
+import { ExpressRail } from "@/components/express/ExpressOrderCards";
 import { pinTitle } from "@/components/express/PickupPinScreens";
 import { expressPillCompact } from "@/lib/headerTitle";
 
@@ -26,6 +27,19 @@ describe("Express header at large text", () => {
     expect(pinTitle("ready", 1)).toBe("Ready for pickup");
     expect(pinTitle("on_my_way", 1)).toBe("On my way");
     expect(expressPillCompact(1.29)).toBe(false);
+  });
+
+  it("moves progress to one full-width line when four words would break apart", async () => {
+    setFontScale(1);
+    const view = await render(<ExpressRail index={1} pickup />);
+    expect(screen.getByText("Printing")).toBeOnTheScreen();
+    expect(screen.getByText("Picked up")).toBeOnTheScreen();
+    setFontScale(2);
+    await view.rerender(<ExpressRail index={1} pickup />);
+    expect(screen.getByText("Step 2 of 4: Printing")).toBeOnTheScreen();
+    expect(screen.queryByText("Printing")).toBeNull();
+    await view.rerender(<ExpressRail index={3} pickup={false} />);
+    expect(screen.getByText("Step 4 of 4: Delivered")).toBeOnTheScreen();
   });
 
   it("shrinks the pill to its bolt and shortens the ready title from 1.3", async () => {

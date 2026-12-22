@@ -14,6 +14,7 @@
  *   here names the fee, its rate, or what is left of it.
  */
 
+import { isCalendarDate } from "@/lib/calendarDay";
 import {
   formatPhp,
   type ClientOrganization,
@@ -32,8 +33,8 @@ import {
  * `accountType` alone is not enough: sign-up lets a client *declare* an
  * organization, and only an approved case makes it one. During an officer
  * handover the case is pending again while the organization keeps its verified
- * officer and keeps ordering (5 Oct decision on #164) — so a pending case with
- * a current officer is still an approved organization.
+ * officer and keeps ordering. The same is true if Operations rejects the new
+ * officer. An initial application without a verified officer has no such access.
  */
 export function isApprovedOrganization(
   user: User | null,
@@ -41,9 +42,11 @@ export function isApprovedOrganization(
 ): boolean {
   if (!user || user.accountType !== "organization") return false;
   if (user.accountStatus && user.accountStatus !== "active") return false;
-  const status = user.approvalCase?.status;
+  if (organization && (organization.userId !== user.id || organization.approvalCase?.status === "suspended")) return false;
+  if (user.approvalCase?.kind !== "business_client") return false;
+  const status = user.approvalCase.status;
   if (status === "approved") return true;
-  return status === "pending" && Boolean(organization?.currentOfficer);
+  return (status === "pending" || status === "rejected") && Boolean(organization?.currentOfficer);
 }
 
 /* --------------------------------------------------------------------------
@@ -158,11 +161,9 @@ export const STATEMENT_NOTICE = "Not a tax document. Official receipts are issue
 
 /** A custom range GRIDGO will accept: both dates, in order, at most 366 days. */
 export function customRangeProblem(from: string, to: string): string | null {
-  const day = /^\d{4}-\d{2}-\d{2}$/;
-  if (!day.test(from) || !day.test(to)) return "Enter both dates as YYYY-MM-DD.";
+  if (!isCalendarDate(from) || !isCalendarDate(to)) return "Enter valid dates as YYYY-MM-DD.";
   const start = Date.parse(`${from}T00:00:00Z`);
   const end = Date.parse(`${to}T00:00:00Z`);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return "Enter both dates as YYYY-MM-DD.";
   if (end < start) return "The end date comes before the start date.";
   if ((end - start) / 86_400_000 + 1 > 366) return "Choose a period of a year or less.";
   return null;

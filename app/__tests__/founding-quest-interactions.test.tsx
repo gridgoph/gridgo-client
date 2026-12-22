@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 
 import FoundingTesterScreen from "@/app/founding-tester";
 import { foundingTesterView } from "@/lib/foundingTester";
@@ -103,6 +103,31 @@ it("plays Level clear once when GRIDGO confirms a new step, then closes on CONTI
   expect(useFoundingTester.getState().questMemory.u1?.seenSteps).toBe(2);
 });
 
+it("keeps the delivery scooter upgrade, next step and Continue in the same scrollable dialog", async () => {
+  const tracked = {
+    ...STEPS_TWO_DONE,
+    completedCount: 3,
+    missions: { ...STEPS_TWO_DONE.missions, tracked: true },
+  };
+  setUpTester(tracked);
+  api.getFoundingTester.mockResolvedValue({
+    serverTime: "2026-12-10T08:00:00.000Z",
+    foundingTester: tracked,
+    invites: { code: null, link: null, invited: 0, joined: 0, completed: 0 },
+  });
+  useFoundingTester.setState({ questMemory: { u1: { seenSteps: 2 } } });
+  await renderScreen(<FoundingTesterScreen />);
+
+  const dialog = within(await screen.findByTestId("quest-level-scroll"));
+  const badge = within(dialog.getByTestId("quest-upgrade-badge"));
+  expect(badge.getByText("NEW: DELIVERY SCOOTER")).toBeTruthy();
+  expect(dialog.getByLabelText("3 of 5 stars")).toBeTruthy();
+  expect(dialog.getByText("Receive your order")).toBeTruthy();
+  await fireEvent.press(dialog.getByRole("button", { name: "CONTINUE" }));
+  expect(screen.queryByTestId("quest-level-scroll")).toBeNull();
+  expect(useFoundingTester.getState().questMemory.u1?.seenSteps).toBe(3);
+});
+
 it("shows Quest complete after step 5 and spends the moment once its stars have popped", async () => {
   setUpTester(EARNED);
   api.getFoundingTester.mockResolvedValue({
@@ -132,7 +157,9 @@ it("opens and closes the ? help modal", async () => {
 
   await fireEvent.press(await screen.findByTestId("quest-help-button"));
   expect(screen.getByTestId("quest-help-modal")).toBeTruthy();
-  expect(screen.getByText("HOW IT WORKS")).toBeTruthy();
+  const help = within(screen.getByTestId("quest-help-modal-scroll"));
+  expect(help.getByText("HOW IT WORKS")).toBeTruthy();
+  expect(help.getByRole("button", { name: "GOT IT" })).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId("quest-help-close"));
   expect(screen.queryByTestId("quest-help-modal")).toBeNull();
@@ -153,11 +180,15 @@ it("plays Bug squashed and Friend joined once each when newly earned", async () 
   await renderScreen(<FoundingTesterScreen />);
 
   expect(await screen.findByTestId("quest-modal-bug_squashed")).toBeTruthy();
-  expect(screen.getByText("BUG SQUASHED!")).toBeTruthy();
+  const bonus = within(screen.getByTestId("quest-modal-bug_squashed-scroll"));
+  expect(bonus.getByText("BUG SQUASHED!")).toBeTruthy();
+  expect(bonus.getByRole("button", { name: "NICE" })).toBeTruthy();
   await fireEvent.press(screen.getByTestId("quest-modal-continue"));
 
   expect(await screen.findByTestId("quest-modal-friend_joined")).toBeTruthy();
-  expect(screen.getByText("FRIEND JOINED!")).toBeTruthy();
+  const friend = within(screen.getByTestId("quest-modal-friend_joined-scroll"));
+  expect(friend.getByText("FRIEND JOINED!")).toBeTruthy();
+  expect(friend.getByRole("button", { name: "YAY" })).toBeTruthy();
   await fireEvent.press(screen.getByTestId("quest-modal-continue"));
 
   expect(screen.queryByTestId("quest-modal-friend_joined")).toBeNull();

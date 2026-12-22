@@ -332,15 +332,29 @@ export function printsLandscape(
  * own tier; a longer file gives the counts.
  */
 export function colourHelp(print: ExpressPrint, views: PageView[] | null): string {
-  const tail = print.orientation === "auto" ? " Orientation Auto follows the file." : "";
-  if (print.colourMode === "all_bw") return `All B&W: every page prints in black and white, at the B&W price.${tail}`;
+  if (print.colourMode === "all_bw") return "Every page uses the B&W rate.";
   if (print.colourMode === "choose") {
-    const counts = views ? tierCounts(views) : null;
-    return `Choose: only the pages you pick print in colour.${counts ? ` ${countsLine(counts)}.` : ""}${tail}`;
+    return views ? countsLine(tierCounts(views)) : "Only selected pages print in colour.";
   }
-  if (!views) return `Auto: GRIDGO reads the colour on every page and prices each one. Checking your pages…${tail}`;
-  const result = views.length === 1 ? `This page: ${views[0].tier === "bw" ? "B&W" : tierWord(views[0].tier)}.` : `${countsLine(tierCounts(views))}.`;
-  return `Auto: GRIDGO reads the colour on every page and prices each one. ${result}${tail}`;
+  if (!views) return "Checking colour and price per page…";
+  if (views.length === 1) return `${tierWord(views[0].tier)} rate · based on your file`;
+  return `${countsLine(tierCounts(views))}. Priced per page.`;
+}
+
+/** Original page numbers, identical to the print and colour ranges on the draft. */
+export function reviewInk(print: ExpressPrint, perPage: boolean): string {
+  if (!perPage) return print.colour === "bw" ? "B&W" : "Colour";
+  if (print.product === "plans") return planTypeLabel(print.planType);
+  return documentInk(print.colourMode, print.colourPages);
+}
+
+/** The same page numbers are shown on the saved job and in the preview. */
+export function documentInk(mode: ExpressColourMode, colourPages: string): string {
+  if (mode === "all_bw") return "B&W";
+  if (mode === "auto") return "Auto colour";
+  const pages = normalColourPages(colourPages);
+  if (!pages) return "B&W";
+  return `Colour on ${/^\d+$/.test(pages) ? "page" : "pages"} ${pages}`;
 }
 
 /** The line under the Plans colour and sides. */

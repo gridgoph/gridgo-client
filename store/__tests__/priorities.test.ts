@@ -92,6 +92,43 @@ describe("loading this account's ranking", () => {
 });
 
 describe("saving", () => {
+  it("only defers automatic tours in the first save session", async () => {
+    const ranking = ["speed", "quality", "cost", "distance"] as const;
+    api.savePreferences.mockResolvedValueOnce({ ranking, version: 1 });
+    await usePriorities.getState().save(ranking);
+    expect(usePriorities.getState().firstRankingSaved).toBe(true);
+    usePriorities.getState().reset();
+    api.getPreferences.mockResolvedValue({ ranking, version: 1 });
+    await usePriorities.getState().load();
+    expect(usePriorities.getState().firstRankingSaved).toBe(false);
+  });
+
+  it("discards a late save after an account switch", async () => {
+    api.savePreferences.mockResolvedValueOnce({ version: 1 });
+    const pending = usePriorities.getState().save(["cost", "speed", "quality", "distance"]);
+    usePriorities.getState().reset();
+    expect(await pending).toBe(false);
+    expect(usePriorities.getState().ranking).toBeNull();
+    expect(usePriorities.getState().firstRankingSaved).toBe(false);
+  });
+
+  it("keeps an explicit save when an older read arrives after its response", async () => {
+    let finishRead!: (value: unknown) => void;
+    api.getPreferences.mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve; }));
+    const read = usePriorities.getState().load();
+    const ranking = ["speed", "quality", "distance", "cost"] as const;
+    api.savePreferences.mockResolvedValueOnce({ version: 2, ranking });
+    expect(await usePriorities.getState().save(ranking)).toBe(true);
+    finishRead({ version: 1, ranking: ["quality", "speed", "distance", "cost"] });
+    await read;
+    expect(usePriorities.getState()).toMatchObject({ ranking, loading: false, saving: false });
+
+    const next = ["distance", "cost", "speed", "quality"];
+    api.getPreferences.mockResolvedValueOnce({ version: 3, ranking: next });
+    await usePriorities.getState().load();
+    expect(usePriorities.getState().ranking).toEqual(next);
+  });
+
   it("keeps what GRIDGO stored, not what was sent", async () => {
     api.savePreferences.mockResolvedValue({
       ranking: ["distance", "quality", "cost", "speed"],

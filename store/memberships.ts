@@ -18,6 +18,7 @@ import {
 import { userFacingError } from "@/lib/copy";
 import { memberErrorMessage } from "@/lib/memberships";
 import { apiErrorCode } from "@/lib/whoPrints";
+import { onAccountChange, ownedReads } from "@/lib/ownedReads";
 import { useSession } from "@/store/session";
 
 /**
@@ -78,6 +79,7 @@ const EMPTY = {
 };
 
 let sequence = 0;
+const reads = ownedReads();
 let matchedAt = 0;
 /** The match in flight: a plain read would answer from before it. */
 let matching: Promise<void> | null = null;
@@ -90,7 +92,10 @@ export function canJoinOrgs(user: { accountType?: string | null } | null | undef
 export const useMemberships = create<MembershipsState>()((set, get) => {
   // An organization account can still hold a membership from before it became
   // one: GRIDGO prices its perk, so it is shown and can be left. It joins no more.
-  const owner = () => useSession.getState().user?.id ?? null;
+  const owner = () => {
+    const { signingOut, user } = useSession.getState();
+    return signingOut ? null : user?.id ?? null;
+  };
   const joins = () => canJoinOrgs(useSession.getState().user);
   const adopt = (list: MembershipList) =>
     set({
@@ -101,16 +106,20 @@ export const useMemberships = create<MembershipsState>()((set, get) => {
       unavailable: false,
     });
   /** One changed membership, put back in its place (or added). */
-  const put = (membership: Membership) =>
+  const put = (membership: Membership) => {
+    // Any list already on its way predates this joined or ended membership.
+    sequence++;
     set((state) => {
       const held = state.memberships ?? [];
       const known = held.some((entry) => entry.id === membership.id);
       return {
+        ownerId: owner(), loading: false, error: null, unavailable: false,
         memberships: known
           ? held.map((entry) => (entry.id === membership.id ? membership : entry))
           : [membership, ...held],
       };
     });
+  };
 
   const read = async (call: () => Promise<MembershipList>) => {
     const ownerId = owner();
@@ -144,19 +153,18 @@ export const useMemberships = create<MembershipsState>()((set, get) => {
   const act = async <T,>(id: string, fallback: string, call: () => Promise<T>): Promise<T | null> => {
     const ownerId = owner();
     if (!ownerId || get().busyId) return null;
-    set({ busyId: id, actionError: null });
-    try {
-      const result = await call();
-      if (owner() !== ownerId) return null;
-      return result;
-    } catch (error) {
-      if (owner() === ownerId) {
-        set({ actionError: { id, message: memberErrorMessage(error, userFacingError(error, fallback)) } });
-      }
-      return null;
-    } finally {
-      if (get().busyId === id) set({ busyId: null });
+    set({ ownerId, busyId: id, actionError: null });
+    const result = await reads.run("action", call);
+    if (!result) return null;
+    if (result.ok) {
+      set({ busyId: null });
+      return result.value;
     }
+    set({
+      busyId: null,
+      actionError: { id, message: memberErrorMessage(result.error, userFacingError(result.error, fallback)) },
+    });
+    return null;
   };
 
   return {
@@ -204,19 +212,17 @@ export const useMemberships = create<MembershipsState>()((set, get) => {
     },
 
     readInvite: async (token) => {
-      const ownerId = owner();
+      if (!owner() || !joins()) return;
       set({ invite: { token, status: "loading" } });
-      const answer = (next: InviteRead) => {
-        if (get().invite?.token === token && owner() === ownerId) set({ invite: { token, ...next } });
-      };
-      try {
-        answer({ status: "ready", invite: await previewMembershipInvite(token) });
-      } catch (error) {
-        const message = memberErrorMessage(error, userFacingError(error, "GRIDGO could not open this link. Try again."));
-        // Asking again about a link that does not work only spends a look-up.
-        const closed = ["member_invite_not_found", "member_join_rate_limited"].includes(apiErrorCode(error) ?? "");
-        answer({ status: closed ? "closed" : "failed", message });
+      const result = await reads.run("invite", () => previewMembershipInvite(token));
+      if (!result) return;
+      if (result.ok) {
+        set({ invite: { token, status: "ready", invite: result.value } });
+        return;
       }
+      const message = memberErrorMessage(result.error, userFacingError(result.error, "GRIDGO could not open this link. Try again."));
+      const closed = ["member_invite_not_found", "member_join_rate_limited"].includes(apiErrorCode(result.error) ?? "");
+      set({ invite: { token, status: closed ? "closed" : "failed", message } });
     },
 
     join: async (token, source) => {
@@ -242,6 +248,7 @@ export const useMemberships = create<MembershipsState>()((set, get) => {
 
     reset: () => {
       sequence++;
+      reads.cancel();
       matchedAt = 0;
       matching = null;
       set({ ...EMPTY });
@@ -263,6 +270,4 @@ export function useOwnMatches(): MembershipMatch[] {
 }
 
 // A different account, or nobody, signed in: drop the last person's orgs.
-useSession.subscribe((state, previous) => {
-  if (state.user?.id !== previous.user?.id) useMemberships.getState().reset();
-});
+onAccountChange(() => useMemberships.getState().reset());

@@ -47,7 +47,7 @@ it("the open shop's sheet shows three photos, one review and See shop, from one 
   expect(screen.queryByText(/Mara D\./)).toBeNull();
   expect(screen.getByRole("button", { name: "See shop, Sample Print Hub" })).toBeTruthy();
   // Today's card is still the sheet: Send is where it was.
-  expect(screen.getByRole("button", { name: "Send order" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Review order" })).toBeTruthy();
   expect(api.getShopProfile).toHaveBeenCalledTimes(1);
   expect(api.getShopProfile).toHaveBeenCalledWith("shop_b");
 });

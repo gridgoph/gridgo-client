@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import ChangeEmailScreen from "@/app/change-email";
@@ -107,7 +107,8 @@ describe("changing the sign-in email", () => {
     await renderScreen();
 
     // The screen names the address it is moving away from, from Clerk.
-    expect(screen.getByText(/You sign in to GRIDGO with mark@david\.ph/)).toBeTruthy();
+    expect(screen.getByText("mark@david.ph")).toBeTruthy();
+    expect(screen.getByText(/only after you confirm the six-digit code/)).toBeTruthy();
 
     fireEvent.changeText(screen.getByLabelText("New email"), "new@gridgo.ph");
     // A changeText does not land before the next synchronous press.
@@ -115,7 +116,12 @@ describe("changing the sign-in email", () => {
       expect(screen.getByLabelText("New email").props.value).toBe("new@gridgo.ph"),
     );
 
-    fireEvent.press(screen.getByText("Send code"));
+    const input = screen.getByLabelText("New email");
+    await act(async () => {
+      input.props.onSubmitEditing();
+      input.props.onSubmitEditing();
+    });
+    expect(mockCreateEmailAddress).toHaveBeenCalledTimes(1);
 
     await waitFor(() => expect(mockCreateEmailAddress).toHaveBeenCalledWith({
       email: "new@gridgo.ph",
@@ -127,6 +133,9 @@ describe("changing the sign-in email", () => {
     await waitFor(() => expect(screen.getByLabelText("Verification code")).toBeTruthy());
     expect(screen.getByText(/six-digit code to new@gridgo\.ph/)).toBeTruthy();
 
+    await fireEvent.press(screen.getByLabelText("Resend code"));
+    expect(await screen.findByText("New code sent.")).toBeTruthy();
+    expect(mockPrepareVerification).toHaveBeenCalledTimes(2);
     fireEvent.changeText(screen.getByLabelText("Verification code"), "123456");
     await waitFor(() =>
       expect(screen.getByLabelText("Verification code").props.value).toBe("123456"),

@@ -1,6 +1,7 @@
 import { act, screen } from "@testing-library/react-native";
 import { ScrollView } from "react-native";
 
+import { colors } from "@/constants/theme";
 import { PROMO_ROTATE_MS } from "@/lib/homePromos";
 import { renderTile, WIDTH } from "@/test/homeRotatingTileHarness";
 
@@ -34,7 +35,9 @@ it("leads with Reorder and draws one dot per page", async () => {
   const shown = await renderTile();
   expect(screen.getAllByTestId("reorder-stub").length).toBeGreaterThan(0);
   expect(screen.getByLabelText("DavaoGo. Partner")).toBeTruthy();
-  expect(screen.getByTestId("home-rotating-dots", { includeHiddenElements: true }).children).toHaveLength(2);
+  const dots = screen.getByTestId("home-rotating-dots", { includeHiddenElements: true });
+  expect(dots.children.map((dot) => typeof dot === "string" ? null : dot.props.style.backgroundColor))
+    .toEqual([colors.dark.actionYellowOn, colors.dark.actionYellowOnMuted]);
   // Reorder is on screen, not the promo: nothing counted yet.
   expect(shown).not.toHaveBeenCalled();
 });

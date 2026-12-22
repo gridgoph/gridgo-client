@@ -92,10 +92,14 @@ export const useAddressDeletion = create<AddressDeletionStore>()((set, get) => {
       const { phase, target, remaining } = get();
       if (phase !== "confirming" || !target) return;
       set({ phase: "deleting", error: null });
+      // Sign-out or an account switch replaces the store while DELETE is in flight.
+      const request = get();
       try {
         const { defaultCleared } = await api.deleteAddress(target.id);
+        if (get() !== request) return;
         settle(deletedNotice(target, defaultCleared, remaining), target.id);
       } catch (error) {
+        if (get() !== request) return;
         // Already gone — deleted on another phone, say. The list was stale.
         if (isGone(error)) {
           settle(userFacingError(error, DELETE_FAILED), target.id);

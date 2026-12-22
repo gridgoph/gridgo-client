@@ -77,9 +77,9 @@ describe("release labels", () => {
 
   it("are read aloud with the version and where it stands", () => {
     expect(releaseAccessibilityLabel(release("1.0.9", "fix", ["A", "B"]), "installed")).toBe(
-      "Version 1.0.9, Fix, On this phone. A. B",
+      "Version 1.0.9, Fix, On this phone. 2 changes",
     );
-    expect(releaseAccessibilityLabel(release("1.0.9", null, ["A"]), null)).toBe("Version 1.0.9. A");
+    expect(releaseAccessibilityLabel(release("1.0.9", null, ["A"]), null)).toBe("Version 1.0.9. 1 change");
   });
 });
 

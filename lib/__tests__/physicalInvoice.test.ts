@@ -2,22 +2,20 @@ import {
   EMPTY_PHYSICAL_INVOICE,
   firstPhysicalInvoiceError,
   physicalInvoiceEntry,
-  physicalInvoiceReady,
   physicalInvoiceRequestsEnabled,
   trimPhysicalInvoice,
 } from "@/lib/physicalInvoice";
 
 describe("physical invoice request", () => {
   it("needs a contact, an office, and when someone is there", () => {
-    expect(physicalInvoiceReady(EMPTY_PHYSICAL_INVOICE)).toBe(false);
     expect(firstPhysicalInvoiceError(EMPTY_PHYSICAL_INVOICE)?.field).toBe("contactPerson");
     expect(
-      physicalInvoiceReady({
+      firstPhysicalInvoiceError({
         contactPerson: "Ana Reyes",
         officeAddress: "7th floor, 12 J.P. Laurel Ave, Davao City",
         operatingHours: "Mon–Fri 9am–5pm",
       }),
-    ).toBe(true);
+    ).toBeNull();
   });
 
   it("trims what the client typed before sending", () => {

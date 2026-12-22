@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react-native";
+import { fireEvent, screen, within } from "@testing-library/react-native";
 
 import OrderDetailScreen from "@/app/order/[id]";
 import type { Order } from "@/lib/api";
@@ -57,6 +57,7 @@ describe.each(EXPRESS_PICKUPS)("a ready Express pickup paid by %s", (_name, buil
     expect(rail().props.accessibilityLabel).toBe("Stage 3 of 4: Ready");
     expect(within(rail()).getAllByText("Collected", { includeHiddenElements: true }).length).toBeGreaterThan(0);
     // ...and Specifications names the shop as where to collect it.
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
     expect(screen.getByText("Bajada Print Hub")).toBeTruthy();
   });
 });
@@ -69,6 +70,7 @@ describe("routes that keep their wording", () => {
     expect(screen.getAllByText("Ready for rider pickup").length).toBeGreaterThan(0);
     expect(screen.getByText("The job is packed and waiting for a rider to bring it to the office.")).toBeTruthy();
     expect(rail().props.accessibilityLabel).toBe("Stage 3 of 4: To office");
+    await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
     expect(screen.getByText("GRIDGO Office")).toBeTruthy();
   });
 

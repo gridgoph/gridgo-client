@@ -77,30 +77,16 @@ describe("JobRankingScreen — re-ranking and keeping it", () => {
   it("re-ranks by tapping, and saves the order as the usual one when asked", async () => {
     await renderInSafeArea(<JobRankingScreen />);
 
-    // Tapping first place takes everything out; the order is then built anew.
-    fireEvent.press(screen.getByLabelText("Quality"));
-    await screen.findByText("Rank all four");
-    fireEvent.press(screen.getByLabelText("Cost"));
-    await waitFor(() =>
-      expect(screen.getByLabelText("Cost").props.accessibilityValue.text).toBe("Ranked 1"),
-    );
-    fireEvent.press(screen.getByLabelText("Speed"));
-    await waitFor(() =>
-      expect(screen.getByLabelText("Speed").props.accessibilityValue.text).toBe("Ranked 2"),
-    );
-    fireEvent.press(screen.getByLabelText("Quality"));
-    await waitFor(() =>
-      expect(screen.getByLabelText("Quality").props.accessibilityValue.text).toBe("Ranked 3"),
-    );
-    fireEvent.press(screen.getByLabelText("Distance"));
+    await fireEvent.press(screen.getByLabelText("Cost"));
+    await fireEvent.press(screen.getByLabelText("Move Cost to position 1"));
+    await fireEvent.press(screen.getByLabelText("Speed"));
+    await fireEvent.press(screen.getByLabelText("Move Speed to position 2"));
+    expect(screen.getByLabelText("Quality").props.accessibilityValue.text).toBe("Ranked 3");
     const keep = await screen.findByLabelText("Also make this my usual order");
-    expect(
-      screen.getByText("GRIDGO matches on cost, then speed, then quality, and last distance."),
-    ).toBeTruthy();
 
-    fireEvent.press(keep);
+    await fireEvent.press(keep);
     await waitFor(() => expect(keep.props.accessibilityState).toMatchObject({ checked: true }));
-    fireEvent.press(screen.getByRole("button", { name: "Find my printer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Find my printer" }));
 
     await waitFor(() =>
       expect(api.savePreferences).toHaveBeenCalledWith(["cost", "speed", "quality", "distance"]),

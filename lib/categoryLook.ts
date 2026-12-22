@@ -1,23 +1,7 @@
 /**
- * How a product category reads on Home's start menu.
- *
- * Two pure lookups, both keyed by the governed category code so a code the API
- * adds later falls back rather than guessing.
- *
- * **Short name.** The catalogue names are not menu labels: "Marketing &
- * promotional collateral" shipped truncated mid-word as "Marketing &
- * Promotional Colla…" when the menu was a two-up grid, and even on a
- * full-width row it wraps to two lines and crowds out the line that says what
- * is inside. A menu nobody can read is not a menu. The catalogue name stays
- * the accessible name and stays the heading on `app/request/[category].tsx`,
- * where the screen is wide enough to carry it — this is only the label the row
- * is set in.
- *
- * **Glyph.** A name is what you read; a glyph is what you find. Five identical
- * grey rectangles gave a client nothing to aim at, so each category carries a
- * mark of the thing itself. The names here are strings rather than components
- * so this module stays free of UI, the same split `lib/orderState.ts` keeps
- * with `StatusChip` — `HomeCategoryRow` owns the icon registry.
+ * Short labels and artwork keys for Home and the category picker.
+ * HomeCategoryIcon renders the illustrations. Keep the full catalogue
+ * name accessible and use a fallback for categories added by the API.
  */
 
 import { canonicalCategoryCode, type ProductCategory } from "@/lib/productCategories";
@@ -33,7 +17,7 @@ const SHORT_NAME: Record<string, string> = {
 };
 
 /**
- * One word per family, for Home's row of round buttons (client#335). Five
+ * One word per family, for Home's row of illustrated shortcuts (client#335). Five
  * across a 390pt phone leaves about seventy points a label; "Merch & events"
  * does not fit that, "Merch" does. The catalogue name stays the accessible
  * name.
@@ -59,9 +43,8 @@ export function categoryShortName(category: ProductCategory): string {
   return SHORT_NAME[canonicalCategoryCode(category.code)] ?? category.name;
 }
 
-/** The one-word label under a round category button. Falls back to the short name. */
 /**
- * A category page's header: the Home circle's short name ("Prototype"), as
+ * A category page's header: the Home shortcut’s short name ("Prototype"), as
  * the Docs page reads "Docs" (UX review C-14). A long catalogue name would be
  * truncated in a header, so an unknown code keeps "New request".
  */
@@ -70,6 +53,7 @@ export function categoryHeaderTitle(code: unknown): string {
   return (typeof raw === "string" && CIRCLE_NAME[canonicalCategoryCode(raw)]) || "New request";
 }
 
+/** The one-word label under a category illustration. Falls back to the short name. */
 export function categoryCircleName(category: ProductCategory): string {
   return CIRCLE_NAME[canonicalCategoryCode(category.code)] ?? categoryShortName(category);
 }

@@ -31,7 +31,7 @@ it("confirms the centered square crop rect for a wide photo", async () => {
 
   expect(screen.getByText("Crop logo")).toBeTruthy();
   expect(screen.getByTestId("logo-crop-zoom").props.children).toBe("1.0×");
-  await fireEvent.press(screen.getByText("Use logo"));
+  await fireEvent.press(screen.getByText("Submit for review"));
   expect(onConfirm).toHaveBeenCalledWith(
     { originX: 500, originY: 0, width: 3000, height: 3000 },
     true,
@@ -72,7 +72,7 @@ it("zooms in and confirms the tighter square crop rect", async () => {
   await fireEvent.press(screen.getByLabelText("Zoom in"));
   expect(await screen.findByText("1.25×")).toBeTruthy();
 
-  await fireEvent.press(screen.getByText("Use logo"));
+  await fireEvent.press(screen.getByText("Submit for review"));
   expect(onConfirm).toHaveBeenCalledWith(
     { originX: 800, originY: 300, width: 2400, height: 2400 },
     false,

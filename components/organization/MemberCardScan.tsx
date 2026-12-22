@@ -1,5 +1,5 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 
 import { QrCameraScanner } from "@/components/QrCameraScanner";
@@ -8,7 +8,7 @@ import { scanMemberCard, type MemberCard } from "@/lib/membershipsApi";
 import { getCameraNative } from "@/lib/nativeModules";
 import { refusal } from "@/lib/organizationMembers";
 
-export function MemberCardScan() {
+export function MemberCardScan({ invite }: { invite?: ReactNode }) {
   const camera = getCameraNative();
   const [scanning, setScanning] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -23,7 +23,7 @@ export function MemberCardScan() {
     setError("");
   }, []));
 
-  if (!camera) return null;
+  if (!camera) return invite ?? null;
 
   const open = async () => {
     const mine = generation.current;
@@ -59,7 +59,11 @@ export function MemberCardScan() {
 
   return (
     <View className="gap-2">
-      <SecondaryButton label={checking ? "Checking…" : "Scan member card"} onPress={open} disabled={checking} />
+      <View className="flex-row flex-wrap items-center gap-2">
+        {invite ? <View className="min-w-28 flex-1">{invite}</View> : null}
+        <SecondaryButton className="min-w-32 flex-1" label={checking ? "Checking…" : invite ? "Scan card" : "Scan member card"}
+          accessibilityLabel={checking ? "Checking…" : "Scan member card"} onPress={open} disabled={checking} />
+      </View>
       {scanning ? <QrCameraScanner camera={camera} prompt="Point the camera at the member card"
         onClose={() => setScanning(false)} onScanned={check} /> : null}
       {error ? <Text className="text-body text-error" accessibilityRole="alert">{error}</Text> : null}

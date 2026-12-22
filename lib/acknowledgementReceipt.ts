@@ -17,6 +17,7 @@ import * as api from "@/lib/api";
 import type { AcknowledgementReceipt, AcknowledgementReceiptPayment, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { refusalCode, saveSignedInFile } from "@/lib/fileSave";
+import { privateFileScope } from "@/lib/privateFileScope";
 import { isJobComplete } from "@/lib/jobComplete";
 
 export const ACK_RECEIPT_TITLE = "Acknowledgement receipt";
@@ -115,28 +116,28 @@ export function receiptAbsence(order: Pick<Order, "fulfillmentMode" | "state">):
   switch (receiptStage(order)) {
     case "pickup":
       return {
-        title: "No acknowledgement receipt for pick-up",
-        body: "GRIDGO issues acknowledgement receipts for orders delivered to your door. You collect this order at GRIDGO Office, so it does not get one. Your order receipt from checkout still lists what you paid.",
+        title: "Pickup order",
+        body: "Delivery receipts are only for drop-offs. Use your order receipt for pickup.",
       };
     case "delivered":
       return {
         title: "Delivered before receipts began",
-        body: "This order was delivered before GRIDGO started issuing acknowledgement receipts, so it does not have one. Your order receipt from checkout still lists what you paid.",
+        body: "Your original order receipt is still available.",
       };
     case "at_door":
       return {
         title: "Not issued yet",
-        body: "Your rider prepares the acknowledgement receipt at your door, before you sign for the order. It appears here as soon as it is issued.",
+        body: "Your rider prepares this receipt at your door, before you sign.",
       };
     case "cancelled":
       return {
-        title: "No acknowledgement receipt",
-        body: "GRIDGO did not issue an acknowledgement receipt for this order.",
+        title: "Order cancelled",
+        body: "No delivery receipt was issued for this order.",
       };
     default:
       return {
         title: "Not issued yet",
-        body: "GRIDGO issues the acknowledgement receipt when your order reaches your door. It appears here then.",
+        body: "Your receipt appears here when your order reaches your door.",
       };
   }
 }
@@ -325,11 +326,14 @@ export async function downloadAcknowledgementReceipt(
   receipt: Pick<AcknowledgementReceipt, "orderId" | "arNumber">,
 ): Promise<DownloadResult> {
   try {
+    const isCurrent = privateFileScope();
     const outcome = await saveSignedInFile(
       await api.acknowledgementReceiptDownloadRequest(receipt.orderId),
       `${receipt.arNumber}.pdf`,
       "application/pdf",
+      isCurrent,
     );
+    if (!isCurrent() || outcome.kind === "cancelled") return { ok: true, message: null };
     if (outcome.kind === "unavailable") return { ok: false, message: RECEIPT_DOWNLOAD_NEEDS_REBUILD };
     if (outcome.kind === "refused") return { ok: false, message: refusedMessage(outcome.status, outcome.body) };
     return { ok: true, message: outcome.message };

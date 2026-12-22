@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="2100" viewBox="0 0 740 1050">
+  <title>Market day, a sample two-colour event flyer with flowers</title>
+  <defs>
+    <path id="bloom" d="M0 -90 C48 -145 108 -95 73 -41 C151 -48 151 48 73 41 C108 95 48 145 0 90 C-48 145 -108 95 -73 41 C-151 48 -151 -48 -73 -41 C-108 -95 -48 -145 0 -90Z"/>
+    <path id="star" d="M0 -35Q4 -4 35 0Q4 4 0 35Q-4 4 -35 0Q-4 -4 0 -35"/>
+  </defs>
+  <rect width="740" height="1050" fill="#ffe464"/>
+  <g fill="#142950">
+    <path d="M63 53H677V59H63ZM63 974H677V980H63Z"/>
+    <use href="#star" x="92" y="126"/><use href="#star" x="648" y="126"/>
+    <g text-anchor="middle" font-family="Arial, sans-serif" font-weight="900">
+      <text x="370" y="144" font-size="46" letter-spacing="6">THE WEEKEND</text>
+      <text x="355" y="353" font-size="187" letter-spacing="-14" textLength="625" lengthAdjust="spacingAndGlyphs">Market</text>
+      <text x="345" y="532" font-size="234" letter-spacing="-14">day</text>
+    </g>
+    <path d="M342 948Q346 857 373 781L393 786Q375 870 369 948M168 948Q177 877 141 815L157 799Q202 849 193 948M531 948Q539 838 592 792L607 799Q579 856 561 948"/>
+    <path d="M354 950Q224 949 218 849Q330 854 354 950M367 949Q386 841 498 810Q491 905 367 949M540 947Q606 944 686 844Q579 849 540 947M192 950Q97 953 56 884Q166 874 192 950"/>
+    <use href="#bloom" transform="translate(146 760) rotate(-18) scale(.83)"/>
+    <use href="#bloom" transform="translate(383 695) rotate(9) scale(1.04)"/>
+    <use href="#bloom" transform="translate(603 717) rotate(22) scale(.78)"/>
+    <use href="#star" x="123" y="526"/><use href="#star" x="617" y="497"/>
+  </g>
+  <g fill="#ffe464"><circle cx="146" cy="760" r="44"/><circle cx="383" cy="695" r="55"/><circle cx="603" cy="717" r="38"/></g>
+</svg>

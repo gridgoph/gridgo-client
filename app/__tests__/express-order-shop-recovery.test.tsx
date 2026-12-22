@@ -52,8 +52,16 @@ it("offers the replacement shop and the refund, as the order page does", async (
   expect(screen.queryByText(/is printing/)).toBeNull();
 });
 
-it("without a recovery the same order still shows the shop printing", async () => {
+it("a released receipt does not claim production started until the shop reports printing", async () => {
   jest.mocked(api.getOrder).mockResolvedValue(shopCancelledExpressOrder(null));
+  await renderScreen(<ExpressOrderRoute />);
+  expect(await screen.findByText("Cleared to print")).toBeTruthy();
+  expect(screen.queryByText("Printing now")).toBeNull();
+  expect(screen.queryByText(SHOP_RECOVERY_HEADLINE)).toBeNull();
+});
+
+it("shows printing once the shop has started", async () => {
+  jest.mocked(api.getOrder).mockResolvedValue(shopCancelledExpressOrder(null, {}, { status: "printing" }));
   await renderScreen(<ExpressOrderRoute />);
   expect(await screen.findByText("Printing now")).toBeTruthy();
   expect(screen.queryByText(SHOP_RECOVERY_HEADLINE)).toBeNull();

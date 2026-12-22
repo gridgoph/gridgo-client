@@ -137,6 +137,7 @@ function MemberDetail({ member, label }: { member: OrganizationMember; label: st
           </View>
           {editing ? null : (
             <SecondaryButton
+              hug
               label="Edit date"
               disabled={busy}
               onPress={() => {

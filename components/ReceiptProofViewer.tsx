@@ -1,7 +1,9 @@
 import { Image, Modal, Platform, StatusBar, View } from "react-native";
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Pressable } from "@/components/Pressable";
 import { SecondaryButton } from "@/components/SecondaryButton";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { viewerTopInset } from "@/lib/gallery";
 
 type Props = {
@@ -24,8 +26,9 @@ type Props = {
  * screen's provider reads 0 at the top inside it. Android Back closes it.
  */
 export function ReceiptProofViewer({ visible, uri, label, onClose }: Props) {
+  const reducedMotion = useReducedMotion();
   return (
-    <Modal visible={visible} transparent={false} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent={false} animationType={reducedMotion ? "none" : "fade"} onRequestClose={onClose} statusBarTranslucent>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <ReceiptStage uri={uri} label={label} onClose={onClose} />
       </SafeAreaProvider>
@@ -44,7 +47,9 @@ function ReceiptStage({ uri, label, onClose }: Omit<Props, "visible">) {
     >
       <SecondaryButton label="Close receipt" onPress={onClose} />
       {uri ? (
-        <Image source={{ uri }} accessibilityLabel={label} resizeMode="contain" style={{ flex: 1, width: "100%" }} />
+        <Pressable className="flex-1" onPress={onClose} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Closes the preview">
+          <Image source={{ uri }} resizeMode="contain" style={{ flex: 1, width: "100%" }} />
+        </Pressable>
       ) : null}
     </View>
   );

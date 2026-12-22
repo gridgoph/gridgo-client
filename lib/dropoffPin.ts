@@ -14,8 +14,8 @@ export const PIN_MAP_HEIGHT = 300;
 /** Above this, a phone's fix is a neighbourhood, not a gate. */
 export const ROUGH_FIX_METERS = 30;
 
-export const PIN_EMPTY_TITLE = "Tap the map where it goes";
-export const PIN_EMPTY_DETAIL = "Or search, or use your location.";
+export const PIN_EMPTY_TITLE = "Tap the map to place a pin";
+export const PIN_EMPTY_DETAIL = "You can also search or use your location.";
 export const FINDING_YOU = "Finding you…";
 export const OUTSIDE_TITLE = "Outside Davao City";
 export const STREET_UNNAMED_TITLE = "No street name on the map here";

@@ -170,9 +170,9 @@ describe("featuredCardWidth", () => {
     expect(featuredCardWidth(1024)).toBeLessThanOrEqual(220);
   });
 
-  it("cuts the photo 3:4 portrait and snaps one card and its gap at a time", () => {
-    expect(featuredImageHeight(150)).toBe(200);
-    expect(featuredImageHeight(152)).toBe(203);
+  it("cuts the photo square and snaps one card and its gap at a time", () => {
+    expect(featuredImageHeight(150)).toBe(150);
+    expect(featuredImageHeight(152)).toBe(152);
     expect(featuredSnapInterval(152)).toBe(152 + FEATURED_GAP);
   });
 });

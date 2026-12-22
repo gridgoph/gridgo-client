@@ -1,13 +1,15 @@
-import { router, useFocusEffect } from "expo-router";
-import { FileText, Pencil, X } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { router } from "expo-router";
+import { ChevronLeft, ChevronRight, Pencil, X } from "lucide-react-native";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
-import { MemberLabel, PartnerGate, ProblemLine, TextButton } from "@/components/organization/MemberParts";
+import { MemberLabel, MemberListAccess, ProblemLine, TextButton } from "@/components/organization/MemberParts";
+import { OrderDisclosure } from "@/components/OrderDisclosure";
 import { Pressable } from "@/components/Pressable";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { useMemberListFile } from "@/hooks/useMemberListFile";
@@ -22,53 +24,47 @@ import {
   MEMBER_WAITING_ROUTE,
   saveListLabel,
 } from "@/lib/organizationMembers";
-import { readyRows, useMemberListDraft, type DraftRow } from "@/store/memberListDraft";
+import { useMemberListDraft, type DraftRow } from "@/store/memberListDraft";
 import { useOrganizationMembers } from "@/store/organizationMembers";
 
-/**
- * Invite → Upload member list: choose, check, fix, send (gridgo-client#474).
- *
- * Nothing leaves the phone until Check list, and nobody is a member until they
- * confirm for themselves. The check counts emails, mobiles and rows to fix and
- * never says who already has an account, because GRIDGO never tells us.
- */
+/** Choose → check → save. A check sends the list for validation, never an invite. */
 export default function MemberListScreen() {
   const step = useMemberListDraft((s) => s.step);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!useOrganizationMembers.getState().summary) void useOrganizationMembers.getState().loadSummary();
-    }, []),
-  );
-
-  // A finished list is not shown again on the next visit; an unsent one waits here.
+  const scroll = useRef<ScrollView>(null);
   useEffect(
     () => () => {
-      if (useMemberListDraft.getState().step === "saved") useMemberListDraft.getState().reset();
+      const draft = useMemberListDraft.getState();
+      const nothingNew = draft.step === "checked" && !draft.totals.readyCount && !draft.fixes.length;
+      if (draft.step === "saved" || nothingNew) draft.reset();
     },
     [],
   );
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen" key={step}>
-        <PartnerGate>
-          <View className="gg-page gap-6 pb-16 pt-4">
-            {step === "choose" ? <Choose /> : step === "checked" ? <Checked /> : <Saved />}
+      <ScrollView ref={scroll} className="gg-screen" key={step}>
+        <MemberListAccess>
+          <View className="gg-page gap-4 pb-8 pt-4">
+            {step === "choose" ? (
+              <Choose onLoaded={() => scroll.current?.scrollTo({ y: 0, animated: false })} />
+            ) : step === "checked" ? <Checked /> : <Saved />}
           </View>
-        </PartnerGate>
+        </MemberListAccess>
       </ScrollView>
     </Screen>
   );
 }
 
-/* --------------------------------------------------------------------------
-   1. Choose
-   -------------------------------------------------------------------------- */
+function Heading({ title, detail }: { title: string; detail?: string }) {
+  return (
+    <View className="gap-1" accessibilityLiveRegion="polite">
+      <Text className="text-h2 text-text-primary" accessibilityRole="header">{title}</Text>
+      {detail ? <Text className="text-body text-text-secondary">{detail}</Text> : null}
+    </View>
+  );
+}
 
-const ROWS_SHOWN = 20;
-
-function Choose() {
+function Choose({ onLoaded }: { onLoaded: () => void }) {
   const rows = useMemberListDraft((s) => s.rows);
   const fileName = useMemberListDraft((s) => s.fileName);
   const consent = useMemberListDraft((s) => s.consent);
@@ -77,105 +73,120 @@ function Choose() {
   const fileError = useMemberListDraft((s) => s.fileError);
   const label = useOrganizationMembers((s) => s.summary?.label ?? "your organization");
   const { choose, reading } = useMemberListFile();
-  const [tried, setTried] = useState(false);
-  const [showAll, setShowAll] = useState(false);
+  const [format, setFormat] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [review, setReview] = useState(false);
   const store = useMemberListDraft.getState();
-  const shown = showAll ? rows : rows.slice(0, ROWS_SHOWN);
+  const busy = checking || reading;
+
+  const pick = async () => {
+    await choose();
+    const next = useMemberListDraft.getState();
+    if (next.rows !== rows && next.fileName && next.step === "choose") {
+      setReview(false);
+      onLoaded();
+    }
+  };
+
+  const add = (
+    <SecondaryButton
+      label={rows.length ? "Add another person" : "Add one by one"}
+      icon={<PrintSticker name="members" size={24} />}
+      disabled={busy || rows.length >= LIST_ROW_LIMIT}
+      onPress={() => router.push(MEMBER_LIST_ROW_ROUTE)}
+    />
+  );
+
+  if (!rows.length) {
+    return (
+      <>
+        <View className="flex-row items-center gap-3">
+          <PrintSticker name="invite" size={44} />
+          <View className="min-w-0 flex-1">
+            <Heading title="Invite members" />
+          </View>
+        </View>
+        <Text className="text-body text-text-secondary">
+          Choose a CSV with up to {LIST_ROW_LIMIT} people. You can check it before inviting anyone.
+        </Text>
+        {fileError ? <ProblemLine message={fileError} /> : null}
+        <View className="gap-2">
+          <PrimaryButton label={reading ? "Opening…" : "Choose file"} disabled={reading} busy={reading} onPress={() => void pick()} />
+          {add}
+        </View>
+        <View className="gap-2">
+          <OrderDisclosure
+            title="CSV example"
+            summary={LIST_COLUMNS.join(", ")}
+            icon="document"
+            open={format}
+            onToggle={() => setFormat((open) => !open)}
+          />
+          {format ? (
+            <View className="gg-panel gap-2">
+              <Text className="text-caption text-text-secondary">Start with these three column names, then add one person per row.</Text>
+              <Text selectable className="text-body text-text-primary">
+                {LIST_COLUMNS.join(",")}{"\n"}Sample Member,sample@example.com,Aug 2024
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <View className="gap-2 pt-2">
+          <Text className="text-caption font-medium text-text-muted">What members see</Text>
+          <Text className="text-body-lg font-medium text-text-primary">Are you a member of {label}?</Text>
+          <Text className="text-body text-text-secondary">They confirm to join with the date from your list.</Text>
+          <MemberLabel label={label} />
+        </View>
+      </>
+    );
+  }
 
   return (
     <>
       <View className="gap-1">
-        <Text className="text-h2 text-text-primary" accessibilityRole="header">
-          Add members you already have
-        </Text>
-        <Text className="text-body text-text-secondary">
-          Choose a file, or add people one by one. Each person confirms with one tap before they become a member.
-        </Text>
-      </View>
-
-      {rows.length ? (
-        <View className="gap-2">
-          <View className="flex-row items-center justify-between gap-3">
-            <View className="min-w-0 flex-1">
-              <Text className="text-body-lg font-medium text-text-primary">{countOf(rows.length, "person", "people")}</Text>
-              {fileName ? (
-                <Text className="text-caption text-text-muted" numberOfLines={1}>
-                  From {fileName}
-                </Text>
-              ) : null}
-            </View>
-            <TextButton label="Clear list" disabled={checking} onPress={() => setClearing(true)} />
-          </View>
-          <View className="gg-card-flush">
-            {shown.map((row, index) => (
-              <DraftRowLine key={row.key} row={row} divided={index > 0} disabled={checking} />
-            ))}
-          </View>
-          {rows.length > shown.length ? (
-            <TextButton label={`Show all ${rows.length.toLocaleString("en-PH")}`} onPress={() => setShowAll(true)} />
-          ) : null}
+        <View className="flex-row flex-wrap items-center justify-between gap-x-2">
+          <Heading title={countOf(rows.length, "person", "people")} />
+          <TextButton label="Clear list" disabled={busy} tone="error" onPress={() => setClearing(true)} />
         </View>
-      ) : (
-        <FileCard onChoose={() => void choose()} reading={reading} />
-      )}
-
-      <View className="gap-3">
-        {fileError ? <ProblemLine message={fileError} /> : null}
-        <SecondaryButton
-          label={rows.length ? "Add another person" : "Add one by one"}
-          disabled={checking || rows.length >= LIST_ROW_LIMIT}
-          onPress={() => router.push(MEMBER_LIST_ROW_ROUTE)}
+        {fileName ? <Text className="text-caption text-text-secondary">{fileName}</Text> : null}
+      </View>
+      {rows.length > 3 ? (
+        <OrderDisclosure
+          title="Review people"
+          summary="Edit names, contacts or dates"
+          icon="members"
+          open={review}
+          onToggle={() => setReview((open) => !open)}
         />
-        {rows.length ? (
-          <SecondaryButton label={reading ? "Opening…" : "Choose a different file"} disabled={checking || reading} onPress={() => void choose()} />
-        ) : null}
-      </View>
-
-      <View className="gap-2">
-        <Text className="text-overline text-text-muted">WHAT MEMBERS SEE</Text>
-        <View className="gg-card gap-2">
-          <Text className="text-body-lg font-medium text-text-primary">Are you a member of {label}?</Text>
-          <Text className="text-body text-text-secondary">
-            One tap to confirm, then they get their label with the date from your list.
-          </Text>
-          <MemberLabel label={label} />
-        </View>
-      </View>
-
-      {rows.length ? (
-        <View className="gap-3">
-          <View className="gg-card py-2">
-            <CheckboxRow
-              checked={consent}
-              onChange={store.setConsent}
-              disabled={checking}
-              label="Our members agreed that we can share their name and contact with GRIDGO for this."
-              hint="Contacts are used only for this invite, then deleted."
-            />
-          </View>
-          {tried && !consent ? <ProblemLine message="Tick the box first: your members need to have agreed to this." /> : null}
-          {error ? <ProblemLine message={error} /> : null}
-          <PrimaryButton
-            label={checking ? "Checking…" : "Check list"}
-            disabled={checking}
-            onPress={() => {
-              setTried(true);
-              if (consent) void store.check();
-            }}
-          />
-        </View>
       ) : null}
-
+      {rows.length <= 3 || review ? <People rows={rows} disabled={busy} /> : null}
+      <View className="gap-2">
+        {add}
+        <SecondaryButton label={reading ? "Opening…" : "Choose a different file"} disabled={busy} busy={reading} onPress={() => void pick()} />
+        {fileError ? <ProblemLine message={fileError} /> : null}
+      </View>
+      <CheckboxRow
+        checked={consent}
+        onChange={store.setConsent}
+        disabled={busy}
+        label="Members agreed to share their names and contacts with GRIDGO."
+        hint="Contacts are used only for this invite, then deleted."
+      />
+      {error ? <ProblemLine message={error} /> : null}
+      <View className="gap-2">
+        <PrimaryButton label={checking ? "Checking…" : "Check list"} busy={checking} disabled={busy || !consent} onPress={() => void store.check()} />
+        <Text className="text-center text-caption text-text-secondary">No invites until you save.</Text>
+      </View>
       <ConfirmDialog
         visible={clearing}
         question={`Clear ${countOf(rows.length, "person", "people")} from this list?`}
-        body="Nothing has been sent. Anyone you typed in has to be added again."
+        body="You’ll lose your edits and any names you typed."
         confirmLabel="Clear list"
         cancelLabel="Keep list"
         tone="destructive"
         onConfirm={() => {
           setClearing(false);
+          setReview(false);
           store.reset();
         }}
         onCancel={() => setClearing(false)}
@@ -184,251 +195,187 @@ function Choose() {
   );
 }
 
-function FileCard({ onChoose, reading }: { onChoose: () => void; reading: boolean }) {
+const PAGE_SIZE = 5;
+
+/** Keep long lists bounded even with large text. Fixes retain the original row number. */
+function People({ rows, disabled, problems }: { rows: DraftRow[]; disabled: boolean; problems?: Map<string, string> }) {
   const colors = useThemeColors();
+  const [page, setPage] = useState(0);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const entries = rows.map((row, i) => ({ row, index: i + 1 })).filter(({ row }) => !problems || problems.has(row.key));
+  const start = Math.max(0, Math.min(page, Math.ceil(entries.length / PAGE_SIZE) - 1)) * PAGE_SIZE;
+  const end = Math.min(start + PAGE_SIZE, entries.length);
+  const pending = entries.find(({ row }) => row.key === removing);
+  const nameOf = (row: DraftRow) => row.name.trim() || row.contact.trim() || "Unnamed person";
+
   return (
-    <View className="gg-card gap-4">
-      <View className="flex-row items-start gap-3">
-        <View className="h-11 w-11 items-center justify-center rounded-field bg-surface-variant">
-          <FileText size={22} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+    <View className="gap-1">
+      {entries.length > PAGE_SIZE ? (
+        <View className="flex-row items-center justify-between">
+          <Pressable className="min-h-12 min-w-12 items-center justify-center" accessibilityRole="button" accessibilityLabel="Previous people"
+            disabled={!start} accessibilityState={{ disabled: !start }} onPress={() => setPage(start / PAGE_SIZE - 1)}>
+            <ChevronLeft size={22} color={start ? colors.textPrimary : colors.textMuted} aria-hidden />
+          </Pressable>
+          <Text className="shrink text-center text-body text-text-secondary" accessibilityLiveRegion="polite">{start + 1}–{end} of {entries.length}</Text>
+          <Pressable className="min-h-12 min-w-12 items-center justify-center" accessibilityRole="button" accessibilityLabel="Next people"
+            disabled={end === entries.length} accessibilityState={{ disabled: end === entries.length }} onPress={() => setPage(start / PAGE_SIZE + 1)}>
+            <ChevronRight size={22} color={end < entries.length ? colors.textPrimary : colors.textMuted} aria-hidden />
+          </Pressable>
         </View>
-        <View className="min-w-0 flex-1 gap-1">
-          <Text className="text-body-lg font-medium text-text-primary">CSV file with three columns</Text>
-          <Text className="text-body text-text-secondary">{LIST_COLUMNS.join(", ")}</Text>
-          <Text className="text-caption text-text-muted">
-            The first row is the column names. Up to {LIST_ROW_LIMIT} people at a time.
-          </Text>
-        </View>
+      ) : null}
+      <View className="gg-card-flush">
+        {entries.slice(start, end).map(({ row, index }, i) => {
+          const name = nameOf(row);
+          const problem = problems?.get(row.key);
+          const since = memberSinceLabel(row.memberSince) ?? row.memberSince;
+          const detail = [row.contact || "No contact", since].filter(Boolean).join(" · ");
+          return (
+            <View key={row.key} className={i ? "flex-row items-center border-t border-outline-subtle" : "flex-row items-center"}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${problem ? "Fix" : "Edit"} ${name}, row ${index}. ${detail}${problem ? ". " + problem : ""}`}
+                disabled={disabled}
+                onPress={() => router.push({ pathname: MEMBER_LIST_ROW_ROUTE, params: { key: row.key } })}
+                className="min-h-12 min-w-0 flex-1 flex-row items-center gap-2 py-3 pl-3"
+                style={({ pressed }) => ({ opacity: pressed || disabled ? 0.6 : 1 })}
+              >
+                <View className="min-w-0 flex-1 gap-1">
+                  <Text className="text-body font-semibold text-text-primary">{name}</Text>
+                  <Text className="text-caption text-text-secondary">{detail}</Text>
+                  {problem ? <Text className="text-caption text-error">{problem}</Text> : null}
+                </View>
+                {problem ? <Text className="text-button text-text-primary">Fix</Text> : <Pencil size={17} color={colors.textSecondary} aria-hidden />}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Take ${name} off the list, row ${index}`}
+                disabled={disabled}
+                onPress={() => setRemoving(row.key)}
+                className="min-h-12 min-w-12 items-center justify-center"
+              >
+                <X size={18} color={colors.textSecondary} aria-hidden />
+              </Pressable>
+            </View>
+          );
+        })}
       </View>
-      <View className="gg-panel gap-1" accessible accessibilityLabel="Example row: Sample Member, sample at example dot com, Aug 2024">
-        <Text className="text-caption text-text-muted">{LIST_COLUMNS.join(",")}</Text>
-        <Text className="text-caption text-text-secondary">Sample Member,sample@example.com,Aug 2024</Text>
-      </View>
-      <PrimaryButton label={reading ? "Opening…" : "Choose file"} disabled={reading} onPress={onChoose} />
+      <ConfirmDialog
+        visible={!!pending}
+        question={pending ? `Remove ${nameOf(pending.row)}?` : ""}
+        body={`Only row ${pending?.index} will be removed from this draft.`}
+        confirmLabel="Remove"
+        cancelLabel="Keep person"
+        tone="destructive"
+        onConfirm={() => {
+          if (pending) useMemberListDraft.getState().drop(pending.row.key);
+          setRemoving(null);
+        }}
+        onCancel={() => setRemoving(null)}
+      />
     </View>
   );
 }
-
-function rowName(row: DraftRow): string {
-  return row.name.trim() || row.contact.trim() || "No name";
-}
-
-function DraftRowLine({ row, divided, disabled }: { row: DraftRow; divided: boolean; disabled: boolean }) {
-  return (
-    <View className={divided ? "flex-row items-center border-t border-outline-subtle py-1 pl-4 pr-1" : "flex-row items-center py-1 pl-4 pr-1"}>
-      <View className="min-w-0 flex-1 gap-0.5 py-2">
-        <Text className="text-body font-medium text-text-primary" numberOfLines={1}>
-          {rowName(row)}
-        </Text>
-        <Text className="text-caption text-text-muted" numberOfLines={1}>
-          {[row.contact, memberSinceLabel(row.memberSince) ?? row.memberSince].filter((part) => part.trim()).join(" · ") || "No contact"}
-        </Text>
-      </View>
-      <RowIcon icon="edit" label={`Edit ${rowName(row)}`} disabled={disabled} onPress={() => openRow(row.key)} />
-      <RowIcon icon="remove" label={`Take ${rowName(row)} off the list`} disabled={disabled} onPress={() => useMemberListDraft.getState().drop(row.key)} />
-    </View>
-  );
-}
-
-function RowIcon({ icon, label, onPress, disabled }: { icon: "edit" | "remove"; label: string; onPress: () => void; disabled: boolean }) {
-  const colors = useThemeColors();
-  const Glyph = icon === "edit" ? Pencil : X;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      className={disabled ? "gg-touch gg-disabled items-center justify-center" : "gg-touch items-center justify-center"}
-      style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
-    >
-      <Glyph size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-    </Pressable>
-  );
-}
-
-const openRow = (key: string) => router.push({ pathname: MEMBER_LIST_ROW_ROUTE, params: { key } });
-
-/* --------------------------------------------------------------------------
-   2. Checked
-   -------------------------------------------------------------------------- */
 
 function Checked() {
   const rows = useMemberListDraft((s) => s.rows);
   const fixes = useMemberListDraft((s) => s.fixes);
-  const totals = useMemberListDraft((s) => s.totals);
+  const { readyCount, emailCount, mobileCount, alreadyListedCount } = useMemberListDraft((s) => s.totals);
   const saving = useMemberListDraft((s) => s.saving);
+  const fixing = useMemberListDraft((s) => s.fixing);
   const error = useMemberListDraft((s) => s.error);
   const consent = useMemberListDraft((s) => s.consent);
   const store = useMemberListDraft.getState();
-  const ready = readyRows({ rows, fixes });
+  const busy = saving || !!fixing;
+  const issues = fixes.length;
+  const title = readyCount ? `${countOf(readyCount, "person", "people")} ready` : issues ? "Check these entries" : "No new contacts";
 
   return (
     <>
-      <View className="gap-1">
-        <Text className="text-h2 text-text-primary" accessibilityRole="header">
-          {ready.length ? `${countOf(ready.length, "person", "people")} ready` : "Nobody is ready yet"}
-        </Text>
-        <Text className="text-body text-text-secondary">
-          {fixes.length
-            ? `${countOf(fixes.length, "row needs", "rows need")} a fix. You can fix ${fixes.length === 1 ? "it" : "them"} now, or leave ${fixes.length === 1 ? "it" : "them"} out.`
-            : ready.length
-              ? "Everyone on the list can be saved. Nothing is sent until you save."
-              : "Go back and add people to your list."}
-        </Text>
-      </View>
-
-      {totals.emailCount || totals.mobileCount || totals.alreadyListedCount ? (
-        <View className="gg-card-flush">
-          <CountLine label="With an email" detail="They can confirm in the app, or GRIDGO emails them an invite" value={totals.emailCount} />
-          <CountLine divided label="With a mobile number" detail="They confirm in the app with that number. GRIDGO does not text them" value={totals.mobileCount} />
-          {totals.alreadyListedCount ? (
-            <CountLine divided label="Already on your list" detail="Their name and date are updated. They are not invited twice" value={totals.alreadyListedCount} />
+      <Heading
+        title={title}
+        detail={issues ? `${countOf(issues, "row needs", "rows need")} a fix.${readyCount ? " Only ready entries will be saved." : ""}` : undefined}
+      />
+      {readyCount ? (
+        <View className="flex-row flex-wrap gap-3">
+          <Count label="With an email" name="Email" value={emailCount} />
+          <Count label="With a mobile number" name="Mobile" value={mobileCount} />
+        </View>
+      ) : null}
+      {alreadyListedCount ? (
+        <Text className="text-body text-text-secondary">{alreadyListedCount} already listed. GRIDGO skips these contacts.</Text>
+      ) : null}
+      {issues ? <People rows={rows} problems={new Map(fixes.map((fix) => [fix.key, fix.message]))} disabled={busy} /> : null}
+      {readyCount ? (
+        <View className="gap-2">
+          <Text className="text-body text-text-primary">People join only after they confirm.</Text>
+          {emailCount ? (
+            <Text className="text-caption text-text-secondary">People without GRIDGO get an invite by email {inviteEvening()} (Manila time).</Text>
+          ) : null}
+          {mobileCount ? <Text className="text-caption text-text-secondary">Mobile contacts confirm in the app. No texts are sent.</Text> : null}
+          {!consent ? (
+            <CheckboxRow checked={false} onChange={store.setConsent} disabled={busy} label="Members agreed to share their names and contacts with GRIDGO." />
           ) : null}
         </View>
       ) : null}
-
-      {fixes.length ? (
-        <View className="gap-2">
-          <Text className="text-overline text-text-muted">TO FIX · {fixes.length.toLocaleString("en-PH")}</Text>
-          <View className="gg-card-flush">
-            {fixes.map((fix, index) => {
-              const row = rows.find((entry) => entry.key === fix.key);
-              return row ? <FixLine key={fix.key} row={row} message={fix.message} divided={index > 0} disabled={saving} /> : null;
-            })}
-          </View>
-        </View>
-      ) : null}
-
-      <View className="gap-3">
-        {ready.length ? (
-          <Text className="text-body text-text-secondary">
-            Nobody becomes a member until they confirm. Emails to people not yet on GRIDGO go out {inviteEvening()}.
-          </Text>
-        ) : null}
-        {!consent ? (
-          <View className="gg-card py-2">
-            <CheckboxRow
-              checked={consent}
-              onChange={store.setConsent}
-              label="Our members agreed that we can share their name and contact with GRIDGO for this."
-              hint="Contacts are used only for this invite, then deleted."
-            />
-          </View>
-        ) : null}
-        {error ? <ProblemLine message={error} /> : null}
-        {ready.length ? (
+      {error ? <ProblemLine message={error} /> : null}
+      <View className="gap-2">
+        {readyCount ? (
           <PrimaryButton
-            label={saving ? "Saving…" : saveListLabel(ready.length)}
-            disabled={saving || !consent}
+            label={saving ? "Saving…" : saveListLabel(readyCount)}
+            busy={saving}
+            disabled={busy || !consent}
             onPress={() => void store.save()}
           />
+        ) : !issues && alreadyListedCount ? (
+          <PrimaryButton label="See who is waiting" onPress={() => router.dismissTo(MEMBER_WAITING_ROUTE)} />
         ) : null}
-        <SecondaryButton label="Back to the list" disabled={saving} onPress={store.backToChoose} />
+        <SecondaryButton label="Back to the list" disabled={busy} onPress={store.backToChoose} />
       </View>
     </>
   );
 }
 
-function CountLine({ label, detail, value, divided = false }: { label: string; detail: string; value: number; divided?: boolean }) {
+function Count({ label, name, value }: { label: string; name: string; value: number }) {
   return (
     <View
-      className={divided ? "flex-row items-center gap-3 border-t border-outline-subtle px-4 py-3" : "flex-row items-center gap-3 px-4 py-3"}
+      className="min-w-24 flex-1 flex-row flex-wrap items-center justify-between gap-x-2 rounded-field bg-surface-variant px-3 py-2"
       accessible
-      accessibilityLabel={`${label}: ${value}. ${detail}`}
+      accessibilityLabel={`${label}: ${value}.`}
     >
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body font-medium text-text-primary">{label}</Text>
-        <Text className="text-caption text-text-muted">{detail}</Text>
-      </View>
-      <Text className="text-h3 text-text-primary">{value.toLocaleString("en-PH")}</Text>
+      <Text className="text-body text-text-secondary">{name}</Text>
+      <Text className="text-h3 text-text-primary">{value}</Text>
     </View>
   );
 }
-
-function FixLine({ row, message, divided, disabled }: { row: DraftRow; message: string; divided: boolean; disabled: boolean }) {
-  const colors = useThemeColors();
-  return (
-    <View className={divided ? "flex-row items-center border-t border-outline-subtle py-1 pl-4 pr-1" : "flex-row items-center py-1 pl-4 pr-1"}>
-      <View className="min-w-0 flex-1 gap-0.5 py-2">
-        <Text className="text-body font-medium text-text-primary" numberOfLines={1}>
-          {rowName(row)}
-        </Text>
-        <Text className="text-caption text-error">{message}</Text>
-      </View>
-      <Pressable
-        onPress={() => openRow(row.key)}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel={`Fix ${rowName(row)}`}
-        className="gg-touch items-center justify-center px-3"
-        style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
-      >
-        <Text className="text-button text-text-primary underline">Fix</Text>
-      </Pressable>
-      <Pressable
-        onPress={() => useMemberListDraft.getState().drop(row.key)}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel={`Take ${rowName(row)} off the list`}
-        className="gg-touch items-center justify-center"
-        style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
-      >
-        <X size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-      </Pressable>
-    </View>
-  );
-}
-
-/* --------------------------------------------------------------------------
-   3. Saved
-   -------------------------------------------------------------------------- */
 
 function Saved() {
-  const savedCount = useMemberListDraft((s) => s.savedCount);
-  const savedEmailCount = useMemberListDraft((s) => s.savedEmailCount);
+  const saved = useMemberListDraft((s) => s.savedCount);
+  const emails = useMemberListDraft((s) => s.savedEmailCount);
+  const skipped = useMemberListDraft((s) => s.skippedCount);
   const left = useMemberListDraft((s) => s.fixes.length);
-  const store = useMemberListDraft.getState();
 
   return (
     <>
-      <View className="gap-1">
-        <Text className="text-h2 text-text-primary" accessibilityRole="header" accessibilityLiveRegion="polite">
-          {countOf(savedCount, "person", "people")} saved
-        </Text>
+      <PrintSticker name="members" size={48} />
+      <Heading
+        title={saved ? `${countOf(saved, "person", "people")} saved` : "No new contacts"}
+        detail={saved ? "They’re on your list, not members yet. They confirm in GRIDGO or use your link or QR." : undefined}
+      />
+      {emails ? (
         <Text className="text-body text-text-secondary">
-          They are on your list, not members yet. Each one becomes a member when they confirm.
+          People without GRIDGO get an email invite {inviteEvening()} (Manila time) and one reminder a week later.
         </Text>
-      </View>
-
-      <View className="gg-card gap-3">
-        <Text className="text-overline text-text-muted">WHAT HAPPENS NEXT</Text>
-        <Text className="text-body text-text-primary">
-          People with GRIDGO see the question the next time they open the app.
-        </Text>
-        {savedEmailCount ? (
-          <Text className="text-body text-text-primary">
-            Email addresses not yet on GRIDGO get one invite {inviteEvening()}, and one reminder a week later.
-          </Text>
-        ) : null}
-        <Text className="text-body text-text-primary">
-          Anyone else can use your link or QR.
-        </Text>
-      </View>
-
+      ) : null}
+      {skipped ? <Text className="text-body text-text-secondary">{skipped} already listed. No duplicate invites.</Text> : null}
       {left ? (
-        <View className="gg-card gap-3">
-          <Text className="text-body-lg font-medium text-text-primary">
-            {countOf(left, "row was", "rows were")} left out
-          </Text>
-          <Text className="text-body text-text-secondary">Fix {left === 1 ? "it" : "them"} now to send {left === 1 ? "it" : "them"} too.</Text>
-          <SecondaryButton label={left === 1 ? "Fix this row" : "Fix these rows"} onPress={store.fixRest} />
+        <View className="gg-panel gap-3">
+          <Text className="text-body-lg font-medium text-text-primary">{countOf(left, "row was", "rows were")} left out</Text>
+          <SecondaryButton label={left === 1 ? "Fix this row" : "Fix these rows"} onPress={useMemberListDraft.getState().fixRest} />
         </View>
       ) : null}
-
-      <View className="gap-3">
+      <View className="gap-2">
         <PrimaryButton label="Done" onPress={() => router.dismissTo(MEMBER_INVITE_ROUTE)} />
-        <SecondaryButton label="See who is waiting" onPress={() => router.replace(MEMBER_WAITING_ROUTE)} />
+        <SecondaryButton label="See who is waiting" onPress={() => router.dismissTo(MEMBER_WAITING_ROUTE)} />
       </View>
     </>
   );

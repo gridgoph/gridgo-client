@@ -31,7 +31,7 @@ import { DAVAO_DOWNTOWN } from "@/lib/geocode";
 import { clockLabel } from "@/lib/hubPickup";
 import { reviewMoment } from "@/lib/operatingHours";
 import { haversineMetres, isGeoPoint, type GeoPoint } from "@/lib/tracking";
-import { formatServiceFeeRate } from "@/lib/serviceFee";
+import { expressShowsServiceFee, formatServiceFeeRate } from "@/lib/serviceFee";
 
 export { pickupWalkWords, WALK_TIME_MAX_METERS };
 
@@ -393,8 +393,8 @@ export function askFootLine(count: number): string {
 export function unavailableFootLine(count: number, pause: DeliveryPause | null = null, canSwitch = true): string {
   if (pause) return canSwitch ? `${deliveryPauseLine(pause)} ${SWITCH_TO_PICKUP_LINE}` : deliveryPauseLine(pause);
   return count === 1
-    ? "1 shop near you is on the map, but can't take this Express order. Tap it to see why."
-    : `${count} shops near you are on the map, but can't take this Express order. Tap one to see why.`;
+    ? "1 shop found. Check its availability or try a regular order."
+    : `${count} shops found. Check availability or try a regular order.`;
 }
 
 /** True when an unavailable shop is closed (hours, on hold, legacy closed_now, or explicit closed status). */
@@ -454,7 +454,7 @@ export function noShopNotice(input: {
   if (input.greyed.length > 0) {
     if (input.pause) {
       return {
-        title: "No printer can take this Express order",
+        title: "Express unavailable",
         body: unavailableFootLine(input.greyed.length, input.pause, input.canSwitch),
       };
     }
@@ -468,7 +468,7 @@ export function noShopNotice(input: {
       };
     }
     return {
-      title: "No printer can take this Express order",
+      title: "Express unavailable",
       body: unavailableFootLine(input.greyed.length, null, input.canSwitch),
     };
   }
@@ -673,16 +673,21 @@ export function underDeliveryMinimum(cards: ExpressShop[], fulfilment: ExpressFu
 }
 
 /**
- * "Your order is ₱6 (2 pages)." — the lowest printing any printer quoted.
- * That figure carries GRIDGO's fee and the minimum is measured without it,
- * so it is said only when it is itself under the minimum; otherwise it would
+ * "Your printing is ₱12 (3 pages)." — the lowest printing any printer quoted,
+ * before GRIDGO's fee: what the minimum is measured on. A quote that sends no
+ * such figure has only the one with the fee inside, said as "Your order is".
+ * Either is said only when it is itself under the minimum; otherwise it would
  * contradict the headline above it.
  */
 export function minimumPanelLine(cards: ExpressShop[], pages: number | null, minimumMinor: number): string {
-  const printing = cards.map(cardPrinting).filter((value): value is number => value != null);
-  const lowest = printing.length ? Math.min(...printing) : null;
+  const priced = cards.filter((card) => cardPrinting(card) != null);
+  // The shop's price is on the cards only beside a fee (`expressShowsServiceFee`).
+  const own = priced.map((card) => (expressShowsServiceFee(card.quote?.gridgoFeeMinor) ? card.quote?.printingMinor : null));
+  const before = own.every((value): value is number => typeof value === "number" && Number.isFinite(value)) ? own : null;
+  const figures = before ?? priced.map((card) => cardPrinting(card) as number);
+  const lowest = figures.length ? Math.min(...figures) : null;
   const pagesWords = pages ? ` (${pages} ${pages === 1 ? "page" : "pages"})` : "";
-  const order = lowest != null && lowest < minimumMinor ? `Your order is ${pinPesos(lowest)}${pagesWords}. ` : "";
+  const order = lowest != null && lowest < minimumMinor ? `Your ${before ? "printing" : "order"} is ${pinPesos(lowest)}${pagesWords}. ` : "";
   return `${order}${MINIMUM_WAYS_LINE}`;
 }
 
@@ -916,7 +921,13 @@ function colourWord(print: OrderLinePrint, perPage: boolean, shopPrices: boolean
   return print.colour === "colour" ? (shopPrices ? "colour" : "Colour") : "B&W";
 }
 
-type OrderLinePrint = Pick<ExpressPrint, "paper" | "colour"> & Partial<Pick<ExpressPrint, "product" | "colourMode" | "planType" | "planSize">>;
+// Both draft settings and the server's frozen order projection use this summary.
+type OrderLinePrint = {
+  paper: string;
+  colour: string;
+  product?: string;
+  colourMode?: string | null;
+} & Partial<Pick<ExpressPrint, "planType" | "planSize">>;
 
 /** "12 pages · A4 · B&W", "2 sheets · A3 · colour"; per page, "12 pages · A4 · Colour by page", "1 page · 24×36 in · Blue paper". */
 export function orderLine(prints: OrderLinePrint[], pages: number | null, shopPrices: boolean, perPage = false): string {
@@ -946,7 +957,8 @@ export function mapTitle(count: number, fulfilment: ExpressFulfilment, shopPrice
   const pending = pricesPending ? "finding prices…" : null;
   if (shopPrices) return `${count} ${count === 1 ? "shop prints" : "shops print"} ${what} · ${pending ?? "prices are your total"}`;
   if (fulfilment === "delivery") return `${count} ${count === 1 ? "printer delivers" : "printers deliver"} to you · ${pending ?? "totals include delivery"}`;
-  return `${count} ${count === 1 ? "printer" : "printers"} near you · ${pending ?? "prices are your total"}`;
+  const printers = `${count} ${count === 1 ? "printer" : "printers"}`;
+  return pending ? `${printers} near you · ${pending}` : `${printers} available`;
 }
 
 /**
@@ -986,6 +998,7 @@ export function expressFeeRuleWords(rule?: Omit<ExpressFeeRule, "applied"> | nul
 
 /** The bottom bar's small print. */
 export function mapDetail(input: {
+  hasHome: boolean;
   order: string;
   fulfilment: ExpressFulfilment;
   placeLabel: string | null;
@@ -999,12 +1012,13 @@ export function mapDetail(input: {
 }): string {
   if (input.shopPrices) {
     const fee = input.feeWords ? `; ${input.feeWords}` : "";
-    return `${input.order}. Each shop sets its own ${input.what ?? "A3"} price${fee}. Home printers do documents only.`;
+    return `${input.order}. Each shop sets its own ${input.what ?? "A3"} price${fee}.`;
   }
   if (input.fulfilment === "delivery") {
     const to = input.placeLabel ? ` · to ${input.placeLabel}` : "";
-    return `${input.order}${to}. Home printers show their barangay only.`;
+    return `${input.order}${to}${input.hasHome ? ". Home printers show their barangay only." : ""}`;
   }
+  if (!input.hasHome) return input.order;
   const after = input.revealedOn === "accept" ? "after they accept" : "after you pay";
   return `${input.order} · Home printers show their barangay. The exact spot appears ${after}.`;
 }

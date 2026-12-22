@@ -23,6 +23,12 @@ export type ButtonProps = {
   testID?: string;
   /** 48pt instead of 44, to sit level with a text field beside it. */
   tall?: boolean;
+  /**
+   * As wide as its label, for a button beside text or another button in a row. Without this, and
+   * without a width of its own (`flex-1`), a phone gives it the whole row and squeezes the rest out
+   * (rel731 A-48). Expo web does not show it.
+   */
+  hug?: boolean;
   /** Layout only: where the button sits in its row or column (`flex-1`, `mt-3`, `self-start`). */
   className?: string;
   ref?: Ref<View>;
@@ -58,6 +64,7 @@ export function ButtonBase({
   icon,
   busy,
   tall,
+  hug,
   accessibilityLabel,
   accessibilityHint,
   testID,
@@ -65,18 +72,23 @@ export function ButtonBase({
   ref,
 }: ButtonProps & { tone: ButtonTone }) {
   const colors = useThemeColors();
-  const look = TONE[tone];
+  const look = disabled
+    ? { box: "gg-disabled-button", label: "text-text-muted", ink: "textMuted" as const }
+    : TONE[tone];
   const lead = busy ? <ActivityIndicator size="small" color={colors[look.ink]} /> : icon;
-  const box = [look.box, disabled ? "gg-disabled" : null, className].filter(Boolean).join(" ");
+  const box = [look.box, className].filter(Boolean).join(" ");
   return (
     <Pressable
       ref={ref}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      // Android can reuse a native button for a different action. Always
+      // replace its previous description, even after the busy prop goes away.
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={busy ? { disabled: Boolean(disabled), busy: true } : { disabled: Boolean(disabled) }}
+      // Keep an explicit false after the spinner stops, even when the label stays the same.
+      accessibilityState={busy == null ? { disabled: Boolean(disabled) } : { disabled: Boolean(disabled), busy }}
       testID={testID}
       // At large text a label that wraps takes the lines it needs instead of losing its second
       // line to the fixed 44pt height ("Already have an" at 2.0). One line stays 44pt.
@@ -90,7 +102,7 @@ export function ButtonBase({
               measured it: a fraction short of the drawn width wrapped its last word out of a
               one-line box ("Sign" for "Sign Up", dev-client-layout-20261218). Beside an icon it
               keeps its own width, so the pair stays centred together. */}
-          <Text className={`${lead ? "" : "grow "}shrink text-center text-button ${look.label}`}>{label}</Text>
+          <Text className={`${lead || hug ? "" : "grow "}shrink text-center text-button ${look.label}`}>{label}</Text>
           {/* 8% pressed overlay, per the interaction spec. */}
           {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-field" /> : null}
         </>

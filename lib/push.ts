@@ -29,8 +29,7 @@ import { isMemberNotification, MY_ORGS_ROUTE } from "@/lib/memberships";
 import {
   isOfficerMemberNotification,
   MEMBERS_ROUTE,
-  opensPartnership,
-  PARTNERSHIP_ROUTE,
+  partnershipRoute,
 } from "@/lib/organizationMembers";
 import { opensVoucherWallet, VOUCHERS_ROUTE } from "@/lib/vouchers";
 import { isQuoteNotification, QUOTES_ROUTE } from "@/lib/quoteRequests";
@@ -245,7 +244,8 @@ export function pushTargetRoute(data: PushData): string {
   if (isMemberNotification(data.type)) return MY_ORGS_ROUTE;
   // Somebody asked to join or left, or GRIDGO set the partnership (#474).
   if (isOfficerMemberNotification(data.type)) return MEMBERS_ROUTE;
-  if (opensPartnership(data.type)) return PARTNERSHIP_ROUTE;
+  const partnership = partnershipRoute(data.type);
+  if (partnership) return partnership;
   // A sent-back application opens on the application, filled in (#187).
   if (isApplicationNotification(data.type)) return APPLICATION_ROUTE;
   // A voucher notice opens the wallet it is about (gridgo-api#204).

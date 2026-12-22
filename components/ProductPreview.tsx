@@ -1,8 +1,10 @@
 import { Image } from "expo-image";
 import { CircleAlert, FileText, ImageOff, Info } from "lucide-react-native";
-import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Pressable, Text, View } from "react-native";
 
+import { physicalSizeMilli } from "@/lib/printSize";
+import { ShirtTemplate } from "@/components/icons/ShirtTemplate";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { useArtworkImage } from "@/hooks/useArtworkImage";
@@ -11,6 +13,7 @@ import { PREVIEW_TOO_LARGE, previewPageLine, previewTooLarge } from "@/lib/artwo
 import { isWordDocument } from "@/lib/artworkUpload";
 import {
   MOCKUP_LABEL,
+  previewRatio,
   templateForFamily,
   templateForSubcategory,
   templateLabel,
@@ -27,6 +30,7 @@ type Props = {
   artworkName?: string | null;
   productName?: string | null;
   size?: string | null;
+  printSize?: { width: number; height: number } | null;
   /** Stored artwork. Its picture (an image, or page 1 of a PDF) is composited into the template. */
   artworkFileId?: string | null;
 };
@@ -47,6 +51,7 @@ export function ProductPreview({
   artworkName,
   productName,
   size,
+  printSize,
   artworkFileId,
 }: Props) {
   const template = subcategoryCode
@@ -54,6 +59,16 @@ export function ProductPreview({
     : templateForFamily(family);
   const { view, file, contentType, markUnrenderable, retry, retryBlocked, openFile, opening, openError } = useArtworkImage(artworkFileId);
   const name = artworkName?.trim() || file?.originalFilename || "No artwork yet";
+
+  const [loaded, setLoaded] = useState<{ id: string; ratio: number } | null>(null);
+  const [original, setOriginal] = useState<string | null>(null);
+  const dimensions = printSize ?? physicalSizeMilli(size ?? "", { subcategoryCode });
+  const detected = file?.detected;
+  const sourceRatio = loaded && loaded.id === artworkFileId ? loaded.ratio
+    : detected?.pixelWidth && detected.pixelHeight ? detected.pixelWidth / detected.pixelHeight : null;
+  const canCompare = view.kind === "image" && (template === "tshirt" || !!dimensions);
+  const showingFile = canCompare && original === artworkFileId;
+  const ratio = previewRatio(template, showingFile ? null : dimensions, sourceRatio);
 
   let artwork: ReactNode;
   if (!artworkFileId) artwork = <FileFace name={name} />;
@@ -69,10 +84,14 @@ export function ProductPreview({
         source={{ uri: view.uri }}
         style={{ width: "100%", height: "100%" }}
         contentFit="contain"
+        recyclingKey={artworkFileId}
+        onLoad={({ source }) => {
+          if (source.width && source.height) setLoaded({ id: artworkFileId, ratio: source.width / source.height });
+        }}
         cachePolicy="none"
         transition={0}
         onError={markUnrenderable}
-        accessibilityLabel={view.page ? `Mockup of ${name}, page 1` : `Mockup of ${name}`}
+        accessibilityLabel={`${showingFile ? "Artwork" : "Mockup"} of ${name}${view.page ? ", page 1" : ""}`}
       />
     );
   } else if (view.kind === "failed") artwork = <FailedFace name={name} />;
@@ -82,21 +101,38 @@ export function ProductPreview({
 
   return (
     <View className="gg-card-flush">
-      <View className="border-b border-outline-subtle bg-surface-variant px-4 py-3">
-        <Text className="text-caption text-text-muted">
-          {templateLabel(template)} preview
-          {productName ? ` · ${productName}` : ""}
-          {size ? ` · ${size}` : ""}
-        </Text>
-      </View>
-      <View className="items-center gap-3 bg-surface px-4 py-5">
-        <TemplateFrame template={template}>{artwork}</TemplateFrame>
-        {/* Required on the render itself, not only as a caption elsewhere. */}
-        <View className="w-full rounded-field bg-surface-high px-3 py-2">
-          <Text className="text-center text-caption font-medium text-text-primary">
-            {MOCKUP_LABEL}
+      <View className="gap-3 p-3">
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <Text className="shrink text-body font-bold text-text-primary">
+            {productName || templateLabel(template)} preview
           </Text>
+          {size ? <Text className="text-caption font-medium text-text-secondary">{size}</Text> : null}
         </View>
+        {canCompare ? (
+          <View accessibilityRole="tablist" className="flex-row gap-1 rounded-field bg-surface-variant p-1">
+            {["Mockup", "Artwork"].map((label, index) => {
+              const selected = showingFile === (index === 1);
+              return (
+                <Pressable
+                  key={label}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={label}
+                  onPress={() => setOriginal(index === 1 ? artworkFileId ?? null : null)}
+                  className={selected ? "gg-touch flex-1 items-center justify-center rounded-field bg-accent" : "gg-touch flex-1 items-center justify-center rounded-field active:opacity-60"}
+                >
+                  <Text className={selected ? "text-body font-bold text-accent-on" : "text-body text-text-secondary"}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+        <View className="items-center justify-center rounded-field bg-surface-variant p-4">
+          <TemplateFrame template={showingFile ? "generic" : template} ratio={ratio} image={view.kind === "image"}>
+            {artwork}
+          </TemplateFrame>
+        </View>
+        <Text className="text-center text-caption text-text-secondary">{MOCKUP_LABEL}</Text>
         {pageLine ? <Text className="text-center text-caption text-text-muted">{pageLine}</Text> : null}
         {artworkFileId && view.kind === "failed" ? (
           <PreviewProblem message={view.failure.message} onRetry={retry} retryBlocked={retryBlocked} />
@@ -192,44 +228,64 @@ function FileFace({ name, word = false }: { name: string; word?: boolean }) {
 
 function TemplateFrame({
   template,
+  ratio,
+  image,
   children,
 }: {
   template: PreviewTemplate;
+  ratio: number;
+  image: boolean;
   children: ReactNode;
 }) {
-  if (template === "tshirt") {
+  if (template === "tshirt" && image) {
     return (
-      <View className="h-52 w-44 items-center">
-        <View className="h-7 w-32 rounded-t-field border border-b-0 border-outline bg-surface-variant" />
-        <View className="w-40 flex-1 items-center justify-center rounded-b-card border border-outline bg-surface p-3">
-          <View className="h-full w-full overflow-hidden rounded-sm border border-outline-subtle">
-            {children}
-          </View>
+      <FittedFrame maxWidth={248} aspectRatio={240 / 224}>
+        <ShirtTemplate />
+        <View style={{ position: "absolute", left: "29%", top: "25%", width: "42%", height: "48%" }}>
+          {children}
         </View>
-      </View>
+      </FittedFrame>
     );
   }
 
-  if (template === "tarpaulin") {
-    return (
-      <View className="h-40 w-full max-w-sm overflow-hidden rounded-sm border-2 border-outline">
-        {children}
-      </View>
-    );
-  }
-
-  if (template === "signage") {
-    return (
-      <View className="h-44 w-48 overflow-hidden rounded-field border border-outline">
-        {children}
-      </View>
-    );
-  }
-
-  // flyer / generic — portrait sheet
+  // Limit height on tall documents without stretching landscape artwork.
+  // White paper remains visible even when the rest of the app is dark.
+  const aspectRatio = image ? ratio : 1.45;
   return (
-    <View className="h-52 w-40 overflow-hidden rounded-sm border border-outline">
+    <FittedFrame
+      maxWidth={Math.min(440, 236 * aspectRatio)}
+      aspectRatio={aspectRatio}
+      testID="preview-sheet"
+      className="overflow-hidden rounded-sm border border-outline bg-white"
+    >
       {children}
+    </FittedFrame>
+  );
+}
+
+/**
+ * A shape as wide as it may be. The limit and the shape sit on two views:
+ * on one view a phone takes the height from the full width and only then
+ * narrows it, which drew an A4 sheet as a long strip. A browser does not.
+ */
+function FittedFrame({
+  maxWidth,
+  aspectRatio,
+  testID,
+  className,
+  children,
+}: {
+  maxWidth: number;
+  aspectRatio: number;
+  testID?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <View style={{ width: "100%", maxWidth }}>
+      <View testID={testID} className={className} style={{ width: "100%", aspectRatio }}>
+        {children}
+      </View>
     </View>
   );
 }

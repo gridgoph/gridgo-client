@@ -134,6 +134,11 @@ it("offers Pick up when GRIDGO puts every printer under the Deliver minimum", ()
   // GRIDGO's verdict, never the app's own sum: a small total GRIDGO did not mark is not under it.
   expect(underDeliveryMinimum([priced(600), priced(700, { supplierId: "b" })], "delivery")).toBe(false);
   expect(minimumPanelLine(small, 2, 5000)).toBe("Your order is ₱6 (2 pages). Add pages, or pick it up. Pick up has no minimum.");
+  // The minimum is on printing before the fee, so that is the figure said, also when the fee takes the order past it.
+  const quoted = (printingMinor: number, gridgoFeeMinor: number) =>
+    priced(printingMinor + gridgoFeeMinor, { ...short, quote: { clientItemSubtotalMinor: printingMinor + gridgoFeeMinor, printingMinor, gridgoFeeMinor } as ExpressShop["quote"] });
+  expect(minimumPanelLine([quoted(1200, 500)], 3, 5000)).toBe("Your printing is ₱12 (3 pages). Add pages, or pick it up. Pick up has no minimum.");
+  expect(minimumPanelLine([quoted(4400, 900)], 11, 5000)).toBe("Your printing is ₱44 (11 pages). Add pages, or pick it up. Pick up has no minimum.");
   // Printing plus GRIDGO's fee can read over the minimum GRIDGO measured it under: no figure that contradicts the headline.
   expect(minimumPanelLine([priced(5400, { supplierId: "a", ...short })], 12, 5000)).toBe("Add pages, or pick it up. Pick up has no minimum.");
 });
@@ -143,19 +148,19 @@ it("writes the bottom bar the way the report does", () => {
   const cards = [priced(4350)];
   expect(orderLine(prints, orderPages(cards), false)).toBe("12 pages · A4 · B&W");
   expect(orderLine([{ paper: "a3", colour: "colour" }], 2, true)).toBe("2 sheets · A3 · colour");
-  expect(mapTitle(7, "pickup", false)).toBe("7 printers near you · prices are your total");
+  expect(mapTitle(7, "pickup", false)).toBe("7 printers available");
   expect(mapTitle(6, "delivery", false)).toBe("6 printers deliver to you · totals include delivery");
   expect(mapTitle(3, "pickup", true)).toBe("3 shops print A3 · prices are your total");
-  expect(mapDetail({ order: "12 pages · A4 · B&W", fulfilment: "pickup", placeLabel: null, shopPrices: false, feeWords: null, revealedOn: "accept" })).toBe(
+  expect(mapDetail({ hasHome: true, order: "12 pages · A4 · B&W", fulfilment: "pickup", placeLabel: null, shopPrices: false, feeWords: null, revealedOn: "accept" })).toBe(
     "12 pages · A4 · B&W · Home printers show their barangay. The exact spot appears after they accept.",
   );
-  expect(mapDetail({ order: "30 pages · A4 · B&W", fulfilment: "delivery", placeLabel: "Sample Gate 2", shopPrices: false, feeWords: null, revealedOn: "accept" })).toBe(
+  expect(mapDetail({ hasHome: true, order: "30 pages · A4 · B&W", fulfilment: "delivery", placeLabel: "Sample Gate 2", shopPrices: false, feeWords: null, revealedOn: "accept" })).toBe(
     "30 pages · A4 · B&W · to Sample Gate 2. Home printers show their barangay only.",
   );
   const fee = feeRuleWords([priced(100, { quote: { gridgoFeeMinor: 500, gridgoFeeRule: { minimumMinor: 500, rateBasisPoints: 2000, applied: "rate" } } as ExpressShop["quote"] })]);
   expect(fee).toBe("GRIDGO adds 20% (min ₱5)");
-  expect(mapDetail({ order: "2 sheets · A3 · colour", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: fee, revealedOn: "accept" })).toBe(
-    "2 sheets · A3 · colour. Each shop sets its own A3 price; GRIDGO adds 20% (min ₱5). Home printers do documents only.",
+  expect(mapDetail({ hasHome: false, order: "2 sheets · A3 · colour", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: fee, revealedOn: "accept" })).toBe(
+    "2 sheets · A3 · colour. Each shop sets its own A3 price; GRIDGO adds 20% (min ₱5).",
   );
   // 7AF18935: a zero-fee quote names no rule, and a rate keeps its precision.
   const rule = (bps: number, feeMinor: number) =>
@@ -171,7 +176,7 @@ it("writes the bottom bar the way the report does", () => {
   expect(feeRuleWords([rounding(100)])).toBe("GRIDGO rounds the total up to the next ₱1");
   expect(feeRuleWords([rounding()])).toBeNull();
   // Operations hides the fee: no fee words at all.
-  expect(mapDetail({ order: "2 sheets · A3 · colour", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: null, revealedOn: "accept" })).not.toMatch(/GRIDGO adds/);
+  expect(mapDetail({ hasHome: false, order: "2 sheets · A3 · colour", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: null, revealedOn: "accept" })).not.toMatch(/GRIDGO adds/);
 });
 
 it("reads a shop card's facts, and a home's distance only as an approximation", () => {

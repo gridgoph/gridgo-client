@@ -15,6 +15,7 @@ const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 const mockDismissTo = jest.fn();
+let mockProduct = "tarpaulins_outdoor_banners";
 
 jest.mock("expo-router", () => ({
   // The first-order tour registers its screen on focus (`useTourScreen`).
@@ -27,8 +28,8 @@ jest.mock("expo-router", () => ({
     canGoBack: () => true,
   }),
   useLocalSearchParams: () => ({
-    subcategory: "tarpaulins_outdoor_banners",
-    category: "marketing_collateral",
+    subcategory: mockProduct,
+    category: mockProduct === "business_store_signages" ? "recognition_awards_signage" : "marketing_collateral",
   }),
   Redirect: ({ href }: { href: { pathname: string } }) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -72,6 +73,7 @@ function renderInSafeArea(ui: ReactElement) {
 }
 
 beforeEach(() => {
+  mockProduct = "tarpaulins_outdoor_banners";
   mockPush.mockClear();
   mockBack.mockClear();
   mockReplace.mockClear();
@@ -107,11 +109,10 @@ describe("MatchScreen — the Top Pick (#154)", () => {
     // The rating star and the zone word, never a distance on a near shop.
     expect(screen.getByText("4.3 (12)")).toBeTruthy();
     expect(screen.getAllByText("Nearby").length).toBeGreaterThan(0);
-    // The queue place, large, and the client promise with how far off it is.
-    expect(screen.getByText("YOUR PLACE")).toBeTruthy();
-    expect(screen.getByText("4th")).toBeTruthy();
-    expect(screen.getByText("READY BY")).toBeTruthy();
+    // Queue and ready time share a line, below the exact promise.
+    expect(screen.getByText("4th in line")).toBeTruthy();
     expect(screen.getByText("Ready in 2 days")).toBeTruthy();
+    expect(screen.getByText("READY BY")).toBeTruthy();
   });
 
   it("dates the pick by its client promise, in Davao time", async () => {
@@ -152,7 +153,7 @@ describe("MatchScreen — the Top Pick (#154)", () => {
     await renderInSafeArea(<MatchScreen />);
     await screen.findByText("TOP PICK");
 
-    expect(screen.getByText("MATCHED ON")).toBeTruthy();
+    expect(screen.getByText("Your priorities")).toBeTruthy();
     expect(screen.getByLabelText("1: Cost")).toBeTruthy();
     expect(screen.getByLabelText("2: Speed")).toBeTruthy();
     expect(screen.getByLabelText("3: Quality")).toBeTruthy();
@@ -263,11 +264,11 @@ describe("MatchScreen — other listings, and no shop identity", () => {
 });
 
 describe("MatchScreen — choosing", () => {
-  it("Proceed opens the Top Pick, carrying its pick token", async () => {
+  it("Print options opens the Top Pick, carrying its pick token", async () => {
     await renderInSafeArea(<MatchScreen />);
     await screen.findByText("TOP PICK");
 
-    fireEvent.press(screen.getByRole("button", { name: "Proceed" }));
+    fireEvent.press(screen.getByRole("button", { name: "Print options" }));
 
     // No shop name travels with the listing.
     expect(mockPush).toHaveBeenCalledWith({
@@ -318,7 +319,20 @@ describe("MatchScreen — when GRIDGO cannot answer", () => {
     expect(
       await screen.findByText("GRIDGO cannot print tarpaulins & outdoor banners today"),
     ).toBeTruthy();
-    expect(screen.getByText(/Operations can still quote it with you/)).toBeTruthy();
+    expect(screen.getByText("Choose another product or try again later.")).toBeTruthy();
+    expect(screen.queryByText("Request a quote")).toBeNull();
+    expect(screen.getByText("Choose something else")).toBeTruthy();
+  });
+
+  it("offers a prefilled quote for an eligible product without a match", async () => {
+    mockProduct = "business_store_signages";
+    api.matchShop.mockRejectedValue(
+      new api.ApiError(404, { error: "match_not_found", message: "No approved open shop." }),
+    );
+    await renderInSafeArea(<MatchScreen />);
+
+    await fireEvent.press(await screen.findByText("Request a quote"));
+    expect(mockPush).toHaveBeenCalledWith("/quotes/new?productType=business_store_signages");
   });
 
   it("shows a designed failure when GRIDGO cannot be reached", async () => {

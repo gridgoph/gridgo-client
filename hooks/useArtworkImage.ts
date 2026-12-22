@@ -78,7 +78,9 @@ export function useArtworkImage(fileId: string | null | undefined, storedFile?: 
       let file: StoredFile | null = null;
       let plan: ArtworkPreviewPlan | null = null;
       try {
-        file = storedFile?.fileId === id && run.attempt === 0 ? storedFile : await api.getFile(id);
+        const metadata = storedFile?.fileId === id && run.attempt === 0 ? storedFile : await api.getFile(id);
+        if (metadata.fileId !== id) throw new Error("file_mismatch");
+        file = metadata;
         plan = artworkPreviewPlan(file);
         if (plan === "word" || plan === "document") {
           const view: ArtworkView = plan === "word" ? { kind: "word", message: WORD_PREVIEW_UNAVAILABLE } : { kind: "document" };

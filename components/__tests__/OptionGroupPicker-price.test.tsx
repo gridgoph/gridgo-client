@@ -34,6 +34,6 @@ it("prices an add-on at GRIDGO's figure, not the shop's", async () => {
 
   expect(screen.getByText("+₱22.00")).toBeTruthy();
   expect(screen.queryByText(/₱20\.00/)).toBeNull();
-  expect(screen.getByLabelText("Lamination, Finish").props.accessibilityHint).toBe("Adds ₱22.00");
+  expect(screen.getByLabelText("Lamination, Finish").props.accessibilityValue.text).toBe("Adds ₱22.00");
   expect(screen.getByText("Included")).toBeTruthy();
 });

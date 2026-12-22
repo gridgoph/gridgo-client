@@ -15,12 +15,6 @@
 import type { OnboardingStep } from "@/data/onboarding";
 import type { PushPermission } from "@/lib/push";
 
-/** "01 / 06" — position in text, so it survives grayscale and reduced motion. */
-export function onboardingStepLabel(index: number, total: number): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(index + 1)} / ${pad(total)}`;
-}
-
 /** Where the ranking sits in the sequence. */
 export function rankingIndex(steps: readonly OnboardingStep[]): number {
   return steps.findIndex((step) => step.kind === "ranking");
@@ -97,19 +91,19 @@ export function onboardingPushButtons(mode: OnboardingPushMode): {
       return {
         primary: { label: "Open phone settings", action: "open_settings" },
         later: "Not now",
-        status: "Your phone is blocking GRIDGO's notifications. Only its settings can turn them back on.",
+        status: "Allow GRIDGO notifications in your phone settings.",
       };
     case "on":
       return {
         primary: { label: "Next", action: "next" },
         later: null,
-        status: "Notifications are on for this phone.",
+        status: "Notifications are on.",
       };
     case "unavailable":
       return {
         primary: { label: "Next", action: "next" },
         later: null,
-        status: "This device cannot show GRIDGO notifications. Your updates still appear in the app.",
+        status: "Alerts are unavailable here. Check updates in the app.",
       };
   }
 }

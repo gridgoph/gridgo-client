@@ -29,7 +29,7 @@ export const colors = {
     /** Supporting text */
     textSecondary: "#4A4A4A",
     /** Metadata, inactive labels */
-    textMuted: "#7A7A7A",
+    textMuted: "#686868",
 
     /** Cards, fields, dividers */
     outline: "#DCDCDC",
@@ -63,7 +63,7 @@ export const colors = {
     /** Blocked, failed */
     error: "#C62828",
     /** Risk, attention */
-    warning: "#F57F17",
+    warning: "#974900",
     /** Informational, support */
     info: "#1565C0",
 
@@ -102,7 +102,7 @@ export const colors = {
 
     textPrimary: "#F0F0F0",
     textSecondary: "#CCCCCC",
-    textMuted: "#808080",
+    textMuted: "#9B9B9B",
 
     outline: "#2E2E2E",
     outlineSubtle: "#1E1E1E",

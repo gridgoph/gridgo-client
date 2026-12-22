@@ -43,7 +43,11 @@ type ListingQuoteState = {
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 
+// A → B → A and reopening a listing both reuse a key. Only the latest
+// request may publish a price or mark the quote endpoint unavailable.
+let generation = 0;
 function cancel() {
+  generation++;
   if (timer) clearTimeout(timer);
   timer = null;
 }
@@ -74,16 +78,17 @@ export const useListingQuote = create<ListingQuoteState>((set, get) => ({
       set({ key, status: "unsupported", quote: null });
       return;
     }
+    const mine = generation;
     set({ key, status: "pending", quote: null });
     timer = setTimeout(() => {
       timer = null;
       api
         .catalogQuote(input)
         .then((quote) => {
-          if (get().key === key) set({ status: "priced", quote });
+          if (generation === mine) set({ status: "priced", quote });
         })
         .catch((error: unknown) => {
-          if (get().key !== key) return;
+          if (generation !== mine) return;
           set({ status: routeMissing(error) ? "unsupported" : "none", quote: null });
         });
     }, QUOTE_DEBOUNCE_MS);

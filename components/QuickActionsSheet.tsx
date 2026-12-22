@@ -1,18 +1,6 @@
-import {
-  ArrowRight,
-  Award,
-  MessageSquare,
-  Plus,
-  RefreshCw,
-  TriangleAlert,
-  Truck,
-  Upload,
-  X,
-  type LucideIcon,
-} from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Dimensions, Modal, PanResponder, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useRouter, type Href } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BackHandler, Keyboard, PanResponder, Platform, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -24,13 +12,17 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Pressable } from "@/components/Pressable";
+import { QuickActionArrow, QuickActionIcon, QuickActionProgress } from "@/components/QuickActionIcon";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { ReorderPicker } from "@/components/ReorderPicker";
+import { orderDisplayTitle } from "@/lib/productionSpecs";
 import { useReorder } from "@/hooks/useReorder";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { foundingTesterView } from "@/lib/foundingTester";
 import { bugRewardTag, lastOrder } from "@/lib/homeSummary";
-import { quickActions, supportHoursLine, type QuickAction, type QuickActionKey } from "@/lib/quickActions";
+import { quickActions, supportHoursLine, type QuickAction } from "@/lib/quickActions";
 import { dragOffset, DISMISS_DISTANCE, SHEET_SPRING, shouldDismissOnRelease } from "@/lib/sheet";
 import { startPrintHref } from "@/lib/startPrint";
 import { useHomeSummary, useOwnHomeSummary } from "@/store/homeSummary";
@@ -39,84 +31,42 @@ import { useQuickActions } from "@/store/quickActions";
 import { useSession } from "@/store/session";
 import { useSupportChatStore } from "@/store/supportChat";
 
-const ICONS: Record<QuickActionKey, LucideIcon> = {
-  start: Plus,
-  chat: MessageSquare,
-  track: Truck,
-  reorder: RefreshCw,
-  quote: Upload,
-  report: TriangleAlert,
-  missions: Award,
-};
-
-/** The sheet's side padding (`gg-page`) and the gutter between grid tiles. */
-const PAGE_PADDING = 16;
-export const GRID_GUTTER = 12;
-/** Every grid tile's floor: icon disc, a one-line title, a two-line detail. */
-export const GRID_TILE_HEIGHT = 124;
-/** The full-width Close button: over the 48dp touch floor on both platforms. */
-export const CLOSE_HEIGHT = 52;
-
-/**
- * One grid tile's width, from the window alone: two columns inside the page
- * padding with one gutter between them. Never a percentage or the tile's own
- * text, which is how iOS and Android came to wrap the grid differently.
- */
-export function gridTileWidth(windowWidth: number) {
-  return Math.max(0, (windowWidth - PAGE_PADDING * 2 - GRID_GUTTER) / 2);
-}
-
-/** Chat, Track, Reorder, Quote as rows of two, so no tile sits alone. */
-export function gridRows<T>(items: T[]): T[][] {
-  const rows: T[][] = [];
-  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
-  return rows;
-}
-
-/**
- * The "+" sheet (client#335). Slides up over a dimmed screen from the tab
- * bar's centre button, which becomes a close button while it is open.
- *
- * It closes four ways, and all four run the same slide-out: the close
- * button, a tap on the dim, a swipe down, and Android Back (`Modal`'s
- * `onRequestClose`). The drag uses `PanResponder`, not gesture-handler,
- * because a `Modal` renders outside the gesture root (see `Sheet.tsx`).
- */
-export function QuickActionsSheet() {
+/** The navigator owns the bar. Only this overlay and its contents move. */
+export function QuickActionsSheet({ bottom }: { bottom: number }) {
   const open = useQuickActions((s) => s.open);
   const hide = useQuickActions((s) => s.hide);
   const router = useRouter();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
-  const tileWidth = gridTileWidth(windowWidth);
+  const { height: screenHeight } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const user = useSession((s) => s.user);
   const summary = useOwnHomeSummary();
   const chatUnread = useSupportChatStore((s) => s.unreadCount);
   const schedule = usePlatformSettings((s) => s.settings?.operatingHours?.schedule ?? null);
-  const { reorder } = useReorder();
-  const [orders, setOrders] = useState<api.Order[] | null>(null);
+  const { reorder, picker } = useReorder();
+  const owner = user?.id;
+  const [history, setHistory] = useState<{ owner: string; previous: api.Order | null } | null>(null);
 
   // Fresh facts each time it opens: the order on the way and the last print
   // change while the client is elsewhere in the app.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !owner) return;
     let live = true;
-    void useHomeSummary.getState().load(useSession.getState().user?.id ?? null);
+    void useHomeSummary.getState().load(owner);
     void usePlatformSettings.getState().load().catch(() => null);
     api
       .listOrders()
       .then((rows) => {
-        if (live) setOrders(rows);
+        if (live) setHistory({ owner, previous: lastOrder(rows) });
       })
       .catch(() => {
-        if (live) setOrders((current) => current ?? []);
+        // A failed refresh can keep the same client’s last known print.
       });
     return () => {
       live = false;
     };
-  }, [open]);
+  }, [open, owner]);
 
   const tester = foundingTesterView(user);
   // Testers keep the row after earning the label: the screen is where the
@@ -127,13 +77,13 @@ export function QuickActionsSheet() {
       : tester?.kind === "earned"
         ? { done: 5, total: 5 }
         : null;
-  const previous = lastOrder(orders ?? []);
+  const previous = history && history.owner === owner ? history.previous : null;
   const actions = quickActions({
     startHref: startPrintHref(),
     chatUnread,
     supportLine: supportHoursLine(schedule),
-    activeOrderId: summary?.activeOrder?.orderId ?? null,
-    reorderTitle: previous?.title ?? null,
+    activeOrder: summary?.activeOrder ?? null,
+    reorderTitle: previous ? orderDisplayTitle(previous) : null,
     bugReward: bugRewardTag(summary),
     missions,
   });
@@ -145,25 +95,36 @@ export function QuickActionsSheet() {
     setPrevOpen(open);
     if (!open) setClosing(true);
   }
-  const screenHeight = Dimensions.get("window").height;
   const translateY = useSharedValue(screenHeight);
   // What a tapped action does once the sheet has slid away.
-  const [after, setAfter] = useState<(() => void) | null>(null);
+  const after = useRef<(() => void) | undefined>(undefined);
 
   const finish = useCallback(() => {
+    if (useQuickActions.getState().open) return;
     setClosing(false);
-    setAfter(null);
-    after?.();
-  }, [after]);
+    const next = after.current;
+    after.current = undefined;
+    next?.();
+  }, []);
 
-  // Every way out lowers `open`; the effect below runs the one slide-out.
-  const close = useCallback(
-    (then?: () => void) => {
-      setAfter(() => then ?? null);
+  useEffect(() => {
+    if (!open) return;
+    after.current = undefined;
+    Keyboard.dismiss();
+    const dismiss = () => {
       hide();
-    },
-    [hide],
-  );
+      return true;
+    };
+    if (Platform.OS === "web") {
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key === "Escape") dismiss();
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }
+    const back = BackHandler.addEventListener("hardwareBackPress", dismiss);
+    return () => back.remove();
+  }, [open, hide]);
 
   useEffect(() => {
     if (open) {
@@ -188,14 +149,14 @@ export function QuickActionsSheet() {
         onPanResponderMove: (_event, gesture) => translateY.set(dragOffset(dragStart.get(), gesture.dy)),
         onPanResponderRelease: (_event, gesture) => {
           if (shouldDismissOnRelease(translateY.get(), gesture.vy)) {
-            close();
+            hide();
             return;
           }
           translateY.set(withSpring(0, SHEET_SPRING));
         },
         onPanResponderTerminate: () => translateY.set(withSpring(0, SHEET_SPRING)),
       }),
-    [translateY, dragStart, close],
+    [translateY, dragStart, hide],
   );
 
   const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.get() }] }));
@@ -204,214 +165,122 @@ export function QuickActionsSheet() {
   }));
 
   const run = (item: QuickAction) => {
-    if (item.disabledReason) return;
-    if (item.key === "reorder") {
-      if (previous) close(() => void reorder(previous));
+    if (item.disabledReason || !useQuickActions.getState().open) return;
+    if (item.key === "reorder" && previous) {
+      after.current = () => void reorder(previous);
+    } else if (item.href) {
+      const href = item.href as Href;
+      after.current = () => router.push(href);
+    } else {
       return;
     }
-    if (item.href) {
-      const href = item.href as Href;
-      close(() => router.push(href));
-    }
+    hide();
   };
 
-  const byKey = (key: QuickActionKey) => actions.find((item) => item.key === key);
-  const start = byKey("start");
-  const grid = (["chat", "track", "reorder", "quote"] as const).map(byKey).filter((item): item is QuickAction => Boolean(item));
-  const rows = (["report", "missions"] as const).map(byKey).filter((item): item is QuickAction => Boolean(item));
+  if (!open && !closing) return picker ? <ReorderPicker {...picker} /> : null;
+
+  return (
+    <View
+      testID="quick-actions-overlay"
+      className="absolute inset-x-0 top-0 justify-end overflow-hidden"
+      style={{ bottom, paddingTop: insets.top + 8 }}
+      onAccessibilityEscape={hide}
+    >
+      <Animated.View style={[{ ...ABSOLUTE_FILL, backgroundColor: colors.scrim }, scrimStyle]}>
+        <Pressable
+          testID="quick-actions-scrim"
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss quick actions"
+          onPress={hide}
+          className="flex-1"
+        />
+      </Animated.View>
+      <Animated.View testID="quick-actions-sheet" className="shrink overflow-hidden rounded-t-xl bg-surface" style={sheetStyle}>
+        <View {...pan.panHandlers} testID="quick-actions-grabber" className="gg-page pb-3 pt-2.5">
+          <View className="mb-3 h-1 w-9 self-center rounded-pill bg-outline" />
+          <Text className="text-h2 text-text-primary" accessibilityRole="header">Quick actions</Text>
+        </View>
+        <ScrollView
+          overScrollMode="never"
+          testID="quick-actions-list"
+          contentContainerClassName="gg-page pb-7"
+          alwaysBounceVertical={false}
+        >
+          {actions.map((item) => (
+            <ActionRow
+              key={item.key}
+              item={item}
+              missions={item.key === "missions" ? missions : null}
+              onPress={() => run(item)}
+            />
+          ))}
+        </ScrollView>
+      </Animated.View>
+    </View>
+  );
+}
+
+function ActionRow({ item, missions, onPress }: {
+  item: QuickAction;
+  missions: { done: number; total: number } | null;
+  onPress: () => void;
+}) {
+  const disabled = item.disabledReason != null;
+  const primary = item.key === "start";
+  const minor = item.key === "report" || item.key === "missions";
+  const separator = !primary && !minor && item.key !== "track";
+  const heading = primary ? "text-h3 text-action-yellow-on"
+    : minor ? "text-body font-bold text-text-primary"
+    : disabled ? "text-body-lg font-bold text-text-secondary"
+    : "text-body-lg font-bold text-text-primary";
+  const label = [item.title, item.badge, item.tag, item.detail].filter(Boolean).join(". ");
 
   return (
     <>
-      {open || closing ? (
-        <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={() => close()}>
-          <View style={{ flex: 1, justifyContent: "flex-end" }}>
-            <Animated.View style={[{ ...ABSOLUTE_FILL, backgroundColor: colors.scrim }, scrimStyle]}>
-              <Pressable
-                testID="quick-actions-scrim"
-                accessibilityRole="button"
-                accessibilityLabel="Close quick actions"
-                onPress={() => close()}
-                style={{ flex: 1 }}
-              />
-            </Animated.View>
-
-            <Animated.View
-              testID="quick-actions-sheet"
-              accessibilityViewIsModal
-              className="rounded-t-card border-t border-outline bg-canvas"
-              style={[sheetStyle, { paddingBottom: Math.max(insets.bottom, 12) }]}
-            >
-              <View {...pan.panHandlers} testID="quick-actions-grabber" className="gg-page pb-3">
-                <View className="items-center pb-2 pt-2">
-                  <View className="h-1 w-9 rounded-pill bg-outline" />
-                </View>
-                <Text className="text-overline text-text-muted">QUICK ACTIONS</Text>
-                <Text className="text-h2 text-text-primary" accessibilityRole="header">
-                  What do you need?
-                </Text>
-              </View>
-
-              <View className="gg-page gap-3">
-                {start ? (
-                  <Pressable
-                    onPress={() => run(start)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${start.title}. ${start.detail}`}
-                  >
-                    {({ pressed }) => (
-                      <View
-                        className="min-h-16 flex-row items-center gap-3 rounded-card bg-action-yellow px-4 py-3"
-                        style={pressed ? { opacity: 0.85 } : undefined}
-                      >
-                        {/* Ink on yellow in both themes, like the yellow's own type. */}
-                        <View
-                          className="h-10 w-10 items-center justify-center rounded-field"
-                          style={{ backgroundColor: colors.actionYellowOn }}
-                        >
-                          <Plus size={22} color={colors.actionYellow} strokeWidth={2.5} />
-                        </View>
-                        <View className="min-w-0 flex-1">
-                          <Text className="text-body-lg font-bold text-action-yellow-on">{start.title}</Text>
-                          <Text className="text-caption text-action-yellow-on" numberOfLines={2}>
-                            {start.detail}
-                          </Text>
-                        </View>
-                        <ArrowRight size={20} color={colors.actionYellowOn} strokeWidth={2.25} />
-                      </View>
-                    )}
-                  </Pressable>
-                ) : null}
-
-                {/*
-                  Explicit rows of two at a width worked out from the window.
-                  Layout never goes in a function `style` beside a `className`:
-                  react-native-css hands Pressable `[classStyle, fn]`, React
-                  Native drops the function, and each tile fell back to the
-                  width of its own text — so iOS and Android wrapped the grid
-                  in different places.
-                */}
-                <View testID="quick-actions-grid" style={{ gap: GRID_GUTTER }}>
-                  {gridRows(grid).map((row) => (
-                    <View key={row.map((item) => item.key).join("-")} className="flex-row" style={{ gap: GRID_GUTTER }}>
-                      {row.map((item) => (
-                        <GridAction key={item.key} item={item} width={tileWidth} onPress={() => run(item)} />
-                      ))}
-                    </View>
-                  ))}
-                </View>
-
-                <View className="gg-card-flush">
-                  {rows.map((item, index) => (
-                    <View key={item.key}>
-                      {index > 0 ? <View className="gg-divider" /> : null}
-                      <RowAction item={item} onPress={() => run(item)} />
-                    </View>
-                  ))}
-                </View>
-              </View>
-
-              <View className="gg-page pt-4">
-                <Pressable
-                  testID="quick-actions-close"
-                  onPress={() => close()}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close quick actions"
-                  style={{ minHeight: CLOSE_HEIGHT }}
-                >
-                  {({ pressed }) => (
-                    <View
-                      className="grow flex-row items-center justify-center gap-2 rounded-card border border-outline bg-surface"
-                      style={pressed ? { opacity: 0.7 } : undefined}
-                    >
-                      <X size={18} color={colors.textPrimary} strokeWidth={2.5} />
-                      <Text className="text-button text-text-primary">Close</Text>
-                    </View>
-                  )}
-                </Pressable>
-              </View>
-            </Animated.View>
-          </View>
-        </Modal>
-      ) : null}
-    </>
-  );
-}
-
-function GridAction({ item, width, onPress }: { item: QuickAction; width: number; onPress: () => void }) {
-  const colors = useThemeColors();
-  const Icon = ICONS[item.key];
-  const disabled = item.disabledReason != null;
-  return (
-    <Pressable
-      testID={`quick-action-${item.key}`}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.title}${item.badge ? `, ${item.badge}` : ""}. ${item.detail}`}
-      accessibilityState={{ disabled }}
-      style={{ width, minHeight: GRID_TILE_HEIGHT }}
-    >
-      {({ pressed }) => (
-        <View className="grow rounded-card border border-outline bg-surface p-3" style={pressed ? { opacity: 0.75 } : undefined}>
-          <View className="flex-row items-center justify-between">
-            <View
-              className={
-                disabled
-                  ? "h-8 w-8 items-center justify-center rounded-pill bg-surface-variant gg-disabled"
-                  : "h-8 w-8 items-center justify-center rounded-pill bg-surface-variant"
-              }
-            >
-              <Icon size={17} color={colors.textPrimary} strokeWidth={2} />
-            </View>
-            {item.badge ? (
-              <View className="rounded-pill bg-accent px-2 py-0.5">
+      {separator && <View className="ml-13 h-px bg-outline-subtle" />}
+      {item.key === "report" && <View className="my-1.5 h-px bg-outline" />}
+      <Pressable
+        testID={`quick-action-${item.key}`}
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled }}
+        className={`flex-row items-center gap-3 py-2 ${primary ? "mb-1.5 rounded-card bg-action-yellow px-3" : "px-0.5"}`}
+        style={({ pressed }) => ({ minHeight: primary ? 68 : minor ? 49 : 64, opacity: pressed ? 0.7 : 1 })}
+      >
+        <View className={`items-center ${primary ? "w-12" : "w-10"} ${disabled ? "opacity-50" : ""}`}>
+          <QuickActionIcon name={item.key} disabled={disabled} />
+        </View>
+        <View className="min-w-0 flex-1">
+          <View className="flex-row flex-wrap items-center gap-x-2">
+            <Text className={`shrink ${heading}`}>{item.title}</Text>
+            {item.badge && (
+              <View className="rounded-pill bg-error px-2">
                 <Text className="text-caption font-bold text-accent-on">{item.badge}</Text>
               </View>
-            ) : null}
+            )}
           </View>
-          <View className="mt-2">
-            <Text
-              className={disabled ? "text-body-lg font-bold text-text-muted" : "text-body-lg font-bold text-text-primary"}
-              numberOfLines={1}
-            >
-              {item.title}
-            </Text>
-            <Text className="text-caption text-text-secondary" numberOfLines={2}>
-              {item.detail}
-            </Text>
+          {!primary && !minor && <Text className="text-caption text-text-secondary">{item.detail}</Text>}
+        </View>
+        {item.tag && (
+          <View className="rounded-sm bg-action-yellow-soft px-2 py-1">
+            <Text className="text-caption font-bold text-rating-ink">{item.tag}</Text>
+            <View className="absolute -left-0.5 top-1/2 -mt-0.5 h-1 w-1 rounded-pill bg-surface" />
+            <View className="absolute -right-0.5 top-1/2 -mt-0.5 h-1 w-1 rounded-pill bg-surface" />
           </View>
-        </View>
-      )}
-    </Pressable>
-  );
-}
-
-function RowAction({ item, onPress }: { item: QuickAction; onPress: () => void }) {
-  const colors = useThemeColors();
-  const Icon = ICONS[item.key];
-  return (
-    <Pressable
-      testID={`quick-action-${item.key}`}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.title}${item.tag ? `, ${item.tag}` : ""}`}
-    >
-      {({ pressed }) => (
-        <View className="min-h-12 flex-row items-center gap-3 px-4 py-2" style={pressed ? { opacity: 0.7 } : undefined}>
-          <Icon size={18} color={colors.textPrimary} strokeWidth={2} />
-          <Text className="flex-1 text-body font-medium text-text-primary" numberOfLines={1}>
-            {item.title}
-          </Text>
-          {item.tag ? (
-            <View className="rounded-pill bg-brand px-2 py-0.5">
-              <Text className="text-caption font-bold text-action-yellow-on">{item.tag}</Text>
-            </View>
-          ) : item.key === "missions" ? (
-            <Text className="text-body font-bold text-text-primary">{item.detail}</Text>
-          ) : null}
-        </View>
-      )}
-    </Pressable>
+        )}
+        {missions && (
+          <View className="flex-row items-center gap-1.5">
+            <QuickActionProgress {...missions} />
+            <Text className="text-caption font-bold text-text-primary">{item.detail}</Text>
+          </View>
+        )}
+        {!disabled && (
+          <QuickActionArrow primary={primary} />
+        )}
+      </Pressable>
+    </>
   );
 }
 

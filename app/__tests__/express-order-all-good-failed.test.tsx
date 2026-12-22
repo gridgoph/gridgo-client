@@ -19,6 +19,7 @@ jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => undefined }))
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   getOrder: jest.fn(),
+  listIssues: jest.fn(async () => []),
   listOrderRefunds: jest.fn(async () => []),
   confirmDelivery: jest.fn(),
 }));

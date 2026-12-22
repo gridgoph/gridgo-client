@@ -11,11 +11,13 @@ import { Pressable } from "@/components/Pressable";
 import { TabScreen } from "@/components/TabScreen";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { PrintSticker } from "@/components/PrintSticker";
 import { OrderCard } from "@/components/OrderCard";
 import { OrderFilterBar } from "@/components/OrderFilterBar";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { KEYBOARD_CARET_GAP } from "@/components/FormScreen";
 import { SkeletonOrderList } from "@/components/Skeleton";
+import { ReorderPicker } from "@/components/ReorderPicker";
 import { useReorder } from "@/hooks/useReorder";
 import { useRowsInSteps } from "@/hooks/useRowsInSteps";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
@@ -65,7 +67,7 @@ function OrdersList() {
   const router = useRouter();
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
   const requests = usePendingRequests();
-  const { reorder } = useReorder();
+  const { reorder, picker } = useReorder();
 
   const { orders: snapshot, updating } = useVisibleOrders();
   const orders = snapshot ?? EMPTY_ORDERS;
@@ -155,6 +157,7 @@ function OrdersList() {
           the keyboard-aware scroll like every other one — the tab bar sits at
           the bottom and a covered field would be invisible behind it. */}
       <KeyboardAwareScrollView
+        overScrollMode="never"
         className="gg-screen"
         bottomOffset={KEYBOARD_CARET_GAP}
         keyboardShouldPersistTaps="handled"
@@ -163,12 +166,12 @@ function OrdersList() {
         refreshControl={<RefreshControl {...pull} />}
         testID="orders-scroll"
       >
-        <View className="gg-page pt-4" style={{ paddingBottom: tabPad }}>
+        <View className="gg-page pt-2" style={{ paddingBottom: tabPad }}>
           <ScreenHeader title="Orders" />
 
           {requests.length > 0 && (
             <View className="mt-6 gap-3">
-              <Text className="text-overline text-text-muted">PRINT REQUESTS</Text>
+              <Text className="text-h3 text-text-primary">Print requests</Text>
               {requests.map((request) => (
                 <View key={request.id} className="gg-card-flush">
                   <RequestRow request={request} />
@@ -184,14 +187,14 @@ function OrdersList() {
           ) : null}
 
           {loading ? (
-            <View className="mt-8 gap-3">
-              <Text className="text-body text-text-muted">Loading your jobs…</Text>
+            <View className="mt-3 gap-3">
+              <Text className="text-body text-text-secondary" accessibilityRole="progressbar">Loading your jobs…</Text>
               <SkeletonOrderList count={3} />
             </View>
           ) : null}
 
           {!loading && showControls ? (
-            <View className="mt-6">
+            <View className="mt-3">
               <OrderFilterBar
                 query={query}
                 onQueryChange={setQuery}
@@ -220,23 +223,25 @@ function OrdersList() {
                 accessibilityRole="button"
                 className="gg-touch justify-center"
               >
-                <Text className="text-body font-medium text-text-primary underline">Show all jobs</Text>
+                <Text className="text-body font-bold text-text-primary">Show all jobs</Text>
               </Pressable>
             </View>
           ) : null}
 
           {!loading && needsClientDrawn.length ? (
-            <View className="mt-6 gap-2">
-              <Text className="text-overline text-text-muted">
-                {updating ? "PREVIOUSLY WAITING ON YOU" : "WAITING ON YOU"}
-              </Text>
-              {needsClientDrawn.map((o, index) => (
+            <View className="mt-2 gap-3">
+              <OrderGroupHeading
+                title={updating ? "Previously waiting on you" : "Waiting on you"}
+                count={updating ? null : needsClient.length}
+                icon="priorities"
+              />
+              {needsClientDrawn.map((o) => (
                 <OrderCard
                   key={o.id}
                   order={o}
                   updating={updating}
-                  variant={index === 0 ? "ticket" : "row"}
-                  divided={index > 1}
+                  variant="row"
+                  needsAction
                   showReadyExplanation={false}
                   onPress={() => router.push(orderDetailPath(o))}
                 />
@@ -245,21 +250,23 @@ function OrdersList() {
           ) : null}
 
           {!loading && everythingElseDrawn.length ? (
-            <View className="mt-6">
-              <View className="gap-1 border-b border-outline-subtle pb-2">
-                <Text className="text-overline text-text-muted">
-                  {needsClient.length ? "EVERYTHING ELSE" : "YOUR JOBS"}
-                </Text>
+            <View className="mt-4 gap-3">
+              <View className="gap-1">
+                <OrderGroupHeading
+                  title={needsClient.length ? "Other jobs" : "Your jobs"}
+                  count={updating ? null : everythingElse.length}
+                  icon="folder"
+                />
                 {everythingElseDrawn.some((o) => !o.expressOrder && readyByDate(o.promiseBy)) ? (
                   <Text className="text-caption text-text-muted">{READY_TIME_EXPLANATION}</Text>
                 ) : null}
               </View>
-              {everythingElseDrawn.map((o, index) => (
+              {everythingElseDrawn.map((o) => (
                 <OrderCard
                   key={o.id}
                   order={o}
                   variant="row"
-                  divided={index > 0}
+                  needsAction={needsClientNow(o, clock)}
                   showReadyExplanation={false}
                   onPress={() => router.push(orderDetailPath(o))}
                   updating={updating}
@@ -270,16 +277,14 @@ function OrdersList() {
           ) : null}
 
           {!loading && finishedDrawn.length ? (
-            <View className="mt-6" testID="orders-finished">
-              <View className="border-b border-outline-subtle pb-2">
-                <Text className="text-overline text-text-muted">FINISHED</Text>
-              </View>
-              {finishedDrawn.map((o, index) => (
+            <View className="mt-4 gap-3" testID="orders-finished">
+              <OrderGroupHeading title="Finished" count={updating ? null : finishedOrders.length} icon="receipt" />
+              {finishedDrawn.map((o) => (
                 <OrderCard
                   key={o.id}
                   order={o}
                   variant="row"
-                  divided={index > 0}
+                  needsAction={needsClientNow(o, clock)}
                   showReadyExplanation={false}
                   onPress={() => router.push(orderDetailPath(o))}
                   updating={updating}
@@ -318,6 +323,21 @@ function OrdersList() {
           ) : null}
         </View>
       </KeyboardAwareScrollView>
+      {picker && !updating && orders.includes(picker.order) ? <ReorderPicker {...picker} /> : null}
     </TabScreen>
+  );
+}
+
+function OrderGroupHeading({ title, count, icon }: {
+  title: string;
+  count: number | null;
+  icon: "priorities" | "folder" | "receipt";
+}) {
+  return (
+    <View className="flex-row items-center gap-2" accessible accessibilityRole="header">
+      <PrintSticker name={icon} size={28} />
+      <Text className="shrink text-h3 font-bold text-text-primary">{title}</Text>
+      {count != null ? <Text className="text-body text-text-secondary">{count}</Text> : null}
+    </View>
   );
 }

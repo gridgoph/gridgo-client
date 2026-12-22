@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react-native";
 
 import { DeadlineCalendar } from "@/components/DeadlineCalendar";
 import type { DeadlineDay } from "@/lib/api";
-import { monthGrid } from "@/lib/deadlineCalendar";
+import { chosenLabel, monthGrid } from "@/lib/deadlineCalendar";
 
 /**
  * Tight, Secured, Rush and the closed days (gridgo-api#292, report 45F0B547).
@@ -20,7 +20,8 @@ function davao(hour: number, plusDays = 0): string {
   return new Date(Date.parse(`${day}T${String(hour).padStart(2, "0")}:00:00+08:00`) + plusDays * 86_400_000).toISOString();
 }
 
-const NOW = new Date();
+// Calendar days are Davao days, whatever zone this machine is in.
+const NOW = new Date(`${new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10)}T12:00:00`);
 const MONTH = new Date(NOW.getFullYear(), NOW.getMonth(), 1);
 const at = (plusDays: number) => localKey(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + plusDays));
 const TODAY = at(0);
@@ -89,7 +90,31 @@ it("says a chosen Tight today's ready time under the month", async () => {
   await renderCalendar(TODAY);
   expect(screen.getByTestId("day-ready")).toBeTruthy();
   expect(screen.getByText("Today, ready by 3:00 PM")).toBeTruthy();
-  expect(screen.getByText("Tight: quicker than the shop's usual time, so the shop may decline.")).toBeTruthy();
+  expect(screen.getByText("Tight timing. The shop may decline.")).toBeTruthy();
+});
+
+it("names a chosen later day when the print is ready before it", async () => {
+  const later: DeadlineDay[] = [TODAY, TOMORROW].map((day) => ({
+    day, state: "open", status: "secured", reason: null, readyBy: davao(15), rushTier: null,
+  }));
+  const month = new Date(`${TOMORROW.slice(0, 7)}-01T12:00:00`);
+  await render(
+    <DeadlineCalendar
+      daysFor={(shown) => monthGrid({ month: shown, availability: later, now: NOW })}
+      month={month}
+      selectedDayKey={TOMORROW}
+      onSelectDay={jest.fn()}
+      onStepMonth={jest.fn()}
+      canStepBack={false}
+      canStepForward={false}
+      earliest={davao(15)}
+      cutoffMinute={960}
+    />,
+  );
+  expect(screen.getByText(chosenLabel(TOMORROW))).toBeTruthy();
+  expect(screen.getByText("Print ready today by 3:00 PM")).toBeTruthy();
+  expect(screen.queryByText("Today, ready by 3:00 PM")).toBeNull();
+  expect(screen.getByLabelText(`${dayNumber(TOMORROW)}: Secured. Print ready today by 3:00 PM`)).toBeTruthy();
 });
 
 it("names the cutoff when today is too late", async () => {
@@ -107,6 +132,6 @@ it("reads an older answer without the new fields", async () => {
   await renderCalendar(TODAY, older);
   expect(screen.getByLabelText(`${dayNumber(TODAY)}: Secured`)).toBeTruthy();
   // No ready time was sent, so none is said: the chosen day is named instead.
-  expect(screen.getByText("Secured: the shop's usual time makes this date.")).toBeTruthy();
+  expect(screen.getByText("Secured at standard speed.")).toBeTruthy();
   expect(screen.queryByText(/ready by/)).toBeNull();
 });

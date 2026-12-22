@@ -1,5 +1,5 @@
 import { useCallback, useEffect, type ReactNode } from "react";
-import { Modal, Platform, Pressable, Text, View } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -95,41 +95,43 @@ export function ConfirmDialog({
   );
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={dismiss}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => { if (!busy) dismiss(); }}>
       <View className="flex-1 justify-center bg-scrim px-6">
         {dismissable ? (
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={onDismiss ? "Close" : cancelLabel}
+            accessible={Boolean(onDismiss)}
+            focusable={Boolean(onDismiss)}
+            accessibilityRole={onDismiss ? "button" : undefined}
+            accessibilityLabel={onDismiss ? "Close" : undefined}
             onPress={dismiss}
             style={ABSOLUTE_FILL}
           />
         ) : null}
 
         <Animated.View
+          testID="confirmation-dialog"
           accessibilityViewIsModal
           className="gap-4 rounded-card border border-outline bg-surface p-5"
-          style={cardStyle}
+          style={[{ maxHeight: "90%" }, cardStyle]}
         >
-          {leading ? <View aria-hidden>{leading}</View> : null}
-          <Text className="text-h3 text-text-primary" accessibilityRole="header">
-            {question}
-          </Text>
-          <Text className="text-body text-text-secondary">{body}</Text>
+          {/* Long names and larger fonts must leave both answers in reach. */}
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerClassName="gap-4" bounces={false}>
+            {leading ? <View aria-hidden>{leading}</View> : null}
+            <Text className="text-h3 text-text-primary" accessibilityRole="header">
+              {question}
+            </Text>
+            <Text className="text-body text-text-secondary">{body}</Text>
+          </ScrollView>
           <View className="gap-3 pt-1">
-            {/* Named explicitly: the same verb can appear on the screen behind the dialog, and the
-                answer to the question has to be reachable without counting matches. */}
             {tone === "destructive" ? (
               <DangerButton
                 label={confirmLabel}
-                accessibilityLabel={confirmLabel}
                 disabled={busy}
                 onPress={onConfirm}
               />
             ) : (
               <PrimaryButton
                 label={confirmLabel}
-                accessibilityLabel={confirmLabel}
                 disabled={busy}
                 onPress={onConfirm}
               />

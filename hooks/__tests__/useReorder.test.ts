@@ -45,6 +45,21 @@ describe("useReorder", () => {
     expect(api.listCatalog).not.toHaveBeenCalled();
   });
 
+  it("drops late choices after the account clears or a different job begins", async () => {
+    const first = CURRENT_FLOW_ORDER.productionItems![0];
+    const order = { ...CURRENT_FLOW_ORDER, productionItems: [first, { ...first, id: "also" }] };
+    const { result } = await renderHook(() => useReorder());
+    await act(() => result.current.reorder(order));
+    const picker = result.current.picker!;
+    expect(picker.order).toBe(order);
+    await act(() => useReorderJob.getState().clear());
+    expect(result.current.picker).toBeNull();
+    await act(() => picker.onChoose(first));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(api.getFile).not.toHaveBeenCalled();
+    expect(useReorderJob.getState().job).toBeNull();
+  });
+
   it("brings the artwork along while GRIDGO keeps it", async () => {
     await reorder(CURRENT_FLOW_ORDER);
 

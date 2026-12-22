@@ -33,6 +33,7 @@ export function DeleteAddressButton({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={`Delete ${address.label}`}
+      accessibilityHint={address.addressLine}
       accessibilityState={{ disabled: Boolean(disabled) }}
       hitSlop={4}
       className={disabled ? "gg-touch gg-disabled items-center justify-center" : "gg-touch items-center justify-center"}

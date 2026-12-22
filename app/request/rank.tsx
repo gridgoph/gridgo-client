@@ -3,26 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import Animated from "react-native-reanimated";
 
 import { MatchPrepNote } from "@/components/MatchPrepNote";
 import { PrimaryButton } from "@/components/PrimaryButton";
-import { PRIORITY_CARD_MOVE, PriorityCard } from "@/components/PriorityCard";
+import { PrioritySorter } from "@/components/PrioritySorter";
 import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { needsDropoffFirst } from "@/hooks/useStartPrintJob";
 import { useThemeColors } from "@/hooks/useTheme";
 import { prefetchMatch } from "@/lib/matchPrefetch";
-import {
-  displayOrder,
-  isCompleteRanking,
-  rankOf,
-  rankingSentence,
-  sameRanking,
-  togglePlacement,
-  type Priority,
-  type PriorityRanking,
-} from "@/lib/priorities";
+import { sameRanking, type PriorityRanking } from "@/lib/priorities";
 import { useCart } from "@/store/cart";
 import { useJobDeadline } from "@/store/jobDeadline";
 import { withJobFulfilment } from "@/store/jobFulfilment";
@@ -77,8 +67,10 @@ export default function JobRankingScreen() {
   // What this job matches on as the screen opens: an earlier re-rank of it,
   // else the usual order. Never blank — a client confirming should not have
   // to rebuild an order they already chose.
-  const [current] = useState<PriorityRanking>(() => jobRanking ?? usual ?? PLATFORM_DEFAULT);
-  const [order, setOrder] = useState<Priority[]>(() => [...current]);
+  const current = jobRanking ?? usual ?? PLATFORM_DEFAULT;
+  const [draft, setOrder] = useState<PriorityRanking | null>(null);
+  const order = draft ?? current;
+  const [dragging, setDragging] = useState(false);
   const [makeUsual, setMakeUsual] = useState(false);
 
   // A save can outlive the screen (swiped away mid-save); its answer must not
@@ -91,16 +83,9 @@ export default function JobRankingScreen() {
     };
   }, []);
 
-  const complete = isCompleteRanking(order);
   const usualOrder = usual ?? PLATFORM_DEFAULT;
-  const differsFromUsual = complete && !sameRanking(order, usualOrder);
-  const unchanged = complete && sameRanking(order, current);
-
-  const place = (priority: Priority) => {
-    // Functional update: several quick taps all read the same render's order.
-    setOrder((now) => togglePlacement(now, priority));
-    if (saveError) clearSaveError();
-  };
+  const differsFromUsual = !sameRanking(order, usualOrder);
+  const unchanged = sameRanking(order, current);
 
   /** On to the match — or the address first, when distance now leads without one. */
   const continueToMatch = () => {
@@ -131,7 +116,7 @@ export default function JobRankingScreen() {
   };
 
   const confirm = async () => {
-    if (!isCompleteRanking(order) || saving) return;
+    if (dragging || saving) return;
     if (makeUsual && differsFromUsual) {
       // Saved first, so the match that follows reads the new usual order. A
       // refusal stops here with the reason on screen rather than matching on
@@ -154,62 +139,30 @@ export default function JobRankingScreen() {
 
   const primaryLabel = saving
     ? "Saving…"
-    : !complete
-      ? "Rank all four"
-      : changing
-        ? unchanged
-          ? "Keep this order"
-          : "Match again"
-        : "Find my printer";
+    : changing
+      ? unchanged
+        ? "Keep this order"
+        : "Match again"
+      : "Find my printer";
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView className="gg-screen" contentContainerClassName="gg-page pb-6 pt-2">
+      <ScrollView scrollEnabled={!dragging} overScrollMode="never" className="gg-screen" contentContainerClassName="gg-page pb-6 pt-2">
         <MatchPrepNote current="priorities" />
-        <Text className="text-h2 text-text-primary">What matters most for this job?</Text>
-        <Text className="mt-2 text-body-lg text-text-secondary">
-          {changing
-            ? "Tap to re-rank and GRIDGO matches this job again. Your usual order stays as it is."
-            : "This is your usual order. Keep it, or tap to re-rank for this job only."}
+        <Text className="text-h2 text-text-primary">What matters most?</Text>
+        <Text className="mb-4 mt-2 text-body text-text-secondary">
+          Drag the handles or tap a row to rank this job.
         </Text>
-
-        <View className="mt-6 gap-3">
-          {displayOrder(order).map((priority) => (
-            <Animated.View key={priority} layout={PRIORITY_CARD_MOVE}>
-              <PriorityCard
-                priority={priority}
-                rank={rankOf(order, priority)}
-                onPress={() => place(priority)}
-                compact
-              />
-            </Animated.View>
-          ))}
-        </View>
-
-        <View className="mt-5 flex-row items-start justify-between gap-3">
-          <Text className="min-w-0 flex-1 text-body text-text-secondary">
-            {rankingSentence(order)}
-          </Text>
-          {/* Back to the usual order in one tap, for a client who has been
-              trying orders out and wants the one they normally use. */}
-          {!sameRanking(order, usualOrder) ? (
-            <Pressable
-              onPress={() => {
-                setOrder([...usualOrder]);
-                setMakeUsual(false);
-                if (saveError) clearSaveError();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Use my usual order"
-              className="gg-touch flex-row items-center gap-1.5 px-1"
-              style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-            >
-              <RotateCcw size={14} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-              <Text className="text-caption text-text-secondary">Use my usual order</Text>
-            </Pressable>
-          ) : null}
-        </View>
-
+        <PrioritySorter
+          order={order}
+          disabled={saving}
+          onDragging={setDragging}
+          onChange={(next) => {
+            setOrder(next);
+            if (sameRanking(next, usualOrder)) setMakeUsual(false);
+            clearSaveError();
+          }}
+        />
         {/*
           Only offered once the order on screen is a real, different order: a
           box that saves nothing new would be a control that does nothing.
@@ -220,7 +173,8 @@ export default function JobRankingScreen() {
             accessibilityRole="checkbox"
             accessibilityState={{ checked: makeUsual }}
             accessibilityLabel="Also make this my usual order"
-            className="gg-touch mt-5 flex-row items-start gap-3 py-1"
+            disabled={saving || dragging}
+            className="gg-touch mt-3 flex-row items-center gap-3 py-1"
             style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
           >
             <View
@@ -239,10 +193,18 @@ export default function JobRankingScreen() {
               <Text className="text-body font-medium text-text-primary">
                 Also make this my usual order
               </Text>
-              <Text className="text-caption text-text-muted">
-                Every job after this one starts from it too.
-              </Text>
             </View>
+          </Pressable>
+        ) : null}
+        {differsFromUsual ? (
+          <Pressable
+            disabled={saving || dragging}
+            accessibilityRole="button"
+            onPress={() => { setOrder(usualOrder); setMakeUsual(false); clearSaveError(); }}
+            className="gg-touch flex-row items-center justify-center gap-2 active:opacity-60"
+          >
+            <RotateCcw size={15} color={colors.textSecondary} aria-hidden />
+            <Text className="text-body text-text-secondary">Use my usual order</Text>
           </Pressable>
         ) : null}
 
@@ -266,16 +228,16 @@ export default function JobRankingScreen() {
       <View className="gg-page flex-row gap-3 pb-2 pt-2">
         <View className="flex-1">
           {changing ? (
-            <SecondaryButton label="Cancel" onPress={() => router.back()} disabled={saving} />
+            <SecondaryButton label="Cancel" onPress={() => router.back()} disabled={saving || dragging} />
           ) : (
-            <SecondaryButton label="Skip" onPress={skip} disabled={saving} />
+            <SecondaryButton label="Skip" onPress={skip} disabled={saving || dragging} />
           )}
         </View>
         <View className="flex-1">
           <PrimaryButton
             label={primaryLabel}
             onPress={() => void confirm()}
-            disabled={!complete || saving}
+            disabled={dragging || saving}
           />
         </View>
       </View>

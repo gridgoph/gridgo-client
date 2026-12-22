@@ -14,6 +14,8 @@ import { pickImage } from "@/lib/pickImage";
 type State = {
   /** The order these photos belong to. A different order starts empty. */
   orderId: string | null;
+  generation: number;
+  picking: boolean;
   photos: ImageUpload[];
 };
 
@@ -37,19 +39,27 @@ function cancelAll() {
 
 export const useProblemReport = create<State & Actions>((set, get) => ({
   orderId: null,
+  generation: 0,
+  picking: false,
   photos: [],
   reset: () => {
     cancelAll();
-    set({ photos: [] });
+    set({ orderId: null, generation: get().generation + 1, picking: false, photos: [] });
   },
   addPhoto: async (orderId) => {
     if (get().orderId !== orderId) {
-      cancelAll();
-      set({ orderId, photos: [] });
+      get().reset();
+      set({ orderId });
     }
-    if (get().photos.length >= MAX_PROBLEM_PHOTOS) return;
-    const picked = await pickImage(UNREADABLE);
-    if (!picked) return;
+    if (get().picking || get().photos.length >= MAX_PROBLEM_PHOTOS) return;
+    // The native picker can outlive a session or a switch away and back
+    // to this same order. Do not upload the old selection under a new identity.
+    const generation = get().generation;
+    set({ picking: true });
+    const picked = await pickImage(UNREADABLE).finally(() => {
+      if (get().generation === generation) set({ picking: false });
+    });
+    if (!picked || get().generation !== generation || get().photos.length >= MAX_PROBLEM_PHOTOS) return;
     if ("error" in picked) {
       set((state) => ({ photos: [...state.photos, failedUpload(picked.error)] }));
       return;
@@ -64,20 +74,20 @@ export const useProblemReport = create<State & Actions>((set, get) => ({
           if (typeof next !== "function") key = next.key;
           return { photos: writeSlot(state.photos, key, next) };
         }),
-      stillCurrent: () => get().orderId === orderId,
+      stillCurrent: () => get().generation === generation,
       onSettled: (settled) => handles.delete(settled),
     });
     if (started.handle) handles.set(started.key, started.handle);
   },
   retryPhoto: (key) => {
     const slot = get().photos.find((photo) => photo.key === key);
-    const orderId = get().orderId;
+    const generation = get().generation;
     if (!slot) return;
     const handle = retryImage({
       slot,
       purpose: "refund_evidence",
       write: (next) => set((state) => ({ photos: writeSlot(state.photos, key, next) })),
-      stillCurrent: () => get().orderId === orderId,
+      stillCurrent: () => get().generation === generation,
       onSettled: (settled) => handles.delete(settled),
     });
     if (handle) handles.set(key, handle);

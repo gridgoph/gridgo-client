@@ -2,6 +2,7 @@ import { waitFor } from "@testing-library/react-native";
 
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
+import * as Updates from "expo-updates";
 import { Linking, Platform } from "react-native";
 
 import * as api from "@/lib/api";
@@ -122,14 +123,16 @@ describe("registerIfGranted", () => {
     register.mockRestore();
   });
 
-  it("reports a Google Play build as the play install channel", async () => {
-    process.env.EXPO_PUBLIC_APP_DISTRIBUTION = "play";
+  it.each(["build flag", "native channel"])("registers for Play releases from the %s", async (source) => {
+    const channel = jest.replaceProperty(Updates, "channel", source === "native channel" ? "production-play" : null);
+    if (source === "build flag") process.env.EXPO_PUBLIC_APP_DISTRIBUTION = "play";
     mocked.getPermissionsAsync.mockResolvedValue(granted as never);
     const register = jest.spyOn(api, "registerDevice").mockResolvedValue({} as never);
     try {
       await usePush.getState().registerIfGranted();
       expect(register).toHaveBeenCalledWith("fcm-token-a7c8d3f1", "android", expect.any(AbortSignal), "fcm", "play");
     } finally {
+      channel.restore();
       delete process.env.EXPO_PUBLIC_APP_DISTRIBUTION;
       register.mockRestore();
     }

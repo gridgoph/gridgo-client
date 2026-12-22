@@ -39,6 +39,9 @@ export const approveRoute = (id: string) => ({ pathname: "/organization/approve/
 export const memberRoute = (id: string) => ({ pathname: "/organization/member/[id]", params: { id } }) as const;
 export const eventRoute = (id: string) => ({ pathname: "/organization/event/[id]", params: { id } }) as const;
 
+/** Maximum orderIds in a single event, including existing selections. */
+export const EVENT_ORDER_LIMIT = 200;
+
 export const PARTNER_BADGE = "GRIDGO Partner Org";
 
 /** `POST /members/renew` takes 500 at most. */
@@ -70,12 +73,12 @@ export function manilaMonth(now: Date = new Date()): { year: number; month: numb
   return { year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) };
 }
 
-/** How far back the year picker goes. Enough for an adviser who joined as a student. */
-const YEARS_BACK = 40;
+// The member API accepts dates starting on 1 January 1950.
+const FIRST_MEMBER_YEAR = 1950;
 
 export function memberYearOptions(now: Date = new Date()): { value: string; label: string }[] {
   const { year } = manilaMonth(now);
-  return Array.from({ length: YEARS_BACK + 1 }, (_, index) => {
+  return Array.from({ length: year - FIRST_MEMBER_YEAR + 1 }, (_, index) => {
     const value = String(year - index);
     return { value, label: value };
   });
@@ -102,13 +105,15 @@ export function pickValue(pick: MonthPick, now: Date = new Date()): string | nul
   if (!/^\d{4}$/.test(pick.year) || !/^(0[1-9]|1[0-2])$/.test(pick.month)) return null;
   const current = manilaMonth(now);
   const year = Number(pick.year);
-  if (year > current.year || (year === current.year && Number(pick.month) > current.month)) return null;
+  if (year < FIRST_MEMBER_YEAR || year > current.year || (year === current.year && Number(pick.month) > current.month)) return null;
   return `${pick.year}-${pick.month}`;
 }
 
 /** What is still missing from the pickers, said as the thing to do. */
 export function pickProblem(pick: MonthPick, now: Date = new Date()): string | null {
   if (pickValue(pick, now)) return null;
+  if (pick.year && Number(pick.year) < FIRST_MEMBER_YEAR) return "Choose 1950 or a later year.";
+  if (pick.month && pick.year) return "Choose a valid month and year up to this month.";
   if (!pick.month && !pick.year) return "Choose the month and year they joined.";
   return pick.month ? "Choose the year they joined." : "Choose the month they joined.";
 }
@@ -258,8 +263,15 @@ export function opensMembers(type: string | null | undefined, accountType: strin
   return accountType === "organization" && (isOfficerMemberNotification(type) || type === "membership.confirmed");
 }
 
+export function partnershipRoute(type: string | null | undefined) {
+  if (type === "organization_logo.approved" || type === "organization_logo.rejected") {
+    return `${PARTNERSHIP_ROUTE}?section=manage` as const;
+  }
+  return type === "organization_partner.set" ? PARTNERSHIP_ROUTE : null;
+}
+
 export function opensPartnership(type: string | null | undefined): boolean {
-  return type === "organization_partner.set" || type === "organization_logo.approved" || type === "organization_logo.rejected";
+  return partnershipRoute(type) !== null;
 }
 
 /* --------------------------------------------------------------------------
@@ -322,13 +334,13 @@ export function memberErrorMessage(error: unknown, fallback: string): string {
     case "event_limit_reached":
       return "You have reached the limit for events. Delete one you no longer need.";
     case "event_order_already_recorded":
-      return "One or more of these orders is already in another event. They are unticked now.";
+      return "Removed orders already in another event. Check your selection.";
     case "invalid_event_orders":
-      return "An event holds up to 200 orders. Untick some and try again.";
+      return `An event holds up to ${EVENT_ORDER_LIMIT} orders. Untick some and try again.`;
     case "event_order_not_found":
-      return "One of these orders is no longer available. Check the list and try again.";
+      return "An order is no longer available. Check your selection.";
     case "organization_event_stale":
-      return "This event changed since you opened it. Here is the latest, so check it and try again.";
+      return "This event changed. Review the latest version before saving.";
     case "organization_event_not_found":
       return "This event was deleted.";
     default:

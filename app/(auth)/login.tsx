@@ -1,14 +1,15 @@
 import { useAuth, useClerk, useSignIn } from "@clerk/expo";
 import { HeaderHeightContext, usePreventRemove } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
-import { useContext, useEffect, useState } from "react";
-import { Platform, Pressable, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { useContext, useEffect, useRef, useState } from "react";
+import { Platform, Pressable, Text, useWindowDimensions, View, type TextInput, type LayoutChangeEvent } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { SignInArt } from "@/components/icons/SignInArt";
 import { AuthDivider } from "@/components/auth/AuthDivider";
 import { ProviderButtons } from "@/components/auth/ProviderButtons";
-import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
+import { OTP_KEYBOARD_CLEARANCE, OtpCodeStep } from "@/components/auth/OtpCodeStep";
 import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRedirect";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen, KEYBOARD_CARET_GAP } from "@/components/FormScreen";
@@ -58,6 +59,7 @@ const CARET_INSET = Platform.OS === "ios" ? 16 : 4;
 
 export default function LoginScreen() {
   const router = useRouter();
+  const passwordRef = useRef<TextInput>(null);
   const { signIn, fetchStatus } = useSignIn();
   const facebook = useFacebookOffered();
   const { isSignedIn, getToken, sessionId } = useAuth();
@@ -510,13 +512,13 @@ export default function LoginScreen() {
   const verifyCopy = loginVerifyCopy(secondFactor, email);
   const heading =
     step === "credentials"
-      ? "Welcome Back!"
+      ? "Welcome back"
       : step === "recoveryCode"
         ? "Check your email"
         : "Choose a new password";
   const body =
     step === "credentials"
-      ? "Sign in to continue managing your print jobs."
+      ? null
       : step === "recoveryCode"
         ? `We sent a recovery code to ${email.trim()}.`
         : "Use a strong password you have not used for GRIDGO before.";
@@ -530,15 +532,22 @@ export default function LoginScreen() {
     <FormScreen
       edges={["bottom"]}
       contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
-      bottomOffset={caretGap(step === "credentials")}
+      bottomOffset={step === "verifyCode" ? OTP_KEYBOARD_CLEARANCE : caretGap(step === "credentials")}
     >
-      <View className="gg-page gap-7 py-8">
+      <View
+        className={step === "credentials" ? "gg-page gap-4 py-4" : "gg-page gap-7 py-8"}
+        style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}
+      >
         {step !== "verifyCode" ? (
-          <View className="gap-2">
-            <Text className="text-display font-black text-text-primary" accessibilityRole="header">
+          <View className={step === "credentials" ? "items-center gap-2" : "gap-2"}>
+            {step === "credentials" ? <SignInArt height={windowHeight < 740 ? 58 : 78} /> : null}
+            <Text
+              className={step === "credentials" ? "text-center text-h1 text-text-primary" : "text-display font-black text-text-primary"}
+              accessibilityRole="header"
+            >
               {heading}
             </Text>
-            <Text className="text-body-lg text-text-secondary">{body}</Text>
+            {body ? <Text className="text-body-lg text-text-secondary">{body}</Text> : null}
           </View>
         ) : null}
 
@@ -565,7 +574,7 @@ export default function LoginScreen() {
           />
         ) : step === "credentials" ? (
           <>
-            <View className="gap-4" onLayout={(event) => setFieldsTop(event.nativeEvent.layout.y)}>
+            <View className="gap-2" onLayout={(event) => setFieldsTop(event.nativeEvent.layout.y)}>
               <View onLayout={fieldLayout("email")}>
                 <FormField label="Email">
                   <TextField
@@ -580,34 +589,36 @@ export default function LoginScreen() {
                     keyboardType="email-address"
                     textContentType="emailAddress"
                     returnKeyType="next"
+                    onSubmitEditing={() => passwordRef.current?.focus()}
                   />
                 </FormField>
               </View>
 
               <View onLayout={fieldLayout("password")}>
-                <FormField label="Password">
-                  <PasswordField
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder="Enter your password"
-                    accessibilityLabel="Password"
-                    textContentType="password"
-                    returnKeyType="go"
-                    onSubmitEditing={() => void signInWithPassword()}
-                    onFocus={() => setTyping("password")}
-                    onBlur={() => setTyping((field) => (field === "password" ? null : field))}
-                  />
-                </FormField>
+                <View className="flex-row flex-wrap items-center justify-between gap-x-2">
+                  <Text className="text-body font-medium text-text-primary">Password</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Forgot password?"
+                    onPress={() => void sendRecoveryCode()}
+                    className="gg-touch justify-center active:opacity-60"
+                  >
+                    <Text className="text-button text-text-primary">Forgot password?</Text>
+                  </Pressable>
+                </View>
+                <PasswordField
+                  inputRef={passwordRef}
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Enter your password"
+                  accessibilityLabel="Password"
+                  textContentType="password"
+                  returnKeyType="go"
+                  onSubmitEditing={() => void signInWithPassword()}
+                  onFocus={() => setTyping("password")}
+                  onBlur={() => setTyping((field) => (field === "password" ? null : field))}
+                />
               </View>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Forgot password?"
-                onPress={() => void sendRecoveryCode()}
-                className="gg-touch -mt-2 self-end justify-center"
-              >
-                <Text className="text-button text-brand">Forgot password?</Text>
-              </Pressable>
             </View>
 
             {(error ?? sessionError) ? (
@@ -647,14 +658,14 @@ export default function LoginScreen() {
             />
 
             <View className="flex-row flex-wrap items-center justify-center gap-1">
-              <Text className="text-body text-text-secondary">Don’t have an account?</Text>
+              <Text className="text-body text-text-secondary">New to GRIDGO?</Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Sign up"
                 onPress={() => router.push("/(auth)/signup")}
                 className="gg-touch justify-center px-1"
               >
-                <Text className="text-button text-brand">Sign Up</Text>
+                <Text className="text-button text-text-primary">Sign up</Text>
               </Pressable>
             </View>
           </>

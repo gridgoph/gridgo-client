@@ -82,7 +82,7 @@ export function OrganizationSavingsNote({
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-body font-medium text-text-primary">Ordering for a school organization?</Text>
         <Text className="text-caption text-text-secondary">
-          Register it and every order gets the organization discount, shown right here.
+          Register for the organization discount.
         </Text>
       </View>
       <ChevronRight size={18} color={colors.textMuted} aria-hidden />

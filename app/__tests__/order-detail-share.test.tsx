@@ -6,6 +6,7 @@ import { useSession } from "@/store/session";
 import { useSurvey } from "@/store/survey";
 import { refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
+import { LOW_SCORE_REPORT, sentSurvey } from "@/test/surveyFixtures";
 import { orderShare, shareRead } from "@/test/shareFixtures";
 
 const mockPush = jest.fn();
@@ -128,4 +129,16 @@ it("opens the same share flow from the Share button, without touching the card",
   fireEvent.press(await screen.findByRole("button", { name: "Share this order as a story" }));
 
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/order/share", params: { orderId: ORDER, presentation: "manual" } });
+});
+
+it("leaves a low-score follow-up visible across refreshes while keeping manual sharing available", async () => {
+  api.getOrderSurvey.mockResolvedValueOnce({
+    serverTime: new Date().toISOString(),
+    survey: sentSurvey({ orderId: ORDER, needsFollowUp: true, reportProblem: LOW_SCORE_REPORT }),
+  });
+  api.getOrderShare.mockResolvedValue(shareRead(orderShare({}, REPEAT)));
+  await renderScreen(<OrderDetailScreen />);
+  expect(await screen.findByRole("button", { name: "Share this order as a story" })).toBeTruthy();
+  expect(useSurvey.getState().surveys[ORDER]?.needsFollowUp).toBe(true);
+  expect(mockPush).not.toHaveBeenCalled();
 });

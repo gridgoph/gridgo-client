@@ -24,7 +24,7 @@ jest.mock("@/lib/api", () => ({
 }));
 
 // DCF1099B / gridgo-client#479: after Send the shop has a minute, and the client pays only after it accepts.
-it("waits on the shop with its minute, the steps, Message and Call, and Pay shut", async () => {
+it("waits on the shop with its minute, the steps, Message, and Pay shut", async () => {
   seedRequest();
   jest.mocked(api.getOrder).mockResolvedValue(acceptFirstOrder());
   await renderScreen(<ExpressOrderRoute />);
@@ -35,10 +35,8 @@ it("waits on the shop with its minute, the steps, Message and Call, and Pay shut
   expect(screen.getByLabelText("Shop is checking your files, now")).toBeTruthy();
   expect(screen.getByLabelText("You pay once they accept, next")).toBeTruthy();
   expect(screen.getByText(/We send it to the next nearest open shop automatically\. Nothing is charged\.$/)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Message Lantaw" })).toBeTruthy();
-  // Calling is not built yet (2F969819): Call stays off and says so.
-  expect(screen.getByRole("button", { name: "Call" }).props.accessibilityState).toMatchObject({ disabled: true });
-  expect(screen.getByText("Calls come in a later update")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Message Lantaw Prints" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Call" })).toBeNull();
   expect(screen.getByRole("button", { name: "Pay · after they accept" }).props.accessibilityState).toMatchObject({ disabled: true });
   expect(screen.getByRole("button", { name: "Cancel request" })).toBeTruthy();
   // No manual file check any more (item 9).

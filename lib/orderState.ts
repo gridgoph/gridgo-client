@@ -211,12 +211,34 @@ export function orderPaymentLabel(order: PaymentFields & Pick<Order, "state"> & 
   if (order.state === "cancelled" && order.paymentStatus === "cash_due") return paymentStatusLabel("cancelled_unpaid");
   // Cash cannot be taken for it, so "Cash not paid yet" would send the client to the counter.
   if (voucherCashBlocked(order)) return VOUCHER_CASH_BLOCKED_PAY;
-  if (order.paymentStatus === "unpaid") {
+  if (!order.paymentStatus || order.paymentStatus === "unpaid") {
+    const first = paymentInstallment(order, "downpayment");
+    const final = paymentInstallment(order, "balance");
+    // The regular orders response can omit the summary. Use actual installment
+    // evidence, never the legacy fulfillment fallback in upfrontPayment alone.
+    if (!inFull && final?.status === "pending_confirmation") return paymentStatusLabel("final_online_pending");
+    if (!inFull && final?.status === "confirmed") return paymentStatusLabel("paid");
     const payment = upfrontPayment(order);
     if (payment === "checking") return paymentStatusLabel("initial_payment_pending", inFull);
     if (payment === "rejected") return UNCONFIRMED_META.rejected.label;
+    if (first?.status === "confirmed" || first?.status === "legacy_confirmed") {
+      return paymentStatusLabel("initial_payment_confirmed", inFull);
+    }
+    if (!order.paymentStatus && !first) {
+      if (order.state === "initial_payment_review" || order.state === "downpayment_review") {
+        return paymentStatusLabel("initial_payment_pending", inFull);
+      }
+      // Unknown payment data carries no evidence either way.
+      return "";
+    }
   }
   return paymentStatusLabel(order.paymentStatus, inFull);
+}
+
+/** The chip already states that the full payment is under review. */
+export function repeatsPaymentCheck(meta: OrderStateMeta, line: string | null): boolean {
+  return (meta === STATE_META.initial_payment_review || meta === STATE_META.downpayment_review) &&
+    (line === meta.label || line === paymentStatusLabel("initial_payment_pending", true));
 }
 
 /** The line under an authorized order whose payment is not confirmed. */
@@ -346,6 +368,8 @@ export type OrderActionIcon =
   | "map-pin";
 
 export type OrderNextAction = {
+  /** Present only for a payable installment, in the order's stored terms. */
+  amountDueMinor?: number;
   /** Sentence-case verb phrase for the action itself. */
   title: string;
   /** Why it is being asked of them now. */
@@ -386,6 +410,25 @@ const STATE_ACTIONS: Record<string, OrderNextAction> = {
     tone: "warning",
     icon: "triangle-alert",
   },
+};
+
+/**
+ * The client turned the proof down, rather than Operations the file: the state is
+ * the same, and only the step before it tells them apart. The order still waits
+ * for the client's file, because nothing else moves it on (rel731 A-46).
+ */
+export function askedForProofChange(order: Pick<Order, "state" | "timeline">): boolean {
+  if (order.state !== "client_correction") return false;
+  const states = (Array.isArray(order.timeline) ? order.timeline : []).flatMap((entry) => (entry?.state ? [entry.state] : []));
+  const before = states.filter((state, index) => state !== states[index - 1]);
+  return before.at(-1) === "client_correction" && before.at(-2) === "proof_approval";
+}
+
+const PROOF_CHANGE_ACTION: OrderNextAction = {
+  title: "Send your artwork again",
+  body: "You asked for a change to your proof. Send your file again so Operations can check it. The order, its price and any payment stay as they are.",
+  tone: "warning",
+  icon: "upload",
 };
 
 /** The same two moments, for a client who is coming to fetch the job. */
@@ -444,6 +487,7 @@ export function orderNextAction(order: Order): OrderNextAction | null {
     const inFull = paysInFull(order);
     return {
       title: payActionTitle("downpayment", order),
+      amountDueMinor: amount ?? undefined,
       body: amount
         ? inFull
           ? `Your supplier accepted at ${formatPhp(order.totalMinor ?? 0)}. Pay it in full by QR; production starts once Operations confirms it.`
@@ -460,6 +504,7 @@ export function orderNextAction(order: Order): OrderNextAction | null {
     if (collectsAtOffice(order)) {
       return {
         title: payActionTitle("balance", order),
+        amountDueMinor: amount ?? undefined,
         body: amount
           ? `Settle the last ${formatPhp(amount)} before you come for this. The GRIDGO Office counter releases it once Operations confirms your payment.`
           : "Settle the remaining balance before you come for this. The GRIDGO Office counter releases it once Operations confirms your payment.",
@@ -469,6 +514,7 @@ export function orderNextAction(order: Order): OrderNextAction | null {
     }
     return {
       title: payActionTitle("balance", order),
+      amountDueMinor: amount ?? undefined,
       body: amount
         ? `Pay the remaining ${formatPhp(amount)} by QR. The rider can hand over your order once Operations confirms it.`
         : "Pay the remaining balance by QR. The rider can hand over your order once Operations confirms it.",
@@ -479,6 +525,7 @@ export function orderNextAction(order: Order): OrderNextAction | null {
   // The shop asked to change the job (report F9FCD485): only open while it prints.
   const change = changeNextAction(order);
   if (change) return change;
+  if (askedForProofChange(order)) return PROOF_CHANGE_ACTION;
   // Either counter: what the client checks is what they collected.
   if (order.fulfillmentMode === "pickup") return COLLECT_STATE_ACTIONS[order.state] ?? STATE_ACTIONS[order.state] ?? null;
   return deliveryPinNextAction(order) ?? STATE_ACTIONS[order.state] ?? null;
@@ -547,6 +594,13 @@ const PAID_IN_FULL_WAITING_ON: Record<string, string> = {
   payment_authorized: "Your payment is confirmed. Your supplier starts production next.",
 };
 
+/** The order carries its total, and no shop is still being asked for a price on Express. */
+function priceIsSet(order: Order): boolean {
+  if (orderTotalMinor(order) == null) return false;
+  const discussion = order.expressOrder?.priceDiscussion;
+  return discussion ? discussion.status === "agreed" : order.expressOrder?.askPrice !== true;
+}
+
 export function orderWaitingOn(order: Order, oneOrderEnabled = false): string | null {
   if (order.heldPayment?.status === "disputed") return "Operations is reviewing your report. Payment release is paused.";
   if (order.heldPayment?.status === "refund_pending") return "Open the order to check your refund.";
@@ -603,6 +657,11 @@ export function orderWaitingOn(order: Order, oneOrderEnabled = false): string | 
   if (order.state === "payment_authorized" && payment !== "confirmed") return unconfirmedLine(order, payment);
   if (agreed && inFull && isInstallmentConfirmed(paymentInstallment(order, "downpayment"))) {
     return "Your payment is confirmed. The shop starts your job next.";
+  }
+  if (order.state === "supplier_assigned" && priceIsSet(order)) {
+    const checking = "The shop is checking the job before it starts.";
+    if (!isInstallmentConfirmed(paymentInstallment(order, "downpayment"))) return checking;
+    return `Your ${inFull ? "payment" : "downpayment"} is confirmed. ${checking}`;
   }
   if (collectsAtShop(order) && SHOP_WAITING_ON[order.state]) return SHOP_WAITING_ON[order.state];
   if (collectsAtOffice(order) && COLLECT_WAITING_ON[order.state]) return COLLECT_WAITING_ON[order.state];

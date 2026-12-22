@@ -43,7 +43,7 @@ const ROW_INSET = { paddingHorizontal: pagePadding, gap: FEATURED_GAP } as const
 
 /**
  * FEATURED PRINTS as a horizontal peek carousel: every product GRIDGO's staff
- * curated (`GET /featured-prints`), in their order, as uniform 3:4 portrait
+ * curated (`GET /featured-prints`), in their order, as uniform square
  * cards with the name and starting price under the photo. About 2.3 cards
  * show at rest, so the cut third says there is more; the row snaps card by
  * card and nothing moves by itself — no timer and no page dots.
@@ -90,7 +90,7 @@ export function HomeFeaturedPrints({ samples, loading, onPick, onSeeAll, onStale
         className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1"
         style={{ minHeight: HEADING_HEIGHT }}
       >
-        <Text className="shrink text-h2 text-text-primary" style={{ minWidth: 0 }} accessibilityRole="header">
+        <Text className="shrink text-h3 text-text-primary" style={{ minWidth: 0 }} accessibilityRole="header">
           Featured prints
         </Text>
         <Pressable
@@ -101,8 +101,8 @@ export function HomeFeaturedPrints({ samples, loading, onPick, onSeeAll, onStale
         >
           {({ pressed }) => (
             <View className="flex-row items-center gap-1" style={pressed ? { opacity: 0.6 } : undefined}>
-              <Text className="text-button text-brand underline">See all</Text>
-              <ArrowRight size={16} color={colors.brand} strokeWidth={2.25} />
+              <Text className="text-body font-bold text-text-primary">See all</Text>
+              <ArrowRight size={16} color={colors.textPrimary} strokeWidth={2.25} />
             </View>
           )}
         </Pressable>
@@ -117,6 +117,7 @@ export function HomeFeaturedPrints({ samples, loading, onPick, onSeeAll, onStale
           </View>
         ) : (
           <FlatList
+            overScrollMode="never"
             testID="featured-row"
             horizontal
             data={samples}
@@ -139,7 +140,7 @@ export function HomeFeaturedPrints({ samples, loading, onPick, onSeeAll, onStale
   );
 }
 
-/** One curated print: its 3:4 photo, then the name and starting price under it. */
+/** One curated print: its square photo, then the name and starting price under it. */
 function FeaturedCard({
   sample,
   width,
@@ -180,18 +181,20 @@ function FeaturedCard({
               onStale={onStalePhoto}
             />
           </View>
-          <View pointerEvents="none" className="mt-2 gap-0.5">
+          <View pointerEvents="none" className="mt-1.5 gap-0.5">
             <Text
               testID={`featured-title-${sample.id}`}
               className="text-body font-bold text-text-primary"
-              numberOfLines={1}
+              numberOfLines={2}
               ellipsizeMode="tail"
             >
               {sample.name}
             </Text>
+            {/* Let a long unit wrap at words. A nonbreaking “per pack of 100”
+                made Android split the digits of the pack size at large text. */}
             <GridgoPrice
               clientMinor={sample.clientFromPriceMinor}
-              suffix={` ${unit}`}
+              suffix={` ${unit.replace(/\bof (\d)/g, "of\u00a0$1")}`}
               className="text-caption font-medium text-text-secondary"
               waitingWidth="w-20"
             />
@@ -210,7 +213,7 @@ function WaitingCard({ width, imageHeight }: { width: number; imageHeight: numbe
         <SkeletonBlock className="h-full w-full" />
       </View>
       {/* The text slots keep the line heights of the name and price they become. */}
-      <View className="mt-2 gap-0.5">
+      <View className="mt-1.5 gap-0.5">
         <View className="h-5 justify-center">
           <SkeletonBlock className="h-3.5 w-4/5" />
         </View>

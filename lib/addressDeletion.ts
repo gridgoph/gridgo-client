@@ -16,11 +16,10 @@ export function deleteQuestion(address: ClientAddress): string {
 }
 
 export function deleteBody(address: ClientAddress): string {
-  const base =
-    "It comes off your saved addresses. Orders you already placed keep the address they were placed with.";
-  return address.isDefault
-    ? `${base} It is your default, so no default will be set until you choose one at your next delivery.`
-    : base;
+  const line = address.addressLine.trim();
+  const place = line && line !== address.label.trim() ? `${line}\n\n` : "";
+  const warning = address.isDefault ? "You’ll no longer have a default address. " : "";
+  return `${place}${warning}Existing orders keep their delivery address.`;
 }
 
 export const DELETE_CONFIRM_LABEL = "Delete address";

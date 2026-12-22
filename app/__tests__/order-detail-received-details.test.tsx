@@ -55,7 +55,9 @@ it("keeps the QR surcharge for a new delivery pin together with its plus sign", 
   }));
   await renderScreen(<OrderDetailScreen />);
 
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
   expect(await screen.findByText("New pin · paid by QR")).toBeTruthy();
+
   const surcharge = screen.getByText("+₱25.00");
   expect(surcharge.parent?.props.className.split(" ")).toContain("flex-wrap");
   expect(surcharge.props.className.split(" ")).not.toContain("shrink");
@@ -77,7 +79,7 @@ it("separates collected cash from the QR change and keeps the signed amount toge
     }],
   }));
   await renderScreen(<OrderDetailScreen />);
-  await fireEvent.press(await screen.findByRole("button", { name: /^View details\./ }));
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
 
   const change = await screen.findByText("+₱72.50");
   expect(change.parent?.props.className.split(" ")).toContain("flex-wrap");
@@ -90,18 +92,18 @@ it("separates collected cash from the QR change and keeps the signed amount toge
   expect(screen.getByText(/The checkout total was ₱101.50/)).toBeTruthy();
 });
 
-it("puts the history, specifications, artwork and payment one tap away under View details", async () => {
+it("puts the history, specifications, artwork and payment one tap away in Details", async () => {
   api.getOrder.mockResolvedValue(receivedOrder());
   await renderScreen(<OrderDetailScreen />);
 
-  await fireEvent.press(await screen.findByRole("button", { name: /^View details\./ }));
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
 
   expect(await screen.findByText("Specifications")).toBeTruthy();
-  expect(screen.getByText("Artwork and references")).toBeTruthy();
+  expect(screen.getByText("Files & links")).toBeTruthy();
   expect(screen.getByText("Payment details")).toBeTruthy();
   expect(screen.getByText("Full history")).toBeTruthy();
-  expect(screen.getByRole("button", { name: /^View details\./ }).props.accessibilityState).toEqual({
-    expanded: true,
+  expect(screen.getByRole("tab", { name: "Details" }).props.accessibilityState).toEqual({
+    selected: true,
   });
   // Opening the record does not open help.
   expect(screen.queryByText("Message GRIDGO")).toBeNull();

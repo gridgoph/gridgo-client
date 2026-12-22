@@ -41,9 +41,12 @@ export const useArtworkDeletion = create<ArtworkDeletionStore>()((set, get) => {
       if (entry(orderId).phase === "confirming") patch(orderId, { phase: "idle" });
     },
     run: async (orderId, fileIds) => {
-      if (entry(orderId).phase === "deleting") return;
+      if (entry(orderId).phase !== "confirming") return;
       patch(orderId, { phase: "deleting", result: null });
-      const result = await deleteArtworkFiles(fileIds, api.deleteFile);
+      const request = entry(orderId);
+      const isCurrent = () => entry(orderId) === request;
+      const result = await deleteArtworkFiles(fileIds, api.deleteFile, isCurrent);
+      if (!isCurrent()) return;
       patch(orderId, { phase: "idle", result, version: entry(orderId).version + 1 });
     },
   };

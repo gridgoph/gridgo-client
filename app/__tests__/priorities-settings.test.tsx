@@ -52,24 +52,16 @@ describe("changing the ranking from Settings", () => {
 
     await renderInSafeArea(<PrioritiesScreen />);
 
-    // The saved order is already laid out, so swapping two of them does not
-    // mean retyping all three.
-    expect(
-      screen.getByText("GRIDGO matches on quality, then speed, then cost, and last distance."),
-    ).toBeTruthy();
     expect(screen.getByLabelText("Quality").props.accessibilityValue.text).toBe("Ranked 1");
     // What is on screen is what GRIDGO holds, and the button says so.
     expect(screen.getByLabelText("Saved").props.accessibilityState.disabled).toBe(true);
 
-    // Swap the last two: cost comes out with distance, then both go back.
-    fireEvent.press(screen.getByLabelText("Cost"));
-    await screen.findByText("So far: quality, then speed.");
-    fireEvent.press(screen.getByLabelText("Distance"));
-    await screen.findByText("So far: quality, then speed, then distance.");
-    fireEvent.press(screen.getByLabelText("Cost"));
-    await screen.findByText("GRIDGO matches on quality, then speed, then distance, and last cost.");
-
-    fireEvent.press(screen.getByLabelText("Save this order"));
+    await fireEvent.press(screen.getByLabelText("Cost"));
+    await fireEvent.press(screen.getByLabelText("Move Cost to position 4"));
+    expect(screen.getByLabelText("Distance").props.accessibilityValue.text).toBe("Ranked 3");
+    expect(screen.getByLabelText("Cost").props.accessibilityValue.text).toBe("Ranked 4");
+    expect(api.savePreferences).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText("Save priorities"));
 
     expect(await screen.findByLabelText("Saved")).toBeTruthy();
     await waitFor(() => expect(mockBack).toHaveBeenCalled());

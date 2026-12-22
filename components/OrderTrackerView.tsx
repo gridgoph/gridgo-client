@@ -1,9 +1,10 @@
-import { useRouter } from "expo-router";
 import { Bell, Check, TriangleAlert } from "lucide-react-native";
-import { useState } from "react";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
-import { Pressable } from "@/components/Pressable";
+import { OrderReference } from "@/components/OrderReference";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
+import { ShopMessageButton } from "@/components/ShopMessageButton";
 import { useThemeColors } from "@/hooks/useTheme";
 import {
   progressLine,
@@ -16,8 +17,6 @@ import {
 } from "@/lib/orderTracker";
 import { VOUCHER_CASH_ON_HOLD } from "@/lib/voucherCashBlocked";
 
-export const TRACKER_CALL_SOON = "Calls come in a later update. Message the shop for now.";
-
 type Props = {
   orderId: string;
   tracker: Tracker;
@@ -28,21 +27,12 @@ type Props = {
   shop: string | null;
   /** The pickup is handed over with the PIN shown after I'm on my way. */
   pin: boolean;
+  /** The way to the PIN once the order is ready, and the line that says so. */
+  pinAction?: { hint: string; label: string; onPress: () => void } | null;
   /** GRIDGO's message for an order that cannot be paid in cash (`lib/voucherCashBlocked.ts`). */
   cashBlockedMessage?: string | null;
   now: number;
 };
-
-/**
- * The footer's two buttons sit side by side only while both labels fit whole;
- * at larger text or on a narrow phone they stack, so "Message the shop" and
- * "Call in app" are never cut to "Message" and "Call in".
- */
-export function trackerFooterStacks(width: number, fontScale: number): boolean {
-  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
-  // Each button gets half of the row less the page padding and the gap; the longer label needs ~150 pt at 1×.
-  return (width - 40) / 2 < 150 * scale;
-}
 
 /** The headline: when it will be ready, or when it was. A held order has no ready time to promise. */
 function headline(tracker: Tracker, now: number, held: boolean): { overline: string; time: string | null } {
@@ -50,11 +40,18 @@ function headline(tracker: Tracker, now: number, held: boolean): { overline: str
   const last = tracker.steps.find((step) => step.key === "picked_up" || step.key === "delivered");
   if (tracker.status === "cancelled") return { overline: "CANCELLED", time: null };
   if (last?.status === "done") {
-    return { overline: last.key === "delivered" ? "DELIVERED AT" : "PICKED UP AT", time: readyByLabel(last.at, now) };
+    const time = readyByLabel(last.at, now);
+    const action = last.key === "delivered" ? "DELIVERED" : "PICKED UP";
+    return { overline: time ? action + " AT" : action, time };
   }
   if (held) return { overline: VOUCHER_CASH_ON_HOLD.toUpperCase(), time: null };
-  if (ready?.status === "done" || ready?.status === "current") return { overline: "READY SINCE", time: readyByLabel(ready.at, now) };
-  return { overline: "READY BY ABOUT", time: readyByLabel(tracker.readyBy, now) };
+  if (tracker.steps.some((step) => step.key === "on_the_way")) return { overline: "On its way", time: null };
+  if (ready?.status === "done" || ready?.status === "current") {
+    const time = readyByLabel(ready.at, now);
+    return { overline: time ? "READY SINCE" : "READY", time };
+  }
+  const time = readyByLabel(tracker.readyBy, now) ?? readyByLabel(ready?.expectedAt, now);
+  return { overline: time ? "READY BY ABOUT" : "Ready time pending", time };
 }
 
 /**
@@ -63,31 +60,32 @@ function headline(tracker: Tracker, now: number, held: boolean): { overline: str
  * each with who did it and when, as GRIDGO recorded it. Every step pushes,
  * so the client is told they need not keep it open. Fits one phone screen.
  */
-export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop, pin, cashBlockedMessage = null, now }: Props) {
+export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop, pin, pinAction = null, cashBlockedMessage = null, now }: Props) {
   const colors = useThemeColors();
-  const router = useRouter();
-  const [calling, setCalling] = useState(false);
-  const { width, fontScale } = useWindowDimensions();
-  const stacked = trackerFooterStacks(width, fontScale);
   const held = Boolean(cashBlockedMessage);
   const top = headline(tracker, now, held);
   return (
     <View className="flex-1 bg-canvas">
       {/* Scrolls when larger text (or the cash-blocked message) makes it taller than the screen. */}
-      <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }}>
-        <View className="gap-0.5 rounded-card bg-surface-variant px-4 py-3" accessible accessibilityRole="summary">
-          <Text className="text-overline font-medium text-text-secondary">{top.overline}</Text>
-          {top.time ? (
-            <Text
-              className={top.time.length > 9 ? "text-h1 font-bold text-text-primary" : "text-display font-bold text-text-primary"}
-              numberOfLines={1}
-              testID="tracker-ready-by"
-            >
-              {top.time}
-            </Text>
-          ) : null}
+      <ScrollView overScrollMode="never" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }}>
+        <View className="gg-card gap-2">
+          <OrderReference id={orderId} wrap />
+          <View className="flex-row items-center gap-3" accessible accessibilityRole="summary">
+            <QuickActionIcon name={delivery ? "track" : "start"} size={38} disabled={false} />
+            <View className="min-w-0 flex-1">
+              <Text className={top.time ? "text-caption font-medium text-text-secondary" : "text-body-lg font-bold text-text-primary"}>{top.overline}</Text>
+              {top.time ? (
+                <Text
+                  className={top.time.length > 9 ? "text-h1 font-bold text-text-primary" : "text-display font-bold text-text-primary"}
+                  testID="tracker-ready-by"
+                >
+                  {top.time}
+                </Text>
+              ) : null}
+            </View>
+          </View>
           {productLine ? (
-            <Text className="text-body text-text-secondary" numberOfLines={2}>
+            <Text className="text-body text-text-secondary">
               {productLine}
             </Text>
           ) : null}
@@ -108,7 +106,7 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
               step={step}
               held={onHold}
               title={onHold ? VOUCHER_CASH_ON_HOLD : stepTitle(step, { delivery, shop })}
-              detail={onHold ? null : stepDetail(step, { pin, now })}
+              detail={onHold ? null : pinAction && step.key === "picked_up" && step.status !== "done" ? pinAction.hint : stepDetail(step, { pin, now })}
               nextDone={tracker.steps[index + 1]?.status === "done" || tracker.steps[index + 1]?.status === "current"}
               last={index === tracker.steps.length - 1}
             />
@@ -118,41 +116,17 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
         <View className="flex-row gap-2 rounded-card border border-outline px-4 py-3">
           <Bell size={16} color={colors.brand} strokeWidth={2} aria-hidden />
           <Text className="min-w-0 flex-1 text-body text-text-secondary">
-            We notify you at every step. You don&apos;t need to keep this open.
+            We’ll notify you at each step.
           </Text>
         </View>
       </ScrollView>
       <View className="gap-2 px-4 pb-3 pt-2">
-        {calling ? (
-          <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
-            {TRACKER_CALL_SOON}
-          </Text>
-        ) : null}
-        <View className={stacked ? "gap-2" : "flex-row gap-2"} testID={stacked ? "tracker-footer-stacked" : "tracker-footer-row"}>
-          <Pressable
-            onPress={() => router.push({ pathname: "/order/shop-chat", params: { orderId } })}
-            accessibilityRole="button"
-            className={stacked ? "gg-btn-secondary" : "gg-btn-secondary flex-1"}
-            style={FOOTER_BUTTON}
-          >
-            <Text className="text-center text-button text-text-primary">Message the shop</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setCalling(true)}
-            accessibilityRole="button"
-            className={stacked ? "gg-btn-secondary" : "gg-btn-secondary flex-1"}
-            style={FOOTER_BUTTON}
-          >
-            <Text className="text-center text-button text-text-primary">Call in app</Text>
-          </Pressable>
-        </View>
+        {pinAction ? <PrimaryButton label={pinAction.label} onPress={pinAction.onPress} /> : null}
+        <ShopMessageButton orderId={orderId} />
       </View>
     </View>
   );
 }
-
-/** A label that wraps grows its button rather than being cut by the fixed 44 pt height. */
-const FOOTER_BUTTON = { height: "auto", minHeight: 44, paddingVertical: 10 } as const;
 
 function StepRow({
   step,

@@ -18,7 +18,91 @@ function note(partial: Partial<Notification> & Pick<Notification, "title" | "bod
   };
 }
 
+describe("Express pickup alerts", () => {
+  const accepted = note({
+    type: "express_order", orderId: "ord_shop", orderState: "payment_authorized", fulfillmentMode: "pickup",
+    title: "Express order update", body: "Your Express order is accepted.",
+  });
+  const ready = note({
+    type: "order_ready_for_pickup", orderId: accepted.orderId, orderState: "ready_for_dispatch",
+    eventState: "awaiting_collection", fulfillmentMode: "pickup",
+    title: "Your print is ready!", body: "Tap I'm on my way when you leave. Your 6-digit pickup PIN shows then.",
+  });
+
+  it("uses the shop rail without directing an accepted job to the office", () => {
+    expect(presentNotification(accepted)).toMatchObject({
+      railKind: "shop", stageLabel: "Order", stamp: "SHOP PICKUP", title: "Shop accepted your order",
+      lane: "update", collectReady: false, callout: null,
+    });
+  });
+
+  it("identifies the live shop handoff even without an older Express row", () => {
+    expect(presentNotification(ready)).toMatchObject({
+      lane: "need_you", railKind: "shop", stageLabel: "Ready", stamp: "SHOP PICKUP", body: ready.body,
+      collectReady: true, callout: { title: "View pickup details" },
+    });
+    const pending = { installment: "final_online" as const, status: "pending_confirmation" as const, amountMinor: 1400 };
+    expect(presentNotification({ ...ready, paymentAction: pending }).callout?.detail).toBe("Do not pay again.");
+  });
+
+  it("uses only this order's Express events and keeps code instructions out of completed pickups", () => {
+    const collected = { ...ready, orderState: "issue_window_open" };
+    const view = presentNotification(collected, { jobRows: [collected, accepted] });
+    expect(view).toMatchObject({ stamp: "COLLECTED", stageLabel: "Collected", lane: "update", callout: null });
+    expect(view.body).not.toMatch(/PIN|office/i);
+    expect(presentNotification(collected)).toMatchObject({ stamp: "COLLECTED", lane: "update", callout: null });
+    expect(presentNotification(collected).body).not.toMatch(/PIN|office/i);
+    expect(timelineRows([collected])[1]).toMatchObject({ title: ready.title });
+    const printing = { ...ready, type: "order_in_production", orderState: "production", eventState: "production" };
+    expect(presentNotification(printing, { jobRows: [accepted] }).railKind).toBe("shop");
+    expect(presentNotification({ ...printing, orderId: "other" }, { jobRows: [accepted] })).toMatchObject({
+      stamp: "PICKUP", railKind: "collect",
+    });
+    const history = timelineRows([accepted]);
+    expect(history[1]).toMatchObject({ title: "Shop accepted your order" });
+  });
+
+  it("leaves Express delivery and office jobs on their own rails", () => {
+    expect(presentNotification({ ...accepted, fulfillmentMode: "delivery" }).railKind).toBe("delivery");
+    expect(presentNotification({ ...ready, orderState: "awaiting_collection" })).toMatchObject({
+      railKind: "collect", stageLabel: "Counter", callout: { title: "Collect at GRIDGO Office" },
+    });
+  });
+});
+
 describe("presentNotification", () => {
+  it.each(["collection", "handover"])("groups the QR reminder with a live final payment before %s", (step) => {
+    const update = note({
+      title: "In production",
+      body: `Printing started. Pay the remaining balance by QR in the app and upload the receipt. Operations must confirm it before ${step}.`,
+      orderId: "ord_123",
+      paymentAction: { installment: "final_online", status: "due", amountMinor: 98750 },
+    });
+    const view = presentNotification(update);
+    expect(view.body).toBe("Printing started.");
+    expect(view.callout?.title).toBe("Pay the final ₱987.50");
+    expect(view.callout?.detail).toContain(`Operations must confirm it before ${step}.`);
+    const pending = presentNotification({
+      ...update,
+      paymentAction: { installment: "final_online", status: "pending_confirmation", amountMinor: 98750 },
+    });
+    expect(pending.body).toBe("Printing started.");
+    expect(pending.callout?.detail).toBe("Do not pay again.");
+    expect(presentNotification({ ...update, paymentAction: undefined }).body).toBe(update.body);
+    expect(presentNotification({ ...update, body: "Check this custom message." }).body).toBe("Check this custom message.");
+  });
+
+  it("keeps the do-not-pay-again instruction with a pending confirmation", () => {
+    const view = presentNotification(note({
+      title: "In production",
+      body: "Printing started. Your final payment is awaiting Operations confirmation.",
+      orderId: "ord_123",
+      paymentAction: { installment: "final_online", status: "pending_confirmation", amountMinor: 98750 },
+    }));
+    expect(view.body).toBe("Printing started.");
+    expect(view.callout?.detail).toBe("Do not pay again.");
+  });
+
   describe("hub pick-up reminders (gridgo-api#124)", () => {
     const hub = (type: string, body: string) =>
       presentNotification(

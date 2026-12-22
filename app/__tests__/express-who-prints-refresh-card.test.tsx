@@ -29,7 +29,7 @@ beforeEach(() => {
   reads = holdPrinterReads(jest.mocked(api.readExpressPrinters));
 });
 
-const sendOrder = () => screen.getByRole("button", { name: "Send order" });
+const sendOrder = () => screen.getByRole("button", { name: "Review order" });
 
 // Re-review of #547: an open card must follow the search under it.
 it("holds Send on an open card while the same place is read again, and says a failed read over it with Try again", async () => {
@@ -37,7 +37,7 @@ it("holds Send on an open card while the same place is read again, and says a fa
   await renderScreen(<Route />);
   await act(async () => reads[0].resolve(printersRead([PRICED])));
   fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "shop_1" }) } });
-  expect((await screen.findByRole("button", { name: "Send order" })).props.accessibilityState).toMatchObject({ disabled: false });
+  expect((await screen.findByRole("button", { name: "Review order" })).props.accessibilityState).toMatchObject({ disabled: false });
 
   await act(async () => void retryPrinters());
   expect(sendOrder().props.accessibilityState).toMatchObject({ disabled: true });
@@ -54,7 +54,7 @@ it("lets the card send again once Try again over it brings the printers back", a
   await renderScreen(<Route />);
   await act(async () => reads[0].resolve(printersRead([PRICED])));
   fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "shop_1" }) } });
-  await screen.findByRole("button", { name: "Send order" });
+  await screen.findByRole("button", { name: "Review order" });
   await act(async () => void retryPrinters());
   await act(async () => reads[1].reject(new api.ApiError(500, { error: "boom" })));
   fireEvent.press(await screen.findByRole("button", { name: "Try again" }));

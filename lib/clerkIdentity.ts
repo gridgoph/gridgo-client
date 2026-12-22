@@ -631,13 +631,13 @@ export const PASSWORD_WRONG_CURRENT =
   "That is not your current password. Type the one you sign in with now, or sign out and use “Forgot password”.";
 
 export const PASSWORD_NO_PASSWORD_SET =
-  "This account signs in with Google, so it has no password to change. Signing in with Google is all it needs.";
+  "Keep using the sign-in method you chose when you created this account.";
 
 const PASSWORD_FAILED =
   "GRIDGO could not change your password. Check this phone's connection and try again.";
 
 export const PASSWORD_CHANGED =
-  "Your password is changed. Anywhere else you were signed in has been signed out.";
+  "You’re still signed in here. Your other devices have been signed out.";
 
 /** What still stops the change, per field. Nothing here costs a round trip. */
 export function passwordProblems(draft: PasswordDraft): Partial<Record<PasswordField, string>> {

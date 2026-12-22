@@ -13,7 +13,15 @@
  * refuses one outside the window — so this module reads the order, not a timer.
  */
 
+import type { Issue } from "@/lib/api";
+
 const HOUR_MS = 60 * 60 * 1000;
+
+export function openOrderIssue(issues: Issue[], orderId: string): Issue | null {
+  return issues.find((issue) =>
+    issue.orderId === orderId && issue.status !== "resolved" && issue.status !== "dismissed"
+  ) ?? null;
+}
 
 /** Only used to word the policy before `GET /settings` answers. */
 export const DEFAULT_ISSUE_WINDOW_HOURS = 24;
@@ -93,7 +101,7 @@ export function checkIssueDescription(description: string): {
   if (trimmed.length < MIN_ISSUE_DESCRIPTION) {
     return {
       ok: false,
-      reason: `Add a little more detail — at least ${MIN_ISSUE_DESCRIPTION} characters. "Colour is washed out across all 200 flyers" is enough.`,
+      reason: `Use at least ${MIN_ISSUE_DESCRIPTION} characters.`,
     };
   }
   return { ok: true, reason: null };
@@ -106,7 +114,7 @@ export const PROBLEM_PHOTO_MAX_MIB = 15;
 
 /** What happens once a report is sent, said before and after sending it. */
 export const PROBLEM_OUTCOME_COPY =
-  "Operations reviews your photos with what GRIDGO recorded on this job, and gives you the outcome within 2 business days.";
+  "Operations checks your photos and order records. Expect an outcome within 2 business days.";
 
 /** The first thing stopping the photos from going with the report, or null. */
 export function checkProblemPhotos(photos: readonly { phase: string }[]): string | null {
@@ -267,6 +275,7 @@ export function summarizeIssueWindow({
   expiresAt,
   windowHours = DEFAULT_ISSUE_WINDOW_HOURS,
   hasOpenIssue,
+  pickup = false,
   held = false,
   elapsedOnServer = false,
   now = Date.now(),
@@ -278,6 +287,7 @@ export function summarizeIssueWindow({
   /** `issueWindowHours` from `GET /settings`. */
   windowHours?: number;
   hasOpenIssue: boolean;
+  pickup?: boolean;
   held?: boolean;
   elapsedOnServer?: boolean;
   now?: Date | number;
@@ -287,7 +297,7 @@ export function summarizeIssueWindow({
   const expiresMs = msFrom(expiresAt);
 
   const elapsed = openedMs == null ? null : nowMs - openedMs;
-  const elapsedLabel = elapsed == null ? null : `Delivered ${spanWords(elapsed)} ago`;
+  const elapsedLabel = elapsed == null ? null : `${pickup ? "Collected" : "Delivered"} ${spanWords(elapsed)} ago`;
   const remaining = expiresMs == null ? null : expiresMs - nowMs;
   const remainingLabel =
     remaining != null && remaining > 0 ? `Closes in about ${spanWords(remaining)}` : null;
@@ -296,17 +306,17 @@ export function summarizeIssueWindow({
     return {
       canReport: false,
       headline: "Operations received your report.",
-      detail: `${PROBLEM_OUTCOME_COPY} The supplier payout is held meanwhile, and you get a notification when there is a decision.`,
+      detail: "The supplier payout is on hold. We’ll notify you of the outcome within 2 business days.",
       elapsedLabel,
       remainingLabel,
     };
   }
 
-  if (held && elapsedOnServer) {
+  if (elapsedOnServer) {
     return {
       canReport: false,
       headline: "Check window ended",
-      detail: "Refresh the order to check the release status.",
+      detail: held ? "Refresh the order to check the release status." : "Refresh this order or contact Operations for help.",
       elapsedLabel,
       remainingLabel: null,
     };
@@ -332,10 +342,10 @@ export function summarizeIssueWindow({
   */
   return {
     canReport: true,
-    headline: "Your order is with you. Is everything okay?",
+    headline: "Is everything okay?",
     detail: held
       ? "Choose Got it only if everything is fine. Reporting a problem pauses release while Operations reviews it."
-      : `Confirm only if everything is fine. If something is wrong, report it within ${issueWindowLengthLabel(windowHours)} of delivery.`,
+      : `Confirm only if everything is fine. If something is wrong, report it within ${issueWindowLengthLabel(windowHours)} of ${pickup ? "pickup" : "delivery"}.`,
     consequences: held
       ? null
       : "Reporting holds the supplier payout while Operations reviews it. Say nothing and the window closes on its own once it passes.",

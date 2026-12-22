@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { NotFresh, PartnerGate, ProblemLine } from "@/components/organization/MemberParts";
 import { Pressable } from "@/components/Pressable";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonList } from "@/components/Skeleton";
@@ -28,7 +29,8 @@ export default function WaitingScreen() {
   const loadingMore = useMemberInvite((s) => s.loadingMore);
   const removing = useMemberInvite((s) => s.removing);
   const removeError = useMemberInvite((s) => s.removeError);
-  const [asking, setAsking] = useState<MemberListEntry | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const asking = entries.find((entry) => entry.id === selected);
 
   const load = useCallback(() => useMemberInvite.getState().loadEntries(), []);
   useLiveRefresh(["identity"], load, { refreshOnFocus: false });
@@ -43,16 +45,17 @@ export default function WaitingScreen() {
       <ScrollView className="gg-screen">
         <PartnerGate>
           <View className="gg-page gap-4 pb-16 pt-4">
-            {counts && (entries.length || counts.accepted) ? (
-              <View className="gap-1">
-                <Text className="text-h2 text-text-primary" accessibilityRole="header">
-                  {countOf(counts.waiting, "person", "people")} waiting
-                </Text>
+            {counts && entries.length ? (
+              <View className="gap-2">
+                <View className="flex-row items-center gap-3">
+                  <PrintSticker name="invite" size={38} />
+                  <Text className="min-w-0 flex-1 text-h2 text-text-primary" accessibilityRole="header">
+                    {countOf(counts.waiting, "person", "people")} waiting
+                  </Text>
+                </View>
                 <Text className="text-body text-text-secondary">
-                  {counts.accepted
-                    ? `${countOf(counts.accepted, "person", "people")} from your list confirmed. `
-                    : ""}
-                  Each contact is deleted when they answer, or after 30 days.
+                  {counts.accepted ? `${countOf(counts.accepted, "person", "people")} from your list confirmed. ` : ""}
+                  Contacts are deleted after a reply or within 30 days.
                 </Text>
               </View>
             ) : null}
@@ -68,14 +71,14 @@ export default function WaitingScreen() {
                       entry={entry}
                       divided={index > 0}
                       busy={removing !== null}
-                      onRemove={() => setAsking(entry)}
+                      onRemove={() => setSelected(entry.id)}
                     />
                   ))}
                 </View>
                 {next ? (
                   <SecondaryButton
                     label={loadingMore ? "Loading…" : "Show more"}
-                    disabled={loadingMore}
+                    disabled={loadingMore || status === "loading" || !!removing}
                     onPress={() => void useMemberInvite.getState().moreEntries()}
                   />
                 ) : null}
@@ -84,11 +87,12 @@ export default function WaitingScreen() {
               <ErrorState label="List not loaded" body={error ?? "GRIDGO could not read your member list."} onRetry={() => void load()} />
             ) : status === "ready" ? (
               <EmptyState
+                illustration={<PrintSticker name="members" size={52} />}
                 title="Nobody is waiting"
                 body={
                   counts?.accepted
-                    ? "Everyone who answered is in Members. Upload a list any time to invite more."
-                    : "Upload your member list and people who have not confirmed yet show here."
+                    ? "See confirmed members in Members or invite more people."
+                    : "People you invite will appear here until they confirm."
                 }
                 actionLabel="Upload member list"
                 onAction={() => router.push(MEMBER_LIST_ROUTE)}
@@ -103,15 +107,15 @@ export default function WaitingScreen() {
       <ConfirmDialog
         visible={Boolean(asking)}
         question={`Take ${asking?.name ?? "this person"} off the list?`}
-        body="Their contact is deleted from GRIDGO and they can no longer confirm from your list. They can still ask to join with your link."
+        body="GRIDGO will delete this contact. They can still use your link to request membership."
         confirmLabel="Take off the list"
         cancelLabel="Keep on the list"
         tone="destructive"
         onConfirm={() => {
           if (asking) void useMemberInvite.getState().removeEntry(asking);
-          setAsking(null);
+          setSelected(null);
         }}
-        onCancel={() => setAsking(null)}
+        onCancel={() => setSelected(null)}
       />
     </Screen>
   );
@@ -124,10 +128,10 @@ function EntryLine({ entry, divided, busy, onRemove }: { entry: MemberListEntry;
   return (
     <View className={divided ? "flex-row items-center border-t border-outline-subtle py-1 pl-4 pr-1" : "flex-row items-center py-1 pl-4 pr-1"}>
       <View className="min-w-0 flex-1 gap-0.5 py-2">
-        <Text className="text-body font-medium text-text-primary" numberOfLines={1}>
+        <Text className="text-body font-medium text-text-primary">
           {entry.name}
         </Text>
-        <Text className="text-caption text-text-secondary" numberOfLines={1}>
+        <Text className="text-caption text-text-secondary">
           {entry.contact}
         </Text>
         <Text className="text-caption text-text-muted">
@@ -139,7 +143,7 @@ function EntryLine({ entry, divided, busy, onRemove }: { entry: MemberListEntry;
         disabled={busy}
         accessibilityRole="button"
         accessibilityLabel={`Take ${entry.name} off the list`}
-        className={busy ? "gg-touch gg-disabled items-center justify-center" : "gg-touch items-center justify-center"}
+        className={busy ? "gg-disabled min-h-12 min-w-12 items-center justify-center" : "min-h-12 min-w-12 items-center justify-center"}
         style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
       >
         <X size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />

@@ -1,9 +1,11 @@
 import { Stack, useFocusEffect } from "expo-router";
-import { ArrowLeft, Check, Lock, Phone, Send, SendHorizontal, X } from "lucide-react-native";
+import { ArrowLeft, Check, ChevronRight, Lock, Send, SendHorizontal, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
 
+import { Sheet } from "@/components/Sheet";
+import { orderReference } from "@/lib/orderReference";
 import { ErrorState } from "@/components/ErrorState";
 import { NoDealSheet, PriceDiscussionBar, PriceLoweredCard, PriceOfferCard, useNoDealMap } from "@/components/express/PriceDiscussion";
 import { Pressable } from "@/components/Pressable";
@@ -16,7 +18,6 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import {
-  CALL_LATER,
   CHAT_OPENS_LINE,
   COMPOSER_PLACEHOLDER,
   EXPRESS_CHAT_POLL_MS,
@@ -125,7 +126,7 @@ export function ExpressChat({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [callNote, setCallNote] = useState(false);
+  const keyboardOpen = useKeyboardState((state) => state.isVisible);
   const fileName = useClientFileName(order);
 
   const load = useCallback(async () => {
@@ -189,13 +190,6 @@ export function ExpressChat({
     }, [foreground, load]),
   );
 
-  // The call note says itself once, then steps back.
-  useEffect(() => {
-    if (!callNote) return;
-    const timer = setTimeout(() => setCallNote(false), 4000);
-    return () => clearTimeout(timer);
-  }, [callNote]);
-
   const send = async (payload: { body: string } | { quickMessage: { code: string } }, key: string) => {
     if (sending) return;
     setSending(key);
@@ -246,8 +240,7 @@ export function ExpressChat({
     ? messages.filter(({ systemEvent }) => systemEvent !== "price_offer" && systemEvent !== "price_discussion_started")
     : messages;
   const noteAfter = noteAfterId(visibleMessages);
-  const note = privacyNote(accepted, chat?.callingAvailable ?? false);
-  const callable = chat?.callingAvailable === true;
+  const note = privacyNote(accepted);
   const typed = draft.trim();
 
   return (
@@ -269,19 +262,6 @@ export function ExpressChat({
           <ArrowLeft size={24} color={colors.textPrimary} strokeWidth={2} aria-hidden />
         </Pressable>
         <ChatTitle name={shopName} openNow={openNow} plain={talking} />
-        {talking ? null : (
-        <Pressable
-          onPress={() => setCallNote(true)}
-          accessibilityRole="button"
-          accessibilityLabel={`Call ${shopName}`}
-          accessibilityHint={callable ? undefined : CALL_LATER}
-          accessibilityState={{ disabled: !callable }}
-          className="h-11 w-11 items-center justify-center rounded-pill bg-surface-variant"
-          style={callable ? undefined : { opacity: 0.45 }}
-        >
-          <Phone size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-        </Pressable>
-        )}
       </View>
       {talking ? (
         <PriceDiscussionBar
@@ -296,7 +276,7 @@ export function ExpressChat({
       ) : null}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View className="flex-1 gap-2 px-4 pb-3 pt-3">
-          {talking ? null : <OrderBarCard bar={bar} />}
+          {talking || keyboardOpen ? null : <OrderBarCard bar={bar} reference={orderReference(order.id)} />}
           {noDealMap.error ? (
             <View className="flex-row items-center gap-3">
               <Text className="min-w-0 flex-1 text-caption text-error" accessibilityRole="alert">
@@ -312,11 +292,6 @@ export function ExpressChat({
                 <Text className="text-body font-bold text-text-primary">{noDealMap.busy ? "Opening…" : "Try again"}</Text>
               </Pressable>
             </View>
-          ) : null}
-          {callNote ? (
-            <Text className="text-center text-caption text-text-secondary" accessibilityLiveRegion="polite">
-              {CALL_LATER}
-            </Text>
           ) : null}
           {chat?.warning ? (
             <Text className="text-caption text-warning" accessibilityRole="alert">
@@ -347,7 +322,6 @@ export function ExpressChat({
               onLayout={keepEndInView}
               onContentSizeChange={keepEndOnGrow}
             >
-              {!accepted && chat?.status === "open" && !discussion ? <SystemPill text={CHAT_OPENS_LINE} /> : null}
               {loading && !chat ? (
                 <View className="gap-3">
                   <SkeletonBlock className="h-14 w-2/3 self-end rounded-card" />
@@ -399,7 +373,7 @@ export function ExpressChat({
 
           {open ? (
             <>
-              {chat.quickReplies.length && !talking ? (
+              {chat.quickReplies.length && !talking && !typed ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2" className="grow-0">
                   {chat.quickReplies.map((reply) => (
                     <Pressable
@@ -427,17 +401,17 @@ export function ExpressChat({
                 <TextInput
                   value={draft}
                   onChangeText={setDraft}
-                  placeholder={talking ? "Message" : COMPOSER_PLACEHOLDER}
+                  placeholder="Message"
                   placeholderTextColor={colors.textMuted}
                   maxLength={EXPRESS_MESSAGE_MAX}
                   multiline
                   accessibilityLabel={talking ? "Message" : COMPOSER_PLACEHOLDER}
                   className={
                     talking
-                      ? "min-h-12 flex-1 rounded-pill border border-outline bg-surface text-body text-text-primary"
-                      : "min-h-12 flex-1 rounded-pill border border-outline bg-surface-variant text-body text-text-primary"
+                      ? "min-h-12 flex-1 rounded-card border border-outline bg-surface text-body text-text-primary"
+                      : "min-h-12 flex-1 rounded-card border border-outline bg-surface-variant text-body text-text-primary"
                   }
-                  style={{ paddingStart: 20, paddingEnd: 16, paddingTop: 12, paddingBottom: 12, maxHeight: 120 }}
+                  style={{ paddingHorizontal: 14, paddingVertical: 10, maxHeight: 144, textAlignVertical: "center" }}
                 />
                 <Pressable
                   onPress={() => void send({ body: typed }, "body")}
@@ -487,14 +461,14 @@ function ChatTitle({ name, openNow, plain }: { name: string; openNow: boolean; p
     <View className="min-w-0 flex-1 flex-row items-center gap-3" accessible accessibilityRole="header" accessibilityLabel={name}>
       {/* P1-R4: while a price is discussed the header is the shop's name and hours only. */}
       {plain ? null : (
-        <View className="h-11 w-11 items-center justify-center rounded-card bg-surface-variant">
-          <Text className="text-body-lg font-bold" style={{ color: colors.brand }}>
+        <View className="min-h-11 min-w-11 items-center justify-center rounded-pill bg-action-yellow px-2 py-1">
+          <Text className="text-body-lg font-bold" style={{ color: colors.actionYellowOn }}>
             {initialsOf(name)}
           </Text>
         </View>
       )}
       <View className="min-w-0 shrink">
-        <Text className="text-body-lg font-bold text-text-primary" numberOfLines={1}>
+        <Text className="text-body-lg font-bold text-text-primary" numberOfLines={2}>
           {name}
         </Text>
         {openNow ? <Text className="text-caption text-success">Open now</Text> : null}
@@ -503,32 +477,53 @@ function ChatTitle({ name, openNow, plain }: { name: string; openNow: boolean; p
   );
 }
 
-function OrderBarCard({ bar }: { bar: ReturnType<typeof orderBar> }) {
+function OrderBarCard({ bar, reference }: { bar: ReturnType<typeof orderBar>; reference: string | null }) {
+  const [expanded, setExpanded] = useState(false);
+  const summary = bar.tone === "done" && reference ? reference : bar.line;
+  const showDetails = Boolean(bar.line && bar.line !== reference);
   const colors = useThemeColors();
   return (
-    <View className="flex-row items-center gap-3 rounded-card bg-surface-variant px-3 py-2.5" accessible accessibilityLabel={[bar.title, bar.line].filter(Boolean).join(". ")}>
-      {bar.tone === "waiting" ? (
-        <View className="h-9 w-9 rounded-pill" style={{ borderWidth: 3, borderColor: colors.outline, borderTopColor: colors.actionYellow, borderRightColor: colors.actionYellow }} />
-      ) : bar.tone === "done" ? (
-        <View className="h-9 w-9 items-center justify-center rounded-pill" style={{ backgroundColor: colors.success }}>
-          <Check size={18} color={colors.surface} strokeWidth={3} aria-hidden />
-        </View>
-      ) : (
-        <View className="h-9 w-9 items-center justify-center rounded-pill bg-surface-high">
-          <X size={18} color={colors.textMuted} strokeWidth={2.5} aria-hidden />
-        </View>
-      )}
-      <View className="min-w-0 flex-1">
-        <Text className="text-body font-bold text-text-primary" numberOfLines={1}>
-          {bar.title}
-        </Text>
-        {bar.line ? (
-          <Text className="text-caption text-text-secondary" numberOfLines={1}>
-            {bar.line}
+    <>
+      <Pressable
+        onPress={() => setExpanded(true)}
+        disabled={!showDetails}
+        accessibilityRole={showDetails ? "button" : "text"}
+        accessibilityHint={showDetails ? "Shows print details" : undefined}
+        accessibilityLabel={[bar.title, summary].filter(Boolean).join(". ")}
+        className="min-h-12 flex-row items-center gap-3 rounded-field bg-surface-variant px-3 py-2.5"
+      >
+        {bar.tone === "waiting" ? (
+          <View className="h-9 w-9 rounded-pill" style={{ borderWidth: 3, borderColor: colors.outline, borderTopColor: colors.actionYellow, borderRightColor: colors.actionYellow }} />
+        ) : bar.tone === "done" ? (
+          <View className="h-9 w-9 items-center justify-center rounded-pill" style={{ backgroundColor: colors.success }}>
+            <Check size={18} color={colors.surface} strokeWidth={3} aria-hidden />
+          </View>
+        ) : (
+          <View className="h-9 w-9 items-center justify-center rounded-pill bg-surface-high">
+            <X size={18} color={colors.textMuted} strokeWidth={2.5} aria-hidden />
+          </View>
+        )}
+        <View className="min-w-0 flex-1">
+          <Text className="text-body font-bold text-text-primary">
+            {bar.title}
           </Text>
-        ) : null}
-      </View>
-    </View>
+          {summary ? (
+            <Text className="text-caption text-text-secondary" numberOfLines={2}>
+              {summary}
+            </Text>
+          ) : null}
+        </View>
+        {showDetails ? <ChevronRight size={18} color={colors.textSecondary} aria-hidden /> : null}
+      </Pressable>
+      {showDetails ? (
+        <Sheet open={expanded} onClose={() => setExpanded(false)} title="Print details">
+          <ScrollView contentContainerClassName="gap-2 p-4">
+            <Text className="text-body-lg font-bold text-text-primary">{bar.title}</Text>
+            <Text className="text-body text-text-secondary">{bar.line}</Text>
+          </ScrollView>
+        </Sheet>
+      ) : null}
+    </>
   );
 }
 
@@ -543,8 +538,8 @@ function SystemPill({ text }: { text: string }) {
 function LockNote({ text }: { text: string }) {
   const colors = useThemeColors();
   return (
-    <View className="flex-row items-start gap-2 rounded-card border border-outline px-3 py-2.5" accessible accessibilityLabel={text}>
-      <Lock size={14} color={colors.brand} strokeWidth={2} style={{ marginTop: 3 }} aria-hidden />
+    <View className="flex-row items-start gap-2 px-1 py-2" accessible accessibilityLabel={text}>
+      <Lock size={14} color={colors.textSecondary} strokeWidth={2} style={{ marginTop: 3 }} aria-hidden />
       <Text className="min-w-0 flex-1 text-caption text-text-secondary">{text}</Text>
     </View>
   );

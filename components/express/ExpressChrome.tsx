@@ -5,6 +5,7 @@ import { Platform, StyleSheet, Text, useWindowDimensions, View, type TextStyle }
 import { Pressable } from "@/components/Pressable";
 import Animated, { FadeIn } from "react-native-reanimated";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { HeaderNotificationBell } from "@/components/HeaderNotificationBell";
 import { PushedHeaderActions } from "@/components/PushedHeaderActions";
 import { StepLabelMeasurer, useStepLabelFit } from "@/components/express/StepLabelFit";
@@ -67,6 +68,7 @@ export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allow
       onLayout={(event) => setRoom(Math.floor(event.nativeEvent.layout.width))}
     >
       <HeaderTitle tintColor={tintColor} allowFontScaling={allowFontScaling} onLayout={onLayout} numberOfLines={wrap ? 2 : 1}
+        adjustsFontSizeToFit={!wrap} minimumFontScale={0.8}
         style={[style, twoLines ? { fontSize: base * HEADER_TITLE_WRAP_SCALE } : scale < 1 ? { fontSize: base * scale } : null]}>
         {children}
       </HeaderTitle>
@@ -233,16 +235,18 @@ export function ExpressRow({
   value,
   open,
   onToggle,
+  disabled = false,
   divided = true,
   children,
   trailing,
 }: {
-  icon: LucideIcon;
+  icon: LucideIcon | "receipt" | "wallet" | "pin" | "members";
   title: string;
   value: string;
   open?: boolean;
   /** Absent for a row that opens a sheet instead of folding open. */
   onToggle?: () => void;
+  disabled?: boolean;
   divided?: boolean;
   children?: ReactNode;
   /** Replaces the chevron, for a row whose control sits inline. */
@@ -251,29 +255,39 @@ export function ExpressRow({
   const colors = useThemeColors();
   const reducedMotion = useReducedMotion();
   const folds = children !== undefined;
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 280 || (title.length + value.length > 30 && width < 412);
+  const glyph = typeof Icon === "string"
+    ? <PrintSticker name={Icon} size={28} />
+    : <Icon size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />;
   return (
     <View className={divided ? "border-t border-outline-subtle" : undefined}>
       {trailing ? (
         // An inline control is its own button; the row around it is not one.
-        <View className="min-h-12 flex-row items-center gap-3 px-4 py-2.5">
-          <Icon size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-          <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">{title}</Text>
-          {trailing}
+        <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5">
+          <View className="max-w-full flex-row items-center gap-3">
+            {glyph}
+            <Text className="min-w-0 shrink text-body font-medium text-text-primary">{title}</Text>
+          </View>
+          <View className="max-w-full shrink">{trailing}</View>
         </View>
       ) : (
         <Pressable
           onPress={onToggle}
+          disabled={disabled}
           accessibilityRole="button"
           accessibilityLabel={`${title}: ${value}`}
-          accessibilityState={folds ? { expanded: Boolean(open) } : undefined}
+          accessibilityState={{ disabled, ...(folds ? { expanded: Boolean(open) } : {}) }}
           className="min-h-12 flex-row items-center gap-3 px-4 py-2.5"
           style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
         >
-          <Icon size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-          <Text className="text-body font-medium text-text-primary">{title}</Text>
-          <Text className="min-w-0 flex-1 text-right text-body text-text-secondary" numberOfLines={1}>
-            {value}
-          </Text>
+          {glyph}
+          <View className={stacked ? "min-w-0 flex-1 gap-0.5" : "min-w-0 flex-1 flex-row items-center gap-3"}>
+            <Text className="text-body font-medium text-text-primary">{title}</Text>
+            <Text className={`${stacked ? "" : "min-w-0 flex-1 text-right"} ${Icon === "receipt" ? "text-body-lg font-bold text-text-primary" : "text-body text-text-secondary"}`}>
+              {value}
+            </Text>
+          </View>
           <View style={folds && open ? { transform: [{ rotate: "180deg" }] } : folds ? undefined : { transform: [{ rotate: "-90deg" }] }}>
             <ChevronDown size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
           </View>
@@ -295,13 +309,14 @@ export function ChoiceChips<T extends string>({
   onChange,
   label,
 }: {
-  options: { value: T; label: string; detail?: string }[];
+  options: { value: T; label: string; detail?: string; icon?: ReactNode }[];
   value: T;
   onChange: (value: T) => void;
   label: string;
 }) {
+  const { fontScale } = useWindowDimensions();
   return (
-    <View className="flex-row gap-2" accessibilityRole="radiogroup" accessibilityLabel={label}>
+    <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup" accessibilityLabel={label}>
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -309,19 +324,17 @@ export function ChoiceChips<T extends string>({
             key={option.value}
             onPress={() => onChange(option.value)}
             accessibilityRole="radio"
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, checked: selected }}
             accessibilityLabel={option.detail ? `${option.label}, ${option.detail}` : option.label}
-            className={
-              selected
-                ? "min-h-11 flex-1 items-center justify-center rounded-field border border-accent bg-accent px-2 py-1.5"
-                : "min-h-11 flex-1 items-center justify-center rounded-field border border-outline bg-surface px-2 py-1.5"
-            }
+            className={`min-h-12 max-w-full grow items-center justify-center rounded-field border py-2 ${fontScale > 1.5 ? "px-1" : "px-2"} ${selected ? "border-accent bg-accent" : "border-outline bg-surface"}`}
+            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
           >
-            <Text className={selected ? "text-button text-accent-on" : "text-button text-text-primary"} numberOfLines={1}>
+            {option.icon ? <View aria-hidden className="mb-1">{option.icon}</View> : null}
+            <Text className={selected ? "text-center text-button text-accent-on" : "text-center text-button text-text-primary"}>
               {option.label}
             </Text>
             {option.detail ? (
-              <Text className={selected ? "text-caption text-accent-on" : "text-caption text-text-muted"} numberOfLines={1}>
+              <Text className={selected ? "text-center text-caption text-accent-on" : "text-center text-caption text-text-secondary"}>
                 {option.detail}
               </Text>
             ) : null}

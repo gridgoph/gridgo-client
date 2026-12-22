@@ -11,6 +11,7 @@ const mockUploadFile = jest.fn();
 jest.mock("@/lib/nativeModules", () => ({
   FILE_PICKER_NEEDS_REBUILD: "rebuild",
   getDocumentPickerNative: () => ({ getDocumentAsync: mockGetDocumentAsync }),
+  getImagePickerNative: () => null,
 }));
 
 jest.mock("@/lib/api", () => ({
@@ -63,6 +64,23 @@ describe("usePaymentProof OCR", () => {
     expect(isCurrent()).toBe(true);
     useCheckoutPayment.getState().reset();
     expect(isCurrent()).toBe(false);
+  });
+  it("keeps the amount due when the picker opened, though it rose while the client was choosing", async () => {
+    mockRecognizeReceiptFromUri.mockResolvedValue({ text: "", confidence: 0 });
+    let choose!: (result: unknown) => void;
+    mockGetDocumentAsync.mockReturnValueOnce(new Promise((resolve) => { choose = resolve; }));
+    const { result } = await renderHook(() => usePaymentProof("cart_1"));
+    const store = useCheckoutPayment.getState();
+    store.noteDue(10_000, false);
+    let picking!: Promise<void>;
+    await act(async () => { picking = result.current.pick(); });
+    store.noteDue(12_000, false);
+    await act(async () => {
+      choose({ canceled: false, assets: [{ uri: "file://receipt.jpg", name: "receipt.jpg", mimeType: "image/jpeg", size: 1200 }] });
+      await picking;
+    });
+    store.noteReceiptAmount("file_proof", 12_000);
+    expect(useCheckoutPayment.getState().receiptAmounts.file_proof).toBe(10_000);
   });
   it.each(["filled", "unreadable", "manual"])("replaces a receipt safely when the next OCR is %s", async (outcome) => {
     mockRecognizeReceiptFromUri.mockResolvedValueOnce({ text: "Ref No. 1234567890123", confidence: 90 });

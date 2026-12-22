@@ -1,7 +1,8 @@
+import { PrintSticker } from "@/components/PrintSticker";
 import { useUser } from "@clerk/expo";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { Text, type TextInput, View } from "react-native";
 
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
@@ -50,6 +51,9 @@ export default function ChangePasswordScreen() {
   const [draft, setDraft] = useState<PasswordDraft>(EMPTY_PASSWORD_DRAFT);
   const [checking, setChecking] = useState(false);
   const submitting = useRef(false);
+  const currentRef = useRef<TextInput>(null);
+  const nextRef = useRef<TextInput>(null);
+  const confirmationRef = useRef<TextInput>(null);
   const [busy, setBusy] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
   const [refusal, setRefusal] = useState<{ field: PasswordFieldName; message: string } | null>(
@@ -80,6 +84,7 @@ export default function ChangePasswordScreen() {
     setNotice(null);
     if (Object.keys(problems).length) {
       setShowProblems(true);
+      (problems.current ? currentRef : problems.next ? nextRef : confirmationRef).current?.focus();
       return;
     }
 
@@ -131,7 +136,7 @@ export default function ChangePasswordScreen() {
 
   if (isLoaded && !clerkUser) {
     return (
-      <FormScreen>
+      <FormScreen overScrollMode="never">
         <View className="gg-page gap-6 pt-4">
           <ErrorState
             label="Sign-in unavailable"
@@ -145,15 +150,15 @@ export default function ChangePasswordScreen() {
   }
 
   /*
-   * An account that has only ever signed in with Google has no password, so
+   * An account that uses only social sign-in has no password, so
    * there is nothing here to change. Said as a fact about how this account
    * works rather than as a refusal, because nothing has gone wrong and there
    * is nothing for the client to fix.
    */
   if (isLoaded && clerkUser && clerkUser.passwordEnabled === false) {
     return (
-      <FormScreen>
-        <View className="gg-page gap-8 pb-16 pt-4">
+      <FormScreen overScrollMode="never">
+        <View className="gg-page gap-5 pb-10 pt-4">
           <View className="gap-3">
             <Text className="text-h2 text-text-primary" accessibilityRole="header">
               This account has no password
@@ -177,8 +182,8 @@ export default function ChangePasswordScreen() {
    */
   if (done) {
     return (
-      <FormScreen>
-        <View className="gg-page gap-8 pb-16 pt-4">
+      <FormScreen overScrollMode="never">
+        <View className="gg-page gap-5 pb-10 pt-4">
           <View className="gap-3">
             <Text className="text-h2 text-text-primary" accessibilityRole="header">
               Password changed
@@ -192,25 +197,20 @@ export default function ChangePasswordScreen() {
   }
 
   return (
-    <FormScreen overlay={<LoadingOverlay visible={busy} label="Changing your password…" />}>
-      <View className="gg-page gap-8 pb-16 pt-4">
-        <View className="gap-2">
-          <Text className="text-h2 text-text-primary" accessibilityRole="header">
-            Change your password
-          </Text>
-          <Text className="text-body text-text-secondary">
-            This is the password you sign in to GRIDGO with. If you have forgotten it, sign
-            out and use “Forgot password” on the sign-in screen instead.
-          </Text>
-        </View>
-
-        <View className="gap-6">
+    <FormScreen overScrollMode="never" overlay={<LoadingOverlay visible={busy} label="Changing your password…" />}>
+      <View className="gg-page gap-5 pb-10 pt-4">
+        <View className="gap-4">
           <FormField
             label="Current password"
-            helper="The one you sign in with now."
+            helper="Forgot it? Sign out and choose “Forgot password”."
             error={fieldError("current")}
           >
             <PasswordField
+              inputRef={currentRef}
+              invalid={!!fieldError("current")}
+              editable={!busy}
+              returnKeyType="next"
+              onSubmitEditing={() => nextRef.current?.focus()}
               value={draft.current}
               onChangeText={(current) => edit({ current })}
               accessibilityLabel="Current password"
@@ -225,6 +225,11 @@ export default function ChangePasswordScreen() {
             error={fieldError("next")}
           >
             <PasswordField
+              inputRef={nextRef}
+              invalid={!!fieldError("next")}
+              editable={!busy}
+              returnKeyType="next"
+              onSubmitEditing={() => confirmationRef.current?.focus()}
               value={draft.next}
               onChangeText={(next) => edit({ next })}
               accessibilityLabel="New password"
@@ -235,14 +240,16 @@ export default function ChangePasswordScreen() {
 
           <FormField
             label="Confirm new password"
-            helper="Type it again so a typo cannot lock you out."
             error={fieldError("confirm")}
           >
             <PasswordField
+              inputRef={confirmationRef}
+              invalid={!!fieldError("confirm")}
+              editable={!busy}
               value={draft.confirm}
               onChangeText={(confirm) => edit({ confirm })}
               accessibilityLabel="Confirm new password"
-              placeholder="Your new password again"
+              placeholder="Repeat password"
               textContentType="newPassword"
               returnKeyType="go"
               onSubmitEditing={() => void submit()}
@@ -254,13 +261,15 @@ export default function ChangePasswordScreen() {
 
         {/* Said before the tap, in the words the confirmation will use. */}
         <View className="gap-4">
-          <Text className="text-caption text-text-muted">
-            Changing your password signs you out everywhere else you are signed in. This
-            phone stays signed in.
-          </Text>
+          <View className="flex-row items-center gap-3">
+            <PrintSticker name="key" size={32} />
+            <Text className="min-w-0 flex-1 text-caption text-text-secondary">
+              You’ll stay signed in here. All other devices will sign out.
+            </Text>
+          </View>
           <PrimaryButton
             label={busy ? "Changing…" : "Change password"}
-            disabled={busy}
+            disabled={busy || !clerkUser}
             onPress={() => void submit()}
           />
         </View>

@@ -183,7 +183,7 @@ describe("ArtworkScreen design link", () => {
     await renderInSafeArea(<ArtworkScreen />);
 
     expect(screen.getByText("Anyone with the link can view it")).toBeTruthy();
-    expect(screen.getByLabelText("Go to checkout")).toBeTruthy();
+    expect(screen.getByLabelText("Review print rights")).toBeTruthy();
   });
 
   it("says anyone with the link can edit it", async () => {
@@ -264,7 +264,7 @@ describe("ArtworkScreen design link", () => {
     expect(screen.queryByText("Anyone with the link can view it")).toBeNull();
     expect(screen.queryByText("We couldn't open this link")).toBeNull();
     expect(screen.getByText("Saved with this item")).toBeTruthy();
-    expect(screen.getByLabelText("Go to checkout")).toBeTruthy();
+    expect(screen.getByLabelText("Review print rights")).toBeTruthy();
   });
 
   it("refuses a link from elsewhere where the shop takes Canva only", async () => {

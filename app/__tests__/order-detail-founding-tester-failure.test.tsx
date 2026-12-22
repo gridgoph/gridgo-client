@@ -90,7 +90,7 @@ it("tracks a cancelled failure order and shows the survey GRIDGO opened for it (
   });
   await renderScreen(<OrderDetailScreen />);
 
-  expect(await screen.findByText("How did your order go?")).toBeTruthy();
+  expect(await screen.findByText("GRIDGO survey")).toBeTruthy();
   expect(api.getOrderSurvey).toHaveBeenCalledWith("ord_refund_1");
   await waitFor(() => expect(api.acknowledgeTesterTracking).toHaveBeenCalledWith("ord_refund_1", expect.stringMatching(/^[0-9a-f-]{36}$/)));
 });

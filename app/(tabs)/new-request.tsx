@@ -46,6 +46,7 @@ import {
 } from "@/lib/deadline";
 import { describeQuantity } from "@/lib/quantity";
 import { continueLabel, REQUEST_STEPS, validateStep } from "@/lib/requestValidation";
+import { physicalSizeMilli } from "@/lib/printSize";
 import { describeSize, sizeCatalogFor, type SizeCatalogEntry } from "@/lib/sizes";
 import {
   resumeSubmitPhase,
@@ -698,27 +699,21 @@ function ReviewStep({
   onEdit: () => void;
   onEditArtwork: () => void;
 }) {
+  const size = describeSize(draft.family, draft.size);
   return (
-    <View className="gap-6">
-      <View className="gap-1">
-        <Text className="text-h2 text-text-primary">{draft.title || draft.productName}</Text>
-        <Text className="text-body text-text-secondary">
-          {describeQuantity(draft.quantity, draft.unit)} ·{" "}
-          {describeSize(draft.family, draft.size)}
-        </Text>
-      </View>
-
+    <View className="gap-4">
+      <Text className="text-h2 text-text-primary">{draft.title || draft.productName}</Text>
       <ProductPreview
         family={draft.family}
         artworkName={draft.artworkName}
         productName={draft.productName}
-        size={describeSize(draft.family, draft.size)}
+        printSize={physicalSizeMilli(size)}
         artworkFileId={draft.artworkFileId}
       />
 
       <View className="gg-card">
         <SpecRow label="Product" value={draft.productName || "—"} />
-        <SpecRow label="Size" value={describeSize(draft.family, draft.size)} />
+        <SpecRow label="Size" value={size} />
         <SpecRow label="Material" value={draft.material || "—"} />
         {draft.finish ? <SpecRow label="Finish" value={draft.finish} /> : null}
         <SpecRow label="Quantity" value={describeQuantity(draft.quantity, draft.unit)} />
@@ -793,12 +788,10 @@ function SendStep({
         <View className="gap-1 pt-3">
           <View className="flex-row items-baseline justify-between gap-4">
             <Text className="text-body-lg text-text-secondary">Price</Text>
-            <Text className="text-body-lg text-text-primary">A range, once you send</Text>
+            <Text className="text-body-lg text-text-primary">Estimate after sending</Text>
           </View>
           <Text className="text-caption text-text-muted">
-            GRIDGO shows the range this job costs to print as soon as it is sent. The exact
-            figure exists only once GRIDGO has put it on a press, and delivery is priced by
-            the distance from there to you.
+            Your final price depends on the shop and delivery distance.
           </Text>
         </View>
       </View>
@@ -806,14 +799,11 @@ function SendStep({
       <View className="gg-panel gap-3">
         <Text className="text-body-lg font-medium text-text-primary">What happens next</Text>
         <Text className="text-body text-text-secondary">
-          Operations checks your artwork against the print specification. If anything will
-          not print cleanly they send it back with the reason, and you replace the file on
-          this same job. Once it passes, GRIDGO matches it to a supplier.
+          Operations checks your file before finding a shop. If it needs changes, you can replace it here.
         </Text>
         <Text className="text-caption text-text-muted">
-          You are told the final price the moment a supplier accepts, and{" "}
-          {paymentPlanPreview(downpaymentPercent)}. The deadline you set — {formatDeadline(deadline)} — is
-          what they commit to.
+          When a shop accepts your deadline of {formatDeadline(deadline)}, you’ll see the final price
+          and {paymentPlanPreview(downpaymentPercent)}.
         </Text>
       </View>
     </View>

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import {
   TARGETS,
@@ -29,6 +30,17 @@ test('only main builds follow production, and the Play bundle has its own channe
   assert.equal(androidBuildChannel({ ref: 'refs/heads/dev', playBundle: false }), 'preview');
   assert.equal(androidBuildChannel({ ref: 'refs/heads/dev', playBundle: true }), 'preview');
   assert.equal(androidBuildChannel({ ref: 'refs/pull/9/merge', playBundle: false }), 'preview');
+});
+
+test('the APK and Play exports cannot reuse each other’s Metro transforms', () => {
+  const cacheVersion = (env) => execFileSync(process.execPath, ['-p', 'require("./metro.config.js").cacheVersion'], {
+    cwd: new URL('../', import.meta.url),
+    env,
+    encoding: 'utf8',
+  }).trim();
+  const apk = { ...process.env };
+  delete apk.EXPO_PUBLIC_APP_DISTRIBUTION;
+  assert.notEqual(cacheVersion(apk), cacheVersion({ ...apk, EXPO_PUBLIC_APP_DISTRIBUTION: 'play' }));
 });
 
 test('a runtime tag is built only from a real channel, platform and fingerprint', () => {

@@ -17,6 +17,9 @@ import { orderFileGuidance } from "@/lib/artworkGuidance";
 import { userFacingError } from "@/lib/copy";
 import { formatDeadline } from "@/lib/deadline";
 import { formatPriceRange } from "@/lib/orderState";
+import { lineAttachments } from "@/lib/artworkAttachments";
+import { orderArtwork, proofArtwork } from "@/lib/orderArtwork";
+import { artworkSummary } from "@/lib/orderSections";
 import { describeQuantity } from "@/lib/quantity";
 
 type Props = {
@@ -54,7 +57,12 @@ export function ProofDecision({
   const [error, setError] = useState<string | null>(null);
   const [confirmApprove, setConfirmApprove] = useState(false);
 
-  const artworkFileId = order.artworkFileIds?.[order.artworkFileIds.length - 1] ?? null;
+  const files = orderArtwork(order);
+  const links = (order.productionItems ?? []).flatMap(lineAttachments).filter((entry) => entry.kind === "link");
+  const { fileId: artworkFileId, item: proofItem } = proofArtwork(order);
+  const itemSize = typeof proofItem?.structuredSpec?.size === "string" ? proofItem.structuredSpec.size : null;
+  const artworkFiles = files.filter((file) => file.kind === "artwork").length;
+  const moreFiles = files.length > (artworkFileId ? 1 : 0) || links.length > 0;
   const range = order.priceRange;
   // The print check recorded with the order: what was flagged, and what the client accepted.
   const checks = [...orderFileGuidance(order.productionItems).values()].filter(
@@ -95,30 +103,47 @@ export function ProofDecision({
       <View className="gap-2">
         <Text className="text-h2 text-text-primary">Approve your artwork proof</Text>
         <Text className="text-body text-text-secondary">
-          Operations has checked your file against the print specification. Approving sends
-          this job out for supplier matching.
+          {signsApproval
+            ? "Compare the printed sample with these details before signing."
+            : "Check your print details. Approval sends this order for matching."}
         </Text>
       </View>
 
-      <ProductPreview
-        family={family}
-        artworkName={order.artworkName}
-        productName={order.title}
-        size={order.size}
-        artworkFileId={artworkFileId}
-      />
+      {artworkFileId || order.artworkName ? (
+        <View className="gap-2">
+          <ProductPreview
+            family={family}
+            subcategoryCode={proofItem?.subcategoryCode}
+            // The order's own name is its newest file's, which may not be the one shown.
+            artworkName={artworkFiles > 1 ? "Your artwork" : order.artworkName}
+            productName={proofItem?.itemName || order.title}
+            size={itemSize || order.size}
+            artworkFileId={artworkFileId}
+          />
+          {artworkFiles > 1 ? (
+            <Text className="text-body text-text-secondary">
+              {`This preview shows 1 of ${artworkFiles} files. Open Details to check the rest before you approve.`}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       <View className="gg-card">
-        <SpecRow label="Quantity" value={describeQuantity(order.quantity, unit)} />
-        <SpecRow label="Size" value={order.size || "—"} />
-        <SpecRow label="Material" value={materialLabel} />
-        {finishLabel ? <SpecRow label="Finish" value={finishLabel} /> : null}
-        <SpecRow label="Deadline" value={formatDeadline(order.deadline)} />
+        <SpecRow label="Quantity" value={describeQuantity(order.quantity, unit)} whole />
+        <SpecRow label="Size" value={order.size || "—"} whole />
+        <SpecRow label="Material" value={materialLabel} whole />
+        {finishLabel ? <SpecRow label="Finish" value={finishLabel} whole /> : null}
+        <SpecRow label="Deadline" value={formatDeadline(order.deadline)} whole />
+        {moreFiles ? (
+          <SpecRow label="Files in Details" value={artworkSummary({ files: files.length, links: links.length })} whole />
+        ) : !artworkFileId && !order.artworkName ? (
+          <SpecRow label="Artwork" value="No file attached" whole />
+        ) : null}
         {range ? (
           <View className="gap-1 pt-3">
-            <View className="flex-row items-baseline justify-between gap-4">
+            <View className="flex-row flex-wrap items-baseline justify-between gap-x-4">
               <Text className="text-body-lg text-text-secondary">Estimated print</Text>
-              <Text className="text-h3 text-text-primary">
+              <Text className="ml-auto max-w-full text-right text-h3 text-text-primary">
                 {formatPriceRange(range.subtotalMinMinor, range.subtotalMaxMinor)}
               </Text>
             </View>
@@ -157,7 +182,7 @@ export function ProofDecision({
 
       <View className="gap-3">
         <PrimaryButton
-          label="Approve & continue"
+          label={signsApproval ? "Review sample" : "Approve & continue"}
           disabled={busy}
           onPress={() =>
             signsApproval
@@ -165,11 +190,6 @@ export function ProofDecision({
               : setConfirmApprove(true)
           }
         />
-        {signsApproval ? (
-          <Text className="text-caption text-text-muted">
-            You will add a photo of the sample you received and sign to approve it.
-          </Text>
-        ) : null}
         <SecondaryButton
           label="Request changes"
           disabled={busy}

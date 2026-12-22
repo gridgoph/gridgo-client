@@ -43,6 +43,8 @@ let attemptSeq = 0;
 type PickerAttempt = { id: string; orderId: string | null; launched: boolean };
 type Receipt = Extract<PickerResumeRecord, { kind: "express_receipt" }>;
 type Recovery = PickerResumeRecord & { assets: PickedAsset[] };
+/** No assets means Android could not read the file: the item's screen says so. */
+type ArtworkRecovery = Extract<PickerResumeRecord, { kind: "artwork" }> & { assets: PickedAsset[] };
 
 function discardRecovery(result: Recovery | null) {
   result?.assets.forEach(({ uri }) => discardPickerCopy(uri));
@@ -53,7 +55,7 @@ type PickerResumeState = {
   /** The signed-in account (set by the session's identity subscriber). */
   owner: string | null;
   /**
-   * The one Express picker attempt in progress. While it is set, the map
+   * The one recoverable picker attempt in progress. While it is set, the map
    * behind the pay panel steps aside, and no second picker opens.
    */
   attempt: PickerAttempt | null;
@@ -65,6 +67,9 @@ type PickerResumeState = {
   /** Handoff to the matching order's payment form after navigation. */
   receipt: (Receipt & { assets: PickedAsset[] }) | null;
   takeReceipt: (orderId: string) => (Receipt & { assets: PickedAsset[] }) | null;
+  /** Handoff to the matching basket item's Artwork step after navigation. */
+  artwork: ArtworkRecovery | null;
+  takeArtwork: (lineId: string) => ArtworkRecovery | null;
   /** The offer's order as GRIDGO last answered it. */
   offerOrder: api.Order | null;
 
@@ -104,7 +109,7 @@ function nextFrame(): Promise<void> {
 
 const native = () => Platform.OS !== "web";
 
-const CLEARED = { attempt: null, offer: null, offerOrder: null, recovered: null, receipt: null } as const;
+const CLEARED = { attempt: null, offer: null, offerOrder: null, recovered: null, receipt: null, artwork: null } as const;
 
 /** Whether the order still waits on this client's QR receipt, on GRIDGO's clock. */
 function stillDue(order: api.Order): boolean {
@@ -121,6 +126,7 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     const attemptId = `pick_${Date.now()}_${++attemptSeq}`;
     discardRecovery(get().recovered);
     discardRecovery(get().receipt);
+    discardRecovery(get().artwork);
     set({ ...CLEARED, attempt: { id: attemptId, orderId: target.kind === "express_receipt" ? target.orderId : null, launched: false } });
     const owner = get().owner;
     // A browser tab is not closed behind its file dialog, and the dialog must open within the tap.
@@ -186,12 +192,13 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
           await AsyncStorage.removeItem(KEY);
           return;
         }
-        if (record.kind === "express_files") await AsyncStorage.removeItem(KEY);
+        if (record.kind !== "express_receipt") await AsyncStorage.removeItem(KEY);
         if (!live()) return;
+        const unread = record.kind === "artwork" && answer != null && "failed" in answer;
         set({
           offer: record.kind === "express_receipt" ? record : null,
           offerOrder: null,
-          recovered: assets?.length ? { ...record, assets } : null,
+          recovered: assets?.length || unread ? { ...record, assets: assets ?? [] } : null,
         });
       }).catch(() => undefined);
       offer = get().offer;
@@ -225,6 +232,7 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
       return null;
     }
     if (recovered.kind === "express_receipt") set({ receipt: recovered });
+    if (recovered.kind === "artwork") set({ artwork: recovered });
     return recovered;
   },
 
@@ -234,6 +242,15 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     set({ receipt: null });
     if (resumeFor(receipt, owner, Date.now()) && !payWindowClosed(receipt.payBy)) return receipt;
     discardRecovery(receipt);
+    return null;
+  },
+
+  takeArtwork: (lineId) => {
+    const { artwork, owner } = get();
+    if (!artwork || artwork.lineId !== lineId) return null;
+    set({ artwork: null });
+    if (resumeFor(artwork, owner, Date.now())) return artwork;
+    discardRecovery(artwork);
     return null;
   },
 

@@ -2,7 +2,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { Minus, Plus, TriangleAlert } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -24,6 +24,7 @@ import { StepTrailBar } from "@/components/StepTrail";
 import { TableOptionPicker } from "@/components/TableOptionPicker";
 import { TourTarget } from "@/components/TourTarget";
 import { usePhotoLinkRefresh } from "@/hooks/usePhotoLinkRefresh";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
@@ -148,6 +149,8 @@ function orderFloor(item: CatalogItem | null): number {
  */
 export default function ListingScreen() {
   const router = useRouter();
+  const reducedMotion = useReducedMotion();
+  const { width, fontScale } = useWindowDimensions();
   const { itemId, lineId, sample: sampleParam, replaces, quantity: quantityParam } = useLocalSearchParams<{
     itemId?: string;
     /** Present when reopening a basket row to change it. */
@@ -159,6 +162,7 @@ export default function ListingScreen() {
     /** The batch size a new sample starts from. */
     quantity?: string;
   }>();
+  const stackHeader = width < 350 || fontScale > 1.3;
   const sampleFirst = sampleParam === "1" && !lineId;
 
   const cart = useCart((state) => state.cart);
@@ -462,7 +466,7 @@ export default function ListingScreen() {
   if (!item) {
     return (
       <Screen edges={["bottom"]}>
-        <StepTrailBar current="listing" onStep={goStep} />
+        <StepTrailBar current="listing" onStep={goStep} showCaption={false} />
         <View
           className="gg-page gap-4 pt-4"
           accessibilityRole="progressbar"
@@ -493,6 +497,10 @@ export default function ListingScreen() {
   });
   const shopUnit = unitPriceMinor(item, selection);
   const kind = measurementKind(item);
+  // Page count comes from the artwork. The customer chooses copies here.
+  const quantityCaption = kind === "pages"
+    ? quantity === 1 ? "1 copy" : `${quantity} copies`
+    : quantityLine(item, quantity);
   // The header's price of one, at GRIDGO's figures when the listing carries
   // them; an older payload is marked up from the shop's. For an Add products
   // listing with a complete pick, wait for the server quote rather than
@@ -517,6 +525,9 @@ export default function ListingScreen() {
   const shopTotal =
     quoteStatus === "unsupported" ? lineTotalMinor(item, quantity, measurement, shopUnit) : null;
   const estimate = complete ? null : clientLineEstimateMinor(item, quantity, measurement, selection);
+  const shopEstimate = complete ? null : lineTotalMinor(item, quantity, measurement, shopUnit);
+  // GRIDGO prices the whole line once every choice is made, and can land a centavo away.
+  const estimated = kind !== "pages" && (estimate ?? shopEstimate) != null;
   const atMinimum = minimumApplies(item, measurement);
   const runMinimum = belowMinimumOrder(item, quantity);
   const uploads = fileFormats(item);
@@ -619,7 +630,7 @@ export default function ListingScreen() {
       if (local != null) {
         scrollRef.current?.scrollTo?.({
           y: listingProblemScrollY(pageOffset.current + local),
-          animated: true,
+          animated: !reducedMotion,
         });
       }
       if (isMeasureProblemKey(blocking.key)) {
@@ -764,7 +775,7 @@ export default function ListingScreen() {
     <Screen edges={["bottom"]}>
       {/* Fixed under the header: the trail is how a client gets back, so it
           must not scroll away with the sheet it is describing. */}
-      <StepTrailBar current="listing" onStep={goStep} />
+      <StepTrailBar current="listing" onStep={goStep} showCaption={false} />
 
       {/*
         Keyboard-aware rather than plain, because a measured listing asks the
@@ -775,53 +786,69 @@ export default function ListingScreen() {
       <KeyboardAwareScrollView
         ref={scrollRef}
         className="gg-screen"
+        overScrollMode="never"
         contentContainerClassName="pb-8"
         bottomOffset={KEYBOARD_CARET_GAP}
         keyboardShouldPersistTaps="handled"
       >
-        <ListingGallery photos={item.photos} name={item.name} onStale={onStalePhoto} />
+        {item.photos.length > 1 ? (
+          <ListingGallery photos={item.photos} name={item.name} onStale={onStalePhoto} />
+        ) : null}
 
         <View
-          className="gg-page pt-6"
+          className="gg-page pt-3"
           testID="listing-page"
           onLayout={(event) => {
             pageOffset.current = event.nativeEvent.layout.y;
           }}
         >
-          {/* The storefront this sheet belongs to. Never the press behind it. */}
-          <Text className="text-caption text-text-muted">GRIDGO</Text>
-          <Text className="mt-1 text-h2 text-text-primary">{item.name}</Text>
+          {/* A single photo should share the first viewport with the choices.
+              Keep a full gallery when the client can browse multiple photos. */}
+          <View className={stackHeader ? "gap-3" : "flex-row items-start gap-3"}>
+            {item.photos.length === 1 ? (
+              <View className={stackHeader ? "w-28" : "w-24"}>
+                <ListingGallery compact photos={item.photos} name={item.name} onStale={onStalePhoto} />
+              </View>
+            ) : null}
+            <View className={stackHeader ? "w-full" : "min-w-0 flex-1"}>
+              <Text className="text-overline text-text-secondary">GRIDGO</Text>
+              <Text accessibilityRole="header" className="text-h2 text-text-primary">{item.name}</Text>
 
-          {/* GRIDGO's price for one unit as configured — the shop's figure
-              plus GRIDGO's charge, never the shop's figure on its own. */}
-          <View className="mt-3 flex-row items-baseline gap-2">
-            <GridgoPrice
-              clientMinor={clientUnit}
-              supplierMinor={headerSupplierUnit}
-              pending={headerPending}
-              className="text-h1 text-text-primary"
-              waitingWidth="w-28"
-            />
-            <Text className="text-body text-text-secondary">{unitLine(item)}</Text>
-          </View>
-          {metaLine ? (
-            <Text className="mt-1 text-body text-text-secondary">{metaLine}</Text>
-          ) : null}
-          {/* The widest this press goes. A peer of the press-time line: both are
-              facts about the press a client plans the job around. */}
-          {capLine ? (
-            <Text className="mt-1 text-body text-text-secondary">{capLine}</Text>
-          ) : null}
-          {/* Whether the shop is open, from GRIDGO's read. Closed tonight still
-              takes the order — the ready-by waits for it to open. */}
-          {hours ? (
-            <View className="mt-2">
-              <ShopHoursLine view={hours} />
+              {/* GRIDGO's price for one unit as configured — the shop's figure
+                  plus GRIDGO's charge, never the shop's figure on its own. */}
+              <View testID="listing-unit-price" className="mt-1 flex-row flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                <GridgoPrice
+                  clientMinor={clientUnit}
+                  supplierMinor={headerSupplierUnit}
+                  pending={headerPending}
+                  className="text-h3 text-text-primary"
+                  waitingWidth="w-28"
+                />
+                <Text className="text-body text-text-secondary">{unitLine(item)}</Text>
+              </View>
+              {metaLine ? (
+                <Text className="mt-1 text-body text-text-secondary">{metaLine}</Text>
+              ) : null}
+              {/* The widest this press goes. A peer of the press-time line: both are
+                  facts about the press a client plans the job around. */}
+              {capLine ? (
+                <Text className="mt-1 text-body text-text-secondary">{capLine}</Text>
+              ) : null}
+              {/* Whether the shop is open, from GRIDGO's read. Closed tonight still
+                  takes the order — the ready-by waits for it to open. */}
+              {hours ? (
+                <View className="mt-2">
+                  <ShopHoursLine view={hours} />
+                </View>
+              ) : null}
+              {item.photos.length === 0 ? (
+                <Text className="mt-1 text-caption text-text-secondary">No sample photo</Text>
+              ) : null}
             </View>
-          ) : null}
+          </View>
 
           {item.description ? (
-            <Text className="mt-6 text-body text-text-secondary">{item.description}</Text>
+            <Text className="mt-3 text-body text-text-secondary">{item.description}</Text>
           ) : null}
 
           {item.prepSteps.length ? (
@@ -862,7 +889,7 @@ export default function ListingScreen() {
               return (
                 <View
                   key={group.id}
-                  className="mt-8"
+                  className="mt-5"
                   testID={`listing-field-group:${group.id}`}
                   collapsable={false}
                   onLayout={(event) => {
@@ -906,7 +933,7 @@ export default function ListingScreen() {
             return (
               <View
                 key={group.id}
-                className="mt-8"
+                className="mt-5"
                 testID={`listing-field-group:${group.id}`}
                 collapsable={false}
                 onLayout={(event) => {
@@ -970,7 +997,7 @@ export default function ListingScreen() {
 
           {/* Right under the choices it explains: what the options cannot say. */}
           <View
-            className="mt-8"
+            className="mt-5"
             testID="listing-field-note"
             collapsable={false}
             onLayout={(event) => {
@@ -995,8 +1022,7 @@ export default function ListingScreen() {
           ) : null}
 
           {addOns.length ? (
-            <View className="mt-10 gap-6">
-              <Text className="text-overline text-text-muted">ADD ANYTHING ELSE</Text>
+            <View className="mt-5 gap-5">
               {addOns.map((group) => (
                 <View
                   key={group.id}
@@ -1090,19 +1116,19 @@ export default function ListingScreen() {
           ) : null}
 
           <View
-            className="mt-10 gap-3"
+            className="mt-6 gap-3"
             testID="listing-field-quantity"
             collapsable={false}
             onLayout={(event) => {
               fieldLocalY.current.quantity = event.nativeEvent.layout.y;
             }}
           >
-            <Text className="text-overline text-text-muted">HOW MANY</Text>
+            <Text className="text-overline text-text-secondary">{kind === "pages" ? "COPIES" : "HOW MANY"}</Text>
             <Stepper
               value={quantity}
               min={orderFloor(item)}
               onChange={setQuantity}
-              caption={quantityLine(item, quantity)}
+              caption={quantityCaption}
               error={listingProblemMessage(shownProblems, "quantity")}
             />
             {!listingProblemMessage(shownProblems, "quantity") &&
@@ -1117,7 +1143,7 @@ export default function ListingScreen() {
             ) : null}
           </View>
 
-          <View className="mt-10 gap-2">
+          <View className="mt-6 gap-2">
             <Text className="text-overline text-text-muted">SEND YOUR ARTWORK AS</Text>
             {uploads.length ? (
               <Text className="text-body text-text-secondary">
@@ -1153,9 +1179,9 @@ export default function ListingScreen() {
       <TourTarget step="listing" className="border-t border-outline bg-surface px-4 pb-2 pt-3">
         <View testID="listing-printing" className="flex-row items-baseline justify-between gap-3">
           <View className="min-w-0 flex-1 gap-1">
-            <Text className="text-body text-text-secondary">{sampleLeads ? "Your batch" : "Printing"}</Text>
+            <Text className="text-body text-text-secondary">{sampleLeads ? "Your batch" : estimated ? "Estimated print" : "Printing"}</Text>
             <Text className="text-caption text-text-muted">
-              {quantityLine(item, quantity)}
+              {quantityCaption}
               {measurement ? ` · ${measurementSummary(item, measurement)}` : ""}
             </Text>
           </View>
@@ -1166,7 +1192,7 @@ export default function ListingScreen() {
           ) : (
           <GridgoPrice
             clientMinor={!complete ? estimate : quoteStatus === "priced" ? quoted?.clientLineSubtotalMinor : null}
-            supplierMinor={!complete && estimate == null ? lineTotalMinor(item, quantity, measurement, shopUnit) : shopTotal}
+            supplierMinor={!complete && estimate == null ? shopEstimate : shopTotal}
             pending={complete && (quoteStatus === "pending" || quoteStatus === "idle")}
             className="text-h3 text-text-primary"
             waitingWidth="w-24"
@@ -1355,6 +1381,7 @@ function MeasureInput({
   error?: string | null;
   inputRef?: (node: TextInput | null) => void;
 }) {
+  const colors = useThemeColors();
   return (
     <View className="gap-2">
       <View className={error ? "gg-field flex-row items-center border-error" : "gg-field flex-row items-center"}>
@@ -1368,6 +1395,7 @@ function MeasureInput({
           }
           keyboardType={wholeNumbers ? "number-pad" : "decimal-pad"}
           placeholder="0"
+          placeholderTextColor={colors.textMuted}
           accessibilityLabel={label}
           className="min-w-0 flex-1 text-body-lg text-text-primary"
           style={{ paddingStart: 16, paddingEnd: 8, includeFontPadding: false }}

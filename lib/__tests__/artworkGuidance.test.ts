@@ -160,7 +160,7 @@ describe("after upload", () => {
   it("words each warning with GRIDGO's figures", () => {
     const [low, colour] = LINE.files[0].warnings;
     expect(warningCopy(low).body).toBe(
-      "This file prints at 33 DPI at the size you ordered. 100 DPI is recommended for this product, so it may look soft or blurry.",
+      "At this size, 33 DPI may look blurry. We recommend 100 DPI.",
     );
     expect(warningCopy(colour)).toMatchObject({ title: "RGB file", accept: "Print it in these colours" });
     expect(warningCopy({ code: "bleed_missing" }).title).toBe("Check this file");

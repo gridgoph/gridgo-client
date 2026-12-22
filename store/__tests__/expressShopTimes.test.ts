@@ -23,6 +23,8 @@ afterEach(() => {
 });
 
 it.each([
+  // A full week later, the same weekday is ambiguous without the date.
+  ["pickup", "2026-12-18T06:30:00.000Z", "ready Fri, Dec 18, 2:30 PM"],
   // A shop reporting a finish 30 minutes from now.
   ["pickup", "2026-12-11T06:30:00.000Z", "ready in ~30 min"],
   // gridgo-api#649 also allows 30 minutes to accept and pay before 30 minutes of printing.
@@ -45,5 +47,5 @@ it("keeps the ordinary Saturday promise for group pickup", async () => {
 
   const query = new URL(String(fetch.mock.calls[0][0])).searchParams;
   expect(query.has("acceptFirst")).toBe(false);
-  expect(readyWords(useGroupCheckout.getState().shops?.[0].readyAt, friday)).toBe("ready Sat 8:00 AM");
+  expect(readyWords(useGroupCheckout.getState().shops?.[0].readyAt, friday)).toBe("ready Sat, Dec 12, 8:00 AM");
 });

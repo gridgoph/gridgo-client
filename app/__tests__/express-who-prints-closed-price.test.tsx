@@ -66,7 +66,7 @@ it("pins closed_hours with greyed total and moon, opens ClosedPriceCard, and kee
   await renderScreen(<PrinterStep />);
 
   // Open shop count excludes closed shops.
-  expect(screen.getByText("1 printer near you · prices are your total")).toBeTruthy();
+  expect(screen.getByText("1 printer available")).toBeTruthy();
 
   const html = screen.getByTestId("printer-map").props.source.html as string;
   expect(html).toContain('"closedPrice":true');

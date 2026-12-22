@@ -1,0 +1,20 @@
+01-home.png
+Home shows flyers, CAD prints and five print categories.
+
+02-timing.png
+A smiling printer sits above options to print now or plan for later.
+
+03-priorities.png
+Printer preferences in dark mode, with speed ranked first.
+
+04-artwork.png
+A yellow Market Day flyer fitted to A5 with a switch to the original artwork.
+
+05-tracking.png
+A delivery order in production shows a progress bar and estimated ready time.
+
+06-chat.png
+The customer and print shop discuss a matte paper finish in the order chat.
+
+feature.png
+The GRIDGO logo above “Design. Tap. Print” beside a yellow printer and clock.

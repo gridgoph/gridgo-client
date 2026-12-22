@@ -59,7 +59,7 @@ it("keeps polling during a slow preparation and removes Try again as soon as pri
   await act(async () => jest.advanceTimersByTimeAsync(550));
   expect(read).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  expect(screen.getByText("1 printer near you · prices are your total")).toBeTruthy();
+  expect(screen.getByText("1 printer available")).toBeTruthy();
 });
 
 it("clears Finding price… as soon as the preview settles on the first adaptive poll", async () => {
@@ -69,7 +69,7 @@ it("clears Finding price… as soon as the preview settles on the first adaptive
   await renderScreen(<PrinterMapStep />);
   await fireEvent(screen.getByTestId("printer-map"), "message", { nativeEvent: { data: JSON.stringify({ type: "printer", id: "shop_1" }) } });
   expect(screen.getByText("Finding price…")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Send order" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Review order" })).toBeDisabled();
 
   // Still pending right before the 150 ms adaptive poll.
   await act(async () => jest.advanceTimersByTimeAsync(149));
@@ -82,7 +82,7 @@ it("clears Finding price… as soon as the preview settles on the first adaptive
   expect(prepare).toHaveBeenCalledTimes(2);
   expect(read).toHaveBeenCalledTimes(2);
   expect(screen.queryByText("Finding price…")).toBeNull();
-  expect(screen.getByRole("button", { name: "Send order" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Review order" })).toBeEnabled();
 });
 
 it("offers retry immediately on a failed poll and restarts the wait for the same pages", async () => {
@@ -125,11 +125,11 @@ it("offers retry after ten seconds across preparation and pricing, then replaces
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   await act(async () => jest.advanceTimersByTimeAsync(1));
   expect(screen.getByText("Finding the price is taking longer than usual.")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Send order" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Review order" })).toBeDisabled();
 
   await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(read.mock.calls[1][1]?.aborted).toBe(true);
   expect(read.mock.calls[2][0]).toEqual(read.mock.calls[1][0]);
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Send order" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Review order" })).toBeEnabled();
 });

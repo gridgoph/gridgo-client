@@ -1,24 +1,25 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import DeliveryChatScreen from "@/app/order/delivery-chat";
 
+const mockDismissTo = jest.fn();
 const mockStackScreen = jest.fn((_props: { options?: unknown }) => null);
 let mockParams: { orderId?: string } = { orderId: "order_1" };
 
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+  useRouter: () => ({ dismissTo: mockDismissTo, push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void | (() => void)) => {
-    const { useEffect } = require("react");
+    const { useEffect } = jest.requireActual("react");
     useEffect(effect, [effect]);
   },
   Stack: { Screen: (props: { options?: unknown }) => mockStackScreen(props) },
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  const { View } = require("react-native");
+  const { View } = jest.requireActual("react-native");
   return { KeyboardAvoidingView: View };
 });
 
@@ -116,6 +117,13 @@ it("says the messages were removed once the day after delivery has passed", asyn
   expect(await screen.findByText("These messages were removed")).toBeTruthy();
   expect(screen.queryByText("On Quimpo Blvd now.")).toBeNull();
   expect(screen.queryByPlaceholderText("Write to your rider")).toBeNull();
+});
+
+it("opens the referenced order from a link even with a different screen underneath", async () => {
+  mockGetDeliveryChat.mockRejectedValue({ status: 409, body: { error: "delivery_chat_not_available" } });
+  await renderScreen(<DeliveryChatScreen />);
+  await fireEvent.press(await screen.findByText("View order"));
+  expect(mockDismissTo).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "order_1" } });
 });
 
 it("asks for an order when opened without one", async () => {

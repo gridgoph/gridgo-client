@@ -1,14 +1,15 @@
 import { useCallback, useContext, useRef, useState } from "react";
-import { useFocusEffect } from "expo-router";
+import { Stack, useFocusEffect } from "expo-router";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import * as WebBrowser from "expo-web-browser";
-import { AlertTriangle, EyeOff, FileText, Flag, Info, Lock, Paperclip, Store } from "lucide-react-native";
+import { EyeOff, FileText, Flag, Info, Lock, Paperclip, TriangleAlert } from "lucide-react-native";
 
+import { ChatTitle } from "@/components/ChatTitle";
 import { ChatPhoto } from "@/components/ChatPhoto";
-import { EmptyState } from "@/components/EmptyState";
+import { ChatIntro, OrderChatState } from "@/components/OrderChatState";
 import { ErrorState } from "@/components/ErrorState";
 import { OrderChatBubble } from "@/components/OrderChatBubble";
 import { OrderChatComposer } from "@/components/OrderChatComposer";
@@ -21,16 +22,13 @@ import { useChatTranscriptEnd } from "@/hooks/useChatTranscriptEnd";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { forgetUploads, uploadAll } from "@/lib/upload/batch";
-import { getDocumentPickerNative } from "@/lib/nativeModules";
+import { useChatDraft } from "@/hooks/useChatDraft";
 import {
   SHOP_CHAT_ATTACHMENT_PURPOSE,
-  SHOP_CHAT_ATTACHMENT_TYPES,
   SHOP_CHAT_CHANGE_HELP,
   SHOP_CHAT_POLL_MS,
   SHOP_CHAT_REPORT_REASONS,
   SHOP_MESSAGE_MAX,
-  addShopChatFiles,
   fileSizeLabel,
   firstUnreadId,
   hasHiddenContact,
@@ -78,10 +76,8 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState<ShopChatUnavailable | null>(null);
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const [pending, setPending] = useState<api.UploadAsset[]>([]);
+  const { draft, setDraft, pending, clearPending, sending, sendError, attach, send } =
+    useChatDraft(SHOP_CHAT_ATTACHMENT_PURPOSE);
 
   const markNoticesRead = useCallback(() => {
     const { items, readIds, markManyRead } = useNotifications.getState();
@@ -161,39 +157,9 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
     }, [foreground, load]),
   );
 
-  const pickFiles = useCallback(async () => {
-    const picker = getDocumentPickerNative();
-    if (!picker) {
-      setSendError("This build cannot attach a file. Install the latest GRIDGO app to send one.");
-      return;
-    }
-    const picked = await picker.getDocumentAsync({
-      type: [...SHOP_CHAT_ATTACHMENT_TYPES],
-      copyToCacheDirectory: true,
-      multiple: true,
-    });
-    if (picked.canceled || !picked.assets?.length) return;
-    const added = addShopChatFiles(pending, picked.assets, (asset) => asset);
-    if (!added.ok) {
-      setSendError(added.error);
-      return;
-    }
-    setSendError(null);
-    setPending(added.pending);
-  }, [pending]);
-
-  const send = useCallback(async () => {
-    const body = draft.trim();
-    if ((!body && !pending.length) || sending) return;
-    setSending(true);
-    setSendError(null);
-    try {
-      // Two at a time; a file already stored is not sent again on a retry.
-      const fileIds = await uploadAll(pending, SHOP_CHAT_ATTACHMENT_PURPOSE);
+  function sendMessage() {
+    void send(async (body, fileIds) => {
       const posted = await api.sendShopChatMessage(orderId, body, fileIds);
-      forgetUploads(pending, SHOP_CHAT_ATTACHMENT_PURPOSE);
-      setDraft("");
-      setPending([]);
       setChat(posted.chat);
       const message = posted.message;
       if (message) {
@@ -202,46 +168,45 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
         seenUntil.current = message.createdAt;
       }
       jumpToEnd();
-    } catch (err) {
-      setSendError(shopChatSendError(err));
-      // A refusal can mean the window just closed; re-read to say so.
+    }, (err) => {
+      // A refusal can mean the chat just closed.
       void load();
-    } finally {
-      setSending(false);
-    }
-  }, [draft, jumpToEnd, load, orderId, pending, sending]);
+      return shopChatSendError(err);
+    });
+  }
 
   const open = chat?.status === "open";
 
   if (unavailable) {
+    return <OrderChatState peer="shop" {...unavailable} onOpenOrder={onOpenOrder} />;
+  }
+  if (chat?.status === "unavailable" && !messages.length && !chat.warning) {
     return (
-      <Screen edges={["bottom"]}>
-        <View className="gg-page pt-6">
-          <EmptyState title={unavailable.title} body={unavailable.body} actionLabel="Back to the order" onAction={onOpenOrder} />
-        </View>
-      </Screen>
+      <OrderChatState
+        peer="shop"
+        waiting
+        title="Waiting for the shop"
+        body={shopChatNotice(chat)}
+        onOpenOrder={onOpenOrder}
+      />
     );
   }
 
   return (
     <Screen edges={["bottom"]}>
+      <Stack.Screen
+        options={{
+          headerTitle: () => (
+            <ChatTitle
+              icon="start"
+              name="Print shop"
+              status={!chat ? undefined : open ? "Through GRIDGO" : chat.status === "read_only" ? "Closed" : "Not accepted yet"}
+            />
+          ),
+        }}
+      />
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} style={{ flex: 1 }}>
-        <View className="gg-page flex-1 gap-3 pb-3 pt-4">
-          <View className="flex-row items-center gap-3">
-            <View
-              className="h-11 w-11 items-center justify-center rounded-pill"
-              style={{ backgroundColor: colors.surfaceVariant }}
-            >
-              <Store size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            </View>
-            <View className="min-w-0 flex-1">
-              <Text className="text-h3 text-text-primary">Print shop</Text>
-              <Text className="text-caption text-text-muted">
-                {!chat ? " " : open ? "Through GRIDGO" : chat.status === "read_only" ? "Closed" : "Not accepted yet"}
-              </Text>
-            </View>
-          </View>
-
+        <View className="gg-page flex-1 gap-3 pb-2 pt-1">
           {chat ? (
             <View
               className="flex-row items-start gap-2 rounded-field px-3 py-2"
@@ -262,7 +227,7 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
               accessibilityRole="alert"
               accessibilityLabel={chat.warning}
             >
-              <AlertTriangle size={16} color={colors.warning} strokeWidth={2} style={{ marginTop: 2 }} aria-hidden />
+              <TriangleAlert size={16} color={colors.warning} strokeWidth={2} style={{ marginTop: 2 }} aria-hidden />
               <Text className="flex-1 text-caption text-text-primary">{chat.warning}</Text>
             </View>
           ) : null}
@@ -281,7 +246,7 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
               ref={listRef}
               testID="shop-chat-transcript"
               className="flex-1"
-              contentContainerClassName="grow justify-end gap-3 pb-2"
+              contentContainerClassName={messages.length ? "grow justify-end gap-3 pb-2" : "grow justify-center gap-3 pb-2"}
               keyboardShouldPersistTaps="handled"
               onScroll={trackEnd}
               scrollEventThrottle={32}
@@ -294,15 +259,9 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
                   <SkeletonBlock className="h-10 w-1/2 self-end rounded-card" />
                 </View>
               ) : messages.length === 0 ? (
-                <EmptyState
-                  title={chat?.status === "unavailable" ? "The print shop has not accepted yet" : "No messages yet"}
-                  body={
-                    chat?.status === "unavailable"
-                      ? "You can message the print shop once it accepts this order."
-                      : open
-                        ? `Ask the print shop about your job: a colour, a finish, a file it needs. ${SHOP_CHAT_CHANGE_HELP}`
-                        : "Nobody wrote while this conversation was open."
-                  }
+                <ChatIntro
+                  title="No messages yet"
+                  body={open ? `Ask about a file or finish. ${SHOP_CHAT_CHANGE_HELP}` : "No messages were sent for this order."}
                 />
               ) : (
                 messages.map((message) => (
@@ -312,14 +271,14 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
                       mine={message.mine}
                       body={message.body}
                       attachments={message.attachments.map((attachment) => (
-                        <ShopChatFile key={attachment.fileId} attachment={attachment} mine={message.mine} />
+                        <ShopChatFile key={attachment.fileId} attachment={attachment} />
                       ))}
                       caption={messageCaption(message)}
                     >
                       {hasHiddenContact(message.body) ? (
                         <View className="mt-1 flex-row items-center gap-1">
                           <EyeOff size={12} color={colors.textMuted} strokeWidth={2} aria-hidden />
-                          <Text className="text-caption text-text-muted">{hiddenContactNote(message)}</Text>
+                          <Text className="text-caption text-text-secondary">{hiddenContactNote(message)}</Text>
                         </View>
                       ) : null}
                       {message.mine ? null : <ReportControl orderId={orderId} messageId={message.id} />}
@@ -345,8 +304,8 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
               <OrderChatComposer
                 draft={draft}
                 onChangeDraft={setDraft}
-                onSend={() => void send()}
-                onAttach={() => void pickFiles()}
+                onSend={sendMessage}
+                onAttach={() => void attach()}
                 sending={sending}
                 maxLength={SHOP_MESSAGE_MAX}
                 placeholder="Write to the print shop"
@@ -360,8 +319,9 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
                       ? pending[0].name
                       : `${pending.length} files ready to send`
                 }
+                pendingPhotos={pending.filter((asset) => !isShopChatPdf(asset))}
                 clearPendingLabel={pending.length === 1 ? "Remove the file" : "Remove the files"}
-                onClearPending={() => setPending([])}
+                onClearPending={clearPending}
                 pendingNote={
                   <WhyWeAsk>
                     The print shop and GRIDGO see these files. Location and device details are removed from photos
@@ -391,13 +351,13 @@ function NewMessagesLine() {
 }
 
 /** A photo opens inline; a PDF is a row that opens it through a fresh signed link. */
-function ShopChatFile({ attachment, mine }: { attachment: ShopChatAttachment; mine: boolean }) {
+function ShopChatFile({ attachment }: { attachment: ShopChatAttachment }) {
   const colors = useThemeColors();
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
   if (!isShopChatPdf(attachment)) return <ChatPhoto attachment={attachment} />;
 
-  const ink = mine ? colors.accentOn : colors.textPrimary;
+  const ink = colors.textPrimary;
   const size = fileSizeLabel(attachment.size);
   const openFile = async () => {
     if (opening) return;
@@ -425,7 +385,7 @@ function ShopChatFile({ attachment, mine }: { attachment: ShopChatAttachment; mi
         <Text className="text-body font-medium" style={{ color: ink }}>
           {opening ? "Opening…" : "PDF document"}
         </Text>
-        <Text className="text-caption" style={{ color: mine ? colors.accentOn : colors.textMuted }}>
+        <Text className="text-caption" style={{ color: colors.textSecondary }}>
           {failed ? "Could not open. Tap to try again." : (size ?? "Tap to open")}
         </Text>
       </View>
@@ -447,7 +407,7 @@ function ReportControl({ orderId, messageId }: { orderId: string; messageId: str
     return (
       <View className="mt-1 flex-row items-center gap-1" accessible accessibilityLabel="Reported to GRIDGO">
         <Flag size={12} color={colors.textMuted} strokeWidth={2} aria-hidden />
-        <Text className="text-caption text-text-muted">Reported to GRIDGO</Text>
+        <Text className="text-caption text-text-secondary">Reported to GRIDGO</Text>
       </View>
     );
   }
@@ -462,7 +422,7 @@ function ReportControl({ orderId, messageId }: { orderId: string; messageId: str
         className="gg-touch min-h-11 flex-row items-center gap-1"
       >
         <Flag size={12} color={colors.textMuted} strokeWidth={2} aria-hidden />
-        <Text className="text-caption text-text-muted">Report</Text>
+        <Text className="text-caption text-text-secondary">Report</Text>
       </Pressable>
     );
   }
@@ -470,7 +430,7 @@ function ReportControl({ orderId, messageId }: { orderId: string; messageId: str
   return (
     <View className="mt-2 w-full gap-1 rounded-card p-3" style={{ borderWidth: 1, borderColor: colors.outline, backgroundColor: colors.surface }}>
       <Text className="text-body font-medium text-text-primary">Why are you reporting this?</Text>
-      <Text className="text-caption text-text-muted">Only GRIDGO sees your report.</Text>
+      <Text className="text-caption text-text-secondary">Only GRIDGO sees your report.</Text>
       {SHOP_CHAT_REPORT_REASONS.map((reason) => (
         <Pressable
           key={reason.code}
@@ -484,7 +444,7 @@ function ReportControl({ orderId, messageId }: { orderId: string; messageId: str
           style={({ pressed }) => ({ opacity: sending ? 0.38 : pressed ? 0.7 : 1 })}
         >
           <Text className="text-body text-text-primary">{reason.label}</Text>
-          <Text className="text-caption text-text-muted">{reason.detail}</Text>
+          <Text className="text-caption text-text-secondary">{reason.detail}</Text>
         </Pressable>
       ))}
       {error ? (

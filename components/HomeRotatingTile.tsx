@@ -86,7 +86,7 @@ function Rotator({
   const cardMinHeight = Math.max(HOME_TILE_MIN_HEIGHT, minHeight ?? 0, maxPromoHeight);
 
   useEffect(() => {
-    if (maxPromoHeight > 0) onIntrinsicHeight?.(maxPromoHeight);
+    onIntrinsicHeight?.(maxPromoHeight);
   }, [maxPromoHeight, onIntrinsicHeight]);
   const reducedMotion = useReducedMotion();
   const slides = homeSlides(promos);
@@ -180,8 +180,9 @@ function Rotator({
     slide.kind === "promo"
       ? promoCardColors(slide.promo, colors.canvas, colors.outline, promoShowsCardImage(slide.promo, failedCardImages))
       : null;
-  const dotOn = card ? card.ink : colors.textPrimary;
-  const dotOff = card ? card.muted : colors.textMuted;
+  // Express stays yellow in both themes. The canvas ink turns white in Dark.
+  const dotOn = card ? card.ink : colors.actionYellowOn;
+  const dotOff = card ? card.muted : colors.actionYellowOnMuted;
 
   return (
     <View
@@ -199,6 +200,7 @@ function Rotator({
       onTouchCancel={release}
     >
       <ScrollView
+        overScrollMode="never"
         ref={scroll}
         testID="home-rotating-scroll"
         horizontal
@@ -227,6 +229,7 @@ function Rotator({
               ) : (
                 <HomePromoTile
                   promo={page.promo}
+                  stacked={stacked}
                   minHeight={cardMinHeight}
                   onIntrinsicHeight={(height) =>
                     setPromoHeights((prev) => (prev[page.promo.id] === height ? prev : { ...prev, [page.promo.id]: height }))

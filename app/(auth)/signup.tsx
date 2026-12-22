@@ -1,12 +1,13 @@
 import { useAuth, useClerk, useSignUp } from "@clerk/expo";
 import { usePreventRemove } from "expo-router/react-navigation";
-import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, Text, type TextInput, View } from "react-native";
 
 import { AuthDivider } from "@/components/auth/AuthDivider";
-import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
+import { OTP_KEYBOARD_CLEARANCE, OtpCodeStep } from "@/components/auth/OtpCodeStep";
 import { ProviderButtons } from "@/components/auth/ProviderButtons";
 import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRedirect";
+import { PrintSticker } from "@/components/PrintSticker";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
 import { FormField } from "@/components/form/FormField";
@@ -55,6 +56,9 @@ export default function SignupScreen() {
   const providerBusy = useSocialFinish((state) => state.providerBusy);
 
   const [interrupted, setInterrupted] = useState<boolean | null>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInput>(null);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -243,7 +247,7 @@ export default function SignupScreen() {
   };
 
   const createAccount = async () => {
-    if (!signUp || !fullName.trim() || !email.trim() || !password) return;
+    if (!signUp || busy || !fullName.trim() || !email.trim() || !password) return;
     setPasswordError(null);
     setError(null);
     checkPassword();
@@ -333,8 +337,9 @@ export default function SignupScreen() {
     <FormScreen
       edges={["bottom"]}
       contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
+      bottomOffset={verifying ? OTP_KEYBOARD_CLEARANCE : undefined}
     >
-      <View className="gg-page gap-7 py-8">
+      <View className="gg-page gap-5 py-4" style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}>
         {verifying ? (
           <>
             <OtpCodeStep
@@ -376,7 +381,7 @@ export default function SignupScreen() {
                 onPress={startOver}
                 className="gg-touch self-start justify-center"
               >
-                <Text className="text-button text-brand">Start over</Text>
+                <Text className="text-button text-text-primary">Start over</Text>
               </Pressable>
             </View>
             {agreement}
@@ -390,13 +395,16 @@ export default function SignupScreen() {
         ) : (
           <>
             <View className="gap-2">
-              <Text className="text-display font-black text-text-primary" accessibilityRole="header">
-                Create Account
-              </Text>
-              <Text className="text-body-lg text-text-secondary">
+              <View className="flex-row items-center gap-3">
+                <PrintSticker name="email" size={38} />
+                <Text className="flex-1 text-h2 text-text-primary" accessibilityRole="header">
+                  Create Account
+                </Text>
+              </View>
+              <Text className="text-body text-text-secondary">
                 {recovery === "restart"
                   ? "Your sign-up expired. Enter your details again to get a new code."
-                  : "Your GRIDGO client account starts here."}
+                  : "We’ll email you a verification code."}
               </Text>
             </View>
             {/*
@@ -411,7 +419,7 @@ export default function SignupScreen() {
                 <AuthDivider label="or sign up with email" />
               </>
             ) : null}
-            <View className="gap-4">
+            <View className="gap-3">
               <FormField label="Full name">
                 <TextField
                   value={fullName}
@@ -421,12 +429,14 @@ export default function SignupScreen() {
                   autoCapitalize="words"
                   textContentType="name"
                   returnKeyType="next"
+                  onSubmitEditing={() => emailRef.current?.focus()}
                   maxLength={80}
                 />
               </FormField>
 
               <FormField label="Email">
                 <TextField
+                  inputRef={emailRef}
                   value={email}
                   onChangeText={setEmail}
                   placeholder="you@email.com"
@@ -436,6 +446,7 @@ export default function SignupScreen() {
                   keyboardType="email-address"
                   textContentType="emailAddress"
                   returnKeyType="next"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
                   maxLength={120}
                 />
               </FormField>
@@ -446,6 +457,7 @@ export default function SignupScreen() {
                 error={passwordError ?? (passwordChecked ? newPasswordProblem(password) : null)}
               >
                 <PasswordField
+                  inputRef={passwordRef}
                   value={password}
                   onChangeText={(value) => {
                     setPassword(value);
@@ -455,11 +467,13 @@ export default function SignupScreen() {
                   accessibilityLabel="Password"
                   textContentType="newPassword"
                   returnKeyType="next"
+                  onSubmitEditing={() => confirmRef.current?.focus()}
                 />
               </FormField>
 
               <FormField label="Confirm password">
                 <PasswordField
+                  inputRef={confirmRef}
                   value={confirmPassword}
                   onChangeText={(value) => {
                     setConfirmPassword(value);

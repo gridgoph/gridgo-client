@@ -1,9 +1,10 @@
-import { Check, QrCode } from "lucide-react-native";
+import { Check, Plus } from "lucide-react-native";
 import { Image, Pressable, Text, View } from "react-native";
 
 import { FormField } from "@/components/form/FormField";
 import { OptionPicker } from "@/components/form/OptionPicker";
 import { TextField } from "@/components/form/TextField";
+import { PrintSticker } from "@/components/PrintSticker";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -37,58 +38,70 @@ export function RefundAccountFields({ disabled = false }: { disabled?: boolean }
 
   return (
     <View className="gap-5">
-      <View className={qr?.phase === "failed" ? "gg-card gap-3 border-error" : "gg-card gap-3"}>
-        <View className="flex-row items-center justify-between gap-3">
-          <Text className="min-w-0 flex-1 text-body-lg font-medium text-text-primary">Receiving QR</Text>
-          {sending ? (
-            <Text className="text-caption text-text-muted" accessibilityLiveRegion="polite">
-              {uploadStageLine(qrStage, qr.progress, { slow: qrSlow, noun: "QR" })}
-            </Text>
-          ) : qr?.phase === "stored" ? (
-            <View className="gg-chip">
-              <Check size={13} color={colors.success} strokeWidth={2.5} />
-              <Text className="text-caption text-text-secondary">Uploaded</Text>
+      <View className="gap-2">
+        {!qr ? (
+          <Pressable
+            onPress={() => void pickQr()}
+            disabled={disabled}
+            accessibilityRole="button"
+            accessibilityLabel="Upload receiving QR"
+            accessibilityHint="Choose a screenshot from your bank or wallet’s Receive money screen."
+            className="flex-row items-center gap-3 rounded-card border border-action-yellow-rule bg-action-yellow-wash p-4 active:opacity-70"
+          >
+            <PrintSticker name="wallet" size={44} />
+            <View className="min-w-0 flex-1 gap-1">
+              <Text className="text-body-lg font-bold text-text-primary">Upload receiving QR</Text>
+              <Text className="text-caption text-text-secondary">Choose your bank or wallet’s “Receive money” screenshot.</Text>
             </View>
-          ) : null}
-        </View>
-        {qr?.localUri && qr.phase !== "failed" ? (
-          <View className="overflow-hidden rounded-field bg-surface-variant" style={{ height: 180 }}>
-            <Image
-              source={{ uri: qr.localUri }}
-              accessibilityLabel="Your receiving QR"
-              resizeMode="contain"
-              style={{ width: "100%", height: "100%" }}
-            />
-          </View>
+            <View className="h-8 w-8 items-center justify-center rounded-full bg-action-yellow">
+              <Plus size={21} color={colors.actionYellowOn} aria-hidden />
+            </View>
+          </Pressable>
         ) : (
-          <View className="h-24 flex-row items-center gap-3 rounded-field border border-dashed border-outline px-4">
-            <QrCode size={28} color={colors.textMuted} strokeWidth={1.75} />
-            <Text className="min-w-0 flex-1 text-caption text-text-muted">
-              The QR you receive money with — from Receive money in GCash, Maya or your bank app. A screenshot works.
-            </Text>
+          <View className="gg-card gap-3">
+            {qr.localUri && qr.phase !== "failed" ? (
+              <Image
+                source={{ uri: qr.localUri }}
+                accessibilityLabel="Your receiving QR"
+                resizeMode="contain"
+                style={{ width: "100%", height: 156 }}
+              />
+            ) : null}
+            {sending ? (
+              <>
+                <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
+                  {uploadStageLine(qrStage, qr.progress, { slow: qrSlow, noun: "QR" })}
+                </Text>
+                <UploadBar stage={qrStage} progress={qr.progress} />
+              </>
+            ) : qr.phase === "stored" ? (
+              <View className="flex-row items-center gap-2">
+                <Check size={16} color={colors.success} strokeWidth={2.5} aria-hidden />
+                <Text className="flex-1 text-body text-text-primary">Receiving QR uploaded</Text>
+              </View>
+            ) : (
+              <>
+                <Text className="text-body text-error" accessibilityLiveRegion="polite">{qr.error || "QR upload failed."}</Text>
+                {qr.localUri ? (
+                  <SecondaryButton label="Send the same QR again" disabled={disabled} onPress={retryQr} />
+                ) : null}
+              </>
+            )}
+            {!sending ? (
+              <SecondaryButton label="Choose a different QR" disabled={disabled} onPress={() => void pickQr()} />
+            ) : null}
           </View>
         )}
-        {sending ? <UploadBar stage={qrStage} progress={qr.progress} /> : null}
-        <Text className={qr?.phase === "failed" ? "text-caption text-error" : "text-caption text-text-muted"}>
-          {qr?.phase === "failed" && qr.error
-            ? qr.error
-            : `JPEG, PNG or WebP, up to ${REFUND_QR_MAX_MIB} MB. Only you and GRIDGO Operations can see it.`}
-        </Text>
-        <WhyWeAsk>GRIDGO uses this QR only to send your refund to you.</WhyWeAsk>
-        <SecondaryButton
-          label={qr ? "Choose a different QR" : "Upload receiving QR"}
-          disabled={disabled || sending}
-          onPress={() => void pickQr()}
-        />
-        {qr?.phase === "failed" && qr.localUri ? (
-          <SecondaryButton label="Send the same QR again" disabled={disabled} onPress={retryQr} />
+        {qr?.phase !== "stored" ? (
+          <Text className="text-caption text-text-secondary">JPEG, PNG or WebP · Up to {REFUND_QR_MAX_MIB} MB</Text>
         ) : null}
+        <WhyWeAsk>Private to you and GRIDGO Operations for this refund.</WhyWeAsk>
       </View>
 
-      <FormField label="Wallet">
+      <FormField label="Wallet or bank">
         <OptionPicker
           title="Which wallet is this QR for?"
-          accessibilityLabel="Wallet"
+          accessibilityLabel="Wallet or bank"
           value={provider ?? ""}
           options={REFUND_PROVIDERS}
           onChange={(value) => setProvider(value as RefundProvider)}
@@ -99,7 +112,7 @@ export function RefundAccountFields({ disabled = false }: { disabled?: boolean }
 
       <FormField
         label="Name on the account"
-        helper="As your wallet shows it. Operations checks this name before sending."
+        helper="Use the name shown in your wallet or bank app."
       >
         <AccountNameField disabled={disabled} />
       </FormField>
@@ -124,7 +137,7 @@ export function RefundAccountFields({ disabled = false }: { disabled?: boolean }
         <View className="min-w-0 flex-1 gap-1">
           <Text className="text-body text-text-primary">This receiving account is mine</Text>
           <Text className="text-caption text-text-muted">
-            GRIDGO returns money only to the person who paid it.
+            Refunds go only to the person who paid.
           </Text>
         </View>
       </Pressable>

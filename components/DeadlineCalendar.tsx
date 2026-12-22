@@ -1,5 +1,4 @@
 import {
-  CalendarCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -22,6 +21,7 @@ import Animated, {
 
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { SeasonLevelTag, useSeasonTrackColour } from "@/components/SeasonLevelTag";
 import { useThemeColors, useThemeName } from "@/hooks/useTheme";
 import {
@@ -29,7 +29,7 @@ import {
   choiceLabel,
   dayReasonLine,
   monthKeyOf,
-  readyByLine,
+  readyForDayLine,
   shiftMonth,
   shopClock,
   type CalendarDay,
@@ -60,10 +60,9 @@ import {
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
 const MONTHS = [
-  "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
-  "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER",
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
 ] as const;
-const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 /**
  * Two indicators, plus the earliest line on the screen above.
@@ -86,7 +85,7 @@ const PALETTE = {
     past: "#ECECEC",
     onOpen: "#1A1A1A",
     onTight: "#1A1A1A",
-    onPast: "#B4B4B4",
+    onPast: "#686868",
   },
   dark: {
     open: "#FFFFFF",
@@ -94,7 +93,7 @@ const PALETTE = {
     past: "#1F1F1F",
     onOpen: "#1A1A1A",
     onTight: "#1A1A1A",
-    onPast: "#585858",
+    onPast: "#999999",
   },
 } as const;
 
@@ -149,6 +148,7 @@ export function DeadlineCalendar({
   month,
   selectedDayKey,
   onSelectDay,
+  onFeedbackLayout,
   onStepMonth,
   canStepBack,
   canStepForward,
@@ -163,6 +163,8 @@ export function DeadlineCalendar({
   month: Date;
   selectedDayKey: string | null;
   onSelectDay: (day: CalendarDay) => void;
+  /** The parent scrolls only the hidden part of a new answer into view. */
+  onFeedbackLayout?: (bottom: number) => void;
   onStepMonth: (step: number) => void;
   canStepBack: boolean;
   canStepForward: boolean;
@@ -217,13 +219,6 @@ export function DeadlineCalendar({
   );
   const days = pages[1].days;
 
-  const headline = useMemo(() => {
-    const selected = days.find((day) => day.dayKey === selectedDayKey);
-    return selected ?? days.find((day) => day.isToday && day.inMonth) ?? null;
-  }, [days, selectedDayKey]);
-
-  const headlineDate = headline ? new Date(`${headline.dayKey}T12:00:00`) : month;
-
   /*
     Which season messages are open. A chosen day opens the seasons it sits in,
     and a tap on a day nobody can make still opens its season — the message is
@@ -259,13 +254,13 @@ export function DeadlineCalendar({
     "too soon: review, printing and delivery take until Monday" is the line
     that tells them where to look instead.
   */
-  const [explained, setExplained] = useState<CalendarDay | null>(null);
-  const explainedHere =
-    explained && days.some((day) => day.dayKey === explained.dayKey) ? explained : null;
+  const [explained, setExplained] = useState<string | null>(null);
+  // Look up the live day again after a cutoff or availability refresh.
+  const explainedHere = days.find((day) => day.dayKey === explained && day.inMonth && day.reason);
   const tapDay = useCallback(
     (day: CalendarDay) => {
       setSeasonDay(day.season ? day : null);
-      setExplained(!day.selectable && day.reason ? day : null);
+      setExplained(!day.selectable && day.reason ? day.dayKey : null);
       if (day.selectable) onSelectDay(day);
     },
     [onSelectDay],
@@ -277,6 +272,7 @@ export function DeadlineCalendar({
   const chosen = days.find((day) => day.dayKey === selectedDayKey && day.inMonth && day.selectable) ?? null;
   // The bolt is only explained where one is drawn.
   const showsRush = days.some((day) => day.inMonth && day.choice === "rush");
+  const retainedDate = selectedDayKey ? `Still selected: ${chosenLabel(selectedDayKey)}` : null;
 
   /*
     A carousel, anchored on the middle of a three-month strip.
@@ -405,43 +401,15 @@ export function DeadlineCalendar({
 
   return (
     <View>
-      {/*
-        The masthead. The numeral, then the month with the year quieter under
-        it, and the weekday off to the right on the month's own line — the
-        reference's arrangement exactly.
-      */}
-      <Text
-        className="font-bold"
-        // Well past the top of the type scale, deliberately: the date is the
-        // whole question this screen asks. Gold rather than the primary
-        // yellow, which belongs to the one control a screen is for.
-        style={{ fontSize: 88, lineHeight: 90, letterSpacing: -4, color: proposal ? colors.textPrimary : colors.brand }}
-        accessibilityRole="header"
-      >
-        {String(headlineDate.getDate()).padStart(2, "0")}
-      </Text>
-
-      <View className="flex-row items-start justify-between gap-3">
+      <View className="flex-row items-center gap-2">
         <View className="min-w-0 flex-1">
-          <Text className="text-h2 text-text-primary">{MONTHS[headlineDate.getMonth()]}</Text>
-          <Text className="text-h3 text-text-muted">{headlineDate.getFullYear()}</Text>
-        </View>
-
-        <View className="items-end">
-          <Text className="text-h3 text-text-secondary">
-            {WEEKDAY_NAMES[headlineDate.getDay()]}
+          <Text accessibilityRole="header" className="text-h3 text-text-primary">
+            {MONTHS[month.getMonth()]} {month.getFullYear()}
           </Text>
           <ShopClock />
-          {/*
-            Arrows, not a swipe alone. A swipe is invisible until it is guessed
-            at, and reaching another month is the difference between "GRIDGO
-            cannot print this" and "not this month".
-          */}
-          <View className="mt-1 flex-row items-center">
-            <StepButton direction="back" disabled={!canStepBack} onPress={() => stepWithSlide(-1)} />
-            <StepButton direction="forward" disabled={!canStepForward} onPress={() => stepWithSlide(1)} />
-          </View>
         </View>
+        <StepButton direction="back" disabled={!canStepBack} onPress={() => stepWithSlide(-1)} />
+        <StepButton direction="forward" disabled={!canStepForward} onPress={() => stepWithSlide(1)} />
       </View>
 
       <View className="mt-3 flex-row">
@@ -501,10 +469,12 @@ export function DeadlineCalendar({
 
       {explainedHere?.reason ? (
         <View
-          className="gg-panel mt-3 flex-row gap-3"
+          key={explainedHere.dayKey}
+          onLayout={({ nativeEvent: { layout } }) => onFeedbackLayout?.(layout.y + layout.height)}
+          className="mt-3 flex-row items-center gap-3 rounded-card bg-surface-variant p-3"
           accessible
           accessibilityLiveRegion="polite"
-          accessibilityLabel={`${chosenLabel(explainedHere.dayKey)}. ${dayReasonLine(explainedHere.reason, earliest, cutoffMinute)}`}
+          accessibilityLabel={[chosenLabel(explainedHere.dayKey), dayReasonLine(explainedHere.reason, earliest, cutoffMinute).replace(/\.$/, ""), retainedDate].filter(Boolean).join(". ")}
           testID="day-reason"
         >
           <Info size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
@@ -515,10 +485,11 @@ export function DeadlineCalendar({
             <Text className="text-body text-text-secondary">
               {dayReasonLine(explainedHere.reason, earliest, cutoffMinute)}
             </Text>
+            {retainedDate ? <Text className="text-caption text-text-secondary">{retainedDate}</Text> : null}
           </View>
         </View>
       ) : chosen && !proposal ? (
-        <ChosenDay day={chosen} />
+        <ChosenDay key={chosen.dayKey} day={chosen} onFeedbackLayout={onFeedbackLayout} />
       ) : null}
 
       {/*
@@ -569,39 +540,40 @@ const DISC_INSET = 4;
 
 /** What a chosen day means: its ready time in Davao, then why it is that status. */
 const CHOSEN_NOTE: Record<"open" | "tight" | "rush", string> = {
-  open: "Secured: the shop's usual time makes this date.",
-  tight: "Tight: quicker than the shop's usual time, so the shop may decline.",
-  rush: "Rush, costs more: only a faster speed makes this date. Its price shows on your match.",
+  open: "Secured at standard speed.",
+  tight: "Tight timing. The shop may decline.",
+  rush: "Rush costs more. Check the price on your match.",
 };
 
 /**
- * The chosen day's ready time, under the month (report 45F0B547).
+ * The chosen day and its ready time, under the month (report 45F0B547).
  *
  * Same-day work used to be a date with no time. "Today, ready by 3:00 PM" is
  * GRIDGO's own `readyBy`, never worked out here; an older API sends none, and
  * then only the status is said.
  */
-function ChosenDay({ day }: { day: CalendarDay }) {
+function ChosenDay({ day, onFeedbackLayout }: { day: CalendarDay; onFeedbackLayout?: (bottom: number) => void }) {
   const colors = useThemeColors();
   if (day.choice !== "open" && day.choice !== "tight" && day.choice !== "rush") return null;
-  const ready = readyByLine(day.readyBy);
+  const ready = readyForDayLine(day.readyBy, day.dayKey);
   const note = CHOSEN_NOTE[day.choice];
-  const Icon = day.choice === "open" ? CalendarCheck : day.choice === "tight" ? TriangleAlert : Zap;
-  const tone = day.choice === "tight" ? colors.warning : day.choice === "open" ? colors.success : colors.textPrimary;
+  const Icon = day.choice === "tight" ? TriangleAlert : Zap;
 
   return (
     <View
-      className="gg-panel mt-3 flex-row gap-3"
+      onLayout={({ nativeEvent: { layout } }) => onFeedbackLayout?.(layout.y + layout.height)}
+      className="mt-3 flex-row items-center gap-3 rounded-card bg-surface-variant p-3"
       accessible
       accessibilityLiveRegion="polite"
       accessibilityLabel={`${chosenLabel(day.dayKey)}. ${ready ? `${ready}. ` : ""}${note}`}
       testID="day-ready"
     >
-      <Icon size={18} color={tone} strokeWidth={2} aria-hidden />
+      {day.choice === "open" ? <PrintSticker name="events" size={32} /> : (
+        <Icon size={22} color={colors.warning} strokeWidth={2} aria-hidden />
+      )}
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body font-medium text-text-primary">
-          {ready ?? chosenLabel(day.dayKey)}
-        </Text>
+        <Text className="text-button text-text-primary">{chosenLabel(day.dayKey)}</Text>
+        {ready ? <Text className="text-body text-text-primary">{ready}</Text> : null}
         <Text className="text-body text-text-secondary">{note}</Text>
       </View>
     </View>
@@ -816,7 +788,7 @@ const DayCell = memo(function DayCell({
   // season's message — never with a selection.
   const pressable = day.selectable || (day.inMonth && (day.season !== null || day.reason !== null));
   const reasonText = day.inMonth && day.reason ? dayReasonLine(day.reason, earliest, cutoffMinute) : null;
-  const readyText = day.inMonth ? readyByLine(day.readyBy) : null;
+  const readyText = day.inMonth ? readyForDayLine(day.readyBy, day.dayKey) : null;
   // A white disc on a white page is not a disc. It becomes an outlined circle
   // there instead, which is what vacant looks like anyway.
   const needsEdge = paintedChoice(day.choice) === "open" && light;
@@ -826,7 +798,9 @@ const DayCell = memo(function DayCell({
       onPress={() => onSelect(day)}
       disabled={!pressable}
       accessibilityRole="button"
-      accessibilityState={{ selected, disabled: !day.selectable }}
+      aria-hidden={!day.inMonth}
+      accessibilityHint={pressable && !day.selectable ? "Show details for this date" : undefined}
+      accessibilityState={{ selected, disabled: !pressable }}
       // The whole answer: a screen reader gets no colour and no shape.
       accessibilityLabel={[proposal ? chosenLabel(day.dayKey) : `${day.day}: ${choiceLabel(day.choice)}`, readyText, reasonText?.replace(/\.$/, ""), seasonText]
         .filter(Boolean)
@@ -873,7 +847,7 @@ const DayCell = memo(function DayCell({
           // Today wears the accent as a ring, the way the reference marks it.
           borderWidth: day.isToday ? 2 : needsEdge ? 1.5 : 0,
           borderColor: day.isToday ? colors.brand : colors.textPrimary,
-          opacity: paintedChoice(day.choice) === "past" ? 0.5 : 1,
+          opacity: day.inMonth ? 1 : 0.35,
         }}
       >
         {/*
@@ -936,7 +910,7 @@ const DayCell = memo(function DayCell({
             color: ink,
             fontVariant: ["tabular-nums"],
           }}
-          allowFontScaling={false}
+          maxFontSizeMultiplier={1.35}
           aria-hidden
         >
           {day.day}
@@ -975,17 +949,9 @@ export function DeadlineCalendarSkeleton() {
 
   return (
     <View accessibilityLabel="Loading which dates are possible">
-      <View
-        style={{
-          width: 150,
-          height: 78,
-          borderRadius: 12,
-          backgroundColor: colors.surfaceVariant,
-        }}
-      />
-      <View style={{ marginTop: 8, gap: 6 }}>
-        <View style={{ width: 130, height: 20, borderRadius: 6, backgroundColor: colors.surfaceVariant }} />
-        <View style={{ width: 70, height: 16, borderRadius: 6, backgroundColor: colors.surfaceVariant }} />
+      <View style={{ gap: 6 }}>
+        <View style={{ width: 165, height: 22, borderRadius: 6, backgroundColor: colors.surfaceVariant }} />
+        <View style={{ width: 120, height: 16, borderRadius: 6, backgroundColor: colors.surfaceVariant }} />
       </View>
 
       <View style={{ marginTop: 24, flexDirection: "row", flexWrap: "wrap" }}>

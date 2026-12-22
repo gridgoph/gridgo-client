@@ -1,10 +1,10 @@
 import { Image } from "expo-image";
-import { FileText } from "lucide-react-native";
+import { ChevronDown, FileText } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, ScrollView, Switch, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 
 import { SkeletonBlock } from "@/components/Skeleton";
-import { claimSlip } from "@/constants/theme";
+import { PageSelectionSheet } from "@/components/express/PageSelectionSheet";
 import type { ThumbView } from "@/hooks/useExpressPageThumbs";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { StoredFile } from "@/lib/api";
@@ -12,8 +12,6 @@ import { filePageCount, type ExpressPrint } from "@/lib/express";
 import { nextThumbWindow } from "@/lib/expressPageThumbs";
 import {
   lightLimitPercent,
-  normalColourPages,
-  parsePageList,
   PREVIEW_NOT_PREPARED,
   tierCounts,
   tierTag,
@@ -27,7 +25,6 @@ import { useExpress, type FromPrice } from "@/store/express";
 const THUMB_WIDTH = 68;
 const THUMB_HEIGHT = 88;
 const THUMB_GAP = 8;
-const THUMB_STRIDE = THUMB_WIDTH + THUMB_GAP;
 
 /**
  * Real rendered page thumbnail from `POST /express/preview`.
@@ -84,7 +81,7 @@ function RealPageThumb({
   );
 }
 
-/** CLR | B&W under a page in Choose, as wide as the page above it. */
+/** CLR | B&W under a page in Choose, with space to hit each half independently. */
 function PageSwitch({ page, colour, width, onChange }: { page: number; colour: boolean; width: number; onChange: (colour: boolean) => void }) {
   return (
     <View className="flex-row overflow-hidden rounded-pill bg-surface-variant" style={{ width }} accessibilityRole="radiogroup" accessibilityLabel={`Page ${page}`}>
@@ -100,20 +97,19 @@ function PageSwitch({ page, colour, width, onChange }: { page: number; colour: b
             accessibilityRole="radio"
             accessibilityState={{ selected }}
             accessibilityLabel={`Page ${page} in ${option.spoken}`}
-            hitSlop={{ top: 10, bottom: 10 }}
             className={
               selected
                 ? option.value
-                  ? "flex-1 items-center rounded-pill bg-action-yellow py-0.5"
-                  : "flex-1 items-center rounded-pill bg-accent py-0.5"
-                : "flex-1 items-center py-0.5"
+                  ? "min-h-12 flex-1 items-center justify-center rounded-pill bg-action-yellow"
+                  : "min-h-12 flex-1 items-center justify-center rounded-pill bg-accent"
+                : "min-h-12 flex-1 items-center justify-center"
             }
           >
             <Text
               className={
                 selected ? (option.value ? "font-bold text-action-yellow-on" : "font-bold text-accent-on") : "text-text-muted"
               }
-              style={{ fontSize: 10, lineHeight: 14 }}
+              style={{ fontSize: 12, lineHeight: 16 }}
               numberOfLines={1}
             >
               {option.label}
@@ -155,12 +151,6 @@ export function priceWords(price: FromPrice | undefined): string | null {
   return pinPesos(price.minor);
 }
 
-/**
- * Inline per-page colour strip and summary inside the unified Express Preview
- * screen for multi-page documents. Renders real per-page thumbnails in a
- * horizontal strip; Auto and All B&W show the measured breakdown and B&W
- * switch, while Choose adds per-page CLR | B&W toggles and a page-number input.
- */
 /** The pages could not be prepared: said plainly, with a way to ask again. */
 export function PreviewNotPrepared({ onRetry }: { onRetry: () => void }) {
   return (
@@ -207,18 +197,18 @@ export function ColourPages({
   onOpenPage: (page: number) => void;
 }) {
   const colors = useThemeColors();
-  const [typed, setTyped] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const { fontScale } = useWindowDimensions();
   const total = filePageCount(file) ?? 1;
   const change = (next: Partial<ExpressPrint>) => useExpress.getState().changePrint(file.fileId, next);
   const choose = print.colourMode === "choose";
   const counts = views ? tierCounts(views) : null;
-  const measured = views ? tierCounts(views.map((view) => ({ tier: view.measured }))) : null;
-  const typedError = typed != null && parsePageList(typed, total) == null ? `Use page numbers from 1 to ${total}, e.g. 8, 12.` : null;
+  const itemWidth = choose ? Math.max(96, Math.ceil(80 * fontScale)) : Math.max(THUMB_WIDTH, Math.ceil(58 * fontScale));
   const bwPrice = priceWords(allBwPrice);
 
   const onStripScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, layoutMeasurement } = event.nativeEvent;
-    const next = nextThumbWindow(windowEnd, contentOffset.x, layoutMeasurement.width, THUMB_STRIDE, total);
+    const next = nextThumbWindow(windowEnd, contentOffset.x, layoutMeasurement.width, itemWidth + THUMB_GAP, views?.length ?? total);
     if (next > windowEnd) onExtendWindow(next);
   };
 
@@ -226,7 +216,7 @@ export function ColourPages({
     <View className="gap-2">
       {choose ? (
         <Text className="text-body text-text-secondary">
-          Tap CLR or B&W under any page. Colour pages are priced by how much colour they have.
+          Set each page to colour (CLR) or B&amp;W.
         </Text>
       ) : null}
 
@@ -243,7 +233,7 @@ export function ColourPages({
             const ring = choose ? (view.chosen && view.tier !== "bw" ? "yellow" : "none") : view.tier === "light" ? "info" : view.tier === "full" ? "yellow" : "none";
             const bw = print.colourMode === "all_bw" || (choose && !view.chosen);
             return (
-              <View key={view.page} className="items-center gap-1" style={{ width: THUMB_WIDTH }}>
+              <View key={view.page} className="items-center gap-1" style={{ width: itemWidth }}>
                 <Pressable
                   onPress={() => onOpenPage(view.page)}
                   accessibilityRole="button"
@@ -261,17 +251,15 @@ export function ColourPages({
                   <>
                     <Text
                       className="text-center text-caption text-text-secondary"
-                      style={view.youSet ? { fontSize: 10, width: THUMB_WIDTH + THUMB_GAP, marginHorizontal: -THUMB_GAP / 2 } : undefined}
                       numberOfLines={1}
                     >
                       {view.youSet ? `${view.page} · you set` : `${view.page}`}
                     </Text>
                     <PageSwitch
                       page={view.page}
-                      width={THUMB_WIDTH}
+                      width={itemWidth}
                       colour={view.chosen}
                       onChange={(colour) => {
-                        setTyped(null);
                         change({ colourPages: togglePage(print.colourPages, view.page, total, colour) });
                       }}
                     />
@@ -288,76 +276,55 @@ export function ColourPages({
       ) : !checking ? null : (
         <View className="items-center justify-center rounded-card bg-surface-variant px-4 py-6" accessibilityLiveRegion="polite">
           <Text className="text-body text-text-secondary">
-            Checking colour on {total} {total === 1 ? "page" : "pages"}…
+            Checking colour on {print.pageRange ? "selected pages" : `${total} ${total === 1 ? "page" : "pages"}`}…
           </Text>
         </View>
       )}
 
       {choose ? (
         <>
-          <View className="flex-row items-center gap-3 rounded-card bg-surface-variant px-3 py-2">
-            <Text className="text-body-lg text-text-secondary">Colour pages</Text>
-            <TextInput
-              value={typed ?? print.colourPages}
-              onChangeText={(text) => {
-                setTyped(text);
-                if (parsePageList(text, total) != null) change({ colourPages: normalColourPages(text) });
-              }}
-              onBlur={() => setTyped(null)}
-              placeholder="None"
-              placeholderTextColor={colors.textMuted}
-              accessibilityLabel="Colour pages, or type page numbers"
-              keyboardType="numbers-and-punctuation"
-              className="min-h-11 min-w-0 flex-1 rounded-field border border-outline bg-canvas text-body-lg font-bold text-text-primary"
-              style={{ paddingStart: 12, paddingEnd: 12, includeFontPadding: false }}
-            />
-            <Text className="w-24 text-caption text-text-secondary">or type page numbers</Text>
-          </View>
-          {typedError ? (
-            <Text className="text-caption text-error" accessibilityRole="alert">
-              {typedError}
+          <Pressable
+            className="min-h-12 flex-row items-center gap-2 rounded-field border border-outline bg-surface px-3 py-2"
+            onPress={() => setEditing(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Colour pages: ${print.colourPages || "None"}. Edit page numbers`}
+          >
+            <Text className="shrink text-body font-medium text-text-primary">Colour pages</Text>
+            <Text className="min-w-0 flex-1 text-right text-body text-text-secondary" numberOfLines={2}>
+              {print.colourPages || "None"}
             </Text>
-          ) : null}
-          <View className="flex-row rounded-card bg-surface-variant px-2 py-2">
+            <ChevronDown size={16} color={colors.textSecondary} aria-hidden />
+          </Pressable>
+          {editing ? <PageSelectionSheet key={print.fileId} file={file} print={print} colour onClose={() => setEditing(false)} /> : null}
+          {counts ? <View className="flex-row rounded-card bg-surface-variant px-2 py-2">
             {(["bw", "light", "full"] as PageTier[]).map((tier) => (
-              <View key={tier} className="flex-1 items-center" accessible accessibilityLabel={`${counts?.[tier] ?? 0} ${tier === "bw" ? "B&W" : tier === "light" ? "Light colour" : "Full colour"}`}>
-                <Text className="text-h3 font-bold text-text-primary">{counts?.[tier] ?? "–"}</Text>
+              <View key={tier} className="flex-1 items-center" accessible accessibilityLabel={`${counts[tier]} ${tier === "bw" ? "B&W" : tier === "light" ? "Light colour" : "Full colour"}`}>
+                <Text className="text-h3 font-bold text-text-primary">{counts[tier]}</Text>
                 <Text className="text-body text-text-secondary">{tier === "bw" ? "B&W" : tier === "light" ? "Light colour" : "Full colour"}</Text>
               </View>
             ))}
-          </View>
+          </View> : null}
         </>
-      ) : (
-        <>
-          {/* The counts are a result: drawn only once the check has one, never "checked · 0 · 0 · 0" while it runs (UX review C-02). */}
-          {measured ? (
-            <View className="gap-2 rounded-card bg-surface-variant p-3">
-              <Text className="text-body-lg font-bold text-text-primary">GRIDGO checked the colour on every page</Text>
-              <View className="flex-row gap-2">
-                <CountBox value={measured.bw} label="B&W" />
-                <CountBox value={measured.light} label="Light colour" detail={`up to ${lightLimitPercent(lightMaxBps)}`} ring="info" />
-                <CountBox value={measured.full} label="Full colour" detail={`over ${lightLimitPercent(lightMaxBps)}`} ring="yellow" />
-              </View>
-              <Text className="text-body text-text-secondary">
-                Each page is priced by its own colour. Only strong colour counts. Greys and light shades print as B&W.
-              </Text>
+      ) : counts ? (
+        print.colourMode === "all_bw" ? (
+          <Text className="text-body font-medium text-text-primary" accessibilityLiveRegion="polite">
+            {counts.bw} {counts.bw === 1 ? "page" : "pages"} in black and white
+          </Text>
+        ) : (
+          <View className="gap-2">
+            <Text className="text-body font-bold text-text-primary">Colour by page</Text>
+            <View className="flex-row gap-2">
+              <CountBox value={counts.bw} label="B&W" />
+              <CountBox value={counts.light} label="Light colour" detail={`up to ${lightLimitPercent(lightMaxBps)}`} ring="info" />
+              <CountBox value={counts.full} label="Full colour" detail={`over ${lightLimitPercent(lightMaxBps)}`} ring="yellow" />
             </View>
-          ) : null}
-          <View className="flex-row items-center gap-3 rounded-card border border-outline px-3 py-2">
-            <View className="min-w-0 flex-1">
-              <Text className="text-body-lg font-medium text-text-primary">Print everything in B&W</Text>
-              <Text className="text-body text-text-secondary">{bwPrice ? `Cheapest · from ${bwPrice} nearby` : "Cheapest"}</Text>
-            </View>
-            <Switch
-              value={print.colourMode === "all_bw"}
-              onValueChange={(on) => change({ colourMode: on ? "all_bw" : "auto" })}
-              accessibilityLabel="Print everything in B&W"
-              trackColor={{ false: colors.textMuted, true: colors.accent }}
-              thumbColor={claimSlip.paper}
-            />
+            <Text className="text-caption text-text-secondary">
+              Priced by strong colour per page. Greys and pale shades count as B&amp;W.
+            </Text>
+            {bwPrice ? <Text className="text-body font-medium text-text-primary">All B&amp;W from {bwPrice} nearby</Text> : null}
           </View>
-        </>
-      )}
+        )
+      ) : null}
     </View>
   );
 }

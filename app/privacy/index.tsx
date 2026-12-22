@@ -1,10 +1,12 @@
 import { router, useFocusEffect, type Href } from "expo-router";
-import { ChevronRight, Eye, PencilLine, Trash2, type LucideIcon } from "lucide-react-native";
-import { useCallback } from "react";
+import { ChevronRight, Trash2 } from "lucide-react-native";
+import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { ErrorState } from "@/components/ErrorState";
+import { OrderDisclosure } from "@/components/OrderDisclosure";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { StatusChip } from "@/components/StatusChip";
@@ -38,6 +40,7 @@ function requestHref(kind: "access" | "correction"): Href {
 export default function PrivacyScreen() {
   const requests = usePrivacyRequests((state) => state.requests);
   const status = usePrivacyRequests((state) => state.status);
+  const [keepOpen, setKeepOpen] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -48,46 +51,45 @@ export default function PrivacyScreen() {
   return (
     <Screen edges={["bottom"]}>
       <ScrollView className="gg-screen">
-        <View className="gg-page gap-6 pb-16 pt-4">
+        <View className="gg-page gap-5 pb-12 pt-4">
           <Text className="text-body text-text-secondary">
-            Each of these sends a request to GRIDGO&apos;s Operations team. They check it is you, do
-            it by hand, and tell you here when it is done.
+            GRIDGO Operations checks your identity and reviews each request.
           </Text>
 
           <View className="gg-card-flush">
             <ActionRow
-              icon={Eye}
+              icon="folder"
               title={PRIVACY_KINDS.access.title}
               detail={PRIVACY_KINDS.access.detail}
               onPress={() => router.push(requestHref("access"))}
             />
             <ActionRow
-              icon={PencilLine}
+              icon="id"
               title={PRIVACY_KINDS.correction.title}
               detail={PRIVACY_KINDS.correction.detail}
               onPress={() => router.push(requestHref("correction"))}
               divided
             />
             <ActionRow
-              icon={Trash2}
+              icon="delete"
               title={DELETION_ROW.title}
               detail={DELETION_ROW.detail}
               onPress={() => router.push(DELETE_ACCOUNT)}
               divided
-              destructive
             />
           </View>
 
-          <View className="gg-panel gap-1">
-            <Text className="text-body font-medium text-text-primary">What GRIDGO keeps</Text>
-            <Text className="text-body text-text-secondary">{RETENTION_NOTE}</Text>
-            <Text className="pt-2 text-body text-text-secondary">{ARTWORK_RETENTION_NOTE}</Text>
-          </View>
-
           <View className="gap-2">
-            <Text className="text-caption text-text-muted" accessibilityRole="header">
+            <Text className="text-h3 text-text-primary" accessibilityRole="header">
               Your requests
             </Text>
+            {status === "failed" ? (
+              <ErrorState
+                label={requests.length ? "Could not refresh" : "Could not load your requests"}
+                body={requests.length ? "Your last update is shown below." : "Check your connection and try again."}
+                onRetry={() => void usePrivacyRequests.getState().load()}
+              />
+            ) : null}
             {requests.length ? (
               <View className="gg-card-flush">
                 {requests.map((request, index) => {
@@ -96,7 +98,7 @@ export default function PrivacyScreen() {
                     <View
                       key={request.id}
                       accessible
-                      accessibilityLabel={`${privacyKindTitle(request.kind)}. ${look.label}. ${privacyRequestLine(request)}`}
+                      accessibilityLabel={`${privacyKindTitle(request.kind)}. ${look.label}. ${privacyRequestLine(request)}${request.resolution?.trim() ? `. ${request.resolution}` : ""}`}
                       className={
                         index > 0
                           ? "gap-2 border-t border-outline-subtle px-4 py-3"
@@ -104,7 +106,7 @@ export default function PrivacyScreen() {
                       }
                     >
                       <View className="flex-row flex-wrap items-center justify-between gap-2">
-                        <Text className="text-body-lg font-medium text-text-primary">
+                        <Text className="shrink text-body-lg font-medium text-text-primary">
                           {privacyKindTitle(request.kind)}
                         </Text>
                         <StatusChip tone={look.tone} label={look.label} icon={look.icon} />
@@ -119,21 +121,27 @@ export default function PrivacyScreen() {
                   );
                 })}
               </View>
-            ) : status === "failed" ? (
-              <ErrorState
-                label="Could not load your requests"
-                body="Check this phone's connection and try again."
-                onRetry={() => void usePrivacyRequests.getState().load()}
-              />
             ) : status === "ready" ? (
-              <View className="gg-card">
-                <Text className="text-body text-text-secondary">
-                  No requests yet. Anything you send shows here, with the date GRIDGO answers by.
-                </Text>
-              </View>
-            ) : (
+              <Text className="text-body text-text-secondary">No requests yet.</Text>
+            ) : status !== "failed" ? (
               <SkeletonBlock className="h-20 w-full" />
-            )}
+            ) : null}
+          </View>
+
+          <View className="gap-3">
+            <OrderDisclosure
+              title="What GRIDGO keeps"
+              summary="Records after deletion and file storage times"
+              icon="shield"
+              open={keepOpen}
+              onToggle={() => setKeepOpen((value) => !value)}
+            />
+            {keepOpen ? (
+              <View className="gap-3 px-1">
+                <Text className="text-body text-text-secondary">{RETENTION_NOTE}</Text>
+                <Text className="text-body text-text-secondary">{ARTWORK_RETENTION_NOTE}</Text>
+              </View>
+            ) : null}
           </View>
         </View>
       </ScrollView>
@@ -142,19 +150,17 @@ export default function PrivacyScreen() {
 }
 
 function ActionRow({
-  icon: Icon,
+  icon,
   title,
   detail,
   onPress,
   divided = false,
-  destructive = false,
 }: {
-  icon: LucideIcon;
+  icon: "folder" | "id" | "delete";
   title: string;
   detail: string;
   onPress: () => void;
   divided?: boolean;
-  destructive?: boolean;
 }) {
   const colors = useThemeColors();
   return (
@@ -170,13 +176,15 @@ function ActionRow({
       }
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
-      <View className="h-10 w-10 items-center justify-center rounded-pill bg-surface-variant">
-        <Icon size={20} color={destructive ? colors.error : colors.textPrimary} aria-hidden />
-      </View>
+      {icon === "delete" ? (
+        <View className="w-8 items-center">
+          <Trash2 size={21} color={colors.error} aria-hidden />
+        </View>
+      ) : <PrintSticker name={icon} size={32} />}
       <View className="min-w-0 flex-1 gap-0.5">
         <Text
           className={
-            destructive
+            icon === "delete"
               ? "text-body-lg font-medium text-error"
               : "text-body-lg font-medium text-text-primary"
           }

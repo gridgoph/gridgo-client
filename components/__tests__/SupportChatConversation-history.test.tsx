@@ -20,11 +20,16 @@ import { SupportChatConversation } from "@/components/SupportChatConversation";
 const mockAvoidingProps = jest.fn();
 
 jest.mock("expo-router", () => ({
+  Stack: { Screen: () => null },
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual("react");
+    useEffect(effect, [effect]);
+  },
   useRouter: () => ({ back: jest.fn(), canGoBack: () => true }),
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  const { View } = require("react-native");
+  const { View } = jest.requireActual("react-native");
   return {
     KeyboardAvoidingView: (props: Record<string, unknown>) => {
       mockAvoidingProps(props);
@@ -55,8 +60,12 @@ jest.mock("@/lib/api", () => ({
   sendSupportChatMessage: jest.fn(),
 }));
 
+const mockOpenStream = jest.fn();
 jest.mock("@/lib/supportChatStream", () => ({
-  openSupportChatStream: () => ({ close: jest.fn() }),
+  openSupportChatStream: (options: unknown) => {
+    mockOpenStream(options);
+    return { close: jest.fn() };
+  },
 }));
 
 const HEADER_HEIGHT = 104;
@@ -119,4 +128,14 @@ it("leaves a reader who scrolled up into history where they are", async () => {
   await layout(380);
 
   expect(scrollToEnd).not.toHaveBeenCalled();
+  await act(async () => {
+    mockOpenStream.mock.calls[0][0].onEvent({
+      thread: { id: "t1" },
+      message: { ...mockMessages[29], id: "m30", body: "New reply" },
+    });
+  });
+  expect(scrollToEnd).not.toHaveBeenCalled();
+  expect(screen.getByText("New reply")).toBeTruthy();
+  await fireEvent.press(screen.getByText("See new messages"));
+  expect(screen.queryByText("See new messages")).toBeNull();
 });

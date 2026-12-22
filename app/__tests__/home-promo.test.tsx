@@ -1,7 +1,8 @@
-import { fireEvent, screen } from "@testing-library/react-native";
-import { Linking } from "react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { Dimensions, Linking } from "react-native";
 
 import HomeScreen from "@/app/(tabs)/home";
+import { useHomePromos } from "@/store/homePromos";
 import { davaogo, renderHome, resetHome } from "@/test/homePromoScreen";
 
 /**
@@ -35,6 +36,9 @@ jest.mock("expo-router", () => ({
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const api = require("@/lib/api");
 
+const initialWindow = Dimensions.get("window");
+afterEach(() => Dimensions.set({ window: initialWindow }));
+
 beforeEach(() => {
   resetHome();
   api.recordPromotionEvent.mockClear();
@@ -43,8 +47,27 @@ beforeEach(() => {
 it("keeps the Express tile alone when nothing is live", async () => {
   api.getHomePromotions.mockResolvedValue({ promotions: [] });
   await renderHome(<HomeScreen />);
-  expect(await screen.findByLabelText("Express. Print your docs now")).toBeTruthy();
+  expect(await screen.findByLabelText("Express. Print docs now")).toBeTruthy();
   expect(screen.queryByTestId("home-rotating-scroll")).toBeNull();
+});
+
+it("adapts to a long partner name, holds it offline and returns to a row after a successful refresh", async () => {
+  Dimensions.set({ window: { width: 360, height: 800, scale: 2, fontScale: 1 } });
+  const name = "Community printing services for schools and local businesses in Davao City";
+  api.getHomePromotions.mockResolvedValue({ promotions: [davaogo({ name })] });
+  await renderHome(<HomeScreen />);
+  expect(await screen.findByLabelText(name + ". Partner")).toBeTruthy();
+  expect(screen.getByTestId("home-bottom-tiles").props.className).toContain("flex-col");
+
+  const refresh = () => act(async () => useHomePromos.getState().load("user_1"));
+  api.getHomePromotions.mockRejectedValueOnce(new Error("offline"));
+  await refresh();
+  expect(screen.getByLabelText(name + ". Partner")).toBeTruthy();
+
+  api.getHomePromotions.mockResolvedValue({ promotions: [davaogo()] });
+  await refresh();
+  expect(screen.getByLabelText("DavaoGo. Partner")).toBeTruthy();
+  expect(screen.getByTestId("home-bottom-tiles").props.className).toContain("flex-row");
 });
 
 it("opens the sheet on a tap and counts the open, not a link tap", async () => {

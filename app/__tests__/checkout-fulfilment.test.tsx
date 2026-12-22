@@ -79,11 +79,11 @@ describe("checkout reads back the choice made before matching", () => {
         { pickupFeeMinor: 0, downpaymentPercent: 100 },
       ),
     );
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("GRIDGO Office")).toBeTruthy();
     expect(screen.getByText("Mon, Wed, Fri · 9:00 AM – 5:00 PM")).toBeTruthy();
-    expect(screen.getByText(/You chose pick-up before GRIDGO matched your printer/)).toBeTruthy();
+    expect(screen.getByText(/To change pickup, start a new order/)).toBeTruthy();
     expect(screen.getByText("Pick-up")).toBeTruthy();
     expect(screen.getByText("Free")).toBeTruthy();
     // ₱44 printing + ₱0 pick-up, never a ₱0.00 row.
@@ -105,7 +105,7 @@ describe("checkout reads back the choice made before matching", () => {
         { pickupFeeMinor: 5000, downpaymentPercent: 100 },
       ),
     );
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText(/Collection hours are not set yet/)).toBeTruthy();
     // A configured fee is a real row, inside the total once.
@@ -120,10 +120,10 @@ describe("checkout reads back the choice made before matching", () => {
         { legs: [{ feeMinor: 2500, zone: { key: "nearby", label: "Nearby" } }], downpaymentPercent: 100 },
       ),
     );
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("12 Quimpo Blvd, Talomo")).toBeTruthy();
-    expect(screen.getByText(/You chose delivery before GRIDGO matched your printer/)).toBeTruthy();
+    expect(screen.getByText(/To change delivery, start a new order/)).toBeTruthy();
     expect(screen.getByText("₱25.00 · Nearby")).toBeTruthy();
     expect(screen.queryByLabelText("Change the delivery address")).toBeNull();
     // The quote did the measuring: no shop board is read for its pin.
@@ -132,7 +132,7 @@ describe("checkout reads back the choice made before matching", () => {
 
   it("keeps the old choice on a basket from before the step", async () => {
     await show(checkoutCart({ requestFulfillment: null }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByRole("radio", { name: "Multi-drop" })).toBeTruthy();
     expect(screen.getByLabelText("Change the delivery address")).toBeTruthy();
@@ -142,7 +142,7 @@ describe("checkout reads back the choice made before matching", () => {
 it.each([false, true])("legacy checkout offers pickup only when enabled=%s", async (enabled) => {
   api.getSettings.mockResolvedValue({ ...CHECKOUT_SETTINGS, hubPickupEnabled: enabled });
   await show(checkoutCart({ requestFulfillment: null }));
-  await screen.findByText("WHAT GRIDGO IS PRINTING");
+  await screen.findByText("Your order");
   if (enabled) expect(await screen.findByRole("radio", { name: "Pickup" })).toBeTruthy();
   else expect(screen.queryByRole("radio", { name: "Pickup" })).toBeNull();
   expect(screen.getByRole("radio", { name: "Delivery" })).toBeTruthy();

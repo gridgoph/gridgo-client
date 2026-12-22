@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -77,6 +77,7 @@ it("Payment details split an Express order's Printing into the shop's printing a
   // 12 pages × ₱3 + GRIDGO's ₱7.50 = ₱43.50, pick up.
   api.getOrder.mockResolvedValue(withRecord({ ...acceptedOrder([QR_OPTION]), deliveryFeeMinor: 0 } as Order));
   await renderInSafeArea(<OrderDetailScreen />);
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
   expect(await screen.findByText("GRIDGO service fee")).toBeTruthy();
   expect(screen.getByText("₱36.00")).toBeTruthy();
   expect(screen.getByText("₱7.50")).toBeTruthy();
@@ -89,6 +90,7 @@ it("an Express order whose figures do not make up its Printing keeps the one Pri
     withRecord({ ...order, deliveryFeeMinor: 0, expressOrder: { ...express, money: { ...express.money!, gridgoFeeMinor: 900 } } } as Order),
   );
   await renderInSafeArea(<OrderDetailScreen />);
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
   expect((await screen.findAllByText("₱43.50")).length).toBeGreaterThan(0);
   expect(screen.queryByText("GRIDGO service fee")).toBeNull();
 });
@@ -110,6 +112,7 @@ it("after a paid file replacement, the combined snapshot splits Printing and the
     } as Order),
   );
   await renderInSafeArea(<OrderDetailScreen />);
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
   expect(await screen.findByText("GRIDGO service fee")).toBeTruthy();
   expect(screen.getByText("₱66.00")).toBeTruthy();
   expect(screen.getByText("₱13.50")).toBeTruthy();

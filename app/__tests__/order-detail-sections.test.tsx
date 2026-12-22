@@ -3,13 +3,14 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import OrderDetailScreen from "@/app/order/[id]";
 import type { ProductionItem } from "@/lib/api";
 import { ORDER_SECTIONS_FOLDED, useOrderSections } from "@/store/orderSections";
+import { storedArtwork } from "@/test/artworkFixtures";
 import { refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
 
 /*
   The order screen's shape (gridgo-client#129): the latest progress leads and
-  opens the history; Specifications, Artwork and references, and Payment
+  opens the history; Specifications, Files & links, and Payment
   details fold. One press per test — see AGENTS.md on this test stack.
 */
 
@@ -103,7 +104,9 @@ it("leads with the latest progress and folds the record, each heading saying wha
   // The earlier step waits in the history.
   expect(screen.queryByText("Checking your artwork")).toBeNull();
 
-  for (const title of ["Specifications", "Artwork and references", "Payment details"]) {
+  expect(screen.queryByText("Specifications")).toBeNull();
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
+  for (const title of ["Specifications", "Files & links", "Payment details"]) {
     expect(sectionButton(title).props.accessibilityState).toMatchObject({ expanded: false });
   }
   expect(screen.getByText(/^Quantity 200 · Due (5 Oct|Oct 5)$/)).toBeTruthy();
@@ -122,10 +125,11 @@ it("keeps what a client already opened when they come back to an order", async (
   });
   await renderScreen(<OrderDetailScreen />);
 
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
   expect(await screen.findByText("Deadline")).toBeTruthy();
   expect(screen.getByText("View receipt")).toBeTruthy();
   expect(sectionButton("Specifications").props.accessibilityState).toMatchObject({ expanded: true });
-  expect(sectionButton("Artwork and references").props.accessibilityState).toMatchObject({
+  expect(sectionButton("Files & links").props.accessibilityState).toMatchObject({
     expanded: false,
   });
 });
@@ -146,7 +150,8 @@ it("opens Specifications with the details, the deadline and where it goes", asyn
   await renderScreen(<OrderDetailScreen />);
   await screen.findByText("Printing your order");
 
-  fireEvent.press(sectionButton("Specifications"));
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
+  await fireEvent.press(sectionButton("Specifications"));
 
   expect(await screen.findByText("Deadline")).toBeTruthy();
   expect(screen.getByText("Quantity")).toBeTruthy();
@@ -157,11 +162,12 @@ it("opens Specifications with the details, the deadline and where it goes", asyn
   expect(screen.queryByText("Canva link")).toBeNull();
 });
 
-it("opens Artwork and references with each file's type and size, and the design link", async () => {
+it("opens Files & links with each file's type and size, and the design link", async () => {
   await renderScreen(<OrderDetailScreen />);
   await screen.findByText("Printing your order");
 
-  fireEvent.press(sectionButton("Artwork and references"));
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
+  await fireEvent.press(sectionButton("Files & links"));
 
   expect(await screen.findByText("flyer-front.pdf")).toBeTruthy();
   expect(screen.getByText("Artwork · PDF · 2.1 MB")).toBeTruthy();
@@ -170,12 +176,38 @@ it("opens Artwork and references with each file's type and size, and the design 
   await waitFor(() => expect(api.getFile).toHaveBeenCalledWith("file_art"));
 });
 
+it("keeps all attachments reachable while Status is previewing a proof", async () => {
+  api.getFile.mockImplementation(async (fileId: string) => storedArtwork({
+    fileId,
+    originalFilename: fileId === "file_art" ? "flyer-front.pdf" : "flyer-back.pdf",
+    references: [{ type: "order", id: "ord_refund_1" }],
+  }));
+  api.getOrder.mockResolvedValue(refundOrder({
+    state: "proof_approval",
+    artworkFileIds: ["file_art", "other_file"],
+    productionItems: [flyers],
+    approvalProof: { requirement: { method: "drawn", required: true, version: 1 }, records: [] },
+  }));
+  await renderScreen(<OrderDetailScreen />);
+  expect(await screen.findByText("Review sample")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "Details" }));
+  expect(screen.getByTestId("fold-summary-artwork")).toHaveTextContent("2 files · 1 design link");
+  await fireEvent.press(sectionButton("Files & links"));
+  expect(await screen.findByText("flyer-front.pdf")).toBeTruthy();
+  expect(screen.getByText("Canva link")).toBeTruthy();
+  expect(await screen.findByLabelText(/^Open flyer-back\.pdf/)).toBeTruthy();
+  expect(screen.getByLabelText(/^Open flyer-front\.pdf/)).toBeTruthy();
+  expect(api.getFile).toHaveBeenCalledWith("other_file");
+  expect(screen.queryByText(/Open Status to review/)).toBeNull();
+});
+
 it("opens Payment details with the breakdown and the total, and GRIDGO's cut in no peso figure", async () => {
   setServiceFeeSwitch(true);
   await renderScreen(<OrderDetailScreen />);
   await screen.findByText("Printing your order");
 
-  fireEvent.press(sectionButton("Payment details"));
+  await fireEvent.press(await screen.findByRole("tab", { name: "Details" }));
+  await fireEvent.press(sectionButton("Payment details"));
 
   expect(await screen.findByText("Printing")).toBeTruthy();
   expect(screen.getByText("₱1,100.00")).toBeTruthy();

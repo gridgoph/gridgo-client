@@ -1,13 +1,10 @@
 import { Stack, useRouter } from "expo-router";
 import {
-  AlertCircle,
   Check,
   CircleAlert,
   Info,
   MessageSquare,
   Navigation,
-  Phone,
-  Printer,
   Radio,
   Receipt,
   RotateCw,
@@ -27,7 +24,7 @@ import {
   CountdownRing,
   MoneyBox,
   PrimaryButton,
-  SecondaryButton,
+  useRevealAction,
   SentStepLine,
   StepList,
   type StepState,
@@ -36,6 +33,11 @@ import {
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { QR_BOX_WIDTH, QrAmountCard } from "@/components/express/QrAmountCard";
 import { TextField } from "@/components/form/TextField";
+import { PrintSticker } from "@/components/PrintSticker";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
+import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
+import { ShopMessageButton } from "@/components/ShopMessageButton";
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { Pressable } from "@/components/Pressable";
 import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
@@ -80,7 +82,6 @@ import {
   walkLine,
   type AcceptFirstStage,
 } from "@/lib/acceptFirst";
-import { CALL_LATER } from "@/lib/expressChat";
 import { directionsUrl } from "@/lib/expressOrder";
 import { acceptWindowWords } from "@/lib/express";
 import { orderReadyAt, paidInFull, paymentConfirmed } from "@/lib/orderTracker";
@@ -88,6 +89,7 @@ import {
   ALREADY_PAID_LINE,
   deadlinePassed,
   RECEIPT_NOT_CONFIRMED,
+  RECEIPT_NOT_THERE,
   RECEIPT_UNCERTAIN,
   receiptRefusal,
   receiptRejection,
@@ -224,7 +226,11 @@ export function AcceptFirstScreen({ order, previous, now, onResult, onShowOrder,
   const method = home || order.payments?.initial?.simulated || resending ? availableQr : selected;
   const { fontScale } = useWindowDimensions();
   const compact = expressPillCompact(fontScale);
-  const title = resending ? (compact ? "New receipt" : "Send a new receipt") : stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method, compact });
+  const title = resending
+    ? (compact ? "New receipt" : "Send a new receipt")
+    : stage === "printing_receipt" && express.status === "accepted"
+      ? "Accepted"
+      : stageTitle(stage, { shop: home ? "Home printer" : shop.name, home, method: home ? "qr_ph" : method, compact });
   const router = useRouter();
   // An older GRIDGO's answer, a refusal or a failure lasts only this visit to Pay.
   useEffect(() => () => useExpressPayStart.getState().leave(order.id), [order.id]);
@@ -423,6 +429,8 @@ function StagePanel(props: PanelProps) {
 /** A payment sent with no readable answer: whether GRIDGO has it is unknown until the order is read. */
 const PAY_UNCERTAIN = "The app could not tell whether GRIDGO got that. Checking your order now.";
 
+const OFFER_PRICE_CHANGED = "This shop's price changed. Pick it on the map to see the new total.";
+
 /**
  * One request action at a time, with its error said in the panel. A payment
  * passes `onUnknown`: then only a 4xx GRIDGO answered is a refusal, and any
@@ -446,7 +454,9 @@ function useRequestAction(onResult: (result: api.ExpressActionResult) => void, o
         onUnknown();
         return;
       }
-      setError(rerouteErrorLine(apiErrorCode(failure)));
+      const code = apiErrorCode(failure);
+      // GRIDGO keeps this offer at its first total, so sending it again is refused each time; the map prices the shop anew.
+      setError(key === "accept" && code === "express_price_changed" ? OFFER_PRICE_CHANGED : rerouteErrorLine(code));
     } finally {
       running.current = false;
       setBusy(null);
@@ -526,12 +536,9 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
   const windowSeconds = express.acceptWindowSeconds && express.acceptWindowSeconds > 0 ? express.acceptWindowSeconds : null;
   const window = windowSeconds ?? 60;
   const clock = clockLabel(express.acceptBy, now) ?? "0:00";
-  const openChat = useOpenShopChat(order.id);
   const [asking, setAsking] = useState(false);
   const action = useRequestAction(onResult);
   const facts = shopFactsLine({ zone: shop.card?.zone?.label ?? null, rating: shop.card?.rating ?? null });
-  // A shop by its first word; an unnamed one stays "the shop", never "the" (C7).
-  const short = shop.home ? "printer" : shop.name === UNNAMED_SHOP ? UNNAMED_SHOP : shop.name.split(" ")[0];
   // Ask price (gridgo-api#530): the shop has GRIDGO's minute to send its prices, and none exists yet.
   const ask = isAskPriceOrder(order);
   // Moved to a new shop after paying (finding C7). Paid in full: nothing is
@@ -586,24 +593,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
             : `${moveLine}${paidSome ? "" : " Nothing is charged."}`}
         </Text>
       </View>
-      <View className="flex-row gap-2">
-        <SecondaryButton
-          filled
-          label={`Message ${short}`}
-          onPress={openChat}
-          icon={<MessageSquare size={18} color={colors.accentOn} strokeWidth={2} aria-hidden />}
-        />
-        <View style={{ flexBasis: "34%" }}>
-          <SecondaryButton
-            label="Call"
-            disabled
-            accessibilityHint={CALL_LATER}
-            onPress={() => undefined}
-            icon={<Phone size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}
-          />
-        </View>
-      </View>
-      <Text className="-mt-1 text-right text-caption text-text-muted">{CALL_LATER}</Text>
+      <ShopMessageButton orderId={order.id} label={`Message ${shop.home ? "printer" : shop.name}`} />
       {paid ? (
         <PrimaryButton label="Already paid" onPress={() => undefined} disabled />
       ) : paidSome ? null : (
@@ -773,7 +763,7 @@ function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelP
   return (
     <>
       <View className="flex-row gap-2 rounded-card px-3 py-2.5" style={{ backgroundColor: `${resent ? colors.info : colors.warning}26` }} accessibilityLiveRegion="polite">
-        <AlertCircle size={18} color={resent ? colors.info : colors.warning} strokeWidth={2} aria-hidden />
+        <CircleAlert size={18} color={resent ? colors.info : colors.warning} strokeWidth={2} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-primary">{resent ? "Your replacement was sent to the same shop." : refusalLine(before, refusalOf(previous?.expressOrder))}</Text>
       </View>
       <View className="flex-row items-center gap-4">
@@ -791,24 +781,17 @@ function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelP
           {facts ? <Text className="text-body text-text-secondary">{facts}</Text> : null}
         </View>
       </View>
-      <View
-        className="flex-row items-center justify-between gap-3 rounded-card bg-surface-variant px-4 py-3"
-        accessible
-        accessibilityLabel="Try up to 3 shops, then ask me. Always on."
-      >
-        <Text className="min-w-0 flex-1 text-body text-text-primary">Try up to 3 shops, then ask me</Text>
-        <View className="h-7 w-12 justify-center rounded-pill bg-action-yellow px-1">
-          <View className="h-5 w-5 self-end rounded-pill bg-accent" />
-        </View>
+      <View className="rounded-card bg-surface-variant px-4 py-3">
+        <Text className="text-body text-text-primary">GRIDGO tries up to 3 shops, then asks you</Text>
       </View>
       <ErrorLine text={action.error ?? mine.error} />
       <View className="flex-row gap-2">
-        <SecondaryButton label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton className="flex-1" label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
         {/* A paid request is not cancelled here: GRIDGO refuses it (409 express_cancel_unavailable). */}
         {paymentConfirmed(order) ? (
-          <SecondaryButton label="Message GRIDGO" onPress={() => router.push("/chat")} />
+          <SecondaryButton className="flex-1" label="Message GRIDGO" onPress={() => router.push("/chat")} />
         ) : (
-          <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+          <SecondaryButton className="flex-1" label="Cancel" onPress={() => setAsking(true)} />
         )}
       </View>
       <CancelDialog
@@ -891,7 +874,7 @@ function PriceCheckPanel({ order, previous, shop, context, onResult }: PanelProp
         }
       />
       <View className="flex-row">
-        <SecondaryButton label={mine.busy ? "Opening…" : "Pick another shop on the map"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton className="flex-1" label={mine.busy ? "Opening…" : "Pick another shop on the map"} onPress={() => void mine.pick()} disabled={mine.busy} />
       </View>
       {paymentConfirmed(order) ? (
         <MessageGridgoLink />
@@ -966,8 +949,8 @@ function ExhaustedPanel({ order, context, onResult }: PanelProps) {
         onPress={() => void action.run(choice, () => api.rerouteExpress(order.id, { action: choice }))}
       />
       <View className="flex-row gap-2">
-        <SecondaryButton label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
-        <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+        <SecondaryButton className="flex-1" label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton className="flex-1" label="Cancel" onPress={() => setAsking(true)} />
       </View>
       <CancelDialog
         open={asking}
@@ -1027,8 +1010,8 @@ function RetryingPanel({ order, now, context, onResult }: PanelProps) {
       </View>
       <ErrorLine text={action.error ?? mine.error} />
       <View className="flex-row gap-2">
-        <SecondaryButton label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
-        <SecondaryButton label="Cancel" onPress={() => setAsking(true)} />
+        <SecondaryButton className="flex-1" label={mine.busy ? "Opening…" : "Pick a shop myself"} onPress={() => void mine.pick()} disabled={mine.busy} />
+        <SecondaryButton className="flex-1" label="Cancel" onPress={() => setAsking(true)} />
       </View>
       <CancelDialog
         open={asking}
@@ -1448,7 +1431,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, f
       <View className="flex-row items-center gap-3">
         {resend ? (
           <View className="h-8 w-8 items-center justify-center rounded-pill" style={{ backgroundColor: `${colors.error}26` }}>
-            <AlertCircle size={16} color={colors.error} strokeWidth={2.5} aria-hidden />
+            <CircleAlert size={16} color={colors.error} strokeWidth={2.5} aria-hidden />
           </View>
         ) : (
           <View className="h-8 w-8 items-center justify-center rounded-pill bg-success">
@@ -1594,7 +1577,7 @@ function ReceiptForm({
   footer?: string | null;
   sendLabel?: string;
 }) {
-  const colors = useThemeColors();
+  const [viewing, setViewing] = useState(false);
   const router = useRouter();
   const settings = usePlatformSettings((state) => state.settings);
   // The signed-in account, as the picker store holds it: the session store's module would pull its
@@ -1611,6 +1594,7 @@ function ReceiptForm({
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ attempt: string; line: string; expired: boolean } | null>(null);
   const stored = proof.state.phase === "stored" && Boolean(proof.state.fileId);
+  useRevealAction(stored);
   // The amount on screen when this proof was added: the receipt is for that transfer (review of #558).
   const fileId = stored ? (proof.state.fileId as string) : null;
   const hydrated = useQrShown((state) => state.hydrated);
@@ -1622,15 +1606,17 @@ function ReceiptForm({
     if (hydrated && fileId && proofAt == null && fileId !== foundFile) useQrShown.getState().recordProof(draftKey, fileId, amount);
   }, [hydrated, fileId, proofAt, foundFile, draftKey, amount]);
   const unbound = hydrated && fileId != null && proofAt == null && fileId === foundFile;
-  const referenceOk = checkPaymentReference(reference).ok;
+  const referenceCheck = checkPaymentReference(reference);
+  const referenceOk = referenceCheck.ok;
   const readFromReceipt = proof.ocr.status === "filled" && reference === proof.ocr.reference;
   const sending = attempt?.phase === "sending";
   const waiting = blocked(attempt, reads);
   const checkAgain = needsCheckAgain(attempt, reads);
   // A refusal belongs to the receipt and reference it refused; a new one clears it.
   const current = `${proof.state.fileId ?? ""}|${reference.trim()}`;
+  const sendDisabled = !canSend || !stored || !referenceOk || rule.disabled || waiting || sending;
   const send = async () => {
-    if (!canSend || proofAt == null) return;
+    if (sendDisabled || proofAt == null) return;
     // GRIDGO's time, read now: past the deadline nothing is sent and the order is read again.
     if (deadlinePassed(payBy, serverNow().getTime())) {
       setRefusal({ attempt: current, ...receiptRefusal("express_payment_expired") });
@@ -1710,43 +1696,70 @@ function ReceiptForm({
       )}
       {!simulated && saveNote ? <Text className="text-caption text-text-secondary">{saveNote}</Text> : null}
       <View className="flex-row items-center gap-3 rounded-card bg-surface-variant p-3">
-        {proof.state.localUri ? (
-          <Image source={{ uri: proof.state.localUri }} style={{ width: 40, height: 56, borderRadius: 6 }} accessibilityIgnoresInvertColors />
-        ) : (
-          <View className="h-14 w-10 items-center justify-center rounded-field bg-surface">
-            <Receipt size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
-          </View>
-        )}
-        <View className="min-w-0 flex-1">
-          <Text className="text-body font-bold text-text-primary">
+        {stored && proof.state.localUri ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View receipt"
+            className="min-h-14 min-w-12 items-center justify-center rounded-field bg-surface"
+            onPress={() => setViewing(true)}
+          >
+            <Image source={{ uri: proof.state.localUri }} resizeMode="contain" style={{ width: 48, height: 56, borderRadius: 6 }} accessibilityIgnoresInvertColors />
+          </Pressable>
+        ) : <PrintSticker name="receipt" size={36} />}
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-body font-bold text-text-primary" accessibilityLiveRegion="polite">
             {stored ? "Receipt added" : proof.state.phase === "sending" ? "Adding receipt…" : simulated ? "Add sample receipt" : "Add your receipt"}
           </Text>
-          <Text className="text-caption text-text-secondary">
-            {stored && referenceOk
-              ? `Ref ${reference.trim()}${readFromReceipt ? " · read from your receipt" : ""}`
-              : proof.state.error ?? (simulated ? "Upload a sample payment screenshot" : "A screenshot from your bank or e-wallet app")}
-          </Text>
+          {proof.state.error ? (
+            <Text className="text-caption text-error" accessibilityRole="alert">{proof.state.error}</Text>
+          ) : !stored ? (
+            <Text className="text-caption text-text-secondary">
+              {simulated ? "Use a sample screenshot" : "Bank or e-wallet screenshot"}
+            </Text>
+          ) : proof.ocr.status === "reading" ? (
+            <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">Reading reference…</Text>
+          ) : readFromReceipt ? (
+            <Text className="text-caption text-text-secondary">Check the reference below.</Text>
+          ) : null}
         </View>
-        <Pressable onPress={() => void proof.pick()} accessibilityRole="button" className="min-h-11 justify-center px-1">
-          <Text className="text-body font-medium text-text-primary underline">{stored ? "Change" : "Add"}</Text>
+        <Pressable
+          onPress={() => void proof.pick()}
+          disabled={proof.state.phase === "sending" || sending || waiting}
+          accessibilityRole="button"
+          accessibilityHint={stored ? "Choose a different receipt" : "Choose a payment screenshot"}
+          className="min-h-12 min-w-12 items-center justify-center rounded-pill bg-surface px-3"
+        >
+          <Text className="text-body font-medium text-text-primary">{stored ? "Change" : "Add"}</Text>
         </Pressable>
       </View>
-      {stored && (simulated || (!readFromReceipt && proof.ocr.status !== "reading")) ? (
-        <TextField
-          value={reference}
-          onChangeText={(next) => {
-            proof.claim();
-            useAcceptFirstPayment.getState().setReference(next);
-          }}
-          placeholder={simulated ? "Sample reference" : "Reference number"}
-          accessibilityLabel={simulated ? "Sample reference" : "Reference number from your receipt"}
-          keyboardType={simulated ? "default" : "number-pad"}
-          invalid={reference.length > 0 && !referenceOk}
-        />
+      {viewing && stored && proof.state.localUri ? (
+        <ReceiptProofViewer visible uri={proof.state.localUri} label="Payment receipt" onClose={() => setViewing(false)} />
+      ) : null}
+      {stored ? (
+        <View className="gap-1.5">
+          <Text className="text-body font-medium text-text-primary">{simulated ? "Sample reference" : "Reference number"}</Text>
+          <TextField
+            value={reference}
+            onChangeText={(next) => {
+              proof.claim();
+              useAcceptFirstPayment.getState().setReference(next);
+            }}
+            placeholder={simulated ? "Sample reference" : "From your receipt"}
+            accessibilityLabel={simulated ? "Sample reference" : "Reference number from your receipt"}
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!sending && !waiting}
+            returnKeyType="done"
+            invalid={reference.length > 0 && !referenceOk}
+          />
+          {!referenceCheck.ok && reference.length > 0 ? (
+            <Text className="text-caption text-error" accessibilityRole="alert">{referenceCheck.reason}</Text>
+          ) : null}
+        </View>
       ) : null}
       {rule.field}
       {unbound ? <ErrorLine text={addReceiptAgainLine(amount)} /> : null}
-      <ErrorLine text={shownRefusal?.line ?? null} />
+      <ErrorLine text={shownRefusal?.line === RECEIPT_UNCERTAIN && !waiting ? RECEIPT_NOT_THERE : (shownRefusal?.line ?? null)} />
       {shownRefusal?.expired ? (
         <Pressable onPress={() => router.push("/chat")} accessibilityRole="link" className="min-h-11 justify-center">
           <Text className="text-body font-medium text-text-primary underline">Message GRIDGO</Text>
@@ -1761,7 +1774,7 @@ function ReceiptForm({
         <PrimaryButton
           label={sending ? "Sending…" : waiting ? "Checking your order…" : simulated ? "Send sample receipt" : sendLabel}
           busy={sending}
-          disabled={!stored || proofAt == null || !referenceOk || rule.disabled || !canSend || waiting}
+          disabled={sendDisabled || proofAt == null}
           onPress={() => void send()}
         />
       )}
@@ -1928,11 +1941,13 @@ function PickupPointPanel({ order, now, onPay }: PanelProps & { onPay: () => voi
       </View>
       <View className="flex-row gap-2">
         <SecondaryButton
+          className="flex-1"
           label="Directions"
           onPress={() => void Linking.openURL(directionsUrl(point))}
           icon={<Navigation size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}
         />
         <SecondaryButton
+          className="flex-1"
           label="Message"
           onPress={openChat}
           icon={<MessageSquare size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />}
@@ -1993,17 +2008,16 @@ function CheckingPaymentPanel({ order, shop }: PanelProps) {
 }
 
 function PrintingReceiptPanel({ order, now, shop, onShowOrder }: PanelProps) {
+  const printing = order.expressOrder?.status === "printing";
   const colors = useThemeColors();
   const reference = (order.payments?.initial as { reference?: string } | undefined)?.reference ?? null;
   return (
     <>
       <View className="flex-row items-center gap-3">
-        <TitleMark tone="success">
-          <Printer size={22} color={colors.surface} strokeWidth={2} aria-hidden />
-        </TitleMark>
-        <View className="min-w-0 flex-1">
-          <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
-            {shop.name} is printing
+        <QuickActionIcon name="start" size={44} disabled={false} />
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-h3 font-bold text-text-primary" accessibilityRole="header">
+            {shop.name === "the shop" ? "Your print shop" : shop.name}
           </Text>
           <Text className="text-body text-text-secondary">{readyLine(order, shop, now)}</Text>
         </View>
@@ -2012,14 +2026,14 @@ function PrintingReceiptPanel({ order, now, shop, onShowOrder }: PanelProps) {
         steps={[
           { label: shop.home ? "Printer accepted" : "Shop accepted", state: "done" },
           { label: reference ? `Receipt sent · Ref ${reference}` : "Receipt sent", state: "done" },
-          { label: "Printing now", state: "current" },
+          { label: printing ? "Printing now" : "Cleared to print", state: "current" },
           { label: "GRIDGO confirms your payment", state: "next" },
         ]}
       />
       <View className="flex-row gap-2">
         <Info size={16} color={colors.info} strokeWidth={2} aria-hidden />
         <Text className="min-w-0 flex-1 text-caption text-text-secondary">
-          You don&apos;t need to wait. If GRIDGO can&apos;t find your payment, we&apos;ll message you before pickup.
+          We&apos;ll message you if there&apos;s a payment issue.
         </Text>
       </View>
       <PrimaryButton label="View order" onPress={onShowOrder} />

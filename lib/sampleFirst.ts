@@ -166,30 +166,28 @@ export function sampleStatusView(
         label: "Sample on its way",
         tone: "info",
         icon: "clock",
-        line: "Your sample is being made and delivered like any order. Your batch is saved until you decide.",
+        line: "Track the sample order while your batch waits.",
       };
     case "decide":
       return {
         label: "Check your sample",
         tone: "warning",
         icon: "square-pen",
-        line: "Your sample has arrived. Approve it to order the batch, or say what is wrong.",
+        line: "Check the print before ordering your batch.",
       };
     case "approved":
       return {
         label: "Approved",
         tone: "success",
         icon: "circle-check",
-        line: batch.canOrderAtHeldPrice
-          ? "Order the batch while its price is held."
-          : "The held price no longer applies. You can still order the batch at today's price.",
+        line: "Your batch will match the approved sample.",
       };
     case "ordered":
       return {
         label: "Batch ordered",
         tone: "success",
         icon: "circle-check",
-        line: "Your batch is an order now. Open it from here or from Orders.",
+        line: "Track the batch in Orders.",
       };
     case "rejected":
       return {
@@ -198,7 +196,7 @@ export function sampleStatusView(
         icon: "circle-x",
         line: batch.replacedByDraftId
           ? "You ordered a new sample for this batch."
-          : "Order a new sample with the changes you need, or cancel the batch.",
+          : "Choose a new sample or cancel this batch.",
       };
     case "cancelled":
       return {
@@ -244,16 +242,17 @@ export function defaultBatchPricing(
 
 /** Why the held price is out of reach on an approved draft, in plain words. */
 export function heldPriceNote(
-  batch: Pick<SampleBatch, "status" | "canOrderAtHeldPrice" | "heldPriceBlocker" | "heldUntil">,
+  batch: Pick<SampleBatch, "status" | "canOrderAtHeldPrice" | "canOrderAtCurrentPrice" | "heldPriceBlocker" | "heldUntil">,
 ): string | null {
   if (batch.status !== "approved" || batch.canOrderAtHeldPrice) return null;
+  const current = batch.canOrderAtCurrentPrice ? " Today's price applies." : "";
   switch (batch.heldPriceBlocker) {
     case "sample_hold_expired": {
       const until = readyByDate(batch.heldUntil);
-      return `The held price ended${until ? ` ${until}` : ""}. Today's price applies.`;
+      return `The held price ended${until ? ` ${until}` : ""}.${current}`;
     }
     case "sample_shop_changed":
-      return "Another shop made your sample, so its batch price was not held. Today's price applies.";
+      return `Another shop made your sample, so its batch price was not held.${current}`;
     default:
       return null;
   }

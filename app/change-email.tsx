@@ -1,6 +1,7 @@
+import { PrintSticker } from "@/components/PrintSticker";
 import { useUser } from "@clerk/expo";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 
 import { ErrorState } from "@/components/ErrorState";
@@ -8,7 +9,7 @@ import { FormScreen } from "@/components/FormScreen";
 import { LoadingOverlay } from "@/components/LoadingOverlay";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
-import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
+import { OTP_KEYBOARD_CLEARANCE, OtpCodeStep } from "@/components/auth/OtpCodeStep";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
 import {
@@ -52,77 +53,90 @@ export default function ChangeEmailScreen() {
   const [address, setAddress] = useState("");
   const [pending, setPending] = useState<ClerkEmailAddress | null>(null);
   const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<"send" | "resend" | "confirm" | null>(null);
+  const busy = action !== null;
+  const [resent, setResent] = useState(false);
+  const pendingAction = useRef(false);
+  useEffect(() => () => { pendingAction.current = false; }, []);
   const [problem, setProblem] = useState<string | null>(null);
   /** Clerk moved and GRIDGO did not. A notice, deliberately not an error. */
   const [split, setSplit] = useState<string | null>(null);
 
+  // The keyboard and button can both submit before React paints the overlay.
+  // Back or an account switch invalidates any late response.
+  async function perform(step: NonNullable<typeof action>, task: () => Promise<void>) {
+    if (pendingAction.current) return;
+    pendingAction.current = true;
+    setAction(step);
+    setProblem(null);
+    setResent(false);
+    try {
+      await task();
+    } finally {
+      pendingAction.current = false;
+      setAction(null);
+    }
+  }
+
+  const current = () => pendingAction.current && useSession.getState().user?.id === sessionUser?.id;
+
   async function send() {
-    if (!clerkUser || busy) return;
+    if (!clerkUser || pendingAction.current) return;
     const wrong = newEmailProblem(address, currentEmail);
     if (wrong) {
       setProblem(wrong);
       return;
     }
-
-    setBusy(true);
-    setProblem(null);
-    const outcome = await startEmailChange(clerkUser, address);
-    setBusy(false);
-
-    if (outcome.status === "ok") {
-      setPending(outcome.value);
-      setCode("");
-      return;
-    }
-    setProblem(
-      outcome.status === "already_registered" ? EMAIL_ALREADY_REGISTERED : outcome.message,
-    );
+    await perform("send", async () => {
+      const outcome = await startEmailChange(clerkUser, address);
+      if (!current()) return;
+      if (outcome.status === "ok") {
+        setPending(outcome.value);
+        setCode("");
+      } else {
+        setProblem(outcome.status === "already_registered" ? EMAIL_ALREADY_REGISTERED : outcome.message);
+      }
+    });
   }
 
   async function resend() {
-    if (!pending || busy) return;
-    setBusy(true);
-    setProblem(null);
-    const outcome = await resendEmailCode(pending);
-    setBusy(false);
-    if (outcome.status === "failed") setProblem(outcome.message);
+    if (!pending) return;
+    await perform("resend", async () => {
+      const outcome = await resendEmailCode(pending);
+      if (!current()) return;
+      if (outcome.status === "failed") setProblem(outcome.message);
+      else {
+        setCode("");
+        setResent(true);
+      }
+    });
   }
 
   async function confirm() {
-    if (!clerkUser || !pending || busy) return;
-    setBusy(true);
-    setProblem(null);
-    const outcome = await confirmEmailChange(clerkUser, pending, code);
-
-    if (outcome.status !== "ok") {
-      setBusy(false);
-      setProblem(
-        outcome.status === "already_registered"
-          ? EMAIL_ALREADY_REGISTERED
-          : outcome.message,
-      );
-      return;
-    }
-
-    // GRIDGO copies the sign-in's primary address onto the account when it
-    // reads it — unless another client's record already holds it, in which
-    // case it leaves both alone. Reading the account back is the only way to
-    // find out which of those happened.
-    await refresh();
-    setBusy(false);
-
-    const gridgoEmail = useSession.getState().user?.email ?? "";
-    if (gridgoEmail.trim().toLowerCase() === outcome.value.trim().toLowerCase()) {
-      router.back();
-      return;
-    }
-    setSplit(emailKeptByGridgo(outcome.value, gridgoEmail || "the address it had"));
+    if (!clerkUser || !pending) return;
+    await perform("confirm", async () => {
+      const outcome = await confirmEmailChange(clerkUser, pending, code);
+      if (!current()) return;
+      if (outcome.status !== "ok") {
+        setProblem(outcome.status === "already_registered" ? EMAIL_ALREADY_REGISTERED : outcome.message);
+        return;
+      }
+      // GRIDGO can keep a different email when the new one belongs to a
+      // different account. Only close once the two copies agree.
+      await refresh();
+      if (!current()) return;
+      const gridgoEmail = useSession.getState().user?.email ?? "";
+      if (gridgoEmail.trim().toLowerCase() === outcome.value.trim().toLowerCase()) {
+        router.back();
+        return;
+      }
+      setSplit(emailKeptByGridgo(outcome.value, gridgoEmail || "the address it had"));
+    });
   }
 
   if (isLoaded && !clerkUser) {
     return (
-      <FormScreen>
+      <FormScreen overScrollMode="never">
         <View className="gg-page gap-6 pt-4">
           <ErrorState
             label="Sign-in unavailable"
@@ -145,8 +159,8 @@ export default function ChangeEmailScreen() {
    */
   if (split) {
     return (
-      <FormScreen>
-        <View className="gg-page gap-8 pb-16 pt-4">
+      <FormScreen overScrollMode="never">
+        <View className="gg-page gap-5 pb-10 pt-4">
           <View className="gap-3">
             <Text className="text-h2 text-text-primary" accessibilityRole="header">
               Your sign-in moved. GRIDGO’s copy did not.
@@ -161,19 +175,24 @@ export default function ChangeEmailScreen() {
 
   if (pending) {
     return (
-      <FormScreen overlay={<LoadingOverlay visible={busy} label="Checking that code…" />}>
+      <FormScreen overScrollMode="never" bottomOffset={OTP_KEYBOARD_CLEARANCE} overlay={<LoadingOverlay visible={busy} label={action === "resend" ? "Sending a new code…" : "Checking that code…"} />}>
         <View className="gg-page gap-6 pb-16 pt-4">
           <OtpCodeStep
             heading="Check your new email"
-            body={`GRIDGO sent a six-digit code to ${pending.emailAddress}. Enter it to start signing in with that address.`}
+            body={`We sent a six-digit code to ${pending.emailAddress}.`}
             code={code}
-            onChangeCode={setCode}
+            onChangeCode={(next) => {
+              setCode(next);
+              setProblem(null);
+              setResent(false);
+            }}
             onSubmit={() => void confirm()}
             onResend={() => void resend()}
             busy={busy}
             submitLabel="Use this address"
             error={
-              problem ? <ErrorState label="Code not accepted" body={problem} /> : null
+              problem ? <ErrorState label="Couldn’t verify email" body={problem} /> :
+                resent ? <Text accessibilityLiveRegion="polite" className="text-body text-text-primary">New code sent.</Text> : null
             }
           />
           <SecondaryButton
@@ -181,6 +200,7 @@ export default function ChangeEmailScreen() {
             disabled={busy}
             onPress={() => {
               setPending(null);
+              setResent(false);
               setCode("");
               setProblem(null);
             }}
@@ -191,26 +211,26 @@ export default function ChangeEmailScreen() {
   }
 
   return (
-    <FormScreen overlay={<LoadingOverlay visible={busy} label="Sending your code…" />}>
-      <View className="gg-page gap-8 pb-16 pt-4">
+    <FormScreen overScrollMode="never" overlay={<LoadingOverlay visible={busy} label="Sending your code…" />}>
+      <View className="gg-page gap-5 pb-10 pt-4">
         <View className="gap-2">
-          <Text className="text-h2 text-text-primary" accessibilityRole="header">
-            Change your sign-in email
-          </Text>
-          <Text className="text-body text-text-secondary">
-            {currentEmail
-              ? `You sign in to GRIDGO with ${currentEmail}. Enter the address you want to use instead and GRIDGO sends it a six-digit code.`
-              : "Enter the address you want to sign in with and GRIDGO sends it a six-digit code."}
-          </Text>
+          <View className="flex-row items-center gap-3">
+            <PrintSticker name="email" size={38} />
+            <Text className="min-w-0 flex-1 text-h3 text-text-primary" accessibilityRole="header">
+              Sign-in email
+            </Text>
+          </View>
+          {currentEmail ? <Text selectable className="text-body text-text-secondary">{currentEmail}</Text> : null}
         </View>
 
         <FormField
           label="New email"
-          helper="Nothing changes until you answer the code sent to this address."
+          helper="Your email changes only after you confirm the six-digit code."
           error={problem}
         >
           <TextField
             value={address}
+            invalid={!!problem}
             onChangeText={(next) => {
               setAddress(next);
               setProblem(null);
@@ -229,7 +249,7 @@ export default function ChangeEmailScreen() {
 
         <PrimaryButton
           label={busy ? "Sending…" : "Send code"}
-          disabled={busy}
+          disabled={busy || !clerkUser}
           onPress={() => void send()}
         />
       </View>

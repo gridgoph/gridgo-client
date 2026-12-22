@@ -29,6 +29,7 @@ import { dateContinueLabel, fulfilmentStepFor } from "@/lib/requestFulfilment";
 import { userFacingError } from "@/lib/copy";
 import { closedNowLine } from "@/lib/operatingHours";
 import { needsDropoffFirst } from "@/hooks/useStartPrintJob";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useReviewCalendar } from "@/hooks/useReviewCalendar";
 import { useTimeReached } from "@/hooks/useTimeReached";
 import { useTourScreen } from "@/hooks/useTourScreen";
@@ -42,11 +43,13 @@ import { withJobRanking } from "@/store/orderRanking";
 import {
   canStep,
   closeReachedDay,
+  daysForShop,
   deadlineFor,
   earliestReadyLine,
   isPossibleDay,
   monthGrid,
   monthName,
+  monthKeyOf,
   nextMonthWithADay,
   openMonth,
   openingMonth,
@@ -144,7 +147,24 @@ function WhenStep() {
     return basketDates({ ...cart, lines: others });
   }, [cart, groupMode, lineIds]);
 
+  /** Moving a group: when its own shop can have these items ready, from the basket. */
+  const shopTimes = useMemo(() => {
+    if (!groupMode) return null;
+    const own = (lineIds ?? "").split(",").filter(Boolean);
+    return cart?.groups?.find((group) => own.length > 0 && own.every((id) => group.lineIds.includes(id)))?.scheduling ?? null;
+  }, [cart, groupMode, lineIds]);
+
   const [picked, setPicked] = useState<string | null>(null);
+  const scroll = useRef<ScrollView>(null);
+  const viewport = useRef({ height: 0, y: 0, monthTop: 0 });
+  const reduced = useReducedMotion();
+  const revealFeedback = useCallback((bottom: number) => {
+    const { height, y, monthTop } = viewport.current;
+    // The footer is outside the scroll view. Its safe area and button heights
+    // are already accounted for by the measured viewport.
+    const target = monthTop + bottom + 8 - height;
+    if (height && target > y) scroll.current?.scrollTo({ y: target, animated: !reduced });
+  }, [reduced]);
   // Season windows shade the month as a heads-up. They never decide which
   // days can be picked — that is `availability` alone.
   const seasons = useSeasonWindows((state) => state.seasons.windows);
@@ -156,7 +176,7 @@ function WhenStep() {
   // Review hours and the cutoff, for the header and a too-late today.
   const { reviewHours, cutoffMinute } = useReviewCalendar();
   const [answeredDays, setAnsweredDays] = useState<api.DeadlineDay[] | null>(null);
-  const [earliest, setEarliest] = useState<string | null>(null);
+  const [anyEarliest, setEarliest] = useState<string | null>(null);
   const [operatingStatus, setOperatingStatus] = useState<api.OperatingStatus | null>(null);
   const [availabilityFailed, setAvailabilityFailed] = useState(false);
   const [sameDayOrderBy, setSameDayOrderBy] = useState<api.SameDayOrderBy | null>(null);
@@ -170,10 +190,11 @@ function WhenStep() {
   */
   const lastOrderAt = sameDayOrderBy?.passed === false ? sameDayOrderBy.at : null;
   const cutoffReached = useTimeReached(lastOrderAt);
-  const availability = useMemo(
-    () => (answeredDays && cutoffReached && lastOrderAt ? closeReachedDay(answeredDays, lastOrderAt) : answeredDays),
-    [answeredDays, cutoffReached, lastOrderAt],
-  );
+  const availability = useMemo(() => {
+    const days = answeredDays && cutoffReached && lastOrderAt ? closeReachedDay(answeredDays, lastOrderAt) : answeredDays;
+    return days && daysForShop(days, shopTimes);
+  }, [answeredDays, cutoffReached, lastOrderAt, shopTimes]);
+  const earliest = shopTimes?.earliestReadyBy ?? anyEarliest;
   const cutoffReads = useRef(0);
   useEffect(() => {
     if (!cutoffReached || cutoffReads.current >= MAX_CUTOFF_READS) return;
@@ -210,7 +231,7 @@ function WhenStep() {
         setOperatingStatus(answer.operatingStatus ?? null);
         setSameDayOrderBy(answer.sameDayOrderBy ?? null);
         setAvailabilityFailed(false);
-        if (!monthPinned) setMonth(openingMonth(answer.days, new Date()));
+        if (!monthPinned) setMonth(openingMonth(daysForShop(answer.days, shopTimes), new Date()));
       })
       .catch(() => {
         if (alive) setAvailabilityFailed(true);
@@ -263,6 +284,7 @@ function WhenStep() {
     const found = findCategory(api.productCategoriesNow(), category ?? "")?.subcategories.find(
       (entry) => entry.code === subcategory,
     );
+    if (subcategory === "document_printing") return "documents";
     return found ? inSentence(found.name) : "this";
   }, [category, subcategory]);
 
@@ -365,13 +387,18 @@ function WhenStep() {
         up to check the date and lose the button again.
       */}
       <ScrollView
+        ref={scroll}
+        onLayout={(event) => { viewport.current.height = event.nativeEvent.layout.height; }}
+        onScroll={(event) => { viewport.current.y = event.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={32}
         className="gg-screen flex-1"
         contentContainerClassName="gg-page pb-4 pt-2"
+        overScrollMode="never"
         showsVerticalScrollIndicator={false}
       >
         {groupMode ? null : <MatchPrepNote current="date" />}
         <Text className="text-h2 text-text-primary">
-          {groupMode ? `New date for ${label ?? "these items"}` : `When do you need your ${thing}?`}
+          {groupMode ? `New date for ${label ?? "these items"}` : `When do you need ${thing}?`}
         </Text>
         {/* "Order the regular way" left Express: say what came along and what is asked again. */}
         {carriedLine && !groupMode ? (
@@ -395,11 +422,7 @@ function WhenStep() {
           <Text className="mt-1 text-body text-text-secondary">
             {earliestReadyLine(earliest, reviewHours)}
           </Text>
-        ) : (
-          <Text className="mt-1 text-body text-text-secondary">
-            Only the days a printer can actually make.
-          </Text>
-        )}
+        ) : null}
         {availability && sameDayOrderBy ? (
           <SameDayOrderByNote orderBy={sameDayOrderBy} days={availability} />
         ) : null}
@@ -409,7 +432,7 @@ function WhenStep() {
           (gridgo-api#203).
         */}
         {availability && !availabilityFailed && closedNowLine(operatingStatus) ? (
-          <Text className="mt-1 text-caption text-text-muted">{closedNowLine(operatingStatus)}</Text>
+          <Text className="mt-1 text-caption text-text-secondary">{closedNowLine(operatingStatus)}</Text>
         ) : null}
 
         {inOrder.length > 0 ? (
@@ -418,9 +441,8 @@ function WhenStep() {
 
         {availabilityFailed ? (
           <View className="gg-panel mt-4 flex-row items-center justify-between gap-3 p-3">
-            <Text className="min-w-0 flex-1 text-caption text-text-muted">
-              GRIDGO could not check which dates are possible just now. Pick the date you
-              want and we will tell you if nobody can make it.
+            <Text className="min-w-0 flex-1 text-body text-text-secondary" accessibilityLiveRegion="polite">
+              We could not check which dates are possible. We’ll check again when matching.
             </Text>
             <Pressable
               onPress={readAgain}
@@ -433,7 +455,7 @@ function WhenStep() {
           </View>
         ) : null}
 
-        <TourTarget step="when" className="mt-4">
+        <TourTarget step="when" className="mt-3" onLayout={(y) => { viewport.current.monthTop = y; }}>
           {/*
             Held until GRIDGO answers. Painting an optimistic month and then
             repainting most of it unavailable a moment later is a flicker on
@@ -442,9 +464,11 @@ function WhenStep() {
           {availability || availabilityFailed || !subcategory ? (
           <DeadlineCalendar
             daysFor={daysFor}
+            proposal={!availability}
             month={month}
             selectedDayKey={chosen}
             onSelectDay={selectDay}
+            onFeedbackLayout={revealFeedback}
             onStepMonth={stepMonth}
             canStepBack={canStep(month, -1, availability ?? [], new Date())}
             canStepForward={canStep(month, 1, availability ?? [], new Date())}
@@ -483,10 +507,12 @@ function WhenStep() {
       </ScrollView>
 
       <View className="gg-page gap-3 pb-2 pt-2">
+          {chosen && (!availability || chosen.slice(0, 7) !== monthKeyOf(month)) ? (
+            <Text className="text-center text-body text-text-secondary" accessibilityLiveRegion="polite">
+              Selected · {groupDateLabel(deadlineFor(chosen))}
+            </Text>
+          ) : null}
           <PrimaryButton
-            // The date is already the largest thing on the screen. Repeating it
-            // here wrapped the control onto two lines to say what the masthead
-            // had just said.
             label={saving ? "Saving the date…" : chosen ? (groupMode ? "Use this date" : dateContinueLabel(cart)) : "Pick a date"}
             onPress={confirm}
             disabled={!chosen || saving}
@@ -502,7 +528,7 @@ function WhenStep() {
             could have done the job.
           */}
           {groupMode ? null : (
-            <SecondaryButton label="No rush — show me anyone" onPress={() => go(null)} />
+            <SecondaryButton label="No rush · skip date" onPress={() => go(null)} />
           )}
       </View>
     </Screen>

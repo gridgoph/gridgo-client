@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react-native";
+import { cleanup, fireEvent, screen } from "@testing-library/react-native";
 
 import AcknowledgementReceiptScreen from "@/app/order/acknowledgement-receipt";
 import { ApiError } from "@/lib/api";
@@ -7,9 +7,11 @@ import { completedOrder } from "@/test/receivedOrder";
 import { refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
+let mockId: string | undefined;
+const mockDismiss = jest.fn();
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
-  useLocalSearchParams: () => ({ orderId: "ord_refund_1" }),
+  useRouter: () => ({ dismissTo: mockDismiss }),
+  useLocalSearchParams: () => ({ orderId: mockId }),
   useFocusEffect: (effect: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useEffect } = require("react");
@@ -30,6 +32,8 @@ afterEach(async () => {
 });
 
 beforeEach(() => {
+  jest.clearAllMocks();
+  mockId = "ord_refund_1";
   api.getOrder.mockResolvedValue(completedOrder());
 });
 
@@ -154,7 +158,7 @@ it("says plainly that an order delivered before receipts began has none", async 
   await renderScreen(<AcknowledgementReceiptScreen />);
 
   expect(await screen.findByText("Delivered before receipts began")).toBeTruthy();
-  expect(screen.getByText(/delivered before GRIDGO started issuing acknowledgement receipts, so it does not have one/)).toBeTruthy();
+  expect(screen.getByText(/original order receipt is still available/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "View order receipt" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "View this order" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Download receipt (PDF)" })).toBeNull();
@@ -165,9 +169,19 @@ it("tells a pick-up client that collected orders get no acknowledgement receipt"
   api.getAcknowledgementReceipt.mockResolvedValue(null);
   await renderScreen(<AcknowledgementReceiptScreen />);
 
-  expect(await screen.findByText("No acknowledgement receipt for pick-up")).toBeTruthy();
-  expect(screen.getByText(/You collect this order at GRIDGO Office, so it does not get one/)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "View order receipt" })).toBeTruthy();
+  expect(await screen.findByText("Pickup order")).toBeTruthy();
+  expect(screen.queryByText(/GRIDGO Office|what you paid/)).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "View order receipt" }));
+  expect(mockDismiss).toHaveBeenCalledWith({ pathname: "/order/receipt", params: { orderId: mockId } });
+});
+
+it("recovers an incomplete link without reading a private order", async () => {
+  mockId = undefined;
+  await renderScreen(<AcknowledgementReceiptScreen />);
+  await fireEvent.press(screen.getByRole("button", { name: "Go to Orders" }));
+  expect(mockDismiss).toHaveBeenCalledWith("/(tabs)/orders");
+  expect(api.getOrder).not.toHaveBeenCalled();
+  expect(api.getAcknowledgementReceipt).not.toHaveBeenCalled();
 });
 
 it("says the rider prepares it at the door while the order is on its way", async () => {
@@ -176,7 +190,7 @@ it("says the rider prepares it at the door while the order is on its way", async
   await renderScreen(<AcknowledgementReceiptScreen />);
 
   expect(await screen.findByText("Not issued yet")).toBeTruthy();
-  expect(screen.getByText(/Your rider prepares the acknowledgement receipt at your door/)).toBeTruthy();
+  expect(screen.getByText(/Your rider prepares this receipt at your door/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "View order receipt" })).toBeNull();
 });
 

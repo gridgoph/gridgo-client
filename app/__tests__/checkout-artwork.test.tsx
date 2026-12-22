@@ -77,7 +77,7 @@ describe("checkout and the artwork check", () => {
   it("checks a link kept on an earlier visit, and says so while it runs", async () => {
     api.checkArtworkLink.mockReturnValue(new Promise(() => {}));
     await show(checkoutCart({ lines: [checkoutLine({ artworkFileId: null, artworkLinks: [LINK] })] }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(api.checkArtworkLink).toHaveBeenCalledWith(LINK);
     expect(await screen.findByText("Checking the design link…")).toBeTruthy();
@@ -93,7 +93,7 @@ describe("checkout and the artwork check", () => {
       },
     });
     await show(checkoutCart({ lines: [checkoutLine({ artworkFileId: null, artworkLinks: [LINK] })] }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("This link is private. Open Artwork to fix it.")).toBeTruthy();
     expect(api.checkArtworkLink).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe("checkout and the artwork check", () => {
     );
     useCheckoutPayment.getState().setReference("1234567890123");
     await show(checkoutCart({ lines: [checkoutLine({ artworkFileId: null, artworkLinks: [LINK] })] }));
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
     await waitFor(() => expect(screen.queryByText("Checking the design link…")).toBeNull());
 
     await fireEvent.press(screen.getByLabelText("Place this order"));

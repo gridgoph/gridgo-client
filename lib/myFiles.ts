@@ -11,7 +11,7 @@
 import { ApiError, type CatalogItem, type SavedFile, type SavedFilesUsage, type StoredFile } from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import { isWordDocument } from "@/lib/artworkUpload";
-import { fileFormats, fileMatchesFormats } from "@/lib/listing";
+import { fileFormats, fileMatchesFormats, formatSentence } from "@/lib/listing";
 import { manilaDay } from "@/lib/organization";
 
 export const MY_FILES_ROUTE = "/my-files";
@@ -196,7 +196,7 @@ export function reuseRefusal(
   if (file.purpose !== "artwork") return "A design mockup cannot be used as print artwork.";
   if (file.unavailable) return "This file cannot be opened right now.";
   if (listing && !listingTakes(listing, file.originalFilename, file.detectedContentType)) {
-    return `${listing.name} does not take this kind of file.`;
+    return `Choose a file in ${formatSentence(fileFormats(listing))} format.`;
   }
   return null;
 }

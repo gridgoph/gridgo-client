@@ -49,5 +49,9 @@ it("a stale read and a remount keep the form locked; a failed read offers Check 
   onRead.mockClear();
   fireEvent.press(await screen.findByRole("button", { name: "Check again" }));
   expect(onRead).toHaveBeenCalledTimes(1);
+  // Read, and still waiting for a receipt: it no longer says it is checking (A-40).
+  await act(async () => useReceiptSends.getState().readSucceeded(order.id, useReceiptSends.getState().readStarted(order.id)));
+  expect(screen.getByText("GRIDGO does not have your receipt yet. Send it again.")).toBeTruthy();
+  expect(screen.queryByText(/Checking your order now/)).toBeNull();
   expect(api.payExpress).toHaveBeenCalledTimes(1);
 });

@@ -1,11 +1,13 @@
 import { PrimaryButton } from "@/components/PrimaryButton";
-import { usePlatformSettings } from "@/store/platformSettings";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Stack, useRouter } from "expo-router";
-import { Check, MessageSquare, Phone, PersonStanding } from "lucide-react-native";
+import { Check, ChevronRight, PersonStanding } from "lucide-react-native";
 import { useState } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ShopMessageButton } from "@/components/ShopMessageButton";
 import { OrderNotices } from "@/components/OrderNotices";
 import { BottomPanel, SentStepLine } from "@/components/express/AcceptFirstParts";
 import { MapBackdrop, shopOf, type ShopFacts } from "@/components/express/AcceptFirstScreen";
@@ -33,12 +35,10 @@ import { apiErrorCode } from "@/lib/whoPrints";
 import { useExpressRequest } from "@/store/expressRequest";
 import { useExpressShops } from "@/store/expressShops";
 
-/** Until in-app calling ships, Call says so instead of doing nothing. */
-export const CALL_SOON = "Calls come in a later update. Message the shop for now.";
-
 type Props = {
   order: api.Order;
   stage: Exclude<PinStage, "other">;
+  onDetails: () => void;
   now: number;
   onResult: (result: api.ExpressActionResult) => void;
 };
@@ -50,10 +50,10 @@ type Props = {
  * screen at the usual text size; the map stays behind the bottom panel, which
  * scrolls when larger text makes it taller than the screen.
  */
-export function PickupPinScreen({ order, stage, now, onResult }: Props) {
+export function PickupPinScreen({ order, stage, now, onResult, onDetails }: Props) {
   const shop = useShopFacts(order);
   const { fontScale } = useWindowDimensions();
-  if (stage === "received") return <OrderReceived order={order} shop={shop} now={now} />;
+  if (stage === "received") return <OrderReceived order={order} shop={shop} now={now} onDetails={onDetails} />;
   const express = order.expressOrder as api.ExpressOrder;
   const requestId = express.request?.requestId ?? order.id;
   return (
@@ -71,6 +71,7 @@ export function PickupPinScreen({ order, stage, now, onResult }: Props) {
         ) : (
           <OnMyWayPanel order={order} shop={shop} now={now} />
         )}
+        <DetailsLink onPress={onDetails} />
       </BottomPanel>
     </View>
   );
@@ -113,67 +114,79 @@ function readyIn(order: api.Order, now: number): { label: string; value: string 
   return { label: "Ready by", value: readyByLabel(at, now) };
 }
 
-function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts; now: number }) {
-  const insets = useSafeAreaInsets();
-  const replaceEnabled = usePlatformSettings((state) => state.settings?.expressFileReplacementEnabled === true);
+function DetailsLink({ onPress }: { onPress: () => void }) {
   const colors = useThemeColors();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel="Order details"
+      accessibilityHint="View your files, payment and help options"
+      className="gg-touch flex-row items-center gap-2 border-t border-outline-subtle pt-1"
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+      onPress={onPress}
+    >
+      <PrintSticker name="document" size={26} />
+      <Text className="flex-1 text-button text-text-primary">Order details</Text>
+      <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
+    </Pressable>
+  );
+}
+
+function OrderReceived({ order, shop, now, onDetails }: Pick<Props, "order" | "now" | "onDetails"> & { shop: ShopFacts }) {
+  const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const stackFacts = width / fontScale < 300;
+  const printing = order.expressOrder?.status === "printing";
   const router = useRouter();
   const pay = counterPay(order);
   const rows = [
     { label: shop.home ? "Printer" : "Shop", value: shop.name === "the shop" ? null : shop.name },
     { label: "Print", value: printLine(order) },
     readyIn(order, now),
-    { label: "Pay", value: pay.summary },
+    { label: "Payment", value: pay.summary },
   ].filter((row): row is { label: string; value: string } => Boolean(row.value));
-  const name = shop.name === "the shop" ? "The shop" : shop.name;
   return (
     <View className="flex-1 bg-canvas">
-      <Stack.Screen options={{ title: "Order received" }} />
+      <Stack.Screen options={{ title: expressPillCompact(fontScale) ? "Received" : "Order received" }} />
       <SentStepLine current={pay.paid ? "done" : "pay"} />
-      <View className="min-h-0 flex-1 justify-center gap-4 px-4 py-3">
-        <View className="items-center gap-3">
-          <View
-            className="h-28 w-28 items-center justify-center rounded-pill"
-            style={{ backgroundColor: `${colors.success}29` }}
-            accessible
-            accessibilityLabel="Done"
-          >
-            <View className="h-20 w-20 items-center justify-center rounded-pill bg-success">
-              <Check size={40} color={colors.printerMarkInk} strokeWidth={3} aria-hidden />
-            </View>
+      <ScrollView className="flex-1" contentContainerStyle={{ flexGrow: 1 }}>
+        <View className="grow justify-center gap-4 px-4 py-4">
+          <View className="items-center gap-2">
+            <QuickActionIcon name="start" size={72} disabled={false} />
+            <Text className="text-center text-h1 font-bold text-text-primary" accessibilityRole="header" accessibilityLiveRegion="polite">
+              {printing ? "Printing now" : "Order accepted"}
+            </Text>
+            <Text className="text-center text-body-lg text-text-secondary">
+              We&apos;ll let you know when it&apos;s ready for pickup.
+            </Text>
           </View>
-          <Text className="text-h1 font-bold text-text-primary" accessibilityRole="header">
-            Order received
-          </Text>
-          <Text className="text-center text-body-lg text-text-secondary">
-            {name} {replaceEnabled && order.expressOrder?.status === "accepted" ? "accepted your order." : "accepted your order and is printing it now."}
-          </Text>
-        </View>
-        <OrderNotices order={order} compact />
-        <View className="gap-2 rounded-card bg-surface-variant px-4 py-3">
-          {rows.map((row) => (
-            <View key={row.label} className="flex-row items-center justify-between gap-3">
-              <Text className="text-body-lg text-text-secondary">{row.label}</Text>
-              <Text className="min-w-0 shrink text-right text-body-lg font-bold text-text-primary" numberOfLines={1}>
-                {row.value}
+          <OrderNotices order={order} compact />
+          <View className="gap-2 rounded-card bg-surface-variant px-4 pb-1 pt-3">
+            {rows.map((row) => (
+              <View key={row.label} className={stackFacts ? "gap-1" : "flex-row items-baseline gap-3"} accessible>
+                <Text className="text-body text-text-secondary">{row.label}</Text>
+                <Text
+                  className={stackFacts ? "text-body font-bold text-text-primary" : "min-w-0 flex-1 text-right text-body font-bold text-text-primary"}
+                  textBreakStrategy="balanced"
+                  lineBreakStrategyIOS="standard"
+                >
+                  {row.value}
+                </Text>
+              </View>
+            ))}
+            <DetailsLink onPress={onDetails} />
+          </View>
+          <View className="flex-row items-center gap-3 px-2" accessible>
+            <PrintSticker name="key" size={36} />
+            <View className="min-w-0 flex-1 gap-1">
+              <Text className="text-body-lg font-bold text-text-primary">Pickup PIN</Text>
+              <Text className="text-body text-text-secondary">
+                Once it&apos;s ready, tap “I&apos;m on my way” to see your PIN.
               </Text>
             </View>
-          ))}
-        </View>
-        <View
-          className="flex-row items-center gap-3 rounded-card border-2 border-dashed border-outline px-4 py-3"
-          accessible
-          accessibilityLabel={"Pickup PIN. Shows when you tap I'm on my way. We'll notify you when it's ready. No lining up."}
-        >
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Text className="text-overline font-medium text-text-muted">PICKUP PIN</Text>
-            <Text className="text-body-lg font-bold text-text-primary">Shows when you tap &quot;I&apos;m on my way&quot;</Text>
           </View>
-          <Text className="min-w-0 flex-1 text-right text-caption text-text-secondary">
-            We&apos;ll notify you when it&apos;s ready. No lining up.
-          </Text>
         </View>
-      </View>
+      </ScrollView>
       <View className="gap-1 border-t border-outline-subtle px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
         <PrimaryButton
           label="Track order"
@@ -198,40 +211,6 @@ function PayRow({ order }: { order: api.Order }) {
     <View className="flex-row flex-wrap items-center justify-between gap-x-3 rounded-card bg-surface-variant px-4 py-3">
       <Text className="min-w-0 shrink text-body-lg text-text-secondary">{pay.label}</Text>
       <Text className="ml-auto text-right text-body-lg font-bold text-text-primary">{pay.value}</Text>
-    </View>
-  );
-}
-
-/** Message opens the shop chat; Call says calling is not live yet. */
-function ContactRow({ order }: { order: api.Order }) {
-  const colors = useThemeColors();
-  const router = useRouter();
-  const [calling, setCalling] = useState(false);
-  return (
-    <View className="gap-2">
-      <View className="flex-row gap-2">
-        <Pressable
-          onPress={() => router.push({ pathname: "/order/shop-chat", params: { orderId: order.id } })}
-          accessibilityRole="button"
-          className="gg-btn-secondary flex-1 flex-row items-center justify-center gap-2"
-        >
-          <MessageSquare size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-          <Text className="text-button text-text-primary">Message</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setCalling(true)}
-          accessibilityRole="button"
-          className="gg-btn-secondary flex-1 flex-row items-center justify-center gap-2"
-        >
-          <Phone size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-          <Text className="text-button text-text-primary">Call</Text>
-        </Pressable>
-      </View>
-      {calling ? (
-        <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">
-          {CALL_SOON}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -408,7 +387,7 @@ function ReadyActions({
           {error}
         </Text>
       ) : null}
-      <ContactRow order={order} />
+      <ShopMessageButton orderId={order.id} />
       <QuickMessages order={order} stage="ready" now={now} heading />
     </>
   );
@@ -475,7 +454,7 @@ function OnMyWayDetails({ order, shop, now }: { order: api.Order; shop: ShopFact
       )}
       <PayRow order={order} />
       <QuickMessages order={order} stage="on_my_way" now={now} heading={false} />
-      <ContactRow order={order} />
+      <ShopMessageButton orderId={order.id} />
     </>
   );
 }

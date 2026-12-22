@@ -47,3 +47,23 @@ it("keeps a search selection when the phone answers later", async () => {
   expect(editor.line1).toBe("Saved street");
   expect(editor.locating).toBe(false);
 });
+
+it("requires a new street after moving a saved pin and losing connectivity", async () => {
+  jest.spyOn(geocode, "reverseNominatim").mockResolvedValue({ status: "failed", message: "Offline" });
+  await render(<Harness />);
+  await act(async () => editor.loadSaved({ label: "Work", line1: "Old street", landmark: "Side gate", point: SAVED }));
+  await act(async () => editor.pickPin(GPS));
+  expect(editor.line1).toBe("");
+  expect(editor.landmark).toBe("");
+  expect(editor.ready).toBe(false);
+});
+
+it("replaces a saved landmark on a new search, preserving the client’s own edits", async () => {
+  await render(<Harness />);
+  await act(async () => editor.loadSaved({ label: "Work", line1: "Old street", landmark: "Side gate", point: SAVED }));
+  await act(async () => editor.pickSearch({ id: "s", label: "New street", line1: "New street", landmark: "Park", point: GPS }));
+  expect(editor.landmark).toBe("Park");
+  await act(async () => editor.setLandmark("Meet at reception"));
+  await act(async () => editor.pickSearch({ id: "s2", label: "Next street", line1: "Next street", landmark: "New", point: SAVED }));
+  expect(editor.landmark).toBe("Meet at reception");
+});

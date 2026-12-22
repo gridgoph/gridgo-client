@@ -403,9 +403,10 @@ export function TourCard({
 
         <View className="flex-row justify-end gap-3 pt-1">
           {backable ? (
-            <SecondaryButton label="Back" accessibilityLabel="Back to the previous tip" onPress={onBack} />
+            <SecondaryButton hug label="Back" accessibilityLabel="Back to the previous tip" onPress={onBack} />
           ) : null}
           <PrimaryButton
+            hug
             label={nextText}
             accessibilityLabel={nextText === "Done" ? "Finish the tour" : nextText}
             onPress={onNext}

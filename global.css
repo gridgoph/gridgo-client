@@ -22,6 +22,18 @@
 
 @import "nativewind/theme";
 
+/* NativeWind sets --font-sans to the phone's system font in an unlayered :root
+   rule, which beats the @theme value below. Set it again, after that import. */
+:root {
+  @media ios {
+    --font-sans: Satoshi-Regular;
+  }
+
+  @media android {
+    --font-sans: Satoshi-Regular;
+  }
+}
+
 @theme static {
   /* -- Colour (Light) -----------------------------------------------------
      Dark values live in the `prefers-color-scheme: dark` block at the end of
@@ -42,7 +54,7 @@
   /* Text */
   --color-text-primary: #1a1a1a;
   --color-text-secondary: #4a4a4a;
-  --color-text-muted: #7a7a7a;
+  --color-text-muted: #686868;
 
   /* Lines */
   --color-outline: #dcdcdc;
@@ -65,7 +77,7 @@
   /* Semantic state — always paired with an icon and a label */
   --color-success: #2e7d32;
   --color-error: #c62828;
-  --color-warning: #f57f17;
+  --color-warning: #974900;
   --color-info: #1565c0;
 
   /* Interaction overlays: hover 4%, pressed 8% */
@@ -198,7 +210,7 @@
 
     --color-text-primary: #f0f0f0;
     --color-text-secondary: #cccccc;
-    --color-text-muted: #808080;
+    --color-text-muted: #9b9b9b;
 
     --color-outline: #2e2e2e;
     --color-outline-subtle: #1e1e1e;
@@ -386,6 +398,11 @@
   @apply h-12 rounded-field border border-outline bg-surface text-body text-text-primary;
 }
 
+/** Selected values and dates can wrap at any font size. */
+@utility gg-select {
+  @apply min-h-12 flex-row items-center gap-2 rounded-field border border-outline bg-surface px-4 py-2;
+}
+
 /** Shared button box. Compose with a fill below. */
 @utility gg-btn {
   @apply h-11 min-w-11 flex-row items-center justify-center gap-2 rounded-field px-4;
@@ -408,7 +425,12 @@
 
 /* States -------------------------------------------------------------------- */
 
-/** Disabled: 38% emphasis, label stays readable. */
+/** Disabled action labels keep their own ink in both themes. */
+@utility gg-disabled-button {
+  @apply gg-btn bg-surface-variant;
+}
+
+/** Dims individual controls such as the minus button at a quantity limit. */
 @utility gg-disabled {
   @apply opacity-[0.38];
 }

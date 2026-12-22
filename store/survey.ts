@@ -2,10 +2,12 @@ import { create } from "zustand";
 
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
+import { effectiveOffsetMs } from "@/lib/serverClock";
 import {
   EMPTY_SURVEY_DRAFT,
   canSend,
   isSurveyClosed,
+  isSurveyOpen,
   surveyErrorMessage,
   toSubmission,
   type SurveyDraft,
@@ -27,7 +29,7 @@ import { useVouchers } from "@/store/vouchers";
  * countdowns already run on; the survey's "open until" reads the same clock.
  */
 
-type ReadStatus = "loading" | "ready" | "error";
+type ReadStatus = "loading" | "ready" | "error" | "unavailable";
 type Busy = "submitting" | "dismissing" | null;
 
 type SurveyState = {
@@ -58,8 +60,33 @@ type SurveyState = {
 };
 
 let generation = 0;
+// A GET started before a send/skip must never restore the old prompt.
+const reads = new Map<string, symbol>();
+
+function openFor(orderId: string, survey: api.OrderSurvey | null | undefined) {
+  const now = Date.now() + effectiveOffsetMs(useVouchers.getState().offsetMs);
+  return survey?.orderId === orderId && isSurveyOpen(survey, now);
+}
+
+function accessLost(error: unknown) {
+  return error instanceof api.ApiError && [401, 403, 404].includes(error.status);
+}
+
+function unavailable(state: SurveyState, orderId: string): Partial<SurveyState> {
+  const surveys = { ...state.surveys };
+  const drafts = { ...state.drafts };
+  delete surveys[orderId];
+  delete drafts[orderId];
+  return {
+    surveys, drafts,
+    busy: { ...state.busy, [orderId]: null },
+    errors: { ...state.errors, [orderId]: null },
+    status: { ...state.status, [orderId]: "unavailable" },
+  };
+}
 
 function adopt(set: (fn: (state: SurveyState) => Partial<SurveyState>) => void, orderId: string, read: api.OrderSurveyRead) {
+  if (read.survey !== null && read.survey?.orderId !== orderId) throw new Error("Survey order mismatch");
   useVouchers.getState().adoptClock(read.serverTime);
   set((state) => ({
     surveys: { ...state.surveys, [orderId]: read.survey },
@@ -78,30 +105,40 @@ export const useSurvey = create<SurveyState>()((set, get) => ({
   reportIntent: null,
 
   load: async (orderId) => {
-    const mine = generation;
+    if (!orderId.trim() || get().busy[orderId]) return;
+    const token = Symbol();
+    reads.set(orderId, token);
     set((state) => ({ status: { ...state.status, [orderId]: state.surveys[orderId] === undefined ? "loading" : state.status[orderId] ?? "loading" } }));
     try {
       const read = await api.getOrderSurvey(orderId);
-      if (mine !== generation) return;
+      if (reads.get(orderId) !== token) return;
       adopt(set, orderId, read);
-    } catch {
-      if (mine !== generation) return;
-      set((state) => ({ status: { ...state.status, [orderId]: "error" } }));
+    } catch (error) {
+      if (reads.get(orderId) !== token) return;
+      // Keep a local draft on connectivity loss. A revoked read cannot expose a previous reward.
+      set((state) => accessLost(error) ? unavailable(state, orderId) : { status: { ...state.status, [orderId]: "error" } });
+    } finally {
+      if (reads.get(orderId) === token) reads.delete(orderId);
     }
   },
 
   dismiss: async (orderId) => {
+    const survey = get().surveys[orderId];
+    if (get().busy[orderId] || !openFor(orderId, survey)) return false;
+    if (survey?.dismissedAt) return true;
+    reads.delete(orderId);
     const mine = generation;
     set((state) => ({ busy: { ...state.busy, [orderId]: "dismissing" }, errors: { ...state.errors, [orderId]: null } }));
     try {
       const read = await api.dismissOrderSurvey(orderId);
       if (mine !== generation) return false;
+      if (!read.survey?.dismissedAt) throw new Error("Survey dismissal not confirmed");
       adopt(set, orderId, read);
       set((state) => ({ busy: { ...state.busy, [orderId]: null } }));
       return true;
     } catch (error) {
       if (mine !== generation) return false;
-      set((state) => ({
+      set((state) => accessLost(error) ? unavailable(state, orderId) : ({
         busy: { ...state.busy, [orderId]: null },
         errors: {
           ...state.errors,
@@ -116,12 +153,14 @@ export const useSurvey = create<SurveyState>()((set, get) => ({
   submit: async (orderId) => {
     const survey = get().surveys[orderId];
     const draft = get().drafts[orderId] ?? EMPTY_SURVEY_DRAFT;
-    if (!survey || !canSend(draft) || get().busy[orderId]) return false;
+    if (!survey || !openFor(orderId, survey) || !canSend(draft) || get().busy[orderId]) return false;
+    reads.delete(orderId);
     const mine = generation;
     set((state) => ({ busy: { ...state.busy, [orderId]: "submitting" }, errors: { ...state.errors, [orderId]: null } }));
     try {
       const read = await api.submitOrderSurvey(orderId, toSubmission(draft, survey.fulfillmentKind, get().options));
       if (mine !== generation) return false;
+      if (read.survey?.status !== "submitted" && !read.survey?.submittedAt) throw new Error("Survey submission not confirmed");
       adopt(set, orderId, read);
       set((state) => {
         const drafts = { ...state.drafts };
@@ -136,7 +175,7 @@ export const useSurvey = create<SurveyState>()((set, get) => ({
       return true;
     } catch (error) {
       if (mine !== generation) return false;
-      set((state) => ({
+      set((state) => accessLost(error) ? unavailable(state, orderId) : ({
         busy: { ...state.busy, [orderId]: null },
         errors: {
           ...state.errors,
@@ -148,11 +187,13 @@ export const useSurvey = create<SurveyState>()((set, get) => ({
     }
   },
 
-  setDraft: (orderId, patch) =>
+  setDraft: (orderId, patch) => {
+    if (get().busy[orderId] || !openFor(orderId, get().surveys[orderId])) return;
     set((state) => ({
       drafts: { ...state.drafts, [orderId]: { ...(state.drafts[orderId] ?? EMPTY_SURVEY_DRAFT), ...patch } },
       errors: { ...state.errors, [orderId]: null },
-    })),
+    }));
+  },
 
   requestReport: (orderId) => set({ reportIntent: orderId }),
 
@@ -162,6 +203,7 @@ export const useSurvey = create<SurveyState>()((set, get) => ({
 
   reset: () => {
     generation++;
+    reads.clear();
     set({ surveys: {}, status: {}, options: null, drafts: {}, busy: {}, errors: {}, reportIntent: null });
   },
 }));

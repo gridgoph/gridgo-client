@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { Platform } from "react-native";
 
 import CheckoutScreen from "@/app/checkout";
 import type { Cart } from "@/lib/api";
@@ -7,6 +8,7 @@ import { useCart } from "@/store/cart";
 import { useCheckoutPayment } from "@/store/checkoutPayment";
 import { useDesignLink } from "@/store/designLink";
 import { CHECKOUT_SETTINGS, checkoutCart, checkoutLine, renderInSafeArea } from "@/test/checkoutFixtures";
+import { reviewedBasket } from "@/lib/totalChanged";
 import { agreeArtworkRights } from "@/test/legalGate";
 
 jest.mock("expo-router", () => ({
@@ -44,6 +46,9 @@ jest.mock("@/hooks/usePaymentProof", () => ({
 const api = require("@/lib/api");
 
 
+/** What the client reviewed: this basket at this price. */
+const REVIEWED = reviewedBasket(checkoutCart(), { totalMinor: null });
+
 function show(cart: Cart) {
   agreeArtworkRights(`cart:${cart.id}`);
   api.getCart.mockResolvedValue(cart);
@@ -70,7 +75,7 @@ afterEach(async () => {
  * to the basket version the client approved. One press, so its own file.
  */
 it("sends the one-tap approval for the version the client approved", async () => {
-  useApproval.getState().approve("cart:cart_1", "1");
+  useApproval.getState().approve("cart:cart_1", REVIEWED);
   api.checkoutCart.mockResolvedValue({ order: { id: "ord_1" }, invoice: { id: "inv_1" } });
   await show(checkoutCart({ lines: [checkoutLine({ approvalMethod: "one_tap" })] }));
   expect(await screen.findByRole("checkbox", { name: "I approve this order" })).toBeTruthy();
@@ -83,7 +88,7 @@ it("sends the one-tap approval for the version the client approved", async () =>
     accepted: true,
     method: "one_tap",
     expectedCartVersion: 1,
-    device: { id: expect.stringMatching(/^client-/), platform: "ios", appVersion: expect.any(String) },
+    device: { id: expect.stringMatching(/^client-/), platform: Platform.OS, appVersion: expect.any(String) },
   });
   expect(approval).not.toHaveProperty("signatureFileId");
   // A placed order's approval is spent.

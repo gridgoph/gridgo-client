@@ -1,11 +1,12 @@
 import { create } from "zustand";
 
-import { onAccountChange, ownedReads } from "@/lib/ownedReads";
+import { ownedReads } from "@/lib/ownedReads";
 import { fixMessage, memberErrorMessage, type ListTotals } from "@/lib/organizationMembers";
 import * as members from "@/lib/organizationMembersApi";
 import type { MemberListRow } from "@/lib/organizationMembersApi";
 import { LIST_ROW_LIMIT } from "@/lib/memberListCsv";
 import { useMemberInvite } from "@/store/memberInvite";
+import { lostPartnerAccess, onOfficerAccessLost } from "@/store/organizationMembers";
 
 /**
  * A member list on its way to GRIDGO: chosen, checked, fixed, saved
@@ -34,6 +35,7 @@ type State = {
   /** Rows GRIDGO stored. */
   savedCount: number;
   savedEmailCount: number;
+  skippedCount: number;
   /** Why the chosen file was not used; said beside choosing one. */
   fileError: string | null;
   /** Why a check or save did not land; said beside those. */
@@ -48,7 +50,7 @@ type State = {
   setConsent: (consent: boolean) => void;
   setFileError: (fileError: string | null) => void;
   check: () => Promise<boolean>;
-  fix: (key: string, row: MemberListRow) => Promise<boolean>;
+  fix: (key: string, row: MemberListRow, confirmedChange?: boolean) => Promise<boolean>;
   save: () => Promise<boolean>;
   backToChoose: () => void;
   /** After saving: carry on with the rows that were left out. */
@@ -69,6 +71,7 @@ const empty = () => ({
   saving: false,
   savedCount: 0,
   savedEmailCount: 0,
+  skippedCount: 0,
   fileError: null,
   error: null,
   fixing: null,
@@ -80,10 +83,26 @@ let nextKey = 0;
 const keyed = (row: MemberListRow): DraftRow => ({ ...row, key: `row-${++nextKey}` });
 const plain = ({ name, contact, memberSince }: MemberListRow): MemberListRow => ({ name, contact, memberSince });
 
+const busy = (state: State) => state.checking || state.saving || !!state.fixing;
+
 const CHECK_FAILED = "GRIDGO could not check the list. Nothing was saved. Check your connection and try again.";
 const SAVE_FAILED = "GRIDGO could not confirm the list was saved. Check your connection and try again. Nobody is added twice.";
 
-/** The rows that passed: what a save sends. */
+// Compare edits the way GRIDGO checks a CSV. A local number and its
+// international spelling refer to the same invite.
+function contactForComparison(raw: string): string {
+  const value = raw.trim().toLowerCase();
+  const mobile = /^(?:0|\+?63)(9\d{9})$/.exec(value.replace(/[\s()-]/g, ""));
+  return mobile ? `+63${mobile[1]}` : value;
+}
+
+export function changedPerson(previous: MemberListRow, next: Pick<MemberListRow, "name" | "contact">): boolean {
+  return previous.name.trim() !== next.name.trim() ||
+    contactForComparison(previous.contact) !== contactForComparison(next.contact);
+}
+
+/** Valid rows, including existing entries. The server alone knows which
+ * contacts to skip. Display totals.readyCount, never this array's length. */
 export function readyRows(state: Pick<State, "rows" | "fixes">): DraftRow[] {
   const broken = new Set(state.fixes.map((fix) => fix.key));
   return state.rows.filter((row) => !broken.has(row.key));
@@ -94,6 +113,7 @@ export const useMemberListDraft = create<State>((set, get) => ({
 
   choose: (fileName, rows) =>
     set((state) => {
+      if (busy(state) || state.step !== "choose") return {};
       const typed = state.rows.filter((row) => row.typed);
       if (typed.length + rows.length > LIST_ROW_LIMIT) {
         return { fileError: `That would be more than ${LIST_ROW_LIMIT} people. Send this list first, then the file.` };
@@ -103,30 +123,41 @@ export const useMemberListDraft = create<State>((set, get) => ({
     }),
 
   add: (row) => {
-    if (get().rows.length >= LIST_ROW_LIMIT) return false;
-    set((state) => ({ rows: [...state.rows, { ...keyed(row), typed: true }], error: null }));
+    const state = get();
+    if (busy(state) || state.step !== "choose" || state.rows.length >= LIST_ROW_LIMIT) return false;
+    set((state) => ({ rows: [...state.rows, { ...keyed(row), typed: true }], consent: false, error: null }));
     return true;
   },
 
   update: (key, row) =>
-    set((state) => ({ rows: state.rows.map((entry) => (entry.key === key ? { ...entry, ...plain(row) } : entry)), error: null })),
+    set((state) => {
+      if (busy(state) || state.step !== "choose") return {};
+      const current = state.rows.find((entry) => entry.key === key);
+      if (!current) return {};
+      return {
+        rows: state.rows.map((entry) => entry === current ? { ...entry, ...plain(row) } : entry),
+        consent: state.consent && !changedPerson(current, row),
+        error: null,
+      };
+    }),
 
   drop: (key) =>
-    set((state) => ({
+    set((state) => busy(state) ? {} : {
       rows: state.rows.filter((row) => row.key !== key),
       fixes: state.fixes.filter((fix) => fix.key !== key),
       error: null,
-    })),
+    }),
 
-  setConsent: (consent) => set({ consent, error: null }),
+  setConsent: (consent) => set((state) => busy(state) ? {} : { consent, error: null }),
   setFileError: (fileError) => set({ fileError }),
 
   check: async () => {
-    const { rows, checking } = get();
-    if (checking || !rows.length) return false;
+    const state = get();
+    const { rows, consent, step } = state;
+    if (step !== "choose" || busy(state) || !consent || !rows.length) return false;
     set({ checking: true, error: null });
     const result = await reads.run("check", () => members.checkMemberList(rows.map(plain)));
-    if (!result) return false;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return false;
     if (!result.ok) {
       set({ checking: false, error: memberErrorMessage(result.error, CHECK_FAILED) });
       return false;
@@ -144,23 +175,29 @@ export const useMemberListDraft = create<State>((set, get) => ({
     return true;
   },
 
-  fix: async (key, row) => {
-    if (get().fixing) return false;
+  fix: async (key, row, confirmedChange = false) => {
+    const state = get();
+    if (state.step !== "checked" || busy(state) || !state.consent || !state.fixes.some((fix) => fix.key === key)) return false;
+    const previous = state.rows.find((entry) => entry.key === key);
+    if (!previous || (!confirmedChange && changedPerson(previous, row))) return false;
     set({ fixing: key, fixError: null });
-    const contact = row.contact.trim().toLowerCase();
-    if (contact && readyRows(get()).some((entry) => entry.key !== key && entry.contact.trim().toLowerCase() === contact)) {
+    const contact = contactForComparison(row.contact);
+    if (contact && readyRows(get()).some((entry) => entry.key !== key && contactForComparison(entry.contact) === contact)) {
       set({ fixing: null, fixError: "Somebody else on this list has the same contact." });
       return false;
     }
     const result = await reads.run("fix", () => members.checkMemberList([plain(row)]));
-    if (!result) return false;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return false;
     if (!result.ok) {
       set({ fixing: null, fixError: memberErrorMessage(result.error, CHECK_FAILED) });
       return false;
     }
     const check = result.value;
     const problem = check.needsFix[0];
-    get().update(key, row);
+    set((current) => ({
+      rows: current.rows.map((entry) => entry.key === key ? { ...entry, ...plain(row) } : entry),
+      error: null,
+    }));
     if (problem) {
       set((state) => ({
         fixing: null,
@@ -185,10 +222,10 @@ export const useMemberListDraft = create<State>((set, get) => ({
   save: async () => {
     const state = get();
     const ready = readyRows(state);
-    if (state.saving || !ready.length || !state.consent) return false;
+    if (state.step !== "checked" || busy(state) || !state.totals.readyCount || !ready.length || !state.consent) return false;
     set({ saving: true, error: null });
     const result = await reads.run("save", () => members.saveMemberList(ready.map(plain)));
-    if (!result) return false;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return false;
     if (!result.ok) {
       set({ saving: false, error: memberErrorMessage(result.error, SAVE_FAILED) });
       return false;
@@ -206,6 +243,7 @@ export const useMemberListDraft = create<State>((set, get) => ({
       step: "saved",
       savedCount: saved.savedCount,
       savedEmailCount: saved.emailCount,
+      skippedCount: saved.alreadyListedCount,
       fixes: left,
       rows: current.rows.filter((row) => keep.has(row.key)),
       totals: NO_TOTALS,
@@ -214,8 +252,11 @@ export const useMemberListDraft = create<State>((set, get) => ({
     return true;
   },
 
-  backToChoose: () => set({ step: "choose", fixes: [], totals: NO_TOTALS, error: null }),
-  fixRest: () => set({ step: "checked", error: null }),
+  backToChoose: () => set((state) => busy(state) ? {} : {
+    step: "choose", fixes: [], totals: NO_TOTALS, error: null,
+  }),
+  fixRest: () => set((state) => state.step === "saved" && state.fixes.length
+    ? { step: "checked", error: null } : {}),
 
   reset: () => {
     reads.cancel();
@@ -223,4 +264,4 @@ export const useMemberListDraft = create<State>((set, get) => ({
   },
 }));
 
-onAccountChange(() => useMemberListDraft.getState().reset());
+onOfficerAccessLost(() => useMemberListDraft.getState().reset());

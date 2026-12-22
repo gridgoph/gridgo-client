@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorScreenState } from "@/components/ErrorState";
 import { LoadingOverlay } from "@/components/LoadingOverlay";
 import { OtherListingRow } from "@/components/OtherListingRow";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock, SkeletonLine } from "@/components/Skeleton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -18,13 +19,14 @@ import type { CartGroupListings, OtherListing } from "@/lib/api";
 import { groupDateLine } from "@/lib/basketGroups";
 import { userFacingError } from "@/lib/copy";
 import {
+  anotherShopNote,
   groupListingsEmpty,
   groupPickGone,
   groupPickInput,
   pickedFromGroupMatch,
 } from "@/lib/groupListings";
 import { prefetchListing, rememberListing } from "@/lib/listingCache";
-import { hasFullSheet, sheetListing } from "@/lib/match";
+import { hasFullSheet, readyInLine, sheetListing } from "@/lib/match";
 import { clearMatchPrefetch } from "@/lib/matchPrefetch";
 import { holdMatchSelection } from "@/lib/matchSelection";
 import { rememberOrderFlow } from "@/lib/orderFlow";
@@ -60,6 +62,7 @@ export default function AddMoreScreen() {
   const targetLabel = useBasketGroupTarget((state) => state.label);
   const targetDeadline = useBasketGroupTarget((state) => state.deadline);
   const cartId = useCart((state) => state.cartId);
+  const pickup = useCart((state) => state.cart?.fulfillmentMode === "pickup");
 
   const [group, setGroup] = useState<CartGroupListings | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +99,9 @@ export default function AddMoreScreen() {
   useLiveRefresh(["catalog", "services"], load);
 
   const listings = group?.listings ?? null;
+  const firstReady = listings && listings.length > 1 ? readyInLine(listings[0].readyBy) : null;
+  const sharedReady = firstReady && listings?.every((item) => readyInLine(item.readyBy) === firstReady)
+    ? firstReady : null;
   const onStalePhoto = usePhotoLinkRefresh(
     listings,
     useCallback(async () => (await load())?.listings ?? null, [load]),
@@ -202,7 +208,7 @@ export default function AddMoreScreen() {
   }
 
   if (group && group.listings.length === 0) {
-    const empty = groupListingsEmpty(group.emptyReason, label, deadline);
+    const empty = groupListingsEmpty(group.emptyReason, label, deadline, pickup);
     return (
       <Screen edges={["bottom"]}>
         <View className="gg-screen gg-page justify-center">
@@ -222,11 +228,18 @@ export default function AddMoreScreen() {
   return (
     <Screen edges={["bottom"]}>
       <ScrollView className="gg-screen" contentContainerClassName="gg-page pb-8 pt-2">
-        <Text className="text-h2 text-text-primary">More from {label}</Text>
-        <Text className="mt-1 text-body text-text-secondary">
-          {groupDateLine(deadline)}. Anything you add here goes out with {label}&apos;s delivery, at
-          no extra delivery fee.
-        </Text>
+        <Text accessibilityRole="header" className="text-h2 text-text-primary">More from {label}</Text>
+        <View className="mt-2 flex-row items-center gap-2">
+          <PrintSticker name={pickup ? "pin" : "clock"} size={30} />
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-body font-medium text-text-primary">
+              {pickup ? "Same pickup at GRIDGO" : "No extra delivery fee"}
+            </Text>
+            <Text className="text-caption text-text-secondary">
+              {[groupDateLine(deadline), sharedReady].filter(Boolean).join(" · ")}
+            </Text>
+          </View>
+        </View>
 
         {notice ? (
           <View
@@ -240,13 +253,14 @@ export default function AddMoreScreen() {
           </View>
         ) : null}
 
-        <View className="mt-6 gap-3">
+        <View className="mt-4 gap-2">
           {group
             ? group.listings.map((listing) => (
                 <OtherListingRow
                   key={listing.id}
                   listing={listing}
                   showPlace={false}
+                  sharedReady={Boolean(sharedReady)}
                   onPress={() => void pick(listing)}
                   onStalePhoto={onStalePhoto}
                 />
@@ -257,8 +271,7 @@ export default function AddMoreScreen() {
         {group ? (
           <View className="mt-8 gap-1">
             <Text className="text-caption text-text-muted">
-              Need something {label} does not offer? Another shop sends it as its own group, with
-              its own delivery fee.
+              {anotherShopNote(pickup)}
             </Text>
             <Pressable
               onPress={everyShop}
@@ -286,7 +299,7 @@ export default function AddMoreScreen() {
 function SkeletonRow() {
   return (
     <View aria-hidden className="gg-card-flush flex-row items-center gap-3 p-3">
-      <SkeletonBlock className="h-20 w-20 rounded-field" />
+      <SkeletonBlock className="h-16 w-16 rounded-field" />
       <View className="min-w-0 flex-1 gap-2">
         <SkeletonLine width="w-2/3" height="h-5" />
         <SkeletonLine width="w-1/2" height="h-4" />

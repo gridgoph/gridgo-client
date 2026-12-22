@@ -103,7 +103,7 @@ it.each(["empty", "failed"])("leaves no gap above categories when the featured r
   expect(screen.queryByTestId("home-notice-room")).toBeNull();
   expect(screen.queryByTestId("home-notice-pending", { includeHiddenElements: true })).toBeNull();
   expect(screen.getByText("Shop by category")).toBeTruthy();
-  expect(screen.getByLabelText("Express. Print your docs now")).toBeTruthy();
+  expect(screen.getByLabelText("Express. Print docs now")).toBeTruthy();
 });
 
 it("keeps visible cards through a failed refresh and removes the row when the feed clears", async () => {
@@ -163,7 +163,7 @@ it("renders featured prints while orders are pending and keeps waiting after a p
   await openHome();
   await advance(80);
   expect(screen.getByText("Featured flyers")).toBeTruthy();
-  expect(screen.getByLabelText("Express. Print your docs now")).toBeTruthy();
+  expect(screen.getByLabelText("Express. Print docs now")).toBeTruthy();
 
   invalidate("catalog");
   await advance(100);

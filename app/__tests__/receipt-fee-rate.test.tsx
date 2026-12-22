@@ -81,3 +81,12 @@ it("names no rate on a voucher order read from the order alone", async () => {
   expect(screen.getByText("Voucher")).toBeTruthy();
   expect(screen.getByText("₱159.50")).toBeTruthy();
 });
+
+it("omits a zero fee even if the order retains a rate", async () => {
+  api.getInvoice.mockRejectedValue(new Error("timeout"));
+  api.getOrder.mockResolvedValue({ ...bracketOrder, serviceFeeMinor: 0, serviceFeeRateBps: 1000 });
+  await render(wrap(<OrderReceiptScreen />));
+  expect(await screen.findByText("₱161.50")).toBeTruthy();
+  expect(screen.queryByText(/Service fee/)).toBeNull();
+  expect(screen.queryByText("View more")).toBeNull();
+});

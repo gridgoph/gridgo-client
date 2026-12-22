@@ -159,10 +159,11 @@ describe("ChooseCategoryScreen", () => {
     api.getProductCategories.mockReturnValue(new Promise(() => {}));
     await renderInSafeArea(<ChooseCategoryScreen />);
 
-    expect(screen.getByText("Marketing & promotional collateral")).toBeTruthy();
-    expect(screen.getByText("Corporate & event merchandise")).toBeTruthy();
-    expect(screen.getByText("Documents & publications")).toBeTruthy();
+    expect(screen.getByText("Marketing")).toBeTruthy();
+    expect(screen.getByText("Merch & events")).toBeTruthy();
+    expect(screen.getByText("Documents")).toBeTruthy();
     expect(screen.queryByText("Loading what GRIDGO prints…")).toBeNull();
+    expect(screen.getByLabelText("Search what GRIDGO prints").props.placeholder).toBe("Search products");
   });
 
   it("opens on the query Home's search handed over", async () => {
@@ -173,20 +174,23 @@ describe("ChooseCategoryScreen", () => {
     expect(await screen.findByText("6 MATCHES")).toBeTruthy();
   });
 
-  it("leads with the audience line, because that is how a client recognises themselves", async () => {
+  it("announces the same examples as the illustrated row and keeps the audience in its hint", async () => {
     await renderInSafeArea(<ChooseCategoryScreen />);
 
-    expect(
-      await screen.findByText(/Best for student orgs, HR teams, event organizers/),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(/Best for businesses, startups, and events/),
-    ).toBeTruthy();
+    const row = screen.getByRole("button", { name: "Marketing & promotional collateral. Flyers, Brochures and 4 more" });
+    expect(row.props.accessibilityHint).toMatch(/Best for businesses, startups, and events/i);
+    expect(screen.getByRole("button", { name: /corporate & event/i }).props.accessibilityHint)
+      .toMatch(/Best for student orgs, HR teams, event organizers/i);
+    expect(screen.getByText("Flyers, Brochures and 4 more")).toBeTruthy();
+    expect(screen.getByText("3D printing & scale models, Blueprint & CAD plotting and 1 more").props.numberOfLines)
+      .toBeUndefined();
+    await fireEvent.press(row);
+    expect(mockPush).toHaveBeenCalledWith("/request/marketing_collateral");
   });
 
   it("finds a subcategory by an example, not only by its name", async () => {
     await renderInSafeArea(<ChooseCategoryScreen />);
-    await screen.findByText("Marketing & promotional collateral");
+    await screen.findByText("Marketing");
 
     fireEvent.changeText(
       screen.getByLabelText("Search what GRIDGO prints"),
@@ -195,11 +199,22 @@ describe("ChooseCategoryScreen", () => {
 
     await waitFor(() => expect(screen.getByText("Custom apparel")).toBeTruthy());
     expect(screen.getByText("1 MATCH")).toBeTruthy();
+    expect(screen.getByText(/Merch & events · .*tote bag/i)).toBeTruthy();
+    expect(screen.queryByText("What are you printing?")).toBeNull();
+  });
+
+  it("keeps long misses out of the heading while the full search stays editable", async () => {
+    const pasted = "unmatched".repeat(20);
+    mockQuery = pasted;
+    await renderInSafeArea(<ChooseCategoryScreen />);
+    expect(screen.getByDisplayValue(pasted)).toBeTruthy();
+    expect(await screen.findByText("Nothing matches your search")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Browse the categories" })).toBeTruthy();
   });
 
   it("invites the client to browse instead of dead-ending on no match", async () => {
     await renderInSafeArea(<ChooseCategoryScreen />);
-    await screen.findByText("Marketing & promotional collateral");
+    await screen.findByText("Marketing");
 
     fireEvent.changeText(
       screen.getByLabelText("Search what GRIDGO prints"),
@@ -212,7 +227,7 @@ describe("ChooseCategoryScreen", () => {
 
   it("says nothing about internal codes anywhere on the screen", async () => {
     await renderInSafeArea(<ChooseCategoryScreen />);
-    await screen.findByText("Marketing & promotional collateral");
+    await screen.findByText("Marketing");
 
     for (const category of PRODUCT_CATEGORY_SEED) {
       expect(screen.queryByText(category.code)).toBeNull();
@@ -227,13 +242,13 @@ describe("CategoryScreen", () => {
   it("separates what GRIDGO is printing today from what Operations quotes", async () => {
     await renderInSafeArea(<CategoryScreen />);
 
-    expect(await screen.findByText("GRIDGO PRINTS THESE NOW")).toBeTruthy();
-    expect(screen.getByText("QUOTED BY OPERATIONS")).toBeTruthy();
-    expect(screen.getByText(/None of them is on a press today/)).toBeTruthy();
+    expect(await screen.findByLabelText(/^Custom apparel/)).toBeTruthy();
+    expect(screen.getByText("By quote")).toBeTruthy();
+    expect(screen.getByText(/Contact GRIDGO for pricing/)).toBeTruthy();
   });
 
   it("drops the group labels when there is only one group to label", async () => {
-    // No shop lists anything in this category, so "QUOTED BY OPERATIONS" would
+    // No shop lists anything in this category, so "By quote" would
     // head the only list on the screen and tell the client nothing the sentence
     // under it does not already say in words. (Specialized & Prototyping hides
     // its quotes for now, gridgo-client#505, so another category stands in.)
@@ -241,9 +256,9 @@ describe("CategoryScreen", () => {
     api.catalogBoardPage.mockResolvedValue({ shops: [] });
     await renderInSafeArea(<CategoryScreen />);
 
-    expect(await screen.findByText(/None of them is on a press today/)).toBeTruthy();
-    expect(screen.queryByText("QUOTED BY OPERATIONS")).toBeNull();
-    expect(screen.queryByText("GRIDGO PRINTS THESE NOW")).toBeNull();
+    expect(await screen.findByText(/Contact GRIDGO for pricing/)).toBeTruthy();
+    expect(screen.queryByText("By quote")).toBeNull();
+    expect(screen.queryByText(/^From ₱/)).toBeNull();
   });
 
   it("says so when Specialized & Prototyping has nothing on a press and its quotes are hidden", async () => {
@@ -252,12 +267,12 @@ describe("CategoryScreen", () => {
     await renderInSafeArea(<CategoryScreen />);
 
     expect(await screen.findByText(/Nothing here is on a press right now/)).toBeTruthy();
-    expect(screen.queryByText(/None of them is on a press today/)).toBeNull();
+    expect(screen.queryByText(/Contact GRIDGO for pricing/)).toBeNull();
   });
 
   it("makes only the subcategory GRIDGO can really print a control", async () => {
     await renderInSafeArea(<CategoryScreen />);
-    await screen.findByText("GRIDGO PRINTS THESE NOW");
+    await screen.findByLabelText(/^Custom apparel/);
 
     // A shop has custom apparel on its board, so it is tappable.
     expect(screen.getByLabelText(/Custom apparel/)).toBeTruthy();
@@ -269,7 +284,7 @@ describe("CategoryScreen", () => {
 
   it("says what it starts at, and never how many shops print it", async () => {
     await renderInSafeArea(<CategoryScreen />);
-    await screen.findByText("GRIDGO PRINTS THESE NOW");
+    await screen.findByLabelText(/^Custom apparel/);
 
     // GRIDGO's price for the shop's ₱280.00 listing; the shop's own is not drawn.
     expect(screen.getByText("From ₱308.00")).toBeTruthy();
@@ -283,7 +298,7 @@ describe("CategoryScreen", () => {
 
   it("asks when it is needed before choosing a printer, not after", async () => {
     await renderInSafeArea(<CategoryScreen />);
-    await screen.findByText("GRIDGO PRINTS THESE NOW");
+    await screen.findByLabelText(/^Custom apparel/);
 
     fireEvent.press(screen.getByLabelText(/Custom apparel/));
 
@@ -299,7 +314,7 @@ describe("CategoryScreen", () => {
   it("still asks the date first, even when distance is the client's first priority", async () => {
     usePriorities.setState({ ranking: ["distance", "speed", "cost", "quality"], loaded: true });
     await renderInSafeArea(<CategoryScreen />);
-    await screen.findByText("GRIDGO PRINTS THESE NOW");
+    await screen.findByLabelText(/^Custom apparel/);
 
     fireEvent.press(screen.getByLabelText(/Custom apparel/));
 
@@ -316,7 +331,7 @@ describe("CategoryScreen", () => {
     api.getProductCategories.mockRejectedValue(new Error("Failed to fetch"));
     await renderInSafeArea(<CategoryScreen />);
 
-    // The full name is the heading's label; the line under the header is who it is for (UX review C-14).
+    // Assistive technology can still identify the full category name.
     expect(await screen.findByLabelText("Corporate & event merchandise")).toBeTruthy();
     // A short page carries no search box or wall/list switch.
     expect(screen.queryByLabelText(/Find a sample/)).toBeNull();

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react-native";
+import { render, screen } from "@testing-library/react-native";
 import { Platform, View } from "react-native";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -15,6 +15,12 @@ const dialog = (tone: "primary" | "destructive") => (
     onCancel={jest.fn()}
   />
 );
+
+it("announces one cancel answer even when tapping outside can dismiss the dialog", async () => {
+  await render(dialog("primary"));
+  expect(screen.getByRole("button", { name: "Keep it" })).toBeEnabled();
+  expect(screen.getAllByRole("button")).toHaveLength(2);
+});
 
 describe("ConfirmDialog focus on web", () => {
   let focus: jest.SpyInstance;

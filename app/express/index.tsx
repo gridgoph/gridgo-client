@@ -1,9 +1,11 @@
 import { usePreventRemove } from "expo-router/react-navigation";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { documentsHref, oneOrderOn, oneStartHref } from "@/lib/oneOrder";
 import { Redirect, Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Text, View } from "react-native";
 
 import { ExpressStepBar } from "@/components/express/ExpressChrome";
 import { FilesStep } from "@/components/express/FilesStep";
@@ -12,6 +14,7 @@ import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
 import { cancelPrinterLocate, PrinterStep } from "@/components/express/PrinterStep";
 import { useExpressDefaultPlace } from "@/hooks/useExpressDefaultPlace";
 import { useExpressPrinterRead } from "@/hooks/useExpressPrinterRead";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { usePrinterLocations } from "@/hooks/usePrinterLocations";
 import { FormScreen } from "@/components/FormScreen";
@@ -26,7 +29,7 @@ import { currentPrinters, preparationKey, printerPickReady, useExpress, type Exp
 import { scanCopyOn } from "@/lib/scanCopy";
 import { usePlatformSettings } from "@/store/platformSettings";
 
-const TITLES: Record<ExpressStep, string> = { files: "Your files", preview: "Preview", printer: "Who prints it?", pay: "Pay" };
+const TITLES: Record<ExpressStep, string> = { files: "Your files", preview: "Preview", printer: "Who prints it?", pay: "Review" };
 /** A group member's own files stop at Preview: the host pays for everyone. */
 const GROUP_STEPS: ExpressStep[] = ["files", "preview"];
 
@@ -61,6 +64,9 @@ export default function ExpressScreen() {
 }
 
 function ExpressDraft() {
+  const scrollRef = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
+  const reducedMotion = useReducedMotion();
+  const reviewFile = () => scrollRef.current?.scrollTo?.({ y: 0, animated: !reducedMotion });
   const step = useExpress((state) => state.step);
   const files = useExpress((state) => state.files);
   const uploads = useExpress((state) => state.uploads);
@@ -73,7 +79,14 @@ function ExpressDraft() {
   const focused = useScreenFocused();
   // Blur (Alerts opened on top) cancels the map's locate attempt at once,
   // before the focus change reaches the map as a prop (review B2).
-  useFocusEffect(useCallback(() => () => cancelPrinterLocate(), []));
+  const active = useRef(false);
+  useFocusEffect(useCallback(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      cancelPrinterLocate();
+    };
+  }, []));
   const shopsOnly = useExpress((state) => state.shopsOnly);
   const verifiedOnly = useExpress((state) => state.verifiedOnly);
   const fulfilment = useExpress((state) => state.fulfilment);
@@ -91,6 +104,8 @@ function ExpressDraft() {
   const previews = useExpress((state) => state.previews);
   const groupBusy = useExpressGroup((state) => state.busy === "files");
   const groupError = useExpressGroup((state) => state.error);
+  const savedFileCount = useExpressGroup((state) => group ? state.byId[group.id]?.me.fileCount ?? 0 : 0);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const router = useRouter();
   const routeParams = useLocalSearchParams<{ plan?: string; category?: string; subcategory?: string; from?: string; scheduledDate?: string; scanCopy?: string }>();
   // Opened by "How soon do you need it?": that question is this attempt's parent on the stack.
@@ -217,16 +232,20 @@ function ExpressDraft() {
   // Saved to the group, then back to the group screen that opened this.
   const saveToGroup = async (empty = false) => {
     const current = useExpress.getState();
-    if (!current.group) return;
+    if (!current.group || current.leaving || useExpressGroup.getState().busy) return;
+    if (empty && (!savedFileCount || current.uploads.length || current.files.length)) return;
     useExpressGroup.getState().clearError();
     const saved = await useExpressGroup.getState().saveFiles(current.group.id, empty ? [] : groupFiles(current.prints));
-    if (!saved) return;
+    // A late save after Back cannot pop the next screen or leave a new draft.
+    const stillEditing = () => active.current && current.group === useExpress.getState().group;
+    if (!saved || !stillEditing()) return;
     useExpress.getState().leave();
-    requestAnimationFrame(() => router.back());
+    requestAnimationFrame(() => { if (stillEditing()) router.back(); });
   };
 
+  const emptyGroupStep = group && step === "files" && files.length === 0 && uploads.length === 0;
   const footer =
-    group && step === "files" && files.length === 0 && uploads.length === 0 ? (
+    emptyGroupStep && !savedFileCount ? null : emptyGroupStep ? (
       <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
         {groupError ? (
           <Text className="text-caption text-error" accessibilityRole="alert">
@@ -234,35 +253,45 @@ function ExpressDraft() {
           </Text>
         ) : null}
         <SecondaryButton
-          label={groupBusy ? "Saving…" : "Save with no files"}
+          label={groupBusy ? "Removing…" : "Remove my files"}
           disabled={groupBusy}
-          onPress={() => void saveToGroup(true)}
+          onPress={() => setConfirmRemove(true)}
+        />
+        <ConfirmDialog
+          visible={confirmRemove}
+          tone="destructive"
+          question="Remove your files?"
+          body="Your files won’t print with this group. You can add them again before it closes."
+          confirmLabel="Remove from group"
+          cancelLabel="Cancel"
+          onCancel={() => setConfirmRemove(false)}
+          onConfirm={() => {
+            setConfirmRemove(false);
+            void saveToGroup(true);
+          }}
         />
       </View>
     ) : group && step === "preview" ? (
       <PreviewFooter
         onContinue={() => void saveToGroup()}
         continueLabel={groupBusy ? "Saving…" : "Save my files"}
-        priceNote="Your share comes next"
+        onReview={reviewFile}
+        priceNote="Share shown next"
         busy={groupBusy}
         error={groupError}
       />
     ) : step === "files" ? (
       <View className="border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-        <Pressable
+        <PrimaryButton
+          label="Continue"
           onPress={() => useExpress.getState().goTo("preview")}
           disabled={!canContinueFiles}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canContinueFiles }}
           accessibilityHint={a3Pending ? "Choose Print on A3 or Shrink to fit A4 first" : undefined}
-          className={canContinueFiles ? "gg-btn-primary" : "gg-btn-primary gg-disabled"}
-        >
-          <Text className="text-button text-action-yellow-on">Continue</Text>
-        </Pressable>
+        />
       </View>
     ) : step === "preview" ? (
       <GuideTarget step="express.preview">
-        <PreviewFooter onContinue={() => useExpress.getState().goTo(withPrinter ? "printer" : "pay")} />
+        <PreviewFooter onReview={reviewFile} onContinue={() => useExpress.getState().goTo(withPrinter ? "printer" : "pay")} />
       </GuideTarget>
     ) : (
       <PayFooter />
@@ -291,7 +320,7 @@ function ExpressDraft() {
   }
 
   return (
-    <FormScreen footer={footer} contentContainerStyle={{ paddingBottom: 12 }}>
+    <FormScreen scrollRef={scrollRef} footer={footer} contentContainerStyle={{ paddingBottom: 12 }}>
       <Stack.Screen options={{ title: group && step === "files" ? "Your group files" : TITLES[step], gestureEnabled: !sample }} />
       {stepBar}
       <View className="gg-page pt-1">

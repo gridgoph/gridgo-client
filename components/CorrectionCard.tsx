@@ -13,6 +13,7 @@ import * as api from "@/lib/api";
 import { isArtworkBusy } from "@/lib/artworkUpload";
 import { userFacingError } from "@/lib/copy";
 import { correctionReason } from "@/lib/orderHistory";
+import { askedForProofChange } from "@/lib/orderState";
 import { formatTimelineStamp } from "@/lib/relativeTime";
 import { artworkRightsPayload, orderRightsScope, useArtworkRights } from "@/store/artworkRights";
 
@@ -36,6 +37,8 @@ export function CorrectionCard({ order, onUpdated, onOpen }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The client turned the proof down: nobody found anything wrong with the file.
+  const asked = askedForProofChange(order);
   const reason = correctionReason(order);
   const requestedAt = reason ? order.correction?.requestedAt : null;
   const replacementReady = artwork.state.phase === "stored";
@@ -70,26 +73,26 @@ export function CorrectionCard({ order, onUpdated, onOpen }: Props) {
   return (
     <View className="gap-5">
       <View className="gap-2">
-        <Text className="text-h2 text-text-primary">Replace the artwork</Text>
+        <Text className="text-h2 text-text-primary">{asked ? "Send your artwork again" : "Replace the artwork"}</Text>
         <Text className="text-body text-text-secondary">
-          This is the same job — its history, price and any payment stay exactly as they are.
-          Send a corrected file and it goes back into the same queue.
+          This is the same job — its history, price and any payment stay exactly as they are.{" "}
+          {asked ? "Send your file again and Operations checks it before anything is printed." : "Send a corrected file and it goes back into the same queue."}
         </Text>
       </View>
 
       <View className="gg-panel gap-2">
         <Text className="text-caption text-text-muted">
-          {requestedAt
+          {asked ? "You asked for a change" : requestedAt
             ? `What Operations found · ${formatTimelineStamp(requestedAt)}`
             : "What Operations found"}
         </Text>
-        <Text className="text-body-lg text-text-primary" selectable={Boolean(reason)}>
-          {reason ??
+        <Text className="text-body-lg text-text-primary" selectable={Boolean(reason) && !asked}>
+          {asked ? "Operations has your note about the proof. If the fix is in your file, change it first. If not, send the same file." : reason ??
             "Operations did not leave a note with this one. Message GRIDGO support to ask what to change before you re-send."}
         </Text>
         {order.artworkName ? (
           <Text className="text-caption text-text-muted">
-            File turned back: {order.artworkName}
+            {asked ? "File you sent" : "File turned back"}: {order.artworkName}
           </Text>
         ) : null}
       </View>
@@ -113,7 +116,7 @@ export function CorrectionCard({ order, onUpdated, onOpen }: Props) {
             ? "Sending…"
             : replacementReady
               ? "Send back to Operations"
-              : "Choose a corrected file"
+              : asked ? "Choose your file" : "Choose a corrected file"
         }
         disabled={busy || uploadBusy || (replacementReady && !rightsAgreed)}
         onPress={() => {

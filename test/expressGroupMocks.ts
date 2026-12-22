@@ -16,6 +16,7 @@ export const groupScreenMocks = {
   api: () => ({
     ...jest.requireActual("@/lib/api"),
     getExpressGroup: jest.fn(),
+    closeExpressGroup: jest.fn(),
     getExpressGroupTracking: jest.fn(),
     reviewExpressGroup: jest.fn(),
   }),

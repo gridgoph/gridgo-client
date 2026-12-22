@@ -6,9 +6,9 @@
  */
 
 import * as api from "@/lib/api";
-import type { StatementPeriod } from "@/lib/api";
 import { refusalCode, saveSignedInFile } from "@/lib/fileSave";
 import { organizationErrorMessage } from "@/lib/organization";
+import { privateFileScope } from "@/lib/privateFileScope";
 
 export type ExportFormat = "pdf" | "csv";
 
@@ -37,13 +37,17 @@ function failure(status: number, body: string): ExportResult {
 }
 
 export async function exportStatement(
-  period: StatementPeriod,
   range: { from: string; to: string },
   format: ExportFormat,
+  active: () => boolean,
 ): Promise<ExportResult> {
   const name = statementFileName(range, format);
   try {
-    const outcome = await saveSignedInFile(await api.statementExportRequest(period, format), name, MIME[format]);
+    const isCurrent = privateFileScope(active);
+    // Even when a preset crosses midnight, export the dates shown on the statement.
+    const request = await api.statementExportRequest({ kind: "custom", from: range.from, to: range.to }, format);
+    const outcome = await saveSignedInFile(request, name, MIME[format], isCurrent);
+    if (!isCurrent() || outcome.kind === "cancelled") return { ok: true, message: null };
     if (outcome.kind === "unavailable") return { ok: false, message: EXPORT_NEEDS_REBUILD };
     if (outcome.kind === "refused") return failure(outcome.status, outcome.body);
     return { ok: true, message: outcome.message };

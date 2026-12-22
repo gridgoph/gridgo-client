@@ -59,7 +59,7 @@ export function ArtworkRightsBox({
         onChange={(next) => useArtworkRights.getState().setAgreed(scope, next)}
         disabled={disabled}
         label="I have the right to print this artwork"
-        hint="It is mine, or its owner said I may print it, including any logos, photos and text in it. Required for every order."
+        hint="I own or have permission to print all logos, photos and text."
       />
       {statementError ? (
         <Text className="pl-9 text-caption text-error" accessibilityRole="alert">

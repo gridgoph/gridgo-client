@@ -20,7 +20,7 @@ export function RequestDate({ label, value, onChange }: Props & { label: string 
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={label}
         accessibilityValue={{ text: dateWords(value) || "Choose date" }}
-        className="gg-field flex-row items-center gap-2 px-3"
+        className="gg-select" accessibilityState={{ expanded: open }}
         onPress={() => { Keyboard.dismiss(); setOpen(true); }}>
         <CalendarDays size={18} color={colors.textSecondary} />
         <Text className="flex-1 text-body text-text-primary">{dateWords(value) || "Choose date"}</Text>
@@ -54,7 +54,7 @@ export function DateCalendar({ value, onChange, close, minDate }: Props & { clos
         <Screen>
           <ScrollView contentContainerStyle={{ padding: 16 }}>
             <View className="flex-row items-center justify-between">
-              <Text className="text-h3 font-bold text-text-primary">Propose a date</Text>
+              <Text className="flex-1 text-h3 font-bold text-text-primary">Propose a date</Text>
               <Pressable accessibilityRole="button" onPress={close} className="gg-touch justify-center px-3">
                 <Text className="text-button text-text-primary">Cancel</Text>
               </Pressable>

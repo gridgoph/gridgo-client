@@ -1,10 +1,12 @@
 import * as Linking from "expo-linking";
-import { Check, Copy, Link2, QrCode, Share2, Users } from "lucide-react-native";
+import { Check, ChevronRight, Copy, Link2, QrCode, Share2, Users } from "lucide-react-native";
 import { useState } from "react";
-import { Share, Text, View } from "react-native";
+import { Share, Text, useWindowDimensions, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import Svg, { Path, Rect } from "react-native-svg";
 
+import { PrintSticker } from "@/components/PrintSticker";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { Sheet } from "@/components/Sheet";
 import { claimSlip } from "@/constants/theme";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -14,6 +16,7 @@ import { copyText } from "@/lib/copyText";
 import {
   clockTime,
   deliveryShareLine,
+  filesLine,
   firstName,
   initials,
   inviteLink,
@@ -28,101 +31,60 @@ import { encodeQr, qrPath } from "@/lib/qr";
 
 const QUIET_ZONE = 4;
 
-/**
- * The group's seats: one disc per person, ink once they have files in, an
- * outline while they have none. The host's own list carries initials; a
- * member sees the same seats without anyone's name.
- */
-function Seats({ group }: { group: api.ExpressGroup }) {
-  const rows = group.members ?? null;
-  const seats = rows
-    ? rows.map((row) => ({ key: row.userId, label: initials(row.name), filled: row.fileCount > 0 }))
-    : Array.from({ length: group.people }, (_, index) => ({
-        key: String(index),
-        label: "",
-        filled: index < group.printingPeople,
-      }));
-  return (
-    <View className="flex-row flex-wrap gap-1.5" accessible accessibilityLabel={`${peopleLine(group.people)}, ${group.printingPeople} with files in`}>
-      {seats.map((seat) => (
-        <View
-          key={seat.key}
-          className={
-            seat.filled
-              ? "h-8 w-8 items-center justify-center rounded-pill bg-accent"
-              : "h-8 w-8 items-center justify-center rounded-pill border border-dashed border-text-muted bg-surface"
-          }
-        >
-          <Text className={seat.filled ? "text-caption font-bold text-accent-on" : "text-caption font-bold text-text-muted"}>
-            {seat.label}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/**
- * The top of the group: whose it is, how long is left, who has files in, and
- * what delivery comes to each. The countdown is the one big thing on screen.
- */
+/** Separate the timer from the group name so both can grow at large text sizes. */
 export function GroupHeader({ group, now, host }: { group: api.ExpressGroup; now: number; host: boolean }) {
-  const left = timeLeft(group.closesAt, now);
-  const payLeft = group.state === "checkout_open" ? timeLeft(group.payBy, now) : null;
-  const share = deliveryShareLine(group);
-  const progress = group.people > 0 ? group.printingPeople / group.people : 0;
-  const closing = clockTime(group.closesAt);
   const open = group.state === "open";
+  const target = open ? group.closesAt : group.payBy;
+  const left = timeLeft(target, now);
+  const closing = clockTime(target);
+  const share = deliveryShareLine(group);
+  const delivery = group.fulfillmentMode === "delivery";
+  const progress = group.people > 0 ? Math.min(1, group.printingPeople / group.people) : 0;
+  const groupName = host ? "Your group" : `${firstName(group.host.name)}’s group`;
+  const deadline = open ? "Files by" : host ? "Pay by" : "Host pays by";
+  const progressText = `${group.printingPeople} of ${group.people} added files`;
+
   return (
     <View className="gg-card gap-3">
-      <View className="flex-row items-start justify-between gap-3">
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-caption text-text-muted">{host ? "Your group" : `${firstName(group.host.name)}'s group`}</Text>
-          <Text className="text-h3 font-bold text-text-primary">
-            {group.fulfillmentMode === "delivery" ? "One delivery for everyone" : "One pickup for everyone"}
-          </Text>
+      <View className="flex-row items-center gap-3">
+        {delivery ? <QuickActionIcon name="track" disabled={false} size={40} /> : <PrintSticker name="bag" size={40} />}
+        <View className="min-w-0 flex-1">
+          <Text className="text-body-lg font-bold text-text-primary" accessibilityRole="header">{groupName}</Text>
+          <Text className="text-body text-text-secondary">{delivery ? "One delivery" : "Pickup · No delivery fee"}</Text>
         </View>
-        {open ? (
-          <View className="items-end" accessible accessibilityLabel={left ? `${left} left to add files` : "Files are closing"}>
-            <Text className="font-bold text-text-primary" style={{ fontSize: 28, lineHeight: 34, fontVariant: ["tabular-nums"] }}>
-              {left ?? "0:00"}
-            </Text>
-            <Text className="text-caption text-text-muted">{closing ? `left · closes ${closing}` : "left"}</Text>
-          </View>
-        ) : payLeft ? (
-          <View className="items-end" accessible accessibilityLabel={`${payLeft} left to pay`}>
-            <Text className="font-bold text-text-primary" style={{ fontSize: 28, lineHeight: 34, fontVariant: ["tabular-nums"] }}>
-              {payLeft}
-            </Text>
-            <Text className="text-caption text-text-muted">left to pay</Text>
-          </View>
+      </View>
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <Text className="text-body font-medium text-text-primary">
+          {left && closing ? `${deadline} ${closing}` : open ? "Files are closing" : "Checking payment status"}
+        </Text>
+        {left ? (
+          <Text
+            className="text-h3 font-bold text-text-primary"
+            accessibilityLabel={`${left} left to ${open ? "add files" : "pay"}`}
+            style={{ fontVariant: ["tabular-nums"] }}
+          >
+            {left}
+          </Text>
         ) : null}
       </View>
-      <Seats group={group} />
       <View className="gap-1.5">
-        <View className="h-1.5 overflow-hidden rounded-pill bg-surface-variant" accessibilityRole="progressbar" accessibilityLabel={`${group.printingPeople} of ${group.people} have added files`}>
+        <View
+          className="h-1.5 overflow-hidden rounded-pill bg-surface-variant"
+          accessibilityRole="progressbar"
+          accessibilityLabel="Files added"
+          accessibilityValue={{ min: 0, now: group.printingPeople, max: group.people, text: progressText }}
+        >
           <View className="h-1.5 rounded-pill bg-accent" style={{ width: `${Math.round(progress * 100)}%` }} />
         </View>
-        <View className="flex-row items-center justify-between gap-2">
-          <Text className="text-caption text-text-secondary">
-            {group.printingPeople} of {group.people} have files in
+        <Text className="text-caption text-text-secondary" aria-hidden>{progressText}</Text>
+        {share ? (
+          <Text className="text-caption text-text-secondary" accessibilityLabel={`Delivery ${api.formatPhp(share.shareMinor)} each${share.fareMinor != null && share.fareMinor !== share.shareMinor ? " instead of " + api.formatPhp(share.fareMinor) : ""}`}>
+            Delivery <Text className="font-bold text-text-primary">{api.formatPhp(share.shareMinor)}</Text> each
+            {share.fareMinor != null && share.fareMinor !== share.shareMinor ? (
+              <Text className="text-text-muted" style={{ textDecorationLine: "line-through" }}>  {api.formatPhp(share.fareMinor)}</Text>
+            ) : null}
           </Text>
-          {share ? (
-            <Text className="text-caption text-text-secondary" accessibilityLabel={`Delivery ${api.formatPhp(share.shareMinor)} each${share.fareMinor != null ? ` instead of ${api.formatPhp(share.fareMinor)}` : ""}`}>
-              Delivery <Text className="font-bold text-text-primary">{api.formatPhp(share.shareMinor)}</Text> each
-              {share.fareMinor != null && share.fareMinor !== share.shareMinor ? (
-                <>
-                  {"  "}
-                  <Text className="text-text-muted" style={{ textDecorationLine: "line-through" }}>
-                    {api.formatPhp(share.fareMinor)}
-                  </Text>
-                </>
-              ) : null}
-            </Text>
-          ) : group.fulfillmentMode === "pickup" ? (
-            <Text className="text-caption text-text-muted">No delivery fee</Text>
-          ) : null}
-        </View>
+        ) : null}
       </View>
     </View>
   );
@@ -130,7 +92,7 @@ export function GroupHeader({ group, now, host }: { group: api.ExpressGroup; now
 
 function MoneyRow({ label, value, strong = false, struck = null }: { label: string; value: string; strong?: boolean; struck?: string | null }) {
   return (
-    <View className="flex-row items-center justify-between py-0.5">
+    <View className="flex-row flex-wrap items-center justify-between gap-x-3 py-0.5">
       <Text className={strong ? "text-body font-bold text-text-primary" : "text-body text-text-secondary"}>{label}</Text>
       <Text className={strong ? "text-body font-bold text-text-primary" : "text-body text-text-primary"}>
         {struck ? (
@@ -162,18 +124,38 @@ export function MyShareCard({
 }) {
   const view = shareView(group.me);
   const delivery = group.fulfillmentMode === "delivery";
+  const estimated = group.state === "open" || group.state === "checkout_open";
   const fare = host ? (group.deliveryFeeMinor ?? null) : null;
   const hostName = firstName(group.host.name);
+  if (!host && !estimated && !delivery && view.kind === "priced" && view.owedMinor === view.printsMinor) {
+    const owes = view.owedMinor > 0;
+    return (
+      <View className="gg-card gap-2">
+        <View className="flex-row items-center gap-3">
+          <PrintSticker name="wallet" size={36} />
+          <View className="min-w-0 flex-1">
+            <Text className="text-body font-bold text-text-primary">
+              {!owes ? "Nothing to repay" : group.me.paidBack ? `You paid ${hostName}` : `You owe ${hostName}`}
+            </Text>
+            <Text className="text-caption text-text-secondary">{filesLine(group.me.fileCount)} · {pagesLine(view.pages)}</Text>
+          </View>
+        </View>
+        <Text className="text-h2 text-text-primary">{api.formatPhp(view.owedMinor)}</Text>
+        {owes && !group.me.paidBack ? <Text className="text-body text-text-secondary">Pay by cash or e-wallet.</Text> : null}
+        {children}
+      </View>
+    );
+  }
   return (
     <View className="gg-card gap-2">
-      <Text className="text-body-lg font-bold text-text-primary">{host ? "Your prints" : group.me.paidBack ? "Your share" : "What you owe"}</Text>
+      <Text className="text-body-lg font-bold text-text-primary">{host ? "Your prints" : view.kind === "none" ? "Your files" : group.me.paidBack || estimated ? "Your share" : "What you owe"}</Text>
       {view.kind === "none" ? (
         <Text className="text-body text-text-secondary">
-          {host ? "Add your own files, or just collect everyone's." : "Add your files to see your share."}
+          {host ? "You can host without printing." : "Add your files to see your share."}
         </Text>
       ) : view.kind === "pending" ? (
         <Text className="text-body text-text-secondary">
-          {filesLineFor(group.me.fileCount)} · {pagesLine(view.pages)}. No shop can price it right now; your share shows once one can.
+          {filesLine(group.me.fileCount)} · {pagesLine(view.pages)}. Waiting for a printer’s price.
         </Text>
       ) : (
         <View className="gap-0.5">
@@ -187,24 +169,20 @@ export function MyShareCard({
           ) : null}
           <View className="my-1 h-px bg-outline-subtle" />
           {host ? (
-            <MoneyRow label="Your part" value={api.formatPhp(view.owedMinor)} strong />
+            <MoneyRow label={estimated ? "Estimated share" : "Your part"} value={api.formatPhp(view.owedMinor)} strong />
           ) : (
-            <MoneyRow label={group.me.paidBack ? `You paid ${hostName}` : `You owe ${hostName}`} value={api.formatPhp(view.owedMinor)} strong />
+            <MoneyRow label={group.me.paidBack ? `You paid ${hostName}` : estimated ? "Estimated share" : `You owe ${hostName}`} value={api.formatPhp(view.owedMinor)} strong />
           )}
         </View>
       )}
-      {!host && !group.me.paidBack ? (
+      {!host && !group.me.paidBack && view.kind === "priced" && view.owedMinor > 0 ? (
         <Text className="text-caption text-text-muted">
-          {hostName} pays GRIDGO for everyone and receives all the prints. Pay {hostName} back in cash or by e-wallet.
+          {estimated ? `${hostName} pays at checkout. Repay them outside the app.` : `Pay ${hostName} back by cash or e-wallet.`}
         </Text>
       ) : null}
       {children}
     </View>
   );
-}
-
-function filesLineFor(count: number): string {
-  return `${count} ${count === 1 ? "file" : "files"}`;
 }
 
 /** One person in the host's list: files, pages, and what they owe. */
@@ -214,66 +192,65 @@ export function MemberRow({
   divided,
   onManage,
   showPaidBack,
+  hideAmount = false,
 }: {
   member: api.ExpressGroupAmount;
   isHostRow: boolean;
   divided: boolean;
   onManage: (() => void) | null;
   showPaidBack: boolean;
+  hideAmount?: boolean;
 }) {
   const colors = useThemeColors();
   const view = shareView(member);
-  const facts =
-    // Once files lock, "yet" promises something that cannot come.
-    view.kind === "none" ? (showPaidBack ? "No files" : "No files yet") : `${filesLineFor(member.fileCount)} · ${pagesLine(member.pageCount ?? 0)}`;
-  const owed = view.kind === "priced" ? api.formatPhp(view.owedMinor) : view.kind === "pending" ? "Not priced" : "—";
+  const { fontScale } = useWindowDimensions();
+  const facts = !member.fileCount ? "No files" : `${filesLine(member.fileCount)} · ${pagesLine(member.pageCount ?? 0)}`;
+  // Without any files the host can still cover the difference on whole-peso delivery shares.
+  const adjustment = isHostRow && !member.fileCount && member.amountOwedMinor != null && member.amountOwedMinor !== 0;
+  const amount = adjustment ? member.amountOwedMinor : view.kind === "priced" ? view.owedMinor : null;
+  const owed = hideAmount ? null : amount == null ? (view.kind === "pending" ? "Not priced" : null)
+    : amount < 0 ? `−${api.formatPhp(-amount)}` : api.formatPhp(amount);
+  const caption = adjustment ? "Delivery rounding" : isHostRow ? "Your part" : member.paidBack ? "Paid back" : amount === 0 ? "Nothing owed" : showPaidBack ? "Not paid back" : "Owes you";
+  const label = [member.name, facts, owed && caption, owed].filter(Boolean).join(". ");
   const content = (
     <>
-      <View className={member.fileCount > 0 ? "h-9 w-9 items-center justify-center rounded-pill bg-accent" : "h-9 w-9 items-center justify-center rounded-pill border border-dashed border-text-muted"}>
-        <Text className={member.fileCount > 0 ? "text-caption font-bold text-accent-on" : "text-caption font-bold text-text-muted"}>
-          {initials(member.name)}
-        </Text>
+      {fontScale < 1.4 ? (
+        <View aria-hidden className={member.fileCount > 0 ? "h-9 w-9 items-center justify-center rounded-pill bg-accent" : "h-9 w-9 items-center justify-center rounded-pill bg-surface-variant"}>
+          <Text className={member.fileCount > 0 ? "text-caption font-bold text-accent-on" : "text-caption font-bold text-text-secondary"}>
+            {initials(member.name)}
+          </Text>
+        </View>
+      ) : null}
+      <View className="min-w-0 flex-1 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <View className="gap-0.5" style={{ flexBasis: 124, flexGrow: 1, maxWidth: "100%" }}>
+          <Text className="text-body font-medium text-text-primary">
+            {isHostRow ? `${member.name} (you)` : member.name}
+          </Text>
+          <Text className="text-caption text-text-secondary">{facts}</Text>
+        </View>
+        {owed ? (
+          <View className="max-w-full gap-0.5" style={{ alignItems: fontScale > 1.35 ? "flex-start" : "flex-end" }}>
+            <Text className="text-body font-bold text-text-primary">{owed}</Text>
+            {amount != null ? <Text className={member.paidBack && !isHostRow ? "text-caption text-success" : "text-caption text-text-secondary"}>{caption}</Text> : null}
+          </View>
+        ) : null}
       </View>
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body font-medium text-text-primary" numberOfLines={1}>
-          {isHostRow ? `${member.name} (you)` : member.name}
-        </Text>
-        <Text className="text-caption text-text-muted" numberOfLines={1}>
-          {facts}
-        </Text>
-      </View>
-      <View className="items-end gap-0.5">
-        <Text className="text-body font-bold text-text-primary">{isHostRow ? (view.kind === "priced" ? api.formatPhp(view.owedMinor) : "—") : owed}</Text>
-        {showPaidBack && !isHostRow ? (
-          member.paidBack ? (
-            <View className="flex-row items-center gap-1">
-              <Check size={12} color={colors.success} strokeWidth={2.5} aria-hidden />
-              <Text className="text-caption text-success">Paid back</Text>
-            </View>
-          ) : (
-            <Text className="text-caption text-text-muted">Not paid back</Text>
-          )
-        ) : isHostRow ? (
-          <Text className="text-caption text-text-muted">Your part</Text>
-        ) : (
-          <Text className="text-caption text-text-muted">Owes you</Text>
-        )}
-      </View>
+      {onManage ? <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} aria-hidden /> : null}
     </>
   );
-  const row = divided ? "min-h-14 flex-row items-center gap-3 border-t border-outline-subtle px-4 py-2" : "min-h-14 flex-row items-center gap-3 px-4 py-2";
+  const row = divided ? "min-h-14 flex-row items-center gap-3 border-t border-outline-subtle px-4 py-3" : "min-h-14 flex-row items-center gap-3 px-4 py-3";
   return onManage ? (
     <Pressable
       onPress={onManage}
       accessibilityRole="button"
-      accessibilityLabel={`${member.name}. ${facts}. ${owed}. Manage`}
+      accessibilityLabel={`${label}. Manage`}
       className={row}
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
       {content}
     </Pressable>
   ) : (
-    <View className={row} accessible accessibilityLabel={`${member.name}. ${facts}. ${owed}`}>
+    <View className={row} accessible accessibilityLabel={label}>
       {content}
     </View>
   );
@@ -292,7 +269,7 @@ export function MembersCard({
   const members = group.members ?? [];
   return (
     <View className="gap-2">
-      <View className="flex-row items-end justify-between">
+      <View className="flex-row flex-wrap items-end justify-between gap-x-2">
         <Text className="text-body-lg font-bold text-text-primary">Everyone</Text>
         <Text className="text-caption text-text-muted">{peopleLine(group.people)}</Text>
       </View>
@@ -308,8 +285,8 @@ export function MembersCard({
           />
         ))}
         {group.totalMinor != null && group.printingPeople > 0 ? (
-          <View className="flex-row items-center justify-between border-t border-outline-subtle px-4 py-3">
-            <Text className="text-body font-bold text-text-primary">Group total</Text>
+          <View className="flex-row flex-wrap items-center justify-between gap-x-3 border-t border-outline-subtle px-4 py-3">
+            <Text className="text-body font-bold text-text-primary">{group.state === "open" || group.state === "checkout_open" ? "Estimated total" : "Group total"}</Text>
             <Text className="text-body font-bold text-text-primary">{api.formatPhp(group.totalMinor)}</Text>
           </View>
         ) : group.quoteStatus === "pending" && group.printingPeople > 0 ? (
@@ -346,7 +323,7 @@ export function ManageSheet({
   const colors = useThemeColors();
   const view = shareView(member);
   return (
-    <Sheet open={member != null} onClose={onClose} title={member?.name ?? ""} subtitle={view.kind === "priced" ? `Owes you ${api.formatPhp(view.owedMinor)}` : undefined}>
+    <Sheet open={member != null} onClose={onClose} title={member?.name ?? ""} subtitle={view.kind === "priced" ? `${member?.paidBack ? "Paid back" : "Owes you"} ${api.formatPhp(view.owedMinor)}` : undefined}>
       <View className="gap-3 px-4 pb-2 pt-3">
         <Pressable
           onPress={() => member && onPaidBack(!member.paidBack)}
@@ -360,7 +337,7 @@ export function ManageSheet({
           </View>
           <View className="min-w-0 flex-1">
             <Text className="text-body font-medium text-text-primary">Paid me back</Text>
-            <Text className="text-caption text-text-muted">For your own tracking. GRIDGO never collects from them.</Text>
+            <Text className="text-caption text-text-muted">Only you record repayments.</Text>
           </View>
         </Pressable>
         {error ? (
@@ -370,7 +347,7 @@ export function ManageSheet({
         ) : null}
         {canRemove ? (
           <Pressable onPress={onRemove} disabled={busy} accessibilityRole="button" className="gg-btn-secondary">
-            <Text className="text-button text-error">Remove from group</Text>
+            <Text className="shrink text-center text-button text-error">Remove from group</Text>
           </Pressable>
         ) : null}
         <Pressable onPress={onClose} accessibilityRole="button" className="min-h-11 items-center justify-center">
@@ -516,7 +493,7 @@ export function GroupRail({ index, mode }: { index: number; mode: string }) {
           />
         ))}
       </View>
-      <View className="flex-row justify-between">
+      <View className="flex-row flex-wrap justify-between gap-x-3">
         <Text className={index === 0 ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted"}>{stops[0]}</Text>
         {index > 0 && index < stops.length - 1 ? <Text className="text-caption font-bold text-text-primary">{stops[index]}</Text> : null}
         <Text className={index === stops.length - 1 ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted"}>
@@ -533,7 +510,7 @@ export function GroupCodeCard({ code, kind, place = null }: { code: string; kind
   return (
     <View className="gg-card items-center gap-1" accessible accessibilityLabel={`${kind === "pickup" ? "Pickup" : "Delivery"} code ${code.split("").join(" ")}`}>
       <Text className="text-body text-text-secondary">{kind === "pickup" ? "Your pickup code" : "Your delivery code"}</Text>
-      <Text className="font-bold text-text-primary" style={{ fontSize: 44, lineHeight: 52, letterSpacing: 4 }}>
+      <Text className="w-full text-center font-bold text-text-primary" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 44, lineHeight: 52, letterSpacing: 4 }}>
         {shown}
       </Text>
       <Text className="text-center text-caption text-text-muted">

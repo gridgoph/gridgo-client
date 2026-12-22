@@ -63,7 +63,7 @@ describe("after the date", () => {
     useCart.setState({ cartId: "cart_1", cart: basket({ fulfillmentMode: "delivery", dropoff: HOME }) });
     await renderInSafeArea(<WhenScreen />);
 
-    fireEvent.press(screen.getByText("No rush — show me anyone"));
+    fireEvent.press(screen.getByText("No rush · skip date"));
 
     expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({ pathname: "/request/rank" }));
     expect(useJobFulfilment.getState().choice).toEqual({ fulfillmentMode: "delivery", dropoff: HOME });
@@ -76,7 +76,7 @@ describe("after the date", () => {
     useCart.setState({ cartId: "cart_1", cart: basket(null) });
     await renderInSafeArea(<WhenScreen />);
 
-    fireEvent.press(screen.getByText("No rush — show me anyone"));
+    fireEvent.press(screen.getByText("No rush · skip date"));
 
     expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({ pathname: "/request/rank" }));
     expect(useJobFulfilment.getState().choice).toBeNull();

@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
+import { pagePadding, typography } from "@/constants/theme";
+import type { HomePromotion } from "@/lib/homePromos";
+
 export const TILE_INSET = 13; // 1pt border + 12pt padding
 
 /**
@@ -29,11 +32,27 @@ export function tileIntrinsicHeight(bodyHeight: number): number {
 /**
  * Stack Home's lower Smart and Promo/Express tiles into one full-width column
  * when enlarged text would force mid-word breaks ("FOUN / DING / USER",
- * "Davao / Go") inside a half-width tile. At 1.0x (and 1.35x on ordinary
- * phones) the two-column row stays untouched.
+ * "Davao / Go") inside a half-width tile. A long promotion on any page
+ * would otherwise stretch the adjacent job card for the entire rotation.
  */
-export function homeTilesStack(windowWidth: number, fontScale: number): boolean {
-  return fontScale >= 1.5 || (fontScale > 1.25 && windowWidth < 360);
+export function homeTilesStack(
+  windowWidth: number,
+  fontScale: number,
+  promos: readonly HomePromotion[] = [],
+): boolean {
+  if (fontScale >= 1.5 || (fontScale > 1.25 && windowWidth < 360)) return true;
+
+  // Budget about two lines each at half an em per character. Decide before
+  // layout so the shorter full-width measurement can't flip us back to a row.
+  const column = (windowWidth - 2 * pagePadding - 12) / 2 - 2 * TILE_INSET;
+  return promos.some(({ name, linkText, tapAction }) => {
+    const titleWidth = column - (tapAction === "link" ? 20 : 0);
+    const linkWidth = column - 16; // arrow and gap
+    return (
+      name.length * typography.h3.fontSize * fontScale > 4 * titleWidth ||
+      linkText.length * typography.caption.fontSize * fontScale > 4 * linkWidth
+    );
+  });
 }
 
 /**
@@ -51,15 +70,17 @@ type Props = {
   title?: ReactNode;
   subtitle?: ReactNode;
   footer?: ReactNode;
+  centerBody?: boolean;
   /** Reports the card's unstretched content height so its row twin can match it. */
   onIntrinsicHeight?: (height: number) => void;
 };
 
-export function HomeTileSlots({ top, title, subtitle, footer, onIntrinsicHeight }: Props) {
+export function HomeTileSlots({ top, title, subtitle, footer, centerBody, onIntrinsicHeight }: Props) {
   return (
     <View className="grow">
       <View
         testID="tile-slot-body"
+        style={centerBody ? { marginTop: "auto" } : undefined}
         onLayout={
           onIntrinsicHeight
             ? (event) => {

@@ -62,7 +62,7 @@ describe("ArtworkScreen with several files and links", () => {
     expect(screen.getByLabelText("Remove Logo PDF")).toBeTruthy();
     // The limit, as a meter and in words.
     expect(screen.getByLabelText("4 of 10 files and links used")).toBeTruthy();
-    expect(screen.getByText("6 more files or links can go on this item.")).toBeTruthy();
+    expect(screen.getByText("4 of 10")).toBeTruthy();
     expect(screen.getByLabelText("Upload more from phone")).toBeTruthy();
     expect(screen.getByText("Add a design link")).toBeTruthy();
     expect(screen.getByLabelText("Go to checkout").props.accessibilityState).toMatchObject({ disabled: false });

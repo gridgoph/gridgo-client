@@ -21,7 +21,7 @@ describe("the shared buttons", () => {
     }
   });
 
-  it("dim and refuse a press the same way when disabled", async () => {
+  it("keep a readable label on the inactive surface and refuse disabled actions", async () => {
     await render(
       <>
         <PrimaryButton label="Place order" disabled />
@@ -31,7 +31,9 @@ describe("the shared buttons", () => {
     for (const label of ["Place order", "Delete account"]) {
       const button = screen.getByRole("button", { name: label });
       expect(button.props.accessibilityState).toEqual({ disabled: true });
-      expect(button.props.className).toContain("gg-disabled");
+      expect(button).toBeDisabled();
+      expect(button.props.className).toBe("gg-disabled-button");
+      expect(screen.getByText(label).props.className).toContain("text-text-muted");
     }
   });
 
@@ -48,8 +50,23 @@ describe("the shared buttons", () => {
     expect(screen.queryByText("icon")).toBeNull();
   });
 
+  it("clears a previous busy announcement when an async action completes", async () => {
+    const { rerender } = await render(<SecondaryButton label="Uploading" busy disabled />);
+    expect(screen.getByRole("button", { name: "Uploading" }).props.accessibilityLabel).toBe("Uploading");
+    await rerender(<SecondaryButton label="Choose another photo" busy={false} />);
+    expect(screen.getByRole("button", { name: "Choose another photo" }).props.accessibilityLabel).toBe("Choose another photo");
+    expect(screen.getByRole("button", { name: "Choose another photo" }).props.accessibilityState)
+      .toEqual({ disabled: false, busy: false });
+  });
+
   it("sit level with a text field when asked", async () => {
     await render(<SecondaryButton label="Add" tall />);
     expect(styleOf("Add")).toMatchObject({ height: "auto", minHeight: 48 });
   });
+});
+
+it("gives Android the current label when a file button becomes a different action", async () => {
+  const { rerender } = await render(<SecondaryButton label="Choose a different file" busy={false} />);
+  await rerender(<SecondaryButton label="Add one by one" />);
+  expect(screen.getByRole("button", { name: "Add one by one" }).props.accessibilityLabel).toBe("Add one by one");
 });

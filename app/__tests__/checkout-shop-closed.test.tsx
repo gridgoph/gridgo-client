@@ -207,7 +207,7 @@ describe("a basket line from a shop closed for now", () => {
     api.getCart.mockResolvedValue(basket);
     useCart.setState({ cart: basket });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.getByText("Closed for now")).toBeTruthy();
     expect(
@@ -226,7 +226,7 @@ describe("a basket line from a shop closed for now", () => {
     api.getCart.mockResolvedValue(basket);
     useCart.setState({ cart: basket });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     expect(screen.queryByText(/closed for now/i)).toBeNull();
   });
@@ -242,7 +242,7 @@ describe("a basket line from a shop closed for now", () => {
     api.getCart.mockResolvedValue(basket);
     useCart.setState({ cart: basket });
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     const place = screen.getByLabelText("Place this order");
     expect(place).toBeDisabled();

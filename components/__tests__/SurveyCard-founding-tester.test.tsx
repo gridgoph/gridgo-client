@@ -22,7 +22,7 @@ it("says the survey is a Founding Tester step whose voucher comes with all five,
   show(survey({ rewardProgram: "founding_tester" }));
   await render(<SurveyCard orderId={ORDER} primary />);
 
-  expect(screen.getByText("Counts as your Founding User survey step. Your voucher comes with all five steps.")).toBeTruthy();
+  expect(screen.getByText("Founding User step. Finish all five to qualify for a voucher.")).toBeTruthy();
   expect(screen.queryByText(/₱/)).toBeNull();
 });
 
@@ -35,5 +35,5 @@ it("keeps the survey programme's ₱15 voucher line", async () => {
 it("draws the issued Founding Tester voucher's own amount once the answers are in", async () => {
   show(sentSurvey({ rewardProgram: "founding_tester", rewardStatus: "founding_tester", reward: voucher({ valueMinor: 2500 }) }));
   await render(<SurveyCard orderId={ORDER} primary />);
-  expect(screen.getByText("Your ₱25.00 voucher is in your wallet. Open for its code.")).toBeTruthy();
+  expect(screen.getByText("View your one-time ₱25.00 Founding User voucher.")).toBeTruthy();
 });

@@ -32,9 +32,6 @@ jest.mock("@/lib/api", () => {
   };
 });
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const api = require("@/lib/api");
-
 function renderInSafeArea(ui: ReactElement) {
   return render(ui, {
     wrapper: ({ children }) => (
@@ -67,16 +64,16 @@ beforeEach(() => {
 });
 
 /**
- * Home's header is the mark, the basket and the light/dark switch (client#335).
+ * Home's header is the mark, the basket and the appearance picker (client#335).
  * Chat moved into the "+" sheet, where it sits with its hours and unread count.
  */
 describe("Home's header controls", () => {
-  it("carries the cart and the theme switch beside the mark, and no chat", async () => {
+  it("carries the cart and the theme picker beside the mark, and no chat", async () => {
     await renderInSafeArea(<HomeScreen />);
 
     expect(await screen.findByLabelText("Your order, empty")).toBeTruthy();
-    expect(screen.getByLabelText("Light theme")).toBeTruthy();
-    expect(screen.getByLabelText("Dark theme")).toBeTruthy();
+    expect(screen.queryByLabelText("Light theme")).toBeNull();
+    expect(screen.getByLabelText("Choose theme")).toBeTruthy();
     expect(screen.queryByLabelText("Chat")).toBeNull();
     expect(screen.getByLabelText("GRIDGO Business")).toBeTruthy();
     expect(screen.queryByText("Rina Cruz")).toBeNull();

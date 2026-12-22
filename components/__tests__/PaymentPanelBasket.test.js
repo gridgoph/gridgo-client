@@ -33,10 +33,10 @@ jest.mock("@/components/ConfirmDialog", () => ({ ConfirmDialog: "ConfirmDialog" 
 jest.mock("@/components/ErrorState", () => ({ ErrorState: "ErrorState" }));
 jest.mock("@/components/form/FormField", () => ({ FormField: "FormField" }));
 jest.mock("@/components/form/TextField", () => ({ TextField: "TextField" }));
+jest.mock("@/components/PrintSticker", () => ({ PrintSticker: "PrintSticker" }));
 jest.mock("@/components/PaymentProofRow", () => ({ PaymentProofRow: "PaymentProofRow" }));
 jest.mock("@/components/PrimaryButton", () => ({ PrimaryButton: "PrimaryButton" }));
 jest.mock("@/components/SecondaryButton", () => ({ SecondaryButton: "SecondaryButton" }));
-jest.mock("@/components/ReceiptProofViewer", () => ({ ReceiptProofViewer: "ReceiptProofViewer" }));
 jest.mock("@/components/QrPaySheet", () => ({ QrPaySheet: "QrPaySheet", paymentQrFromSettings: (settings) => settings?.paymentQr }));
 jest.mock("@/components/SpecRow", () => ({ SpecRow: "SpecRow" }));
 let view;
@@ -63,6 +63,21 @@ it("asks for the basket's one payment and sends it to the basket, never to the g
   expect(mockSubmitPayment).not.toHaveBeenCalled();
   expect(mockGetOrder).toHaveBeenCalledWith("ord_b");
   expect(mockOnSubmitted.mock.calls[0][0].state).toBe("initial_payment_review");
+});
+it.each([
+  ["payment_proof_already_used", "That receipt was already used on another order. Attach the receipt for this payment."],
+  ["payment_reference_already_used", "That reference was already used on another order. Check the reference number on your receipt."],
+])("says what to change after %s, and keeps what was entered", async (error, line) => {
+  const { ApiError } = require("@/lib/api");
+  mockSubmitBasket.mockRejectedValue(Object.assign(new ApiError(error), { body: { error } }));
+  await act(async () => { view = create(React.createElement(PaymentPanel, { order, installment: "downpayment", basket, onSubmitted: mockOnSubmitted })); });
+  await act(async () => view.root.findByType("PrimaryButton").props.onPress());
+  await act(async () => view.root.findByType("ConfirmDialog").props.onConfirm());
+  expect(view.root.findAllByType("ErrorState").find((node) => node.props.label === "Not sent").props.body).toBe(line);
+  expect(useOrderPayment.getState().reference).toBe("1234567890123");
+  expect(view.root.findByType("PaymentProofRow").props.state.fileId).toBe("receipt-1");
+  expect(mockSubmitBasket).toHaveBeenCalledTimes(1);
+  expect(mockOnSubmitted).not.toHaveBeenCalled();
 });
 it("says the one payment covers every shop while it is checked", async () => {
   const pending = { ...order, state: "initial_payment_review", payments: { ...order.payments, initial: { status: "pending_confirmation", amountMinor: 24800, reference: "1234567890123" } } };

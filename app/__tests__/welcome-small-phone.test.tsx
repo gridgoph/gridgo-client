@@ -41,6 +41,6 @@ describe("Welcome on a small phone", () => {
     expect(await screen.findByRole("button", { name: label })).toBeTruthy();
     expect(screen.getByText("Already have an account")).toBeTruthy();
     // UX review C-27: the subline says what a student or small shop does here.
-    expect(screen.getByText("Send a file, pick a shop near you, pick it up.")).toBeTruthy();
+    expect(screen.getByText("Send a file and find a printer that fits your deadline and budget.")).toBeTruthy();
   });
 });

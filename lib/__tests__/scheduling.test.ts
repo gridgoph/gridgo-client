@@ -80,7 +80,7 @@ describe("why a day cannot be had, in plain words", () => {
     ["gridgo_closed", "GRIDGO is closed this day."],
     ["outside_operating_hours", "Not today: GRIDGO is closed right now."],
     ["after_dispatch_cutoff", "Too late for today: the 4:00 PM cutoff has passed."],
-    ["before_shortest_time", "Before the shop's shortest time. The earliest is Wed 21 Oct."],
+    ["before_shortest_time", "Too soon to print. Try Wed 21 Oct or later."],
     ["no_eligible_listing", "No printer on GRIDGO offers this yet, so no date can be promised."],
     [
       "review_production_delivery_exceeds_deadline",

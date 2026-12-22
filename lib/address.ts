@@ -75,6 +75,13 @@ export function parseAddress(stored: string | null | undefined): AddressParts {
   return { line1: segments.join(", "), barangay, landmark };
 }
 
+/** Older addresses have a separate barangay. More recent ones may contain
+ * commas in a street, floor or unit. Keep both parts in the single input. */
+export function editableAddress(stored: string | null | undefined) {
+  const { line1, barangay, landmark } = parseAddress(stored);
+  return { line1: [line1, barangay].filter(Boolean).join(", "), landmark };
+}
+
 export type AddressCheck = {
   ok: boolean;
   /** Which field to fix, so the screen can point at it. */

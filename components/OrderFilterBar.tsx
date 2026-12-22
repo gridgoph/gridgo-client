@@ -1,6 +1,7 @@
-import { Check, ChevronDown, Search, X } from "lucide-react-native";
+import { SearchField } from "@/components/form/SearchField";
+import { Check, ChevronDown } from "lucide-react-native";
 import { useState } from "react";
-import { ScrollView, Text, TextInput, View, type TextStyle } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { Sheet } from "@/components/Sheet";
@@ -58,54 +59,22 @@ export function OrderFilterBar({
   shown,
 }: Props) {
   const colors = useThemeColors();
-  const [focused, setFocused] = useState(false);
   const [sorting, setSorting] = useState(false);
 
   return (
-    <View className="gap-3">
-      <View
-        className={
-          focused
-            ? "flex-row items-center gap-3 rounded-field border-2 border-accent bg-surface px-3"
-            : "flex-row items-center gap-3 rounded-field border border-outline bg-surface px-3"
-        }
-      >
-        <Search
-          size={18}
-          color={colors.textMuted}
-          strokeWidth={2}
-          aria-hidden
-        />
-        <TextInput
-          className="h-12 flex-1 text-body text-text-primary"
-          style={NO_NATIVE_OUTLINE}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          value={query}
-          onChangeText={onQueryChange}
-          placeholder="Find a job"
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          accessibilityLabel="Find a job by name or specification"
-        />
-        {query ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-            onPress={() => onQueryChange("")}
-            className="gg-touch items-center justify-center"
-          >
-            <X size={18} color={colors.textSecondary} strokeWidth={2} />
-          </Pressable>
-        ) : null}
-      </View>
+    <View className="gap-2">
+      <SearchField
+        value={query}
+        onChange={onQueryChange}
+        placeholder="Find a job"
+        label="Find a job by name, reference or specification"
+      />
 
       {/* Bled to the screen edge: the page's own 16px inset moves onto the
           scrolling content, so a chip that continues past the edge reads as
           more to come rather than as a chip somebody cut in half. */}
       <ScrollView
+        overScrollMode="never"
         horizontal
         showsHorizontalScrollIndicator={false}
         className="-mx-4"
@@ -123,17 +92,17 @@ export function OrderFilterBar({
       </ScrollView>
 
       <View className="flex-row items-center justify-between gap-3">
-        <Text className="shrink text-caption text-text-muted" numberOfLines={1}>
+        <Text className="shrink text-caption text-text-secondary" numberOfLines={1}>
           {counts === null ? "Updating counts…" : shown === 1 ? "1 job" : `${shown} jobs`}
         </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Sort: ${sortLabel(sort).toLowerCase()}. Change the order.`}
           onPress={() => setSorting(true)}
-          className="gg-touch -mr-2 flex-row items-center gap-1 px-2"
+          className="gg-touch max-w-full shrink flex-row items-center gap-1"
           style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
         >
-          <Text className="text-button text-text-primary">{sortLabel(sort)}</Text>
+          <Text className="shrink text-body font-medium text-text-primary">{sortLabel(sort)}</Text>
           <ChevronDown
             size={16}
             color={colors.textPrimary}
@@ -204,28 +173,25 @@ function FilterChip({
       onPress={onPress}
       className={
         selected
-          ? "h-9 flex-row items-center gap-2 rounded-pill border border-accent bg-surface-high px-3"
-          : "h-9 flex-row items-center gap-2 rounded-pill border border-outline bg-surface px-3"
+          ? "min-h-11 flex-row items-center gap-1.5 rounded-pill border border-action-yellow bg-action-yellow px-3"
+          : "min-h-11 flex-row items-center gap-1.5 rounded-pill border border-outline bg-surface px-3"
       }
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : empty ? 0.45 : 1 })}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : empty && !selected ? 0.65 : 1 })}
     >
       <Text
         className={
           selected
-            ? "text-button text-text-primary"
-            : "text-button font-normal text-text-secondary"
+            ? "text-button text-action-yellow-on"
+            : "text-body text-text-secondary"
         }
       >
         {label}
       </Text>
       <Text
-        className={selected ? "text-caption text-text-secondary" : "text-caption text-text-muted"}
+        className={selected ? "text-caption text-action-yellow-on" : "text-caption text-text-secondary"}
       >
         {count ?? "–"}
       </Text>
     </Pressable>
   );
 }
-
-/** RN Web draws its own focus ring; the field already has one. */
-const NO_NATIVE_OUTLINE = { outline: "none" } as unknown as TextStyle;

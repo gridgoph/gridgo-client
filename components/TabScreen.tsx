@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { View } from "react-native";
 
 import { Screen } from "@/components/Screen";
+import { useQuickActions } from "@/store/quickActions";
 
 /**
  * A main tab: canvas and status-bar inset.
@@ -10,5 +12,15 @@ import { Screen } from "@/components/Screen";
  * screen, so it can never drift onto one tab and off another.
  */
 export function TabScreen({ children }: { children: ReactNode }) {
-  return <Screen edges={["top"]}>{children}</Screen>;
+  const covered = useQuickActions((state) => state.open);
+  return (
+    <View
+      className="flex-1"
+      pointerEvents={covered ? "none" : "auto"}
+      accessibilityElementsHidden={covered}
+      importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+    >
+      <Screen edges={["top"]}>{children}</Screen>
+    </View>
+  );
 }

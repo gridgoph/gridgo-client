@@ -38,7 +38,7 @@ export function FacebookButton({ onPress, disabled }: Props) {
   );
 }
 
-function FacebookMark() {
+export function FacebookMark() {
   return (
     <View aria-hidden>
       <Svg width={18} height={18} viewBox="0 0 24 24">

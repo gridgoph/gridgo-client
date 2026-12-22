@@ -35,13 +35,15 @@ it("checks the typed password with the sign-in, then sends one deletion request"
   send.mockResolvedValue({ id: "prq_1", kind: "deletion", status: "pending", requestedAt: "2026-10-09T02:00:00.000Z", dueAt: "2026-10-24T02:00:00.000Z" });
   await renderScreen(<DeleteAccountScreen />);
 
-  expect(screen.getByText("CONFIRM IT IS YOU")).toBeTruthy();
+  expect(screen.getByText("Confirm your identity")).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
 
-  fireEvent.changeText(screen.getByLabelText("Your password"), "secret-pass");
+  expect(screen.getByRole("button", { name: "Delete my account" })).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText("Your password"), "secret-pass");
   await waitFor(() => expect(screen.getByLabelText("Your password").props.value).toBe("secret-pass"));
 
-  fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
+  expect(screen.getByLabelText("Your password").props.onSubmitEditing).toBeUndefined();
+  await fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
 
   await waitFor(() => expect(screen.getByText("Request sent")).toBeTruthy());
   expect(mockStart).toHaveBeenCalledWith({ level: "first_factor" });

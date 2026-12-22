@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import * as api from "@/lib/api";
 import { groupFixture, readyPickupTracking } from "@/test/expressGroup";
@@ -20,6 +20,24 @@ it("shows the host every share, the split fare, and Close and check out", async 
   expect(screen.getByText("₱51.10")).toBeTruthy();
   expect(screen.getByText("Invite people")).toBeTruthy();
   expect(screen.getByLabelText("Delivery ₱13.00 each instead of ₱25.00")).toBeTruthy();
+});
+
+it("lets the host keep collecting, then opens checkout only after the API locks the files", async () => {
+  const open = groupFixture({ closesAt: new Date(Date.now() + 4 * 60_000).toISOString() });
+  const router = jest.requireMock<typeof import("expo-router")>("expo-router").useRouter();
+  await renderGroup("u_host", open);
+  await fireEvent.press(await screen.findByText("Close and check out"));
+  await fireEvent.press(screen.getByRole("button", { name: "Keep collecting" }));
+  expect(api.closeExpressGroup).not.toHaveBeenCalled();
+  jest.mocked(api.closeExpressGroup).mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ ...open, state: "checkout_open", payBy: open.closesAt });
+  await fireEvent.press(screen.getByText("Close and check out"));
+  await fireEvent.press(screen.getByRole("button", { name: "Lock files and continue" }));
+  expect(router.push).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByText("Close and check out"));
+  await fireEvent.press(screen.getByRole("button", { name: "Lock files and continue" }));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: "/express/group/checkout", params: { id: "grp_1" } }));
+  expect(api.closeExpressGroup).toHaveBeenCalledTimes(2);
 });
 
 // gridgo-client#452 and gridgo-api#414: only the host gets the code and the use-or-cancel choice.
@@ -45,4 +63,19 @@ it("names the hub-free pickup shop once GRIDGO has said which one", async () => 
   await renderGroup("u_host", groupFixture(ordered), readyPickupTracking({ pickupCode: "236096", shopDecision: decision }));
   expect(await screen.findByText("Show it at Second Test Shop · Poblacion. Only you can see it.")).toBeTruthy();
   expect(api.getExpressGroupTracking).toHaveBeenCalledWith("grp_1");
+});
+
+it("shows a host without files the rounding difference that balances the total", async () => {
+  await renderGroup("u_host", groupFixture({ closesAt: new Date(Date.now() + 60_000).toISOString() }));
+  expect(await screen.findByText("Delivery rounding")).toBeTruthy();
+  expect(screen.getByText("−₱1.00")).toBeTruthy();
+  expect(screen.getByText("₱51.10")).toBeTruthy();
+});
+
+it("stops offering group edits or an invite after the deadline before the sweep arrives", async () => {
+  await renderGroup("u_host", groupFixture({ closesAt: new Date(Date.now() - 60_000).toISOString() }));
+  expect(await screen.findByText("Files are closing")).toBeTruthy();
+  expect(screen.queryByText("Close and check out")).toBeNull();
+  expect(screen.queryByText("Invite people")).toBeNull();
+  expect(screen.queryByText("Add my files")).toBeNull();
 });

@@ -32,7 +32,7 @@ it("says when delivery opens and offers Pick up to look, and calls no shop Close
   seedWhoPrints({ fulfilment: "delivery", printers: printersRead([off("lovis", "Lovis"), off("dara", "Dara")]), shops: [] });
   await renderScreen(<PrinterStep />);
 
-  expect(screen.getByText("No printer can take this Express order")).toBeTruthy();
+  expect(screen.getByText("Express unavailable")).toBeTruthy();
   expect(screen.getByText("Delivery opens at 8:00 AM tomorrow. Switch to Pick up to see which shops can take it now.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Switch to Pick up" })).toBeTruthy();
   expect(screen.queryByText(/available now/)).toBeNull();

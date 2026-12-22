@@ -57,6 +57,13 @@ it("asks how soon before repeating a document order, with the past job prepared 
   expect(useReorderJob.getState().job).toMatchObject({ subcategory: "document_printing", lineId: null });
 });
 
+it("keeps how each file was printed, for an answer of as soon as possible", async () => {
+  const item = { ...DOCS_ORDER.productionItems[0], artworkAttachments: [{ kind: "file", fileId: "f_doc" }] };
+  const setting = { fileId: "f_doc", copies: 2, paper: "a4" };
+  await reorder({ ...DOCS_ORDER, productionItems: [item], expressOrder: { printSettings: [setting] } } as never);
+  expect(useReorderJob.getState().job?.prints).toEqual([{ fileId: "f_doc", setting }]);
+});
+
 it("repeats any other product straight into the date step, as before", async () => {
   await reorder(CURRENT_FLOW_ORDER as never);
 

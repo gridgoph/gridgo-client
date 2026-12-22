@@ -41,6 +41,17 @@ describe("Scan and Copy client UI", () => {
     expect(screen.queryByText("I have a paper copy")).toBeNull();
   });
 
+  // An API from before Scan and Copy sends no such setting at all, even with a draft left on the phone.
+  it("hides the paper-copy entry when the settings have no scanAndCopy", async () => {
+    usePlatformSettings.setState({ settings: BASE_SETTINGS });
+    useExpress.getState().addPaperOriginal("a4");
+    await renderScreen(<FilesStep />);
+    expect(BASE_SETTINGS).not.toHaveProperty("scanAndCopy");
+    expect(screen.queryByTestId("scan-copy-entry-button")).toBeNull();
+    expect(screen.queryByTestId("scan-copy-dropoff-notice")).toBeNull();
+    expect(screen.queryByText(/paper copy|paper original/i)).toBeNull();
+  });
+
   it("shows 'I have a paper copy' with NEW tag when scanAndCopy is on", async () => {
     usePlatformSettings.setState({
       settings: { ...BASE_SETTINGS, scanAndCopy: { enabled: true, minimumScanFeeMinor: 500 } },

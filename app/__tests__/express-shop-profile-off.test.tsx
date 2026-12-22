@@ -37,7 +37,7 @@ it("with the switch off the map asks nothing and draws today's cards", async () 
   expect(await screen.findByText("Closed now")).toBeTruthy();
   expect(screen.queryByTestId("shop-profile")).toBeNull();
   tapPin("shop_b");
-  expect(await screen.findByRole("button", { name: "Send order" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Review order" })).toBeTruthy();
   expect(screen.queryByTestId("shop-sheet-preview")).toBeNull();
   expect(screen.queryByText("See shop")).toBeNull();
   expect(api.getShopProfile).not.toHaveBeenCalled();

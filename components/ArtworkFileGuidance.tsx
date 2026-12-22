@@ -35,8 +35,14 @@ type Props = {
  */
 export function ArtworkFileGuidance({ file, guidance, accepting, disabled, onAccept, onReplace }: Props) {
   const colors = useThemeColors();
-  const facts = fileFacts(file, guidance);
   const warnings = file.warnings ?? [];
+  // A warning already names the file's colour or both DPI figures. Retain
+  // unmatched facts, including those from older projections.
+  const facts = fileFacts(file, guidance).filter((fact) => !warnings.some((warning) =>
+    fact.id === "resolution"
+      ? warning.code === "low_resolution" && warning.effectiveDpi === file.effectiveDpi && warning.minimumDpi === guidance.minimumDpi
+      : warning.code === "color_mode" && warning.colorMode === file.colorMode && (file.colorMode === "rgb" || file.colorMode === "mixed"),
+  ));
   if (!facts.length && !warnings.length) return null;
 
   return (
@@ -52,6 +58,7 @@ export function ArtworkFileGuidance({ file, guidance, accepting, disabled, onAcc
         </View>
       ) : null}
 
+      {warnings.length ? <Text className="text-caption text-text-secondary">{REPRINT_NOTE}</Text> : null}
       {warnings.map((warning) => {
         const copy = warningCopy(warning);
         const accepted = isAccepted(warning);
@@ -99,29 +106,24 @@ export function ArtworkFileGuidance({ file, guidance, accepting, disabled, onAcc
         );
       })}
 
-      {warnings.length ? (
-        <>
-          {onReplace ? (
-            <Pressable
-              onPress={onReplace}
-              disabled={disabled}
-              accessibilityRole="button"
-              accessibilityLabel="Upload a new file"
-              accessibilityHint="The new file takes this one's place on the item"
-              accessibilityState={{ disabled }}
-              className={
-                disabled
-                  ? "gg-disabled min-h-11 flex-row items-center justify-center gap-2 rounded-field border border-outline bg-surface px-4"
-                  : "min-h-11 flex-row items-center justify-center gap-2 rounded-field border border-outline bg-surface px-4"
-              }
-              style={({ pressed }) => (pressed && !disabled ? { opacity: 0.8 } : undefined)}
-            >
-              <Upload size={16} color={colors.textPrimary} strokeWidth={2.5} aria-hidden />
-              <Text className="text-button text-text-primary">Upload a new file</Text>
-            </Pressable>
-          ) : null}
-          <Text className="text-caption text-text-muted">{REPRINT_NOTE}</Text>
-        </>
+      {warnings.length && onReplace ? (
+        <Pressable
+          onPress={onReplace}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel="Upload a new file"
+          accessibilityHint="The new file takes this one's place on the item"
+          accessibilityState={{ disabled }}
+          className={
+            disabled
+              ? "gg-disabled min-h-11 flex-row items-center justify-center gap-2 rounded-field border border-outline bg-surface px-4"
+              : "min-h-11 flex-row items-center justify-center gap-2 rounded-field border border-outline bg-surface px-4"
+          }
+          style={({ pressed }) => (pressed && !disabled ? { opacity: 0.8 } : undefined)}
+        >
+          <Upload size={16} color={colors.textPrimary} strokeWidth={2.5} aria-hidden />
+          <Text className="shrink text-center text-button text-text-primary">Upload a new file</Text>
+        </Pressable>
       ) : null}
     </View>
   );

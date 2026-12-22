@@ -55,7 +55,7 @@ it("draws one Founding 30 line for the whole order and a ₱0.00 total", async (
   useCart.setState({ cartId: "cart_1", cart: applied, loading: false, busy: false, error: null, hydrated: true });
 
   await renderInSafeArea(<CheckoutScreen />);
-  await screen.findByText("WHAT GRIDGO IS PRINTING");
+  await screen.findByText("Your order");
 
   expect(screen.getByLabelText("Founding 30, minus ₱69.00")).toBeTruthy();
   expect(screen.getAllByTestId("voucher-discount-row")).toHaveLength(1);

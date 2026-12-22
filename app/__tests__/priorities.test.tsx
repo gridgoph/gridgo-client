@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -63,6 +63,29 @@ describe("PrioritiesScreen", () => {
     for (const label of ["Quality", "Speed", "Distance"]) {
       expect(rankOf(label)).toBe("Not ranked");
     }
+  });
+
+  it("uses saved preferences that arrive after a direct link opens", async () => {
+    usePriorities.setState({ loaded: false, loading: true });
+    await renderInSafeArea(<PrioritiesScreen />);
+    await act(async () => usePriorities.setState({
+      ranking: ["cost", "quality", "distance", "speed"], loaded: true, loading: false,
+    }));
+    expect(rankOf("Cost")).toBe("Ranked 1");
+    expect(screen.getByLabelText("Saved")).toBeDisabled();
+  });
+
+  it("keeps a partial first-time choice editable while the saved list arrives", async () => {
+    await renderInSafeArea(<PrioritiesScreen />);
+    await fireEvent.press(screen.getByLabelText("Speed"));
+    await act(async () => usePriorities.setState({ ranking: ["cost", "quality", "distance", "speed"] }));
+    expect(rankOf("Speed")).toBe("Ranked 1");
+    expect(rankOf("Quality")).toBe("Not ranked");
+    await fireEvent.press(screen.getByLabelText("Quality"));
+    expect(rankOf("Quality")).toBe("Ranked 2");
+    await fireEvent.press(screen.getByLabelText("Restore saved order"));
+    expect(rankOf("Cost")).toBe("Ranked 1");
+    expect(screen.getByLabelText("Saved")).toBeDisabled();
   });
 
   it("stamps a number on each priority as it is tapped", async () => {

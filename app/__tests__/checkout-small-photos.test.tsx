@@ -97,7 +97,7 @@ describe("checkout line photo small copies (gridgo-api#629)", () => {
         ],
       }),
     );
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     const photos = screen.getAllByTestId("sample-photo-image");
     expect(photos).toHaveLength(2);

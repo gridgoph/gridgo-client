@@ -1,5 +1,6 @@
-import { Clock } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { useState } from "react";
+import { ChevronDown, ChevronUp, Clock } from "lucide-react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { StatusChip } from "@/components/StatusChip";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -37,6 +38,7 @@ type Stop = { key: string; label: string; value: string; detail?: string | null;
  */
 export function ReviewScheduleCard({ view, variant, hours, closures = [] }: Props) {
   const colors = useThemeColors();
+  const [expanded, setExpanded] = useState(false);
   const readyBy = readyByDate(view.readyBy);
 
   const title =
@@ -54,6 +56,8 @@ export function ReviewScheduleCard({ view, variant, hours, closures = [] }: Prop
         ? "A GRIDGO closure moved your review. Your ready-by date stays the same."
         : "GRIDGO is closed now. Your order is in, and nothing more is needed from you.";
 
+  const reviewTime = capitalise(view.reviewAt) ?? "When GRIDGO opens";
+  const readyTime = readyBy ?? "GRIDGO confirms after review";
   const stops: Stop[] = [
     ...(variant === "checkout"
       ? [{ key: "now", label: "Place your order and pay", value: "Now", current: true }]
@@ -61,7 +65,7 @@ export function ReviewScheduleCard({ view, variant, hours, closures = [] }: Prop
     {
       key: "review",
       label: "Artwork review",
-      value: capitalise(view.reviewAt) ?? "When GRIDGO opens",
+      value: reviewTime,
       detail: view.length ? `${capitalise(view.length)}, during opening hours` : null,
     },
     {
@@ -69,10 +73,34 @@ export function ReviewScheduleCard({ view, variant, hours, closures = [] }: Prop
       // Before the order exists it is an estimate; once placed it is GRIDGO's
       // promise, and a review delay never moves it.
       label: variant === "checkout" ? "Ready by, estimated" : "Ready by",
-      value: readyBy ?? "GRIDGO confirms after review",
+      value: readyTime,
       detail: readyBy ? "Counts the review, printing and delivery" : null,
     },
   ];
+
+  // Keep both dates in view. The full timeline, duration and opening hours
+  // are available without pushing the items and their prices off screen.
+  if (variant === "checkout" && view.closed && !view.delayed && !expanded) {
+    return (
+      <Pressable
+        className="gg-card flex-row items-start gap-3"
+        testID="review-schedule"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: false }}
+        accessibilityHint="Shows the full review schedule and opening hours."
+        onPress={() => setExpanded(true)}
+      >
+        <Clock size={20} color={colors.info} aria-hidden />
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-caption text-text-secondary">Ready by, estimated</Text>
+          <Text className="text-body font-bold text-text-primary">{readyTime}</Text>
+          <Text className="text-caption text-text-secondary">Artwork review · {reviewTime}</Text>
+          <Text className="text-caption text-text-secondary">You can order while we’re closed.</Text>
+        </View>
+        <ChevronDown size={18} color={colors.textSecondary} aria-hidden />
+      </Pressable>
+    );
+  }
 
   return (
     <View className="gg-card gap-4" testID="review-schedule">
@@ -114,6 +142,17 @@ export function ReviewScheduleCard({ view, variant, hours, closures = [] }: Prop
         <Text className="text-caption text-text-muted">
           GRIDGO reviews artwork {hours.join("; ")}, Davao time.
         </Text>
+      ) : null}
+      {expanded ? (
+        <Pressable
+          className="gg-touch flex-row items-center justify-center gap-2"
+          accessibilityRole="button"
+          accessibilityState={{ expanded: true }}
+          onPress={() => setExpanded(false)}
+        >
+          <Text className="text-button text-text-primary">Hide schedule details</Text>
+          <ChevronUp size={16} color={colors.textSecondary} aria-hidden />
+        </Pressable>
       ) : null}
     </View>
   );

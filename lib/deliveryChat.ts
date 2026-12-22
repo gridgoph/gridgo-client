@@ -115,7 +115,7 @@ export function senderLabel(message: Pick<DeliveryChatMessage, "mine">): string 
   return message.mine ? "You" : "Rider";
 }
 
-export type DeliveryChatUnavailable = { title: string; body: string };
+export type DeliveryChatUnavailable = { title: string; body: string; waiting?: boolean };
 
 /**
  * The API's `error` code. Read off the body rather than through `instanceof
@@ -137,13 +137,14 @@ export function deliveryChatUnavailable(error: unknown): DeliveryChatUnavailable
   if (code === "delivery_chat_closed") {
     return {
       title: "These messages were removed",
-      body: "Messages with your rider are removed one day after delivery. For anything about this order, message GRIDGO.",
+      body: "Rider chat ends a day after delivery. Message GRIDGO for help with your order.",
     };
   }
   if (code === "delivery_chat_not_available") {
     return {
+      waiting: true,
       title: "No rider to message yet",
-      body: "You can message your rider once one takes this delivery. Jobs collected at GRIDGO Office have no rider to message.",
+      body: "Chat opens when a rider takes your delivery. Office pickups don’t use rider chat.",
     };
   }
   if (code === "forbidden" || code === "order_not_found") {

@@ -1,8 +1,9 @@
 import {
   PRIORITIES,
   displayOrder,
+  movePriority,
+  priorityDrag,
   isCompleteRanking,
-  rankOf,
   rankingSentence,
   sameRanking,
   togglePlacement,
@@ -10,7 +11,7 @@ import {
 } from "@/lib/priorities";
 
 describe("isCompleteRanking", () => {
-  it("accepts all three, each once", () => {
+  it("accepts all four, each once", () => {
     expect(isCompleteRanking(["speed", "quality", "cost", "distance"])).toBe(true);
   });
 
@@ -46,15 +47,6 @@ describe("togglePlacement", () => {
   });
 });
 
-describe("rankOf", () => {
-  it("counts from one, and answers null for anything unplaced", () => {
-    const order: Priority[] = ["distance", "quality"];
-    expect(rankOf(order, "distance")).toBe(1);
-    expect(rankOf(order, "quality")).toBe(2);
-    expect(rankOf(order, "speed")).toBeNull();
-  });
-});
-
 describe("rankingSentence", () => {
   it("reads the finished order back in the order it matches on", () => {
     expect(rankingSentence(["speed", "distance", "cost", "quality"])).toBe(
@@ -82,7 +74,6 @@ describe("displayOrder", () => {
     const drawn = displayOrder(order);
 
     expect(drawn).toEqual(["quality", "speed", "distance", "cost"]);
-    expect(drawn.map((priority) => rankOf(order, priority))).toEqual([1, 2, 3, 4]);
   });
 
   it("puts what is not ranked yet underneath, in the usual order", () => {
@@ -97,5 +88,43 @@ describe("sameRanking", () => {
     expect(sameRanking(["quality", "speed", "distance", "cost"], ["quality", "speed", "cost", "distance"])).toBe(false);
     expect(sameRanking(["quality", "speed"], ["quality", "speed", "cost", "distance"])).toBe(false);
     expect(sameRanking(null, ["quality", "speed", "cost", "distance"])).toBe(false);
+  });
+});
+
+it("moves a factor without dropping other ranks or changing the saved order", () => {
+  const saved = ["quality", "speed", "cost", "distance"] as const;
+  for (let from = 0; from < 4; from++) {
+    for (let to = 0; to < 4; to++) {
+      const order = movePriority(saved, from, to);
+      expect(order[to]).toBe(saved[from]);
+      expect(order.filter((value) => value !== saved[from])).toEqual(saved.filter((value) => value !== saved[from]));
+      expect(isCompleteRanking(order)).toBe(true);
+    }
+  }
+  expect(saved).toEqual(["quality", "speed", "cost", "distance"]);
+});
+
+describe("priorityDrag", () => {
+  const rows = [0, 72, 144, 216].map((y) => ({ y, height: 64 }));
+
+  it("can reach both ends including a drop beyond the list", () => {
+    expect(priorityDrag(rows, 0, 216)).toEqual({ from: 0, to: 3, offset: 216 });
+    expect(priorityDrag(rows, 0, 300)).toEqual({ from: 0, to: 3, offset: 216 });
+    expect(priorityDrag(rows, 3, -300)).toEqual({ from: 3, to: 0, offset: -216 });
+  });
+
+  it("only changes rank after the dragging edge reaches the next row's midpoint", () => {
+    expect(priorityDrag(rows, 0, 39).to).toBe(0);
+    expect(priorityDrag(rows, 0, 40).to).toBe(1);
+    expect(priorityDrag(rows, 3, -39).to).toBe(3);
+    expect(priorityDrag(rows, 3, -40).to).toBe(2);
+    expect(priorityDrag(rows, 2, 0).to).toBe(2);
+  });
+
+  it("handles wrapping, and waits for every measured row", () => {
+    const wrapped = [{ y: 0, height: 60 }, { y: 68, height: 104 }, { y: 180, height: 62 }];
+    expect(priorityDrag(wrapped, 1, 90).to).toBe(2);
+    expect(priorityDrag(wrapped, 1, -90).to).toBe(0);
+    expect(priorityDrag([wrapped[0], undefined, wrapped[2]], 0, 330).to).toBe(0);
   });
 });

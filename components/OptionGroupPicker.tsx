@@ -1,8 +1,7 @@
 import { SecondaryButton } from "@/components/SecondaryButton";
-import { Check } from "lucide-react-native";
-import { Pressable, Text, View } from "react-native";
+import { OptionHeading, OptionMarker } from "@/components/OptionControls";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 
-import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp, type CatalogOption, type CatalogOptionGroup } from "@/lib/api";
 import { clientAmountMinor } from "@/lib/gridgoPrice";
 import { useServiceFeeRateBps } from "@/store/platformSettings";
@@ -37,22 +36,12 @@ type Props = {
  */
 export function OptionGroupPicker({ group, priceUnit, step, selectedId, onSelect, error }: Props) {
   const unavailable = Boolean(selectedId) && !group.options.some((option) => option.id === selectedId);
-  const heading =
-    step != null ? `STEP ${step} · ${group.name.toUpperCase()}` : group.name.toUpperCase();
 
   return (
-    <View className="gap-3">
-      <View className="flex-row items-center justify-between gap-3">
-        <Text className="min-w-0 flex-1 text-overline text-text-muted">{heading}</Text>
-        <View className="rounded-pill border border-outline px-2 py-0.5">
-          <Text className="text-caption text-text-secondary">
-            {group.required ? "Pick 1" : "Optional"}
-          </Text>
-        </View>
-      </View>
-
+    <View className="gap-2">
+      <OptionHeading step={step} name={group.name} required={group.required} />
       {group.helpText ? (
-        <Text className="text-caption text-text-muted">{group.helpText}</Text>
+        <Text className="text-caption text-text-secondary">{group.helpText}</Text>
       ) : null}
 
       {unavailable ? (
@@ -114,6 +103,9 @@ function OptionRow({
   // until the rate is read the row shows no amount rather than the shop's own.
   const rate = useServiceFeeRateBps();
   const delta = optionClientDeltaMinor(option, rate);
+  const { width, fontScale } = useWindowDimensions();
+  const stack = width < 350 || fontScale > 1.2;
+  const separateUnit = !stack && priceUnit && priceUnit.length > 9;
   return (
     <Pressable
       onPress={onPress}
@@ -123,7 +115,7 @@ function OptionRow({
       // web build's radios never said which one was chosen.
       aria-checked={selected}
       accessibilityLabel={`${option.label}, ${groupName}`}
-      accessibilityHint={delta == null ? undefined : modifierSpoken(delta, priceUnit)}
+      accessibilityValue={delta == null ? undefined : { text: modifierSpoken(delta, priceUnit) }}
       className={
         first
           ? "gg-touch flex-row items-center gap-3 px-4 py-3"
@@ -132,54 +124,29 @@ function OptionRow({
     >
       {({ pressed }) => (
         <>
-          <Marker required={required} selected={selected} />
-          <Text className="min-w-0 flex-1 text-body text-text-primary">{option.label}</Text>
-          {delta == null ? null : (
-            <Text
-              className={
-                delta > 0 ? "text-body text-text-primary" : "text-caption text-text-muted"
-              }
-            >
-              {modifierLine(delta, priceUnit)}
+          <OptionMarker required={required} selected={selected} />
+          <View className={stack
+            ? "min-w-0 flex-1 gap-1"
+            : "min-w-0 flex-1 flex-row items-center justify-between gap-2"}>
+            <Text className={`${stack ? "" : "min-w-0 flex-1 "}text-body text-text-primary ${selected ? "font-bold" : ""}`}>
+              {option.label}
             </Text>
-          )}
+            {delta == null ? null : (
+              <Text className={`${stack ? "" : "max-w-[57%] text-right "}${delta
+                ? "text-body font-medium text-text-primary" : "text-caption text-text-secondary"}`}>
+                {modifierLine(delta, separateUnit ? undefined : priceUnit)}
+                {delta !== 0 && separateUnit ? (
+                  <Text className="text-caption text-text-secondary">{`\n${priceUnit}`}</Text>
+                ) : null}
+              </Text>
+            )}
+          </View>
           {pressed ? (
             <View pointerEvents="none" className="gg-pressed absolute inset-0" />
           ) : null}
         </>
       )}
     </Pressable>
-  );
-}
-
-/**
- * The control beside a choice.
- *
- * A circle where the client must answer and a square where they may skip — the
- * two shapes every order sheet on a phone already uses. Selection is a filled
- * accent mark, never colour on its own: this reads correctly in grayscale, and
- * the row also carries its own accessibility state.
- */
-function Marker({ required, selected }: { required: boolean; selected: boolean }) {
-  const colors = useThemeColors();
-  const shape = required ? "rounded-pill" : "rounded-sm";
-
-  if (!selected) {
-    return (
-      <View
-        className={`h-[18px] w-[18px] border border-outline ${shape}`}
-        aria-hidden
-      />
-    );
-  }
-
-  return (
-    <View
-      className={`h-[18px] w-[18px] items-center justify-center border border-accent bg-accent ${shape}`}
-      aria-hidden
-    >
-      <Check size={12} color={colors.accentOn} strokeWidth={3} />
-    </View>
   );
 }
 

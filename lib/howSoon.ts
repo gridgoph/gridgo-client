@@ -38,8 +38,8 @@ export const HOW_SOON_TITLE = "How soon do you need it?";
  * way asks for the day first.
  */
 export const HOW_SOON_CHOICES: readonly { answer: HowSoonAnswer; label: string; line: string }[] = [
-  { answer: "soon", label: "As soon as possible", line: "Upload your files first, then pick a shop near you that can print now." },
-  { answer: "regular", label: "Plan it for later", line: "Pick a day first. GRIDGO matches a shop, then you choose options and add your file." },
+  { answer: "soon", label: "As soon as possible", line: "Add files, then pick a nearby shop that can print now." },
+  { answer: "regular", label: "Plan it for later", line: "Set a date. We’ll look for a shop that can meet it." },
 ];
 
 /** Whether starting this product asks the question first: plain document printing. */

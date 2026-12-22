@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { ReviewScheduleCard } from "@/components/ReviewScheduleCard";
 import type { ReviewScheduleView } from "@/lib/operatingHours";
@@ -14,8 +14,10 @@ const closed: ReviewScheduleView = {
 it("lays out the run from now to the estimate at checkout", async () => {
   await render(<ReviewScheduleCard view={closed} variant="checkout" hours={["Mon–Sat · 8:00 AM – 5:00 PM"]} />);
 
-  expect(screen.getByText("GRIDGO is closed right now")).toBeTruthy();
-  expect(screen.getByText(/You can still place your order and pay/)).toBeTruthy();
+  expect(screen.getByText("You can order while we’re closed.")).toBeTruthy();
+  expect(screen.getByTestId("review-schedule").props.accessibilityState.expanded).toBe(false);
+  expect(screen.getByText("Artwork review · Tomorrow, 8:00 AM")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("review-schedule"));
   expect(screen.getByLabelText("Place your order and pay, Now")).toBeTruthy();
   expect(
     screen.getByLabelText("Artwork review, Tomorrow, 8:00 AM, About 1 hour, during opening hours"),

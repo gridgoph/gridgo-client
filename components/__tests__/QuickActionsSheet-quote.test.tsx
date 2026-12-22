@@ -10,11 +10,11 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@/lib/api", () => jest.requireActual("@/test/quickActionsApiMock").quickActionsApiMock());
 
-it("opens the quote request from its grid tile once the sheet has slid away", async () => {
+it("opens the quote request from its row once the sheet has slid away", async () => {
   setUpQuickActions();
   await renderQuickActions();
 
-  fireEvent.press(await screen.findByTestId("quick-action-quote"));
+  await fireEvent.press(await screen.findByTestId("quick-action-quote"));
 
   await waitFor(() => expect(useQuickActions.getState().open).toBe(false));
   await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/quotes"));

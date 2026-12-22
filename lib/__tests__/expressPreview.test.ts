@@ -2,6 +2,7 @@ import type { StoredFile } from "@/lib/api";
 import { choicesKey, defaultPrint, defaultPrintV2, expressWarnings, filePlanSize, type ExpressPrint } from "@/lib/express";
 import {
   colourHelp,
+  reviewInk,
   countsLine,
   geometryKey,
   measuredColourPages,
@@ -171,10 +172,18 @@ describe("Plans and orientation", () => {
     expect(printsLandscape("landscape", null)).toBe(true);
   });
 
-  it("explains colour in the report's words", () => {
+  it("reviews original page numbers, empty selections and legacy whole-file colour", () => {
+    const chosen = print({ colour: "bw", pageRange: "1, 3", colourMode: "choose", colourPages: "3" });
+    expect(reviewInk(chosen, true)).toBe("Colour on page 3");
+    expect(reviewInk({ ...chosen, colourPages: "1, 3" }, true)).toBe("Colour on pages 1, 3");
+    expect(reviewInk({ ...chosen, colourPages: "" }, true)).toBe("B&W");
+    expect(reviewInk(chosen, false)).toBe("B&W");
+  });
+
+  it("shows the actual detected rate and one-sided plan rules", () => {
     const one = pageViews([{ page: 1, strongColourBps: 0 }], print(), 2500);
     expect(colourHelp(print(), one)).toBe(
-      "Auto: GRIDGO reads the colour on every page and prices each one. This page: B&W. Orientation Auto follows the file.",
+      "B&W rate · based on your file",
     );
     expect(planHelp({ planType: "blue_paper" })).toBe("Plans always print on one side. Every colour in your file prints as blue.");
     expect(planHelp({ planType: "whiteprint" })).toBe("Plans always print on one side. Colour is checked against your file.");
@@ -197,8 +206,8 @@ describe("the map's order line under the per-page flow", () => {
     expect(shopPricedWhat([print({ paper: "a3" })])).toBe("A3");
     expect(shopPricedWhat([plan, print({ paper: "a3" })])).toBe("A3 and plans");
     expect(mapTitle(3, "pickup", true, "plans")).toBe("3 shops print plans · prices are your total");
-    expect(mapDetail({ order: "1 page · 24×36 in · Whiteprint", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: null, revealedOn: "accept", what: "plans" })).toBe(
-      "1 page · 24×36 in · Whiteprint. Each shop sets its own plans price. Home printers do documents only.",
+    expect(mapDetail({ hasHome: false, order: "1 page · 24×36 in · Whiteprint", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: null, revealedOn: "accept", what: "plans" })).toBe(
+      "1 page · 24×36 in · Whiteprint. Each shop sets its own plans price.",
     );
   });
 });

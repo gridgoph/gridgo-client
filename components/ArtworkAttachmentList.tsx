@@ -4,9 +4,6 @@ import {
   Box,
   CircleAlert,
   CircleCheck,
-  FileImage,
-  FileText,
-  FolderOpen,
   HardDrive,
   Link2,
   LoaderCircle,
@@ -24,6 +21,7 @@ import { Pressable } from "@/components/Pressable";
 
 import { ArtworkFileGuidance } from "@/components/ArtworkFileGuidance";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
+import { PrintSticker } from "@/components/PrintSticker";
 import { AcceptedFiles } from "@/components/ArtworkUploadCard";
 import { UploadBar, useAnnouncePhase, useSlowCheck } from "@/components/upload/UploadBar";
 import { uploadPhaseWords, uploadStageLine } from "@/lib/upload/policy";
@@ -71,6 +69,7 @@ type Props = {
   linkChecks: Record<string, LinkCheckState>;
   /** Whether the item takes uploads at all (not one that takes links only). */
   takesFiles: boolean;
+  takesLinks?: boolean;
   /** The file types this listing names; empty where it names none. */
   formats: AcceptedFormat[];
   /** The Word note for this product, beside the accepted types. */
@@ -133,6 +132,7 @@ export function ArtworkAttachmentList({
   files,
   linkChecks,
   takesFiles,
+  takesLinks = true,
   formats,
   wordNote,
   ordered,
@@ -167,7 +167,12 @@ export function ArtworkAttachmentList({
   return (
     <View className="gg-card-flush">
       <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pb-3 pt-4">
-        <Text className="text-h3 text-text-primary">Files and links</Text>
+        <View className="max-w-full flex-row items-center gap-2">
+          <PrintSticker name="folder" size={32} />
+          <Text className="shrink text-body-lg font-bold text-text-primary">
+            {takesFiles ? (takesLinks ? "Files and links" : "Print files") : "Design links"}
+          </Text>
+        </View>
         <SlotMeter used={entries.length} pending={inFlight} />
       </View>
 
@@ -238,7 +243,7 @@ export function ArtworkAttachmentList({
         </Text>
       ) : null}
 
-      <View className={empty ? "gap-4 p-4" : "gap-3 border-t border-outline-subtle p-4"}>
+      <View className={empty ? "gap-3 px-4 pb-4" : "gap-3 border-t border-outline-subtle p-4"}>
         {empty && takesFiles ? (
           formats.length ? (
             <AcceptedFiles formats={formats} note={wordNote} />
@@ -270,7 +275,7 @@ export function ArtworkAttachmentList({
             ) : (
               <Plus size={16} color={colors.textPrimary} strokeWidth={2.5} aria-hidden />
             )}
-            <Text className={empty ? "text-button text-action-yellow-on" : "text-button text-text-primary"}>
+            <Text className={empty ? "shrink text-center text-button text-action-yellow-on" : "shrink text-center text-button text-text-primary"}>
               {empty ? "Upload from phone" : "Upload more from phone"}
             </Text>
           </Pressable>
@@ -290,8 +295,8 @@ export function ArtworkAttachmentList({
             }
             style={({ pressed }) => (pressed && !full ? { opacity: 0.7 } : undefined)}
           >
-            <FolderOpen size={16} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-            <Text className="shrink text-center text-button text-text-primary underline">Choose from My files on GRIDGO</Text>
+            <PrintSticker name="document" size={24} />
+            <Text className="shrink text-center text-button text-text-primary">Choose from My files</Text>
           </Pressable>
         ) : null}
         {notice ? (
@@ -299,41 +304,19 @@ export function ArtworkAttachmentList({
             {notice}
           </Text>
         ) : null}
-        <Text className={full ? "text-caption text-text-secondary" : "text-caption text-text-muted"}>
-          {attachmentLimitLine(used)}
-        </Text>
+        {full ? <Text className="text-caption text-text-secondary">{attachmentLimitLine(used)}</Text> : null}
       </View>
     </View>
   );
 }
 
-/**
- * Ten cells, one per place on the item. Filled is on the item, faint is on its
- * way; the count beside it says the same in numbers.
- */
+/** Pending uploads also occupy a slot. */
 function SlotMeter({ used, pending }: { used: number; pending: number }) {
   const total = used + pending;
   return (
-    <View
-      className="flex-row items-center gap-2"
-      accessible
-      accessibilityRole="text"
-      accessibilityLabel={attachmentCountLabel(total)}
-    >
-      <View className="flex-row gap-1" aria-hidden>
-        {Array.from({ length: MAX_ARTWORK_ATTACHMENTS }, (_, index) => (
-          <View
-            key={index}
-            className={index < total ? "h-3.5 w-1.5 rounded-pill bg-accent" : "h-3.5 w-1.5 rounded-pill bg-outline"}
-            // A cell for an upload still in flight: the same ink, not yet solid.
-            style={index >= used && index < total ? { opacity: 0.35 } : undefined}
-          />
-        ))}
-      </View>
-      <Text className="text-caption font-medium text-text-secondary" aria-hidden>
-        {total} of {MAX_ARTWORK_ATTACHMENTS}
-      </Text>
-    </View>
+    <Text className="text-caption font-medium text-text-secondary" accessibilityLabel={attachmentCountLabel(total)}>
+      {total} of {MAX_ARTWORK_ATTACHMENTS}
+    </Text>
   );
 }
 
@@ -450,7 +433,6 @@ function AttachmentRow({
   const key = attachmentKey(entry);
   const isFile = entry.kind === "file";
   const image = isFile && file ? file.detectedContentType.startsWith("image/") : false;
-  const icon = isFile ? (image ? FileImage : FileText) : PROVIDER_ICONS[providerOf(entry.url)];
   const title = isFile ? file?.originalFilename || (file === null ? "Artwork file" : "Reading file…") : linkLabel(entry);
   const detail = isFile ? fileDetail(file) : linkDisplay(entry.url);
   const place = `${index + 1} of ${count}`;
@@ -489,9 +471,11 @@ function AttachmentRow({
       accessibilityLabel={`${name}, ${place}`}
     >
       <View className="flex-row items-start gap-3">
-        <Tile icon={icon} />
+        {isFile
+          ? <PrintSticker name={image ? "photo" : "document"} size={32} />
+          : <Tile icon={PROVIDER_ICONS[providerOf(entry.url)]} />}
         <View className="min-w-0 flex-1 gap-0.5 pt-0.5">
-          <Text className="text-body-lg text-text-primary" numberOfLines={2}>
+          <Text className="text-body font-bold text-text-primary">
             {title}
           </Text>
           {detail ? (

@@ -46,12 +46,14 @@ import { HeaderThemeButton } from "@/components/HeaderThemeButton";
  * Android also supplies HeaderThemeButton through headerRight so the control
  * belongs to the title row, outside the screen's scrolling content.
  *
- * **4. Every pushed screen carries the notification bell (#230).**
+ * **4. Pushed screens carry the notification bell (#230) outside chat.**
  * The tab bar holds the bell on tab screens; a pushed screen hides the tab
  * bar, so its header carries `HeaderNotificationBell` instead — beside the
  * theme control on Android, alone on iOS. It draws nothing signed out. The
  * inbox it opens passes `{ bell: false }`: a bell on the inbox would only
- * push the inbox again.
+ * push the inbox again. A screen reachable signed out, or while terms wait,
+ * passes `inboxOpen`: iOS 26 draws its glass circle around any header item,
+ * so a bell that draws nothing left an empty button there.
  *
  * The title is a required argument rather than a spread-in default so the
  * omission cannot happen again: `pushedScreenOptions("")` does not compile,
@@ -79,7 +81,7 @@ const bellHeaderRight = () => createElement(HeaderNotificationBell);
 
 export function pushedScreenOptions<T extends string>(
   title: NonEmptyTitle<T>,
-  { bell = true }: { bell?: boolean } = {},
+  { bell = true, inboxOpen = true }: { bell?: boolean; inboxOpen?: boolean } = {},
 ) {
   if (!title.trim()) {
     throw new Error(
@@ -98,7 +100,7 @@ export function pushedScreenOptions<T extends string>(
         ? bell
           ? PushedHeaderActions
           : themeHeaderRight
-        : bell
+        : bell && inboxOpen
           ? bellHeaderRight
           : undefined,
   };

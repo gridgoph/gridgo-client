@@ -92,7 +92,8 @@ describe("OrderDetailScreen, one group of several shops", () => {
 
     expect(await screen.findByText(/^Shop B was cancelled\./)).toBeTruthy();
     expect(screen.getByLabelText("Shop B. Needed by Mon 26 Oct. Cancelled. Showing now.")).toBeTruthy();
-    expect(screen.queryByText(/We are checking your payment/)).toBeNull();
+    expect(screen.queryByText("Amount submitted")).toBeNull();
+    expect(screen.queryByText(/Operations checks your reference/)).toBeNull();
     expect(screen.queryByText("Show payment QR")).toBeNull();
   });
 
@@ -102,7 +103,7 @@ describe("OrderDetailScreen, one group of several shops", () => {
     await renderPhone(<OrderDetailScreen />);
 
     expect(await screen.findByText("One order, 2 shops on 3 dates")).toBeTruthy();
-    const rows = screen.getAllByRole("tab").map((node) => node.props.accessibilityLabel as string);
+    const rows = screen.getAllByRole("tab", { name: /^Shop [AB]\./ }).map((node) => node.props.accessibilityLabel as string);
     expect(rows).toEqual([
       "Shop A. Needed by Mon 12 Oct. Delivered.",
       "Shop B. Needed by Fri 16 Oct. In production. Showing now.",

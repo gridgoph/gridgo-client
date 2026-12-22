@@ -164,7 +164,6 @@ function ThemeSwitch() {
 
 export default function DesignSystemScreen() {
   const scheme = useThemeName();
-  const colors = useThemeColors();
 
   return (
     /*

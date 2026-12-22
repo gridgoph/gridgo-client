@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api";
 import { useCart } from "@/store/cart";
 import { useVouchers } from "@/store/vouchers";
 import { renderInSafeArea } from "@/test/checkoutVoucherHarness";
-import { HOUR, voucher } from "@/test/voucherFixtures";
+import { deliveryReward, HOUR, voucher } from "@/test/voucherFixtures";
 
 const mockPush = jest.fn();
 
@@ -67,6 +67,17 @@ describe("the voucher wallet", () => {
     expect(screen.getByText(/cannot be swapped for cash or given to someone else/)).toBeTruthy();
   });
 
+  it("announces the variable delivery benefit without inventing a peso amount", async () => {
+    api.listVouchers.mockResolvedValue({
+      serverTime: new Date().toISOString(),
+      vouchers: [{ ...deliveryReward(), expiresAt: from(4 * 24 * HOUR) }],
+    });
+    await renderInSafeArea(<VouchersScreen />);
+    expect(await screen.findByLabelText(/^Delivery reward, Friend Pass\. See your savings at checkout/)).toBeTruthy();
+    expect(screen.queryByText(/NaN|₱0/)).toBeNull();
+    expect(screen.queryByLabelText(/NaN|₱0/)).toBeNull();
+  });
+
   it("says the lock in plain words and when it opens again", async () => {
     const retryAt = from(15 * 60_000);
     api.addVoucherCode.mockRejectedValue(new ApiError(429, { error: "voucher_code_locked", retryAt }));
@@ -77,7 +88,7 @@ describe("the voucher wallet", () => {
     await waitFor(() => expect(screen.getByLabelText("Voucher code").props.value).toBe("wrong-code"));
     await fireEvent.press(screen.getByLabelText("Add code"));
 
-    expect(await screen.findByText(/^Too many codes that did not work\. You can try again at/)).toBeTruthy();
+    expect(await screen.findByText(/^Too many attempts\. Try again at/)).toBeTruthy();
     expect(api.addVoucherCode).toHaveBeenCalledWith("WRONG-CODE");
     expect(useVouchers.getState().lockedUntil).toBe(retryAt);
   });

@@ -138,8 +138,8 @@ describe("words", () => {
     expect(feeDifferenceLine(6000)).toBe("₱60.00 more to deliver here");
     expect(feeDifferenceLine(-4000)).toBe("₱40.00 back to you");
     expect(feeDifferenceLine(0)).toBe("Same delivery fee");
-    expect(feeDifferenceDetail(6000)).toMatch(/until then your rider keeps the original pin/);
-    expect(feeDifferenceDetail(-4000)).toMatch(/delivery-fee credit, and your order carries on/);
+    expect(feeDifferenceDetail(6000)).toContain("original pin stays in use until Operations confirms payment");
+    expect(feeDifferenceDetail(-4000)).toContain("to your wallet as a delivery-fee credit");
   });
 
   it("says what the one change allows", () => {

@@ -175,7 +175,7 @@ export function warningCopy(warning: ArtworkWarning | { code: string }): Warning
   if (warning.code === "low_resolution" && "effectiveDpi" in warning) {
     return {
       title: "Lower resolution than recommended",
-      body: `This file prints at ${warning.effectiveDpi} DPI at the size you ordered. ${warning.minimumDpi} DPI is recommended for this product, so it may look soft or blurry.`,
+      body: `At this size, ${warning.effectiveDpi} DPI may look blurry. We recommend ${warning.minimumDpi} DPI.`,
       accept: "Print it at this resolution",
     };
   }
@@ -183,7 +183,7 @@ export function warningCopy(warning: ArtworkWarning | { code: string }): Warning
     const expected = colorModeLabel(warning.expectedColorMode) ?? "CMYK";
     return {
       title: warning.colorMode === "mixed" ? "RGB and CMYK mixed" : "RGB file",
-      body: `This product prints in ${expected}. Colours from RGB can print duller than they look on screen.`,
+      body: `RGB colours may look duller when printed in ${expected}.`,
       accept: "Print it in these colours",
     };
   }

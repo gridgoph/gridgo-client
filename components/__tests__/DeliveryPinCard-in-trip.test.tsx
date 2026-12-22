@@ -17,6 +17,6 @@ const props = { primary: false, onChangePin: jest.fn(), onUpdated: jest.fn(), on
 it("keeps Yes, I'll be here and the receiver details on an unconfirmed pin out for delivery, with no pin change", async () => {
   await render(<DeliveryPinCard order={{ id: "ord_1", state: "out_for_delivery", fulfillmentMode: "delivery", deliveryPin: pin } as api.Order} {...props} />);
   expect(screen.getByText("Yes, I'll be here")).toBeTruthy();
-  expect(screen.getByText("Add notes or someone else's name")).toBeTruthy();
+  expect(screen.getByText("Notes and receiver")).toBeTruthy();
   expect(screen.queryByText("Change pin")).toBeNull();
 });

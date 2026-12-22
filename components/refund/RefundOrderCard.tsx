@@ -1,6 +1,8 @@
 import { useRouter } from "expo-router";
 import { Text, View } from "react-native";
 
+import { OrderHelpRow } from "@/components/OrderHelpRow";
+import { PrintSticker } from "@/components/PrintSticker";
 import { RefundStageRail } from "@/components/refund/RefundStageRail";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
@@ -21,7 +23,7 @@ export function RefundOrderCard({ refund, order, onOpen }: { refund: Refund; ord
   // A refund GRIDGO raised for a refused file replacement reads as that, never as the client's request.
   const replacement = replacementRefundView(order, refund);
   const failure = shopFailureRefundView(order, refund);
-  const { headline, detail } = replacement?.copy ?? failure?.copy ?? refundHeadline(refund);
+  const { headline, detail } = replacement?.copy ?? failure?.copy ?? refundHeadline(refund, order);
   const credit = isDeliveryCredit(refund);
   const addQr = failure && !failure.noCash && !refund.destination && canReplaceDestination(refund);
   return (
@@ -63,12 +65,11 @@ export function RefundEntryRow({
   onRequest: () => void;
 }) {
   return (
-    <View className="gg-panel gap-3">
-      <View className="gap-1">
-        <Text className="text-body-lg font-medium text-text-primary">Need to cancel, or is something wrong?</Text>
-        <Text className="text-caption text-text-muted">{refundEntryNote(entry)}</Text>
-      </View>
-      <SecondaryButton label="Request a refund" onPress={onRequest} />
-    </View>
+    <OrderHelpRow
+      icon={<PrintSticker name="wallet" size={36} />}
+      title="Request a refund"
+      detail={refundEntryNote(entry)}
+      onPress={onRequest}
+    />
   );
 }

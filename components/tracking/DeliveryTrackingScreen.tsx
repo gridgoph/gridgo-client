@@ -90,7 +90,7 @@ export function DeliveryTrackingScreen({
   const staleAfter = usePlatformSettings(
     (state) => state.settings?.riderLocationStaleAfterSeconds ?? null,
   );
-  const { snapshot, failed, checking, refresh, now } = useRiderTracking(order.id, onOrderChanged);
+  const { snapshot, failed, checking, refresh, now } = useRiderTracking(order.id, order.state, onOrderChanged);
 
   // Until the screen measures itself, the window is a close first guess, so
   // the panel lands in place on the first frame instead of popping in.

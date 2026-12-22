@@ -324,6 +324,8 @@ export type ProductionItem = {
   measurement: { pages?: number; widthMilli?: number; heightMilli?: number; lengthMilli?: number; unit?: string | null } | null;
   structuredSpec: Record<string, unknown>;
   options: { groupName: string; label: string }[];
+  /** The first ready image or PDF among its files: the preview's source. */
+  artworkPreviewFileId?: string | null;
   artworkFileId: string | null;
   mockupFileId: string | null;
   /** Design links snapshotted at checkout; absent on an API from before them. */
@@ -649,7 +651,8 @@ export type Order = {
    */
   deliveryMilestones?: DeliveryMilestone[] | null;
   paymentMethod: string | null;
-  paymentStatus: string;
+  /** Regular orders may expose only the frozen installments. */
+  paymentStatus?: string | null;
   /** When the client was told a supplier accepted. Payment is gated on it. */
   assignmentNotifiedAt?: string | null;
   issueWindowOpenedAt?: string | null;
@@ -1662,7 +1665,7 @@ function canCoalesceGet(
   forceFreshToken: boolean,
 ): boolean {
   if (forceFreshToken) return false;
-  if (options.ignoreUnauthorized || options.deferUnauthorized) return false;
+  if (options.ignoreUnauthorized || options.deferUnauthorized || options.fresh) return false;
   if ((init.method ?? "GET").toUpperCase() !== "GET") return false;
   return init.body == null && init.signal == null && init.headers == null;
 }
@@ -1745,6 +1748,11 @@ export type RequestOptions = {
    * would remove the only screen that can explain the failure.
    */
   deferUnauthorized?: boolean;
+  /**
+   * A read of its own: never another caller's pending answer, which GRIDGO may
+   * have priced before a change. For the last price read before an order.
+   */
+  fresh?: boolean;
 };
 
 /** Shared with the per-feature API files beside this one. */
@@ -3823,7 +3831,7 @@ export type HomeTesterVoucher = {
   voucherId: string;
   kind: "mission" | "referral" | "bug_report" | (string & {});
   valueMinor: number;
-  code: string;
+  code: string | null;
   expiresAt: string;
   secondsRemaining: number;
   daysLeft: number;
@@ -4425,8 +4433,8 @@ export async function createCart(input: CartFulfilment = {}): Promise<Cart> {
   return result.cart;
 }
 
-export async function getCart(cartId: string): Promise<Cart> {
-  const result = await request<{ cart: Cart }>(`/me/carts/${encodeURIComponent(cartId)}`);
+export async function getCart(cartId: string, options?: Pick<RequestOptions, "fresh">): Promise<Cart> {
+  const result = await request<{ cart: Cart }>(`/me/carts/${encodeURIComponent(cartId)}`, {}, options);
   return result.cart;
 }
 
@@ -4779,6 +4787,14 @@ export async function acceptArtworkWarnings(
 }
 
 /**
+ * What the client approved, for the whole basket: GRIDGO refuses the order with
+ * `checkout_total_changed`, and writes nothing, if it would come to anything
+ * else. Due now is the full total for cash or one full payment, and 0 when a
+ * voucher covers it. A GRIDGO from before this check ignores both.
+ */
+export type ApprovedAmounts = { expectedTotalMinor?: number; expectedDueNowMinor?: number };
+
+/**
  * Place the order.
  *
  * QR Ph sends its reference and receipt screenshot; cash sends its method only. The
@@ -4800,6 +4816,7 @@ export async function checkoutCart(
   /** Kept for the basket until GRIDGO answers for sure (`lib/checkoutReconcile.ts`). */
   idempotencyKey?: string,
   expectedMembershipId?: string | null,
+  approved?: ApprovedAmounts,
 ): Promise<{ order: MatchedOrder; invoice: Invoice; basket?: Basket }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
     method: "POST",
@@ -4815,6 +4832,7 @@ export async function checkoutCart(
       ...(approval ? { approval } : {}),
       ...(expectedMemberPerkMinor === undefined ? {} : { expectedMemberPerkMinor }),
       ...(expectedMembershipId === undefined ? {} : { expectedMembershipId }),
+      ...approved,
     }),
   });
 }
@@ -4894,11 +4912,10 @@ export type VoucherStatus = "available" | "used" | "expired" | "void" | (string 
  * else's. `redeemable` is false while it is held for an order (`reservation`)
  * or its offer is paused — it still sits under Available.
  */
-export type Voucher = {
+type VoucherBase = {
   id: string;
   campaignId: string;
   name: string | null;
-  valueMinor: number;
   status: VoucherStatus;
   issuedAt: string;
   expiresAt: string;
@@ -4924,6 +4941,10 @@ export type Voucher = {
   /** When GRIDGO raised a Friend Pass to the Founding amount; null otherwise. */
   upgradedAt?: string | null;
 };
+
+export type FixedVoucher = VoucherBase & { kind?: never; valueMinor: number };
+/** A delivery reward has no face value. Only the cart quote supplies its savings. */
+export type Voucher = FixedVoucher | (VoucherBase & { kind: "delivery_reward"; valueMinor?: never });
 
 /** The voucher as an order or invoice snapshotted it. */
 export type VoucherLine = {
@@ -4962,8 +4983,8 @@ export function chooseCartPerk(cartId: string, membershipId: string | null): Pro
 export type CartVoucherResult = { cart: Cart; serverTime: string };
 
 /** `GET /me/carts/:id/voucher` — the quote with GRIDGO's automatic pick. Holds nothing. */
-export async function getCartVoucher(cartId: string): Promise<CartVoucherResult> {
-  return request(`/me/carts/${encodeURIComponent(cartId)}/voucher`);
+export async function getCartVoucher(cartId: string, options?: Pick<RequestOptions, "fresh">): Promise<CartVoucherResult> {
+  return request(`/me/carts/${encodeURIComponent(cartId)}/voucher`, {}, options);
 }
 
 /** `POST /me/carts/:id/voucher` — applies a wallet voucher or a code, and holds it for 30 minutes. */
@@ -5028,14 +5049,14 @@ export type Promotions = {
     amountMinor: number;
     slotsLeft: number;
     endsAt: string;
-    voucher: Voucher | null;
+    voucher: FixedVoucher | null;
   };
   friendPass: {
     canInvite: boolean;
     invite: PromotionInvite | null;
     invites?: PromotionInvite[];
     offer: PromotionOffer | null;
-    voucher: Voucher | null;
+    voucher: FixedVoucher | null;
   };
 };
 
@@ -5108,7 +5129,7 @@ export type OrderSurvey = {
   answers: SurveyAnswers | null;
   needsFollowUp: boolean;
   rewardStatus: "issued" | "cooldown" | (string & {}) | null;
-  reward: Voucher | null;
+  reward: FixedVoucher | null;
   /** A preview, not a reservation: another order's survey can use it first. */
   rewardEligible: boolean;
   nextRewardAt: string | null;
@@ -6653,6 +6674,15 @@ export async function getSupportChatThread(
   const query = params.toString();
   return request(
     `/support-chat/threads/${encodeURIComponent(threadId)}${query ? `?${query}` : ""}`,
+  );
+}
+
+/** Message pages are oldest first. The thread response contains only the first 100. */
+export function getMoreSupportMessages(threadId: string, after: string): Promise<{
+  messages: SupportChatMessage[];
+}> {
+  return request(
+    `/support-chat/threads/${encodeURIComponent(threadId)}/messages?after=${encodeURIComponent(after)}&limit=100`,
   );
 }
 
@@ -8314,6 +8344,7 @@ export async function checkoutExpress(
     expectedMemberPerkMinor?: number;
     /** Kept for the basket until GRIDGO answers for sure (`lib/checkoutReconcile.ts`). */
     idempotencyKey?: string;
+    approved?: ApprovedAmounts;
   },
 ): Promise<{ order: MatchedOrder & { orderType?: string; expressOrder?: ExpressOrder | null }; invoice: Invoice }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
@@ -8330,8 +8361,10 @@ function expressCheckoutBody(input: {
   payment: { reference: string; proofFileId: string } | { method: "cash" } | null;
   artworkRights: ArtworkRightsBody | null;
   expectedMemberPerkMinor?: number;
+  approved?: ApprovedAmounts;
 }) {
   return {
+    ...input.approved,
     looksRight: true,
     expressConfirmation: input.confirmation,
     ...(input.payment ? { payment: { method: "qr_manual", ...input.payment } } : {}),
@@ -8599,6 +8632,7 @@ export async function checkoutExpressGroup(
     artworkRights: ArtworkRightsBody | null;
     expectedMemberPerkMinor?: number;
     idempotencyKey?: string;
+    approved?: ApprovedAmounts;
   },
 ): Promise<{ group: ExpressGroup; orderId: string }> {
   return request(groupPath(id, "/checkout"), {

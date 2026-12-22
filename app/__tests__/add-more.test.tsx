@@ -60,6 +60,10 @@ it("lists the group's products as GRIDGO listings, never as the shop", async () 
   expect(api.getCartGroupListings).toHaveBeenCalledWith("cart_multi", "cline_0");
   expect(screen.getByText("More from Shop A")).toBeTruthy();
   expect(screen.getByText("Business cards")).toBeTruthy();
+  expect(screen.getByText("No extra delivery fee")).toBeTruthy();
+  expect(screen.getByText(/Needed by Sat 14 Nov · Ready tomorrow/)).toBeTruthy();
+  expect(screen.queryByText("Ready tomorrow")).toBeNull();
+  expect(screen.getByLabelText(/^Brochures, .*Ready tomorrow/)).toBeTruthy();
   // GRIDGO's own figure, never the shop's.
   expect(screen.getByText(/₱725\.00/)).toBeTruthy();
   expect(screen.queryByText(/₱660\.00/)).toBeNull();
@@ -107,4 +111,17 @@ it("names a one-shop order's group as this shop, even when GRIDGO calls it Shop 
   expect(await screen.findByText("Nothing more to add from this shop")).toBeTruthy();
   expect(screen.getByText(/No products are currently available to add from this shop/)).toBeTruthy();
   expect(screen.queryByText(/Shop A/)).toBeNull();
+});
+
+it("keeps distinct product estimates and pickup terms for collection", async () => {
+  useCart.setState({ cart: multiCart(2, { fulfillmentMode: "pickup" }) });
+  api.getCartGroupListings.mockResolvedValue({
+    label: "Shop A", deadline: null,
+    listings: [otherListing("a"), otherListing("b", { readyBy: null })],
+    emptyReason: null,
+  });
+  await renderScreen(<AddMoreScreen />);
+  expect(await screen.findByText("Ready tomorrow")).toBeTruthy();
+  expect(screen.getByText("Same pickup at GRIDGO")).toBeTruthy();
+  expect(screen.queryByText(/delivery fee/i)).toBeNull();
 });

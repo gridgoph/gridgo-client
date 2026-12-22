@@ -34,15 +34,20 @@ it("asks a Google-only account for an emailed code instead of a password it neve
   await renderScreen(<DeleteAccountScreen />);
 
   expect(screen.queryByLabelText("Your password")).toBeNull();
-  expect(screen.getByText(/This account signs in with Google/)).toBeTruthy();
+  expect(screen.getByText(/send a 6-digit code/)).toBeTruthy();
+  expect(screen.queryByText(/Google/)).toBeNull();
   // Nothing to delete with yet: the only action is to get the code.
   expect(screen.queryByRole("button", { name: "Delete my account" })).toBeNull();
 
-  fireEvent.press(screen.getByRole("button", { name: "Email me a code" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Email me a code" }));
 
   await waitFor(() => expect(screen.getByLabelText("Code from the email")).toBeTruthy());
   expect(mockPrepare).toHaveBeenCalledWith({ strategy: "email_code", emailAddressId: "idn_1" });
   expect(screen.getByText("Sent to c***@example.com.")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Delete my account" })).toBeTruthy();
+  const button = () => screen.getByRole("button", { name: "Delete my account" });
+  expect(button()).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText("Code from the email"), "123456");
+  expect(button()).toBeEnabled();
+  expect(screen.getByLabelText("Code from the email").props.onSubmitEditing).toBeUndefined();
   expect(send).not.toHaveBeenCalled();
 });

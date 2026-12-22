@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import Animated, { FadeIn } from "react-native-reanimated";
 
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { OrderStageRail } from "@/components/OrderStageRail";
 import { OrderTimeline } from "@/components/OrderTimeline";
 import {
@@ -22,7 +23,7 @@ import { packingPhotos, withPackingUpdates } from "@/lib/packingProgress";
 import { historyRows } from "@/lib/orderHistory";
 import { countLabel, photosByHistoryRow } from "@/lib/orderSections";
 import { fulfilmentRailKind, orderStageIndex } from "@/lib/orderStages";
-import { collectsAtShop, orderStateMeta, startedBeforePayment } from "@/lib/orderState";
+import { collectsAtShop, orderStateMeta, repeatsPaymentCheck, startedBeforePayment } from "@/lib/orderState";
 import { fitsBeside } from "@/lib/fitsBeside";
 import { paysInFull } from "@/lib/payment";
 import { readyEarlyLabel } from "@/lib/readyTime";
@@ -50,6 +51,7 @@ type Props = {
    * it. The screen decides: an action zone owns its own instruction.
    */
   note?: string | null;
+  onTrack?: () => void;
 };
 
 /**
@@ -64,7 +66,7 @@ type Props = {
  * replaces it. The newest photo rides along as a still thumbnail — its loupe
  * lives in the history, so the docket keeps one thing to do on tap.
  */
-export function LatestProgressCard({ order, note }: Props) {
+export function LatestProgressCard({ order, note, onTrack }: Props) {
   const colors = useThemeColors();
   const reducedMotion = useReducedMotion();
   const open = useOrderSections((state) => state.open.history);
@@ -90,7 +92,8 @@ export function LatestProgressCard({ order, note }: Props) {
   // what the client does next. GRIDGO's instruction leads instead; the history keeps the steps.
   const blockedLine = voucherCashBlockedLine(order);
   const title = blockedLine ?? latest?.title ?? null;
-  const headline = order.state === "production" && title === meta.label ? null : title;
+  const redundant = (order.state === "production" && title === meta.label) || repeatsPaymentCheck(meta, title);
+  const headline = redundant ? null : title;
   // Expanded, the history leads with the hold too, and its payment step reads as past.
   const blockedHistory = voucherCashBlockedHistory(order);
 
@@ -172,7 +175,7 @@ export function LatestProgressCard({ order, note }: Props) {
             ? "Folds the full history away"
             : "Shows the full history with photos"
         }
-        className="gap-4 p-4"
+        className="gap-3 px-4 py-3"
         style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
       >
         {/* The photo sits beside the headline while every word of it fits there, and goes
@@ -190,11 +193,14 @@ export function LatestProgressCard({ order, note }: Props) {
               testID="latest-progress-status"
             >
               <View className="min-w-0 max-w-full shrink flex-row flex-wrap gap-2">
-                <StatusChip
-                  tone={meta.tone}
-                  label={meta.label}
-                  icon={meta.icon}
-                />
+                {MAKING_STATES.includes(order.state) && !headline && !newest ? (
+                  <View className="max-w-full flex-row items-center gap-2">
+                    <QuickActionIcon name="start" size={32} disabled={false} />
+                    <Text className="shrink text-body-lg font-bold text-text-primary">{meta.label}</Text>
+                  </View>
+                ) : (
+                  <StatusChip tone={meta.tone} label={meta.label} icon={meta.icon} />
+                )}
                 {early ? (
                   <StatusChip tone="success" label={early} icon="clock-check" />
                 ) : null}
@@ -236,41 +242,46 @@ export function LatestProgressCard({ order, note }: Props) {
           ) : null}
         </View>
 
-        {progress?.kind === "waiting" ? <WaitingForPhoto /> : null}
-
         <OrderStageRail
           currentIndex={stage}
           kind={fulfilmentRailKind(order.fulfillmentMode, atShop)}
           variant="compact"
         />
+        {progress?.kind === "waiting" ? <WaitingForPhoto /> : null}
+      </Pressable>
 
-        <View className="flex-row items-center gap-2 border-t border-outline-subtle pt-3">
-          {/* The counts sit beside the label while they fit and wrap under it when they do not:
-              at text 2.0 on 360 "Full history" broke into six short lines, and on 320 it vanished
-              beside a tall column of counts (Astra, dev-finished-20261218). */}
-          <View
-            className="min-w-0 flex-1 flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
-            testID="history-toggle-text"
-          >
+      <View className="mx-4 flex-row flex-wrap items-center justify-between gap-x-3 border-t border-outline-subtle py-2">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={open ? "Hide full history" : "Full history"}
+          accessibilityState={{ expanded: open }}
+          onPress={() => toggle("history")}
+          className="gg-touch min-h-11 max-w-full flex-row items-center gap-1 py-1"
+          style={({ pressed }) => pressed ? { opacity: 0.6 } : undefined}
+        >
+          <View className="min-w-0 shrink flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5" testID="history-toggle-text">
             <Text className="max-w-full text-body font-medium text-text-primary">
               {open ? "Hide full history" : "Full history"}
             </Text>
-            {counts ? (
-              <Text className="max-w-full shrink text-caption text-text-muted">{counts}</Text>
-            ) : null}
+            {counts ? <Text className="max-w-full shrink text-caption text-text-secondary">{counts}</Text> : null}
           </View>
-          <View
-            style={open ? { transform: [{ rotate: "180deg" }] } : undefined}
+          <View style={open ? { transform: [{ rotate: "180deg" }] } : undefined}>
+            <ChevronDown size={16} color={colors.textSecondary} strokeWidth={2} aria-hidden />
+          </View>
+        </Pressable>
+        {onTrack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Track order"
+            onPress={onTrack}
+            className="gg-touch min-h-11 max-w-full flex-row items-center gap-1.5 rounded-pill bg-surface-variant px-3 py-1"
+            style={({ pressed }) => pressed ? { opacity: 0.6 } : undefined}
           >
-            <ChevronDown
-              size={18}
-              color={colors.textSecondary}
-              strokeWidth={2}
-              aria-hidden
-            />
-          </View>
-        </View>
-      </Pressable>
+            <QuickActionIcon name="track" size={26} disabled={false} />
+            <Text className="shrink text-body font-bold text-text-primary">Track order</Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       {open ? (
         <Animated.View

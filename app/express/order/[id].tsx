@@ -1,9 +1,9 @@
+import { OrdersBackButton } from "@/components/OrdersBackButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { OrderSummary } from "@/components/oneOrder/OrderSummary";
 import { useOrderRequest } from "@/store/oneOrders";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, Text, View } from "react-native";
 
@@ -20,7 +20,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import { PickupPinScreen, useShopFacts } from "@/components/express/PickupPinScreens";
 import { VoucherCashBlockedScreen } from "@/components/express/VoucherCashBlocked";
-import { RatingPrompt } from "@/components/express/ShopRating";
+import { RatingForm } from "@/components/express/ShopRating";
 import { FormScreen } from "@/components/FormScreen";
 import {
   ExpressHero,
@@ -28,15 +28,16 @@ import {
   FriendPassCard,
   HomePrinterCard,
   PickupCodeCard,
-  RatingCard,
   ShopCard,
 } from "@/components/express/ExpressOrderCards";
 import { GuideTarget } from "@/components/GuideTarget";
+import { PrintSticker } from "@/components/PrintSticker";
+import { GroupRail } from "@/components/express/GroupCards";
+import { trackingIndex } from "@/lib/expressGroup";
 import { PaymentPanel } from "@/components/PaymentPanel";
 import { Screen } from "@/components/Screen";
 import { SkeletonLine, SkeletonPill } from "@/components/Skeleton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
@@ -45,7 +46,8 @@ import { GUIDE_SAMPLE_ORDER_ID, SAMPLE_PICKUP_CODE, SAMPLE_SHOP } from "@/lib/ex
 import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptFirst";
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
 import { expressOrderLinks } from "@/lib/expressDesignLinks";
-import { serverClockKnown } from "@/lib/serverClock";
+import { serverClockKnown, serverNow } from "@/lib/serverClock";
+import { canRate } from "@/lib/rating";
 import { pinGroups, pinStage, trackerOf } from "@/lib/orderTracker";
 import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 import { homePickupPlace, isHomePrinter, mappablePickup, printerPhrase } from "@/lib/homePrinter";
@@ -55,6 +57,8 @@ import { payCountdown } from "@/lib/whoPrints";
 import { useExpress } from "@/store/express";
 import { useExpressShops } from "@/store/expressShops";
 import { useReceiptSends } from "@/store/expressReceipt";
+import { useOrderIssueStatus } from "@/hooks/useOrderIssueStatus";
+import { useSurvey } from "@/store/survey";
 import { useRatingPrompt } from "@/store/ratingPrompt";
 
 /**
@@ -74,6 +78,15 @@ const POLLED_STAGES = ["waiting", "rerouted", "retrying", "checking_payment", "r
 const POLL_MS = 5000;
 /** The shop's steps after acceptance (printing, ready, handed over) come slower. */
 const PIN_POLL_MS = 15000;
+
+function OrderDetailsLink({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="link" className="gg-btn-secondary">
+      <PrintSticker name="receipt" size={26} />
+      <Text className="shrink text-center text-button text-text-primary">Order details</Text>
+    </Pressable>
+  );
+}
 
 export default function ExpressOrderRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -113,6 +126,7 @@ function ExpressOrderScreen() {
   const request = useOrderRequest(id);
   const [showPickup, openPickup] = useState(false);
   const [order, setOrder] = useState<api.Order | null>(null);
+  const issueCheck = useOrderIssueStatus(order?.state === "issue_window_open" && !order.heldPayment ? order.id : null);
   const [refunds, setRefunds] = useState<api.Refund[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A read since this screen came into focus: the price discussion's choices wait for one (14BC3220).
@@ -131,7 +145,6 @@ function ExpressOrderScreen() {
   const [viewedReceiptOrder, setViewedReceiptOrder] = useState<string | null>(null);
   const now = useServerNow(1000);
   const shops = useExpressShops((state) => state.shops);
-  const colors = useThemeColors();
 
   const readSequence = useRef(0);
   const load = useCallback(async () => {
@@ -274,18 +287,7 @@ function ExpressOrderScreen() {
   const headerEscape = !router.canGoBack() ? (
     <Stack.Screen
       options={{
-        headerLeft: () => (
-          <Pressable
-            onPress={() => router.replace("/(tabs)/orders")}
-            accessibilityRole="button"
-            accessibilityLabel="Back to orders"
-            hitSlop={12}
-            className="flex-row items-center gap-1 pr-3"
-          >
-            <ChevronLeft size={24} color={colors.textPrimary} strokeWidth={2} />
-            <Text className="text-body-lg text-text-primary">Orders</Text>
-          </Pressable>
-        ),
+        headerLeft: () => <OrdersBackButton onPress={() => router.replace("/(tabs)/orders")} />,
       }}
     />
   ) : null;
@@ -355,7 +357,7 @@ function ExpressOrderScreen() {
     const owed = replacement.refund?.status === "owed";
     return (
       <View className="flex-1 bg-canvas">
-        <Stack.Screen options={{ title: "Express order" }} />
+        <Stack.Screen options={{ title: "Order" }} />
         {headerEscape}
         {!owed && <SentStepLine current="done" />}
         <FormScreen contentContainerStyle={{ padding: 16, gap: 16 }}>
@@ -364,9 +366,7 @@ function ExpressOrderScreen() {
         </Text>
         <OrderNotices order={order} />
         {replacementCard}
-        <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
-          <Text className="text-body text-text-secondary underline">Order details</Text>
-        </Pressable>
+        <OrderDetailsLink onPress={details} />
         </FormScreen>
       </View>
     );
@@ -390,7 +390,7 @@ function ExpressOrderScreen() {
     return (
       <>
         {headerEscape}
-        <PickupPinScreen order={order} stage={pin} now={now} onResult={adopt} />
+        <PickupPinScreen order={order} stage={pin} now={now} onResult={adopt} onDetails={details} />
         {replacementCard}
       </>
     );
@@ -457,9 +457,17 @@ function ExpressOrderScreen() {
   const countdown = clockKnown && (view.phase === "sending" || view.phase === "moved") ? acceptCountdown(express.acceptBy, now) : null;
   const point = mappablePickup(order.pickup ?? known?.location ?? null, home);
   const done = view.phase === "done";
-  const windowOpen = order.state === "issue_window_open" || order.state === "delivered";
+  const groupMode = pickup ? "pickup" : "delivery";
+  const groupStep = order.groupOrder && view.railIndex != null
+    ? trackingIndex(express.status, order.state, groupMode) : null;
+  const cutoff = Date.parse(order.issueWindowExpiresAt ?? "");
+  const windowOpen = order.state === "issue_window_open" && !(clockKnown && now >= cutoff);
+  const reportProblem = () => {
+    if (windowOpen) useSurvey.getState().requestReport(order.id);
+    details();
+  };
   // Express may be rated as soon as it is picked up (`tracker.ratingDue`); other orders once the window closes.
-  const rateable = !order.rated && (trackerOf(order)?.ratingDue === true || ["completed", "payout_released"].includes(order.state));
+  const rateable = !justRated && canRate(order);
 
   // Same files and settings, back on "Who prints it?" (A3 never moves by itself).
   const repick = async () => {
@@ -476,6 +484,11 @@ function ExpressOrderScreen() {
 
   const confirm = async () => {
     if (confirmSent.current) return;
+    if (!windowOpen || issueCheck.status !== "clear" || (serverClockKnown() && serverNow().getTime() >= cutoff)) {
+      setClosingAsFine(false);
+      void load();
+      return;
+    }
     confirmSent.current = true;
     setConfirming(true);
     setCloseError(null);
@@ -483,6 +496,7 @@ function ExpressOrderScreen() {
       setOrder(await api.confirmDelivery(order.id));
     } catch (failure) {
       // Offline, or GRIDGO refused (an open issue, a payout hold): said beside All good, which stays usable.
+      if (failure instanceof api.ApiError && failure.message === "issue_open") issueCheck.retry();
       setCloseError(userFacingError(failure, CLOSE_AS_FINE_FAILED));
     } finally {
       confirmSent.current = false;
@@ -498,13 +512,15 @@ function ExpressOrderScreen() {
   return (
     <FormScreen contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
       {/* The accept-first panels title the header per stage; this view takes its own name back. */}
-      {isAcceptFirst(express) ? <Stack.Screen options={{ title: "Express order" }} /> : null}
+      {isAcceptFirst(express) ? <Stack.Screen options={{ title: "Order" }} /> : null}
       {headerEscape}
       {request && (done || view.phase === "ready" || view.phase === "printing") &&
         <OrderSummary order={order} request={request} />}
       <ExpressHero phase={view.phase} title={view.title} line={view.line} countdown={countdown} payCountdown={payLeft} />
       <OrderNotices order={order} />
-      {view.railIndex != null ? <ExpressRail index={view.railIndex} pickup={pickup} /> : null}
+      {groupStep != null ? (
+        <GroupRail index={groupStep} mode={groupMode} />
+      ) : view.railIndex != null ? <ExpressRail index={view.railIndex} pickup={pickup} /> : null}
 
       {replacementCard}
 
@@ -542,7 +558,7 @@ function ExpressOrderScreen() {
         />
       ) : view.phase !== "cancelled" && !done && !canRepick ? (
         <ShopCard
-          name={known?.name ?? null}
+          name={order.shopName?.trim() || known?.name || null}
           address={known?.address ?? null}
           point={pickup ? point : null}
           orderId={order.id}
@@ -577,6 +593,12 @@ function ExpressOrderScreen() {
 
       {order.heldPayment && order.state === "issue_window_open" ? (
         <IssueWindowCard order={order} onUpdated={setOrder} onRefresh={() => void load()} />
+      ) : done && windowOpen && !order.heldPayment && issueCheck.status === "reported" ? (
+        <SecondaryButton label="View your report" onPress={reportProblem} />
+      ) : done && windowOpen && !order.heldPayment && issueCheck.status === "unknown" ? (
+        <ErrorState label="Could not check reports" body="Check again before confirming your order." onRetry={issueCheck.retry} />
+      ) : done && windowOpen && !order.heldPayment && issueCheck.status === "checking" ? (
+        <Text accessibilityRole="progressbar" className="text-body text-text-secondary">Checking reports…</Text>
       ) : done && windowOpen && !order.heldPayment ? (
         <View className="gap-2">
           <SecondaryButton
@@ -600,18 +622,18 @@ function ExpressOrderScreen() {
             onConfirm={() => void confirm()}
             onCancel={() => setClosingAsFine(false)}
           />
-          <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
-            <Text className="text-body font-medium text-text-primary underline">Something wrong? Report a problem</Text>
+          <Pressable onPress={reportProblem} disabled={confirming} accessibilityRole="link" className="min-h-11 items-center justify-center">
+            <Text className="text-body font-medium text-text-primary">Report a problem</Text>
           </Pressable>
         </View>
       ) : null}
       {done && rateable ? (
         <AfterPickupRating
           order={order}
-          onReportProblem={details}
+          onReportProblem={windowOpen && (order.heldPayment?.status === "held" || (!order.heldPayment && issueCheck.status === "clear")) ? reportProblem : undefined}
           onRated={() => {
             setJustRated(true);
-            setOrder({ ...order, rated: true });
+            setOrder((current) => current && { ...current, rated: true });
           }}
         />
       ) : null}
@@ -632,9 +654,7 @@ function ExpressOrderScreen() {
         </View>
       ) : null}
 
-      <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
-        <Text className="text-body text-text-secondary underline">Order details</Text>
-      </Pressable>
+      <OrderDetailsLink onPress={details} />
     </FormScreen>
   );
 }
@@ -650,36 +670,24 @@ function AfterPickupRating({
 }: {
   order: api.Order;
   onRated: () => void;
-  onReportProblem: () => void;
+  onReportProblem?: () => void;
 }) {
   const facts = useShopFacts(order);
   const hydrated = useRatingPrompt((state) => state.hydrated);
   const skipped = useRatingPrompt((state) => state.skipped.includes(order.id));
-  const [open, setOpen] = useState(true);
-  // The order names its shop and logo (gridgo-api#484); initials only when there is no logo.
-  const shop = { name: facts.name, home: facts.home, logoUrl: facts.logoUrl, logoCacheKey: facts.logoCacheKey, named: facts.name !== "the shop" };
-  const skip = () => {
-    setOpen(false);
-    useRatingPrompt.getState().skip(order.id);
-  };
-  const rated = () => {
-    setOpen(false);
-    onRated();
-  };
+  if (!hydrated) return null;
+  const skip = () => useRatingPrompt.getState().skip(order.id);
   return (
-    <>
-      <RatingCard orderId={order.id} shop={shop} onRated={rated} onReportProblem={onReportProblem} />
-      <RatingPrompt
-        open={open && hydrated && !skipped}
-        shop={shop}
-        orderId={order.id}
-        onRated={rated}
-        onSkip={skip}
-        onReportProblem={() => {
-          skip();
-          onReportProblem();
-        }}
-      />
-    </>
+    <RatingForm
+      key={order.id}
+      shop={{ name: facts.name, home: facts.home, logoUrl: facts.logoUrl, logoCacheKey: facts.logoCacheKey, named: facts.name !== "the shop" }}
+      orderId={order.id}
+      onRated={onRated}
+      onSkip={skipped ? undefined : skip}
+      onReportProblem={onReportProblem && (() => {
+        skip();
+        onReportProblem();
+      })}
+    />
   );
 }

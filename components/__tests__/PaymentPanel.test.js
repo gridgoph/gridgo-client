@@ -15,10 +15,10 @@ jest.mock("@/components/ConfirmDialog", () => ({ ConfirmDialog: "ConfirmDialog" 
 jest.mock("@/components/ErrorState", () => ({ ErrorState: "ErrorState" }));
 jest.mock("@/components/form/FormField", () => ({ FormField: "FormField" }));
 jest.mock("@/components/form/TextField", () => ({ TextField: "TextField" }));
+jest.mock("@/components/PrintSticker", () => ({ PrintSticker: "PrintSticker" }));
 jest.mock("@/components/PaymentProofRow", () => ({ PaymentProofRow: "PaymentProofRow" }));
 jest.mock("@/components/PrimaryButton", () => ({ PrimaryButton: "PrimaryButton" }));
 jest.mock("@/components/SecondaryButton", () => ({ SecondaryButton: "SecondaryButton" }));
-jest.mock("@/components/ReceiptProofViewer", () => ({ ReceiptProofViewer: "ReceiptProofViewer" }));
 jest.mock("@/components/QrPaySheet", () => ({ QrPaySheet: "QrPaySheet", paymentQrFromSettings: (settings) => settings?.paymentQr }));
 jest.mock("@/components/SpecRow", () => ({ SpecRow: "SpecRow" }));
 let view;
@@ -64,6 +64,20 @@ it("keeps the receipt and corrected reference after failure, and blocks duplicat
   expect(view.root.findAllByType("ErrorState").some((node) => node.props.label === "Not sent")).toBe(true);
   expect(primary().props.disabled).toBe(false);
 });
+it.each([
+  ["payment_proof_already_used", "That receipt was already used on another order. Attach the receipt for this payment."],
+  ["payment_reference_already_used", "That reference was already used on another order. Check the reference number on your receipt."],
+])("says what to change after %s, and keeps what was entered", async (error, line) => {
+  const { ApiError } = require("@/lib/api");
+  mockSubmit.mockRejectedValue(Object.assign(new ApiError(error), { body: { error } }));
+  await act(async () => view.root.findByType("PrimaryButton").props.onPress());
+  await act(async () => view.root.findByType("ConfirmDialog").props.onConfirm());
+  expect(view.root.findAllByType("ErrorState").find((node) => node.props.label === "Not sent").props.body).toBe(line);
+  expect(useOrderPayment.getState().reference).toBe("1234567890123");
+  expect(view.root.findByType("PaymentProofRow").props.state.fileId).toBe("receipt-1");
+  expect(mockSubmit).toHaveBeenCalledTimes(1);
+  expect(mockOnSubmitted).not.toHaveBeenCalled();
+});
 it("does not review while OCR is reading or a receipt is missing", async () => {
   mockProof.ocr.status = "reading";
   await act(async () => view.update(React.createElement(PaymentPanel, { order: { ...order }, installment: "balance", onSubmitted: mockOnSubmitted })));
@@ -95,4 +109,20 @@ it("says the shop could start before the check only when it was allowed to", asy
   expect(text()).not.toContain("starts production once");
   await act(async () => view.update(React.createElement(PaymentUnderReviewCard, { order: { ...pending, state: "initial_payment_review", expressOrder: undefined }, installment: "downpayment" })));
   expect(text()).toContain("Your supplier starts production once Operations confirms this.");
+});
+it("only highlights the QR for a fresh payment, even if a rejection has no reason", async () => {
+  mockProof.state.phase = "empty";
+  mockProof.state.fileId = null;
+  mockProof.ocr.status = "unreadable";
+  await act(async () => useOrderPayment.getState().setReference(""));
+  expect(primary().props.label).toBe("Show payment QR");
+
+  const rejected = { ...order, payments: { ...order.payments, final_online: { ...order.payments.final_online, status: "rejected" } } };
+  await act(async () => view.update(React.createElement(PaymentPanel, { order: rejected, installment: "balance", onSubmitted: mockOnSubmitted })));
+  expect(view.root.findByType("ErrorState").props.body).toContain("Check the existing transfer");
+  expect(primary().props.label).toBe("Review payment details");
+  await act(async () => primary().props.onPress());
+  expect(view.root.findByType("PaymentProofRow").props.error).toContain("Add the receipt");
+  expect(dialog().props.visible).toBe(false);
+  expect(mockSubmit).not.toHaveBeenCalled();
 });

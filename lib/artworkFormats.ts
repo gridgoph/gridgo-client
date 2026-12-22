@@ -53,10 +53,10 @@ function wordFile(fileName: string, mimeType?: string | null): WordFile {
 export function wordFormatNote(productName: string, formats: AcceptedFormat[]): string | null {
   if (!formats.length) return null;
   if (formats.some(isWordFormat)) {
-    return "Word documents are printed as you send them, not converted to PDF. GRIDGO checks every file before it prints.";
+    return "We check Word files and print them as sent, without PDF conversion.";
   }
   if (takesPdf(formats)) {
-    return `${productName} does not take Word files. Save your document as a PDF first, then choose the PDF.`;
+    return `Save Word files as PDF before uploading to ${productName}.`;
   }
   return null;
 }

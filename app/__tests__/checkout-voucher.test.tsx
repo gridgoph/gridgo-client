@@ -6,7 +6,7 @@ import { useCheckoutPayment } from "@/store/checkoutPayment";
 import { useVouchers } from "@/store/vouchers";
 import { renderInSafeArea, VOUCHER_SETTINGS, voucherCart } from "@/test/checkoutVoucherHarness";
 import { expectNoServiceFee } from "@/test/serviceFeeSwitch";
-import { voucher, withVoucher } from "@/test/voucherFixtures";
+import { deliveryReward, voucher, withVoucher } from "@/test/voucherFixtures";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), navigate: jest.fn(), back: jest.fn() }),
@@ -54,9 +54,20 @@ beforeEach(() => {
 
 /* One press per file, and it goes last (AGENTS.md, "Running and testing"). */
 describe("Checkout with a voucher GRIDGO applied", () => {
+  it("shows only GRIDGO’s quoted saving for a delivery reward", async () => {
+    const cart = withVoucher(voucherCart(), deliveryReward(), 125);
+    api.getCart.mockResolvedValue(cart);
+    useCart.setState({ cart });
+    await renderInSafeArea(<CheckoutScreen />);
+    expect(await screen.findByText("−₱1.25 on this order")).toBeTruthy();
+    expect(screen.getByText(/This reward reduces your delivery fee/)).toBeTruthy();
+    expect(screen.queryByText(/NaN|service fee first|rest is not kept/i)).toBeNull();
+    expect(screen.getByLabelText("Voucher, minus ₱1.25")).toBeTruthy();
+  });
+
   it("draws Voucher −₱15.00 and the lower total, with no sign of the fee while the switch is off", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     // ₱44 printing + ₱25 delivery − ₱15 voucher = ₱54, paid in full.
     expect(screen.getByLabelText("Voucher, minus ₱15.00")).toBeTruthy();

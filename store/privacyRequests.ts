@@ -33,39 +33,58 @@ const initial = {
   sent: null,
 };
 
+// A reset invalidates old reads and writes, even when the same person signs back in.
+// Leaving a form retires its confirmation, but must not unlock a second submission.
+let account = 0;
+let read = 0;
+let form = 0;
+
 export const usePrivacyRequests = create<PrivacyRequestsState>((set, get) => ({
   ...initial,
 
   load: async () => {
+    const current = ++read;
     if (!get().requests.length) set({ status: "loading" });
     try {
       const requests = await api.listPrivacyRequests();
-      set({ requests: sortNewestFirst(requests), status: "ready" });
+      if (current === read) set({ requests: sortNewestFirst(requests), status: "ready" });
     } catch {
-      set({ status: get().requests.length ? "ready" : "failed" });
+      if (current === read) set({ status: "failed" });
     }
   },
 
   send: async (kind, details) => {
     if (get().sending) return null;
+    const owner = account;
+    const screen = form;
     set({ sending: true, error: null, sent: null });
     try {
       const request = await api.createPrivacyRequest(kind, details);
+      if (owner !== account) return null;
+      read++;
       set({
-        sent: request,
+        status: "ready",
+        sent: screen === form ? request : null,
         requests: sortNewestFirst([request, ...get().requests.filter((r) => r.id !== request.id)]),
       });
       return request;
     } catch {
-      set({ error: PRIVACY_REQUEST_FAILED });
+      if (owner === account && screen === form) set({ error: PRIVACY_REQUEST_FAILED });
       return null;
     } finally {
-      set({ sending: false });
+      if (owner === account) set({ sending: false });
     }
   },
 
-  clearSend: () => set({ sending: false, error: null, sent: null }),
-  reset: () => set(initial),
+  clearSend: () => {
+    form++;
+    set({ error: null, sent: null });
+  },
+  reset: () => {
+    account++;
+    read++;
+    set(initial);
+  },
 }));
 
 function sortNewestFirst(requests: PrivacyRequest[]): PrivacyRequest[] {

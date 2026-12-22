@@ -32,8 +32,9 @@ it("is one map with chips and a bottom bar: no Just print it, no list, no red er
   for (const label of ["Filters", "Pick up. Change how you get it", "Sort: Nearest", "Verified", "Open now"]) {
     expect(screen.getByLabelText(label)).toBeTruthy();
   }
-  expect(screen.getByText("2 printers near you · prices are your total")).toBeTruthy();
-  expect(screen.getByText(/^12 pages · A4 · B&W · Home printers show their barangay\./)).toBeTruthy();
+  expect(screen.getByText("2 printers available")).toBeTruthy();
+  expect(screen.getByText("12 pages · A4 · B&W")).toBeTruthy();
+  expect(screen.queryByText(/Home printers show/)).toBeNull();
   expect(screen.getByTestId("printer-map")).toBeTruthy();
   expect(screen.queryByText("Just print it")).toBeNull();
   expect(screen.queryByText("Or pick a printer")).toBeNull();
@@ -46,7 +47,7 @@ it("says Deliver totals include delivery, and counts the Filters button", async 
   seedWhoPrints({ printers: read, shops: read.shops, printerFilters: { ...seedFilters(), verified: true, openNow: true } });
   await renderScreen(<PrinterStep />);
   expect(screen.getByText("1 printer delivers to you · totals include delivery")).toBeTruthy();
-  expect(screen.getByText(/· to Home\. Home printers show their barangay only\.$/)).toBeTruthy();
+  expect(screen.getByText(/· to Home$/)).toBeTruthy();
   expect(screen.getByLabelText("Filters, 2 on")).toBeTruthy();
   expect(screen.getByLabelText("Verified").props.accessibilityState).toMatchObject({ checked: true });
 });
@@ -71,7 +72,7 @@ it("A3 uses the same map with shops only", async () => {
   seedWhoPrints({ fulfilment: "pickup", prints: [{ ...defaultPrint(WHO_PRINTS_FILE), paper: "a3", colour: "colour" }], printers: read, shops: read.shops });
   await renderScreen(<PrinterStep />);
   expect(screen.getByText("1 shop prints A3 · prices are your total")).toBeTruthy();
-  expect(screen.getByText(/^12 sheets · A3 · colour\. Each shop sets its own A3 price\. Home printers do documents only\.$/)).toBeTruthy();
+  expect(screen.getByText(/^12 sheets · A3 · colour\. Each shop sets its own A3 price\.$/)).toBeTruthy();
 });
 
 it("asks for a saved place before delivering", async () => {

@@ -19,7 +19,7 @@ it("draws Express Documents first with the bolt, and the other products without 
   // The stack header names the screen and carries Back; the screen draws neither.
   expect(screen.queryByText("Docs")).toBeNull();
   expect(screen.queryByLabelText("Back")).toBeNull();
-  expect(screen.getByText("Everything for documents. The bolt means ready in minutes.")).toBeTruthy();
+  expect(await screen.findByText("Choose a product")).toBeTruthy();
   expect(await screen.findByText("Ready in ~10 min · 2 shops near you")).toBeTruthy();
 
   const express = screen.getByTestId("docs-express");
@@ -30,8 +30,8 @@ it("draws Express Documents first with the bolt, and the other products without 
 
   const booklets = await screen.findByTestId("docs-row-booklets");
   expect(within(booklets).getByText("Booklets & soft binding")).toBeTruthy();
-  // C-10: the meta line holds one line, so "1 shop" never wraps alone.
-  expect(within(booklets).getByText("2 working days · 2 shops").props.numberOfLines).toBe(1);
+  // Preserve timing and shop count when the text grows.
+  expect(within(booklets).getByText("2 working days · 2 shops").props.numberOfLines).toBeUndefined();
   expect(within(booklets).getByText("from ₱33.00")).toBeTruthy();
   expect(within(booklets).queryByText("EXPRESS")).toBeNull();
   expect(screen.getByTestId("docs-row-binding_hardbound")).toBeTruthy();
@@ -55,22 +55,16 @@ describe("Documents price", () => {
       const row = within(screen.getByTestId("docs-express"));
       const price = await row.findByText("from ₱2.90");
       const heading = row.getByText("Documents").parent!;
-      const details = heading.parent!;
-      const column = price.parent!;
-      const content = details.parent!;
-
       expect(row.getByTestId("docs-express-bolt").parent).toBe(heading);
       expect(heading.props.className).toContain("flex-wrap");
-      expect(content.children).toEqual([details, column]);
-      expect(column.props.className).not.toContain("max-w-");
       expect(price.props.numberOfLines).toBeUndefined();
-      expect(row.getByText("per page").parent).toBe(column);
-      if (fontScale === 1) {
-        expect(content.props.className).toContain("flex-row");
-      } else {
-        expect(content.props.className).toContain("flex-col");
-        expect(details.props.style?.flexBasis).toBeUndefined();
-      }
+      expect(row.getByText("per page").parent).toBe(price.parent);
+      expect(price.parent!.props.className).toContain("flex-wrap");
+      expect(screen.getByTestId("docs-express").props.accessibilityLabel).toContain("from ₱2.90 per page");
+      const booklets = await screen.findByTestId("docs-row-booklets");
+      expect(booklets.props.accessibilityLabel).toContain("from ₱33.00");
+      expect(within(booklets).getByText("from ₱33.00").props.numberOfLines).toBeUndefined();
+      expect(within(booklets).getByText("Readings, modules, manuals").props.numberOfLines).toBeUndefined();
     },
   );
 });

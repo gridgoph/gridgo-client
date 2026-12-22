@@ -39,5 +39,5 @@ it("says on the card that delivery needs the minimum, and how to go on", async (
   expect(screen.getByRole("button", { name: "Switch to Pick up · no minimum" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Go back and add pages" })).toBeTruthy();
   expect(screen.queryByText("Can't deliver now")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Send order" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review order" })).toBeNull();
 });

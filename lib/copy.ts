@@ -154,11 +154,11 @@ export function userFacingError(error: unknown, fallback: string): string {
       case "sample_batch_specs_locked":
         return "Your batch keeps the specs of the sample you approved. Only the quantity, drop-off and date can change. To change anything else, reject the sample and order a new one.";
       case "sample_hold_expired":
-        return "The held price has ended. You can still order this batch at today's price.";
+        return "The held price ended. Check the latest price before ordering.";
       case "sample_batch_not_approved":
         return "Approve the sample before you order its batch.";
       case "sample_shop_changed":
-        return "Another shop made your sample, so its batch price was not held. You can order at today's price.";
+        return "Another shop made your sample. Check the latest price before ordering.";
       case "sample_batch_ordered":
         return "This batch has already been ordered. Open it from Orders.";
       case "sample_batch_not_resampleable":
@@ -313,6 +313,11 @@ export function userFacingError(error: unknown, fallback: string): string {
         return "This job has no final price yet, so there is nothing to pay. You get a notification the moment a supplier accepts it.";
       case "payment_already_submitted":
         return "A reference for this payment is already with Operations. Pull the order down to see whether it has been confirmed.";
+      // Sending the same one again can never work, so each says what to change instead.
+      case "payment_proof_already_used":
+        return "That receipt was already used on another order. Attach the receipt for this payment.";
+      case "payment_reference_already_used":
+        return "That reference was already used on another order. Check the reference number on your receipt.";
       case "payment_not_pending":
         return "There is no payment waiting to be checked on this job. Pull the order down to see where it got to.";
       case "payment_reference_required":

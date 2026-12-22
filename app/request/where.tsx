@@ -1,6 +1,6 @@
-import { Check, MapPin } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Check } from "lucide-react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Keyboard, Pressable, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { AddressDeletion, DeleteAddressButton } from "@/components/AddressDeletion";
@@ -8,8 +8,10 @@ import { DropoffDetails } from "@/components/DropoffDetails";
 import { DropoffLocator } from "@/components/DropoffLocator";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
+import { PrintSticker } from "@/components/PrintSticker";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { useDropoffEditor } from "@/hooks/useDropoffEditor";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import type { ClientAddress, OrderPoint } from "@/lib/api";
@@ -50,6 +52,9 @@ export default function WhereScreen() {
   const setDefaultDropoff = useCart((state) => state.setDefaultDropoff);
   const setJobFulfilment = useJobFulfilment((state) => state.set);
   const editor = useDropoffEditor();
+  const scroll = useRef<{ scrollTo?: (options: { y: number; animated?: boolean }) => void }>(null);
+  const reduced = useReducedMotion();
+  const submitting = useRef(false);
 
   const [saved, setSaved] = useState<ClientAddress[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -112,7 +117,8 @@ export default function WhereScreen() {
   );
 
   const chooseSaved = async (address: ClientAddress) => {
-    if (busy) return;
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setSaveError(null);
     try {
@@ -121,13 +127,22 @@ export default function WhereScreen() {
       setSaveError(
         userFacingError(error, "GRIDGO could not use that address. Try again in a moment."),
       );
+      submitting.current = false;
       setBusy(false);
     }
   };
 
   const saveAndGo = async () => {
+    if (submitting.current) return;
     editor.setTouched(true);
-    if (!editor.ready || !editor.point || busy) return;
+    if (!editor.ready || !editor.point) {
+      if ((!editor.point || editor.outside) && !editor.locating && !editor.reversing) {
+        Keyboard.dismiss();
+        scroll.current?.scrollTo?.({ y: 0, animated: !reduced });
+      }
+      return;
+    }
+    submitting.current = true;
     setBusy(true);
     setSaveError(null);
     try {
@@ -145,22 +160,28 @@ export default function WhereScreen() {
       setSaveError(
         userFacingError(error, "GRIDGO could not save that address. Try again in a moment."),
       );
+      submitting.current = false;
       setBusy(false);
     }
   };
 
   return (
-    <FormScreen>
-      <View className="gg-page gap-8 pb-16 pt-2">
-        <View className="gap-3">
-          <Text className="text-h1 text-text-primary">Where is it going?</Text>
-          <Text className="text-body-lg text-text-secondary">
-            {next === "checkout"
-              ? "GRIDGO charges delivery by the distance from where it is printed to this pin."
-              : next === "fulfilment"
-                ? "GRIDGO finds a printer for this pin and charges delivery by the distance to it."
-                : "You put distance first, so GRIDGO needs the drop-off before it can find your nearest printer."}
-          </Text>
+    <FormScreen scrollRef={scroll}>
+      <View className="gg-page gap-5 pb-8 pt-2">
+        <View className="gap-1">
+          <Text className="text-h2 text-text-primary" accessibilityRole="header">Pin your drop-off</Text>
+          {next === "fulfilment" ? null : (
+            <Text className="text-body text-text-secondary">
+              {next === "checkout"
+                ? "Your delivery fee depends on the distance from the printer."
+                : "We’ll use this pin to find the nearest printer."}
+            </Text>
+          )}
+          {editor.touched && !editor.locating && (!editor.point || editor.outside) ? (
+            <Text accessibilityLiveRegion="polite" accessibilityRole="alert" className="text-body text-error">
+              {editor.outside ? "Move the pin inside Davao City." : "Search or tap the map to set a pin."}
+            </Text>
+          ) : null}
         </View>
 
         <DropoffLocator editor={editor} />
@@ -200,15 +221,9 @@ export default function WhereScreen() {
             onPress={() => void saveAndGo()}
             disabled={busy}
           />
-          {editor.touched && !editor.ready ? (
-            <Text className="text-center text-caption text-text-muted">
-              {editor.outside
-                ? "Move the pin into Davao City — GRIDGO only delivers there."
-                : editor.reversing || editor.locating
-                ? "Wait a moment — the map is still reading this pin."
-                : editor.point
-                ? "Add the street and number so a rider can find it."
-                : "Search, use your location, or tap the map — GRIDGO prices delivery from this pin."}
+          {editor.touched && (editor.locating || editor.reversing) ? (
+            <Text className="text-center text-caption text-text-secondary" accessibilityLiveRegion="polite">
+              Checking this pin…
             </Text>
           ) : null}
         </View>
@@ -243,22 +258,18 @@ function SavedAddressRow({
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={`Deliver to ${address.label}`}
+        accessibilityHint={address.addressLine}
         accessibilityState={{ disabled }}
         className="min-w-0 flex-1 flex-row items-center gap-3 p-4"
       >
         {({ pressed }) => (
           <>
-            <MapPin
-              size={18}
-              color={colors.textMuted}
-              strokeWidth={2}
-              aria-hidden
-            />
+            <PrintSticker name="pin" size={26} />
             <View className="min-w-0 flex-1">
               <Text className="text-body-lg font-medium text-text-primary">{address.label}</Text>
-              <Text className="text-caption text-text-muted" numberOfLines={2}>
-                {address.addressLine}
-              </Text>
+              {address.addressLine.trim() !== address.label.trim() ? (
+                <Text className="text-body text-text-secondary">{address.addressLine}</Text>
+              ) : null}
             </View>
             {address.isDefault ? (
               <Check size={18} color={colors.textPrimary} strokeWidth={2.5} />

@@ -11,16 +11,14 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ orderId: "order_1" }),
   useFocusEffect: (effect: () => void | (() => void)) => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { useEffect } = require("react");
+    const { useEffect } = jest.requireActual("react");
     useEffect(effect, [effect]);
   },
   Stack: { Screen: (props: { options?: unknown }) => mockStackScreen(props) },
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { View } = require("react-native");
+  const { View } = jest.requireActual("react-native");
   return { KeyboardAvoidingView: View };
 });
 
@@ -36,6 +34,7 @@ const mockSendShopChatMessage = jest.fn();
 const mockReportShopChatMessage = jest.fn();
 const mockUploadFile = jest.fn();
 jest.mock("@/lib/api", () => ({
+  getOrder: async () => ({ id: "order_1", orderType: "regular" }),
   getShopChat: (...args: unknown[]) => mockGetShopChat(...args),
   sendShopChatMessage: (...args: unknown[]) => mockSendShopChatMessage(...args),
   reportShopChatMessage: (...args: unknown[]) => mockReportShopChatMessage(...args),
@@ -73,7 +72,7 @@ it("refuses a file over the API's 10 MB limit before uploading anything", async 
   });
   await renderScreen(<ShopChatScreen />);
 
-  fireEvent.press(await screen.findByLabelText("Attach photos or a PDF"));
+  await fireEvent.press(await screen.findByLabelText("Attach photos or a PDF"));
 
   expect(await screen.findByText("Each file can be up to 10 MB.")).toBeTruthy();
   expect(mockGetDocumentAsync).toHaveBeenCalledWith(

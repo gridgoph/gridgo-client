@@ -1,4 +1,4 @@
-import { cashCheckoutChoice, cashOrderLine, repaymentState } from "@/lib/cash";
+import { cashCheckoutChoice, cashOrderLine, expressCashChoice, repaymentState } from "@/lib/cash";
 import { CHECKOUT_SETTINGS, checkoutCart } from "@/test/checkoutFixtures";
 import type { CashDetail, Order, User } from "@/lib/api";
 
@@ -41,4 +41,16 @@ it("defaults old payloads to none and trusts server pending/rejected/confirmed s
   for (const status of ["pending", "rejected", "confirmed"] as const) {
     expect(repaymentState({ repayment: { status } } as CashDetail)).toBe(status);
   }
+});
+
+it("applies the extra group limit to the shared fare and uses the server's printer methods", () => {
+  const eligibleShop = { verificationLevel: "verified", paymentMethods: ["cash", "qr_ph"] };
+  const quote = { clientItemSubtotalMinor: 145000, totalMinor: 150000 };
+  expect(expressCashChoice(settings, user, "delivery", quote, eligibleShop).eligible).toBe(true);
+  expect(expressCashChoice(settings, user, "delivery", quote, eligibleShop, true).eligible).toBe(false);
+  expect(expressCashChoice(settings, user, "delivery", { ...quote, totalMinor: 149999 }, eligibleShop, true).eligible).toBe(true);
+  expect(expressCashChoice(settings, user, "delivery", quote, { ...eligibleShop, paymentMethods: ["qr_ph"] }).eligible).toBe(false);
+  expect(expressCashChoice(settings, user, "delivery", quote, { ...eligibleShop, verificationLevel: "starter" }).eligible).toBe(false);
+  expect(expressCashChoice(settings, user, "delivery", quote, { ...eligibleShop, printerType: "home" }).eligible).toBe(false);
+  expect(expressCashChoice(settings, user, "pickup", quote, eligibleShop).eligible).toBe(false);
 });

@@ -54,7 +54,7 @@ export function ExpressShopRecovery({
   const openRefund = () => router.push({ pathname: "/order/refund", params: { orderId: order.id, refundId: refundId ?? "" } });
   return (
     <View className="flex-1 bg-canvas">
-      <Stack.Screen options={{ title: "Express order" }} />
+      <Stack.Screen options={{ title: "Order" }} />
       {headerEscape}
       {/* FormScreen: paying the rest for a dearer shop asks for a reference here. */}
       <FormScreen contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>

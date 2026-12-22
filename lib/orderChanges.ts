@@ -33,7 +33,7 @@ export const NOTE_PRICE_HINT = "Notes cannot change the price.";
 
 /** Said under the box, so a client knows who reads it and what it can do. */
 export const NOTE_HELP =
-  "The GRIDGO Team reads it before your job goes to a shop, and the shop must tick that it read it. If it costs more, the shop asks you first. Phone numbers, emails, links and social handles are hidden.";
+  "GRIDGO reviews notes first. Shops confirm they’ve read them and ask before charging extra. Contact details, social handles and links are hidden.";
 
 export function specialInstructionsLength(text: string): number {
   return [...text.trim()].length;
@@ -41,6 +41,7 @@ export function specialInstructionsLength(text: string): number {
 
 /** The box's example, in the trade of the item it is on: shirt sizes only on apparel (prodqa 1206). */
 export function specialInstructionsExample(subcategoryCode: string | null | undefined): string {
+  if (subcategoryCode === "flyers") return "Keep the white border around the design";
   return subcategoryCode === "custom_apparel"
     ? "For example: names to print on each shirt size"
     : "For example: a staple on the left, or darker lines";

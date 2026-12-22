@@ -105,7 +105,7 @@ describe("Account's way into Organizations", () => {
     signedIn();
     await renderAccount();
 
-    expect(screen.queryByLabelText("Organizations")).toBeNull();
+    expect(screen.queryByLabelText("Organization hub")).toBeNull();
     expect(screen.getByLabelText("Register an organization or business")).toBeTruthy();
   });
 
@@ -113,9 +113,9 @@ describe("Account's way into Organizations", () => {
     signedIn(APPROVED_ORGANIZATION);
     await renderAccount();
 
-    expect(screen.getByText("YOUR ORGANIZATION")).toBeTruthy();
-    expect(screen.getByLabelText("Organizations").props.accessibilityHint).toMatch(/^Mintal PTA · statements/);
-    expect(screen.getByLabelText("Officer of record")).toBeTruthy();
+    expect(screen.getByText("Your organization")).toBeTruthy();
+    expect(screen.getByLabelText("Organization hub")).toBeOnTheScreen();
+    expect(screen.getByText("Mintal PTA")).toBeOnTheScreen();
     // Nothing left to apply for.
     expect(screen.queryByLabelText("Register an organization or business")).toBeNull();
   });
@@ -125,7 +125,7 @@ describe("Account's way into Organizations", () => {
     signedIn(APPROVED_ORGANIZATION);
     await renderAccount();
 
-    fireEvent.press(screen.getByLabelText("Organizations"));
+    fireEvent.press(screen.getByLabelText("Organization hub"));
 
     expect(mockNavigate).toHaveBeenCalledWith("/(tabs)/organizations");
   });

@@ -1,8 +1,7 @@
-import { Check } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 
 import { SecondaryButton } from "@/components/SecondaryButton";
-import { useThemeColors } from "@/hooks/useTheme";
+import { OptionHeading, OptionMarker } from "@/components/OptionControls";
 import {
   availableAxisChoices,
   tableAxisList,
@@ -55,7 +54,7 @@ export function TableOptionPicker({
   const axisList = tableAxisList(model);
 
   return (
-    <View className="gap-8">
+    <View className="gap-5">
       {unavailable ? (
         <View className="gap-2">
           <Text className="text-body text-text-secondary">
@@ -68,7 +67,6 @@ export function TableOptionPicker({
       {axisList.map(({ axis, header }, index) => {
         const choices = availableAxisChoices(model, axes, axis);
         const error = axisError(axis);
-        const heading = `STEP ${stepStart + index} · ${header.toUpperCase()}`;
         return (
           <View
             key={axis}
@@ -77,12 +75,7 @@ export function TableOptionPicker({
             onLayout={(event) => onAxisLayout?.(axis, event.nativeEvent.layout.y)}
             className="gap-3"
           >
-            <View className="flex-row items-center justify-between gap-3">
-              <Text className="min-w-0 flex-1 text-overline text-text-muted">{heading}</Text>
-              <View className="rounded-pill border border-outline px-2 py-0.5">
-                <Text className="text-caption text-text-secondary">Pick 1</Text>
-              </View>
-            </View>
+            <OptionHeading name={header} step={stepStart + index} required />
 
             <View
               className={error ? "gg-card-flush border border-error" : "gg-card-flush"}
@@ -140,7 +133,7 @@ function AxisRow({
     >
       {({ pressed }) => (
         <>
-          <RadioMarker selected={selected} />
+          <OptionMarker required selected={selected} />
           <View className="min-w-0 flex-1 gap-0.5">
             <Text className="text-body text-text-primary">{choice.label}</Text>
             {choice.hint ? (
@@ -153,25 +146,5 @@ function AxisRow({
         </>
       )}
     </Pressable>
-  );
-}
-
-function RadioMarker({ selected }: { selected: boolean }) {
-  const colors = useThemeColors();
-  if (!selected) {
-    return (
-      <View
-        className="h-[18px] w-[18px] rounded-pill border border-outline"
-        aria-hidden
-      />
-    );
-  }
-  return (
-    <View
-      className="h-[18px] w-[18px] items-center justify-center rounded-pill border border-accent bg-accent"
-      aria-hidden
-    >
-      <Check size={12} color={colors.accentOn} strokeWidth={3} />
-    </View>
   );
 }

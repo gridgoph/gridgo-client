@@ -3,6 +3,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import EventEditScreen from "@/app/organization/event-edit";
 import type { Order } from "@/lib/api";
 import { useOrganizationEvents } from "@/store/organizationEvents";
+import { EVENT } from "@/test/organizationMembers";
 import { officerApi as api, renderScreen, signInOfficer } from "@/test/organizationScreens";
 
 const mockPush = jest.fn();
@@ -59,4 +60,23 @@ it("asks for a name first", async () => {
   await screen.findByText("Tarpaulin 4x8");
   await fireEvent.press(screen.getByText("Save event"));
   expect(api.createOrganizationEvent).not.toHaveBeenCalled();
+});
+
+it("finds orders by reference, reviews all picks independently of search and saves the whole selection", async () => {
+  appApi.listOrders.mockResolvedValueOnce(["Poster", "Stickers", "Invites", "Menus"].map((title, i) => ({
+    title, id: "order_dev_queue_" + i, state: "completed", payments: [], createdAt: "2026-09-03T02:00:00Z",
+  })));
+  api.createOrganizationEvent.mockResolvedValueOnce(EVENT);
+  await renderScreen(<EventEditScreen />);
+  await fireEvent.changeText(await screen.findByLabelText("Event name"), "Print workshop");
+  await fireEvent.press(await screen.findByText("Poster"));
+  await fireEvent.changeText(screen.getByLabelText("Find an order"), "#ORDER_DEV_QUEUE_3");
+  expect(screen.queryByText("Poster")).toBeNull();
+  await fireEvent.press(screen.getByText("Menus"));
+  await fireEvent.press(screen.getByRole("tab", { name: "Selected (2)" }));
+  expect(screen.getByRole("checkbox", { name: "Poster", checked: true })).toBeOnTheScreen();
+  expect(screen.queryByText("Invites")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Save event" }));
+  expect(api.createOrganizationEvent).toHaveBeenCalledWith("Print workshop", ["order_dev_queue_0", "order_dev_queue_3"]);
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: "/organization/event/[id]", params: { id: "ev_1" } });
 });

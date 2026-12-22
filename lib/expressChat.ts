@@ -7,8 +7,7 @@
   reply carries the staff member's first name and shop, the shop's accept and
   ready steps arrive as system lines, the server writes `[number hidden]` where
   it removed a number, wallet number or payment QR, and the quick replies come
-  from the API. Calling is not built yet: the API says
-  `calling.available: false`, so Call stays off with `CALL_LATER`.
+  from the API. Only the configured messaging service is shown.
 
   Only reading and wording lives here; `components/express/ExpressChat.tsx`
   draws it.
@@ -17,7 +16,7 @@
 import type { Order } from "@/lib/api";
 import { acceptFirstStage, clockLabel, isAcceptFirst } from "@/lib/acceptFirst";
 import { orderReference } from "@/lib/orderReference";
-import { orderLine } from "@/lib/printerMap";
+import { printLine } from "@/lib/orderTracker";
 import type { ExpressChatMessage } from "@/lib/expressChatPayload";
 
 export {
@@ -34,8 +33,6 @@ export type BodySegment = { kind: "text"; text: string } | { kind: "hidden" };
 
 /** The chip's words where the server removed a number. */
 export const NUMBER_HIDDEN = "number hidden";
-/** Said wherever Call shows while calling is not built. */
-export const CALL_LATER = "Calls come in a later update";
 export const CHAT_OPENS_LINE = "Chat opens once your order is sent";
 export const COMPOSER_PLACEHOLDER = "Message about your order";
 export const EXPRESS_CHAT_POLL_MS = 5_000;
@@ -83,18 +80,11 @@ export function messageTime(at: string): string {
   return new Date(at).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" });
 }
 
-/**
- * The lock note. Before acceptance it says what is hidden; once the shop has
- * accepted, that anyone on its team can answer. The call sentence is said only
- * while there is a call button that works.
- */
-export function privacyNote(accepted: boolean, callingAvailable: boolean): string {
-  if (accepted) {
-    return "Anyone on the shop team can reply. You see who answered. Numbers and payment QR codes stay hidden.";
-  }
-  return `Numbers, wallet numbers and payment QR codes are hidden. Keep the chat about the job.${
-    callingAvailable ? " Call the shop with the call button." : ""
-  }`;
+/** Let clients know who can answer and what GRIDGO masks. */
+export function privacyNote(accepted: boolean): string {
+  return accepted
+    ? "Anyone on the shop team can reply. Numbers and payment QR codes stay hidden."
+    : "Phone numbers, wallet numbers and payment QR codes stay hidden.";
 }
 
 /** Where the lock note sits: after the first message something was hidden from, else at the end. */
@@ -160,24 +150,10 @@ export function chatFileLabel(order: Pick<Order, "expressOrder" | "artworkName">
   return prepared || isPreparedCopyName(order.artworkName) ? null : order.artworkName;
 }
 
-/**
- * "5 pages · A4 · Colour by page": a per-page order says its colour is set
- * page by page, never "Colour" for a file that is mostly B&W.
- */
-export function chatPrintLine(order: Pick<Order, "expressOrder">): string | null {
-  const express = order.expressOrder;
-  const settings = express?.printSettings ?? [];
-  if (!settings.length) return null;
-  const pages = express?.money?.printedPages ?? settings.reduce((sum, row) => sum + (row.pages?.printed ?? 0) * (row.copies || 1), 0);
-  const perPage = settings.some((row) => row.printVersion === 2);
-  const prints = settings.map((row) => ({ ...row, product: row.productType }));
-  return orderLine(prints as Parameters<typeof orderLine>[0], pages || null, false, perPage);
-}
-
 /** The bar under the header: where the order is, then the file and its print. */
 export function orderBar(order: Order, now: number, clientFileName: string | null = null): OrderBar {
   const express = order.expressOrder;
-  const print = chatPrintLine(order);
+  const print = printLine(order);
   const file = chatFileLabel(order, clientFileName);
   if (order.state === "cancelled") {
     return { tone: "plain", title: "This request was closed", line: [file, print].filter(Boolean).join(" · ") || null };
@@ -200,17 +176,19 @@ export function orderBar(order: Order, now: number, clientFileName: string | nul
   const extras = express?.priceMode === "fixed" ? [] : (express?.shopExtras?.items ?? []).map((item) => item.label);
   const line = [orderReference(order.id), print, ...extras].filter(Boolean).join(" · ") || null;
   const state = order.state;
-  if (state === "ready_for_dispatch" || state === "awaiting_collection" || express?.status === "ready") {
-    return { tone: "done", title: order.fulfillmentMode === "delivery" ? "Ready for the rider" : "Ready for pickup", line };
-  }
-  if (["picked_up", "out_for_delivery", "rider_assigned"].includes(state)) {
+  // Express stays "ready" until the door, so the rider's own states are read first.
+  if (state === "picked_up" || state === "out_for_delivery") {
     return { tone: "done", title: order.fulfillmentMode === "delivery" ? "On its way" : "Picked up", line };
+  }
+  if (state === "ready_for_dispatch" || state === "rider_assigned" || state === "awaiting_collection" || express?.status === "ready") {
+    return { tone: "done", title: order.fulfillmentMode === "delivery" ? "Ready for the rider" : "Ready for pickup", line };
   }
   if (["issue_window_open", "delivered", "completed", "payout_released"].includes(state)) {
     return { tone: "done", title: order.fulfillmentMode === "delivery" ? "Delivered" : "Picked up", line };
   }
   if (state === "awaiting_initial_payment") return { tone: "done", title: "Accepted · pay to start printing", line };
-  return { tone: "done", title: "Accepted · printing", line };
+  if (express?.status === "printing") return { tone: "done", title: "Printing now", line };
+  return { tone: "done", title: "Order accepted", line };
 }
 
 /** Copy for a send that did not go through. */

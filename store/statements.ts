@@ -18,7 +18,11 @@ import { useSession } from "@/store/session";
 
 export type StatementStatus = "idle" | "loading" | "ready" | "failed";
 
+type StatementSection = "overview" | "statements";
+
 type StatementsState = {
+  section: StatementSection;
+  setSection: (section: StatementSection) => void;
   ownerId: string | null;
   kind: PeriodKind;
   customFrom: string;
@@ -29,13 +33,14 @@ type StatementsState = {
   exporting: ExportFormat | null;
   exportNotice: { tone: "success" | "error"; message: string } | null;
   setKind: (kind: PeriodKind) => void;
-  setCustom: (range: { from?: string; to?: string }) => void;
+  setCustom: (range: { from: string; to: string }) => void;
   load: () => Promise<void>;
   exportAs: (format: ExportFormat) => Promise<void>;
   reset: () => void;
 };
 
 const EMPTY = {
+  section: "overview" as StatementSection,
   ownerId: null,
   kind: "this_month" as PeriodKind,
   customFrom: "",
@@ -61,8 +66,7 @@ export function useOwnStatement(): OrganizationStatement | null {
 
 // A different account, or nobody, signed in: drop the statement and its period.
 useSession.subscribe((state, previous) => {
-  if (state.user?.id !== previous.user?.id) {
-    readSequence++;
+  if ((state.signingOut && !previous.signingOut) || state.user?.id !== previous.user?.id) {
     useStatements.getState().reset();
   }
 });
@@ -85,30 +89,34 @@ function code(error: unknown): string | null {
 export const useStatements = create<StatementsState>((set, get) => ({
   ...EMPTY,
 
+  setSection: (section) => set({ section }),
+
   setKind: (kind) => {
-    set({ kind, exportNotice: null });
+    readSequence++;
+    set({ kind, statement: null, status: "idle", exporting: null, exportNotice: null });
     if (kind !== "custom" || requestedPeriod(get())) void get().load();
   },
 
   setCustom: ({ from, to }) => {
-    set((state) => ({
-      customFrom: from ?? state.customFrom,
-      customTo: to ?? state.customTo,
-      exportNotice: null,
-    }));
-    if (requestedPeriod(get())) void get().load();
+    if (customRangeProblem(from, to)) return;
+    // The statement panel fetches once on focus. Don't export the previous range in between.
+    readSequence++;
+    set({
+      section: "statements", kind: "custom", customFrom: from, customTo: to,
+      status: "idle", statement: null, error: null, exporting: null, exportNotice: null,
+    });
   },
 
   load: async () => {
     const ownerId = useSession.getState().user?.id ?? null;
-    if (!ownerId) return;
+    if (!ownerId || useSession.getState().signingOut) return;
     // Another account's statement is never shown; a first read keeps the period picked.
     const previous = get().ownerId;
     if (previous !== ownerId) set(previous ? { ...EMPTY, ownerId } : { ownerId });
     const period = requestedPeriod(get());
     if (!period) return;
     const sequence = ++readSequence;
-    set({ status: "loading", error: null });
+    set({ status: "loading", error: null, exporting: null, exportNotice: null });
     try {
       const statement = await api.getOrganizationStatement(period);
       if (sequence !== readSequence || useSession.getState().user?.id !== ownerId) return;
@@ -127,10 +135,14 @@ export const useStatements = create<StatementsState>((set, get) => ({
 
   exportAs: async (format) => {
     const state = get();
-    const period = requestedPeriod(state);
-    if (state.exporting || !period || !state.statement) return;
+    if (state.exporting || !state.statement || state.status !== "ready" || !state.ownerId) return;
+    const sequence = readSequence;
+    const active = () => sequence === readSequence && !useSession.getState().signingOut &&
+      useSession.getState().user?.id === state.ownerId;
+    if (!active()) return;
     set({ exporting: format, exportNotice: null });
-    const result = await exportStatement(period, state.statement.period, format);
+    const result = await exportStatement(state.statement.period, format, active);
+    if (!active()) return;
     set({
       exporting: null,
       exportNotice: result.ok
@@ -141,5 +153,8 @@ export const useStatements = create<StatementsState>((set, get) => ({
     });
   },
 
-  reset: () => set({ ...EMPTY }),
+  reset: () => {
+    readSequence++;
+    set({ ...EMPTY });
+  },
 }));

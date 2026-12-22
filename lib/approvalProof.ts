@@ -28,26 +28,28 @@ import {
   type Order,
 } from "@/lib/api";
 import { lineAttachments } from "@/lib/artworkAttachments";
-import { acceptedOn, warningCopy } from "@/lib/artworkGuidance";
+import { acceptedOn, orderedSizeMilli, sizeWords, warningCopy } from "@/lib/artworkGuidance";
 import { lineName, lineOptionLabels } from "@/lib/basket";
 import { quantityUnit } from "@/lib/colourPricing";
 import { linkDisplay, linkLabel, lineArtworkLinks } from "@/lib/designLink";
+import { documentPagesSummary } from "@/lib/documentPages";
 import { installationId } from "@/lib/legalContext";
 import { quantityLine as listingQuantityLine } from "@/lib/listing";
 import { layoutLabel } from "@/lib/printLayout";
+import { measuredSizeLabel } from "@/lib/printSize";
 
 /** The words a one-tap approval records, exactly as GRIDGO stores them. */
 export const APPROVAL_STATEMENT = "I approve this order";
 
 /** What an approval binds the client to, said before they give it. */
 export const APPROVAL_MEANING =
-  "GRIDGO keeps this approval with your order. If there is ever a disagreement about the print, what you approved here is what a correct print is.";
+  "We save this version to check the finished print against if there’s a dispute.";
 
 export const DRAWN_REASON =
   "This order includes custom merchandise, so GRIDGO asks for your signature rather than a tap.";
 
 export const SAMPLE_PHOTO_REASON =
-  "Take a photo of the printed sample you received. GRIDGO keeps it with your signature, so everyone can see what you approved.";
+  "GRIDGO keeps your sample photo and signature with this order.";
 
 /**
  * How this basket is approved, or null when GRIDGO does not say (an API from
@@ -114,10 +116,13 @@ export type ApprovalReviewItem = {
   name: string;
   quantity: string;
   specs: string[];
+  pages?: string;
   artwork: string[];
   instructions: string | null;
   /** Upload warnings the client accepted, with when. */
   acceptedWarnings: string[];
+  /** Upload warnings still standing: the order may go ahead with them, so they are said too. */
+  openWarnings?: string[];
 };
 
 /** "100 copies", or "Quantity 100" where the product names no unit. */
@@ -127,33 +132,79 @@ function quantityLine(quantity: number | undefined, mode: CartLineRecord["quanti
   return `Quantity ${quantity}`;
 }
 
-function acceptedWarningLines(guidance: CartLineRecord["artworkGuidance"]): string[] {
-  const out: string[] = [];
+type Sized = { width?: number; height?: number; length?: number; widthMilli?: number; heightMilli?: number; lengthMilli?: number };
+
+/**
+ * "Size: 2 × 1.5 ft" for a line ordered by its measurements, in the shop's own
+ * unit. A record that does not name the unit falls back to the size GRIDGO
+ * worked out from it. Null when the size is one of the options, already listed.
+ */
+function sizeSpec(measurement: unknown, unit: unknown, guidance: CartLineRecord["artworkGuidance"]): string | null {
+  const size = (measurement ?? null) as Sized | null;
+  const width = size?.width ?? size?.widthMilli;
+  const height = size?.height ?? size?.heightMilli;
+  const length = size?.length ?? size?.lengthMilli;
+  const named = typeof unit === "string" && unit.trim() ? unit.trim() : null;
+  if (width && height) {
+    const typed = measuredSizeLabel({ width, height }, named);
+    const ordered = typed ? null : orderedSizeMilli(guidance);
+    return typed ? `Size: ${typed}` : ordered ? `Size: ${sizeWords(ordered)}` : null;
+  }
+  return length && named ? `Length: ${Math.round(length / 10) / 100} ${named}` : null;
+}
+
+/** "very-long-na…e-final.pdf": both ends of a long file name, which tell files apart. */
+function shortName(name: string): string {
+  const letters = [...name];
+  return letters.length > 32 ? `${letters.slice(0, 16).join("")}…${letters.slice(-15).join("")}` : name;
+}
+
+/** Every upload warning as a fact, naming the file where the item has several. */
+function warningLines(
+  guidance: CartLineRecord["artworkGuidance"],
+  files: { fileIds: string[]; nameOf: (fileId: string) => string } | null,
+): Pick<ApprovalReviewItem, "acceptedWarnings" | "openWarnings"> {
+  const acceptedWarnings: string[] = [];
+  const openWarnings: string[] = [];
   for (const file of guidance?.files ?? []) {
+    const name = files && files.fileIds.length > 1 ? `${shortName(files.nameOf(file.fileId))}: ` : "";
     for (const warning of file.warnings ?? []) {
-      if (!warning.acceptedAt) continue;
+      const title = `${name}${warningCopy(warning).title}`;
+      if (!warning.acceptedAt) {
+        openWarnings.push(`${title} · not accepted`);
+        continue;
+      }
       const when = acceptedOn(warning.acceptedAt);
-      out.push(`${warningCopy(warning).title}${when ? ` · accepted ${when}` : " · accepted"}`);
+      acceptedWarnings.push(`${title}${when ? ` · accepted ${when}` : " · accepted"}`);
     }
   }
-  return out;
+  return { acceptedWarnings, openWarnings };
 }
 
 function linkLine(link: { url: string }): string {
   return `${linkLabel(link as Parameters<typeof linkLabel>[0])} · ${linkDisplay(link.url)}`;
 }
 
-/** A basket line as checkout asks the client to approve it. */
-export function cartLineReview(line: CartLineRecord): ApprovalReviewItem {
+/**
+ * A basket line as checkout asks the client to approve it. `fileNames` are the
+ * names of the files as they were picked, where they have been read.
+ */
+export function cartLineReview(line: CartLineRecord, fileNames: Record<string, string | undefined> = {}): ApprovalReviewItem {
   const entries = lineAttachments(line);
   const files = entries.filter((entry) => entry.kind === "file");
+  const fileIds = files.map((entry) => entry.fileId);
+  const nameOf = (fileId: string) => {
+    const index = fileIds.indexOf(fileId);
+    const parts = [files[index]?.label?.trim(), fileNames[fileId]?.trim()].filter(Boolean);
+    return parts.join(" · ") || (files.length > 1 && index >= 0 ? `Artwork file ${index + 1}` : "Artwork file");
+  };
   const artwork = [
-    ...files.map((entry, index) =>
-      entry.label?.trim() || (files.length > 1 ? `Artwork file ${index + 1}` : "Artwork file"),
-    ),
+    ...fileIds.map(nameOf),
     ...lineArtworkLinks(line).map(linkLine),
   ];
   const specs = [...lineOptionLabels(line)];
+  const size = sizeSpec(line.measurement, line.listing?.measureUnit, line.artworkGuidance);
+  if (size) specs.unshift(size);
   if (line.printLayout) specs.push(`Layout: ${layoutLabel(line.printLayout)}`);
   return {
     key: line.id,
@@ -165,9 +216,10 @@ export function cartLineReview(line: CartLineRecord): ApprovalReviewItem {
         ? listingQuantityLine(line.listing!, line.quantity)
         : quantityLine(line.quantity, line.quantityMode),
     specs,
+    ...(line.documentPages ? { pages: documentPagesSummary(line.documentPages) } : {}),
     artwork,
     instructions: line.specialInstructions?.trim() || null,
-    acceptedWarnings: acceptedWarningLines(line.artworkGuidance),
+    ...warningLines(line.artworkGuidance, { fileIds, nameOf }),
   };
 }
 
@@ -189,18 +241,25 @@ export function snapshotReview(snapshot: ApprovalSnapshot | null | undefined): A
     const specs = (item.options ?? [])
       .map((option) => option.optionLabelSnapshot?.trim())
       .filter((label): label is string => Boolean(label));
+    const size = sizeSpec(item.measurement, item.structuredSpecSnapshot?.measureUnit, item.artworkGuidance);
+    if (size) specs.unshift(size);
     if (item.printLayout) specs.push(`Layout: ${layoutLabel(item.printLayout)}`);
+    const nameOf = (fileId: string) => {
+      const at = fileIds.indexOf(fileId);
+      return fileName(fileId, fileIds.length > 1 && at >= 0 ? `Artwork file ${at + 1}` : "Artwork file");
+    };
     return {
       key: item.id ?? `item-${index}`,
       name: item.itemNameSnapshot?.trim() || "Item",
       quantity: quantityLine(item.quantity, item.quantityMode),
       specs,
+      ...(item.documentPages ? { pages: documentPagesSummary(item.documentPages) } : {}),
       artwork: [
-        ...fileIds.map((fileId, at) => fileName(fileId, fileIds.length > 1 ? `Artwork file ${at + 1}` : "Artwork file")),
+        ...fileIds.map(nameOf),
         ...links.map(linkLine),
       ],
       instructions: item.specialInstructions?.trim() || null,
-      acceptedWarnings: acceptedWarningLines(item.artworkGuidance),
+      ...warningLines(item.artworkGuidance, { fileIds, nameOf }),
     };
   });
   if (items.length) return items;
@@ -221,7 +280,7 @@ export function snapshotReview(snapshot: ApprovalSnapshot | null | undefined): A
         ...(spec.artworkLinks ?? []).map(linkLine),
       ],
       instructions: spec.specialInstructions?.trim() || null,
-      acceptedWarnings: acceptedWarningLines(spec.artworkGuidance),
+      ...warningLines(spec.artworkGuidance, null),
     },
   ];
 }

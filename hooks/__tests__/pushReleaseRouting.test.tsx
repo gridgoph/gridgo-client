@@ -1,3 +1,4 @@
+import * as Updates from "expo-updates";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { Linking, Platform } from "react-native";
 
@@ -96,5 +97,21 @@ it("never opens the APK download from an APK notice on an iPhone", async () => {
     mockTap(tap("apk-ios", { type: "announcement" }, "GRIDGO Client 1.0.130 is ready"));
   });
   expect(openURL).not.toHaveBeenCalled();
+  await hook.unmount();
+});
+
+it("ignores a stale APK link and opens Play after a JS update loses the distribution flag", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  jest.replaceProperty(Updates, "channel", "production-play");
+  const hook = await renderHook(() => usePushNotifications());
+  await act(async () => {
+    mockTap(tap("stale", { type: "announcement", releaseChannel: "apk", storeTarget: "apk_download" }, "GRIDGO Client 1.0.130 is ready"));
+  });
+  expect(openURL).not.toHaveBeenCalled();
+  await act(async () => {
+    mockTap(tap("current", { type: "announcement", releaseChannel: "play", storeTarget: "play_store" }, "GRIDGO Client 1.0.131 is on the Play Store"));
+  });
+  expect(openURL).toHaveBeenCalledTimes(1);
+  expect(openURL).toHaveBeenCalledWith("market://details?id=ph.gridgo.client");
   await hook.unmount();
 });

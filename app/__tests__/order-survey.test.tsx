@@ -22,6 +22,7 @@ jest.mock("@/lib/api", () => {
   return {
     ...actual,
     getOrder: jest.fn(),
+    listIssues: jest.fn(async () => []),
     getOrderSurvey: jest.fn(),
     submitOrderSurvey: jest.fn(),
     dismissOrderSurvey: jest.fn(),
@@ -59,8 +60,10 @@ describe("the post-order survey", () => {
     expect(screen.getByText("How was the delivery?")).toBeTruthy();
     expect(screen.getByText("How easy was ordering in the app?")).toBeTruthy();
     expect(screen.getByText("How did the price feel?")).toBeTruthy();
-    expect(screen.getByText("If you have a moment")).toBeTruthy();
-    expect(screen.getByLabelText("0 of 3 answered. 3 more for your ₱15.00 voucher.")).toBeTruthy();
+    expect(screen.getByText("Optional feedback")).toBeTruthy();
+    expect(screen.getByText("Answer all three for a ₱15.00 voucher.")).toBeTruthy();
+    expect(screen.queryByText("What made the price worth it?")).toBeNull();
+    expect(screen.getByLabelText("0 of 3 answered")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send answers" }).props.accessibilityState.disabled).toBe(true);
     // Optional, and the way out says so.
     expect(screen.getByRole("button", { name: "Skip this survey" })).toBeTruthy();
@@ -80,7 +83,7 @@ describe("the post-order survey", () => {
     await renderInSafeArea(<OrderSurveyScreen />);
 
     expect(screen.getByText(/does not come with a voucher/)).toBeTruthy();
-    expect(screen.getByLabelText("0 of 3 answered.")).toBeTruthy();
+    expect(screen.getByLabelText("0 of 3 answered")).toBeTruthy();
   });
 
   it("offers the tags once a question is answered, and is ready with three answers", async () => {
@@ -88,10 +91,14 @@ describe("the post-order survey", () => {
     useSurvey.setState({ drafts: { [ORDER]: { ...EMPTY_SURVEY_DRAFT, fulfillmentStars: 4, easeStars: 5, priceFeeling: 3 } } });
     await renderInSafeArea(<OrderSurveyScreen />);
 
+    expect(screen.queryByLabelText("How was the delivery?: Arrived on time")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: /Delivery details/, expanded: false }));
     expect(screen.getByLabelText("How was the delivery?: Arrived on time")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /Ordering details/, expanded: false }));
     expect(screen.getByLabelText("Ordering: Easy checkout")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Price feedback", expanded: false }));
     expect(screen.getByText("What price would have felt right?")).toBeTruthy();
-    expect(screen.getByLabelText("Ready to send. Your ₱15.00 voucher comes with it.")).toBeTruthy();
+    expect(screen.getByLabelText("3 of 3 answered")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send answers" }).props.accessibilityState.disabled).toBe(false);
   });
 
@@ -141,7 +148,7 @@ describe("the post-order survey", () => {
     api.submitOrderSurvey.mockResolvedValue({ serverTime: new Date().toISOString(), survey: sentSurvey() });
     await renderInSafeArea(<OrderSurveyScreen />);
 
-    fireEvent.press(screen.getByRole("button", { name: "Send answers" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send answers" }));
 
     await waitFor(() =>
       expect(api.submitOrderSurvey).toHaveBeenCalledWith(ORDER, {

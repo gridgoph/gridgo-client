@@ -39,7 +39,14 @@ it("asks for the file and the job's facts before sending anything", async () => 
   });
   expect(screen.queryByText(/deadline/i)).toBeNull();
 
-  fireEvent.press(screen.getByRole("button", { name: "Send quote request" }));
+  const extras = screen.getByLabelText("Notes, budget and event date");
+  expect(screen.queryByLabelText("Notes")).toBeNull();
+  await fireEvent.press(extras);
+  await fireEvent.changeText(screen.getByLabelText("Budget in pesos"), "invalid");
+  await fireEvent.press(extras);
+  expect(screen.queryByLabelText("Budget in pesos")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Send quote request" }));
+  expect(screen.getByDisplayValue("invalid")).toBeTruthy();
 
   expect(await screen.findByText("Upload your artwork or a reference first.")).toBeTruthy();
   expect(screen.getByText("Say what it is for.")).toBeTruthy();

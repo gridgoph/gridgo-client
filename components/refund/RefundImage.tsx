@@ -10,8 +10,8 @@ type Props = {
   fileId: string;
   /** Says what the image is, for the viewer and a screen reader. */
   alt: string;
-  /** `plate` for a QR or transfer screenshot; `thumb` for an evidence row. */
-  size?: "plate" | "thumb";
+  /** A receiving QR uses a compact, uncropped preview. Transfer proof stays full width. */
+  size?: "plate" | "thumb" | "qr";
 };
 
 /**
@@ -24,7 +24,7 @@ type Props = {
 export function RefundImage({ fileId, alt, size = "plate" }: Props) {
   const { uri, unavailable, markUnrenderable, retry } = useArtworkImage(fileId);
   const [open, setOpen] = useState(false);
-  const box = size === "plate" ? { height: 200, width: "100%" as const } : { height: 72, width: 72 };
+  const box = size === "plate" ? { height: 200, width: "100%" as const } : { height: 76, width: 76 };
 
   if (unavailable) {
     return (
@@ -32,11 +32,11 @@ export function RefundImage({ fileId, alt, size = "plate" }: Props) {
         onPress={retry}
         accessibilityRole="button"
         accessibilityLabel={`${alt} could not load. Try again`}
-        className="items-center justify-center rounded-field border border-outline bg-surface-variant px-3"
-        style={box}
+        className="items-center justify-center rounded-field border border-outline bg-surface-variant px-2 py-3"
+        style={size === "thumb" ? { width: 76, minHeight: 76 } : { width: "100%", minHeight: 64 }}
       >
         <Text className="text-center text-caption text-text-muted">
-          {size === "plate" ? "This image did not load. Tap to try again." : "Retry"}
+          {size === "thumb" ? "Retry" : "This image did not load. Tap to try again."}
         </Text>
       </Pressable>
     );
@@ -50,11 +50,12 @@ export function RefundImage({ fileId, alt, size = "plate" }: Props) {
   }
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} accessibilityRole="imagebutton" accessibilityLabel={`Open ${alt}`}>
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="imagebutton" accessibilityLabel={`Open ${alt}`}
+        accessibilityHint="View the full image" className="active:opacity-70">
         <View className="overflow-hidden rounded-field bg-surface-variant" style={box}>
           <Image
             source={{ uri }}
-            resizeMode={size === "plate" ? "contain" : "cover"}
+            resizeMode="contain"
             accessibilityLabel={alt}
             onError={markUnrenderable}
             style={{ width: "100%", height: "100%" }}

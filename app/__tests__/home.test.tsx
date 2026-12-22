@@ -93,7 +93,7 @@ beforeEach(() => {
 
 /**
  * Home is one screen (client#335): a search that greets the client, Featured
- * Prints, the five families as round buttons, the smart tile and Express.
+ * Prints, the five families as illustrated buttons, the smart tile and Express.
  * The job lists live on Orders.
  */
 describe("Home on one screen", () => {
@@ -220,7 +220,7 @@ describe("Home on one screen", () => {
     expect(await screen.findByPlaceholderText("Hello Rina, what are we printing?")).toBeTruthy();
   });
 
-  it("draws the families as round buttons and keeps job lists off Home", async () => {
+  it("draws the families as illustrated buttons and keeps job lists off Home", async () => {
     await renderInSafeArea(<HomeScreen />);
 
     expect(await screen.findByLabelText("Marketing & promotional collateral")).toBeTruthy();
@@ -238,7 +238,7 @@ describe("Home on one screen", () => {
       { id: "ord_new", title: "Event tarpaulin", state: "completed", createdAt: "2026-09-01T00:00:00Z" },
     ]);
     await renderInSafeArea(<HomeScreen />);
-    expect(await screen.findByLabelText("Express. Print your docs now")).toBeTruthy();
+    expect(await screen.findByLabelText("Express. Print docs now")).toBeTruthy();
     expect(screen.queryByLabelText("Reorder Event tarpaulin")).toBeNull();
   });
 

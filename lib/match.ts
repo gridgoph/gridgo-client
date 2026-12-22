@@ -39,7 +39,7 @@ export function matchBadge(match: Pick<MatchResult, "matchReason">): string | nu
   return label ? label.toUpperCase() : null;
 }
 
-/** The listing the Top Pick card shows and Proceed opens. */
+/** The listing the Top Pick card shows and Print options opens. */
 export function topPickListing(match: Pick<MatchResult, "listings">): MatchListing | null {
   return match.listings[0] ?? null;
 }

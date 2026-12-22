@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -343,7 +343,8 @@ describe("OrderDetailScreen, paid in full", () => {
     api.getOrder.mockResolvedValue(paidInFull("initial_payment_review", "pending_confirmation"));
     await renderInSafeArea(<OrderDetailScreen />);
 
-    expect((await screen.findAllByText(/We are checking your payment/)).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Amount submitted")).toBeTruthy();
+    expect(screen.getByText(/Operations checks your reference/)).toBeTruthy();
     expect(screen.getByText("GCASH-FULL1")).toBeTruthy();
     // Submitting is not paying.
     expect(screen.queryByText(/paid in full/i)).toBeNull();
@@ -363,12 +364,14 @@ describe("OrderDetailScreen, paid in full", () => {
     );
     await renderInSafeArea(<OrderDetailScreen />);
 
-    expect(await screen.findByText("Paid in full · Confirmed")).toBeTruthy();
-    expect(screen.getByText("Payment confirmed")).toBeTruthy();
+    expect(await screen.findByText("Payment confirmed")).toBeTruthy();
     // Out for delivery with nothing owed: no payment panel at all.
     expect(screen.queryByText("Show payment QR")).toBeNull();
     expect(screen.queryByText(/not needed/i)).toBeNull();
     expect(screen.getByLabelText("View receipt")).toBeTruthy();
+    expectNoSplit();
+    await fireEvent.press(screen.getByRole("tab", { name: "Details" }));
+    expect(screen.getByText("Paid in full · Confirmed")).toBeTruthy();
     expectNoSplit();
   });
 
@@ -392,6 +395,7 @@ describe("OrderDetailScreen, paid in full", () => {
     await renderInSafeArea(<OrderDetailScreen />);
 
     expect(await screen.findByText("Final payment due")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("tab", { name: "Details" }));
     expect(screen.getByText("Downpayment · Confirmed")).toBeTruthy();
     expect(screen.getByText("Balance · Not paid yet")).toBeTruthy();
     expect(screen.getAllByText("₱281.25").length).toBeGreaterThan(0);

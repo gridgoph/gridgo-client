@@ -7,10 +7,24 @@ import SignApprovalScreen from "@/app/approval/sign";
 import { useApproval } from "@/store/approval";
 
 const mockBack = jest.fn();
+let mockParams: { scope?: string; reviewed?: string } = { scope: "cart:cart_1", reviewed: "7" };
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: mockBack, push: jest.fn(), replace: jest.fn() }),
-  useLocalSearchParams: () => ({ scope: "cart:cart_1", reviewed: "7" }),
+  useRouter: () => ({ back: mockBack, canGoBack: () => true }),
+  useLocalSearchParams: () => mockParams,
 }));
+
+it("keeps an incomplete review link out of the signing pad", async () => {
+  mockParams = { scope: "cart:cart_1" };
+  await render(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 320, height: 640 }, insets: { top: 28, left: 0, right: 0, bottom: 16 } }}>
+      <SignApprovalScreen />
+    </SafeAreaProvider>,
+  );
+  expect(screen.getByText("Review needed")).toBeTruthy();
+  expect(screen.queryByText("Use this signature")).toBeNull();
+  expect(screen.getByRole("button", { name: "Go back" })).toBeTruthy();
+  mockParams = { scope: "cart:cart_1", reviewed: "7" };
+});
 
 /**
  * The signature step: the client signs, keeps it, and goes back to the screen

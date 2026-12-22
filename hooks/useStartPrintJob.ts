@@ -20,7 +20,7 @@ import { useReorderJob } from "@/store/reorderJob";
  * The deadline comes before the match, because it decides which shops are
  * offered at all rather than how they are ranked.
  */
-export function beginPrintJob({ category, subcategory }: PrintTarget): void {
+export function beginPrintJob({ subcategory }: PrintTarget): void {
   useJobDeadline.getState().clear();
   useJobFulfilment.getState().clear();
   useOrderRanking.getState().clear();

@@ -116,17 +116,17 @@ export function feeDifferenceLine(differenceMinor: number): string {
 /** What saving this pin will do, said before the client commits to it. */
 export function feeDifferenceDetail(differenceMinor: number): string {
   if (differenceMinor > 0) {
-    return `Pay the ${formatPhp(differenceMinor)} difference by QR. Your new pin is saved once Operations confirms the payment; until then your rider keeps the original pin.`;
+    return "Pay by QR. Your original pin stays in use until Operations confirms payment.";
   }
   if (differenceMinor < 0) {
-    return `The new pin is saved straight away. GRIDGO sends the ${formatPhp(-differenceMinor)} difference back to your own wallet as a delivery-fee credit, and your order carries on as normal.`;
+    return "The pin changes now. GRIDGO returns the difference to your wallet as a delivery-fee credit.";
   }
-  return "The new pin is saved straight away. Nothing more to pay.";
+  return "The pin changes now. Nothing more to pay.";
 }
 
 /** The warning the change route insists on (`acknowledgeOneChange`). */
 export const ONE_CHANGE_WARNING =
-  "This is your one pin change. Once it is saved you cannot move the pin again, and changes close when a rider is assigned.";
+  "A saved change is final. Changes close when a rider is assigned.";
 
 /** The line under the pin about the change allowance. */
 export function changeAllowanceLine(pin: DeliveryPin, view: DeliveryPinView): string {

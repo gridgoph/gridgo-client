@@ -208,7 +208,7 @@ beforeEach(() => {
 describe("CheckoutScreen delivery zones", () => {
   it("prices a near drop-off flat and names its zone without a figure", async () => {
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     // GRIDGO's quote: Nearby, ₱25 — no kilometres in a flat zone.
     expect(screen.getByText("₱25.00 · Nearby")).toBeTruthy();
@@ -227,7 +227,7 @@ describe("CheckoutScreen delivery zones", () => {
     useCart.setState({ cart: far });
 
     await renderInSafeArea(<CheckoutScreen />);
-    await screen.findByText("WHAT GRIDGO IS PRINTING");
+    await screen.findByText("Your order");
 
     // ₱75 base + ₱10 × 17 = ₱245, as quoted — never ₱235 from the rounded 16.0 km.
     expect(screen.getByText("₱245.00 · Out of Zone · 16.0 km")).toBeTruthy();

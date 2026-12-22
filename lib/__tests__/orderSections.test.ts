@@ -66,6 +66,11 @@ describe("folded summaries", () => {
     expect(summary).toMatch(/^2 \S+ · 3x6 ft · Due (15 Aug|Aug 15)$/);
   });
 
+  it("distinguishes a single production line from the quantity on the receipt", () => {
+    const item = { id: "a", itemName: "A", quantity: 1 } as NonNullable<Order["productionItems"]>[number];
+    expect(specificationsSummary({ quantity: 1400, size: "", deadline: "", productionItems: [item] }, "")).toBe("1 item");
+  });
+
   it("counts the items of a basket job", () => {
     const item = { id: "a", itemName: "A", quantity: 1 } as NonNullable<Order["productionItems"]>[number];
     expect(
@@ -77,9 +82,9 @@ describe("folded summaries", () => {
   });
 
   it("counts files and links, and defers to the proof while it is being decided", () => {
-    expect(artworkSummary({ files: 2, links: 1, inProof: false })).toBe("2 files · 1 design link");
-    expect(artworkSummary({ files: 0, links: 0, inProof: false })).toBe("Nothing attached yet");
-    expect(artworkSummary({ files: 1, links: 0, inProof: true })).toBe("Shown in the proof above");
+    expect(artworkSummary({ files: 2, links: 1 })).toBe("2 files · 1 design link");
+    expect(artworkSummary({ files: 0, links: 0 })).toBe("None added");
+    expect(artworkSummary({ files: 1, links: 0 })).toBe("1 file");
   });
 
   it("keeps the cash status separate from confirmed QR changes", () => {

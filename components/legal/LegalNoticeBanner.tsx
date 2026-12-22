@@ -1,15 +1,15 @@
-import { router, type Href } from "expo-router";
-import { FileText, X } from "lucide-react-native";
+import { router } from "expo-router";
+import { ChevronRight, X } from "lucide-react-native";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { useThemeColors } from "@/hooks/useTheme";
-import { noticeBody, noticeHeading, unseenNotices } from "@/lib/legal";
+import { PrintSticker } from "@/components/PrintSticker";
+import { joinTitles, legalDocumentHref, noticeHeading, unseenNotices } from "@/lib/legal";
 import { legalGateFor, useLegalConsent } from "@/store/legalConsent";
 import { useLegalNotices } from "@/store/legalNotices";
 import { useSession } from "@/store/session";
 
-const LIBRARY = "/legal" as Href;
 const NO_SEEN: string[] = [];
 const NONE: never[] = [];
 
@@ -46,38 +46,36 @@ export function LegalNoticeBanner({ className }: { className?: string }) {
 
   const done = () => useLegalNotices.getState().markSeen(userId, fresh.map((doc) => doc.id));
 
+  const title = noticeHeading(fresh);
   return (
     <View className={className}>
-      <View className="gg-card-flush flex-row gap-3 py-4 pl-4 pr-1">
-        <View className="h-10 w-10 items-center justify-center rounded-pill bg-surface-variant">
-          <FileText size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-        </View>
-
-        <View className="min-w-0 flex-1 gap-1 pt-0.5">
-          <Text className="text-body-lg font-bold text-text-primary">{noticeHeading(fresh)}</Text>
-          <Text className="text-body text-text-secondary">{noticeBody(fresh)}</Text>
-          <Pressable
-            onPress={() => {
-              done();
-              router.push(LIBRARY);
-            }}
-            accessibilityRole="link"
-            accessibilityLabel="Read them in Legal & Privacy"
-            className="gg-touch justify-center self-start"
-          >
-            <Text className="text-body font-medium text-text-primary underline">Read them</Text>
-          </Pressable>
-        </View>
-
+      <View className="gg-card-flush flex-row items-center pr-1">
+        <Pressable
+          onPress={() => {
+            done();
+            if (fresh.length === 1) router.push(legalDocumentHref(fresh[0]));
+            else router.push({ pathname: "/legal", params: { from: "notices" } });
+          }}
+          accessibilityRole="link"
+          accessibilityLabel={fresh.length === 1 ? title : `${title}. ${joinTitles(fresh)}`}
+          accessibilityHint="Read policies. No agreement needed."
+          className="gg-touch min-w-0 flex-1 flex-row items-center gap-3 py-3 pl-3 pr-2 active:opacity-60"
+        >
+          <PrintSticker name="shield" size={36} />
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-button text-text-primary">{title}</Text>
+            <Text className="text-caption text-text-secondary">No agreement needed</Text>
+          </View>
+          <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
+        </Pressable>
+        <View className="h-6 w-px bg-outline" />
         <Pressable
           onPress={done}
           accessibilityRole="button"
           accessibilityLabel="Dismiss the policy notice"
-          hitSlop={4}
-          className="gg-touch items-center justify-center"
-          style={({ pressed }) => ({ width: 44, height: 44, opacity: pressed ? 0.6 : 1 })}
+          className="gg-touch items-center justify-center active:opacity-60"
         >
-          <X size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
+          <X size={18} color={colors.textSecondary} aria-hidden />
         </Pressable>
       </View>
     </View>

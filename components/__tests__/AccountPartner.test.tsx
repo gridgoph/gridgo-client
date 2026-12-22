@@ -33,15 +33,15 @@ beforeEach(() => {
 it("shows the badge and both rows with their counts", async () => {
   await render(ui);
   expect(await screen.findByText("GRIDGO Partner Org")).toBeOnTheScreen();
-  expect(screen.getByText("47 active · 2 requests to answer · SY 2026-27")).toBeOnTheScreen();
-  expect(screen.getByText("18 members ordered · 2 liquidation records")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Members").props.accessibilityHint).toBe("47 active · 2 requests to answer · SY 2026-27");
+  expect(screen.getByLabelText("Partnership").props.accessibilityHint).toBe("18 members ordered · 2 liquidation records");
 });
 
 it("shows no badge when the partnership does not have one", async () => {
   api.getPartnership.mockResolvedValue({ ...PARTNERSHIP, benefits: { ...PARTNERSHIP.benefits, badge: false } });
   await render(ui);
   expect(await screen.findByText("Members")).toBeOnTheScreen();
-  await waitFor(() => expect(screen.getByText(/liquidation records/)).toBeOnTheScreen());
+  await waitFor(() => expect(screen.getByLabelText("Partnership").props.accessibilityHint).toMatch(/liquidation records/));
   expect(screen.queryByText("GRIDGO Partner Org")).toBeNull();
 });
 
@@ -69,7 +69,14 @@ it("opens Members", async () => {
 it("counts waiting requests and opens the partner invite from Account", async () => {
   api.getMembersSummary.mockResolvedValue({ ...SUMMARY, logoFileId: null });
   await render(ui);
-  expect(await screen.findByText("2 waiting")).toBeOnTheScreen();
+  expect(await screen.findByText("2")).toBeOnTheScreen();
   await fireEvent.press(screen.getByLabelText("Invite members"));
   expect(mockPush).toHaveBeenCalledWith("/organization/invite");
+});
+
+
+it("opens the event list directly for a partner", async () => {
+  await render(ui);
+  await fireEvent.press(await screen.findByLabelText("Events"));
+  expect(mockPush).toHaveBeenCalledWith("/organization/events");
 });

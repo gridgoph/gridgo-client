@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { OTP_KEYBOARD_CLEARANCE } from "@/components/auth/OtpCodeStep";
 import LoginScreen from "@/app/(auth)/login";
 import type { User } from "@/lib/api";
 import { useLoginFlow } from "@/store/loginFlow";
@@ -232,6 +233,8 @@ describe("LoginScreen password verification code", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Verification code").props.value).toBe("123456"),
     );
+    // Verify code stays above the number pad (iPhone SE, 23 Dec 2026).
+    expect(screen.getByTestId("form-scroll").props.bottomOffset).toBe(OTP_KEYBOARD_CLEARANCE);
     fireEvent.press(screen.getByRole("button", { name: "Verify code" }));
 
     await waitFor(() => expect(useSession.getState().user?.id).toBe("u-client"));

@@ -108,6 +108,8 @@ describe("downloading on Android", () => {
   const original = Platform.OS;
   const fileSystem = {
     cacheDirectory: "file:///cache/",
+    makeDirectoryAsync: jest.fn(async () => undefined),
+    deleteAsync: jest.fn(async () => undefined),
     EncodingType: { Base64: "base64" },
     downloadAsync: jest.fn(async (_url: string, local: string) => ({ status: 200, uri: local })),
     readAsStringAsync: jest.fn(async () => "JVBERi0="),
@@ -140,7 +142,8 @@ describe("downloading on Android", () => {
       { headers: Record<string, string> },
     ];
     expect(url).toMatch(/\/orders\/ord_1\/acknowledgement-receipt\/download$/);
-    expect(local).toBe("file:///cache/AR-0000000001.pdf");
+    expect(local).toMatch(/^file:\/\/\/cache\/export-\d+-\d+\/AR-0000000001\.pdf$/);
+    expect(fileSystem.deleteAsync).toHaveBeenCalledWith(local.slice(0, local.lastIndexOf("/") + 1), { idempotent: true });
     expect(options.headers.Accept).toBe("application/pdf");
     expect(fileSystem.StorageAccessFramework.createFileAsync).toHaveBeenCalledWith(
       "content://downloads",

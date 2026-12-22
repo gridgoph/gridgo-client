@@ -41,7 +41,7 @@ it("reads the survey with a handed-over order and offers it under the job", asyn
   });
   await renderScreen(<OrderDetailScreen />);
 
-  expect(await screen.findByText("How did your order go?")).toBeTruthy();
+  expect(await screen.findByText("GRIDGO survey")).toBeTruthy();
   expect(api.getOrderSurvey).toHaveBeenCalledWith("ord_refund_1");
   expect(screen.getByRole("button", { name: "Answer the survey" })).toBeTruthy();
 });
@@ -52,5 +52,5 @@ it("never asks about a survey while the job is still going", async () => {
 
   expect(await screen.findByText("Grand opening flyers")).toBeTruthy();
   expect(api.getOrderSurvey).not.toHaveBeenCalled();
-  expect(screen.queryByText("How did your order go?")).toBeNull();
+  expect(screen.queryByText("GRIDGO survey")).toBeNull();
 });

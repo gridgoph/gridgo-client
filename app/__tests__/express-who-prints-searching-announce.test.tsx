@@ -30,10 +30,10 @@ it("tells a screen reader it is looking, then the result, once each", async () =
   await renderScreen(<Route />);
   const priced = printerCard({ price: { totalMinor: 4050, printedPages: 4, perPageMinor: 900, perPageMixed: false } });
   await act(async () => reads[0].resolve(printersRead([priced])));
-  await screen.findByText("1 printer near you · prices are your total");
+  await screen.findByText("1 printer available");
   expect(announce.mock.calls.map(([text]) => text)).toEqual([
     "Looking for printers near you…",
-    "1 printer near you · prices are your total",
+    "1 printer available",
   ]);
   announce.mockRestore();
 });

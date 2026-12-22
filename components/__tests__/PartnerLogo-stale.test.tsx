@@ -36,9 +36,9 @@ it("re-reads a stale review without resubmitting over the decision", async () =>
   await renderScreen(<PartnerLogo partnership={partner} />);
 
   await fireEvent.press(screen.getByText("Upload logo"));
-  await screen.findByText("Use logo");
+  await screen.findByText("Submit for review");
 
-  await fireEvent.press(screen.getByText("Use logo"));
+  await fireEvent.press(screen.getByText("Submit for review"));
   expect(await screen.findByText(/partnership changed/)).toBeTruthy();
   expect(officerApi.getPartnership).toHaveBeenCalledTimes(1);
   expect(officerApi.submitPartnerLogo).toHaveBeenCalledTimes(1);

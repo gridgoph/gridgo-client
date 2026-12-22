@@ -8,6 +8,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
 import { useDropoffEditor } from "@/hooks/useDropoffEditor";
+import { editableAddress } from "@/lib/address";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
 import { isGeoPoint } from "@/lib/tracking";
@@ -71,7 +72,7 @@ export function DropoffConfirmationCard({ order, onUpdated, onRefresh }: Props) 
 
   const changePin = () => {
     if (isGeoPoint(order.dropoff)) {
-      editor.loadSaved({ label: "", line1: order.dropoff?.label || order.address, landmark: "", point: order.dropoff });
+      editor.loadSaved({ label: "", ...editableAddress(order.dropoff?.label || order.address), point: order.dropoff });
     }
     setError(null);
     setEditing(true);

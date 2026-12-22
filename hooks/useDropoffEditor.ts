@@ -5,7 +5,7 @@
  * delivery-pin change so the editors cannot drift. The pin is the source of
  * truth: every tap or drag reverse-geocodes and replaces the street the map
  * filled in (a street the client typed is kept unless the map names a new
- * one); landmark fills only when empty. Last placement wins. Permission is
+ * one). A typed landmark survives, one from a previous place does not. Permission is
  * requested only on the tap — a quiet pre-pin runs solely when the phone has
  * already granted location and the map is still empty.
  */
@@ -36,7 +36,8 @@ export function useDropoffEditor(options?: {
 }) {
   const [label, setLabel] = useState(options?.initialLabel ?? "");
   const [line1, setLine1State] = useState("");
-  const [landmark, setLandmark] = useState("");
+  const [landmark, setLandmarkState] = useState("");
+  const typedLandmark = useRef(false);
   const [point, setPoint] = useState<GeoPoint | null>(null);
   const [query, setQuery] = useState("");
   // The last answer, remembered against the words it answered. Results and
@@ -112,18 +113,24 @@ export function useDropoffEditor(options?: {
     setLine1State(value);
   }, []);
 
+  const setLandmark = useCallback((value: string) => {
+    typedLandmark.current = !!value.trim();
+    setLandmarkState(value);
+  }, []);
+
   const fillFromMap = useCallback((suggestion: DropoffSuggestion) => {
     lineFromMap.current = true;
     setLine1State(suggestion.line1);
     setCompleteAddress(suggestion.completeAddress ?? "");
     setStreetUnread(!suggestion.line1);
-    if (suggestion.landmark) setLandmark((current) => current || suggestion.landmark);
+    if (!typedLandmark.current) setLandmarkState(suggestion.landmark || "");
   }, []);
 
   /** The map could not name this spot: forget a street it named for another. */
   const forgetMapStreet = useCallback(() => {
     setCompleteAddress("");
     setStreetUnread(true);
+    if (!typedLandmark.current) setLandmarkState("");
     if (lineFromMap.current) {
       lineFromMap.current = false;
       setLine1State("");
@@ -302,9 +309,12 @@ export function useDropoffEditor(options?: {
       reverseGen.current += 1;
       setReversing(false);
       setLabel(input.label);
-      lineFromMap.current = false;
+      // A saved street and landmark only describe the saved point. They
+      // must not silently become the address of a different, unreadable pin.
+      lineFromMap.current = true;
+      typedLandmark.current = false;
       setLine1State(input.line1);
-      setLandmark(input.landmark);
+      setLandmarkState(input.landmark);
       setPoint(input.point);
       setCompleteAddress("");
       setStreetUnread(false);

@@ -14,6 +14,7 @@ const mockUploadFile = jest.fn();
 jest.mock("@/lib/nativeModules", () => ({
   FILE_PICKER_NEEDS_REBUILD: "rebuild",
   getDocumentPickerNative: () => ({ getDocumentAsync: mockGetDocumentAsync }),
+  getImagePickerNative: () => null,
 }));
 jest.mock("@/lib/api", () => ({ uploadFile: (...args: unknown[]) => mockUploadFile(...args) }));
 jest.mock("@/lib/receiptOcrRecognize", () => ({ recognizeReceiptFromUri: () => new Promise(() => undefined) }));

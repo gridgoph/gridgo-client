@@ -68,7 +68,7 @@ beforeEach(() => {
 });
 
 /**
- * The switch saves the choice on the account (`PATCH /me/theme`), so every
+ * The picker saves the choice on the account (`PATCH /me/theme`), so every
  * screen and every phone follows it (client#335). The theme lands on the tap,
  * in place, exactly as the Settings choice does; nothing is drawn over it.
  */
@@ -76,7 +76,8 @@ it("lands the tapped theme at once, in place, and saves it on the account", asyn
   useThemeStore.setState({ preference: "system", unsynced: false, owner: "user_1" });
   await renderInSafeArea(<HomeScreen />);
 
-  fireEvent.press(await screen.findByLabelText("Dark theme"));
+  await fireEvent.press(await screen.findByLabelText("Choose theme"));
+  await fireEvent.press(await screen.findByLabelText("Dark theme"));
 
   expect(useThemeStore.getState().preference).toBe("dark");
   await waitFor(() => expect(api.saveAccountThemePreference).toHaveBeenCalledWith("dark"));

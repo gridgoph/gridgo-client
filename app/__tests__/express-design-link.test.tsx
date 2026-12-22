@@ -29,11 +29,6 @@ const CANVA = "https://www.canva.com/design/DAF1/view";
 const LINK: ArtworkLink = { formatCode: "canva_link", url: CANVA };
 const PUBLIC: ArtworkLinkCheck = { ok: true, reachable: true, httpStatus: 200, provider: "canva", access: "public_view", message: "" };
 
-/** The status marks carrying `label`: the icon's own label repeats on its drawn shapes. */
-function ticks(label: string) {
-  return screen.getAllByLabelText(label).filter((node) => String(node.type) === "RNSVGSvgView");
-}
-
 function settings(overrides: Partial<PlatformSettings> = {}) {
   usePlatformSettings.setState({
     settings: { issueWindowHours: 48, deliveryFeeBands: [], serviceFeeRateBps: 300, ...overrides },
@@ -67,7 +62,7 @@ describe("Express Files step design links", () => {
     await renderScreen(<FilesStep />);
     expect(screen.getByText("Canva link")).toBeTruthy();
     expect(screen.getByText("canva.com/design/DAF1/view")).toBeTruthy();
-    expect(ticks("Anyone with the link can view it")).toHaveLength(1);
+    expect(screen.getAllByRole("image", { name: "Anyone with the link can view it" })).toHaveLength(1);
     expect(
       screen.getByText("Add the file too. GRIDGO counts the pages from the file; the link goes to the shop with it."),
     ).toBeTruthy();
@@ -124,7 +119,7 @@ describe("Express Files step design links", () => {
     await renderScreen(<FilesStep />);
     expect(screen.getByText("canva.com/design/DAF1/view")).toBeTruthy();
     expect(screen.getByText("canva.com/design/DABack2/view")).toBeTruthy();
-    expect(ticks("Anyone with the link can view it")).toHaveLength(2);
+    expect(screen.getAllByRole("image", { name: "Anyone with the link can view it" })).toHaveLength(2);
   });
 
   it.each([

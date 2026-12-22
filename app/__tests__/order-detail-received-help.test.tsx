@@ -32,15 +32,15 @@ beforeEach(() => {
   api.listOrderRefunds.mockResolvedValue([]);
 });
 
-it("keeps every way to get help behind Get help", async () => {
+it("opens Help from the refund deadline on Status", async () => {
   api.getOrder.mockResolvedValue(receivedOrder());
   await renderScreen(<OrderDetailScreen />);
 
-  fireEvent.press(await screen.findByRole("button", { name: /^Get help\?/ }));
+  await fireEvent.press(await screen.findByText(/^Refunds until /));
 
   // The refund, with its deadline, and the way to Operations.
   expect(await screen.findByText("Request a refund")).toBeTruthy();
-  expect(screen.getByText(/^You can ask until /)).toBeTruthy();
+  expect(screen.getByText(/^Ask by /)).toBeTruthy();
   expect(screen.getByText("Message GRIDGO")).toBeTruthy();
   expect(screen.queryByText("Specifications")).toBeNull();
 });
@@ -58,7 +58,8 @@ it("leads with a paid complaint even if the issue still says open, keeping Help 
   expect(screen.getByText(/29.*Sep.*2026|Sep.*29.*2026/)).toBeTruthy();
   expect(screen.getByText(/delivered.*report is settled/i)).toBeTruthy();
   expect(screen.queryByText(/still with Operations|cancelled|request a refund/i)).toBeNull();
-  await fireEvent.press(screen.getByRole("button", { name: /^Get help\? Message/ }));
+  expect(screen.queryByText(/^Refunds until /)).toBeNull();
+  await fireEvent.press(screen.getByRole("tab", { name: "Help" }));
   expect(await screen.findByText("Message GRIDGO")).toBeTruthy();
   expect(screen.queryByText("Request a refund")).toBeNull();
 });

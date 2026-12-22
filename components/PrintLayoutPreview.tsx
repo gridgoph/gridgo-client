@@ -1,3 +1,4 @@
+import { CutoffGlyph } from "@/components/icons/LayoutGlyph";
 import { CircleCheck, CircleHelp, Info, TriangleAlert } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
@@ -186,10 +187,7 @@ function PaperFigure({
         </Text>
         {cut ? (
           <View className="flex-row items-center gap-2 pt-1">
-            <Svg width={14} height={10} aria-hidden>
-              <Rect x={0.5} y={0.5} width={13} height={9} fill="none" stroke={colors.warning} strokeDasharray="3 2" />
-              <Line x1={3} y1={9} x2={9} y2={1} stroke={colors.warning} strokeWidth={1.5} />
-            </Svg>
+            <CutoffGlyph />
             <Text className="text-caption text-text-secondary">Hatched: outside the paper, cut off</Text>
           </View>
         ) : null}

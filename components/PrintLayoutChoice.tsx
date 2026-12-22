@@ -1,6 +1,6 @@
 import { Check, Info } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
-import Svg, { Rect } from "react-native-svg";
+import { LayoutGlyph } from "@/components/icons/LayoutGlyph";
 
 import { useThemeColors } from "@/hooks/useTheme";
 import type { PrintLayoutCode } from "@/lib/api";
@@ -110,27 +110,5 @@ function Marker({ selected }: { selected: boolean }) {
     <View className="h-[18px] w-[18px] items-center justify-center rounded-pill border border-accent bg-accent" aria-hidden>
       <Check size={12} color={colors.accentOn} strokeWidth={3} />
     </View>
-  );
-}
-
-/**
- * The placement in miniature: the paper and the page on it. Fit fills
- * the paper; the two actual-size layouts keep a smaller page in the middle or
- * at the top-left corner.
- */
-function LayoutGlyph({ layout, selected }: { layout: KnownLayout; selected: boolean }) {
-  const colors = useThemeColors();
-  const ink = selected ? colors.textPrimary : colors.textMuted;
-  const page =
-    layout === "fit_to_paper"
-      ? { x: 3, y: 3, width: 18, height: 26 }
-      : layout === "actual_size_centered"
-        ? { x: 6, y: 9, width: 12, height: 14 }
-        : { x: 1.5, y: 1.5, width: 12, height: 14 };
-  return (
-    <Svg width={24} height={32} viewBox="0 0 24 32" aria-hidden>
-      <Rect x={0.75} y={0.75} width={22.5} height={30.5} rx={1.5} fill={colors.surface} stroke={ink} strokeWidth={1.5} />
-      <Rect {...page} rx={0.5} fill={ink} opacity={selected ? 0.85 : 0.45} />
-    </Svg>
   );
 }

@@ -9,36 +9,47 @@
 
 import { Platform } from "react-native";
 
-import * as api from "@/lib/api";
+import type { UploadAsset } from "@/lib/api";
 import { startUpload } from "@/lib/upload/send";
 import { getFileSystemLegacyNative } from "@/lib/nativeModules";
 import { bytesToBase64, signaturePng, type Signature } from "@/lib/signature";
 
 export const SIGNATURE_PURPOSE = "approval_signature";
 
-async function signatureAsset(png: Uint8Array): Promise<api.UploadAsset> {
-  const name = `signature-${Date.now()}.png`;
-  if (Platform.OS === "web") {
-    const copy = new Uint8Array(png.length);
-    copy.set(png);
-    // A File, not a bare Blob: a Blob goes up named "blob", and GRIDGO refuses
-    // a file whose name, bytes and type do not agree.
-    return { uri: name, name, mimeType: "image/png", file: new File([copy.buffer], name, { type: "image/png" }) };
+let nextFile = 0;
+
+async function send(asset: UploadAsset, signal?: AbortSignal) {
+  if (signal?.aborted) throw new Error("signature_missing");
+  const transfer = startUpload(asset, SIGNATURE_PURPOSE);
+  const cancel = () => transfer.cancel();
+  signal?.addEventListener("abort", cancel);
+  try {
+    return (await transfer.done).fileId;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
   }
-  const base64 = bytesToBase64(png);
-  const FileSystem = getFileSystemLegacyNative();
-  if (FileSystem?.cacheDirectory) {
-    const uri = `${FileSystem.cacheDirectory}${name}`;
-    await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
-    return { uri, name, mimeType: "image/png" };
-  }
-  // React Native's networking reads a data URI as the file's bytes.
-  return { uri: `data:image/png;base64,${base64}`, name, mimeType: "image/png" };
 }
 
 /** Uploads the signature and resolves with GRIDGO's file id once it is stored. */
-export async function uploadSignature(signature: Signature): Promise<string> {
-  const asset = await signatureAsset(signaturePng(signature));
-  const file = await startUpload(asset, SIGNATURE_PURPOSE).done;
-  return file.fileId;
+export async function uploadSignature(signature: Signature, signal?: AbortSignal): Promise<string> {
+  const png = signaturePng(signature);
+  const name = `signature-${Date.now()}${nextFile++}.png`;
+  const mimeType = "image/png";
+  if (Platform.OS === "web") {
+    const file = new File([Uint8Array.from(png).buffer], name, { type: mimeType });
+    return send({ uri: name, name, mimeType, file }, signal);
+  }
+  const base64 = bytesToBase64(png);
+  const fs = getFileSystemLegacyNative();
+  if (!fs?.cacheDirectory) {
+    return send({ uri: `data:image/png;base64,${base64}`, name, mimeType }, signal);
+  }
+  const uri = `${fs.cacheDirectory}${name}`;
+  try {
+    await fs.writeAsStringAsync(uri, base64, { encoding: fs.EncodingType.Base64 });
+    return await send({ uri, name, mimeType }, signal);
+  } finally {
+    // Only the transient PNG created here. It can be regenerated from the draft for a retry.
+    await fs.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+  }
 }

@@ -3,6 +3,7 @@ import { waitFor } from "@testing-library/react-native";
 import HomeScreen from "@/app/(tabs)/home";
 import * as api from "@/lib/api";
 import { useExpressGuide } from "@/store/expressGuide";
+import { usePriorities } from "@/store/priorities";
 import { usePickerResume } from "@/store/pickerResume";
 import { renderScreen } from "@/test/renderScreen";
 import { resetExpressHome } from "@/test/expressHomeHarness";
@@ -15,6 +16,7 @@ jest.mock("@/lib/api", () => jest.requireActual("@/test/expressHomeHarness").exp
 beforeEach(() => {
   mockPush.mockClear();
   jest.mocked(api.updateExpressGuide).mockClear();
+  usePriorities.getState().reset();
   resetExpressHome();
 });
 
@@ -35,5 +37,14 @@ it("holds the mission popup while a returned receipt waits for the order", async
   await renderScreen(<HomeScreen />);
   await waitFor(() => expect(useExpressGuide.getState().guide?.showPopup).toBe(true));
   expect(mockPush).not.toHaveBeenCalledWith("/mission");
+  expect(useExpressGuide.getState().popupOpened).toBe(false);
+});
+
+it("lands on Home after first setup without claiming the mission popup was shown", async () => {
+  usePriorities.setState({ firstRankingSaved: true });
+  await renderScreen(<HomeScreen />);
+  await waitFor(() => expect(useExpressGuide.getState().guide?.showPopup).toBe(true));
+  expect(mockPush).not.toHaveBeenCalledWith("/mission");
+  expect(api.updateExpressGuide).not.toHaveBeenCalledWith("popup_shown", undefined);
   expect(useExpressGuide.getState().popupOpened).toBe(false);
 });
