@@ -77,6 +77,7 @@ import { useExpressGuide } from "@/store/expressGuide";
 import { useFoundingTester } from "@/store/foundingTester";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import { usePushPrompt } from "@/store/pushPrompt";
+import { usePriorities } from "@/store/priorities";
 import { useSession } from "@/store/session";
 import { usePlayOptin } from "@/store/playOptin";
 import { useTesterProgram } from "@/store/testerProgram";
@@ -411,7 +412,10 @@ export default function HomeScreen() {
   // How to order is the first-time walk now; the first-order tour starts by
   // itself only on a GRIDGO without it (Account still replays it).
   const guideUnavailable = useExpressGuide((s) => s.unavailable);
-  useTourAutoStart(!updating && orders !== null && orders.length === 0 && guideUnavailable);
+  // Give the client a chance to use the guide they just finished. The
+  // optional mission and tours remain available from Account.
+  const firstRankingSaved = usePriorities((s) => s.firstRankingSaved);
+  useTourAutoStart(!firstRankingSaved && !updating && orders !== null && orders.length === 0 && guideUnavailable);
 
   // The mission popup (client#441): once a launch, at most once a Manila day
   // (GRIDGO's `showPopup`), only while Home is up and nothing else is asking.
@@ -423,6 +427,7 @@ export default function HomeScreen() {
   const recoveringPick = usePickerResume((s) => s.recovered !== null);
   const popupDue =
     focused &&
+    !firstRankingSaved &&
     !recoveringPick &&
     !pushPromptOpen &&
     !updatePrompt &&

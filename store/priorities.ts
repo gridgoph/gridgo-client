@@ -25,6 +25,8 @@ import { completeRanking, isCompleteRanking, type PriorityRanking } from "@/lib/
  */
 export type PrioritiesState = {
   ranking: PriorityRanking | null;
+  /** Suppress automatic tutorials for the session that created the first ranking. */
+  firstRankingSaved: boolean;
   /** True once GRIDGO has answered, whether or not a ranking came back. */
   loaded: boolean;
   loading: boolean;
@@ -50,6 +52,7 @@ let pendingRead: Promise<void> | null = null;
 
 export const usePriorities = create<PrioritiesState>()((set, get) => ({
   ranking: null,
+  firstRankingSaved: false,
   loaded: false,
   loading: false,
   error: null,
@@ -97,20 +100,24 @@ export const usePriorities = create<PrioritiesState>()((set, get) => ({
 
   save: async (ranking) => {
     if (get().saving) return false;
+    const generation = loadGeneration;
     set({ saving: true, saveError: null });
     try {
       const saved = await api.savePreferences([...ranking]);
+      if (generation !== loadGeneration) return false;
       // A match started under the old order would be served to the next
       // screen that asks, and it would be the old order's shop.
       clearMatchPrefetch();
       set({
         ranking: completeRanking(saved.ranking) ?? ranking,
+        firstRankingSaved: get().firstRankingSaved || saved.version === 1,
         loaded: true,
         error: null,
         saving: false,
       });
       return true;
     } catch (error) {
+      if (generation !== loadGeneration) return false;
       set({
         saving: false,
         saveError: userFacingError(
@@ -129,6 +136,7 @@ export const usePriorities = create<PrioritiesState>()((set, get) => ({
     pendingRead = null;
     set({
       ranking: null,
+      firstRankingSaved: false,
       loaded: false,
       loading: false,
       error: null,

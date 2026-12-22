@@ -4,7 +4,6 @@
  */
 import type { ComponentProps, ComponentType } from "react";
 
-import { Xeno } from "@/components/onboarding/Xeno";
 import { StoryArt } from "@/components/onboarding/StoryArt";
 import { EmptyCheckoutArt } from "@/components/EmptyCheckoutArt";
 import { GridgoMark } from "@/components/GridgoLogo";
@@ -105,7 +104,6 @@ export const iconLibrary = {
   ],
   Appearance: entries(appearance).map(([theme, label]) => preview(label, { theme })),
   "Print story": [
-    family("onboarding/Xeno", Xeno)("Xeno", {}),
     ...(["tracking", "notifications", "escrow", "quality", "scheduling"] as const).map((scene) =>
       family("onboarding/StoryArt", StoryArt)(scene, { scene })),
   ],

@@ -42,7 +42,7 @@ export function SignupConsentFields({
   const titles = documents ? joinTitles(documents) : "Terms of Service and Privacy Notice";
 
   return (
-    <View className="gap-5">
+    <View className="gap-4">
       <View className="gap-3">
         <Text className="text-h3 text-text-primary" accessibilityRole="header">
           Before you join
@@ -108,7 +108,7 @@ export function SignupConsentFields({
           onChange={(marketing) => set({ marketing })}
           disabled={disabled}
           label="Send me GRIDGO news and offers"
-          hint="Optional. Leave it unticked and nothing changes about your account."
+          hint="Optional."
         />
       </View>
     </View>

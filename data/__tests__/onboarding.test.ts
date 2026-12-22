@@ -1,17 +1,17 @@
 import { onboardingSteps } from "@/data/onboarding";
 
 /**
- * gridgo-client#159: features first, the notification ask straight after the
+ * gridgo-client#159: a job first, the notification ask straight after the
  * tracking preview, the ranking last, and nothing that asks where the client is.
  */
 describe("client onboarding sequence", () => {
-  it("runs tracking, notifications, payment, checks, scheduling, then the ranking", () => {
+  it("introduces a print, proof, payment, tracking, alerts and matching", () => {
     expect(onboardingSteps.map((step) => step.id)).toEqual([
+      "scheduling",
+      "quality",
+      "escrow",
       "tracking",
       "notifications",
-      "escrow",
-      "quality",
-      "scheduling",
       "ranking",
     ]);
   });

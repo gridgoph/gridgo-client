@@ -100,7 +100,7 @@ export default function PrioritiesScreen() {
         <View className="gap-2">
           <Text className="text-h2 text-text-primary">Your defaults</Text>
           <Text className="text-body text-text-secondary">
-            {editing ? "Drag the dots or tap a row. Put your top priority first for future jobs." : "Tap each priority in order or drag the dots to reorder all four."}
+            {editing ? "Drag the handles or tap a row. Put your top priority first for future jobs." : "Tap each priority in order or drag the handles to reorder all four."}
           </Text>
         </View>
         {isCompleteRanking(rows) ? (

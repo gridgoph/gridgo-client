@@ -150,7 +150,7 @@ export default function JobRankingScreen() {
         <MatchPrepNote current="priorities" />
         <Text className="text-h2 text-text-primary">What matters most?</Text>
         <Text className="mb-4 mt-2 text-body text-text-secondary">
-          Drag the dots or tap a row to rank this job.
+          Drag the handles or tap a row to rank this job.
         </Text>
         <PrioritySorter
           order={order}

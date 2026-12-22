@@ -2,35 +2,37 @@ import { useEffect } from "react";
 import { View } from "react-native";
 import Animated, {
   cancelAnimation, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue,
-  withDelay, withSequence, withSpring, withTiming, type SharedValue,
+  withSequence, withSpring, withTiming, type SharedValue,
 } from "react-native-reanimated";
+import Svg, { Path } from "react-native-svg";
 
 import { Skyline, Orbit } from "./Skyline";
 import { StoryArt, type Scene } from "./StoryArt";
-import { Xeno } from "./Xeno";
+import { FoldedPaperButton } from "@/components/TabSticker";
+import { colors } from "@/constants/theme";
+import { onboardingSteps } from "@/data/onboarding";
 
-const scenes: Scene[] = ["tracking", "notifications", "escrow", "quality", "scheduling"];
-const stops = [0, 1, 2, 3, 4, 5];
 type Motion = { scrollX: SharedValue<number>; width: number; active: number; reduced: boolean };
+const last = onboardingSteps.length - 1;
 
 function progress({ scrollX, width, active, reduced }: Motion) {
   "worklet";
-  return reduced ? active : Math.max(0, Math.min(5, scrollX.get() / Math.max(width, 1)));
+  return reduced ? active : Math.max(0, Math.min(last, scrollX.get() / Math.max(width, 1)));
 }
 
-// The first print is a map under Xeno's feet. Subsequent prints float over
-// alternating hands. Translation and rotation unwind on a reverse swipe.
+/** Slide and pivot the two prints together. Reversing a swipe unfolds them. */
 function Print({ motion, scene, index }: { motion: Motion; scene: Scene; index: number }) {
   const style = useAnimatedStyle(() => {
     const offset = Math.max(-1, Math.min(1, progress(motion) - index));
     const away = Math.abs(offset);
     return {
-      opacity: Math.max(0, 1 - away * 1.7),
+      opacity: Math.min(1, (1 - away) * 2),
       transform: [
-        { translateX: (index === 0 ? 0 : index % 2 ? 74 : -74) - offset * 100 },
-        { translateY: (index === 0 ? 33 : 43) + away * 36 },
-        { scale: (index === 0 ? 0.91 : 0.59) * (1 - away * 0.45) },
-        { rotate: `${offset * -25}deg` },
+        { perspective: 760 },
+        { translateX: -offset * 158 },
+        { translateY: (scene === "tracking" ? -12 : 7) + away * 12 },
+        { rotateY: `${offset * -84}deg` },
+        { scale: 0.91 - away * 0.27 },
       ],
     };
   });
@@ -41,88 +43,71 @@ function Print({ motion, scene, index }: { motion: Motion; scene: Scene; index: 
   );
 }
 
-export function PrintStory({ scrollX, width, height, active, greeting }: Omit<Motion, "reduced"> & { height: number; greeting: number }) {
+export function PrintStory({ scrollX, width, height, active }: Omit<Motion, "reduced"> & { height: number }) {
   const reduced = useReducedMotion();
   const motion = { scrollX, width, active, reduced };
   const scale = Math.min(width / 320, height / 276, 1.5);
-  const wave = useSharedValue(0);
-  const blink = useSharedValue(1);
-  const lift = useSharedValue(0);
+  const arrival = useSharedValue(reduced ? 1 : 0);
 
   useEffect(() => {
-    if (reduced || active === scenes.length) return;
-    lift.set(withSequence(withTiming(1, { duration: 220 }), withSpring(0, { damping: 9, stiffness: 95 })));
-    wave.set(withSequence(
-      withTiming(1, { duration: 260 }), withTiming(0.56, { duration: 175 }),
-      withTiming(1, { duration: 175 }), withSpring(0, { damping: 13, stiffness: 100 }),
-    ));
-    blink.set(withDelay(560, withSequence(withTiming(0.05, { duration: 80 }), withTiming(1, { duration: 120 }))));
-    return () => {
-      for (const value of [wave, lift, blink]) cancelAnimation(value);
-      wave.set(0);
-      lift.set(0);
-      blink.set(1);
-    };
-  }, [active, greeting, reduced, wave, lift, blink]);
+    if (reduced) return;
+    arrival.set(withSequence(withTiming(0.8, { duration: 240 }), withSpring(1, { damping: 9, stiffness: 105 })));
+    return () => cancelAnimation(arrival);
+  }, [arrival, reduced]);
 
   const backdrop = useAnimatedStyle(() => {
     const t = progress(motion);
-    return { opacity: Math.min(1, 5 - t), transform: [{ translateX: width * (2 - t) * 0.075 }] };
+    return { opacity: Math.min(1, last - t), transform: [{ translateX: width * (2 - t) * 0.075 }] };
   });
   const sun = useAnimatedStyle(() => {
     const t = progress(motion);
-    return { opacity: Math.min(1, 5 - t), transform: [{ translateX: interpolate(t, stops, [21, 204, 48, 204, 48, 130]) }, { translateY: 31 - Math.sin(t * Math.PI) ** 2 * 24 }] };
+    return {
+      opacity: interpolate(t, [2.3, 3, 4, last], [0, 1, 1, 0], "clamp"),
+      transform: [{ translateX: 235 - 50 * t }, { translateY: 10 }],
+    };
   });
-  const robot = useAnimatedStyle(() => {
+  const stage = useAnimatedStyle(() => ({
+    transform: [{ translateY: (1 - arrival.get()) * 36 }, { scale: scale * (0.85 + arrival.get() * 0.15) }],
+  }));
+
+  // Carry Home's + into the approval check as the first print turns.
+  const badge = useAnimatedStyle(() => {
     const t = progress(motion);
     return {
-      opacity: Math.min(1, (5 - t) * 1.5),
+      opacity: interpolate(t, [0, 1, 1.65], [1, 1, 0], "clamp"),
       transform: [
-        { translateX: interpolate(t, stops, [18, -58, 58, -58, 58, 0]) },
-        { translateY: interpolate(t, stops, [-21, -6, -6, -6, -6, -67]) - Math.sin(t * Math.PI) ** 2 * 21 - lift.get() * 12 },
-        { scale: interpolate(t, stops, [0.9, 0.93, 0.93, 0.93, 0.93, 0.35]) },
+        { translateY: -Math.sin(t * Math.PI) * 44 },
+        { scale: 0.9 + Math.sin(t * Math.PI) * 0.16 },
       ],
     };
   });
-  const head = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${interpolate(progress(motion), stops, [-7, 9, -9, 9, -9, 0]) - lift.get() * 6}deg` }],
-  }));
-  const eyes = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: interpolate(progress(motion), stops, [0, 7, -7, 7, -7, 0]) },
-      { scaleY: blink.get() },
-    ],
-  }));
-  const leftArm = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${interpolate(progress(motion), stops, [14, 18, 83, 18, 83, 0]) + interpolate(progress(motion), stops, [116, 104, 0, 104, 0, 0]) * wave.get()}deg` }],
-  }));
-  const rightArm = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${interpolate(progress(motion), stops, [-52, -83, -18, -83, -18, 0]) - interpolate(progress(motion), stops, [20, 0, 104, 0, 104, 0]) * wave.get()}deg` }],
-  }));
+  const plus = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - progress(motion) * 2) }));
+  const check = useAnimatedStyle(() => {
+    const t = Math.min(1, progress(motion));
+    return { opacity: t, borderRadius: 16 + 24 * t, transform: [{ rotate: `${(t-1)*45}deg` }] };
+  });
   return (
     <View aria-hidden pointerEvents="none" className="absolute inset-x-0 top-0 items-center justify-center overflow-hidden" style={{ height }}>
-      <Animated.View style={[{ position: "absolute", width: width * 1.5, height }, backdrop]}>
-        <Skyline />
-      </Animated.View>
-      <View style={{ width: 320, height: 276, transform: [{ scale }] }}>
+      <Animated.View style={[{ position: "absolute", width: width * 1.5, height }, backdrop]}><Skyline /></Animated.View>
+      <Animated.View style={[{ width: 320, height: 276 }, stage]}>
         <Animated.View style={[{ position: "absolute" }, sun]}><Orbit /></Animated.View>
-        <Print scene="tracking" index={0} motion={motion} />
-        <Animated.View style={[{ position: "absolute", left: 80, top: 37, width: 160, height: 202 }, robot]}>
-          <Xeno part="body" />
-          {[leftArm, rightArm].map((gesture, i) => (
-            <Animated.View key={i} style={[{
-              position: "absolute", left: i ? 112 : 17, top: 105, width: 31, height: 69, transformOrigin: [15.5, 15, 0],
-            }, gesture]}>
-              <Xeno part="arm" />
-            </Animated.View>
-          ))}
-          <Animated.View style={[{ position: "absolute", top: 0, width: 160, height: 106 }, head]}>
-            <Xeno part="head" />
-            <Animated.View style={[{ position: "absolute", inset: 0 }, eyes]}><Xeno part="eyes" /></Animated.View>
+        {onboardingSteps.map(({ id }, index) => id === "ranking" ? null : (
+          <Print scene={id} index={index} key={id} motion={motion} />
+        ))}
+        <Animated.View style={[{ position: "absolute", left: 204, top: 162, width: 80, height: 80 }, badge]}>
+          <Animated.View style={[{ position: "absolute", inset: 0 }, plus]}>
+            <FoldedPaperButton expanded={false} />
+          </Animated.View>
+          <Animated.View style={[{
+            position: "absolute", inset: 0, borderWidth: 4,
+            backgroundColor: "#85DCC1", borderColor: colors.light.actionYellowOn,
+          }, check]}>
+            <Svg viewBox="0 0 72 72" width="100%" height="100%">
+              <Path d="m18 36 12 12 24-25" fill="none" stroke={colors.light.actionYellowOn} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
           </Animated.View>
         </Animated.View>
-        {scenes.slice(1).map((scene, i) => <Print key={scene} scene={scene} index={i+1} motion={motion} />)}
-      </View>
+      </Animated.View>
     </View>
   );
 }

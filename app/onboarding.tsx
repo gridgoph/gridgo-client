@@ -12,11 +12,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GridgoLogo, logoRoleForClientAccount } from "@/components/GridgoLogo";
 import { PrintStory } from "@/components/onboarding/PrintStory";
 import { ArrowLeft } from "lucide-react-native";
 import { useThemeColors } from "@/hooks/useTheme";
-import { Xeno } from "@/components/onboarding/Xeno";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { PrioritySorter } from "@/components/PrioritySorter";
 import { Screen } from "@/components/Screen";
@@ -26,7 +24,6 @@ import {
   onboardingPushMode,
   onboardingRankingButton,
   onboardingSkip,
-  onboardingStepLabel,
 } from "@/lib/onboardingFlow";
 import { resolveOnboardingDismissTarget } from "@/lib/onboardingExit";
 import { estimatePagerHeight } from "@/lib/onboardingStage";
@@ -45,19 +42,16 @@ import { useSession } from "@/store/session";
 /**
  * Client onboarding (gridgo-client#159).
  *
- * Six pages in `data/onboarding.ts` order: live tracking, the notification
- * ask, payment held by GRIDGO, the artwork check, ordering at any hour, and
- * the client's ranking. Nothing is asked before a client knows why: the
- * notification page follows the tracking page it explains, the OS dialog is
- * raised only by its button, and no page asks where the client is.
+ * Walk through an example job before ranking. The notification page follows
+ * tracking and only the explicit opt-in button can raise the OS dialog.
  *
  * The landing ladder sends every unranked client here, so a new client meets
- * it straight after sign-up; saving the ranking lands them Home, where the
- * order tutorial (`lib/tour.ts`) picks up. Settings replays it with
+ * it straight after sign-up; the first save lands them on Home with no
+ * second tutorial over it. Settings replays it with
  * `returnTo=settings`. Exits go through `lib/onboardingExit.ts`; what Skip and
  * the yellow button do on each page is `lib/onboardingFlow.ts`.
  *
- * The print illustration stays mounted behind the full-width pager. Xeno
+ * The print illustration stays mounted behind the full-width pager. The prints
  * and the skyline move at different speeds as the pager scrolls.
  */
 export default function OnboardingScreen() {
@@ -65,11 +59,9 @@ export default function OnboardingScreen() {
   const { width, height: windowHeight, fontScale } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const { returnTo } = useLocalSearchParams<{ returnTo?: string | string[] }>();
-  const accountType = useSession((s) => s.user?.accountType);
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const scrollX = useSharedValue(0);
-  const [greeting, setGreeting] = useState(0);
   const [index, setIndex] = useState(0);
   const lastWidth = useRef(width);
   useEffect(() => {
@@ -223,29 +215,38 @@ export default function OnboardingScreen() {
     goTo(index + 1);
   }
 
+  const progress = useAnimatedStyle(() => {
+    const position = reducedMotion ? index : scrollX.get() / Math.max(width, 1);
+    return { width: `${Math.min(100, Math.max(0, (position + 1) / total * 100))}%` };
+  });
+
   return (
     <Screen edges={["top", "bottom"]}>
-      <View className="gg-page flex-row items-center justify-between gap-2 py-2">
-        <View><GridgoLogo size={27} role={logoRoleForClientAccount(accountType)} /></View>
-        <View className="flex-row items-center gap-3" style={{ minHeight: 44 }}>
-          <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite"
-            accessibilityRole="adjustable" accessibilityLabel="Onboarding step"
-            accessibilityValue={{ min: 1, max: total, now: index + 1, text: `Step ${index + 1} of ${total}` }}
-            accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-            onAccessibilityAction={({ nativeEvent }) => goTo(index + (nativeEvent.actionName === "increment" ? 1 : -1))}>
-            {onboardingStepLabel(index, total)}
-          </Text>
-          {skip ? (
-            <Pressable onPress={onSkip} disabled={locked} accessibilityRole="button"
-              accessibilityLabel={skip.label} className="gg-touch items-end justify-center active:opacity-60">
-              <Text className="text-button text-text-primary">Skip</Text>
-            </Pressable>
-          ) : null}
+      <View className="gg-page flex-row items-center gap-4 py-2" style={{ minHeight: 60 }}>
+        {index > 0 ? (
+          <Pressable onPress={() => goTo(index - 1)} disabled={locked} accessibilityRole="button"
+            accessibilityLabel="Previous step" className="gg-touch items-center justify-center rounded-full bg-surface-variant active:opacity-60">
+            <ArrowLeft color={colors.textPrimary} size={21} aria-hidden />
+          </Pressable>
+        ) : null}
+        <View className="flex-1"
+          accessible accessibilityRole="progressbar" accessibilityLabel="Print guide"
+          accessibilityLiveRegion="polite"
+          accessibilityValue={{ min: 1, max: total, now: index + 1, text: `Step ${index + 1} of ${total}` }}>
+          <View className="overflow-hidden rounded-full bg-outline" style={{ height: 5 }}>
+            <Animated.View style={[{ height: 5, borderRadius: 3, backgroundColor: colors.brand }, progress]} />
+          </View>
         </View>
+        {skip ? (
+          <Pressable onPress={onSkip} disabled={locked} accessibilityRole="button"
+            accessibilityLabel={skip.label} className="gg-touch items-center justify-center active:opacity-60">
+            <Text className="text-button text-text-secondary">Skip</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <View className="flex-1 overflow-hidden" onLayout={onPagerLayout}>
-        <PrintStory width={width} height={artHeight} scrollX={scrollX} active={index} greeting={greeting} />
+        <PrintStory width={width} height={artHeight} scrollX={scrollX} active={index} />
         <Animated.ScrollView
           ref={scrollRef}
           horizontal
@@ -277,12 +278,12 @@ export default function OnboardingScreen() {
                 {page.kind === "ranking" ? (
                   <View className="gg-page grow gap-4 bg-canvas pb-4 pt-3">
                     <View className="gap-2">
-                      <View className="flex-row items-center gap-3">
-                        <View aria-hidden style={{ width: 54, height: 38 }}><Xeno /></View>
-                        <Text className="flex-1 text-h2 text-text-primary" accessibilityRole="header">{page.title}</Text>
-                      </View>
+                      <Text className="text-h1 text-text-primary" accessibilityRole="header">{page.title}</Text>
                       <Text className="text-body text-text-secondary">
-                        {ranked ? "Drag the handles or tap a row to change your order." : page.body}
+                        {ranked ? "Drag the handles or tap a row to change your order."
+                          : order.length === 4 ? "Drag to adjust your choices, then save."
+                          : order.length > 0 ? "Tap your next choice. Tap a number to undo from there."
+                          : page.body}
                       </Text>
                     </View>
                     {isCompleteRanking(rows) ? (
@@ -313,14 +314,10 @@ export default function OnboardingScreen() {
                   </View>
                 ) : (
                   <>
-                    <Pressable
-                      style={{ height: artHeight }}
-                      disabled={reducedMotion || locked}
-                      accessible={!reducedMotion}
-                      accessibilityRole="button"
-                      accessibilityLabel="Wave to Xeno"
-                      onPress={() => setGreeting((n) => n + 1)}
-                    />
+                    {pageIndex === 0 ? (
+                      <Pressable style={{ height: artHeight }} accessibilityRole="button"
+                        accessibilityLabel="Preview the artwork step" onPress={() => goTo(1)} />
+                    ) : <View style={{ height: artHeight }} />}
                     <View className="gg-page grow items-center gap-3 bg-canvas pb-4 pt-4">
                       <Text className="text-center text-h1 text-text-primary" accessibilityRole="header">{page.title}</Text>
                       <Text className="max-w-sm text-center text-body-lg text-text-secondary">{page.body}</Text>
@@ -345,11 +342,6 @@ export default function OnboardingScreen() {
             <Pressable key="later" accessibilityLabel={laterLabel} onPress={() => goTo(index + 1)} disabled={locked} accessibilityRole="button"
               className="gg-touch max-w-[35%] items-center justify-center px-1 active:opacity-60">
               <Text className="text-center text-button text-text-secondary">{laterLabel}</Text>
-            </Pressable>
-          ) : index > 0 ? (
-            <Pressable onPress={() => goTo(index - 1)} disabled={locked} accessibilityRole="button"
-              accessibilityLabel="Previous step" className="gg-touch items-center justify-center rounded-field border border-outline bg-surface active:opacity-60">
-              <ArrowLeft color={colors.textPrimary} size={20} aria-hidden />
             </Pressable>
           ) : null}
           <View className="min-w-0 flex-1">

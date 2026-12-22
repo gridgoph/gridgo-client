@@ -1,5 +1,6 @@
 import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
 import { colors } from "@/constants/theme";
+import type { OnboardingStepId } from "@/data/onboarding";
 import { useThemeColors } from "@/hooks/useTheme";
 
 // Flat ink, paper and three spot colours shared by the five prints.
@@ -9,7 +10,7 @@ const sky = "#A7D8FF";
 const coral = "#FF856C";
 const deep = "#295849";
 
-export type Scene = "tracking" | "notifications" | "escrow" | "quality" | "scheduling";
+export type Scene = Exclude<OnboardingStepId, "ranking">;
 
 function Star({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
   return (
@@ -35,7 +36,8 @@ export function StoryArt({ scene }: { scene: Scene }) {
             <Ellipse cx={77} cy={185} rx={13} ry={6} fill={paper} />
             <Path d="M77 182s-28-30-28-48a28 28 0 1 1 56 0q0 17-28 48Z" fill={coral} />
             <Circle cx={77} cy={134} r={10} />
-            <Circle cx={231} cy={157} r={9} fill={gold} />
+            <Path d="M231 158q-33-36-33-58a33 33 0 1 1 66 0q0 22-33 58Z" fill={gold} />
+            <Path d="m217 99 10 10 18-19" strokeWidth={6} fill="none" />
             <Star x={289} y={72} scale={0.7} />
 
           </>
@@ -48,7 +50,7 @@ export function StoryArt({ scene }: { scene: Scene }) {
               <Path d="M89 147V125a71 71 0 1 1 142 0v22q0 26 19 39c15 10 8 24-5 24H75q-24-3-5-24 19-13 19-39Z" fill={gold} />
               <Path d="M113 121q0-28 28-38" fill="none" stroke={paper} strokeWidth={10} />
               <Path d="M67 201h186" />
-              <Path d="M245 67q24 21 22 53m1-67q27 24 24 51" stroke={theme.textPrimary} fill="none" strokeWidth={5} />
+              <Path d="M75 67Q51 88 53 120M52 53Q25 77 28 104M245 67q24 21 22 53m1-67q27 24 24 51" stroke={theme.textPrimary} fill="none" strokeWidth={5} />
             </G>
             <Star x={77} y={231} />
             <Star x={239} y={33} scale={0.8} />
@@ -91,25 +93,29 @@ export function StoryArt({ scene }: { scene: Scene }) {
               {[sky, coral, gold, ink].map((color, i) => <Circle key={color} cx={76+i*16} cy={221} r={5} stroke="none" fill={color} />)}
               <Path d="M246 25h39v36M33 222v35h35" stroke={theme.textPrimary} fill="none" />
             </G>
-            <Circle cx={250} cy={198} r={38} fill={mint} />
-            <Path d="m232 198 12 12 24-26" strokeWidth={8} fill="none" />
+
 
           </>
         )}
         {scene === "scheduling" && (
           <>
-            <G transform="rotate(5 160 138)">
-              <Rect x={57} y={58} width={213} height={182} rx={16} fill={ink} />
-              <Rect x={53} y={49} width={213} height={182} rx={16} />
-              <Path d="M53 100V65q0-16 16-16h181q16 0 16 16v35Z" fill={coral} />
-              {[98, 160, 222].map(x => <Rect key={x} x={x-7} y={31} width={14} height={40} rx={7} />)}
-              <Path d="M78 131h26m21 0h26m21 0h26m21 0h22m-163 34h26m21 0h26m68 0h22m-163 34h26m21 0h26m68 0h22" strokeWidth={10} stroke="#AFB9C8" />
-              <Rect x={161} y={145} width={48} height={48} rx={12} fill={gold} />
-              <Path d="m172 168 10 10 16-19" fill="none" strokeWidth={6} />
+            <G transform="rotate(-6 160 138)">
+              <Path d="M88 106V38q0-8 8-8h106l27 27v49" />
+              <Path d="M202 30v27h27" fill={gold} />
+              <Path d="M109 53h59m-59 15h38" />
+              <Rect x={44} y={86} width={230} height={106} rx={22} fill={ink} />
+              <Rect x={44} y={79} width={230} height={104} rx={22} fill={gold} />
+              <Path d="M65 100h24" strokeWidth={7} />
+              <Path d="M216 100h17" stroke={paper} strokeWidth={9} />
+              <Rect x={66} y={131} width={186} height={19} rx={9} fill={ink} />
+              <Path d="M86 141h146l-11 84q-2 15-17 15H55q14-7 17-22Z" />
+              <Path d="M99 153h117l-10 66H87Z" fill={sky} />
+              <Circle cx={178} cy={174} r={13} fill={gold} strokeWidth={3} />
+              <Path d="m87 219 3-17 35-29 47 31 37-16-3 31Z" fill={mint} />
+              <Path d="M89 211q27-18 58-7t61-6l-2 21H87Z" fill={deep} />
             </G>
-            <Star x={287} y={80} />
-            <Star x={29} y={189} scale={0.8} />
-            <Path d="M49 60 33 49m33-7-8-17" stroke={theme.textPrimary} />
+            <Star x={40} y={60} />
+            <Star x={282} y={44} scale={0.7} />
           </>
         )}
       </G>

@@ -7,6 +7,7 @@ import { AuthDivider } from "@/components/auth/AuthDivider";
 import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
 import { ProviderButtons } from "@/components/auth/ProviderButtons";
 import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRedirect";
+import { PrintSticker } from "@/components/PrintSticker";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
 import { FormField } from "@/components/form/FormField";
@@ -334,7 +335,7 @@ export default function SignupScreen() {
       edges={["bottom"]}
       contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
     >
-      <View className="gg-page gap-7 py-8">
+      <View className="gg-page gap-5 py-4">
         {verifying ? (
           <>
             <OtpCodeStep
@@ -390,13 +391,16 @@ export default function SignupScreen() {
         ) : (
           <>
             <View className="gap-2">
-              <Text className="text-display font-black text-text-primary" accessibilityRole="header">
-                Create Account
-              </Text>
-              <Text className="text-body-lg text-text-secondary">
+              <View className="flex-row items-center gap-3">
+                <PrintSticker name="email" size={38} />
+                <Text className="flex-1 text-h2 text-text-primary" accessibilityRole="header">
+                  Create Account
+                </Text>
+              </View>
+              <Text className="text-body text-text-secondary">
                 {recovery === "restart"
                   ? "Your sign-up expired. Enter your details again to get a new code."
-                  : "Your GRIDGO client account starts here."}
+                  : "We’ll email you a verification code."}
               </Text>
             </View>
             {/*
@@ -411,7 +415,7 @@ export default function SignupScreen() {
                 <AuthDivider label="or sign up with email" />
               </>
             ) : null}
-            <View className="gap-4">
+            <View className="gap-3">
               <FormField label="Full name">
                 <TextField
                   value={fullName}

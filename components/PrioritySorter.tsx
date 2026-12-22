@@ -79,7 +79,11 @@ export function PrioritySorter({ order, disabled, onChange, onDragging, placemen
                 onPress={choose}
                 className="min-w-0 flex-1 flex-row items-center gap-3 py-3 pl-3 active:opacity-60"
               >
-                <Text className="min-w-5 text-center text-body font-bold text-text-secondary">{ranked ? rank : "–"}</Text>
+                <View className={ranked
+                  ? "min-h-7 min-w-7 items-center justify-center rounded-field bg-action-yellow"
+                  : "min-h-7 min-w-7 items-center justify-center rounded-field border border-outline"}>
+                  {ranked ? <Text className="text-body font-bold text-action-yellow-on">{rank}</Text> : null}
+                </View>
                 {priority === "speed" ? <PrintTimingIcon answer="soon" size={34} /> :
                   <PrintSticker name={priority === "quality" ? "certificate" : priority === "cost" ? "wallet" : "pin"} size={34} />}
                 <View className="min-w-0 flex-1 gap-0.5">
@@ -149,12 +153,8 @@ class DragHandle extends Component<{
   render() {
     return (
       <View {...this.handle.panHandlers} testID={`drag-${this.props.priority}`} aria-hidden className="w-12 items-center justify-center gap-1 self-stretch">
-        {[0, 1, 2].map((row) => (
-          <View key={row} className="flex-row gap-1">
-            <View className="h-1 w-1 rounded-full bg-text-secondary" />
-            <View className="h-1 w-1 rounded-full bg-text-secondary" />
-          </View>
-        ))}
+        <View className="h-0.5 w-4 rounded-full bg-text-secondary" />
+        <View className="h-0.5 w-4 rounded-full bg-text-secondary" />
       </View>
     );
   }

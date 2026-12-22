@@ -4,16 +4,8 @@ import {
   onboardingPushMode,
   onboardingRankingButton,
   onboardingSkip,
-  onboardingStepLabel,
   rankingIndex,
 } from "@/lib/onboardingFlow";
-
-describe("onboardingStepLabel", () => {
-  it("states position in text", () => {
-    expect(onboardingStepLabel(0, 6)).toBe("01 / 06");
-    expect(onboardingStepLabel(5, 6)).toBe("06 / 06");
-  });
-});
 
 describe("onboardingSkip", () => {
   const ranking = rankingIndex(onboardingSteps);

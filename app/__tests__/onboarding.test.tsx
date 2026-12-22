@@ -55,23 +55,22 @@ describe("OnboardingScreen", () => {
     jest.mocked(Notifications.requestPermissionsAsync).mockClear();
   });
 
-  it("lays the pages out in the #159 order: tracking, notifications, then the ranking last", async () => {
+  it("walks through a print before asking for the ranking", async () => {
     await renderInSafeArea(<OnboardingScreen />);
 
     const headings = screen
       .getAllByRole("header", { includeHiddenElements: true })
       .map((node) => node.props.children);
     expect(headings).toEqual(onboardingSteps.map((step) => step.title));
-    expect(headings[0]).toBe("Follow your prints");
-    expect(headings[1]).toBe("Get order updates");
+    expect(headings[0]).toBe("Your first print");
+    expect(headings[4]).toBe("Get order updates");
     expect(headings[headings.length - 1]).toBe("What matters most?");
   });
 
-  it("opens on the tracking preview with a Next button and the step count", async () => {
+  it("opens on the print preview with Next and accessible progress", async () => {
     await renderInSafeArea(<OnboardingScreen />);
 
-    expect(screen.getByText("01 / 06")).toBeTruthy();
-    expect(screen.getByLabelText("Wave to Xeno")).toBeOnTheScreen();
+    expect(screen.getByRole("progressbar").props.accessibilityValue.text).toBe("Step 1 of 6");
     expect(screen.queryByLabelText(/Slide 1 of/)).toBeNull();
     expect(screen.getByText("Next")).toBeTruthy();
     expect(screen.getByLabelText("Skip to your ranking")).toBeTruthy();
@@ -98,7 +97,7 @@ describe("OnboardingScreen", () => {
   it("does not let an unranked client skip out — Skip goes to the ranking", async () => {
     await renderInSafeArea(<OnboardingScreen />);
     await fireEvent.press(screen.getByLabelText("Skip to your ranking"));
-    expect(screen.getByText("06 / 06")).toBeOnTheScreen();
+    expect(screen.getByRole("progressbar").props.accessibilityValue.text).toBe("Step 6 of 6");
     expect(screen.getByRole("button", { name: "Save and continue" })).toBeDisabled();
     expect(screen.getByLabelText("Quality")).toBeOnTheScreen();
 
@@ -135,7 +134,6 @@ describe("OnboardingScreen", () => {
       .mockRejectedValueOnce(new Error("Offline"))
       .mockImplementationOnce(async (ranking) => ({ ranking, version: 1, updatedAt: null }));
     await renderInSafeArea(<OnboardingScreen />);
-    await fireEvent.press(screen.getByLabelText("Wave to Xeno"));
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByLabelText("Skip to your ranking"));
     expect(screen.getByText("0 of 4 ranked")).toBeOnTheScreen();

@@ -92,6 +92,26 @@ describe("loading this account's ranking", () => {
 });
 
 describe("saving", () => {
+  it("only defers automatic tours in the first save session", async () => {
+    const ranking = ["speed", "quality", "cost", "distance"] as const;
+    api.savePreferences.mockResolvedValueOnce({ ranking, version: 1 });
+    await usePriorities.getState().save(ranking);
+    expect(usePriorities.getState().firstRankingSaved).toBe(true);
+    usePriorities.getState().reset();
+    api.getPreferences.mockResolvedValue({ ranking, version: 1 });
+    await usePriorities.getState().load();
+    expect(usePriorities.getState().firstRankingSaved).toBe(false);
+  });
+
+  it("discards a late save after an account switch", async () => {
+    api.savePreferences.mockResolvedValueOnce({ version: 1 });
+    const pending = usePriorities.getState().save(["cost", "speed", "quality", "distance"]);
+    usePriorities.getState().reset();
+    expect(await pending).toBe(false);
+    expect(usePriorities.getState().ranking).toBeNull();
+    expect(usePriorities.getState().firstRankingSaved).toBe(false);
+  });
+
   it("keeps what GRIDGO stored, not what was sent", async () => {
     api.savePreferences.mockResolvedValue({
       ranking: ["distance", "quality", "cost", "speed"],
