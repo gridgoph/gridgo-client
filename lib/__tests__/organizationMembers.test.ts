@@ -160,6 +160,8 @@ describe("inbox", () => {
     expect(route("membership.requested")).toBe("/organization/members");
     expect(route("membership.left")).toBe("/organization/members");
     expect(route("organization_partner.set")).toBe("/organization/partnership");
+    expect(route("organization_logo.approved")).toBe("/organization/partnership?section=manage");
+    expect(route("organization_logo.rejected")).toBe("/organization/partnership?section=manage");
     expect(route("membership.approved")).toBe("/my-orgs");
     expect(isOfficerMemberNotification("membership.confirmed")).toBe(false);
   });

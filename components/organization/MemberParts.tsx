@@ -77,7 +77,7 @@ export function LinkRow({
           <Text className="text-body-lg font-bold text-text-primary">{title}</Text>
           {badge ? <Text className="rounded-pill bg-action-yellow px-2 text-caption font-bold text-action-yellow-on">{badge}</Text> : null}
         </View>
-        <Text className="text-caption text-text-muted" numberOfLines={2}>
+        <Text className="text-caption text-text-secondary">
           {detail}
         </Text>
       </View>

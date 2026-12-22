@@ -17,7 +17,7 @@ import { TabSticker } from "@/components/TabSticker";
 import { PushEnableCard } from "@/components/PushEnableCard";
 import { SkeletonList } from "@/components/Skeleton";
 import { businessApplicationSentBack } from "@/lib/accountProfile";
-import { MEMBERS_ROUTE, opensMembers, opensPartnership, PARTNERSHIP_ROUTE } from "@/lib/organizationMembers";
+import { MEMBERS_ROUTE, opensMembers, partnershipRoute } from "@/lib/organizationMembers";
 import { isSurveyNotification, surveyRoute } from "@/lib/survey";
 import { MY_ORGS_ROUTE, opensMyOrgs } from "@/lib/memberships";
 import { opensVoucherWallet, VOUCHERS_ROUTE } from "@/lib/vouchers";
@@ -105,6 +105,7 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
     // A quote notice opens its quote (gridgo-api#226).
     const requestRoute = (notification.oneOrderFlow ? one : servicesOn) && requestAlertPath(notification);
     const quoteRoute = quoteNotificationRoute(notification);
+    const partnership = partnershipRoute(notification.type);
     // A group update opens the group, which carries the shared tracking.
     const groupRoute = groupNotificationRoute(notification);
     // A release notice opens this install's own store, exactly as its push does.
@@ -145,10 +146,10 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
                 markGroupRead();
                 router.push(MEMBERS_ROUTE);
               }
-            : opensPartnership(notification.type)
+            : partnership
             ? () => {
                 markGroupRead();
-                router.push(PARTNERSHIP_ROUTE);
+                router.push(partnership);
               }
             : isApplicationNotification(notification.type)
             ? () => {

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import PartnershipScreen from "@/app/organization/partnership";
 import { PARTNERSHIP } from "@/test/organizationMembers";
@@ -17,6 +17,7 @@ jest.mock("expo-router", () => ({
     replace: (...args: unknown[]) => mockReplace(...args),
     dismissTo: (...args: unknown[]) => mockDismissTo(...args),
     navigate: jest.fn(),
+    setParams: (params: Record<string, string>) => { mockParams.current = { ...mockParams.current, ...params }; },
   },
   useLocalSearchParams: () => mockParams.current,
   useFocusEffect: (effect: () => void | (() => void)) => {
@@ -30,6 +31,7 @@ jest.mock("@/lib/organizationMembersApi");
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams.current = {};
   signInOfficer();
 });
 
@@ -76,14 +78,17 @@ it("draws the live perk and pending logo but keeps the tiers gated", async () =>
     printingDiscount: { enabled: false, officialReceiptsReleased: false, status: "starting_soon",
       tiers: [{ fromMinor: 0, rateBps: 1000 }, { fromMinor: 500000, rateBps: 1200 }] },
   });
-  await renderScreen(<PartnershipScreen />);
-  expect(await screen.findByText("Waiting for GRIDGO review")).toBeTruthy();
-  expect(screen.getByText("10% off printing")).toBeTruthy();
+  const view = await renderScreen(<PartnershipScreen />);
+  expect(await screen.findByText("10% off printing")).toBeTruthy();
   expect(screen.getByText("Live")).toBeTruthy();
   expect(screen.getByText("31 Mar 2027")).toBeTruthy();
   expect(screen.getByText("Below ₱5,000")).toBeTruthy();
   expect(screen.getByText("Starts soon")).toBeTruthy();
   expect(screen.queryByText(/fee|budget/i)).toBeNull();
+  expect(screen.queryByText("Waiting for GRIDGO review")).toBeNull();
+  await fireEvent.press(screen.getByRole("tab", { name: "Manage" }));
+  await view.rerender(<PartnershipScreen />);
+  expect(screen.getByText("Waiting for GRIDGO review")).toBeTruthy();
 });
 
 it("shows an inactive end date without promoting a monthly perk", async () => {
@@ -93,4 +98,47 @@ it("shows an inactive end date without promoting a monthly perk", async () => {
   expect(await screen.findByText("Inactive")).toBeTruthy();
   expect(screen.getByText("31 Mar 2027")).toBeTruthy();
   expect(screen.queryByText(/% off/)).toBeNull();
+});
+
+it("uses the whole price range and keeps events and handover within reach", async () => {
+  api.getPartnership.mockResolvedValue({
+    ...PARTNERSHIP, version: 3, logoReview: null, perk: null, perkStatus: { live: false, endsAt: null },
+    printingDiscount: { enabled: true, officialReceiptsReleased: true, status: "live", tiers: [
+      { fromMinor: 0, rateBps: 1000 }, { fromMinor: 500000, rateBps: 1200 }, { fromMinor: 1000000, rateBps: 1500 },
+    ] },
+  });
+  const view = await renderScreen(<PartnershipScreen />);
+  expect(await screen.findByText("₱5,000 – ₱9,999.99")).toBeTruthy();
+  expect(screen.getByText("₱10,000 and up")).toBeTruthy();
+  expect(screen.getByText("Up to 12%")).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Perks", selected: true })).toBeTruthy();
+  expect(screen.queryByText("Sample Week")).toBeNull();
+  await fireEvent.press(screen.getByRole("tab", { name: "Activity" }));
+  await view.rerender(<PartnershipScreen />);
+  expect(screen.getByLabelText("Members saved: ₱540.00")).toBeTruthy();
+  expect(screen.getByLabelText("Download pack for Sample Week")).toBeOnTheScreen();
+  expect(screen.getByText(/not a tax document/)).toBeOnTheScreen();
+  expect(screen.queryByText("Upload logo")).toBeNull();
+  await fireEvent.press(screen.getByLabelText("All events"));
+  expect(mockPush).toHaveBeenCalledWith("/organization/events");
+  await fireEvent.press(screen.getByRole("tab", { name: "Manage" }));
+  await view.rerender(<PartnershipScreen />);
+  expect(screen.getByText("Upload logo")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Hand over to a new officer"));
+  expect(mockPush).toHaveBeenCalledWith("/officer-handover");
+});
+
+it("opens a logo decision at the review and leaves a path back to benefits", async () => {
+  mockParams.current = { section: "manage" };
+  api.getPartnership.mockResolvedValue({ ...PARTNERSHIP, version: 3,
+    logoReview: { status: "rejected", fileId: "pending", submittedAt: "2026-12-14T00:00:00Z", reason: "Too small to read." },
+  });
+  const view = await renderScreen(<PartnershipScreen />);
+  expect(await screen.findByText("Too small to read.")).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Manage", selected: true })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "Perks" }));
+  await view.rerender(<PartnershipScreen />);
+  expect(screen.queryByText("Too small to read.")).toBeNull();
+  expect(screen.getByText("Set by GRIDGO")).toBeTruthy();
+  expect(screen.getByText("Partner badge on your organization")).toBeTruthy();
 });

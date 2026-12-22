@@ -260,8 +260,15 @@ export function opensMembers(type: string | null | undefined, accountType: strin
   return accountType === "organization" && (isOfficerMemberNotification(type) || type === "membership.confirmed");
 }
 
+export function partnershipRoute(type: string | null | undefined) {
+  if (type === "organization_logo.approved" || type === "organization_logo.rejected") {
+    return `${PARTNERSHIP_ROUTE}?section=manage` as const;
+  }
+  return type === "organization_partner.set" ? PARTNERSHIP_ROUTE : null;
+}
+
 export function opensPartnership(type: string | null | undefined): boolean {
-  return type === "organization_partner.set" || type === "organization_logo.approved" || type === "organization_logo.rejected";
+  return partnershipRoute(type) !== null;
 }
 
 /* --------------------------------------------------------------------------

@@ -1,11 +1,11 @@
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Lock } from "lucide-react-native";
 import { useCallback } from "react";
 import { ScrollView, Text, View } from "react-native";
 
 import { ErrorState } from "@/components/ErrorState";
 import { EventRow, PACK_NOTE } from "@/components/organization/EventParts";
-import { LinkRow, NotFresh, PartnerBadge, PartnerGate } from "@/components/organization/MemberParts";
+import { LinkRow, NotFresh, PartnerBadge, PartnerGate, Segments } from "@/components/organization/MemberParts";
 import { PrintSticker } from "@/components/PrintSticker";
 import { PartnerLogo } from "@/components/organization/PartnerLogo";
 import { StatusChip } from "@/components/StatusChip";
@@ -38,6 +38,8 @@ import { useOrganizationMembers } from "@/store/organizationMembers";
  * every figure on the screen is GRIDGO's own.
  */
 export default function PartnershipScreen() {
+  const params = useLocalSearchParams<{ section?: string }>();
+  const section = params.section === "manage" || params.section === "activity" ? params.section : "perks";
   const partnership = useOrganizationMembers((s) => s.partnership);
   const status = useOrganizationMembers((s) => s.partnershipStatus);
   const error = useOrganizationMembers((s) => s.partnershipError);
@@ -60,7 +62,7 @@ export default function PartnershipScreen() {
             {partnership ? (
               <>
                 {status === "failed" && error ? <NotFresh message={error} onRetry={() => void load()} /> : null}
-                <Content partnership={partnership} />
+                <Content section={section} partnership={partnership} />
               </>
             ) : status === "failed" ? (
               <ErrorState label="Partnership not loaded" body={error ?? "GRIDGO could not read your partnership."} onRetry={() => void load()} />
@@ -80,17 +82,20 @@ export default function PartnershipScreen() {
 
 const EVENTS_SHOWN = 3;
 
-function Content({ partnership }: { partnership: Partnership }) {
-  const { perk, results, events, printingDiscount, perkStatus } = partnership;
-  const benefits = benefitLines(partnership);
+type Section = "perks" | "activity" | "manage";
+
+function Content({ partnership, section }: { partnership: Partnership; section: Section }) {
   const since = manilaDay(partnership.partnerSince);
+  // Older responses have no logo management. Keep their single read-only summary.
+  const legacy = partnership.version == null;
+  const management = legacy || section === "manage";
   return (
     <>
       {partnership.version != null ? (
         <View className="flex-row items-center gap-3">
           <PrintSticker name="certificate" size={44} />
           <View className="min-w-0 flex-1">
-            <Text className="text-h3 text-text-primary">{partnership.label}</Text>
+            <Text accessibilityRole="header" className="text-h3 text-text-primary">{partnership.label}</Text>
             <Text className="text-caption text-text-secondary">Partner since {memberSinceLabel(partnership.partnerSince.slice(0, 10)) ?? since}</Text>
           </View>
         </View>
@@ -105,11 +110,63 @@ function Content({ partnership }: { partnership: Partnership }) {
           </View>
         </View>
       )}
-      <PerkCard perk={perk} status={perkStatus} />
-      {printingDiscount ? <PrintingDiscount discount={printingDiscount} /> : null}
+      {!legacy ? (
+        <Segments<Section>
+          value={section}
+          onChange={(section) => router.setParams({ section })}
+          options={[
+            { value: "perks", label: "Perks" },
+            { value: "activity", label: "Activity" },
+            { value: "manage", label: "Manage" },
+          ]}
+        />
+      ) : null}
+      {legacy || section === "perks" ? <Benefits partnership={partnership} /> : null}
+      {legacy || section === "activity" ? <Activity partnership={partnership} /> : null}
+      {/* A logo upload may still be running after the sheet closes. */}
+      <View style={management ? undefined : { display: "none" }} className="gap-4">
+        <PartnerLogo partnership={partnership} />
+        <View className="gg-card-flush">
+          <LinkRow
+            title="Hand over to a new officer"
+            detail="Members and records stay with your organization."
+            onPress={() => router.push("/officer-handover")}
+          />
+        </View>
+      </View>
+    </>
+  );
+}
 
+function Benefits({ partnership }: { partnership: Partnership }) {
+  const benefits = benefitLines(partnership);
+  return (
+    <>
+      <PerkCard perk={partnership.perk} status={partnership.perkStatus} />
+      {partnership.printingDiscount ? <PrintingDiscount discount={partnership.printingDiscount} /> : null}
+      {benefits.length ? (
+        <View className="gap-3 py-1">
+          <View className="flex-row items-center gap-2">
+            <PrintSticker name="gift" size={28} />
+            <Text accessibilityRole="header" className="shrink text-h3 text-text-primary">Partner benefits</Text>
+          </View>
+          {benefits.map((line) => (
+            <Text key={line} className="text-body text-text-secondary">{line}</Text>
+          ))}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+function Activity({ partnership: { results, events } }: { partnership: Partnership }) {
+  return (
+    <>
       <View className="gap-2">
-        <Text className="text-h3 text-text-primary">Results · {results.term.label}</Text>
+        <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <Text accessibilityRole="header" className="text-h3 text-text-primary">Results</Text>
+          <Text className="text-body text-text-secondary">{results.term.label}</Text>
+        </View>
         <View className="gg-card-flush">
           <ResultLine label="Members" value={results.memberCount.toLocaleString("en-PH")} />
           <ResultLine divided label="Members who ordered" value={results.membersOrdered.toLocaleString("en-PH")} />
@@ -119,19 +176,19 @@ function Content({ partnership }: { partnership: Partnership }) {
       </View>
 
       <View className="gap-2">
-        <Text className="text-h3 text-text-primary">Event records</Text>
+        <Text accessibilityRole="header" className="text-h3 text-text-primary">Event records</Text>
         {events.length ? (
           <View className="gg-card-flush">
             {events.slice(0, EVENTS_SHOWN).map((event, index) => (
               <EventRow key={event.id} event={event} divided={index > 0} onOpen={() => router.push(eventRoute(event.id))} />
             ))}
-            <LinkRow divided title="All events" detail="Group your organization's orders by event" onPress={() => router.push(EVENTS_ROUTE)} />
+            <LinkRow divided title="All events" detail="Orders and statements" onPress={() => router.push(EVENTS_ROUTE)} />
           </View>
         ) : (
           <View className="gg-card gap-3">
             <Text className="text-body-lg font-medium text-text-primary">No events yet</Text>
             <Text className="text-body text-text-secondary">
-              Group your organization&apos;s orders by event, then download one statement for each.
+              Group orders to get one statement per event.
             </Text>
             <SecondaryButton
               label="Add an event"
@@ -144,31 +201,6 @@ function Content({ partnership }: { partnership: Partnership }) {
         )}
         <Text className="text-caption text-text-muted">{PACK_NOTE}</Text>
       </View>
-
-      {benefits.length ? (
-        <View className="gap-2">
-          <Text className="text-h3 text-text-primary">Partner benefits</Text>
-          <View className="gg-card gap-2">
-            {benefits.map((line) => (
-              <Text key={line} className="text-body text-text-primary">
-                {line}
-              </Text>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      <PartnerLogo partnership={partnership} />
-      <View className="gap-2">
-        <Text className="text-h3 text-text-primary">Officer handover</Text>
-        <View className="gg-card-flush">
-          <LinkRow
-            title="Hand over to a new officer"
-            detail="Members, requests and records stay with the organization"
-            onPress={() => router.push("/officer-handover")}
-          />
-        </View>
-      </View>
     </>
   );
 }
@@ -178,22 +210,26 @@ function PrintingDiscount({ discount }: { discount: NonNullable<Partnership["pri
   const pesos = (minor: number) => formatPhp(minor).replace(/\.00$/, "");
   return (
     <View className="gg-card gap-2">
-      <Text className="text-body font-bold text-text-primary">Tiered printing discounts</Text>
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <Text accessibilityRole="header" className="text-body font-bold text-text-primary">Printing discounts</Text>
+        <StatusChip tone={live ? "success" : "neutral"} icon={live ? "circle-check" : "clock"} label={live ? "Live" : "Starts soon"} />
+      </View>
+      <Text className="text-caption text-text-secondary">On this organization’s print subtotal per shop. Delivery and pickup excluded.</Text>
       {discount.tiers.map(({ fromMinor, rateBps }, i) => {
         const next = discount.tiers[i + 1];
         const label = !next ? `${pesos(fromMinor)} and up`
-          : i === 0 ? `Below ${pesos(next.fromMinor)}` : `${pesos(fromMinor)} – ${pesos(next.fromMinor - 100)}`;
+          : fromMinor === 0 ? `Below ${pesos(next.fromMinor)}` : `${pesos(fromMinor)} – ${pesos(next.fromMinor - 1)}`;
         return (
-          <View key={fromMinor} className="flex-row justify-between gap-3">
+          <View
+            key={fromMinor}
+            accessible
+            className="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-outline-subtle pt-2"
+          >
             <Text className="text-body text-text-primary">{label}</Text>
-            <Text className="text-body font-bold text-text-primary">{rateBps / 100}%</Text>
+            <Text className="text-body font-bold text-text-primary">Up to {rateBps / 100}%</Text>
           </View>
         );
       })}
-      <View className="flex-row items-center gap-3">
-        <Text className="flex-1 text-caption text-text-secondary">Orders placed from this Organization account only</Text>
-        <StatusChip tone={live ? "success" : "neutral"} icon={live ? "circle-check" : "clock"} label={live ? "Live" : "Starts soon"} />
-      </View>
     </View>
   );
 }
@@ -206,16 +242,18 @@ function PerkCard({ perk, status }: { perk: Partnership["perk"]; status: Partner
     const end = lastDay(status?.endsAt ?? perk?.endsAt);
     return (
       <View className="gg-card gap-3" testID="perk-card">
-        <Text className="text-body font-bold text-text-primary">Member perk</Text>
-        <View className="flex-row items-center gap-2">
-          <Text className="min-w-0 flex-1 text-body-lg font-bold text-text-primary">
-            {live ? isMonthly(perk) ? `${percentOff(perk)} printing${showFee ? " + GRIDGO fee" : ""}` : perkHeadline(perk.amountMinor) : "No perk right now"}
-          </Text>
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <Text accessibilityRole="header" className="text-body font-bold text-text-primary">Member perk</Text>
           <StatusChip label={live ? "Live" : "Inactive"} tone={live ? "success" : "neutral"} icon={live ? "circle-check" : "clock"} />
         </View>
+        {live ? (
+          <Text className="text-h3 text-text-primary">
+            {isMonthly(perk) ? `${percentOff(perk)} printing${showFee ? " + GRIDGO fee" : ""}` : perkHeadline(perk.amountMinor)}
+          </Text>
+        ) : null}
         {live ? <Text className="text-body text-text-secondary">{perkTerms(perk)}</Text> : null}
         {end && (!live || isMonthly(perk)) ? (
-          <View className="flex-row justify-between gap-3">
+          <View className="flex-row flex-wrap justify-between gap-x-3 gap-y-1">
             <Text className="text-body text-text-secondary">End date</Text>
             <Text className="text-body font-bold text-text-primary">{end}</Text>
           </View>
@@ -225,7 +263,7 @@ function PerkCard({ perk, status }: { perk: Partnership["perk"]; status: Partner
   }
   return (
     <View className="gg-card gap-3" testID="perk-card">
-      <View className="flex-row items-center justify-between gap-3">
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <Text className="text-body text-text-secondary">Member perk</Text>
         <View className="gg-chip border-outline">
           <Lock size={13} color={colors.textSecondary} strokeWidth={2} aria-hidden />
@@ -251,11 +289,11 @@ function PerkCard({ perk, status }: { perk: Partnership["perk"]; status: Partner
 function ResultLine({ label, value, divided = false, strong = false }: { label: string; value: string; divided?: boolean; strong?: boolean }) {
   return (
     <View
-      className={divided ? "min-h-11 flex-row items-center gap-3 border-t border-outline-subtle px-4 py-3" : "min-h-11 flex-row items-center gap-3 px-4 py-3"}
+      className={divided ? "min-h-11 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-outline-subtle px-4 py-3" : "min-h-11 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3"}
       accessible
       accessibilityLabel={`${label}: ${value}`}
     >
-      <Text className="min-w-0 flex-1 text-body text-text-secondary">{label}</Text>
+      <Text className="text-body text-text-secondary">{label}</Text>
       <Text className={strong ? "text-h3 text-text-primary" : "text-body-lg font-medium text-text-primary"}>{value}</Text>
     </View>
   );

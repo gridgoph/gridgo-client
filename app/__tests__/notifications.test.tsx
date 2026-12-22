@@ -126,6 +126,19 @@ describe("NotificationsScreen", () => {
     await act(() => usePlatformSettings.getState().reset());
   });
 
+  it("opens the logo decision in Manage and marks the alert read", async () => {
+    const notice = {
+      ...assignment, type: "organization_logo.rejected", orderId: undefined, orderTitle: undefined, orderState: undefined,
+      title: "Organization logo", body: "Open Partnership for details.",
+    };
+    api.listNotifications.mockResolvedValue({ notifications: [notice], snapshot: notice.id });
+    api.markNotificationRead.mockResolvedValue({ ...notice, read: true });
+    await renderInSafeArea(<NotificationsScreen />);
+    await fireEvent.press(await screen.findByText("Organization logo"));
+    expect(mockPush).toHaveBeenCalledWith("/organization/partnership?section=manage");
+    await waitFor(() => expect(api.markNotificationRead).toHaveBeenCalledWith(notice.id, true));
+  });
+
   it("updates the visible inbox from a silent cross-device hint", async () => {
     await renderInSafeArea(<NotificationsScreen />);
     expect(await screen.findByText(assignment.title)).toBeTruthy();
