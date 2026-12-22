@@ -59,6 +59,15 @@ it("offers Message GRIDGO instead of Cancel on a price check whose payment is al
   expect(screen.getByRole("button", { name: "Message GRIDGO" })).toBeTruthy();
 });
 
+it("leads to the map when the offer's price moved, because sending it again is always refused", async () => {
+  jest.mocked(api.rerouteExpress).mockRejectedValue(new api.ApiError(409, { error: "express_price_changed" }));
+  const order = acceptFirstOrder({}, { reroute: pricier, events: [{ state: "timed_out", at: "" }] });
+  await renderScreen(<AcceptFirstScreen order={order} previous={null} now={FIXED_NOW} onResult={jest.fn()} onShowOrder={jest.fn()} />);
+  await fireEvent.press(screen.getByRole("button", { name: /^Send to / }));
+  expect(await screen.findByText("This shop's price changed. Pick it on the map to see the new total.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Pick another shop on the map" })).toBeTruthy();
+});
+
 it("cancels an unpaid price check through cancelExpressRequest after confirming", async () => {
   const onResult = jest.fn();
   const cancelled: api.ExpressActionResult = {

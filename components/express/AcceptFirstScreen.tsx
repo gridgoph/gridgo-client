@@ -428,6 +428,8 @@ function StagePanel(props: PanelProps) {
 /** A payment sent with no readable answer: whether GRIDGO has it is unknown until the order is read. */
 const PAY_UNCERTAIN = "The app could not tell whether GRIDGO got that. Checking your order now.";
 
+const OFFER_PRICE_CHANGED = "This shop's price changed. Pick it on the map to see the new total.";
+
 /**
  * One request action at a time, with its error said in the panel. A payment
  * passes `onUnknown`: then only a 4xx GRIDGO answered is a refusal, and any
@@ -451,7 +453,9 @@ function useRequestAction(onResult: (result: api.ExpressActionResult) => void, o
         onUnknown();
         return;
       }
-      setError(rerouteErrorLine(apiErrorCode(failure)));
+      const code = apiErrorCode(failure);
+      // GRIDGO keeps this offer at its first total, so sending it again is refused each time; the map prices the shop anew.
+      setError(key === "accept" && code === "express_price_changed" ? OFFER_PRICE_CHANGED : rerouteErrorLine(code));
     } finally {
       running.current = false;
       setBusy(null);
