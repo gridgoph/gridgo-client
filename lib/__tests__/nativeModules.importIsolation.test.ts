@@ -17,6 +17,7 @@ describe("file and deadline pickers must not load at import time", () => {
       "../../hooks/useArtworkUpload.ts",
       "../../hooks/usePaymentProof.ts",
       "../../components/form/DateTimeField.tsx",
+      "../../components/form/CalendarDateField.tsx",
       "../../components/CorrectionCard.tsx",
       "../../app/(tabs)/new-request.tsx",
       "../../app/order/[id].tsx",

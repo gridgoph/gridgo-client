@@ -66,14 +66,12 @@ export function DateTimeField({
       mode: "date",
       minimumDate,
       maximumDate,
-      onChange: (event, picked?: Date) => {
-        if (event.type !== "set" || !picked) return;
+      onValueChange: (_event, picked) => {
         DateTimePickerAndroid.open({
           value: picked,
           mode: "time",
           is24Hour: false,
-          onChange: (timeEvent, time?: Date) => {
-            if (timeEvent.type !== "set" || !time) return;
+          onValueChange: (_timeEvent, time) => {
             const combined = new Date(picked);
             combined.setHours(time.getHours(), time.getMinutes(), 0, 0);
             onChange(clamp(combined).toISOString());
@@ -133,9 +131,7 @@ export function DateTimeField({
               maximumDate={maximumDate}
               themeVariant={themeName}
               accentColor={colors.textPrimary}
-              onChange={(_event, picked?: Date) => {
-                if (picked) setIosDraft(picked);
-              }}
+              onValueChange={(_event, picked) => setIosDraft(picked)}
             />
             <View className="flex-row gap-3 px-2">
               <SecondaryButton label="Cancel" onPress={() => setIosOpen(false)} className="flex-1" />

@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { ArrowLeft, ChevronRight, Megaphone } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { BackHandler, ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -56,7 +56,8 @@ export default function OrganizationsScreen() {
   const confirming = useOrganization((s) => s.confirming);
   const confirmError = useOrganization((s) => s.confirmError);
   const justConfirmed = useOrganization((s) => s.justConfirmed);
-  const [section, setSection] = useState<"overview" | "statements">("overview");
+  const section = useStatements((s) => s.section);
+  const setSection = useStatements((s) => s.setSection);
   const notices = useNotifications((s) => s.items).filter((item) => item.type === ORGANIZATION_NOTICE_TYPE);
   const tabPad = tabScreenContentPadding(useSafeAreaInsets().bottom);
   const approved = isApprovedOrganization(user, organization);
@@ -70,7 +71,7 @@ export default function OrganizationsScreen() {
         return true;
       });
       return () => back.remove();
-    }, []),
+    }, [setSection]),
   );
 
   useFocusEffect(

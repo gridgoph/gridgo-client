@@ -18,7 +18,11 @@ import { useSession } from "@/store/session";
 
 export type StatementStatus = "idle" | "loading" | "ready" | "failed";
 
+type StatementSection = "overview" | "statements";
+
 type StatementsState = {
+  section: StatementSection;
+  setSection: (section: StatementSection) => void;
   ownerId: string | null;
   kind: PeriodKind;
   customFrom: string;
@@ -29,13 +33,14 @@ type StatementsState = {
   exporting: ExportFormat | null;
   exportNotice: { tone: "success" | "error"; message: string } | null;
   setKind: (kind: PeriodKind) => void;
-  setCustom: (range: { from?: string; to?: string }) => void;
+  setCustom: (range: { from: string; to: string }) => void;
   load: () => Promise<void>;
   exportAs: (format: ExportFormat) => Promise<void>;
   reset: () => void;
 };
 
 const EMPTY = {
+  section: "overview" as StatementSection,
   ownerId: null,
   kind: "this_month" as PeriodKind,
   customFrom: "",
@@ -85,18 +90,21 @@ function code(error: unknown): string | null {
 export const useStatements = create<StatementsState>((set, get) => ({
   ...EMPTY,
 
+  setSection: (section) => set({ section }),
+
   setKind: (kind) => {
     set({ kind, exportNotice: null });
     if (kind !== "custom" || requestedPeriod(get())) void get().load();
   },
 
   setCustom: ({ from, to }) => {
-    set((state) => ({
-      customFrom: from ?? state.customFrom,
-      customTo: to ?? state.customTo,
-      exportNotice: null,
-    }));
-    if (requestedPeriod(get())) void get().load();
+    if (customRangeProblem(from, to)) return;
+    // The statement panel fetches once on focus. Don't export the previous range in between.
+    readSequence++;
+    set({
+      section: "statements", kind: "custom", customFrom: from, customTo: to,
+      status: "idle", statement: null, error: null, exportNotice: null,
+    });
   },
 
   load: async () => {

@@ -14,6 +14,7 @@ type Props = {
   returnKeyType?: TextInputProps["returnKeyType"];
   maxLength?: number;
   autoFocus?: boolean;
+  selectTextOnFocus?: boolean;
   editable?: boolean;
   /** Defaults to 96; larger multiline destinations may preserve their composition. */
   multilineMinHeight?: number;
@@ -47,6 +48,7 @@ export function TextField({
   returnKeyType,
   maxLength,
   autoFocus,
+  selectTextOnFocus,
   editable,
   multilineMinHeight = 96,
   composer = false,
@@ -82,6 +84,7 @@ export function TextField({
       returnKeyType={returnKeyType}
       maxLength={maxLength}
       autoFocus={autoFocus}
+      selectTextOnFocus={selectTextOnFocus}
       editable={editable}
       keyboardType={keyboardType}
       textContentType={textContentType}

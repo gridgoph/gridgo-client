@@ -10,6 +10,8 @@
  * `jest.mock` of the JS package is used.
  */
 
+import { Platform, UIManager } from "react-native";
+
 import { canPickOnWeb, pickFileOnWeb } from "@/lib/webFilePick";
 
 type DocumentPickerNative = typeof import("expo-document-picker");
@@ -116,7 +118,10 @@ export function getDocumentPickerNative(): DocumentPickerNative | null {
 
 export function getDateTimePickerNative(): DateTimePickerNative | null {
   if (dateTimePickerNative !== undefined) return dateTimePickerNative;
-  if (!inJest() && !nativeModulePresent("RNCDatePicker")) {
+  // Android registers a TurboModule. The iOS picker is a native view.
+  if (!inJest() && !(Platform.OS === "ios"
+    ? UIManager.hasViewManagerConfig("RNDateTimePicker")
+    : Platform.OS === "android" && nativeModulePresent("RNCDatePicker"))) {
     dateTimePickerNative = null;
     return null;
   }

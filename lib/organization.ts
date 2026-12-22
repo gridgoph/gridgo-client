@@ -14,6 +14,7 @@
  *   here names the fee, its rate, or what is left of it.
  */
 
+import { isCalendarDate } from "@/lib/calendarDay";
 import {
   formatPhp,
   type ClientOrganization,
@@ -158,11 +159,9 @@ export const STATEMENT_NOTICE = "Not a tax document. Official receipts are issue
 
 /** A custom range GRIDGO will accept: both dates, in order, at most 366 days. */
 export function customRangeProblem(from: string, to: string): string | null {
-  const day = /^\d{4}-\d{2}-\d{2}$/;
-  if (!day.test(from) || !day.test(to)) return "Enter both dates as YYYY-MM-DD.";
+  if (!isCalendarDate(from) || !isCalendarDate(to)) return "Enter valid dates as YYYY-MM-DD.";
   const start = Date.parse(`${from}T00:00:00Z`);
   const end = Date.parse(`${to}T00:00:00Z`);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return "Enter both dates as YYYY-MM-DD.";
   if (end < start) return "The end date comes before the start date.";
   if ((end - start) / 86_400_000 + 1 > 366) return "Choose a period of a year or less.";
   return null;
