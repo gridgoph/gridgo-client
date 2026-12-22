@@ -444,11 +444,11 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="express/group/new"
-                  options={{ ...pushedScreenOptions("Start a group", { bell: false }), ...expressHeaderOptions }}
+                  options={{ ...pushedScreenOptions("New group", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/group/join/[token]"
-                  options={{ ...pushedScreenOptions("Group invite", { bell: false }), ...expressHeaderOptions }}
+                  options={{ ...pushedScreenOptions("Join group", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/group/[id]"
@@ -456,7 +456,7 @@ function AppNavigation() {
                 />
                 <Stack.Screen
                   name="express/group/checkout"
-                  options={{ ...pushedScreenOptions("Group checkout", { bell: false }), ...expressHeaderOptions }}
+                  options={{ ...pushedScreenOptions("Checkout", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen
                   name="express/order/[id]"

@@ -68,6 +68,7 @@ export function ExpressHeaderTitle({ children, style, tintColor, onLayout, allow
       onLayout={(event) => setRoom(Math.floor(event.nativeEvent.layout.width))}
     >
       <HeaderTitle tintColor={tintColor} allowFontScaling={allowFontScaling} onLayout={onLayout} numberOfLines={wrap ? 2 : 1}
+        adjustsFontSizeToFit={!wrap} minimumFontScale={0.8}
         style={[style, twoLines ? { fontSize: base * HEADER_TITLE_WRAP_SCALE } : scale < 1 ? { fontSize: base * scale } : null]}>
         {children}
       </HeaderTitle>
@@ -299,13 +300,14 @@ export function ChoiceChips<T extends string>({
   onChange,
   label,
 }: {
-  options: { value: T; label: string; detail?: string }[];
+  options: { value: T; label: string; detail?: string; icon?: ReactNode }[];
   value: T;
   onChange: (value: T) => void;
   label: string;
 }) {
+  const { fontScale } = useWindowDimensions();
   return (
-    <View className="flex-row gap-2" accessibilityRole="radiogroup" accessibilityLabel={label}>
+    <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup" accessibilityLabel={label}>
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -313,19 +315,17 @@ export function ChoiceChips<T extends string>({
             key={option.value}
             onPress={() => onChange(option.value)}
             accessibilityRole="radio"
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, checked: selected }}
             accessibilityLabel={option.detail ? `${option.label}, ${option.detail}` : option.label}
-            className={
-              selected
-                ? "min-h-11 flex-1 items-center justify-center rounded-field border border-accent bg-accent px-2 py-1.5"
-                : "min-h-11 flex-1 items-center justify-center rounded-field border border-outline bg-surface px-2 py-1.5"
-            }
+            className={`min-h-12 max-w-full grow items-center justify-center rounded-field border py-2 ${fontScale > 1.5 ? "px-1" : "px-2"} ${selected ? "border-accent bg-accent" : "border-outline bg-surface"}`}
+            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
           >
-            <Text className={selected ? "text-button text-accent-on" : "text-button text-text-primary"} numberOfLines={1}>
+            {option.icon ? <View aria-hidden className="mb-1">{option.icon}</View> : null}
+            <Text className={selected ? "text-center text-button text-accent-on" : "text-center text-button text-text-primary"}>
               {option.label}
             </Text>
             {option.detail ? (
-              <Text className={selected ? "text-caption text-accent-on" : "text-caption text-text-muted"} numberOfLines={1}>
+              <Text className={selected ? "text-center text-caption text-accent-on" : "text-center text-caption text-text-secondary"}>
                 {option.detail}
               </Text>
             ) : null}
