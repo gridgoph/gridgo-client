@@ -11,6 +11,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { TextField } from "@/components/form/TextField";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
@@ -33,6 +34,7 @@ export default function RequestChangesSheet() {
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const router = useRouter();
   const colors = useThemeColors();
+  const reducedMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
 
   const [reason, setReason] = useState("");
@@ -49,7 +51,7 @@ export default function RequestChangesSheet() {
   usePreventRemove(hasWork, () => setConfirmDiscard(true));
 
   const send = useCallback(async () => {
-    if (!orderId || tooShort) return;
+    if (!orderId || tooShort || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -63,12 +65,12 @@ export default function RequestChangesSheet() {
       setError(
         userFacingError(
           e,
-          "That did not reach them. Check your connection and send it again — nothing has changed on the job.",
+          "Check your connection and try again. Your changes haven’t been sent.",
         ),
       );
       setBusy(false);
     }
-  }, [orderId, tooShort, trimmed, router]);
+  }, [orderId, tooShort, trimmed, router, busy]);
 
   return (
     /*
@@ -103,7 +105,7 @@ export default function RequestChangesSheet() {
         />
       ) : null}
       <Animated.View
-        entering={IOS ? SlideInDown.duration(220) : undefined}
+        entering={IOS && !reducedMotion ? SlideInDown.duration(220) : undefined}
         accessibilityViewIsModal={IOS}
         testID="request-changes-surface"
         className={IOS ? "gap-5 rounded-t-card border-t border-outline bg-surface px-4 pt-5" : "gap-5 px-4 pt-5"}
@@ -112,8 +114,7 @@ export default function RequestChangesSheet() {
         <View className="gap-2">
           <Text className="text-h2 text-text-primary">What needs to change?</Text>
           <Text className="text-body text-text-secondary">
-            Operations reads this and comes back to you with a corrected proof. Be specific
-            about what is wrong and where.
+            Tell Operations what to fix and where. You’ll get a new proof to review.
           </Text>
         </View>
 
@@ -121,7 +122,7 @@ export default function RequestChangesSheet() {
           <TextField
             value={reason}
             onChangeText={setReason}
-            placeholder="The logo is cropped on the right edge and the brand red has printed orange."
+            placeholder="For example, the logo is cut off on the right."
             multiline
             multilineMinHeight={112}
             maxLength={500}
@@ -131,7 +132,7 @@ export default function RequestChangesSheet() {
           />
           {tooShort ? (
             <Text className="text-caption text-text-muted">
-              At least {MIN_REASON} characters — name what is wrong and where.
+              At least {MIN_REASON} characters.
             </Text>
           ) : (
             <Text className="text-caption text-text-muted">
@@ -144,7 +145,7 @@ export default function RequestChangesSheet() {
 
         <View className="gap-3">
           <PrimaryButton
-            label={busy ? "Sending…" : "Send this back"}
+            label={busy ? "Sending…" : "Request changes"}
             disabled={tooShort || busy}
             onPress={() => void send()}
           />
@@ -159,7 +160,7 @@ export default function RequestChangesSheet() {
       <ConfirmDialog
         visible={confirmDiscard}
         question="Discard what you have written?"
-        body="Operations has not seen this yet. Closing now throws away the reason you typed; the job itself is unchanged."
+        body="Your note hasn’t been sent. Discarding it leaves the order unchanged."
         confirmLabel="Discard it"
         cancelLabel="Keep writing"
         tone="destructive"
