@@ -134,6 +134,11 @@ it("offers Pick up when GRIDGO puts every printer under the Deliver minimum", ()
   // GRIDGO's verdict, never the app's own sum: a small total GRIDGO did not mark is not under it.
   expect(underDeliveryMinimum([priced(600), priced(700, { supplierId: "b" })], "delivery")).toBe(false);
   expect(minimumPanelLine(small, 2, 5000)).toBe("Your order is ₱6 (2 pages). Add pages, or pick it up. Pick up has no minimum.");
+  // The minimum is on printing before the fee, so that is the figure said, also when the fee takes the order past it.
+  const quoted = (printingMinor: number, gridgoFeeMinor: number) =>
+    priced(printingMinor + gridgoFeeMinor, { ...short, quote: { clientItemSubtotalMinor: printingMinor + gridgoFeeMinor, printingMinor, gridgoFeeMinor } as ExpressShop["quote"] });
+  expect(minimumPanelLine([quoted(1200, 500)], 3, 5000)).toBe("Your printing is ₱12 (3 pages). Add pages, or pick it up. Pick up has no minimum.");
+  expect(minimumPanelLine([quoted(4400, 900)], 11, 5000)).toBe("Your printing is ₱44 (11 pages). Add pages, or pick it up. Pick up has no minimum.");
   // Printing plus GRIDGO's fee can read over the minimum GRIDGO measured it under: no figure that contradicts the headline.
   expect(minimumPanelLine([priced(5400, { supplierId: "a", ...short })], 12, 5000)).toBe("Add pages, or pick it up. Pick up has no minimum.");
 });

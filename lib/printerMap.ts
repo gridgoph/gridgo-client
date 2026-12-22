@@ -31,7 +31,7 @@ import { DAVAO_DOWNTOWN } from "@/lib/geocode";
 import { clockLabel } from "@/lib/hubPickup";
 import { reviewMoment } from "@/lib/operatingHours";
 import { haversineMetres, isGeoPoint, type GeoPoint } from "@/lib/tracking";
-import { formatServiceFeeRate } from "@/lib/serviceFee";
+import { expressShowsServiceFee, formatServiceFeeRate } from "@/lib/serviceFee";
 
 export { pickupWalkWords, WALK_TIME_MAX_METERS };
 
@@ -673,16 +673,21 @@ export function underDeliveryMinimum(cards: ExpressShop[], fulfilment: ExpressFu
 }
 
 /**
- * "Your order is ₱6 (2 pages)." — the lowest printing any printer quoted.
- * That figure carries GRIDGO's fee and the minimum is measured without it,
- * so it is said only when it is itself under the minimum; otherwise it would
+ * "Your printing is ₱12 (3 pages)." — the lowest printing any printer quoted,
+ * before GRIDGO's fee: what the minimum is measured on. A quote that sends no
+ * such figure has only the one with the fee inside, said as "Your order is".
+ * Either is said only when it is itself under the minimum; otherwise it would
  * contradict the headline above it.
  */
 export function minimumPanelLine(cards: ExpressShop[], pages: number | null, minimumMinor: number): string {
-  const printing = cards.map(cardPrinting).filter((value): value is number => value != null);
-  const lowest = printing.length ? Math.min(...printing) : null;
+  const priced = cards.filter((card) => cardPrinting(card) != null);
+  // The shop's price is on the cards only beside a fee (`expressShowsServiceFee`).
+  const own = priced.map((card) => (expressShowsServiceFee(card.quote?.gridgoFeeMinor) ? card.quote?.printingMinor : null));
+  const before = own.every((value): value is number => typeof value === "number" && Number.isFinite(value)) ? own : null;
+  const figures = before ?? priced.map((card) => cardPrinting(card) as number);
+  const lowest = figures.length ? Math.min(...figures) : null;
   const pagesWords = pages ? ` (${pages} ${pages === 1 ? "page" : "pages"})` : "";
-  const order = lowest != null && lowest < minimumMinor ? `Your order is ${pinPesos(lowest)}${pagesWords}. ` : "";
+  const order = lowest != null && lowest < minimumMinor ? `Your ${before ? "printing" : "order"} is ${pinPesos(lowest)}${pagesWords}. ` : "";
   return `${order}${MINIMUM_WAYS_LINE}`;
 }
 
