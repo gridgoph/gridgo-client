@@ -38,20 +38,6 @@ export function priorityLabel(priority: Priority): string {
   }
 }
 
-/** What ranking this first actually costs the client, said plainly. */
-export function priorityBlurb(priority: Priority): string {
-  switch (priority) {
-    case "quality":
-      return "The shop with the fullest board for what you are printing — more finishes, more sizes, sample photos of its own work.";
-    case "speed":
-      return "The shop that turns your job around soonest, even if it is across the city.";
-    case "cost":
-      return "The cheapest of the shops that can do it, priced on what is actually in your basket rather than a headline figure.";
-    case "distance":
-      return "The shop nearest your drop-off, so it travels the shortest way to you.";
-  }
-}
-
 export function isPriority(value: unknown): value is Priority {
   return typeof value === "string" && (PRIORITIES as readonly string[]).includes(value);
 }

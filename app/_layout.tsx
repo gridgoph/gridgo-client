@@ -354,13 +354,7 @@ function AppNavigation() {
                   name="request/[category]"
                   options={({ route }) => pushedScreenOptions(categoryHeaderTitle((route.params as { category?: unknown } | undefined)?.category))}
                 />
-                {/*
-                  Ranking quality, speed and distance. Reached once as the last
-                  rung of the landing ladder, and again from Settings — one
-                  screen either way, so the ranking a client edits is the same
-                  ranking they first set.
-                */}
-                <Stack.Screen name="priorities" options={pushedScreenOptions("Matching")} />
+                <Stack.Screen name="priorities" options={pushedScreenOptions("Printer priorities")} />
                 {/*
                   Where the job goes, asked before the match when the client put
                   distance first. Part of the same flow as the category screens,

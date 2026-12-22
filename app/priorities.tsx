@@ -98,9 +98,9 @@ export default function PrioritiesScreen() {
     <Screen edges={["bottom"]}>
       <ScrollView scrollEnabled={!dragging} overScrollMode="never" className="gg-screen" contentContainerClassName="gg-page gap-4 pb-6 pt-2">
         <View className="gap-2">
-          <Text className="text-h2 text-text-primary">Your defaults</Text>
+          <Text accessibilityRole="header" className="text-h2 text-text-primary">Your defaults</Text>
           <Text className="text-body text-text-secondary">
-            {editing ? "Drag the handles or tap a row. Put your top priority first for future jobs." : "Tap each priority in order or drag the handles to reorder all four."}
+            {editing ? "Drag or tap to rank future jobs." : "Tap your top choice first, or drag to rank all four."}
           </Text>
         </View>
         {isCompleteRanking(rows) ? (
@@ -117,16 +117,6 @@ export default function PrioritiesScreen() {
           />
         ) : null}
         {!editing ? <Text className="text-caption text-text-secondary">{rankingSentence(order)}</Text> : null}
-        {!upToDate && order.length > 0 ? (
-          <Pressable
-            disabled={saving || dragging}
-            accessibilityRole="button"
-            onPress={() => { setOrder(saved ? [...saved] : []); clearSaveError(); }}
-            className="gg-touch items-center justify-center active:opacity-60"
-          >
-            <Text className="text-body font-medium text-text-secondary">{editing ? "Restore saved order" : "Start over"}</Text>
-          </Pressable>
-        ) : null}
       </ScrollView>
       <View className="gg-page gap-2 pb-2 pt-2">
         {saveError && !saving ? (
@@ -135,14 +125,29 @@ export default function PrioritiesScreen() {
             <Text className="text-caption text-text-secondary">{saveError}</Text>
           </View>
         ) : null}
-        <PrimaryButton
-          label={buttonLabel}
-          accessibilityLabel={buttonLabel}
-          disabled={!canSave}
-          busy={saving}
-          icon={upToDate && !saving ? <Check size={18} color={colors.textMuted} aria-hidden /> : undefined}
-          onPress={() => void save()}
-        />
+        <View className="flex-row items-center gap-3">
+          {!upToDate && order.length > 0 ? (
+            <Pressable
+              disabled={saving || dragging}
+              accessibilityRole="button"
+              accessibilityLabel={editing ? "Restore saved order" : "Start over"}
+              onPress={() => { setOrder(saved ? [...saved] : []); clearSaveError(); }}
+              className="gg-touch max-w-[35%] items-center justify-center px-1 active:opacity-60"
+            >
+              <Text className="text-center text-button text-text-secondary">{editing ? "Restore" : "Start over"}</Text>
+            </Pressable>
+          ) : null}
+          <View className="min-w-0 flex-1">
+            <PrimaryButton
+              label={buttonLabel}
+              accessibilityLabel={buttonLabel}
+              disabled={!canSave}
+              busy={saving}
+              icon={upToDate && !saving ? <Check size={18} color={colors.textMuted} aria-hidden /> : undefined}
+              onPress={() => void save()}
+            />
+          </View>
+        </View>
       </View>
     </Screen>
   );

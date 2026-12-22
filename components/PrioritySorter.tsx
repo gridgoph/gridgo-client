@@ -1,6 +1,8 @@
-import { Component, useRef, useState } from "react";
-import { PanResponder, Pressable, Text, View, type LayoutRectangle } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { Pressable, Text, View, type LayoutRectangle } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 
+import { Sheet } from "@/components/Sheet";
 import { PrintSticker } from "@/components/PrintSticker";
 import { PrintTimingIcon } from "@/components/PrintTimingArt";
 import { movePriority, priorityDrag, priorityLabel, type Priority, type PriorityRanking } from "@/lib/priorities";
@@ -29,10 +31,12 @@ type Drag = ReturnType<typeof priorityDrag> & { gap: number };
 export function PrioritySorter({ order, disabled, onChange, onDragging, placement }: Props) {
   const frames = useRef<Partial<Record<Priority, LayoutRectangle>>>({});
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [choosing, setChoosing] = useState<Priority | null>(null);
+  const [choice, setChoice] = useState<Priority | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const closePicker = useCallback(() => setPickerOpen(false), []);
 
   function move(from: number, to: number) {
-    setChoosing(null);
+    closePicker();
     if (!disabled && from !== to) onChange(movePriority(order, from, to));
   }
 
@@ -50,12 +54,20 @@ export function PrioritySorter({ order, disabled, onChange, onDragging, placemen
           : index < drag.from && index >= drag.to ? drag.gap : 0;
         const rank = active ? drag.to + 1 : index + 1 + Math.sign(shift);
         const label = priorityLabel(priority);
-        const open = choosing === priority;
+        const open = pickerOpen && choice === priority;
         const ranked = !!drag || !placement || index < placement.count;
-        const choose = () => placement ? placement.onPlace(priority) : setChoosing(open ? null : priority);
+        function choose() {
+          if (placement) {
+            placement.onPlace(priority);
+          } else {
+            setChoice(priority);
+            setPickerOpen(true);
+          }
+        }
         return (
           <View
             key={priority}
+            testID={`priority-${priority}`}
             onLayout={({ nativeEvent }) => { frames.current[priority] = nativeEvent.layout; }}
             style={{ zIndex: active ? 1 : 0, transform: [{ translateY: shift }] }}
             className={active ? "rounded-card border border-action-yellow bg-action-yellow-soft" : "rounded-card border border-outline bg-surface"}
@@ -68,7 +80,7 @@ export function PrioritySorter({ order, disabled, onChange, onDragging, placemen
                   ? ranked ? "Clear this rank and the ones below it" : "Place next"
                   : `${hints[priority]}. Tap to choose a rank.`}
                 accessibilityValue={{ text: ranked ? `Ranked ${rank}` : "Not ranked" }}
-                accessibilityState={{ disabled, expanded: open }}
+                accessibilityState={{ disabled: disabled || !!drag, expanded: placement ? undefined : open }}
                 disabled={disabled || !!drag}
                 onPress={choose}
                 className="min-w-0 flex-1 flex-row items-center gap-3 py-3 pl-3 active:opacity-60"
@@ -101,55 +113,66 @@ export function PrioritySorter({ order, disabled, onChange, onDragging, placemen
                 }}
               />
             </View>
-            {open ? (
-              <View className="flex-row gap-2 px-3 pb-3">
-                {order.map((_, target) => (
-                  <Pressable
-                    key={target}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Move ${label} to position ${target + 1}`}
-                    accessibilityState={{ selected: target === index, disabled }}
-                    disabled={disabled}
-                    onPress={() => move(index, target)}
-                    className={target === index
-                      ? "gg-touch flex-1 items-center justify-center rounded-field bg-accent"
-                      : "gg-touch flex-1 items-center justify-center rounded-field bg-surface-variant active:opacity-60"}
-                  >
-                    <Text className={target === index ? "text-body font-bold text-accent-on" : "text-body font-bold text-text-primary"}>{target + 1}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
           </View>
         );
       })}
+      {choice ? (
+        <Sheet open={pickerOpen} onClose={closePicker} title={`Rank ${priorityLabel(choice)}`}>
+          <View className="gap-3 px-4 py-4">
+            <Text className="text-body text-text-secondary">1 is your highest priority.</Text>
+            <View className="flex-row gap-2">
+              {order.map((priority, target) => {
+                const selected = priority === choice;
+                return (
+                  <Pressable
+                    key={target}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Move ${priorityLabel(choice)} to position ${target + 1}`}
+                    accessibilityState={{ selected, disabled }}
+                    disabled={disabled}
+                    onPress={() => move(order.indexOf(choice), target)}
+                    className={selected
+                      ? "gg-touch min-h-14 flex-1 items-center justify-center rounded-field bg-action-yellow"
+                      : "gg-touch min-h-14 flex-1 items-center justify-center rounded-field bg-surface-variant active:opacity-60"}
+                  >
+                    <Text className={selected ? "text-h3 text-action-yellow-on" : "text-h3 text-text-primary"}>
+                      {target + 1}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        </Sheet>
+      ) : null}
     </View>
   );
 }
 
-/** PanResponder keeps gesture history between events. Keep one per handle
- * and read the current layout and callbacks even after the list reorders. */
-class DragHandle extends Component<{
+/** Claim touches on the handle before a parent scroll view starts moving.
+ * Keep one native handler throughout a drag, including when its row moves. */
+function DragHandle({ priority, disabled, onDrag, onEnd }: {
   priority: Priority;
   disabled: boolean;
   onDrag: (dy: number) => void;
   onEnd: (dy: number | null) => void;
-}> {
-  private handle = PanResponder.create({
-    onStartShouldSetPanResponder: () => !this.props.disabled,
-    onPanResponderGrant: () => this.props.onDrag(0),
-    onPanResponderMove: (_, gesture) => this.props.onDrag(gesture.dy),
-    onPanResponderRelease: (_, gesture) => this.props.onEnd(gesture.dy),
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderTerminate: () => this.props.onEnd(null),
-  });
+}) {
+  const drag = Gesture.Pan()
+    .withTestId(`drag-${priority}`)
+    .enabled(!disabled)
+    .runOnJS(true)
+    .minDistance(0)
+    .shouldCancelWhenOutside(false)
+    .onStart(() => onDrag(0))
+    .onUpdate(({ translationY }) => onDrag(translationY))
+    .onFinalize(({ translationY }, success) => onEnd(success ? translationY : null));
 
-  render() {
-    return (
-      <View {...this.handle.panHandlers} testID={`drag-${this.props.priority}`} aria-hidden className="w-12 items-center justify-center gap-1 self-stretch">
+  return (
+    <GestureDetector gesture={drag}>
+      <View testID={`drag-${priority}`} aria-hidden className="w-12 items-center justify-center gap-1 self-stretch">
         <View className="h-0.5 w-4 rounded-full bg-text-secondary" />
         <View className="h-0.5 w-4 rounded-full bg-text-secondary" />
       </View>
-    );
-  }
+    </GestureDetector>
+  );
 }
