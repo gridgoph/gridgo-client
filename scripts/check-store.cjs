@@ -64,7 +64,7 @@ async function check({ root = kit, generate = false } = {}) {
     assert(alt.trim() && alt.length <= 140, "Check alt text for " + shots[index]);
     return shots[index] + "\n" + alt;
   });
-  alt.push("feature.png\nThe GRIDGO logo above “From file to print.” beside a yellow printer and clock.");
+  alt.push("feature.png\nThe GRIDGO logo above “Design. Tap. Print” beside a yellow printer and clock.");
   const manifest = { "SHA256SUMS": hashes.join("\n") + "\n", "alt-text.txt": alt.join("\n\n") + "\n" };
   for (const [file, text] of Object.entries(manifest)) {
     const dest = path.join(root, file);

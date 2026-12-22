@@ -177,7 +177,7 @@ async function feature(browser, destination, logo) {
     <path d="M524 0L461 500" stroke="${black}" stroke-width="2" stroke-dasharray="9 8"/>
     ${registration(65, 60, 26, yellow)}${registration(963, 425, 25, black)}
   </svg>`;
-  const flyer = `<div style="position:absolute;top:160px;left:121px;font:83px/1.02 Satoshi-Black;letter-spacing:-3.6px;color:${yellow}">From file<br>to print.</div>
+  const flyer = `<div style="position:absolute;top:147px;left:121px;font:78px/1.11 Satoshi-Black;letter-spacing:-3.1px;color:${yellow}">Design.<br>Tap.<br>Print</div>
     <img alt="GRIDGO" src="${src(logo)}" style="position:absolute;top:92px;left:124px;width:188px;height:auto">
     <div style="position:absolute;top:91px;left:503px;width:446px;height:321px;transform:rotate(-5deg)">${printer}</div>`;
   await raster(browser, 1024, 500, background + flyer, path.join(destination, "play/feature.png"));
