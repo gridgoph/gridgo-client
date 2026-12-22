@@ -8,7 +8,7 @@ import { Pressable } from "@/components/Pressable";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { useThemeColors } from "@/hooks/useTheme";
-import { useServerNow } from "@/hooks/useVoucherClock";
+import { useVoucherDeadline } from "@/hooks/useVoucherClock";
 import { formatPhp } from "@/lib/api";
 import {
   issuedSurveyReward,
@@ -51,7 +51,7 @@ export function SurveyCard({ orderId, primary }: { orderId: string; primary: boo
   const rewardMinor = usePromotions((state) => surveyRewardAmount(state.data));
   const { width } = useWindowDimensions();
   const stacked = useFontScale() * 202 + 104 > width;
-  const now = useServerNow(60_000);
+  const now = useVoucherDeadline(survey?.expiresAt);
   const view = surveyView(survey?.orderId === orderId ? survey : null, now);
   if (!view) return null;
 

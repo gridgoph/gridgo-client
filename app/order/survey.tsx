@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
+import { OrderDocumentState } from "@/components/OrderDocumentState";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
@@ -22,7 +23,7 @@ import {
 } from "@/components/survey/SurveyControls";
 import { VoucherTicket } from "@/components/VoucherTicket";
 import { useThemeColors } from "@/hooks/useTheme";
-import { useServerNow } from "@/hooks/useVoucherClock";
+import { useVoucherDeadline } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { orderTotalMinor } from "@/lib/orderState";
@@ -66,6 +67,7 @@ import { surveyRewardAmount } from "@/lib/promotions";
 import { usePromotions } from "@/store/promotions";
 import { useOrderShare } from "@/store/orderShare";
 import { useSurvey } from "@/store/survey";
+import { useSession } from "@/store/session";
 
 /**
  * The post-order survey (report 81CA4493; gridgo-api `docs/SURVEY_API.md`).
@@ -89,7 +91,15 @@ import { useSurvey } from "@/store/survey";
  * reports anything or asks for a refund.
  */
 export default function OrderSurveyScreen() {
-  const { orderId = "", from } = useLocalSearchParams<{ orderId: string; from?: string }>();
+  const { orderId, from } = useLocalSearchParams<{ orderId?: string; from?: string }>();
+  const owner = useSession((s) => s.user?.id);
+  if (typeof orderId !== "string" || !orderId.trim()) {
+    return <OrderDocumentState title="Choose an order" body="Open a received order to answer its survey." />;
+  }
+  return <SurveyForm key={JSON.stringify([owner, orderId])} orderId={orderId} owner={owner} from={from} />;
+}
+
+function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string; from?: string }) {
   const router = useRouter();
   const colors = useThemeColors();
 
@@ -106,7 +116,7 @@ export default function OrderSurveyScreen() {
   const submit = useSurvey((state) => state.submit);
   const dismiss = useSurvey((state) => state.dismiss);
   const requestReport = useSurvey((state) => state.requestReport);
-  const now = useServerNow(60_000);
+  const now = useVoucherDeadline(survey?.expiresAt);
 
   // The order's name and total: context only, so a failed read costs nothing.
   const [order, setOrder] = useState<api.Order | null>(null);
@@ -116,13 +126,13 @@ export default function OrderSurveyScreen() {
     api
       .getOrder(orderId)
       .then((value) => {
-        if (live) setOrder(value);
+        if (live && value.id === orderId && (!owner || value.clientId === owner)) setOrder(value);
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [orderId]);
+  }, [orderId, owner]);
 
   // Re-read on every visit: the low-score shortcut and the reward preview are
   // GRIDGO's to decide each time, and a survey can close while away.
@@ -147,22 +157,24 @@ export default function OrderSurveyScreen() {
     a survey can earn never lands on top of it; the card is pushed over the
     thank-you, which is where closing it returns to.
   */
+  const current = () => onScreenRef.current && useSession.getState().user?.id === owner;
   const send = async () => {
+    if (!current() || useSurvey.getState().busy[orderId]) return;
     const share = useOrderShare.getState();
     const attempt = ++sendAttempt.current;
     share.holdForSurvey(orderId);
     try {
-      if (!(await submit(orderId))) return;
+      if (!(await submit(orderId)) || attempt !== sendAttempt.current || !current()) return;
       const prepared = await share.prepare(orderId);
       // The client left the thank-you while GRIDGO answered: the moment passed.
-      if (attempt !== sendAttempt.current || !onScreenRef.current) return;
+      if (attempt !== sendAttempt.current || !current() || prepared?.orderId !== orderId) return;
       if (useOrderShare.getState().presenting) return;
       if (prepared?.available && prepared.card.showAfterSurvey) {
         share.setPresenting({ orderId, presentation: "after_survey" });
         router.push({ pathname: "/order/share", params: { orderId, presentation: "after_survey" } });
       }
     } finally {
-      share.release(orderId);
+      if (useSession.getState().user?.id === owner) share.release(orderId);
     }
   };
 
@@ -172,18 +184,28 @@ export default function OrderSurveyScreen() {
       // card put off here may come back there.
       if (from !== "order") useOrderShare.getState().dropPutOff(orderId);
       router.back();
-    } else router.replace(`/order/${orderId}`);
+    } else router.replace({ pathname: "/order/[id]", params: { id: orderId } });
+  };
+  const skip = async () => {
+    if (!current() || useSurvey.getState().busy[orderId]) return;
+    const attempt = ++sendAttempt.current;
+    if (await dismiss(orderId) && current() && attempt === sendAttempt.current) leave();
   };
   const reportProblem = () => {
+    if (!current()) return;
     requestReport(orderId);
     // Opened from the order: the issue form is one step back. Opened from a
     // notification: the order replaces the survey, with its form open.
     if (from === "order" && router.canGoBack()) router.back();
-    else router.replace(`/order/${orderId}`);
+    else router.replace({ pathname: "/order/[id]", params: { id: orderId } });
   };
 
-  const view = surveyView(survey, now);
+  const view = surveyView(survey?.orderId === orderId ? survey : null, now);
   const update = (patch: Partial<SurveyDraft>) => setDraft(orderId, patch);
+
+  if (status === "unavailable") {
+    return <OrderDocumentState title="Survey unavailable" body="Open one of your orders to check for a survey." />;
+  }
 
   if (survey === undefined) {
     return (
@@ -306,7 +328,7 @@ export default function OrderSurveyScreen() {
             disabled={!ready || busy != null}
           />
           <Pressable
-            onPress={() => (skipped ? leave() : void dismiss(orderId).then((ok) => ok && leave()))}
+            onPress={skipped ? leave : () => void skip()}
             disabled={busy != null}
             accessibilityRole="button"
             accessibilityLabel={skipped ? "Not now" : "Skip this survey"}

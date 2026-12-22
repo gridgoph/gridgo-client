@@ -2,6 +2,7 @@ import * as api from "@/lib/api";
 import { useSession } from "@/store/session";
 import { useSurvey } from "@/store/survey";
 import { useVouchers } from "@/store/vouchers";
+import { sentSurvey, survey } from "@/test/surveyFixtures";
 import { EMPTY_SURVEY_DRAFT } from "@/lib/survey";
 
 /**
@@ -28,13 +29,12 @@ beforeEach(() => {
 });
 
 it("reads the account again after a survey goes in", async () => {
-  const survey = { orderId: "ord_1", fulfillmentKind: "delivery", status: "open" } as unknown as api.OrderSurvey;
   useSurvey.setState({
-    surveys: { ord_1: survey },
+    surveys: { ord_1: survey({ orderId: "ord_1" }) },
     drafts: { ord_1: { ...EMPTY_SURVEY_DRAFT, fulfillmentStars: 5, easeStars: 5, priceFeeling: 3 } },
     busy: {},
   });
-  jest.spyOn(api, "submitOrderSurvey").mockResolvedValue({ serverTime: new Date().toISOString(), survey });
+  jest.spyOn(api, "submitOrderSurvey").mockResolvedValue({ serverTime: new Date().toISOString(), survey: sentSurvey({ orderId: "ord_1" }) });
   jest.spyOn(api, "listVouchers").mockResolvedValue({ serverTime: new Date().toISOString(), vouchers: [] });
   const getAccount = jest.spyOn(api, "getAccount").mockResolvedValue({ ...CLIENT, foundingTester: EARNED });
 
