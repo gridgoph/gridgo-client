@@ -98,6 +98,32 @@ describe("WhenScreen, with an order already started", () => {
     expect(screen.getByLabelText("Fri 16 Oct, 1 item already on this date")).toBeTruthy();
   });
 
+  it("offers a group only the days its own shop can make", async () => {
+    jest.useFakeTimers({ now: new Date("2026-10-09T02:00:00.000Z"), doNotFake: ["setTimeout", "setInterval", "setImmediate", "queueMicrotask", "nextTick"] });
+    try {
+      mockParams.current = { mode: "group", lineIds: "cline_2", label: "Shop A", subcategory: "brochures" };
+      const cart = datedCart();
+      const groups = cart.groups!.map((group) =>
+        group.lineIds.includes("cline_2")
+          ? { ...group, scheduling: { status: "secured", earliestReadyBy: "2026-10-15T16:00:00.000Z", securedReadyBy: "2026-10-15T16:00:00.000Z" } }
+          : group);
+      useCart.setState({ cart: { ...cart, groups } });
+      api.deadlineDays.mockResolvedValue({
+        earliest: "2026-10-12T16:00:00.000Z",
+        days: ["13", "14", "15", "16", "20"].map((day) => ({ day: `2026-10-${day}`, state: "open", status: "secured", readyBy: "2026-10-12T16:00:00.000Z" })),
+      });
+      await renderInSafeArea(<WhenScreen />);
+
+      expect(await screen.findByText(/^Earliest ready: Fri 16 Oct/)).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(/^15: Not possible/));
+      expect(screen.getByText("Pick a date")).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(/^16: Secured/));
+      expect(screen.getByText("Use this date")).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("shows a group's date when adding more from it", async () => {
     useBasketGroupTarget.getState().set("cline_2", "Shop A", DATE_EARLY);
     await renderInSafeArea(<WhenScreen />);

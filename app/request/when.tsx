@@ -43,6 +43,7 @@ import { withJobRanking } from "@/store/orderRanking";
 import {
   canStep,
   closeReachedDay,
+  daysForShop,
   deadlineFor,
   earliestReadyLine,
   isPossibleDay,
@@ -146,6 +147,13 @@ function WhenStep() {
     return basketDates({ ...cart, lines: others });
   }, [cart, groupMode, lineIds]);
 
+  /** Moving a group: when its own shop can have these items ready, from the basket. */
+  const shopTimes = useMemo(() => {
+    if (!groupMode) return null;
+    const own = (lineIds ?? "").split(",").filter(Boolean);
+    return cart?.groups?.find((group) => own.length > 0 && own.every((id) => group.lineIds.includes(id)))?.scheduling ?? null;
+  }, [cart, groupMode, lineIds]);
+
   const [picked, setPicked] = useState<string | null>(null);
   const scroll = useRef<ScrollView>(null);
   const viewport = useRef({ height: 0, y: 0, monthTop: 0 });
@@ -168,7 +176,7 @@ function WhenStep() {
   // Review hours and the cutoff, for the header and a too-late today.
   const { reviewHours, cutoffMinute } = useReviewCalendar();
   const [answeredDays, setAnsweredDays] = useState<api.DeadlineDay[] | null>(null);
-  const [earliest, setEarliest] = useState<string | null>(null);
+  const [anyEarliest, setEarliest] = useState<string | null>(null);
   const [operatingStatus, setOperatingStatus] = useState<api.OperatingStatus | null>(null);
   const [availabilityFailed, setAvailabilityFailed] = useState(false);
   const [sameDayOrderBy, setSameDayOrderBy] = useState<api.SameDayOrderBy | null>(null);
@@ -182,10 +190,11 @@ function WhenStep() {
   */
   const lastOrderAt = sameDayOrderBy?.passed === false ? sameDayOrderBy.at : null;
   const cutoffReached = useTimeReached(lastOrderAt);
-  const availability = useMemo(
-    () => (answeredDays && cutoffReached && lastOrderAt ? closeReachedDay(answeredDays, lastOrderAt) : answeredDays),
-    [answeredDays, cutoffReached, lastOrderAt],
-  );
+  const availability = useMemo(() => {
+    const days = answeredDays && cutoffReached && lastOrderAt ? closeReachedDay(answeredDays, lastOrderAt) : answeredDays;
+    return days && daysForShop(days, shopTimes);
+  }, [answeredDays, cutoffReached, lastOrderAt, shopTimes]);
+  const earliest = shopTimes?.earliestReadyBy ?? anyEarliest;
   const cutoffReads = useRef(0);
   useEffect(() => {
     if (!cutoffReached || cutoffReads.current >= MAX_CUTOFF_READS) return;
@@ -222,7 +231,7 @@ function WhenStep() {
         setOperatingStatus(answer.operatingStatus ?? null);
         setSameDayOrderBy(answer.sameDayOrderBy ?? null);
         setAvailabilityFailed(false);
-        if (!monthPinned) setMonth(openingMonth(answer.days, new Date()));
+        if (!monthPinned) setMonth(openingMonth(daysForShop(answer.days, shopTimes), new Date()));
       })
       .catch(() => {
         if (alive) setAvailabilityFailed(true);

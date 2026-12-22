@@ -10,7 +10,7 @@
  * hints at who is behind a date — the same rule the match card follows.
  */
 
-import type { CatalogSpeedTier, DeadlineDay, DeadlineDayReason, SameDayOrderBy } from "@/lib/api";
+import type { CatalogSpeedTier, DeadlineDay, DeadlineDayReason, SameDayOrderBy, Scheduling } from "@/lib/api";
 import { MAX_LEAD_DAYS, parseDeadline } from "@/lib/deadline";
 import { busiestLevel, seasonsOn, type DemandLevel, type SeasonWindow } from "@/lib/seasonWindows";
 
@@ -503,6 +503,27 @@ export function closeReachedDay(days: DeadlineDay[], at: string): DeadlineDay[] 
       ? { day, state: "cannot", status: "not_possible", reason: null, readyBy: null, rushTier: null }
       : entry,
   );
+}
+
+/**
+ * The days for work whose shop, amount and options are already chosen. The
+ * month's own answer is for any shop and the smallest job, so it offers days
+ * GRIDGO then refuses (rel731 A-51). `shop` is the basket's answer for exactly
+ * these items. Moving their date never changes their speed, so no day is Rush.
+ */
+export function daysForShop(days: DeadlineDay[], shop: Scheduling | null | undefined): DeadlineDay[] {
+  const earliest = parseDeadline(shop?.earliestReadyBy ?? null);
+  if (!shop?.earliestReadyBy || !earliest) return days;
+  const secured = parseDeadline(shop.securedReadyBy ?? null) ?? earliest;
+  return days.map((entry) => {
+    if (!isPossibleDay(entry)) return entry;
+    const by = Date.parse(deadlineFor(entry.day));
+    if (by < earliest.getTime())
+      return { day: entry.day, state: "cannot", status: "not_possible", reason: "before_shortest_time", readyBy: null, rushTier: null };
+    return by < secured.getTime()
+      ? { day: entry.day, state: "tight", status: "tight", reason: null, readyBy: shop.earliestReadyBy, rushTier: null }
+      : { day: entry.day, state: "open", status: "secured", reason: null, readyBy: shop.securedReadyBy ?? shop.earliestReadyBy, rushTier: null };
+  });
 }
 
 /**
