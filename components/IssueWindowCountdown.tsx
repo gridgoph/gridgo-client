@@ -36,12 +36,17 @@ export function IssueWindowCountdown({ openedAt, expiresAt, windowHours, elapsed
   const clock = issueWindowClock({ openedAt, expiresAt, windowHours, now });
   const elapsed = clock != null && clock.remainingMs <= 0;
 
-  const reported = useRef(false);
+  const reported = useRef<string | null>(null);
+  const deadline = clock?.closesAt;
   useEffect(() => {
-    if (!elapsed || reported.current) return;
-    reported.current = true;
-    onElapsed?.();
-  }, [elapsed, onElapsed]);
+    if (!elapsed) {
+      reported.current = null;
+      return;
+    }
+    if (!onElapsed || !deadline || reported.current === deadline) return;
+    reported.current = deadline;
+    onElapsed();
+  }, [deadline, elapsed, onElapsed]);
 
   if (!clock) return null;
   const closes = `Closes ${formatDeadline(clock.closesAt)}`;

@@ -166,8 +166,20 @@ function IssueForm({ order, onUpdated, onRefresh, onReported }: Props) {
   const check = checkIssueDescription(description);
   const photoProblem = checkProblemPhotos(photos);
   const decision = issueDecisionView(openIssue?.faultDecision);
-  const liveClock =
-    order.state === "issue_window_open" && Number.isFinite(due) && (!payment || payment.status === "held") && !openIssue && !elapsed;
+  const hasDeadline =
+    order.state === "issue_window_open" && Number.isFinite(due) && (!payment || payment.status === "held") && !openIssue;
+  const liveClock = hasDeadline && !elapsed;
+
+  // An order opened from Alerts may already be past the deadline. In that
+  // case there is no mounted countdown to request the latest order. Use the
+  // same refresh for that case and a live expiry, even if a read renders a
+  // new callback while the server still reports the old state.
+  const refreshedDue = useRef<number | null>(null);
+  useEffect(() => {
+    if (!hasDeadline || !elapsed || !onRefresh || refreshedDue.current === due) return;
+    refreshedDue.current = due;
+    onRefresh();
+  }, [hasDeadline, elapsed, due, onRefresh]);
 
   const beginAction = () => {
     if (sending.current) return false;
@@ -275,7 +287,7 @@ function IssueForm({ order, onUpdated, onRefresh, onReported }: Props) {
               elapsedLabel={status.elapsedLabel}
               onElapsed={() => {
                 if (serverClockKnown() && serverNow().getTime() >= due) setElapsedDue(due);
-                onRefresh?.();
+                else onRefresh?.();
               }}
             />
           </View>

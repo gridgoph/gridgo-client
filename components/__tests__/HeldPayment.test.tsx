@@ -72,3 +72,23 @@ it.each(["requested", "reviewed", "approved", "destination_review"])("opens the 
   fireEvent.press(screen.getByText("Add receiving QR"));
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/order/refund-account", params: { orderId: order.id, refundId: request.id } });
 });
+
+it("refreshes a stale held order once per due time, even when polling replaces the callback", async () => {
+  resetServerClock();
+  const refresh = jest.fn();
+  const renderAt = (deadline: number) => (
+    <IssueWindowCard
+      order={receivedOrder({ heldPayment: {
+        status: "held", releaseDueAt: new Date(deadline).toISOString(), releasedBy: null, releasedAt: null,
+      } })}
+      onUpdated={jest.fn()}
+      onRefresh={() => refresh()}
+    />
+  );
+  const due = Date.now() - 60_000;
+  const view = await renderScreen(renderAt(due));
+  await view.rerender(renderAt(due));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await view.rerender(renderAt(due + 30_000));
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
