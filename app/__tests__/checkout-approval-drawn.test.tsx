@@ -83,7 +83,7 @@ it("uploads the signature and sends it with a drawn approval", async () => {
   await waitFor(() => expect(api.checkoutCart).toHaveBeenCalled());
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { uploadSignature } = require("@/lib/signatureUpload");
-  expect(uploadSignature).toHaveBeenCalledWith(SIGNATURE);
+  expect(uploadSignature).toHaveBeenCalledWith(SIGNATURE, expect.objectContaining({ aborted: false }));
   expect(api.checkoutCart.mock.calls[0][3]).toEqual(
     expect.objectContaining({ accepted: true, method: "drawn", signatureFileId: "file_signature", expectedCartVersion: 3 }),
   );

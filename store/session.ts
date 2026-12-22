@@ -1,6 +1,8 @@
 import { clearExpressReceipts, useQrShown } from "@/store/expressReceipt";
 import { useCashRepayment } from "@/store/cashRepayment";
 import { useAddressDeletion } from "@/store/addressDeletion";
+import { useApproval } from "@/store/approval";
+import { useArtworkRights } from "@/store/artworkRights";
 import { useArtworkDeletion } from "@/store/artworkDeletion";
 import { useArtworkAttachments } from "@/store/artworkAttachments";
 import { useMyFiles } from "@/store/myFiles";
@@ -473,6 +475,9 @@ useSession.subscribe((state, previous) => {
   if ((state.signingOut && !previous.signingOut) || state.user?.id !== previous.user?.id) {
     usePrivacyRequests.getState().reset();
     useAccountDeletion.getState().reset();
+    // Rights, signatures and sample photos are decisions by this client only.
+    useApproval.getState().reset();
+    useArtworkRights.setState({ agreed: {} });
     // These confirmations contain names, addresses and private file IDs.
     useAddressDeletion.setState(useAddressDeletion.getInitialState(), true);
     useArtworkDeletion.setState(useArtworkDeletion.getInitialState(), true);
