@@ -14,6 +14,10 @@
  */
 
 import { ApiError, type Order } from "@/lib/api";
+import { ratingOffered } from "@/lib/orderTracker";
+
+/** The signed-in shop summary may include the latest review and a shortened name. */
+export const REVIEW_VISIBILITY = "Other customers may see your review with your first name and last initial.";
 
 /** What a client is asked to judge, in the order they are asked. */
 export const RATED_FACTORS = ["quality", "speed", "value"] as const;
@@ -45,11 +49,11 @@ export function factorLabel(factor: RatedFactor): string {
 export function factorBlurb(factor: RatedFactor): string {
   switch (factor) {
     case "quality":
-      return "The print itself — colour, sharpness, cutting and finish.";
+      return "Color, clarity and finish";
     case "speed":
-      return "Whether it arrived by the date you were promised.";
+      return "Ready by the promised date";
     case "value":
-      return "Whether what you got was worth what you paid.";
+      return "Worth the price";
   }
 }
 
@@ -71,21 +75,18 @@ export function starWord(stars: number): string {
   }
 }
 
-/**
- * Whether this order can be rated at all.
- *
- * Only once it is finished. A rating on an open job is a bargaining chip, and
- * the platform refuses one — so an app that offered it would be walking the
- * client into a refusal.
- */
-export function canRate(order: Pick<Order, "state" | "rated"> | null | undefined): boolean {
+/** The tracker can open Express reviews at handover. Keep the original rule for older orders. */
+export function canRate(
+  order: Pick<Order, "state" | "rated" | "tracker"> & Partial<Pick<Order, "supplierId">> | null | undefined,
+): boolean {
   if (!order || order.rated) return false;
-  return order.state === "completed" || order.state === "payout_released";
+  return ratingOffered(order) ??
+    (order.supplierId !== null && (order.state === "completed" || order.state === "payout_released"));
 }
 
 /** Whether the client has answered enough to send. */
 export function isComplete(scores: RatingScores): boolean {
-  return RATED_FACTORS.every((factor) => scores[factor] >= 1 && scores[factor] <= 5);
+  return RATED_FACTORS.every((factor) => Number.isInteger(scores[factor]) && scores[factor] >= 1 && scores[factor] <= 5);
 }
 
 /** The first thing still unanswered, so the screen can say what is missing. */

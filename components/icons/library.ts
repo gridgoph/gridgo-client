@@ -16,6 +16,7 @@ import { FacebookMark } from "@/components/auth/FacebookButton";
 import { GoogleMark } from "@/components/auth/GoogleButton";
 import { PixelStar, RooftopSignIcon, ScooterIcon } from "@/components/quest/QuestKit";
 
+import { RatingStar } from "./RatingStar";
 import { SignInArt } from "./SignInArt";
 import { ShirtTemplate } from "./ShirtTemplate";
 import { AppearancePreview } from "./AppearancePreview";
@@ -79,6 +80,7 @@ const preview = family("icons/AppearancePreview", AppearancePreview);
 const layoutIcon = family("icons/LayoutGlyph", LayoutGlyph);
 const expressLayout = family("icons/ExpressGlyph", ExpressLayoutGlyph);
 const plan = family("icons/ExpressGlyph", PlanGlyph);
+const reviewStar = family("icons/RatingStar", RatingStar);
 const star = family("quest/QuestKit", PixelStar);
 
 export const iconLibrary = {
@@ -107,6 +109,10 @@ export const iconLibrary = {
   "Print story": [
     ...(["tracking", "notifications", "escrow", "quality", "scheduling"] as const).map((scene) =>
       family("onboarding/StoryArt", StoryArt)(scene, { scene })),
+  ],
+  Feedback: [
+    reviewStar("Review star", { filled: false }, "Empty"),
+    reviewStar("Review star", { filled: true }, "Filled"),
   ],
   Printing: [
     family("icons/ShirtTemplate", ShirtTemplate)("Shirt mockup", {}),

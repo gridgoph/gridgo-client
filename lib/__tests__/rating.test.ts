@@ -51,6 +51,14 @@ describe("when an order can be rated", () => {
     expect(canRate(order({ state: "out_for_delivery" }))).toBe(false);
   });
 
+  it("respects the shop and server review action across old and current orders", () => {
+    expect(canRate(order({ supplierId: null }))).toBe(false);
+    expect(canRate(order({ tracker: { ratingDue: false } }))).toBe(false);
+    expect(canRate(order({ tracker: { status: "delivered" } }))).toBe(true);
+    expect(canRate(order({ state: "issue_window_open", orderType: "express", tracker: { ratingDue: true } }))).toBe(true);
+    expect(canRate(order({ rated: true, tracker: { ratingDue: true } }))).toBe(false);
+  });
+
   it("asks once", () => {
     expect(canRate(order({ rated: true }))).toBe(false);
     expect(canRate(null)).toBe(false);

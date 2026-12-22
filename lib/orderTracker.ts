@@ -117,6 +117,12 @@ export function trackerOffered(
   return !["picked_up", "delivered", "cancelled"].includes(tracker.status);
 }
 
+/** An explicit false closes a review. Older trackers omit this field altogether. */
+export function ratingOffered(order: { tracker?: unknown }): boolean | null {
+  const flag = obj(order.tracker)?.ratingDue;
+  return typeof flag === "boolean" ? flag : null;
+}
+
 export function trackerOf(order: { tracker?: unknown } | null | undefined): Tracker | null {
   const raw = obj(order?.tracker);
   if (!raw || !Array.isArray(raw.steps)) return null;
