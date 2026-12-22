@@ -574,6 +574,13 @@ const PAID_IN_FULL_WAITING_ON: Record<string, string> = {
   payment_authorized: "Your payment is confirmed. Your supplier starts production next.",
 };
 
+/** The order carries its total, and no shop is still being asked for a price on Express. */
+function priceIsSet(order: Order): boolean {
+  if (orderTotalMinor(order) == null) return false;
+  const discussion = order.expressOrder?.priceDiscussion;
+  return discussion ? discussion.status === "agreed" : order.expressOrder?.askPrice !== true;
+}
+
 export function orderWaitingOn(order: Order, oneOrderEnabled = false): string | null {
   if (order.heldPayment?.status === "disputed") return "Operations is reviewing your report. Payment release is paused.";
   if (order.heldPayment?.status === "refund_pending") return "Open the order to check your refund.";
@@ -630,6 +637,11 @@ export function orderWaitingOn(order: Order, oneOrderEnabled = false): string | 
   if (order.state === "payment_authorized" && payment !== "confirmed") return unconfirmedLine(order, payment);
   if (agreed && inFull && isInstallmentConfirmed(paymentInstallment(order, "downpayment"))) {
     return "Your payment is confirmed. The shop starts your job next.";
+  }
+  if (order.state === "supplier_assigned" && priceIsSet(order)) {
+    const checking = "The shop is checking the job before it starts.";
+    if (!isInstallmentConfirmed(paymentInstallment(order, "downpayment"))) return checking;
+    return `Your ${inFull ? "payment" : "downpayment"} is confirmed. ${checking}`;
   }
   if (collectsAtShop(order) && SHOP_WAITING_ON[order.state]) return SHOP_WAITING_ON[order.state];
   if (collectsAtOffice(order) && COLLECT_WAITING_ON[order.state]) return COLLECT_WAITING_ON[order.state];
