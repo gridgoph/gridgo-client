@@ -209,7 +209,7 @@ it("renders the A3 question exactly once above the inline page strip on a multi-
   expect(screen.getAllByText("This file is A3. How should it print?")).toHaveLength(1);
   expect(screen.getAllByRole("button", { name: "Print on A3, From ₱120" })).toHaveLength(1);
   expect(screen.getAllByRole("button", { name: "Shrink to fit A4, From ₱45" })).toHaveLength(1);
-  expect(screen.getByText("GRIDGO checked the colour on every page")).toBeTruthy();
+  expect(screen.getByText("Colour by page")).toBeTruthy();
 });
 
 it("shows honest no-price wording instead of 'Checking price…' against an older server without per-page preview", async () => {

@@ -39,11 +39,11 @@ it("shows a longer document in the same layout as one-page files, with inline pa
   }
   expect(screen.getByText("5 · Light")).toBeTruthy();
   expect(screen.getByText("8 · Full")).toBeTruthy();
-  expect(screen.getByText("GRIDGO checked the colour on every page")).toBeTruthy();
+  expect(screen.getByText("Colour by page")).toBeTruthy();
   expect(screen.getByLabelText("9 B&W")).toBeTruthy();
   expect(screen.getByLabelText("2 Light colour, up to 25%")).toBeTruthy();
   expect(screen.getByLabelText("1 Full colour, over 25%")).toBeTruthy();
-  expect(screen.getByText("Cheapest · from ₱43.50 nearby")).toBeTruthy();
+  expect(screen.getByText("All B&W from ₱43.50 nearby")).toBeTruthy();
   expect(screen.getByLabelText("Pages: All 12. Change pages")).toBeTruthy();
   expect(screen.getByText("1 copy")).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: "Looks right" })).toBeTruthy();
@@ -61,9 +61,9 @@ it("in Choose, marks the page the client changed and prices the new mix against 
     ],
   });
   await renderScreen(step);
-  expect(screen.getByText("Tap CLR or B&W under any page. Colour pages are priced by how much colour they have.")).toBeTruthy();
+  expect(screen.getByText("Set each page to colour (CLR) or B&W.")).toBeTruthy();
   expect(screen.getByText("5 · you set")).toBeTruthy();
-  expect(screen.getByDisplayValue("8, 12")).toBeTruthy();
+  expect(screen.getByLabelText("Colour pages: 8, 12. Edit page numbers")).toBeTruthy();
   expect(screen.getByLabelText("10 B&W")).toBeTruthy();
   expect(screen.getByLabelText("1 Light colour")).toBeTruthy();
   expect(screen.getByLabelText("1 Full colour")).toBeTruthy();
@@ -79,7 +79,7 @@ it("says what is still being measured instead of guessing", async () => {
   expect(screen.getByText("Checking colour on 12 pages…")).toBeTruthy();
   expect(screen.queryByText(/· B&W$/)).toBeNull();
   // UX review C-02: no "checked" card with zero counts while the check runs.
-  expect(screen.queryByText("GRIDGO checked the colour on every page")).toBeNull();
+  expect(screen.queryByText("Colour by page")).toBeNull();
   expect(screen.queryByLabelText("0 B&W")).toBeNull();
 });
 
@@ -87,7 +87,7 @@ it("says what is still being measured instead of guessing", async () => {
 it("leaves the cheaper B&W line without a price until a price exists", async () => {
   seedPreview({ prices: [{ prints: {}, minor: 5400 }] });
   await renderScreen(step);
-  expect(screen.getByText("Cheapest")).toBeTruthy();
+  expect(screen.queryByText(/All B&W from/)).toBeNull();
   expect(screen.queryByText(/…/)).toBeNull();
 });
 
@@ -199,4 +199,12 @@ it("cancels comparison quotes and preview polls when another route covers Previe
   } finally {
     jest.useRealTimers();
   }
+});
+
+it("shows the selected B&W output without a second colour switch or original colour counts", async () => {
+  seedPreview({ print: { colourMode: "all_bw" } });
+  await renderScreen(step);
+  expect(screen.getByText("12 pages in black and white")).toBeTruthy();
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(screen.queryByLabelText("1 Full colour, over 25%")).toBeNull();
 });

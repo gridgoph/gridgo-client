@@ -20,9 +20,9 @@ it("puts a tapped page on the colour list and redraws the counts at once", async
   seedPreview({ print: { colourMode: "choose", colourPages: "8" } });
   await renderScreen(<PreviewStep />);
   expect(screen.getByLabelText("11 B&W")).toBeTruthy();
-  fireEvent.press(screen.getByRole("radio", { name: "Page 12 in colour" }));
+  await fireEvent.press(screen.getByRole("radio", { name: "Page 12 in colour" }));
   expect(useExpress.getState().prints[0].colourPages).toBe("8, 12");
   expect(await screen.findByLabelText("10 B&W")).toBeTruthy();
   expect(screen.getByLabelText("1 Light colour")).toBeTruthy();
-  expect(screen.getByDisplayValue("8, 12")).toBeTruthy();
+  expect(screen.getByLabelText("Colour pages: 8, 12. Edit page numbers")).toBeTruthy();
 });

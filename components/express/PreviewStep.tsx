@@ -22,11 +22,11 @@ import { PreviewSettings } from "@/components/express/PreviewSettings";
 import { PaperSheet } from "@/components/express/PaperSheet";
 import { PaymentNotice } from "@/components/express/PaymentNotice";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
+import { PageSelectionSheet } from "@/components/express/PageSelectionSheet";
 import { TextField } from "@/components/form/TextField";
 import { useArtworkImage } from "@/hooks/useArtworkImage";
 import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp, type StoredFile } from "@/lib/api";
-import { pageRangeError } from "@/lib/documentPages";
 import {
   canTickLooksRight,
   choicesKey,
@@ -198,46 +198,6 @@ function LayoutChoices({ file, print }: { file: StoredFile; print: ExpressPrint 
   );
 }
 
-function PagesChoice({ file, print }: { file: StoredFile; print: ExpressPrint }) {
-  const total = filePageCount(file) ?? 1;
-  const [draft, setDraft] = useState(print.pageRange ?? "");
-  const [ranged, setRanged] = useState(print.pageRange != null);
-  const error = ranged ? pageRangeError(draft, total) : null;
-  return (
-    <View className="gap-2">
-      <ChoiceChips
-        label="Pages"
-        options={[
-          { value: "all", label: `All ${total}` },
-          { value: "range", label: "Choose pages" },
-        ]}
-        value={ranged ? "range" : "all"}
-        onChange={(value) => {
-          setRanged(value === "range");
-          if (value === "all") useExpress.getState().changePrint(file.fileId, { pageRange: null });
-        }}
-      />
-      {ranged ? (
-        <View className="gap-1">
-          <TextField
-            value={draft}
-            onChangeText={(text) => {
-              setDraft(text);
-              const ok = text.trim() && !pageRangeError(text, total);
-              useExpress.getState().changePrint(file.fileId, { pageRange: ok ? text.trim() : null });
-            }}
-            placeholder="e.g. 1-3, 5"
-            accessibilityLabel="Pages to print"
-            keyboardType="numbers-and-punctuation"
-            invalid={Boolean(error)}
-          />
-          {error ? <Text className="text-caption text-error">{error}</Text> : null}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
 function CopiesStepper({ fileId, copies }: { fileId: string; copies: number }) {
   const colors = useThemeColors();
   const set = (next: number) =>
@@ -301,9 +261,8 @@ function ClassicPreview() {
         <Warnings file={file} print={print} />
       )}
       <View className="gg-card-flush">
-        <ExpressRow icon={FileStack} title="Pages" value={summary.pages} open={open === "pages"} onToggle={() => toggle("pages")} divided={false}>
-          <PagesChoice key={file.fileId} file={file} print={print} />
-        </ExpressRow>
+        <ExpressRow icon={FileStack} title="Pages" value={summary.pages} onToggle={() => toggle("pages")} divided={false} />
+        {open === "pages" ? <PageSelectionSheet key={file.fileId} file={file} print={print} onClose={() => setOpen(null)} /> : null}
         <ExpressRow icon={RectangleVertical} title="Paper" value={askA3 ? "Choose" : summary.paper} open={open === "paper"} onToggle={() => toggle("paper")}>
           <View className="gap-2">
             <ChoiceChips

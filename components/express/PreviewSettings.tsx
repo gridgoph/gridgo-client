@@ -8,13 +8,13 @@ import { ChoiceChips } from "@/components/express/ExpressChrome";
 import { LockedChoice, Overline, PanelButton, PreviewFileCard, Segmented, type SegmentOption } from "@/components/express/PreviewParts";
 import { PaperOriginalPreviewCard } from "@/components/express/PaperOriginalCard";
 import type { PaperOriginal } from "@/lib/scanCopy";
+import { PageSelectionSheet } from "@/components/express/PageSelectionSheet";
 import { TextField } from "@/components/form/TextField";
 import { Sheet } from "@/components/Sheet";
 import { ExpressLayoutGlyph, PlanGlyph } from "@/components/icons/ExpressGlyph";
 import { useExpressPageThumbs } from "@/hooks/useExpressPageThumbs";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressPreviewFile, StoredFile } from "@/lib/api";
-import { pageRangeError } from "@/lib/documentPages";
 import {
   EXPRESS_MAX_COPIES,
   EXPRESS_NOTE_MAX,
@@ -255,49 +255,6 @@ function CopiesStepper({ print }: { print: ExpressPrint }) {
   );
 }
 
-function PagesSheet({ file, print, open, onClose }: { file: StoredFile; print: ExpressPrint; open: boolean; onClose: () => void }) {
-  const total = filePageCount(file) ?? 1;
-  const [draft, setDraft] = useState(print.pageRange ?? "");
-  const [ranged, setRanged] = useState(print.pageRange != null);
-  const error = ranged ? pageRangeError(draft, total) : null;
-  return (
-    <Sheet open={open} onClose={onClose} title="Pages" subtitle={`${file.originalFilename} has ${total} ${total === 1 ? "page" : "pages"}.`}>
-      <View className="gap-3 px-4 pb-2 pt-4">
-        <ChoiceChips
-          label="Pages"
-          options={[
-            { value: "all", label: `All ${total}` },
-            { value: "range", label: "Choose pages" },
-          ]}
-          value={ranged ? "range" : "all"}
-          onChange={(value) => {
-            setRanged(value === "range");
-            if (value === "all") useExpress.getState().changePrint(file.fileId, { pageRange: null });
-          }}
-        />
-        {ranged ? (
-          <View className="gap-1">
-            <TextField
-              value={draft}
-              onChangeText={(text) => {
-                setDraft(text);
-                const ok = text.trim() && !pageRangeError(text, total);
-                useExpress.getState().changePrint(file.fileId, { pageRange: ok ? text.trim() : null });
-              }}
-              placeholder="e.g. 1-3, 5"
-              accessibilityLabel="Pages to print"
-              keyboardType="numbers-and-punctuation"
-              invalid={Boolean(error)}
-            />
-            {error ? <Text className="text-caption text-error">{error}</Text> : null}
-          </View>
-        ) : null}
-        <SecondaryButton label="Done" onPress={onClose} />
-      </View>
-    </Sheet>
-  );
-}
-
 function NoteSheet({ print, open, onClose }: { print: ExpressPrint; open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Note for the shop">
@@ -372,9 +329,9 @@ function PagesCopiesNote({
       >
         <MessageSquareText size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
       </Pressable>
-      {paperOriginal ? null : (
-        <PagesSheet key={`${print.fileId}:${panel === "pages"}`} file={file} print={print} open={panel === "pages"} onClose={() => setPanel(null)} />
-      )}
+      {!paperOriginal && panel === "pages" ? (
+        <PageSelectionSheet key={print.fileId} file={file} print={print} onClose={() => setPanel(null)} />
+      ) : null}
       <NoteSheet print={print} open={panel === "note"} onClose={() => setPanel(null)} />
     </View>
   );
@@ -608,6 +565,7 @@ export function PreviewSettings({
           {onRetryPreview ? <PreviewNotPrepared onRetry={onRetryPreview} /> : null}
           {multiPageDoc ? (
             <ColourPages
+              key={file.fileId}
               file={file}
               print={print}
               checking={!onRetryPreview}
