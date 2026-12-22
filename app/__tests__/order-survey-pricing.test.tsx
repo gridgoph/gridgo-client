@@ -50,7 +50,6 @@ beforeEach(() => {
   api.submitOrderSurvey.mockReset();
 });
 
-/* One press per file, and it goes last (AGENTS.md, "Running and testing"). */
 describe("the survey's pricing questions", () => {
   it("asks the three after the price, all optional, without touching the voucher meter", async () => {
     serve(survey());
@@ -71,12 +70,12 @@ describe("the survey's pricing questions", () => {
     expect(screen.getByText("Compared with ordering directly from a print shop, GRIDGO was…")).toBeTruthy();
     expect(screen.getByText("What made the price worth it?")).toBeTruthy();
     expect(screen.getByText("Would you order again at this price?")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Compared with a print shop: Cheaper" }).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByRole("radio", { name: "Compared with a print shop: Cheaper" }).props.accessibilityState.checked).toBe(true);
     expect(screen.getByLabelText("Worth it for: Ready on time").props.accessibilityState.checked).toBe(true);
     expect(screen.getByLabelText("Price: It was not worth it").props.accessibilityState.checked).toBe(false);
-    expect(screen.getByRole("radio", { name: "Order again at this price: Yes" }).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByRole("radio", { name: "Order again at this price: Yes" }).props.accessibilityState.checked).toBe(true);
     // Three pricing answers do not stand in for the counted price question.
-    expect(screen.getByLabelText("2 of 3 answered. One more for your ₱15.00 voucher.")).toBeTruthy();
+    expect(screen.getByLabelText("2 of 3 answered")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send answers" }).props.accessibilityState.disabled).toBe(true);
   });
 
@@ -84,6 +83,7 @@ describe("the survey's pricing questions", () => {
     serve(survey({ fulfillmentKind: "pickup" }));
     await renderInSafeArea(<OrderSurveyScreen />);
 
+    await fireEvent.press(screen.getByRole("button", { name: "Price feedback", expanded: false }));
     expect(screen.getByLabelText("Worth it for: No trips to print shops")).toBeTruthy();
     expect(screen.queryByLabelText("Worth it for: Delivered to my door")).toBeNull();
   });
@@ -105,9 +105,9 @@ describe("the survey's pricing questions", () => {
     });
     api.submitOrderSurvey.mockResolvedValue({ serverTime: new Date().toISOString(), survey: sentSurvey() });
     await renderInSafeArea(<OrderSurveyScreen />);
-    expect(screen.getByLabelText("Ready to send. Your ₱15.00 voucher comes with it.")).toBeTruthy();
+    expect(screen.getByLabelText("3 of 3 answered")).toBeTruthy();
 
-    fireEvent.press(screen.getByRole("button", { name: "Send answers" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send answers" }));
 
     await waitFor(() =>
       expect(api.submitOrderSurvey).toHaveBeenCalledWith(

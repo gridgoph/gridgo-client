@@ -143,6 +143,13 @@ describe("pesos as typed", () => {
     expect(parsePesos("450")).toBe(45000);
     expect(parsePesos("1,250.5")).toBe(125050);
     expect(parsePesos("PHP 99.99")).toBe(9999);
+    expect(parsePesos("450,50")).toBe(45050);
+    expect(parsePesos("₱ 1,250.50")).toBe(125050);
+    expect(parsePesos("1,250,500")).toBe(125050000);
+    expect(parsePesos("₱1,2,3")).toBe("invalid");
+    expect(parsePesos("1,23.40")).toBe("invalid");
+    expect(parsePesos("1 2")).toBe("invalid");
+    expect(parsePesos("₱")).toBe("invalid");
     expect(parsePesos("about 500")).toBe("invalid");
     expect(parsePesos("-5")).toBe("invalid");
     expect(parsePesos("1.234")).toBe("invalid");

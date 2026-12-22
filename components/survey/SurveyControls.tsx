@@ -1,14 +1,35 @@
-import { Check } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { Check, ChevronDown } from "lucide-react-native";
+import { useState, type ReactNode } from "react";
+import { Text, View, useWindowDimensions } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
+import { useFontScale } from "@/hooks/useFontScale";
 import { useThemeColors } from "@/hooks/useTheme";
-import { PRICE_FEELINGS, rewardMeterLine, SURVEY_REQUIRED, tagLabel, type SurveyReward } from "@/lib/survey";
+import { PRICE_FEELINGS, priceFeelingLabel, rewardMeterLine, SURVEY_REQUIRED, tagLabel } from "@/lib/survey";
 
-/**
- * The survey's own controls. Monochrome throughout: the stars are the
- * existing `StarRating`, and the one yellow thing on the survey is "Send".
- */
+/** An optional group keeps its answers in the draft when it is folded. */
+export function SurveyExtra({ label, count, children }: { label: string; count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(count > 0);
+  const colors = useThemeColors();
+  const name = count > 0 ? `${label} (${count})` : label;
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={name}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        className="gg-touch flex-row items-center gap-2 py-1 active:opacity-60"
+      >
+        <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">{name}</Text>
+        <View style={open ? { transform: [{ rotate: "180deg" }] } : undefined}>
+          <ChevronDown size={20} color={colors.textSecondary} aria-hidden />
+        </View>
+      </Pressable>
+      {open ? children : null}
+    </View>
+  );
+}
 
 /* --------------------------------------------------------------------------
    Question number
@@ -26,8 +47,8 @@ export function QuestionMark({ number, answered }: { number: number; answered: b
       aria-hidden
       className={
         answered
-          ? "h-7 w-7 items-center justify-center rounded-pill bg-accent"
-          : "h-7 w-7 items-center justify-center rounded-pill border border-outline"
+          ? "min-h-7 min-w-7 items-center justify-center rounded-pill px-1 bg-accent"
+          : "min-h-7 min-w-7 items-center justify-center rounded-pill px-1 border border-outline"
       }
     >
       {answered ? (
@@ -74,13 +95,13 @@ export function TagPicker({
             accessibilityLabel={`${group}: ${label}`}
             className={
               on
-                ? "gg-chip gg-touch justify-center border-accent bg-accent"
-                : "gg-chip gg-touch justify-center bg-surface"
+                ? "gg-chip gg-touch max-w-full justify-center border-accent bg-accent"
+                : "gg-chip gg-touch max-w-full justify-center bg-surface"
             }
             style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
           >
             {on ? <Check size={14} color={colors.accentOn} strokeWidth={2.5} aria-hidden /> : null}
-            <Text className={on ? "text-body text-accent-on" : "text-body text-text-secondary"}>{label}</Text>
+            <Text className={on ? "shrink text-center text-body text-accent-on" : "shrink text-center text-body text-text-secondary"}>{label}</Text>
           </Pressable>
         );
       })}
@@ -95,7 +116,7 @@ export function TagPicker({
 /**
  * One answer from a short list. `row` sets the answers side by side in equal
  * cells (Yes / Maybe / No); `wrap` lets longer answers flow like the tags.
- * Every answer here is optional, so tapping the chosen one again takes it back.
+ * Optional questions allow a tap on the chosen answer to clear it.
  */
 export function ChoicePicker({
   choices,
@@ -114,27 +135,30 @@ export function ChoicePicker({
   layout?: "wrap" | "row";
 }) {
   const colors = useThemeColors();
+  const { width } = useWindowDimensions();
+  const scale = useFontScale();
+  const row = layout === "row" && width - 84 > choices.length * 76 * scale;
   return (
-    <View className={layout === "row" ? "flex-row gap-2" : "flex-row flex-wrap gap-2"} accessibilityRole="radiogroup">
+    <View className={row ? "flex-row gap-2" : "flex-row flex-wrap gap-2"} accessibilityRole="radiogroup">
       {choices.map((code) => {
         const on = code === value;
         const label = labelFor(code);
         const shape =
-          layout === "row"
-            ? "h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-field border"
-            : "gg-chip gg-touch justify-center";
+          row
+            ? "min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-field border"
+            : "gg-chip gg-touch max-w-full justify-center";
         return (
           <Pressable
             key={code}
             onPress={() => onChange(code)}
             accessibilityRole="radio"
-            accessibilityState={{ selected: on }}
+            accessibilityState={{ checked: on }}
             accessibilityLabel={`${group} ${label}`}
             className={on ? `${shape} border-accent bg-accent` : `${shape} border-outline bg-surface`}
             style={({ pressed }) => (pressed ? { opacity: 0.8 } : undefined)}
           >
             {on ? <Check size={14} color={colors.accentOn} strokeWidth={2.5} aria-hidden /> : null}
-            <Text className={on ? "text-body text-accent-on" : "text-body text-text-secondary"}>{label}</Text>
+            <Text className={on ? "shrink text-center text-body text-accent-on" : "shrink text-center text-body text-text-secondary"}>{label}</Text>
           </Pressable>
         );
       })}
@@ -146,101 +170,44 @@ export function ChoicePicker({
    Price feeling
    -------------------------------------------------------------------------- */
 
-/** Stop sizes grow with the price: the scale reads cheap to dear before a word is read. */
-const STOP_SIZES = [14, 18, 22, 26, 30];
-
-/**
- * Five stops on one line, cheapest on the left. A segmented control would
- * have to fit "Very expensive" into a fifth of a phone at large text, and
- * would not; the stops say the direction by size, the ends are named, and the
- * chosen word is set large underneath — the same shape as the stars' word.
- */
+/** Show all five meanings before a tap. The API still receives the 1-based score. */
 export function PriceScale({ value, onChange }: { value: number; onChange: (value: number) => void }) {
-  const colors = useThemeColors();
-  const chosen = value >= 1 ? PRICE_FEELINGS[value - 1] : null;
   return (
-    <View className="gap-2">
-      <View className="flex-row items-center" accessibilityRole="radiogroup">
-        <View
-          aria-hidden
-          pointerEvents="none"
-          className="absolute h-px bg-outline"
-          style={{ left: "10%", right: "10%", top: "50%" }}
-        />
-        {PRICE_FEELINGS.map((label, index) => {
-          const step = index + 1;
-          const on = step === value;
-          const size = STOP_SIZES[index];
-          return (
-            <Pressable
-              key={label}
-              onPress={() => onChange(step)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={`Price felt ${label.toLowerCase()}`}
-              className="gg-touch flex-1 items-center justify-center"
-              style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-            >
-              <View
-                style={{
-                  width: size,
-                  height: size,
-                  borderRadius: size / 2,
-                  borderWidth: on ? 0 : 1.5,
-                  borderColor: colors.textMuted,
-                  backgroundColor: on ? colors.accent : colors.surface,
-                }}
-              />
-            </Pressable>
-          );
-        })}
-      </View>
-      <View className="flex-row justify-between" aria-hidden>
-        <Text className="text-caption text-text-muted">{PRICE_FEELINGS[0]}</Text>
-        <Text className="text-caption text-text-muted">{PRICE_FEELINGS[PRICE_FEELINGS.length - 1]}</Text>
-      </View>
-      <Text aria-hidden className={chosen ? "text-body text-text-primary" : "text-body text-text-muted"}>
-        {chosen ?? "Not answered yet"}
-      </Text>
-    </View>
+    <ChoicePicker
+      group="Price felt"
+      choices={PRICE_FEELINGS}
+      value={priceFeelingLabel(value)}
+      labelFor={(label) => label}
+      onChange={(label) => onChange(PRICE_FEELINGS.findIndex((item) => item === label) + 1)}
+    />
   );
 }
 
-/* --------------------------------------------------------------------------
-   Recommendation, 0 to 10
-   -------------------------------------------------------------------------- */
-
-const ROWS = [
-  [0, 1, 2, 3, 4, 5],
-  [6, 7, 8, 9, 10],
-];
-
-/**
- * Eleven numbers do not fit one row of 44-point targets on a phone, so they
- * sit in two rows of equal cells: 0–5, then 6–10 with the sixth slot left
- * empty, so every number keeps its column and the scale still reads left to
- * right, top to bottom.
- */
+/** Reserve enough room for the double-digit score and for a full tap target at each text size. */
 export function RecommendScale({ value, onChange }: { value: number | null; onChange: (value: number) => void }) {
+  const { width } = useWindowDimensions();
+  const scale = useFontScale();
+  const columns = Math.max(2, Math.min(6, Math.floor((width - 64) / Math.max(52, 24 * scale + 18))));
+  const rows = Math.ceil(11 / columns);
   return (
     <View className="gap-2">
-      <View className="gap-2" accessibilityRole="radiogroup">
-        {ROWS.map((row) => (
-          <View key={row[0]} className="flex-row gap-2">
-            {row.map((score) => {
+      <View className="gap-2" accessibilityRole="radiogroup" accessibilityLabel="Recommend GRIDGO">
+        {Array.from({ length: rows }, (_, row) => (
+          <View key={row} className="flex-row gap-2">
+            {Array.from({ length: columns }, (_, index) => {
+              const score = row * columns + index;
+              if (score > 10) return <View key={score} className="flex-1" aria-hidden />;
               const on = score === value;
               return (
                 <Pressable
                   key={score}
                   onPress={() => onChange(score)}
                   accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
+                  accessibilityState={{ checked: on }}
                   accessibilityLabel={`Recommend: ${score} out of 10`}
-                  className={
-                    on
-                      ? "h-11 flex-1 items-center justify-center rounded-field border border-accent bg-accent"
-                      : "h-11 flex-1 items-center justify-center rounded-field border border-outline bg-surface"
-                  }
+                  className={on
+                    ? "min-h-11 flex-1 items-center justify-center rounded-field border border-accent bg-accent"
+                    : "min-h-11 flex-1 items-center justify-center rounded-field border border-outline bg-surface"}
                   style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
                 >
                   <Text
@@ -252,13 +219,12 @@ export function RecommendScale({ value, onChange }: { value: number | null; onCh
                 </Pressable>
               );
             })}
-            {row.length < 6 ? <View className="flex-1" aria-hidden /> : null}
           </View>
         ))}
       </View>
-      <View className="flex-row justify-between" aria-hidden>
-        <Text className="text-caption text-text-muted">0 is not likely</Text>
-        <Text className="text-caption text-text-muted">10 is very likely</Text>
+      <View className="flex-row justify-between gap-3" aria-hidden>
+        <Text className="flex-1 text-caption text-text-secondary">0 · Unlikely</Text>
+        <Text className="flex-1 text-right text-caption text-text-secondary">10 · Very likely</Text>
       </View>
     </View>
   );
@@ -270,15 +236,14 @@ export function RecommendScale({ value, onChange }: { value: number | null; onCh
 
 /**
  * Three bars for the three counted questions, filling as they are answered.
- * The words say the same thing — colour and fill never carry it alone — and
- * when this survey cannot earn a voucher the words count answers only.
+ * Keep the reward conditions by the survey title so the footer fits with the keyboard up.
  */
-export function RewardMeter({ answered, reward }: { answered: number; reward: SurveyReward }) {
-  const line = rewardMeterLine(answered, reward);
+export function RewardMeter({ answered }: { answered: number }) {
+  const line = rewardMeterLine(answered);
   return (
-    <View className="gap-2" accessible accessibilityRole="progressbar" accessibilityLabel={line}
+    <View className="flex-row items-center gap-3" accessible accessibilityRole="progressbar" accessibilityLabel={line}
       accessibilityValue={{ min: 0, max: SURVEY_REQUIRED, now: answered }}>
-      <View className="flex-row gap-1.5" aria-hidden>
+      <View className="flex-1 flex-row gap-1.5" aria-hidden>
         {Array.from({ length: SURVEY_REQUIRED }, (_, index) => (
           <View
             key={index}

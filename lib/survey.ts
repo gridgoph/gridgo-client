@@ -293,14 +293,19 @@ export function requiredAnswered(draft: SurveyDraft): number {
  * rather than send something GRIDGO would read differently.
  */
 export function parsePesos(text: string): number | null | "invalid" {
-  const cleaned = text.replace(/[₱,\s]/g, "").replace(/^php/i, "");
-  if (!cleaned) return null;
-  if (!/^\d{1,9}(\.\d{1,2})?$/.test(cleaned)) return "invalid";
-  return Math.round(Number(cleaned) * 100);
+  if (!text.trim()) return null;
+  const amount = text.trim().replace(/^(?:₱|php)\s*/i, "");
+  // Android and iOS numeric pads can use a decimal comma. Only discard
+  // thousands separators after validating every group, including pasted text.
+  const grouped = /^[1-9]\d{0,2}(?:,\d{3}){1,2}(?:\.\d{1,2})?$/.test(amount);
+  const normalized = grouped ? amount.replace(/,/g, "") : amount.replace(",", ".");
+  if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(normalized)) return "invalid";
+  return Math.round(Number(normalized) * 100);
 }
 
 export function expectedPriceProblem(text: string): string | null {
-  return parsePesos(text) === "invalid" ? "Type an amount in pesos, like 450 or 1,250.50." : null;
+  if (parsePesos(text) !== "invalid") return null;
+  return /[.,]\d{3,}$/.test(text.trim()) ? "Use up to two decimal places." : "Enter a peso amount like 450.50.";
 }
 
 /** Whether the draft can be sent: the three counted answers, and nothing malformed. */
@@ -433,25 +438,13 @@ export function rewardOffer(
   const reward = surveyReward(survey, rewardMinor);
   if (!reward) return null;
   return reward.kind === "founding_tester"
-    ? "Answer the first three questions to finish your Founding User survey step. Your voucher comes with all five steps."
-    : `Answer the first three questions and GRIDGO adds a ${reward.amount} voucher to your wallet.`;
+    ? "Founding User step. Complete all five to qualify for a voucher."
+    : `Answer all three for a ${reward.amount} voucher.`;
 }
 
 /** The meter's words as the three counted questions are answered. */
-export function rewardMeterLine(answered: number, reward: SurveyReward): string {
-  const left = SURVEY_REQUIRED - answered;
-  const more = left === 1 ? "One more" : `${left} more`;
-  if (reward?.kind === "founding_tester") {
-    return answered >= SURVEY_REQUIRED
-      ? "Ready to send. It finishes your Founding User survey step."
-      : `${answered} of ${SURVEY_REQUIRED} answered. ${more} to finish your Founding User survey step.`;
-  }
-  if (reward?.kind === "survey") {
-    return answered >= SURVEY_REQUIRED
-      ? `Ready to send. Your ${reward.amount} voucher comes with it.`
-      : `${answered} of ${SURVEY_REQUIRED} answered. ${more} for your ${reward.amount} voucher.`;
-  }
-  return answered >= SURVEY_REQUIRED ? "Ready to send." : `${answered} of ${SURVEY_REQUIRED} answered.`;
+export function rewardMeterLine(answered: number): string {
+  return `${answered} of ${SURVEY_REQUIRED} answered`;
 }
 
 /**

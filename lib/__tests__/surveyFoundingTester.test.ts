@@ -29,11 +29,11 @@ describe("a Founding Tester survey", () => {
 
   it("promises no fixed amount on the card, the screen or the meter", () => {
     expect(surveyReward(tester)).toEqual({ kind: "founding_tester" });
-    const words = [rewardBadge(tester), rewardOffer(tester), rewardMeterLine(1, surveyReward(tester)), rewardMeterLine(3, surveyReward(tester))];
+    const words = [rewardBadge(tester), rewardOffer(tester), rewardMeterLine(1), rewardMeterLine(3)];
     for (const line of words) expect(line).not.toMatch(/₱|\d+\.\d{2}/);
     expect(rewardBadge(tester)).toBe("Founding User step. Finish all five to qualify for a voucher.");
-    expect(rewardMeterLine(1, surveyReward(tester))).toBe("1 of 3 answered. 2 more to finish your Founding User survey step.");
-    expect(rewardMeterLine(3, surveyReward(tester))).toBe("Ready to send. It finishes your Founding User survey step.");
+    expect(rewardMeterLine(1)).toBe("1 of 3 answered");
+    expect(rewardMeterLine(3)).toBe("3 of 3 answered");
   });
 
   it("promises no fixed amount in the inbox", () => {
@@ -44,7 +44,7 @@ describe("a Founding Tester survey", () => {
   it("offers nothing once GRIDGO says it cannot earn (the label already earned)", () => {
     const earned = survey({ rewardProgram: "founding_tester", rewardEligible: false });
     expect(rewardBadge(earned)).toBeNull();
-    expect(rewardMeterLine(3, surveyReward(earned))).toBe("Ready to send.");
+    expect(rewardOffer(earned)).toBeNull();
   });
 
   it("draws the issued wallet voucher's own amount once all five steps earned it", () => {
@@ -67,8 +67,8 @@ describe("the survey programme keeps its contract's wording", () => {
   it("names its fixed voucher on the card, the screen, the meter and the inbox", () => {
     const card = survey({ rewardProgram: "survey" });
     expect(rewardBadge(card)).toBe("₱15.00 voucher for the first three answers");
-    expect(rewardOffer(card)).toBe("Answer the first three questions and GRIDGO adds a ₱15.00 voucher to your wallet.");
-    expect(rewardMeterLine(2, surveyReward(card))).toBe("2 of 3 answered. One more for your ₱15.00 voucher.");
+    expect(rewardOffer(card)).toBe("Answer all three for a ₱15.00 voucher.");
+    expect(rewardMeterLine(2)).toBe("2 of 3 answered");
     expect(surveyNotificationCallout(new Date().toISOString(), true, Date.now(), "survey")?.title).toBe(
       "₱15.00 voucher for the first three answers",
     );
