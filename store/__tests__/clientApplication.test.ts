@@ -101,6 +101,24 @@ describe("an organization application", () => {
     expect(store().uploads.government_id).toBeUndefined();
   });
 
+  it("does not accept a native picker result from another account or a cancelled row", async () => {
+    for (const reset of ["owner", "row"] as const) {
+      useSession.setState({ user: USER });
+      store().start({ mode: "apply", user: USER });
+      let choose!: (data: unknown) => void;
+      picker.getDocumentAsync.mockReturnValueOnce(new Promise((resolve) => { choose = resolve; }));
+      const picking = store().pickDocument("government_id");
+      await store().pickDocument("government_id");
+      if (reset === "owner") useSession.setState({ user: { ...USER, id: "another" } });
+      else store().removeDocument("government_id");
+      choose({ canceled: false, assets: [{ uri: "file:///previous.jpg", name: "previous.jpg" }] });
+      await picking;
+      expect(api.uploadFile).not.toHaveBeenCalled();
+      expect(store().draft.documents.government_id).toBeUndefined();
+    }
+    expect(picker.getDocumentAsync).toHaveBeenCalledTimes(2);
+  });
+
   it("refuses a file over 20 MB before sending a byte", async () => {
     store().start({ mode: "apply", user: USER });
     picker.getDocumentAsync.mockResolvedValue({
@@ -382,6 +400,15 @@ describe("a sent-back application", () => {
     await store().pickDocument("government_id");
     expect(store().draft.documents.government_id).toEqual({ fileId: "file_gov", name: "passport.jpg", kept: true });
     expect(store().uploads.government_id).toMatchObject({ phase: "failed" });
+    useClientApplication.setState({ index: 2, sentBack: null });
+    store().next();
+    expect(store().index).toBe(2);
+    expect(store().notice?.message).toMatch(/keep the previous/);
+    store().keepDocument("government_id");
+    expect(store().uploads.government_id).toBeUndefined();
+    expect(store().draft.documents.government_id?.fileId).toBe("file_gov");
+    store().next();
+    expect(store().index).toBe(3);
   });
 
   it("opens empty, as before, on an API without the read-back", async () => {

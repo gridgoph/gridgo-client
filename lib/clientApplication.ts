@@ -176,7 +176,7 @@ export function idCanHaveNoExpiry(value: GovernmentIdType | null): boolean {
 
 /** Said beside every upload, because these are ID documents. */
 export const DOCUMENT_PRIVACY =
-  "Only GRIDGO Operations can open these files — not shops, not riders, and not this app once they are sent. They are kept while your account is open, and for one year after it closes or an application is turned down.";
+  "Only GRIDGO Operations can open these files. Shops, riders and this app can’t reopen them. Kept while your account is open and for one year after closure or rejection.";
 
 /* --------------------------------------------------------------------------
    The draft

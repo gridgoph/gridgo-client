@@ -87,6 +87,7 @@ export function ApplicationFlow({
     goTo,
     pickDocument,
     removeDocument,
+    keepDocument,
     retryDocument,
     sendCode,
     setCode,
@@ -164,7 +165,9 @@ export function ApplicationFlow({
       ? ["businessType", "businessName", "school", "businessNature"].find((name) => account[name])
       : stepId === "person"
         ? Object.keys(personProblems(draft.person, { organization: organizationTrack, today }))[0]
-        : documentRows.find((item) => !draft.documents[item.key] && (item.required || sentBack?.documents[item.key]))?.key;
+        : documentRows.find(({ key, required }) =>
+          (!draft.documents[key] && (required || sentBack?.documents[key])) ||
+          (draft.documents[key] && uploads[key]?.phase === "failed"))?.key;
     if (!key) return;
     // Wait for validation messages to change the measured positions.
     requestAnimationFrame(() => {
@@ -537,14 +540,14 @@ export function ApplicationFlow({
                   ? "Upload the document again"
                   : "Upload those documents again"
                 : mode === "handover"
-                  ? "Add the new officer's documents"
+                  ? "New officer’s files"
                   : "Add your documents"
             }
             body={
               sentBackCount
                 ? "Add the files Operations requested. Check the others before sending."
                 : mode === "handover"
-                ? "Fresh copies in the new officer's name. Files from an earlier approval cannot be reused."
+                ? "Use new copies in the officer’s name."
                 : "Use a clear photo or PDF for each document."
             }
           >
@@ -555,13 +558,16 @@ export function ApplicationFlow({
                 <DocumentRow
                   key={item.key}
                   fieldRef={(view) => { anchors.current[item.key] = view; }}
-                  item={item}
+                  item={item.key === "government_id" && draft.person.governmentIdType ? {
+                    ...item, hint: `Photo or scan of the original, valid ${governmentIdLabel(draft.person.governmentIdType)}.`,
+                  } : item}
                   uploaded={draft.documents[item.key]}
                   upload={uploads[item.key]}
                   missing={Boolean(documentsShown[item.key])}
                   sentBack={sentBack?.documents[item.key] ?? null}
                   onAdd={() => void pickDocument(item.key)}
                   onRemove={() => removeDocument(item.key)}
+                  onKeep={() => keepDocument(item.key)}
                   onRetry={() => void retryDocument(item.key)}
                 />
               ))}
@@ -613,7 +619,7 @@ export function ApplicationFlow({
             heading="Check and send"
             body={
               mode === "handover"
-                ? `${currentOfficer ?? "The current officer"} stays the officer of record until Operations approves ${draft.person.fullName.trim() || "the new officer"}. Orders keep the current officer's name until then, and ordering is not paused.`
+                ? `New orders stay under ${currentOfficer ?? "the current officer"} until Operations approves ${draft.person.fullName.trim() || "the new officer"}.`
                 : "Keep ordering as usual. Changes apply once Operations approves."
             }
           >

@@ -1,16 +1,9 @@
-import {
-  Check,
-  CircleAlert,
-  FileCheck2,
-  FilePlus2,
-  FileWarning,
-  LoaderCircle,
-  LockKeyhole,
-} from "lucide-react-native";
+import { Check } from "lucide-react-native";
 import type { ReactNode, Ref } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
+import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrintSticker } from "@/components/PrintSticker";
 import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -163,11 +156,13 @@ export function CheckRow({
 
 /** Who can see the documents, said once above the checklist. */
 export function PrivacyNote({ children }: { children: string }) {
-  const colors = useThemeColors();
   return (
-    <View className="gg-panel flex-row items-start gap-3">
-      <LockKeyhole size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-      <Text className="min-w-0 flex-1 text-caption text-text-secondary">{children}</Text>
+    <View className="gap-1">
+      <View className="flex-row items-center gap-2">
+        <PrintSticker name="shield" size={24} />
+        <Text className="min-w-0 flex-1 text-caption font-bold text-text-primary">Document privacy</Text>
+      </View>
+      <Text className="text-caption text-text-secondary">{children}</Text>
     </View>
   );
 }
@@ -177,7 +172,7 @@ export function ChecklistProgress({ done, total }: { done: number; total: number
   const fraction = total ? Math.min(1, done / total) : 1;
   return (
     <View className="gap-2" accessible accessibilityLabel={`${done} of ${total} required documents added`}>
-      <View className="flex-row items-baseline justify-between">
+      <View className="flex-row flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <Text className="text-body font-medium text-text-primary">
           {done} of {total} required added
         </Text>
@@ -238,6 +233,7 @@ export function DocumentRow({
   sentBack = null,
   onAdd,
   onRemove,
+  onKeep,
   onRetry,
 }: {
   fieldRef?: Ref<View>;
@@ -250,10 +246,11 @@ export function DocumentRow({
   sentBack?: SentBackDocument | null;
   onAdd: () => void;
   onRemove: () => void;
+  onKeep: () => void;
   /** Send a failed file again without the picker. */
   onRetry?: () => void;
 }) {
-  const colors = useThemeColors();
+  const { width, fontScale } = useWindowDimensions();
   const sending = upload?.phase === "sending";
   const failed = upload?.phase === "failed";
   const retryable = failed && Boolean(upload.retryable) && Boolean(onRetry);
@@ -261,117 +258,67 @@ export function DocumentRow({
   const slow = useSlowCheck(sending && stage === "checking");
   // Sent back and not yet replaced: the one row on the list that needs the client.
   const redo = Boolean(sentBack) && !uploaded && !sending;
-  const status = sending
-    ? uploadStageLine(stage, upload.progress, { slow })
-    : uploaded
-      ? uploaded.kept
-        ? "Kept"
-        : sentBack
-          ? "Replaced"
-          : "Added"
-      : redo
-        ? "Sent back"
-        : failed
-          ? "Not added"
-          : item.required
-            ? "Required"
-            : "Optional";
-
-  const Icon = sending ? LoaderCircle : uploaded ? FileCheck2 : redo ? FileWarning : failed ? CircleAlert : FilePlus2;
-  const iconColor = uploaded
-    ? colors.success
-    : redo || failed || (missing && !sending)
-      ? colors.error
-      : colors.textMuted;
-  const fileLine = uploaded
-    ? uploaded.kept
-      ? `${uploaded.name} · sent before`
-      : sentBack
-        ? `${uploaded.name} · new file`
-        : uploaded.name
+  const status = sending ? uploadStageLine(stage, upload.progress, { slow })
+    : failed ? (uploaded ? "Replacement failed" : "Not added")
+    : uploaded ? (uploaded.kept ? "Kept" : sentBack ? "Replaced" : "Added")
+    : redo ? "Sent back" : item.required ? "Required" : "Optional";
+  const problem = failed || redo || (missing && !uploaded && !sending);
+  const fileLine = sending ? upload.name
+    : uploaded ? (failed ? `Previous: ${uploaded.name}` : uploaded.kept ? `${uploaded.name} · sent before`
+      : sentBack ? `${uploaded.name} · new file` : uploaded.name)
     : upload?.name ?? (redo && sentBack?.previousName ? `Sent before: ${sentBack.previousName}` : null);
+  const stack = retryable || width - 72 < 218 * fontScale;
+  const actionStyle = stack ? undefined : "min-w-0 flex-1";
+  const icon = item.key === "government_id" || item.key === "student_id" ? "id"
+    : item.key === "payout_bank_proof" ? "wallet" : "certificate";
 
   return (
     <View
-      className={
-        (missing || redo) && !uploaded && !sending
-          ? "gap-3 rounded-card border border-error bg-surface p-4"
-          : "gap-3 rounded-card border border-outline bg-surface p-4"
-      }
+      className={problem ? "gap-2 rounded-card border border-error bg-surface p-3.5" : "gap-2 rounded-card border border-outline bg-surface p-3.5"}
       ref={fieldRef}
       collapsable={false}
       testID={`document-${item.key}`}
     >
-      <View className="flex-row items-start gap-3">
-        <View className="mt-0.5">
-          <Icon size={20} color={iconColor} strokeWidth={2} aria-hidden />
-        </View>
-        <View className="min-w-0 flex-1 gap-1">
-          <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
-            <Text className="text-body-lg font-medium text-text-primary">{item.label}</Text>
-            <Text
-              className={
-                uploaded
-                  ? "text-caption font-medium text-success"
-                  : redo || failed || (missing && !sending)
-                    ? "text-caption font-medium text-error"
-                    : "text-caption text-text-muted"
-              }
-            >
-              {status}
-            </Text>
-          </View>
-          {sentBack ? (
-            <Text className={redo ? "text-body text-text-primary" : "text-caption text-text-secondary"}>
-              {sentBack.note ? `Operations: ${sentBack.note}` : "Operations asked for this one again."}
-            </Text>
-          ) : null}
-          <Text className="text-caption text-text-secondary">{item.hint}</Text>
-          {fileLine ? (
-            <Text className="text-caption text-text-muted" numberOfLines={1}>
-              {fileLine}
-            </Text>
-          ) : null}
-          {failed ? <Text className="text-caption text-error">{upload.error}</Text> : null}
-          {sending ? <UploadBar stage={stage} progress={upload.progress} /> : null}
+      <View className="flex-row items-center gap-2">
+        <PrintSticker name={icon} size={30} />
+        <View className="min-w-0 flex-1 flex-row flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+          <Text className="text-body font-bold text-text-primary">{item.label}</Text>
+          <Text
+            className={problem ? "text-caption font-medium text-error" : uploaded && !sending
+              ? "text-caption font-medium text-success" : "text-caption text-text-secondary"}
+          >
+            {status}
+          </Text>
         </View>
       </View>
-      <View className="flex-row gap-2">
+      {sentBack && !uploaded ? (
+        <Text className="text-caption text-text-primary">
+          {sentBack.note ? `Operations: ${sentBack.note}` : "Operations asked for this one again."}
+        </Text>
+      ) : null}
+      {!uploaded && !sending ? <Text className="text-caption text-text-secondary">{item.hint}</Text> : null}
+      {fileLine ? <Text className="text-caption text-text-secondary" textBreakStrategy="balanced">{fileLine}</Text> : null}
+      {failed ? <Text accessibilityRole="alert" className="text-caption text-error">{upload.error}</Text> : null}
+      {sending ? <UploadBar stage={stage} progress={upload.progress} /> : null}
+      <View className={stack ? "gap-2" : "flex-row gap-2"}>
         {retryable ? (
-          <Pressable
-            onPress={onRetry}
-            accessibilityRole="button"
-            accessibilityLabel={`Send ${item.label} again`}
-            className="gg-btn-secondary min-h-11 flex-1"
-            style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-          >
-            <Text className="text-button text-text-primary">Try again</Text>
-          </Pressable>
+          <SecondaryButton label="Try again" accessibilityLabel={`Send ${item.label} again`} onPress={onRetry} />
         ) : null}
-        <Pressable
-          onPress={onAdd}
-          disabled={sending}
-          accessibilityRole="button"
-          accessibilityLabel={
-            uploaded ? `Replace ${item.label}` : redo ? `Upload ${item.label} again` : `Add ${item.label}`
-          }
-          className={sending ? "gg-btn-secondary gg-disabled min-h-11 flex-1" : "gg-btn-secondary min-h-11 flex-1"}
-          style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-        >
-          <Text className="text-button text-text-primary">
-            {uploaded ? "Replace" : retryable ? "Choose another" : failed ? "Try again" : redo ? "Upload again" : "Add file"}
-          </Text>
-        </Pressable>
+        {!sending ? (
+          <SecondaryButton
+            label={retryable ? "Choose another" : uploaded ? "Replace" : failed ? "Try again" : redo ? "Upload again" : "Add file"}
+            accessibilityLabel={uploaded ? `Replace ${item.label}` : redo ? `Upload ${item.label} again` : `Add ${item.label}`}
+            className={actionStyle}
+            onPress={onAdd}
+          />
+        ) : null}
         {uploaded || sending ? (
-          <Pressable
-            onPress={onRemove}
-            accessibilityRole="button"
-            accessibilityLabel={sending ? `Stop uploading ${item.label}` : `Remove ${item.label}`}
-            className="gg-btn-secondary min-h-11 px-4"
-            style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-          >
-            <Text className="text-button text-text-primary">{sending ? "Stop" : "Remove"}</Text>
-          </Pressable>
+          <SecondaryButton
+            label={sending ? "Stop" : failed ? "Keep previous file" : "Remove"}
+            accessibilityLabel={sending ? `Stop uploading ${item.label}` : failed ? `Keep previous ${item.label}` : `Remove ${item.label}`}
+            className={actionStyle}
+            onPress={uploaded && (sending || failed) ? onKeep : onRemove}
+          />
         ) : null}
       </View>
     </View>
@@ -399,16 +346,16 @@ export function ReviewBlock({
 }) {
   return (
     <View className="gg-card gap-4">
-      <View className="flex-row items-center justify-between">
-        <Text className="text-h3 text-text-primary">{title}</Text>
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <Text className="text-h3 text-text-primary" accessibilityRole="header">{title}</Text>
         {onEdit ? (
           <Pressable
             onPress={onEdit}
             accessibilityRole="button"
             accessibilityLabel={`Change ${title.toLowerCase()}`}
-            className="gg-touch justify-center px-2"
+            className="gg-touch justify-center rounded-field bg-surface-variant px-3"
           >
-            <Text className="text-button text-text-primary underline">Change</Text>
+            <Text className="text-button text-text-primary">Change</Text>
           </Pressable>
         ) : null}
       </View>

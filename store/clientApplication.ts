@@ -110,6 +110,7 @@ export type ClientApplicationState = {
   goTo: (step: ApplicationStep["id"]) => void;
   pickDocument: (key: DocumentKey) => Promise<void>;
   removeDocument: (key: DocumentKey) => void;
+  keepDocument: (key: DocumentKey) => void;
   /** Send a failed document again: the same file, no picker. */
   retryDocument: (key: DocumentKey) => Promise<void>;
   sendCode: () => Promise<void>;
@@ -141,6 +142,7 @@ const EMPTY = {
 
 /** Each start gets a scope; an upload from an abandoned form never lands in a new one. */
 let scope = 0;
+let openPicker: { key: DocumentKey } | null = null;
 const handles = new Map<DocumentKey, api.UploadHandle>();
 /** Each picked document and its idempotency key, kept until GRIDGO has it. */
 const pickedDocuments = new Map<DocumentKey, { asset: PreparedAsset; uploadKey: string | null }>();
@@ -157,8 +159,6 @@ async function sendDocument(key: DocumentKey): Promise<void> {
   const store = useClientApplication;
   const mine = scope;
   handles.get(key)?.cancel();
-  // A file already on the draft stays the answer if its replacement fails.
-  const previous = store.getState().draft.documents[key];
   const handle = startUpload(
     asset,
     "client_verification_document",
@@ -172,8 +172,8 @@ async function sendDocument(key: DocumentKey): Promise<void> {
   handles.set(key, handle);
   store.setState((state) => ({
     uploads: { ...state.uploads, [key]: { phase: "sending", name, progress: 0 } },
-    // A replaced file is not the one on the draft any more.
-    draft: { ...state.draft, documents: { ...state.draft.documents, [key]: undefined } },
+    // Keep the previous document until its replacement finishes. A pending
+    // upload or unresolved replacement blocks the next step.
     notice: null,
   }));
 
@@ -195,14 +195,12 @@ async function sendDocument(key: DocumentKey): Promise<void> {
     handles.delete(key);
     store.setState((state) => ({
       uploads: { ...state.uploads, [key]: { phase: "failed", name, error: uploadError(error), retryable: true } },
-      ...(previous && !state.draft.documents[key]
-        ? { draft: { ...state.draft, documents: { ...state.draft.documents, [key]: previous } } }
-        : {}),
     }));
   }
 }
 
 function cancelUploads() {
+  openPicker = null;
   for (const handle of handles.values()) handle.cancel();
   handles.clear();
   pickedDocuments.clear();
@@ -379,6 +377,11 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
       set({ showProblem: true });
       return;
     }
+    if (step.id === "documents" && currentChecklist(state).some(({ key }) =>
+      state.uploads[key]?.phase === "failed" && state.draft.documents[key])) {
+      set({ showProblem: true, notice: { message: "Retry the replacement or keep the previous file.", tone: "error" } });
+      return;
+    }
     if (step.id === "documents" && Object.values(state.uploads).some((upload) => upload?.phase === "sending")) {
       set({ showProblem: true, notice: { message: "Wait for every file to finish uploading.", tone: "info" } });
       return;
@@ -396,15 +399,21 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
     }),
 
   pickDocument: async (key) => {
+    if (openPicker || get().submitting || handles.has(key) || useSession.getState().signingOut) return;
     const picker = getDocumentPickerNative();
     if (!picker) {
       set((state) => ({ uploads: { ...state.uploads, [key]: { phase: "failed", name: null, error: FILE_PICKER_NEEDS_REBUILD } } }));
       return;
     }
+    // The native picker can outlive this account, form, or document row.
+    const request = { key };
+    openPicker = request;
     let result: Awaited<ReturnType<typeof picker.getDocumentAsync>>;
     try {
       result = await picker.getDocumentAsync({ type: DOCUMENT_TYPES, multiple: false, copyToCacheDirectory: true });
+      if (openPicker !== request) return;
     } catch {
+      if (openPicker !== request) return;
       set((state) => ({
         uploads: {
           ...state.uploads,
@@ -412,8 +421,11 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
         },
       }));
       return;
+    } finally {
+      if (openPicker === request) openPicker = null;
     }
     if (result.canceled) return;
+    pickedDocuments.delete(key);
     const picked = result.assets?.[0];
     if (!picked?.uri) {
       set((state) => ({
@@ -450,7 +462,21 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
     await sendDocument(key);
   },
 
+  keepDocument: (key) => {
+    if (!get().draft.documents[key]) return;
+    if (openPicker?.key === key) openPicker = null;
+    handles.get(key)?.cancel();
+    handles.delete(key);
+    pickedDocuments.delete(key);
+    set((state) => {
+      const uploads = { ...state.uploads };
+      delete uploads[key];
+      return { uploads, notice: null };
+    });
+  },
+
   removeDocument: (key) => {
+    if (openPicker?.key === key) openPicker = null;
     handles.get(key)?.cancel();
     handles.delete(key);
     pickedDocuments.delete(key);
@@ -459,7 +485,7 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
       delete uploads[key];
       const documents = { ...state.draft.documents };
       delete documents[key];
-      return { uploads, draft: { ...state.draft, documents } };
+      return { uploads, notice: null, draft: { ...state.draft, documents } };
     });
   },
 
@@ -511,9 +537,14 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
 
   submit: async () => {
     const state = get();
-    if (state.submitting) return false;
+    if (state.submitting || openPicker) return false;
     const mine = scope;
     const checklist = currentChecklist(state);
+    if (checklist.some(({ key }) => state.uploads[key]?.phase === "sending" ||
+        (state.uploads[key]?.phase === "failed" && state.draft.documents[key]))) {
+      get().goTo("documents");
+      return false;
+    }
     set({ submitting: true, notice: null });
     try {
       if (state.mode === "handover") {
