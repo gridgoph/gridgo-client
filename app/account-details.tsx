@@ -1,8 +1,8 @@
 import { useUser } from "@clerk/expo";
 import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Text, type TextInput, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { DangerZone } from "@/components/AccountPrivacy";
@@ -77,9 +77,20 @@ import { useSession } from "@/store/session";
  * than overwritten.
  */
 export default function AccountDetailsScreen() {
-  const { user: clerkUser } = useUser();
   const sessionUser = useSession((s) => s.user);
+  // A late sign-in or a different account always starts a fresh draft.
+  return <AccountForm key={sessionUser?.id} sessionUser={sessionUser} />;
+}
+
+function AccountForm({ sessionUser }: { sessionUser: User | null }) {
+  const { user: clerkUser } = useUser();
   const setUser = useSession((s) => s.setUser);
+  const nameRef = useRef<TextInput>(null);
+  const orgRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const operation = useRef<symbol | null>(null);
+  const edits = useRef(0);
+  const writing = useRef(false);
 
   /**
    * The account starts as whatever the session already holds. `/me` refreshes
@@ -110,28 +121,29 @@ export default function AccountDetailsScreen() {
   // puts a name, an address and a photo on screen in the first frame.
   const identity = clientIdentity(clerkUser, account ?? sessionUser);
 
-  /**
-   * `adoptDraft` is the difference between the two reasons this runs. Opening
-   * the screen must start from GRIDGO's values; asking for the latest after a
-   * conflict is the one other case where they should replace what is typed.
-   */
+  // A late /me response cannot replace an edit or silently advance the
+  // version it was based on. Only "Load the latest" discards a draft.
   const load = useCallback(
-    async (adoptDraft: boolean, fallbackName: string) => {
+    async (fallbackName: string, replace = false) => {
+      if (writing.current) return;
+      const token = Symbol();
+      operation.current = token;
+      const before = edits.current;
       setLoading(true);
       const outcome = await loadAccount();
+      if (token !== operation.current) return;
       setLoading(false);
 
       if (outcome.status === "ok") {
-        setAccount(outcome.value);
-        setDraft((current) =>
-          adoptDraft || !current ? draftFromUser(outcome.value, fallbackName) : current,
-        );
+        if (outcome.value.id !== useSession.getState().user?.id) return;
         setLoadProblem(null);
-        if (adoptDraft) {
-          setSaveNotice(null);
-          setRefusals({});
-          setShowProblems(false);
-        }
+        if (edits.current !== before || (!replace && before !== 0)) return;
+        edits.current = 0;
+        setAccount(outcome.value);
+        setDraft(draftFromUser(outcome.value, fallbackName));
+        setSaveNotice(null);
+        setRefusals({});
+        setShowProblems(false);
         return;
       }
 
@@ -152,28 +164,14 @@ export default function AccountDetailsScreen() {
     // a render here; the async wrapper keeps the effect body itself free of
     // synchronous state writes.
     void (async () => {
-      await load(true, identity.name);
+      await load(identity.name);
     })();
+    return () => { operation.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
-  /**
-   * A session that arrives after the first frame still gets a form.
-   *
-   * Behind `Stack.Protected` there is normally a user before this screen
-   * mounts, so this is the belt to the seeding above's braces: what it must
-   * never do is leave a signed-in client looking at placeholders because one
-   * read was slow.
-   */
-  if (!draft && sessionUser) {
-    // Adjusted during render rather than in an effect, so the form appears in
-    // the same frame the session does instead of one paint later.
-    setAccount((current) => current ?? sessionUser);
-    setDraft(draftFromUser(sessionUser, identity.name));
-  }
-
   const accountType = (account ?? sessionUser)?.accountType ?? "individual";
-  const problems = draft ? accountProblems(draft, accountType) : {};
+  const problems = draft ? accountProblems(draft, accountType, account) : {};
   const changed = account && draft ? hasAccountChanges(account, draft) : false;
   const showsOrgName = accountHasOrgName({ accountType });
 
@@ -183,6 +181,7 @@ export default function AccountDetailsScreen() {
   }
 
   function edit(patch: Partial<AccountDraft>) {
+    edits.current++;
     setDraft((current) => (current ? { ...current, ...patch } : current));
     // A refusal was about what was on screen a moment ago. The stale notice
     // stays, because editing does not resolve a change somebody else made.
@@ -206,16 +205,22 @@ export default function AccountDetailsScreen() {
   }
 
   async function save() {
-    if (!account || !draft || saving) return;
+    if (!account || !draft || writing.current || useSession.getState().user?.id !== account.id) return;
 
-    if (Object.keys(accountProblems(draft, accountType)).length) {
+    if (Object.keys(problems).length) {
       setShowProblems(true);
+      (problems.orgName ? orgRef : problems.name ? nameRef : phoneRef).current?.focus();
       return;
     }
 
     const patch = accountPatch(account, draft);
     if (!Object.keys(patch).length) return;
 
+    const token = Symbol();
+    operation.current = token;
+    const current = () => token === operation.current && useSession.getState().user?.id === account.id;
+    writing.current = true;
+    setLoading(false);
     setSaving(true);
     setSaveNotice(null);
     setRefusals({});
@@ -223,17 +228,26 @@ export default function AccountDetailsScreen() {
     // server applies to a row that predates versioning, so a save built on an
     // older projection still quotes something GRIDGO can compare.
     const outcome = await saveAccount(patch, account.version ?? 1);
+    if (!current()) return;
 
     if (outcome.status === "ok") {
+      if (outcome.value.id !== account.id) {
+        writing.current = false;
+        setSaving(false);
+        setSaveNotice({ message: "Check your account and try again.", reloadable: true });
+        return;
+      }
       // GRIDGO's copy is the one a supplier prints against, so it is written
       // first and its refusal is what stops the save. The sign-in name catches
       // up afterwards, and is allowed to fail on its own without throwing away
       // a correction that already landed.
       if (patch.name && clerkUser) {
         const synced = await syncClerkName(clerkUser, patch.name);
+        if (!current()) return;
         if (synced.status === "failed") {
           setAccount(outcome.value);
           setUser(outcome.value);
+          writing.current = false;
           setSaving(false);
           // GRIDGO took the change; only the sign-in's copy of the name did
           // not. Saying "Not saved" over the top of a save that landed would
@@ -246,7 +260,10 @@ export default function AccountDetailsScreen() {
           return;
         }
       }
+      writing.current = false;
       setSaving(false);
+      setAccount(outcome.value);
+      setDraft(draftFromUser(outcome.value));
       // Account reads this from the session, so it has to carry GRIDGO's
       // answer before this screen closes over it.
       setUser(outcome.value);
@@ -254,6 +271,7 @@ export default function AccountDetailsScreen() {
       return;
     }
 
+    writing.current = false;
     setSaving(false);
 
     if (outcome.status === "stale") {
@@ -357,7 +375,7 @@ export default function AccountDetailsScreen() {
               }
               body={loadProblem.message}
               retryLabel={loadProblem.kind === "not_open_yet" ? "Check again" : "Try again"}
-              onRetry={() => void load(true, identity.name)}
+              onRetry={() => void load(identity.name)}
             />
           ) : null}
 
@@ -371,7 +389,7 @@ export default function AccountDetailsScreen() {
             <QuietNotice
               message={loadProblem.message}
               actionLabel="Try again"
-              onPress={() => void load(true, identity.name)}
+              onPress={() => void load(identity.name)}
             />
           ) : null}
 
@@ -385,6 +403,10 @@ export default function AccountDetailsScreen() {
                     error={fieldError("orgName")}
                   >
                     <TextField
+                      inputRef={orgRef}
+                      invalid={!!fieldError("orgName")}
+                      returnKeyType="next"
+                      onSubmitEditing={() => nameRef.current?.focus()}
                       value={draft.orgName}
                       onChangeText={(orgName) => edit({ orgName })}
                       placeholder="Bautista Trading"
@@ -401,6 +423,10 @@ export default function AccountDetailsScreen() {
                   error={fieldError("name")}
                 >
                   <TextField
+                    inputRef={nameRef}
+                    invalid={!!fieldError("name")}
+                    returnKeyType="next"
+                    onSubmitEditing={() => phoneRef.current?.focus()}
                     value={draft.name}
                     onChangeText={(name) => edit({ name })}
                     placeholder="Ana Bautista"
@@ -413,10 +439,14 @@ export default function AccountDetailsScreen() {
 
                 <FormField
                   label="Mobile number"
-                  helper="Used by GRIDGO to reach you about your orders. Riders and shops do not see it."
+                  optional={!account.phone}
+                  helper="For GRIDGO order updates. Riders and shops don’t see it."
                   error={fieldError("phone")}
                 >
                   <TextField
+                    inputRef={phoneRef}
+                    invalid={!!fieldError("phone")}
+                    returnKeyType="done"
                     value={draft.phone}
                     onChangeText={(phone) => edit({ phone })}
                     placeholder="0917 123 4567"
@@ -439,7 +469,7 @@ export default function AccountDetailsScreen() {
                   body={saveNotice.message}
                   retryLabel="Load the latest"
                   onRetry={
-                    saveNotice.reloadable ? () => void load(true, identity.name) : undefined
+                    saveNotice.reloadable ? () => void load(identity.name, true) : undefined
                   }
                 />
               ) : null}
@@ -461,8 +491,8 @@ export default function AccountDetailsScreen() {
             <IdentityRow
               icon="key"
               label="Password"
-              value="••••••••"
-              hint="Set a new password for your GRIDGO sign-in"
+              value={clerkUser?.passwordEnabled === false ? "No password set" : "••••••••"}
+              hint={clerkUser?.passwordEnabled === false ? "Review how you sign in" : "Change your password"}
               onPress={() => router.push("/change-password")}
             />
           </View>
@@ -505,7 +535,7 @@ function IdentityRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label}, ${value}`}
+      accessibilityLabel={icon === "key" && value === "••••••••" ? "Change password" : `${label}, ${value}`}
       accessibilityHint={hint}
       className={`gg-touch flex-row items-center gap-3 px-4 py-3 ${icon === "key" ? "border-t border-outline-subtle" : ""}`}
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}

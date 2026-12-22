@@ -120,6 +120,15 @@ describe("correcting the details", () => {
     expect(mobileNumberProblem("")).toContain("reach you on");
   });
 
+  it("accepts a name-only correction without a saved phone, but checks every change to a number", () => {
+    const customer = { ...PERSONAL, phone: "" };
+    const draft = { ...draftFromUser(customer), name: "Ana R. Bautista" };
+    expect(accountProblems(draft, "individual", customer)).toEqual({});
+    expect(accountPatch(customer, draft)).toEqual({ name: "Ana R. Bautista" });
+    expect(accountProblems(draft, "individual", PERSONAL).phone).toContain("reach you on");
+    expect(accountProblems({ ...draft, phone: "1234" }, "individual", customer).phone).toContain("Philippine mobile number");
+  });
+
   it("asks a business for its name and a client for theirs", () => {
     expect(accountProblems({ name: "", phone: "0917 123 4567", orgName: "" }, "individual"))
       .toEqual({ name: expect.stringContaining("name") });
