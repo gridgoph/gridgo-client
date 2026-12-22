@@ -262,7 +262,7 @@ export default function CheckoutScreen() {
   const [removing, setRemoving] = useState<CartLineRecord | null>(null);
   const scrollRef = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
   const contentRef = useRef<View>(null);
-  const fields = useRef<Partial<Record<"artwork" | "address" | "priceBreakdown" | "proof" | "reference" | "rights" | "approval", View | null>>>({});
+  const fields = useRef<Partial<Record<"artwork" | "address" | "priceBreakdown" | "proof" | "reference" | "rights" | "approval" | "newTotal", View | null>>>({});
   const referenceInput = useRef<TextInput>(null);
   const reviewY = useRef({
     rights: { y: Infinity, height: 0 },
@@ -657,7 +657,9 @@ export default function CheckoutScreen() {
                 ? "rights"
                 : blocker === "approval" || blocker === "approval_signature"
                   ? "approval"
-                  : null;
+                  : blocker === "new_total"
+                    ? "newTotal"
+                    : null;
     if (!key) return;
     scrollToField(key);
   };
@@ -692,6 +694,8 @@ export default function CheckoutScreen() {
         setReferenceTouched(true);
       } else {
         setAttempted(true);
+        // The line about the changed total stays up otherwise, and says nothing of the box to tick.
+        if (blockers[0] === "new_total") setPlaceError(blockerLine("new_total"));
       }
       scrollToBlocker(blockers[0]);
       return;
@@ -1823,11 +1827,13 @@ export default function CheckoutScreen() {
           </Section>
         ) : null}
         {asksNewTotal ? (
-          <NewTotalCheck
-            totalMinor={totals.totalMinor}
-            disabled={placing}
-            onAgree={() => { if (cartId) useNewTotals.getState().agree(cartId); setPlaceError(null); }}
-          />
+          <View testID="new-total" collapsable={false} ref={(node) => { fields.current.newTotal = node; }}>
+            <NewTotalCheck
+              totalMinor={totals.totalMinor}
+              disabled={placing}
+              onAgree={() => { if (cartId) useNewTotals.getState().agree(cartId); setPlaceError(null); }}
+            />
+          </View>
         ) : null}
 
       </View>

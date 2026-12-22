@@ -146,17 +146,17 @@ it.each([
   jest.mocked(api.getCart).mockResolvedValue(moved(cart, -500));
   await press("Place this order");
   const agree = await screen.findByRole("checkbox", { name: /^I agree to the new total of ₱/ });
-  await press("Place this order");
-  expect(api.checkoutCart).not.toHaveBeenCalled();
   // A second change in the background does not drop the question.
   await act(async () => useCart.getState().adopt(moved(cart, -700)));
   jest.mocked(api.getCart).mockResolvedValue(moved(cart, -700));
-  await press("Place this order");
-  expect(api.checkoutCart).not.toHaveBeenCalled();
   // The warning names the total on screen, not the first change's (A-37).
   const total = (byMinor: number) => api.formatPhp(cart.clientQuote!.totalMinor! + byMinor).replace(/[.]/g, "\\.");
   expect(screen.getByText(new RegExp(`changed from ${total(0)} to ${total(-700)}\\.`))).toBeTruthy();
   expect(screen.queryByText(new RegExp(`to ${total(-500)}\\.`))).toBeNull();
+  // Tapping again places nothing, and says where the box is.
+  await press("Place this order");
+  expect(api.checkoutCart).not.toHaveBeenCalled();
+  expect(screen.getByText("Agree to the new total at the end of this page.")).toBeTruthy();
   expect(agree).toBeTruthy();
   await fireEvent.press(screen.getByRole("checkbox", { name: /^I agree to the new total of ₱/ }));
   await press("Place this order");

@@ -322,7 +322,7 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
       // The same bytes meet the same limit: only another file helps.
       const code = uploadErrorCode(error);
       const tooBig = isLocalRefusal(error) || code === "file_too_large" || code === api.UPLOAD_PROXY_TOO_LARGE;
-      patchUpload(lineId, key, { phase: "failed", 
+      patchUpload(lineId, key, { phase: "failed",
         error: artworkErrorMessage(error, acceptedByKey.get(key)),
         refusal: tooBig ? "size" : wrongTypeRefusal(error) ? "format" : null,
       });
