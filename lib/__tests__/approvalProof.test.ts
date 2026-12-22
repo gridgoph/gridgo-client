@@ -1,4 +1,4 @@
-import type { ApprovalProofRecord, CartLineRecord, Order } from "@/lib/api";
+import type { ApprovalProofRecord, ApprovalSnapshotItem, CartLineRecord, Order } from "@/lib/api";
 import {
   approvalErrorMessage,
   approvalIsStale,
@@ -110,6 +110,7 @@ describe("what the client is shown before approving", () => {
       specs: ["Large"],
       artwork: ["Artwork file", "Canva link · canva.com/design/abc/view"],
       instructions: "Logo on the left chest",
+      openWarnings: ["RGB file · not accepted"],
       acceptedWarnings: ["Lower resolution than recommended · accepted 18 Oct, 2:00 PM"],
     });
   });
@@ -121,6 +122,42 @@ describe("what the client is shown before approving", () => {
     expect(record.pages).toBe("Pages 1, 3 · 2 per copy");
     const [legacy] = snapshotReview({ items: [{ measurement: { pages: 2 } }] });
     expect(legacy.pages).toBeUndefined();
+  });
+
+  // A record is kept to settle a dispute, so the client must see the size, the files and every warning in it.
+  it("shows a measured item's size, its files by name, and the warnings nobody accepted", () => {
+    const warning = { code: "color_mode" as const, colorMode: "rgb" as const, expectedColorMode: "cmyk" as const };
+    const artworkGuidance = {
+      orderedSize: { widthMilli: 609600, heightMilli: 457200 },
+      files: [
+        { fileId: "f1", warnings: [{ ...warning, acceptedAt: null }] },
+        { fileId: "f2", warnings: [{ ...warning, acceptedAt: "2026-12-22T18:17:47.441Z" }] },
+      ],
+    } as unknown as CartLineRecord["artworkGuidance"];
+    const artworkAttachments = [{ kind: "file" as const, fileId: "f1", label: "Front" }, { kind: "file" as const, fileId: "f2" }];
+    const measurement = { width: 2000, height: 1500 };
+    const review = cartLineReview(
+      line({ measurement, artworkAttachments, artworkGuidance, listing: checkoutListing({ measurementKind: "area", measureUnit: "ft" }) }),
+      { f1: "front.png" },
+    );
+    expect(review.specs[0]).toBe("Size: 2 × 1.5 ft");
+    expect(review.artwork).toEqual(["Front · front.png", "Artwork file 2"]);
+    expect(review.openWarnings).toEqual(["Front · front.png: RGB file · not accepted"]);
+    expect(review.acceptedWarnings).toEqual([expect.stringMatching(/^Artwork file 2: RGB file · accepted 23 Dec/)]);
+    const long = "store-opening-flyer-front-side-final-version-3.png";
+    const named = cartLineReview(line({ artworkAttachments, artworkGuidance }), { f1: "a.png", f2: long });
+    // The list holds the whole name; the warning beside it keeps both ends.
+    expect(named.artwork[1]).toBe(long);
+    expect(named.acceptedWarnings[0]).toMatch(/^store-opening-fl…l-version-3\.png: RGB file/);
+
+    // GRIDGO's record holds the typed measurement and the shop's unit beside it.
+    const item = { measurement, artworkAttachments, artworkGuidance } as unknown as ApprovalSnapshotItem;
+    const artwork = [{ fileId: "f1", originalFilename: "front.png" }];
+    const [record] = snapshotReview({ items: [{ ...item, structuredSpecSnapshot: { measureUnit: "ft" } }], artwork });
+    expect(record.specs[0]).toBe("Size: 2 × 1.5 ft");
+    expect(record.openWarnings).toEqual(["front.png: RGB file · not accepted"]);
+    // An older record without the unit still says the size GRIDGO worked out.
+    expect(snapshotReview({ items: [item] })[0].specs[0]).toBe("Size: 609.6 × 457.2 mm");
   });
 
   it("counts a packaged product in packs and pieces, as the order screen did", () => {
@@ -186,6 +223,7 @@ describe("the approval record", () => {
         specs: ["Large"],
         artwork: ["shirt-front.png"],
         instructions: "Logo on the left chest",
+        openWarnings: [],
         acceptedWarnings: [],
       },
     ]);

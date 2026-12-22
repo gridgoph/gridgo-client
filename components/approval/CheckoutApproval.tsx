@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+
 import { PrintSticker } from "@/components/PrintSticker";
 import { Text, View } from "react-native";
 import { SecondaryButton } from "@/components/SecondaryButton";
@@ -14,7 +16,9 @@ import {
   DRAWN_REASON,
 } from "@/lib/approvalProof";
 import type { Signature } from "@/lib/signature";
+import { lineAttachments } from "@/lib/artworkAttachments";
 import type { ApprovalStatus } from "@/store/approval";
+import { useArtworkAttachments } from "@/store/artworkAttachments";
 
 type Props = {
   method: ApprovalMethod;
@@ -32,18 +36,27 @@ type Props = {
  * The basket's approval, the last thing above Place order (gridgo-client#248).
  *
  * It restates what is being approved — every item's quantity, options,
- * artwork and accepted warnings — then asks for the approval GRIDGO requires:
+ * size, artwork and warnings — then asks for the approval GRIDGO requires:
  * one tap for a standard product, a hand-drawn signature for custom
  * merchandise. Neither control is yellow; the order's one primary action is
  * still Place order, which sends the approval with the payment.
  */
 export function CheckoutApproval({ method, lines, items, status, signature, onTap, onSign, error, disabled = false }: Props) {
   const given = status === "given";
+  // The files by the names the client gave them, read once and shared with the artwork step.
+  const files = useArtworkAttachments((state) => state.files);
+  const fileIds = (lines ?? []).flatMap((line) =>
+    lineAttachments(line).flatMap((entry) => (entry.kind === "file" ? [entry.fileId] : [])),
+  );
+  useEffect(() => {
+    for (const fileId of fileIds) void useArtworkAttachments.getState().readFile(fileId);
+  }, [fileIds.join(" ")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const names = Object.fromEntries(fileIds.map((fileId) => [fileId, files[fileId]?.originalFilename]));
 
   return (
     <View className="gap-3">
       <View className="gg-card gap-2">
-        <ApprovalReviewList items={items ?? lines.map(cartLineReview)} />
+        <ApprovalReviewList items={items ?? lines.map((line) => cartLineReview(line, names))} />
       </View>
 
       <Text className="text-caption text-text-secondary">{APPROVAL_MEANING}</Text>

@@ -4,8 +4,8 @@ import type { ApprovalReviewItem } from "@/lib/approvalProof";
 
 /**
  * Exactly what an approval covers, item by item: what it is, how many, the
- * options, the artwork and links, the client's note, and every upload warning
- * they accepted. The same list draws the basket being approved at checkout and
+ * options, the artwork and links, the client's note, and every upload warning,
+ * accepted or not. The same list draws the basket being approved at checkout and
  * the frozen record afterwards, so the two read alike.
  */
 export function ApprovalReviewList({ items }: { items: ApprovalReviewItem[] }) {
@@ -29,7 +29,14 @@ export function ApprovalReviewList({ items }: { items: ApprovalReviewItem[] }) {
           {item.pages ? <Text className="text-caption font-medium text-text-primary">{item.pages}</Text> : null}
           {item.artwork.length ? (
             item.artwork.map((line, at) => (
-              <Text key={`${line}-${at}`} className="text-caption text-text-secondary">
+              // A long name keeps both ends on screen, and is read out whole.
+              <Text
+                key={`${line}-${at}`}
+                className="text-caption text-text-secondary"
+                numberOfLines={1}
+                ellipsizeMode="middle"
+                accessibilityLabel={line}
+              >
                 {line}
               </Text>
             ))
@@ -39,7 +46,7 @@ export function ApprovalReviewList({ items }: { items: ApprovalReviewItem[] }) {
           {item.instructions ? (
             <Text className="text-caption text-text-secondary">Note: {item.instructions}</Text>
           ) : null}
-          {item.acceptedWarnings.map((line, at) => (
+          {[...(item.openWarnings ?? []), ...item.acceptedWarnings].map((line, at) => (
             <Text key={`${line}-${at}`} className="text-caption text-warning">
               {line}
             </Text>

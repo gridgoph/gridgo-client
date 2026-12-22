@@ -1,9 +1,10 @@
 import { cleanup, screen } from "@testing-library/react-native";
 
 import CheckoutScreen from "@/app/checkout";
-import type { Cart } from "@/lib/api";
+import type { Cart, CartLineRecord, StoredFile } from "@/lib/api";
 import { DRAWN_REASON } from "@/lib/approvalProof";
 import { useApproval } from "@/store/approval";
+import { useArtworkAttachments } from "@/store/artworkAttachments";
 import { useCart } from "@/store/cart";
 import { useCheckoutPayment } from "@/store/checkoutPayment";
 import { useDesignLink } from "@/store/designLink";
@@ -79,6 +80,23 @@ describe("approving the basket at checkout", () => {
     expect(screen.queryByRole("button", { name: "Sign to approve this order" })).toBeNull();
     expect(screen.getByRole("button", { name: "Review order" })).toBeEnabled();
     expect(screen.queryByLabelText("Place this order")).toBeNull();
+  });
+
+  it("names the size, the file and a warning nobody accepted", async () => {
+    useArtworkAttachments.setState({ files: { file_banner: { fileId: "file_banner", originalFilename: "banner.png" } as StoredFile } });
+    await show(checkoutCart({ lines: [checkoutLine({
+      approvalMethod: "one_tap",
+      measurement: { width: 2000, height: 1500 },
+      artworkAttachments: [{ kind: "file", fileId: "file_banner" }],
+      artworkGuidance: {
+        files: [{ fileId: "file_banner", warnings: [{ code: "color_mode", colorMode: "rgb", expectedColorMode: "cmyk", acceptedAt: null }] }],
+      } as unknown as CartLineRecord["artworkGuidance"],
+      listing: { ...SHIRTS, measurementKind: "area", measureUnit: "ft" },
+    })] }));
+    expect(await screen.findByText(/^Size: 2 × 1\.5 ft/)).toBeTruthy();
+    expect(screen.getByText("banner.png").props).toMatchObject({ ellipsizeMode: "middle", accessibilityLabel: "banner.png" });
+    expect(screen.getByText("RGB file · not accepted")).toBeTruthy();
+    useArtworkAttachments.getState().reset();
   });
 
   it("asks for a signature when the basket holds custom merchandise", async () => {

@@ -14,6 +14,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { ApiError, type ApprovalBody, type PlatformSettings } from "@/lib/api";
 import { approvalDevice } from "@/lib/approvalProof";
 import { userFacingError } from "@/lib/copy";
+import { linkLabel } from "@/lib/designLink";
 import { distanceLabel } from "@/lib/express";
 import { needsReplacementAcknowledgement, replacementRule } from "@/lib/expressReplacement";
 import { liveGeneration } from "@/lib/live";
@@ -228,7 +229,7 @@ function useConfirmation({ detail, settings, refresh, busy, onSubmit, onPlaced }
     {method && <ArtworkRightsBox scope={scope} onOpen={href => router.push(href)} disabled={locked} />}
     {needsCategory && <ErrorLine text="Checking approval requirements…" retry={retry} />}
     {!!proof && !!method && <CheckoutApproval method={proof} items={[{
-      key: scope, name: job.service.name, quantity, specs: [jobSummary(job)], artwork: [artworkNames(job)],
+      key: scope, name: job.service.name, quantity, specs: [jobSummary(job)], artwork: job.files.map(({ file }) => file.originalFilename).concat(job.links.map(linkLabel)),
       instructions: job.specialInstructions ?? null, acceptedWarnings: [],
     }]} status={status} signature={draft?.signature ?? null}
       onTap={yes => yes ? useApproval.getState().approve(scope, scope) : useApproval.getState().withdraw(scope)}
