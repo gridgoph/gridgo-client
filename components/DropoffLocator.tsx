@@ -13,6 +13,7 @@ import {
 import { useEffect } from "react";
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { PinPicker } from "@/components/PinPicker";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
@@ -39,16 +40,9 @@ export function DropoffLocator({ editor }: { editor: Editor }) {
   }, [editor.locationError]);
 
   return (
-    <View className="gap-5">
+    <View className="gap-3">
       <View className="gap-3">
-        <FormField
-          label="Search location"
-          helper={
-            editor.searching || editor.searchNotice
-              ? null
-              : "A street, a building, a place in Davao City, then Search."
-          }
-        >
+        <FormField label="Search Davao City">
           {/* Nothing is looked up while typing: Nominatim's usage policy
               forbids search-as-you-type, so the client asks once. */}
           <View className="flex-row items-center gap-2">
@@ -56,7 +50,7 @@ export function DropoffLocator({ editor }: { editor: Editor }) {
               <TextField
                 value={editor.query}
                 onChangeText={editor.onChangeQuery}
-                placeholder="Quimpo Blvd, SM Lanang…"
+                placeholder="Street, building or place"
                 accessibilityLabel="Search location"
                 autoCapitalize="words"
                 autoCorrect={false}
@@ -167,7 +161,7 @@ function SearchButton({ editor }: { editor: Editor }) {
       accessibilityRole="button"
       accessibilityLabel="Search"
       accessibilityState={{ disabled: empty || editor.searching, busy: editor.searching }}
-      className="h-12 flex-row items-center gap-1.5 overflow-hidden rounded-field border border-outline bg-surface px-4"
+      className="min-h-12 flex-row items-center gap-1.5 overflow-hidden rounded-field border border-outline bg-surface px-4"
     >
       {({ pressed }) => (
         <>
@@ -237,18 +231,13 @@ function PinRow({ status }: { status: PinStatus }) {
       className="gap-3 border-t border-outline p-4"
     >
       <View className="flex-row items-start gap-3">
-        <View className="h-6 w-5 items-center justify-center">
+        <View className="h-6 w-6 items-center justify-center">
           {status.tone === "busy" ? (
             <ActivityIndicator size="small" color={colors.textMuted} />
           ) : status.tone === "error" ? (
             <CircleAlert size={20} color={colors.error} strokeWidth={2} aria-hidden />
           ) : (
-            <MapPin
-              size={20}
-              color={status.tone === "set" ? colors.textPrimary : colors.textMuted}
-              strokeWidth={2}
-              aria-hidden
-            />
+            <PrintSticker name="pin" size={24} />
           )}
         </View>
         <View className="min-w-0 flex-1 gap-1">

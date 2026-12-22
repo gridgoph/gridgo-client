@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import WhereScreen from "@/app/request/where";
@@ -38,11 +38,13 @@ describe("Where is it going?", () => {
   it("asks for search, current location, street and a pin — not a barangay", async () => {
     await renderInSafeArea(<WhereScreen />);
 
-    expect(await screen.findByText("Where is it going?")).toBeTruthy();
+    expect(await screen.findByText("Pin your drop-off")).toBeTruthy();
     expect(screen.getByLabelText("Search location")).toBeTruthy();
     expect(screen.getByLabelText("Use my location")).toBeTruthy();
     expect(screen.getByLabelText("Street and building")).toBeTruthy();
-    expect(screen.getByLabelText("Landmark")).toBeTruthy();
+    expect(screen.getByLabelText("Street and building").props.returnKeyType).toBe("next");
+    expect(screen.getByLabelText("Landmark").props.returnKeyType).toBe("next");
+    expect(screen.getByLabelText("Name this place").props.returnKeyType).toBe("done");
     expect(screen.getByText("Save this address")).toBeTruthy();
     expect(screen.queryByLabelText("Barangay")).toBeNull();
     expect(screen.queryByText(/barangay/i)).toBeNull();
@@ -50,5 +52,12 @@ describe("Where is it going?", () => {
     await waitFor(() => {
       expect(require("@/lib/api").listAddresses).toHaveBeenCalled();
     });
+  });
+
+  it("points back to the map when the form is submitted without a pin", async () => {
+    await renderInSafeArea(<WhereScreen />);
+    await fireEvent.press(screen.getByText("Save this address"));
+    expect(await screen.findByText("Search or tap the map to set a pin.")).toBeTruthy();
+    expect(require("@/lib/api").saveAddress).not.toHaveBeenCalled();
   });
 });

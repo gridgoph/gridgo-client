@@ -1,4 +1,5 @@
-import { View } from "react-native";
+import { useRef } from "react";
+import { type TextInput, View } from "react-native";
 
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
@@ -8,7 +9,7 @@ import { ADDRESS_LABEL_MAX, DELIVERY_CITY } from "@/lib/address";
 
 type Editor = ReturnType<typeof useDropoffEditor>;
 
-/** Name, street, landmark under the pin. */
+/** Put the required street first, then the optional rider and saved-place details. */
 export function DropoffDetails({
   editor,
   labelLocked = false,
@@ -19,15 +20,51 @@ export function DropoffDetails({
   labelLocked?: boolean;
   namePlaceholder?: string;
 }) {
+  const name = useRef<TextInput>(null);
+  const landmark = useRef<TextInput>(null);
+  const streetError = editor.touched && editor.addressCheck.field === "line1" ? editor.addressCheck.reason : null;
   return (
-    <View className="gap-5">
+    <View className="gap-4">
+      <View className="gap-2">
+        <FormField
+          label="Street and building"
+          error={streetError}
+        >
+          <TextField
+            invalid={!!streetError}
+            returnKeyType="next"
+            onSubmitEditing={() => landmark.current?.focus()}
+            value={editor.line1}
+            onChangeText={editor.setLine1}
+            placeholder="12 Quimpo Blvd, Unit 3"
+            accessibilityLabel="Street and building"
+            autoCapitalize="words"
+          />
+        </FormField>
+        <WhyWeAsk>{`We add ${DELIVERY_CITY}. Your rider uses this address for delivery.`}</WhyWeAsk>
+      </View>
+
+      <FormField label="Landmark" optional>
+        <TextField
+          inputRef={landmark}
+          returnKeyType={labelLocked ? "done" : "next"}
+          onSubmitEditing={labelLocked ? undefined : () => name.current?.focus()}
+          value={editor.landmark}
+          onChangeText={editor.setLandmark}
+          placeholder="Beside the blue gate"
+          accessibilityLabel="Landmark"
+          autoCapitalize="sentences"
+        />
+      </FormField>
+
       {labelLocked ? null : (
         <FormField
           label="Name this place"
           optional
-          helper="“Home”, “Work”, “Shop” — so you can pick it next time."
         >
           <TextField
+            inputRef={name}
+            returnKeyType="done"
             value={editor.label}
             onChangeText={editor.setLabel}
             placeholder={namePlaceholder}
@@ -37,37 +74,6 @@ export function DropoffDetails({
           />
         </FormField>
       )}
-
-      <View className="gap-2">
-        <FormField
-          label="Street and building"
-          error={editor.touched && editor.addressCheck.field === "line1" ? editor.addressCheck.reason : null}
-          helper={`Number, street and building. ${DELIVERY_CITY} is assumed.`}
-        >
-          <TextField
-            value={editor.line1}
-            onChangeText={editor.setLine1}
-            placeholder="12 Quimpo Blvd, Unit 3"
-            accessibilityLabel="Street and building"
-            autoCapitalize="words"
-          />
-        </FormField>
-        <WhyWeAsk>We use this address to route your delivery and to guide the rider to you.</WhyWeAsk>
-      </View>
-
-      <FormField
-        label="Landmark"
-        optional
-        helper="What the rider should look for when they are on the street."
-      >
-        <TextField
-          value={editor.landmark}
-          onChangeText={editor.setLandmark}
-          placeholder="Beside the blue gate"
-          accessibilityLabel="Landmark"
-          autoCapitalize="sentences"
-        />
-      </FormField>
     </View>
   );
 }

@@ -368,7 +368,7 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="request/where"
-                  options={pushedScreenOptions("New request")}
+                  options={pushedScreenOptions("Delivery address")}
                 />
                 {/*
                   GRIDGO's match: the Top Pick and the other listings that can
