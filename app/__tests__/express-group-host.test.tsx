@@ -46,3 +46,18 @@ it("names the hub-free pickup shop once GRIDGO has said which one", async () => 
   expect(await screen.findByText("Show it at Second Test Shop · Poblacion. Only you can see it.")).toBeTruthy();
   expect(api.getExpressGroupTracking).toHaveBeenCalledWith("grp_1");
 });
+
+it("shows a host without files the rounding difference that balances the total", async () => {
+  await renderGroup("u_host", groupFixture({ closesAt: new Date(Date.now() + 60_000).toISOString() }));
+  expect(await screen.findByText("Delivery rounding")).toBeTruthy();
+  expect(screen.getByText("−₱1.00")).toBeTruthy();
+  expect(screen.getByText("₱51.10")).toBeTruthy();
+});
+
+it("stops offering group edits or an invite after the deadline before the sweep arrives", async () => {
+  await renderGroup("u_host", groupFixture({ closesAt: new Date(Date.now() - 60_000).toISOString() }));
+  expect(await screen.findByText("Files are closing")).toBeTruthy();
+  expect(screen.queryByText("Close and check out")).toBeNull();
+  expect(screen.queryByText("Invite people")).toBeNull();
+  expect(screen.queryByText("Add my files")).toBeNull();
+});

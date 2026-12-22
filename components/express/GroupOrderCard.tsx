@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
-import { ChevronRight, Users } from "lucide-react-native";
+import { ChevronRight } from "lucide-react-native";
 import { Text, View } from "react-native";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 
 import { useThemeColors } from "@/hooks/useTheme";
@@ -32,7 +33,7 @@ export function GroupOrderCard() {
   const left = group && phase === "open" ? timeLeft(group.closesAt, now) : null;
   const title = group ? (isHost(group, userId) ? "Your group order" : `${firstName(group.host.name)}'s group order`) : "Group order";
   const line = !group
-    ? "Print with classmates. One delivery fee, split fairly."
+    ? "Add files together for one pickup or delivery."
     : phase === "open"
       ? left
         ? `${left} left to add files`
@@ -53,12 +54,10 @@ export function GroupOrderCard() {
       className="min-h-16 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-4 py-3"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
-      <View className="h-10 w-10 items-center justify-center rounded-pill bg-surface-variant">
-        <Users size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-      </View>
+      <PrintSticker name="members" size={40} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-body font-bold text-text-primary">{title}</Text>
-        <Text className="text-caption text-text-secondary" numberOfLines={2}>
+        <Text className="text-caption text-text-secondary">
           {line}
         </Text>
       </View>

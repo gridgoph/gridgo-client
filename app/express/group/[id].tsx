@@ -1,6 +1,6 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft, CircleX, MapPin, Store } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { GroupNotice } from "@/components/express/GroupNotice";
@@ -157,6 +157,7 @@ export default function GroupScreen() {
   // Who "Remove" is about. The manage sheet closes under the question, so it
   // cannot be read back from the sheet.
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null);
+  const focused = useRef(false);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
   const [rated, setRated] = useState(false);
@@ -173,8 +174,10 @@ export default function GroupScreen() {
   useLiveRefresh(["orders", "notifications", "dispatch"], load, { refreshOnFocus: false });
   useFocusEffect(
     useCallback(() => {
+      focused.current = true;
       useExpressGroup.getState().clearError();
       void load();
+      return () => { focused.current = false; };
     }, [load]),
   );
 
@@ -187,7 +190,7 @@ export default function GroupScreen() {
     phase === "open" ? (closed ? 4_000 : OPEN_REFRESH_MS) : phase === "checkout" ? OPEN_REFRESH_MS : phase === "ordered" ? trackingRefreshMs(tracking?.riderTracking ?? null, null) : null;
   useEffect(() => {
     if (!refreshMs || !foreground) return;
-    const timer = setInterval(() => void load(), refreshMs);
+    const timer = setInterval(() => { if (focused.current) void load(); }, refreshMs);
     return () => clearInterval(timer);
   }, [refreshMs, foreground, load]);
 
@@ -245,6 +248,8 @@ export default function GroupScreen() {
   const managed = group.members?.find((row) => row.userId === managing) ?? null;
   const myFiles = group.me.fileCount > 0;
   const hasFiles = group.printingPeople > 0;
+  const editable = phase === "open" && !closed;
+  const paymentClosed = phase === "checkout" && !timeLeft(group.payBy, now);
   const index = trackingIndex(group.status, tracking?.state ?? group.tracking?.state, group.fulfillmentMode);
   const view = tracking ?? group.tracking ?? null;
   const rider = riderPoint(tracking ?? null);
@@ -256,22 +261,24 @@ export default function GroupScreen() {
   const done = phase === "completed" || index === (delivery ? 5 : 4);
 
   const editFiles = async () => {
+    if (!editable || opening) return;
     setOpening(true);
     setOpenError(null);
     const failure = await useExpress.getState().startGroupFiles(group.id, group.me.files);
     setOpening(false);
+    if (!focused.current) return;
     if (failure) {
       setOpenError(failure);
       return;
     }
-    router.push("/express");
+    if (useExpress.getState().group?.id === id) router.push("/express");
   };
 
   const checkout = () => router.push({ pathname: "/express/group/checkout", params: { id: group.id } });
 
   const fileAction = (
     <View className="gap-2 pt-1">
-      {phase === "open" ? (
+      {editable ? (
         host || myFiles ? (
           <SecondaryAction label={opening ? "Opening…" : myFiles ? "Edit my files" : "Add my files"} disabled={opening} onPress={() => void editFiles()} />
         ) : (
@@ -291,6 +298,7 @@ export default function GroupScreen() {
       {headerEscape}
       <Stack.Screen options={{ title: "Group order" }} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 32 }}>
+        {loadError ? <ErrorState label="Updates paused" body={loadError} onRetry={() => void load()} /> : null}
         {phase === "cancelled" ? (
           <View className="gg-card gap-2" accessibilityLiveRegion="polite">
             <View className="flex-row items-center gap-2">
@@ -308,17 +316,17 @@ export default function GroupScreen() {
           <GroupHeader group={group} now={now} host={host} />
         ) : null}
 
-        {phase === "open" && host ? <InviteRow onPress={() => setInviteOpen(true)} people={group.people} /> : null}
+        {editable && host ? <InviteRow onPress={() => setInviteOpen(true)} people={group.people} /> : null}
 
         {phase === "checkout" ? (
           <View className="gg-card gap-2">
-            <Text className="text-body-lg font-bold text-text-primary">Files are locked</Text>
+            <Text className="text-body-lg font-bold text-text-primary">{paymentClosed ? "Payment window closed" : "Files are locked"}</Text>
             <Text className="text-body text-text-secondary">
-              {host
-                ? "No more joins or changes. Pay once for everyone, and the order goes to the shop."
-                : `${hostName} is checking out for everyone. You will see the order here once it is paid.`}
+              {paymentClosed ? "Checking the order status…" : host
+                ? "Review everyone’s prints and pay once."
+                : `${hostName} is checking out. Your order will appear here.`}
             </Text>
-            {host ? (
+            {host && !paymentClosed ? (
               <PrimaryAction label={hasFiles ? "Check out" : "Nobody added files"} disabled={!hasFiles} onPress={checkout} />
             ) : null}
           </View>
@@ -369,7 +377,7 @@ export default function GroupScreen() {
         ) : null}
 
         {/* A host who brought no files has nothing of their own to show once files lock. */}
-        {phase !== "cancelled" && (phase === "open" || group.me.fileCount > 0) ? (
+        {phase !== "cancelled" && (editable || group.me.fileCount > 0) ? (
           <MyShareCard group={group} host={host}>
             {phase === "ordered" || phase === "completed" ? (
               !host && group.me.fileCount > 0 ? (
@@ -394,7 +402,7 @@ export default function GroupScreen() {
           />
         ) : null}
 
-        {phase === "open" && host ? (
+        {editable && host ? (
           <View className="gap-2">
             <PrimaryAction label={hasFiles ? "Close and check out" : "Waiting for files"} disabled={!hasFiles || busy === "close"} onPress={() => void useExpressGroup.getState().close(group.id)} />
             <Text className="text-center text-caption text-text-muted">
@@ -427,14 +435,14 @@ export default function GroupScreen() {
         {host && view?.orderId && phase !== "cancelled" ? (
           <QuietLink label={done ? "Rate the shop and see the receipt" : "Order and payment details"} onPress={() => router.push({ pathname: "/express/order/[id]", params: { id: view.orderId } })} />
         ) : null}
-        {phase === "open" && !host ? <QuietLink label="Leave group" tone="danger" onPress={() => setConfirm("leave")} /> : null}
+        {editable && !host ? <QuietLink label="Leave group" tone="danger" onPress={() => setConfirm("leave")} /> : null}
         {(phase === "open" || phase === "checkout") && host ? <QuietLink label="Cancel group" tone="danger" onPress={() => setConfirm("cancel")} /> : null}
       </ScrollView>
 
-      {host ? <InviteSheet open={inviteOpen && phase === "open"} onClose={() => setInviteOpen(false)} group={group} token={token} /> : null}
+      {host ? <InviteSheet open={inviteOpen && editable} onClose={() => setInviteOpen(false)} group={group} token={token} /> : null}
       <ManageSheet
         member={managed}
-        canRemove={phase === "open"}
+        canRemove={editable}
         busy={busy === "paid_back" || busy === "remove"}
         error={actionError}
         onClose={() => setManaging(null)}
@@ -470,7 +478,7 @@ export default function GroupScreen() {
           setConfirm(null);
           if (action === "leave") {
             void useExpressGroup.getState().leave(group.id).then((left) => {
-              if (left) router.replace("/express");
+              if (left && focused.current) router.replace("/express");
             });
           } else if (action === "remove" && removing) {
             void useExpressGroup.getState().remove(group.id, removing.userId);
