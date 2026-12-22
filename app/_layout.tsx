@@ -475,7 +475,7 @@ function AppNavigation() {
                 {/* The delivery acknowledgement receipt, issued at the door (gridgo-rider#152). */}
                 <Stack.Screen
                   name="order/acknowledgement-receipt"
-                  options={pushedScreenOptions("Acknowledgement receipt")}
+                  options={pushedScreenOptions("Delivery receipt")}
                 />
                 {/*
                   Approving an order (gridgo-client#248): the record of what
