@@ -32,6 +32,7 @@ import { acceptedOn, warningCopy } from "@/lib/artworkGuidance";
 import { lineName, lineOptionLabels } from "@/lib/basket";
 import { quantityUnit } from "@/lib/colourPricing";
 import { linkDisplay, linkLabel, lineArtworkLinks } from "@/lib/designLink";
+import { documentPagesSummary } from "@/lib/documentPages";
 import { installationId } from "@/lib/legalContext";
 import { quantityLine as listingQuantityLine } from "@/lib/listing";
 import { layoutLabel } from "@/lib/printLayout";
@@ -114,6 +115,7 @@ export type ApprovalReviewItem = {
   name: string;
   quantity: string;
   specs: string[];
+  pages?: string;
   artwork: string[];
   instructions: string | null;
   /** Upload warnings the client accepted, with when. */
@@ -165,6 +167,7 @@ export function cartLineReview(line: CartLineRecord): ApprovalReviewItem {
         ? listingQuantityLine(line.listing!, line.quantity)
         : quantityLine(line.quantity, line.quantityMode),
     specs,
+    ...(line.documentPages ? { pages: documentPagesSummary(line.documentPages) } : {}),
     artwork,
     instructions: line.specialInstructions?.trim() || null,
     acceptedWarnings: acceptedWarningLines(line.artworkGuidance),
@@ -195,6 +198,7 @@ export function snapshotReview(snapshot: ApprovalSnapshot | null | undefined): A
       name: item.itemNameSnapshot?.trim() || "Item",
       quantity: quantityLine(item.quantity, item.quantityMode),
       specs,
+      ...(item.documentPages ? { pages: documentPagesSummary(item.documentPages) } : {}),
       artwork: [
         ...fileIds.map((fileId, at) => fileName(fileId, fileIds.length > 1 ? `Artwork file ${at + 1}` : "Artwork file")),
         ...links.map(linkLine),

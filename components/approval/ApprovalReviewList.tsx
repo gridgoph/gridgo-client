@@ -19,16 +19,17 @@ export function ApprovalReviewList({ items }: { items: ApprovalReviewItem[] }) {
           key={item.key}
           className={index > 0 ? "gap-1 border-t border-outline-subtle pt-3" : "gap-1"}
         >
-          <View className="flex-row items-baseline justify-between gap-3">
-            <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">{item.name}</Text>
-            <Text className="text-caption text-text-secondary">{item.quantity}</Text>
+          <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <Text className="min-w-[112px] flex-1 text-body font-bold text-text-primary">{item.name}</Text>
+            <Text className="max-w-full text-caption text-text-secondary">{item.quantity}</Text>
           </View>
           {item.specs.length ? (
             <Text className="text-caption text-text-secondary">{item.specs.join(" · ")}</Text>
           ) : null}
+          {item.pages ? <Text className="text-caption font-medium text-text-primary">{item.pages}</Text> : null}
           {item.artwork.length ? (
             item.artwork.map((line, at) => (
-              <Text key={`${line}-${at}`} className="text-caption text-text-secondary" numberOfLines={1}>
+              <Text key={`${line}-${at}`} className="text-caption text-text-secondary">
                 {line}
               </Text>
             ))
@@ -38,8 +39,8 @@ export function ApprovalReviewList({ items }: { items: ApprovalReviewItem[] }) {
           {item.instructions ? (
             <Text className="text-caption text-text-secondary">Note: {item.instructions}</Text>
           ) : null}
-          {item.acceptedWarnings.map((line) => (
-            <Text key={line} className="text-caption text-warning">
+          {item.acceptedWarnings.map((line, at) => (
+            <Text key={`${line}-${at}`} className="text-caption text-warning">
               {line}
             </Text>
           ))}

@@ -114,6 +114,15 @@ describe("what the client is shown before approving", () => {
     });
   });
 
+  it("shows the selected pages in the approval and only the recorded range in a saved record", () => {
+    const documentPages = { total: 3, range: "1, 3", printed: 2 };
+    expect(cartLineReview(line({ documentPages })).pages).toBe("Pages 1, 3 · 2 per copy");
+    const [record] = snapshotReview({ items: [{ documentPages }] });
+    expect(record.pages).toBe("Pages 1, 3 · 2 per copy");
+    const [legacy] = snapshotReview({ items: [{ measurement: { pages: 2 } }] });
+    expect(legacy.pages).toBeUndefined();
+  });
+
   it("counts a packaged product in packs and pieces, as the order screen did", () => {
     const review = cartLineReview(
       line({ quantity: 2, listing: checkoutListing({ name: "Business cards", pricingUnit: "per_package", packageQty: 100 }) }),
