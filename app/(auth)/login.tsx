@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SignInArt } from "@/components/icons/SignInArt";
 import { AuthDivider } from "@/components/auth/AuthDivider";
 import { ProviderButtons } from "@/components/auth/ProviderButtons";
-import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
+import { OTP_KEYBOARD_CLEARANCE, OtpCodeStep } from "@/components/auth/OtpCodeStep";
 import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRedirect";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen, KEYBOARD_CARET_GAP } from "@/components/FormScreen";
@@ -532,7 +532,7 @@ export default function LoginScreen() {
     <FormScreen
       edges={["bottom"]}
       contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
-      bottomOffset={caretGap(step === "credentials")}
+      bottomOffset={step === "verifyCode" ? OTP_KEYBOARD_CLEARANCE : caretGap(step === "credentials")}
     >
       <View
         className={step === "credentials" ? "gg-page gap-4 py-4" : "gg-page gap-7 py-8"}

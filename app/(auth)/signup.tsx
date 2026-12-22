@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, type TextInput, View } from "react-native";
 
 import { AuthDivider } from "@/components/auth/AuthDivider";
-import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
+import { OTP_KEYBOARD_CLEARANCE, OtpCodeStep } from "@/components/auth/OtpCodeStep";
 import { ProviderButtons } from "@/components/auth/ProviderButtons";
 import { AuthLandingRedirect, useAuthLanding } from "@/components/AuthLandingRedirect";
 import { PrintSticker } from "@/components/PrintSticker";
@@ -337,6 +337,7 @@ export default function SignupScreen() {
     <FormScreen
       edges={["bottom"]}
       contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
+      bottomOffset={verifying ? OTP_KEYBOARD_CLEARANCE : undefined}
     >
       <View className="gg-page gap-5 py-4" style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}>
         {verifying ? (

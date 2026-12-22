@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -21,6 +21,13 @@ type Props = {
   busyLabel?: string;
   error?: ReactNode;
 };
+
+/**
+ * `FormScreen`'s `bottomOffset` while a code is typed: from the caret down past
+ * Resend and the submit button, which the number pad hid on a small iPhone.
+ * iOS also floats its own Go key above the pad.
+ */
+export const OTP_KEYBOARD_CLEARANCE = Platform.OS === "ios" ? 212 : 156;
 
 /**
  * The emailed / MFA one-time code. Not the password-recovery field.

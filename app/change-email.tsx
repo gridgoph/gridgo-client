@@ -9,7 +9,7 @@ import { FormScreen } from "@/components/FormScreen";
 import { LoadingOverlay } from "@/components/LoadingOverlay";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
-import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
+import { OTP_KEYBOARD_CLEARANCE, OtpCodeStep } from "@/components/auth/OtpCodeStep";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
 import {
@@ -175,7 +175,7 @@ export default function ChangeEmailScreen() {
 
   if (pending) {
     return (
-      <FormScreen overScrollMode="never" overlay={<LoadingOverlay visible={busy} label={action === "resend" ? "Sending a new code…" : "Checking that code…"} />}>
+      <FormScreen overScrollMode="never" bottomOffset={OTP_KEYBOARD_CLEARANCE} overlay={<LoadingOverlay visible={busy} label={action === "resend" ? "Sending a new code…" : "Checking that code…"} />}>
         <View className="gg-page gap-6 pb-16 pt-4">
           <OtpCodeStep
             heading="Check your new email"
