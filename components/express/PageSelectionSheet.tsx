@@ -65,7 +65,7 @@ export function PageSelectionSheet({
           <ChoiceChips
             label="Pages"
             options={[
-              { value: "all", label: `All ${total}` },
+              { value: "all", label: total === 1 ? "Page 1" : `All ${total}` },
               { value: "range", label: "Choose pages" },
             ]}
             value={ranged ? "range" : "all"}

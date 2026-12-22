@@ -112,7 +112,7 @@ it("draws a one-page file's settings with its paper warning, and holds Looks rig
   expect(
     screen.getByText("B&W rate · based on your file"),
   ).toBeTruthy();
-  expect(screen.getByLabelText("Pages: All 1. Change pages")).toBeTruthy();
+  expect(screen.getByLabelText("Pages: 1. Change pages")).toBeTruthy();
   expect(screen.getByText("1 copy")).toBeTruthy();
   expect(screen.getByText("Fix or keep the warning first")).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: "Looks right" }).props.accessibilityState).toMatchObject({ disabled: true });

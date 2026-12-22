@@ -239,7 +239,7 @@ export function ExpressRow({
   children,
   trailing,
 }: {
-  icon: LucideIcon | "receipt" | "wallet" | "pin";
+  icon: LucideIcon | "receipt" | "wallet" | "pin" | "members";
   title: string;
   value: string;
   open?: boolean;
@@ -253,6 +253,8 @@ export function ExpressRow({
   const colors = useThemeColors();
   const reducedMotion = useReducedMotion();
   const folds = children !== undefined;
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 280 || (title.length + value.length > 30 && width < 412);
   const glyph = typeof Icon === "string"
     ? <PrintSticker name={Icon} size={28} />
     : <Icon size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />;
@@ -260,10 +262,12 @@ export function ExpressRow({
     <View className={divided ? "border-t border-outline-subtle" : undefined}>
       {trailing ? (
         // An inline control is its own button; the row around it is not one.
-        <View className="min-h-12 flex-row items-center gap-3 px-4 py-2.5">
-          {glyph}
-          <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">{title}</Text>
-          <View className="max-w-[68%] shrink">{trailing}</View>
+        <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5">
+          <View className="max-w-full flex-row items-center gap-3">
+            {glyph}
+            <Text className="min-w-0 shrink text-body font-medium text-text-primary">{title}</Text>
+          </View>
+          <View className="max-w-full shrink">{trailing}</View>
         </View>
       ) : (
         <Pressable
@@ -275,10 +279,12 @@ export function ExpressRow({
           style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
         >
           {glyph}
-          <Text className="text-body font-medium text-text-primary">{title}</Text>
-          <Text className={Icon === "receipt" ? "min-w-0 flex-1 text-right text-body-lg font-bold text-text-primary" : "min-w-0 flex-1 text-right text-body text-text-secondary"}>
-            {value}
-          </Text>
+          <View className={stacked ? "min-w-0 flex-1 gap-0.5" : "min-w-0 flex-1 flex-row items-center gap-3"}>
+            <Text className="text-body font-medium text-text-primary">{title}</Text>
+            <Text className={`${stacked ? "" : "min-w-0 flex-1 text-right"} ${Icon === "receipt" ? "text-body-lg font-bold text-text-primary" : "text-body text-text-secondary"}`}>
+              {value}
+            </Text>
+          </View>
           <View style={folds && open ? { transform: [{ rotate: "180deg" }] } : folds ? undefined : { transform: [{ rotate: "-90deg" }] }}>
             <ChevronDown size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
           </View>

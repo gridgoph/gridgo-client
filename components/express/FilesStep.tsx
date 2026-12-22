@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { CircleAlert, CircleCheck, FolderOpen, Link2, Smartphone, Undo2, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 
 import { A3PaperAsk } from "@/components/express/A3PaperAsk";
 import { ExpressLinkField, ExpressLinkRow } from "@/components/express/ExpressLinks";
@@ -43,6 +43,8 @@ function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boole
   const fromPrices = useExpress((state) => state.fromPrices);
   const print = prints.find((row) => row.fileId === file.fileId);
   const problem = expressFileProblem(file);
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 300;
   const pages = filePageCount(file);
   const paper = filePaperName(file.detected);
   const image = file.detectedContentType.startsWith("image/");
@@ -57,7 +59,7 @@ function FileRow({ file, divided, offersA3 }: { file: StoredFile; divided: boole
   return (
     <View className={divided ? "border-t border-outline-subtle" : undefined}>
       <View className="flex-row items-center gap-3 py-2 pl-4">
-        <PrintSticker name={image ? "photo" : "document"} size={38} />
+        {compact ? null : <PrintSticker name={image ? "photo" : "document"} size={38} />}
         <View className="min-w-0 flex-1">
           <Text className="text-body font-medium text-text-primary">
             {file.originalFilename}
@@ -376,9 +378,9 @@ export function FilesStep({ focused = true }: { focused?: boolean }) {
         <Text className="text-caption text-error" accessibilityRole="alert">
           {pickError}
         </Text>
-      ) : (
+      ) : (ownOrder || empty || full) ? (
         <Text className="text-caption text-text-muted">{hint}</Text>
-      )}
+      ) : null}
       {scanCopyEnabled ? (
         <PaperCopyEntryButton
           disabled={!empty}

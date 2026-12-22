@@ -289,7 +289,7 @@ function PagesCopiesNote({
     ? `Pages: ${total}`
     : print.pageRange
       ? `Pages: ${print.pageRange}`
-      : `Pages: All ${total}`;
+      : total === 1 ? "Pages: 1" : `Pages: All ${total}`;
   const noted = print.note.trim().length > 0;
   return (
     <View className="flex-row gap-2">

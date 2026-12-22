@@ -1766,16 +1766,20 @@ export const useExpress = create<ExpressState>((set, get) => ({
   },
 
   startGroupFiles: async (groupId, saved) => {
-    get().reset();
+    const owner = expressFlow();
     const files: api.StoredFile[] = [];
     try {
-      for (const setting of saved) files.push(await api.getFile(setting.fileId));
+      for (const setting of saved) {
+        files.push(await api.getFile(setting.fileId));
+        if (owner !== expressFlow()) return "Open the group again to edit these files.";
+      }
     } catch (error) {
       return userFacingError(error, "Your files could not be opened. Add them again.");
     }
     const prints = saved.map((setting) =>
       savedPrint(files.find((row) => row.fileId === setting.fileId) as api.StoredFile, setting),
     );
+    get().reset();
     set({
       group: { id: groupId },
       // Group files keep the released whole-file colour switch.

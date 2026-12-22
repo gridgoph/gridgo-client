@@ -30,7 +30,9 @@ it("says to tick Looks right when the continue button is tapped first, and does 
   expect(button.props.accessibilityState?.disabled).not.toBe(true);
   expect(button.props.accessibilityHint).toBe("Tick Looks right first.");
   // Operable, so drawn readable: a secondary button in primary ink, never the faded 38% primary.
-  expect(button.props.className).toBe("gg-btn-secondary");
+  expect(button.props.className).toContain("gg-btn-secondary");
+  expect(button.props.className).toContain("h-auto");
+  expect(button.props.className).toContain("min-h-11");
   expect(button.props.className).not.toContain("gg-disabled");
   expect(screen.getByText("Choose who prints it").props.className).toContain("text-text-primary");
   fireEvent.press(button);

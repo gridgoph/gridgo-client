@@ -13,7 +13,7 @@ import {
   TriangleAlert,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 
 import { A3PaperAsk } from "@/components/express/A3PaperAsk";
 import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
@@ -547,6 +547,8 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
   const plans = prints.some((print) => print.product === "plans");
   const where = { place, fulfilment };
   const [nudged, setNudged] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 285;
 
   const now = fromPrices[fromKey(prints, where)];
   const before =
@@ -576,14 +578,14 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
 
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-      <View className="flex-row items-center gap-3">
+      <View className={stacked ? "gap-1" : "flex-row items-center gap-3"}>
         <Pressable
           onPress={() => useExpress.getState().setTicked(!ticked)}
           disabled={!tickable}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: ticked, disabled: !tickable }}
           accessibilityLabel="Looks right"
-          className={tickable ? "min-h-11 min-w-0 flex-1 flex-row items-center gap-3" : "gg-disabled min-h-11 min-w-0 flex-1 flex-row items-center gap-3"}
+          className={`min-h-11 min-w-0 flex-row items-center gap-3 ${stacked ? "" : "flex-1"} ${tickable ? "" : "gg-disabled"}`}
         >
           <View
             className={
@@ -596,12 +598,12 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
           </View>
           <View className="min-w-0 flex-1">
             <Text className="text-body-lg font-bold text-text-primary">Looks right</Text>
-            <Text testID="preview-looks-right-subtitle" className="text-caption text-text-secondary" numberOfLines={2}>
+            <Text testID="preview-looks-right-subtitle" className="text-caption text-text-secondary">
               {looksRightSubtitle}
             </Text>
           </View>
         </Pressable>
-        <View className="items-end">
+        <View className={stacked ? "flex-row flex-wrap items-center justify-between gap-x-2" : "max-w-[46%] items-end"}>
           <Text className="text-caption text-text-secondary">{pagesLine(effectiveFiles, prints)}</Text>
           {livePrice ? (
             <Text className="text-caption font-bold text-text-primary">{livePrice}</Text>
@@ -635,12 +637,12 @@ function OneScreenFooter({ onContinue }: { onContinue: () => void }) {
  * with the tick. Only a send in flight is truly disabled.
  */
 function waitingButton(ticked: boolean, busy: boolean): string {
-  if (!ticked) return "gg-btn-secondary";
-  return busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary";
+  const look = !ticked ? "gg-btn-secondary" : busy ? "gg-btn-primary gg-disabled" : "gg-btn-primary";
+  return `${look} h-auto min-h-11 py-2`;
 }
 
 function waitingLabel(ticked: boolean): string {
-  return ticked ? "text-button text-action-yellow-on" : "text-button text-text-primary";
+  return ticked ? "shrink text-center text-button text-action-yellow-on" : "shrink text-center text-button text-text-primary";
 }
 
 const TICK_FIRST = "Tick Looks right first.";
@@ -702,19 +704,21 @@ function ClassicFooter({
   const price = draft.status === "ready" && draft.key === key && !shopPrices ? draft.draft.quote.clientItemSubtotalMinor : null;
   const pricing = draft.status === "loading" || (draft.status === "ready" && draft.key !== key);
   const [nudged, setNudged] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 285;
   return (
     <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-      <View className="flex-row items-center gap-3">
-        <View className="min-w-0 flex-1">
+      <View className={stacked ? "gap-1" : "flex-row items-center gap-3"}>
+        <View className={stacked ? undefined : "min-w-0 flex-1"}>
           <CheckboxRow
             checked={ticked}
             onChange={(next) => useExpress.getState().setTicked(next)}
-            disabled={!tickable}
+            disabled={!tickable || busy}
             label="Looks right"
             hint={tickable ? undefined : a3Pending ? "Choose A3 or A4 first" : "Fix or keep the warning first"}
           />
         </View>
-        <View className="items-end" accessible accessibilityLabel={price != null ? `Printing ${formatPhp(price)}` : pagesLine(files, prints)}>
+        <View className={stacked ? "flex-row flex-wrap items-center justify-between gap-x-2" : "max-w-[46%] items-end"}>
           <Text className="text-caption text-text-muted">{pagesLine(files, prints)}</Text>
           {price != null || pricing ? (
             <Text className="text-body-lg font-bold text-text-primary">{price != null ? formatPhp(price) : "…"}</Text>

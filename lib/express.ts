@@ -657,7 +657,7 @@ export function printSummary(print: ExpressPrint, totalPages: number | null): {
   note: string;
 } {
   return {
-    pages: print.pageRange ? `Pages ${print.pageRange}` : totalPages ? `All ${totalPages}` : "All",
+    pages: print.pageRange ? `Pages ${print.pageRange}` : totalPages === 1 ? "1" : totalPages ? `All ${totalPages}` : "All",
     paper: paperLabel(print.paper),
     printAs: `${print.colour === "bw" ? "B&W" : "Colour"}, ${print.sides === "one" ? "one side" : "two sides"}`,
     layout: layoutLabel(print.layout),
