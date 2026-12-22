@@ -31,6 +31,7 @@ import { useOrderResume } from "@/store/orderResume";
 import { usePickerResume } from "@/store/pickerResume";
 import { markSignupPending } from "@/store/signupFlow";
 import { usePriorities } from "@/store/priorities";
+import { usePrivacyRequests } from "@/store/privacyRequests";
 import { clearRequestStepPrefetch } from "@/lib/requestStepPrefetch";
 import { useLegalConsent } from "@/store/legalConsent";
 import { clearBoardCache } from "@/lib/shopBoards";
@@ -465,6 +466,9 @@ api.onUnauthorized(() => {
 // Synchronous identity boundary: old inbox data is gone before new screens render.
 useSession.subscribe((state, previous) => {
   if (state.user !== previous.user) accountReadSequence++;
+  if ((state.signingOut && !previous.signingOut) || state.user?.id !== previous.user?.id) {
+    usePrivacyRequests.getState().reset();
+  }
   // The basket goes on a real sign-out, and when a different account signs in
   // (`claim`). An empty `user` alone is neither: every launch starts with one
   // while the session restores, and forgetting the basket then is #150.

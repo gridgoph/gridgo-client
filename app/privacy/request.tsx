@@ -12,6 +12,7 @@ import { SecondaryButton } from "@/components/SecondaryButton";
 import { useThemeColors } from "@/hooks/useTheme";
 import { legalDate, openRequestOf, PRIVACY_KINDS } from "@/lib/legal";
 import { usePrivacyRequests } from "@/store/privacyRequests";
+import { useSession } from "@/store/session";
 
 const MAX_DETAILS = 4000;
 
@@ -23,9 +24,14 @@ const MAX_DETAILS = 4000;
  * the account holder before anything is sent.
  */
 export default function PrivacyRequestScreen() {
-  const colors = useThemeColors();
   const params = useLocalSearchParams<{ kind?: string }>();
   const kind = params.kind === "correction" ? "correction" : "access";
+  const owner = useSession((state) => state.user?.id);
+  return <PrivacyForm key={`${owner}:${kind}`} kind={kind} />;
+}
+
+function PrivacyForm({ kind }: { kind: "access" | "correction" }) {
+  const colors = useThemeColors();
   const copy = PRIVACY_KINDS[kind];
 
   const sending = usePrivacyRequests((state) => state.sending);
@@ -42,7 +48,7 @@ export default function PrivacyRequestScreen() {
   const open = openRequestOf(requests, kind);
   const missingDetails = copy.detailsRequired && !details.trim();
 
-  if (sent) {
+  if (sent?.kind === kind) {
     const due = legalDate(sent.dueAt);
     return (
       <FormScreen>
@@ -56,8 +62,7 @@ export default function PrivacyRequestScreen() {
               {due ? `GRIDGO will answer by ${due}.` : "GRIDGO will answer as soon as it can."}
             </Text>
             <Text className="text-body text-text-secondary">
-              Operations check it is you first, so they may contact you on your sign-in email.
-              You can follow it on Your data.
+              Check your email for identity verification. Track this request in Your data.
             </Text>
           </View>
           <SecondaryButton label="Back to Your data" onPress={() => router.back()} />
@@ -79,26 +84,23 @@ export default function PrivacyRequestScreen() {
         {open ? (
           <View className="gg-panel gap-1">
             <Text className="text-body font-medium text-text-primary">
-              You already asked on {legalDate(open.requestedAt) ?? "an earlier day"}
+              Open request{legalDate(open.requestedAt) ? ` from ${legalDate(open.requestedAt)}` : ""}
             </Text>
             <Text className="text-body text-text-secondary">
-              That request is still open
-              {legalDate(open.dueAt) ? `, due by ${legalDate(open.dueAt)}` : ""}. Send another
-              only if you have something to add.
+              {legalDate(open.dueAt) ? `Answer due by ${legalDate(open.dueAt)}. ` : ""}Send another only to add details.
             </Text>
           </View>
         ) : null}
 
         <FormField
           label={copy.detailsLabel}
-          helper={copy.detailsHelper}
+          helper={details.length >= MAX_DETAILS - 200 ? `${MAX_DETAILS - details.length} characters left` : copy.detailsHelper}
           optional={!copy.detailsRequired}
         >
           <TextField
             value={details}
             onChangeText={setDetails}
             accessibilityLabel={copy.detailsLabel}
-            placeholder={copy.detailsRequired ? "What is wrong, and what it should be" : undefined}
             multiline
             maxLength={MAX_DETAILS}
             editable={!sending}

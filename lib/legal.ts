@@ -278,27 +278,27 @@ export type PrivacyKindCopy = {
 export const PRIVACY_KINDS: Record<Exclude<PrivacyRequestKind, "deletion">, PrivacyKindCopy> = {
   access: {
     title: "See my data",
-    detail: "Ask for a copy of the personal data GRIDGO holds about you",
+    detail: "Get a copy of your personal data",
     explain:
-      "GRIDGO will check it is you, then send you a copy of the personal data it holds about you: your account, orders, addresses and messages.",
+      "After verifying your identity, GRIDGO sends a copy of your account details, orders, addresses and messages.",
     detailsLabel: "Anything in particular?",
     detailsHelper: "For example, only your orders from this year.",
     detailsRequired: false,
   },
   correction: {
     title: "Correct my data",
-    detail: "Tell GRIDGO about something it has wrong",
+    detail: "Fix a mistake in your records",
     explain:
-      "Say what is wrong and what it should be. Your name and number you can fix yourself in Your details; use this for anything else.",
+      "Tell us what’s wrong and what to change. You can edit your name and mobile number in Your details.",
     detailsLabel: "What should GRIDGO correct?",
-    detailsHelper: "For example: the delivery address on order GG-1234 is missing the floor.",
+    detailsHelper: "For example, add the 3rd floor to the address on order GG-1234.",
     detailsRequired: true,
   },
 };
 
 export const DELETION_ROW = {
   title: "Delete my account",
-  detail: "Ask GRIDGO to delete your account and personal data",
+  detail: "Review deletion and confirm your identity",
 };
 
 /**
