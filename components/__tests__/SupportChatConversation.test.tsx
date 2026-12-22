@@ -22,11 +22,15 @@ const mockAvoidingProps = jest.fn();
 
 jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual("react");
+    useEffect(effect, [effect]);
+  },
   useRouter: () => ({ back: jest.fn(), canGoBack: () => true }),
 }));
 
 jest.mock("react-native-keyboard-controller", () => {
-  const { View } = require("react-native");
+  const { View } = jest.requireActual("react-native");
   return {
     KeyboardAvoidingView: (props: Record<string, unknown>) => {
       mockAvoidingProps(props);

@@ -1,6 +1,7 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollView } from "react-native";
 
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { isAtChatEnd, shouldRepinOnResize } from "@/lib/chatScroll";
 
 /**
@@ -9,6 +10,9 @@ import { isAtChatEnd, shouldRepinOnResize } from "@/lib/chatScroll";
  * (`lib/chatScroll.ts`, gridgo-client#128).
  */
 export function useChatTranscriptEnd() {
+  const reduced = useReducedMotion();
+  const reducedRef = useRef(reduced);
+  useEffect(() => { reducedRef.current = reduced; }, [reduced]);
   const listRef = useRef<ScrollView>(null);
   const followingEnd = useRef(true);
   const viewportHeight = useRef<number | null>(null);
@@ -20,6 +24,7 @@ export function useChatTranscriptEnd() {
       viewportHeight: layoutMeasurement.height,
       contentHeight: contentSize.height,
     });
+    return followingEnd.current;
   }, []);
 
   const keepEndInView = useCallback((event: LayoutChangeEvent) => {
@@ -37,13 +42,17 @@ export function useChatTranscriptEnd() {
 
   /** After new messages land: follow them only if the reader was at the end. */
   const followNewMessages = useCallback((animated: boolean) => {
-    if (followingEnd.current) requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated }));
+    if (!followingEnd.current) return false;
+    requestAnimationFrame(() => {
+      if (followingEnd.current) listRef.current?.scrollToEnd({ animated: animated && !reducedRef.current });
+    });
+    return true;
   }, []);
 
   /** After the client sends: their own message always comes into view. */
   const jumpToEnd = useCallback(() => {
     followingEnd.current = true;
-    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: !reducedRef.current }));
   }, []);
 
   return { listRef, trackEnd, keepEndInView, keepEndOnGrow, followNewMessages, jumpToEnd };

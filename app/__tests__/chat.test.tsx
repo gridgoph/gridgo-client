@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -45,6 +45,8 @@ const mockGetSupportChatMe = jest.fn<Promise<SupportChatMe>, unknown[]>(async ()
   unreadCount: 0,
 }));
 const mockGetSupportChatThread = jest.fn();
+const mockGetMoreSupportMessages = jest.fn();
+const mockOpenStream = jest.fn();
 const mockOpenSupportChatThread = jest.fn();
 const mockSendSupportChatMessage = jest.fn();
 const mockDeleteSupportChatThread = jest.fn();
@@ -59,6 +61,7 @@ jest.mock("@/lib/api", () => ({
   uploadFile: (...args: unknown[]) => mockUploadFile(...args),
   ApiError: jest.requireActual("@/lib/api").ApiError,
   getSupportChatMe: (...args: unknown[]) => mockGetSupportChatMe(...args),
+  getMoreSupportMessages: (...args: unknown[]) => mockGetMoreSupportMessages(...args),
   getSupportChatThread: (...args: unknown[]) => mockGetSupportChatThread(...args),
   openSupportChatThread: (...args: unknown[]) => mockOpenSupportChatThread(...args),
   sendSupportChatMessage: (...args: unknown[]) => mockSendSupportChatMessage(...args),
@@ -73,7 +76,10 @@ jest.mock("@/lib/nativeModules", () => ({
 }));
 
 jest.mock("@/lib/supportChatStream", () => ({
-  openSupportChatStream: () => ({ close: jest.fn() }),
+  openSupportChatStream: (options: unknown) => {
+    mockOpenStream(options);
+    return { close: jest.fn() };
+  },
 }));
 
 function renderInSafeArea(ui: ReactElement) {
@@ -112,6 +118,8 @@ beforeEach(() => {
   mockOpenSupportChatThread.mockReset();
   mockSendSupportChatMessage.mockReset();
   mockGetSupportChatThread.mockReset();
+  mockGetMoreSupportMessages.mockReset();
+  mockOpenStream.mockClear();
   mockUploadFile.mockReset();
   mockGetDocumentAsync.mockReset().mockResolvedValue({
     canceled: false,
@@ -263,6 +271,57 @@ describe("a chat thread route", () => {
     expect(mockUploadFile).toHaveBeenCalledTimes(1);
     expect(mockSendSupportChatMessage).toHaveBeenCalledTimes(2);
     expect(mockSendSupportChatMessage).toHaveBeenLastCalledWith("Please check", historyThread.id, { attachmentFileIds: ["sample1"] });
+  });
+
+  it("pages to the newest reply, keeps live replies and searches every page without another request", async () => {
+    mockParams = { thread: historyThread.id };
+    const first = Array.from({ length: 100 }, (_, i) => ({
+      id: `message-${i}`, threadId: historyThread.id, body: `Note ${i}`, mine: true, createdAt: historyThread.createdAt,
+    }));
+    const reply = { ...first[0], id: "reply", mine: false, body: "Artwork is ready." };
+    const live = { ...reply, id: "live", body: "Please check both sides." };
+    let finish!: (value: unknown) => void;
+    mockGetSupportChatThread.mockResolvedValue({ thread: historyThread, messages: first });
+    mockGetMoreSupportMessages.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    mockMarkSupportChatRead.mockRejectedValueOnce(new Error("offline"));
+    await renderInSafeArea(<ChatThreadScreen />);
+    await waitFor(() => expect(mockGetMoreSupportMessages).toHaveBeenCalledWith(historyThread.id, "message-99"));
+    expect(screen.queryByLabelText("Send")).toBeNull();
+    await act(async () => {
+      const { onEvent } = mockOpenStream.mock.calls[0][0];
+      onEvent({ thread: { id: "different" }, message: { ...reply, threadId: "different", body: "Wrong thread" } });
+      onEvent({ thread: historyThread, message: live });
+      finish({ messages: [first[99], reply, live] });
+    });
+    expect(await screen.findByText(reply.body)).toBeTruthy();
+    expect(screen.getAllByText(live.body)).toHaveLength(1);
+    expect(screen.getAllByText("Note 99")).toHaveLength(1);
+    expect(screen.queryByText("Wrong thread")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Operations, conversation details"));
+    await fireEvent.changeText(screen.getByLabelText("Search this chat"), " ARTwork ");
+    expect(screen.getByText("1 result")).toBeTruthy();
+    expect(screen.getByText(reply.body)).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Clear search"));
+    expect(screen.getByText("No photos in this chat yet.")).toBeTruthy();
+    expect(mockGetSupportChatThread).toHaveBeenCalledTimes(1);
+    expect(mockGetMoreSupportMessages).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops on a repeated cursor and recovers after a retry even if marking read fails", async () => {
+    mockParams = { thread: historyThread.id };
+    const first = Array.from({ length: 100 }, (_, i) => ({
+      id: String(i), threadId: historyThread.id, body: `Note ${i}`, mine: true, createdAt: historyThread.createdAt,
+    }));
+    mockGetSupportChatThread.mockResolvedValue({ thread: historyThread, messages: first });
+    mockGetMoreSupportMessages.mockResolvedValueOnce({ messages: first }).mockResolvedValueOnce({ messages: [] });
+    mockMarkSupportChatRead.mockRejectedValueOnce(new Error("offline"));
+    await renderInSafeArea(<ChatThreadScreen />);
+    await screen.findByText("Could not load chat");
+    expect(screen.queryByLabelText("Send")).toBeNull();
+    await fireEvent.press(screen.getByText("Try again"));
+    expect(await screen.findByText("Note 99")).toBeTruthy();
+    expect(mockGetMoreSupportMessages).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Could not load chat")).toBeNull();
   });
 
   it("sends into that conversation", async () => {

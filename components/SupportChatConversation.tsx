@@ -1,16 +1,14 @@
-import { Fragment, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useState } from "react";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { Stack, useRouter } from "expo-router";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import {
   Alert,
+  BackHandler,
   Keyboard,
   ScrollView,
   Text,
   View,
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from "react-native";
 import { ImagePlus } from "lucide-react-native";
 
@@ -26,13 +24,13 @@ import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { formatTimelineStamp } from "@/lib/relativeTime";
 import * as api from "@/lib/api";
 import { useChatDraft } from "@/hooks/useChatDraft";
-import { isAtChatEnd, shouldRepinOnResize } from "@/lib/chatScroll";
+import { useChatTranscriptEnd } from "@/hooks/useChatTranscriptEnd";
+import { useSupportConversation } from "@/hooks/useSupportConversation";
+import { SecondaryButton } from "@/components/SecondaryButton";
+import { SkeletonBlock } from "@/components/Skeleton";
 import { SUPPORT_CHAT_IMAGE_PURPOSE } from "@/lib/chatImages";
 import { userFacingError } from "@/lib/copy";
-import { openSupportChatStream } from "@/lib/supportChatStream";
-import { useSupportChatStore } from "@/store/supportChat";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
-
 
 export function SupportChatConversation({
   threadId,
@@ -46,133 +44,42 @@ export function SupportChatConversation({
   peerRole?: string;
 }) {
   const router = useRouter();
-  const setUnreadCount = useSupportChatStore((s) => s.setUnreadCount);
-  const listRef = useRef<ScrollView>(null);
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
-  const followingEnd = useRef(true);
-  const viewportHeight = useRef<number | null>(null);
-  const [activeId, setActiveId] = useState<string | undefined>(threadId);
-  const [messages, setMessages] = useState<api.SupportChatMessage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { listRef, trackEnd, keepEndInView, keepEndOnGrow, followNewMessages, jumpToEnd } = useChatTranscriptEnd();
+  const [newReply, setNewReply] = useState(false);
+  const onReply = useCallback(() => {
+    if (!followNewMessages(true)) setNewReply(true);
+  }, [followNewMessages]);
+  const { activeId, messages, loading, error, retry, append } = useSupportConversation(threadId, onReply);
   const { draft, setDraft, pending, clearPending, sending, sendError, attach, send } =
     useChatDraft(SUPPORT_CHAT_IMAGE_PURPOSE, orderRef ? `Order #${orderRef} ` : "");
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResult, setSearchResult] = useState<{
-    threadId: string;
-    query: string;
-    messages: api.SupportChatMessage[];
-  } | null>(null);
-  const [photoResult, setPhotoResult] = useState<{
-    threadId: string;
-    photos: api.SupportChatAttachment[];
-  } | null>(null);
-  const currentThreadId = threadId || activeId;
-  const searchResults = searchResult?.threadId === currentThreadId && searchResult?.query === query.trim()
-    ? searchResult.messages : [];
-  const photos = photoResult?.threadId === currentThreadId ? photoResult?.photos ?? [] : [];
-
-  const adopt = useCallback((next: api.SupportChatMessage[]) => {
-    setMessages(next);
-    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: false }));
-  }, []);
-
-  const load = useCallback(async () => {
-    try {
-      if (threadId) {
-        const detail = await api.getSupportChatThread(threadId);
-        setActiveId(detail.thread.id);
-        adopt(detail.messages);
-        const read = await api.markSupportChatRead(detail.thread.id);
-        if (typeof read.unreadCount === "number") setUnreadCount(read.unreadCount);
-        else {
-          const me = await api.getSupportChatMe();
-          setUnreadCount(me.unreadCount ?? me.threads?.reduce((sum, row) => sum + row.unreadCount, 0) ?? 0);
-        }
-        return;
-      }
-      const me = await api.getSupportChatMe();
-      setActiveId(me.thread?.id);
-      adopt(me.messages);
-      if (me.thread) {
-        const read = await api.markSupportChatRead(me.thread.id);
-        setUnreadCount(read.unreadCount ?? me.unreadCount ?? 0);
-      } else {
-        setUnreadCount(me.unreadCount ?? 0);
-      }
-    } catch (err) {
-      setError(userFacingError(err, "Could not open Operations. Check this phone’s connection and try again."));
-    } finally {
-      setLoading(false);
-    }
-  }, [adopt, setUnreadCount, threadId]);
 
   useEffect(() => {
-    const timer = setTimeout(() => setSearchQuery(query), 250);
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- A network read on mount: every state it sets lands after the response, not in the effect body.
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    const stream = openSupportChatStream({
-      onEvent: (event) => {
-        if (activeId && event.thread.id !== activeId) return;
-        setActiveId(event.thread.id);
-        setMessages((current) => {
-          if (current.some((row) => row.id === event.message.id)) return current;
-          return [...current, event.message];
-        });
-        if (event.message.mine) return;
-        void api.markSupportChatRead(event.thread.id).then((result) => {
-          if (typeof result.unreadCount === "number") setUnreadCount(result.unreadCount);
-        }).catch(() => {});
-        requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-      },
+    if (!detailsOpen) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setDetailsOpen(false);
+      return true;
     });
-    return () => stream.close();
-  }, [activeId, setUnreadCount]);
-
-  const trackEnd = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
-    followingEnd.current = isAtChatEnd({
-      offsetY: contentOffset.y,
-      viewportHeight: layoutMeasurement.height,
-      contentHeight: contentSize.height,
-    });
-  }, []);
-
-  const keepEndInView = useCallback((event: LayoutChangeEvent) => {
-    const next = event.nativeEvent.layout.height;
-    if (shouldRepinOnResize(viewportHeight.current, next, followingEnd.current)) {
-      listRef.current?.scrollToEnd({ animated: false });
-    }
-    viewportHeight.current = next;
-  }, []);
+    return () => back.remove();
+  }, [detailsOpen]);
 
   function sendMessage() {
     void send(async (body, fileIds) => {
       const posted = fileIds.length
         ? await api.sendSupportChatMessage(body, activeId, { attachmentFileIds: fileIds })
         : await api.sendSupportChatMessage(body, activeId);
-      setActiveId(posted.thread.id);
-      setMessages((current) => (
-        current.some((row) => row.id === posted.message.id) ? current : [...current, posted.message]
-      ));
-      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+      append(posted.message);
+      setNewReply(false);
+      jumpToEnd();
     }, (err) => userFacingError(err, "Couldn’t send. Try again."));
   }
 
   const removeChat = useCallback(() => {
     if (!activeId) return;
     Alert.alert(
-      "Are you sure you want to delete this chat?",
-      "This conversation and its photos are removed for everyone in it.",
+      "Delete chat?",
+      "This removes all messages and photos for everyone in this chat.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -180,51 +87,15 @@ export function SupportChatConversation({
           style: "destructive",
           onPress: () => {
             void api.deleteSupportChatThread(activeId)
-              .then(() => router.back())
+              .then(() => router.canGoBack() ? router.back() : router.replace("/chat"))
               .catch((err) => {
-                setError(userFacingError(err, "Could not delete this chat. Try again."));
+                Alert.alert("Couldn’t delete chat", userFacingError(err, "Try again in a moment."));
               });
           },
         },
       ],
     );
   }, [activeId, router]);
-
-
-  useEffect(() => {
-    const id = threadId || activeId;
-    if (!id) return;
-    let cancelled = false;
-    void api.getSupportChatThread(id, { media: true })
-      .then((detail) => {
-        if (!cancelled) setPhotoResult({
-          threadId: id,
-          photos: detail.messages.flatMap((message) => message.attachments ?? []),
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setPhotoResult({ threadId: id, photos: [] });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeId, threadId, messages.length]);
-
-  useEffect(() => {
-    const id = threadId || activeId;
-    if (!id || !searchQuery.trim()) return;
-    let cancelled = false;
-    void api.getSupportChatThread(id, { q: searchQuery })
-      .then((detail) => {
-        if (!cancelled) setSearchResult({ threadId: id, query: searchQuery.trim(), messages: detail.messages });
-      })
-      .catch(() => {
-        if (!cancelled) setSearchResult({ threadId: id, query: searchQuery.trim(), messages: [] });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeId, searchQuery, threadId]);
 
   return (
     <Screen edges={["bottom"]}>
@@ -235,7 +106,7 @@ export function SupportChatConversation({
               icon="chat"
               name={peerName}
               expanded={detailsOpen}
-              onDetails={activeId ? () => {
+              onDetails={activeId && !error && !loading ? () => {
                 Keyboard.dismiss();
                 setDetailsOpen((open) => !open);
               } : undefined}
@@ -249,81 +120,78 @@ export function SupportChatConversation({
         style={{ flex: 1 }}
       >
         <View className="gg-page flex-1 gap-3 pb-2 pt-1">
-          {detailsOpen ? (
-            <ConversationDetails
-              name={peerName}
-              subtitle={peerRole}
-              searchValue={query}
-              onSearchValueChange={setQuery}
-              searchResults={searchResults}
-              photos={photos}
-              onDelete={removeChat}
-            />
+          {loading ? (
+            <View className="gap-3 pt-4" accessible accessibilityLabel="Loading chat" accessibilityState={{ busy: true }}>
+              <SkeletonBlock className="h-14 w-2/3 rounded-card" />
+              <SkeletonBlock className="h-14 w-1/2 self-end rounded-card" />
+            </View>
+          ) : error ? (
+            <ScrollView className="flex-1" contentContainerClassName="pt-4 pb-6">
+              <ErrorState label="Could not load chat" body={error} onRetry={retry} />
+            </ScrollView>
+          ) : detailsOpen ? (
+            <ConversationDetails name={peerName} subtitle={peerRole} messages={messages} onDelete={removeChat} />
           ) : (
             <>
-              {error && !loading ? (
-                <ErrorState
-                  label="Could not load chat"
-                  body={error}
-                  onRetry={() => {
-                    setError(null);
-                    setLoading(true);
-                    void load();
-                  }}
-                />
-              ) : (
-                <ScrollView
-                  ref={listRef}
-                  testID="support-chat-transcript"
-                  className="flex-1"
-                  contentContainerClassName={messages.length ? "grow justify-end gap-3 pb-2" : "grow justify-center gap-3 pb-2"}
-                  keyboardShouldPersistTaps="handled"
-                  onScroll={trackEnd}
-                  scrollEventThrottle={32}
-                  onLayout={keepEndInView}
-                >
-                  {!loading && messages.length === 0 ? (
-                    <View className="items-center gap-2 px-6 py-4">
-                      <Text className="text-center text-h3 font-bold text-text-primary">How can we help?</Text>
-                      <Text className="text-center text-body text-text-secondary">
-                        Send a message or share a photo. Operations will reply here.
-                      </Text>
-                    </View>
-                  ) : (
-                    messages.map((message, index) => {
-                      const previous = messages[index - 1];
-                      const at = new Date(message.createdAt);
-                      const last = previous && new Date(previous.createdAt);
-                      const showTime = !last || at.toDateString() !== last.toDateString()
-                        || at.getTime() - last.getTime() >= 15 * 60_000;
-                      const stamp = formatTimelineStamp(at);
-                      return (
-                        <Fragment key={message.id}>
-                          {showTime ? (
-                            <Text className="py-1 text-center text-caption text-text-secondary">{stamp}</Text>
-                          ) : null}
-                          <View className={message.mine ? "flex-row justify-end" : "flex-row items-end gap-2"}>
-                            {message.mine ? null : message.senderImageUrl ? (
-                              <ChatAvatar name={peerName} imageUrl={message.senderImageUrl} />
-                            ) : (
-                              <QuickActionIcon name="chat" size={28} disabled={false} />
-                            )}
-                            <OrderChatBubble
-                              mine={message.mine}
-                              body={message.body}
-                              spokenBy={`${message.mine ? "You" : peerName}, ${stamp}`}
-                              attachments={message.attachments?.map((attachment) => (
-                                <ChatPhoto key={attachment.fileId} attachment={attachment} />
-                              ))}
-                            />
-                          </View>
-                        </Fragment>
-                      );
-                    })
-                  )}
-                </ScrollView>
-              )}
-
+              <ScrollView
+                ref={listRef}
+                testID="support-chat-transcript"
+                className="flex-1"
+                contentContainerClassName={messages.length ? "grow justify-end gap-3 pb-2" : "grow justify-center gap-3 pb-2"}
+                keyboardShouldPersistTaps="handled"
+                onContentSizeChange={keepEndOnGrow}
+                onScroll={(event) => {
+                  if (trackEnd(event) && newReply) setNewReply(false);
+                }}
+                scrollEventThrottle={32}
+                onLayout={keepEndInView}
+              >
+                {messages.length === 0 ? (
+                  <View className="items-center gap-2 px-6 py-4">
+                    <Text className="text-center text-h3 font-bold text-text-primary">How can we help?</Text>
+                    <Text className="text-center text-body text-text-secondary">
+                      Send a message or share a photo. Operations will reply here.
+                    </Text>
+                  </View>
+                ) : (
+                  messages.map((message, index) => {
+                    const previous = messages[index - 1];
+                    const at = new Date(message.createdAt);
+                    const last = previous && new Date(previous.createdAt);
+                    const showTime = !last || at.toDateString() !== last.toDateString()
+                      || at.getTime() - last.getTime() >= 15 * 60_000;
+                    const stamp = formatTimelineStamp(at);
+                    return (
+                      <Fragment key={message.id}>
+                        {showTime ? (
+                          <Text className="py-1 text-center text-caption text-text-secondary">{stamp}</Text>
+                        ) : null}
+                        <View className={message.mine ? "flex-row justify-end" : "flex-row items-end gap-2"}>
+                          {message.mine ? null : message.senderImageUrl ? (
+                            <ChatAvatar name={peerName} imageUrl={message.senderImageUrl} />
+                          ) : (
+                            <QuickActionIcon name="chat" size={28} disabled={false} />
+                          )}
+                          <OrderChatBubble
+                            mine={message.mine}
+                            body={message.body}
+                            spokenBy={`${message.mine ? "You" : peerName}, ${stamp}`}
+                            attachments={message.attachments?.map((attachment) => (
+                              <ChatPhoto key={attachment.fileId} attachment={attachment} />
+                            ))}
+                          />
+                        </View>
+                      </Fragment>
+                    );
+                  })
+                )}
+              </ScrollView>
+              {newReply ? (
+                <SecondaryButton label="See new messages" onPress={() => {
+                  setNewReply(false);
+                  jumpToEnd();
+                }} />
+              ) : null}
               {sendError ? (
                 <Text className="text-caption text-error" accessibilityRole="alert" accessibilityLiveRegion="polite">
                   {sendError}

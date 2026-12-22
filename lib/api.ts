@@ -6657,6 +6657,15 @@ export async function getSupportChatThread(
   );
 }
 
+/** Message pages are oldest first. The thread response contains only the first 100. */
+export function getMoreSupportMessages(threadId: string, after: string): Promise<{
+  messages: SupportChatMessage[];
+}> {
+  return request(
+    `/support-chat/threads/${encodeURIComponent(threadId)}/messages?after=${encodeURIComponent(after)}&limit=100`,
+  );
+}
+
 export async function openSupportChatThread(): Promise<{ thread: SupportChatThread }> {
   return request("/support-chat/me/threads", {
     method: "POST",
