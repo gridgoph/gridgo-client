@@ -618,6 +618,20 @@ export function buildMapHtml(model: MapModel): string {
       map.__ggPicked = true;
       applyModel(MODEL);
       notify({ type: 'pin', lat: lat, lng: lng });
+      // Only after release. Keep the zoom level and the exact coordinates,
+      // moving just enough to clear the locate button and map attribution.
+      if (map.panBy && map.latLngToContainerPoint && map.getSize) {
+        var size = map.getSize();
+        var pt = map.latLngToContainerPoint([lat, lng]);
+        var attr = document.querySelector('.leaflet-control-attribution');
+        var attrH = attr && attr.offsetHeight || 0;
+        var zoom = document.querySelector('.leaflet-control-zoom');
+        var zoomRect = zoom && zoom.getBoundingClientRect ? zoom.getBoundingClientRect() : null;
+        var bottom = zoomRect && pt.x + 17 >= zoomRect.left ? Math.max(attrH, size.y - zoomRect.top) : attrH;
+        // 34 x 48 marker with tip at (17,45). The native locate button occupies the first 56px.
+        var offset = computeSelectedPan(pt.x, pt.y - 21, 34, 48, size.x, size.y, 56, 0, bottom, null);
+        if (offset[0] || offset[1]) map.panBy(offset, { animate: false });
+      }
     }
 
     // A finger held still on the map (not on a chip) for LONG_PRESS_MS drops
