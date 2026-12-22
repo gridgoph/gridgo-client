@@ -76,7 +76,7 @@ it("says what came of a pack, and never claims a file it did not get", async () 
   api.eventPackRequest.mockResolvedValue({ url: "https://api.example/pack", headers: {} });
   save.mockResolvedValueOnce({ kind: "saved", message: "Downloaded sample-week-statement.pdf." });
   await store().pack(EVENT, "pdf");
-  expect(save).toHaveBeenCalledWith({ url: "https://api.example/pack", headers: {} }, "sample-week-statement.pdf", "application/pdf");
+  expect(save).toHaveBeenCalledWith({ url: "https://api.example/pack", headers: {} }, "sample-week-statement.pdf", "application/pdf", expect.any(Function));
   expect(store().packNotice).toEqual({ id: "ev_1", tone: "success", message: "Downloaded sample-week-statement.pdf." });
   save.mockResolvedValueOnce({ kind: "refused", status: 500, body: "" });
   await store().pack(EVENT, "csv");
@@ -85,6 +85,17 @@ it("says what came of a pack, and never claims a file it did not get", async () 
   await store().pack(EVENT, "csv");
   expect(store().packNotice?.message).toMatch(/Check your connection/);
   expect(store().packing).toBeNull();
+});
+
+it("discards an event file and its notice on a session change", async () => {
+  api.eventPackRequest.mockResolvedValue({ url: "https://api.example/pack", headers: {} });
+  save.mockImplementationOnce(async () => {
+    useSession.setState({ user: null });
+    return { kind: "saved", message: "Old download" };
+  });
+  await store().pack(EVENT, "pdf");
+  expect(save.mock.calls[0][3]()).toBe(false);
+  expect(store()).toMatchObject({ packing: null, packNotice: null });
 });
 
 it("names the file for the event", () => {

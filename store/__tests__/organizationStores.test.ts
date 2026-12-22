@@ -1,8 +1,10 @@
 import { ApiError, type ClientOrganization, type OrganizationStatement } from "@/lib/api";
+import { saveSignedInFile } from "@/lib/fileSave";
 import { useOrganization } from "@/store/organization";
 import { useSession } from "@/store/session";
 import { requestedPeriod, useStatements } from "@/store/statements";
 
+jest.mock("@/lib/fileSave", () => ({ ...jest.requireActual("@/lib/fileSave"), saveSignedInFile: jest.fn() }));
 jest.mock("@/lib/api", () => {
   const actual = jest.requireActual("@/lib/api");
   return {
@@ -10,6 +12,7 @@ jest.mock("@/lib/api", () => {
     getOrganization: jest.fn(),
     confirmOrganizationOfficer: jest.fn(),
     getOrganizationStatement: jest.fn(),
+    statementExportRequest: jest.fn(),
   };
 });
 
@@ -97,6 +100,38 @@ describe("the statement", () => {
     expect(api.getOrganizationStatement).toHaveBeenLastCalledWith({ kind: "this_month" });
     useStatements.getState().setKind("this_quarter");
     expect(api.getOrganizationStatement).toHaveBeenLastCalledWith({ kind: "this_quarter" });
+  });
+
+  it("exports the exact statement dates rather than rolling a preset at midnight", async () => {
+    api.getOrganizationStatement.mockResolvedValue(STATEMENT);
+    api.statementExportRequest.mockResolvedValue({ url: "https://api.example/statement", headers: {} });
+    jest.mocked(saveSignedInFile).mockResolvedValueOnce({ kind: "saved", message: "Saved statement." });
+    await useStatements.getState().load();
+    await useStatements.getState().exportAs("pdf");
+    expect(api.statementExportRequest).toHaveBeenCalledWith({ kind: "custom", from: "2026-10-01", to: "2026-10-31" }, "pdf");
+    expect(saveSignedInFile).toHaveBeenCalledWith(
+      expect.anything(), "organization-statement-2026-10-01-2026-10-31.pdf", "application/pdf", expect.any(Function),
+    );
+    expect(useStatements.getState().exportNotice?.message).toBe("Saved statement.");
+  });
+
+  it.each(["date", "account", "sign-out"] as const)("cancels a private export on %s change", async (change) => {
+    api.getOrganizationStatement.mockResolvedValue(STATEMENT);
+    api.statementExportRequest.mockResolvedValue({ url: "https://api.example/statement", headers: {} });
+    await useStatements.getState().load();
+    jest.mocked(saveSignedInFile).mockImplementationOnce(async (_request, _name, _mime, active) => {
+      expect(active()).toBe(true);
+      if (change === "date") useStatements.getState().setCustom({ from: "2026-10-02", to: "2026-10-15" });
+      if (change === "account") useSession.setState({ user: null });
+      if (change === "sign-out") useSession.setState({ signingOut: true });
+      return { kind: "saved", message: "Old file" };
+    });
+    const first = useStatements.getState().exportAs("csv");
+    await useStatements.getState().exportAs("pdf");
+    await first;
+    expect(api.statementExportRequest).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(saveSignedInFile).mock.calls[0][3]()).toBe(false);
+    expect(useStatements.getState()).toMatchObject({ exporting: null, exportNotice: null, statement: null });
   });
 
   it("waits for a whole custom range before asking", () => {

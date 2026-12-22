@@ -17,6 +17,7 @@ import * as api from "@/lib/api";
 import type { AcknowledgementReceipt, AcknowledgementReceiptPayment, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { refusalCode, saveSignedInFile } from "@/lib/fileSave";
+import { privateFileScope } from "@/lib/privateFileScope";
 import { isJobComplete } from "@/lib/jobComplete";
 
 export const ACK_RECEIPT_TITLE = "Acknowledgement receipt";
@@ -325,11 +326,14 @@ export async function downloadAcknowledgementReceipt(
   receipt: Pick<AcknowledgementReceipt, "orderId" | "arNumber">,
 ): Promise<DownloadResult> {
   try {
+    const isCurrent = privateFileScope();
     const outcome = await saveSignedInFile(
       await api.acknowledgementReceiptDownloadRequest(receipt.orderId),
       `${receipt.arNumber}.pdf`,
       "application/pdf",
+      isCurrent,
     );
+    if (!isCurrent() || outcome.kind === "cancelled") return { ok: true, message: null };
     if (outcome.kind === "unavailable") return { ok: false, message: RECEIPT_DOWNLOAD_NEEDS_REBUILD };
     if (outcome.kind === "refused") return { ok: false, message: refusedMessage(outcome.status, outcome.body) };
     return { ok: true, message: outcome.message };

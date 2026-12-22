@@ -1,3 +1,4 @@
+import { invalidatePrivateFiles } from "@/lib/privateFileScope";
 import { clearExpressReceipts, useQrShown } from "@/store/expressReceipt";
 import { useCashRepayment } from "@/store/cashRepayment";
 import { useAddressDeletion } from "@/store/addressDeletion";
@@ -476,6 +477,7 @@ api.onUnauthorized(() => {
 useSession.subscribe((state, previous) => {
   if (state.user !== previous.user) accountReadSequence++;
   if ((state.signingOut && !previous.signingOut) || state.user?.id !== previous.user?.id) {
+    invalidatePrivateFiles();
     usePrivacyRequests.getState().reset();
     useAccountDeletion.getState().reset();
     // Rights, signatures and sample photos are decisions by this client only.

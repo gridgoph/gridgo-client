@@ -14,10 +14,10 @@ export function ownedReads() {
     cancel: () => sequence.forEach((value, key) => sequence.set(key, value + 1)),
     run: async <T>(key: string, read: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: unknown } | null> => {
       const ownerId = useSession.getState().user?.id ?? null;
-      if (!ownerId) return null;
+      if (!ownerId || useSession.getState().signingOut) return null;
       const mine = (sequence.get(key) ?? 0) + 1;
       sequence.set(key, mine);
-      const current = () => sequence.get(key) === mine && useSession.getState().user?.id === ownerId;
+      const current = () => sequence.get(key) === mine && !useSession.getState().signingOut && useSession.getState().user?.id === ownerId;
       try {
         const value = await read();
         return current() ? { ok: true, value } : null;
@@ -31,6 +31,6 @@ export function ownedReads() {
 /** Runs when somebody else, or nobody, is signed in. */
 export function onAccountChange(reset: () => void): void {
   useSession.subscribe((state, previous) => {
-    if (state.user?.id !== previous.user?.id) reset();
+    if ((state.signingOut && !previous.signingOut) || state.user?.id !== previous.user?.id) reset();
   });
 }

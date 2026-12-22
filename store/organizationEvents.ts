@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import { listOrders, type Order } from "@/lib/api";
 import { refusalCode, saveSignedInFile } from "@/lib/fileSave";
+import { privateFileScope } from "@/lib/privateFileScope";
 import { onAccountChange, ownedReads } from "@/lib/ownedReads";
 import { memberErrorMessage, refusal } from "@/lib/organizationMembers";
 import * as events from "@/lib/organizationMembersApi";
@@ -74,6 +75,7 @@ const empty = () => ({
 });
 
 const reads = ownedReads();
+let packSequence = 0;
 
 function takenOrders(error: unknown): string[] {
   const body = (error as { body?: unknown } | null)?.body as { orderIds?: unknown } | undefined;
@@ -197,6 +199,8 @@ export const useOrganizationEvents = create<State>((set, get) => ({
 
   pack: async (event, format) => {
     if (get().packing) return;
+    const sequence = ++packSequence;
+    const isCurrent = privateFileScope(() => sequence === packSequence);
     set({ packing: `${event.id}:${format}`, packNotice: null });
     const notice = async (): Promise<PackNotice | null> => {
       try {
@@ -205,7 +209,9 @@ export const useOrganizationEvents = create<State>((set, get) => ({
           await events.eventPackRequest(event.id, format),
           name,
           format === "pdf" ? "application/pdf" : "text/csv",
+          isCurrent,
         );
+        if (outcome.kind === "cancelled") return null;
         if (outcome.kind === "saved") return outcome.message ? { id: event.id, tone: "success", message: outcome.message } : null;
         if (outcome.kind === "unavailable") return { id: event.id, tone: "error", message: EXPORT_NEEDS_REBUILD };
         return {
@@ -220,10 +226,12 @@ export const useOrganizationEvents = create<State>((set, get) => ({
         return { id: event.id, tone: "error", message: "GRIDGO could not prepare that file. Check your connection and try again." };
       }
     };
-    set({ packNotice: await notice(), packing: null });
+    const packNotice = await notice();
+    if (isCurrent()) set({ packNotice, packing: null });
   },
 
   reset: () => {
+    packSequence++;
     reads.cancel();
     set(empty());
   },
