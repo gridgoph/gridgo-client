@@ -77,7 +77,7 @@ export function ButtonBase({
       disabled={disabled}
       accessibilityRole="button"
       // Android only overwrites a previous busy description with a nonempty native label.
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? (busy == null ? undefined : label)}
       accessibilityHint={accessibilityHint}
       // Keep an explicit false after the spinner stops, even when the label stays the same.
       accessibilityState={busy == null ? { disabled: Boolean(disabled) } : { disabled: Boolean(disabled), busy }}
