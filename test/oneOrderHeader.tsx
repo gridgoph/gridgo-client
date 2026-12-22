@@ -51,7 +51,7 @@ export async function walkOrderHeaders(os: "ios" | "android" | "web", mode: "now
     return <Stack>
       <Stack.Screen name="services" options={serviceScreenOptions()} />
       <Stack.Screen name="order/[id]" options={pushedScreenOptions("Order")} />
-      <Stack.Screen name="express/order/[id]" options={{ ...pushedScreenOptions("Express order", { bell: false }), ...expressHeaderOptions }} />
+      <Stack.Screen name="express/order/[id]" options={{ ...pushedScreenOptions("Order", { bell: false }), ...expressHeaderOptions }} />
     </Stack>;
   }
   const header = (title: string) => waitFor(() => expect(navigation.current?.getCurrentOptions()).toMatchObject({ title }));

@@ -19,15 +19,13 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { Linking, Pressable, Share, Text, View } from "react-native";
+import { Linking, Pressable, Share, Text, useWindowDimensions, View } from "react-native";
 
 import { DeliveryMap } from "@/components/DeliveryMap";
-import { RatingForm, type RatedShop } from "@/components/express/ShopRating";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { copyText } from "@/lib/copyText";
 import { HOME_PICKUP_STREET_PENDING, type HomePickupPlace } from "@/lib/homePrinter";
-import type { RatingBody } from "@/lib/shopRatings";
 import {
   directionsUrl,
   formatPickupCode,
@@ -41,38 +39,47 @@ const RAIL_ICONS: LucideIcon[] = [Send, Printer, Package, Hand];
 export function ExpressRail({ index, pickup }: { index: number; pickup: boolean }) {
   const colors = useThemeColors();
   const labels = RAIL_LABELS(pickup);
+  const { width, fontScale } = useWindowDimensions();
+  // Give the active stop the full line once a word no longer fits its quarter.
+  const fullLabels = width - 40 >= labels.length * 64 * fontScale;
+  const progress = `Step ${index + 1} of ${labels.length}: ${labels[index]}`;
   return (
-    <View className="flex-row items-start" accessible accessibilityLabel={`Step ${index + 1} of 4: ${labels[index]}`}>
-      {labels.map((label, stop) => {
-        const Icon = RAIL_ICONS[stop];
-        const done = stop < index;
-        const current = stop === index;
-        return (
-          <View key={label} className="flex-1 items-center gap-1">
-            <View className="w-full flex-row items-center">
-              <View className={stop === 0 ? "h-0.5 flex-1" : stop <= index ? "h-0.5 flex-1 bg-accent" : "h-0.5 flex-1 bg-outline"} />
-              <View
-                className={
-                  current
-                    ? "h-10 w-10 items-center justify-center rounded-pill bg-action-yellow"
-                    : done
-                      ? "h-10 w-10 items-center justify-center rounded-pill bg-accent"
-                      : "h-10 w-10 items-center justify-center rounded-pill border border-outline bg-surface"
-                }
-              >
-                <Icon
-                  size={18}
-                  color={current ? colors.actionYellowOn : done ? colors.accentOn : colors.textMuted}
-                  strokeWidth={2}
-                  aria-hidden
-                />
+    <View className="gap-2" accessible accessibilityLabel={progress}>
+      <View className="flex-row items-start">
+        {labels.map((label, stop) => {
+          const Icon = RAIL_ICONS[stop];
+          const done = stop < index;
+          const current = stop === index;
+          return (
+            <View key={label} className="flex-1 items-center gap-1">
+              <View className="w-full flex-row items-center">
+                <View className={stop === 0 ? "h-0.5 flex-1" : stop <= index ? "h-0.5 flex-1 bg-accent" : "h-0.5 flex-1 bg-outline"} />
+                <View
+                  className={
+                    current
+                      ? "h-10 w-10 items-center justify-center rounded-pill bg-action-yellow"
+                      : done
+                        ? "h-10 w-10 items-center justify-center rounded-pill bg-accent"
+                        : "h-10 w-10 items-center justify-center rounded-pill border border-outline bg-surface"
+                  }
+                >
+                  <Icon
+                    size={18}
+                    color={current ? colors.actionYellowOn : done ? colors.accentOn : colors.textMuted}
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                </View>
+                <View className={stop === 3 ? "h-0.5 flex-1" : stop < index ? "h-0.5 flex-1 bg-accent" : "h-0.5 flex-1 bg-outline"} />
               </View>
-              <View className={stop === 3 ? "h-0.5 flex-1" : stop < index ? "h-0.5 flex-1 bg-accent" : "h-0.5 flex-1 bg-outline"} />
+              {fullLabels ? (
+                <Text className={current ? "text-center text-caption font-bold text-text-primary" : "text-center text-caption text-text-muted"}>{label}</Text>
+              ) : null}
             </View>
-            <Text className={current ? "text-caption font-bold text-text-primary" : "text-caption text-text-muted"}>{label}</Text>
-          </View>
-        );
-      })}
+          );
+        })}
+      </View>
+      {!fullLabels ? <Text className="text-center text-caption font-bold text-text-primary">{progress}</Text> : null}
     </View>
   );
 }
@@ -263,42 +270,6 @@ export function HomePrinterCard({
           </Pressable>
         ) : null}
       </View>
-    </View>
-  );
-}
-
-/**
- * The rating after pickup, kept on the order page when the panel was put away
- * with Not now (report 18CA1296). The same form as the panel.
- */
-export function RatingCard({
-  orderId,
-  shop,
-  onRated,
-  onReportProblem,
-  rate = null,
-  title,
-}: {
-  orderId: string;
-  shop?: RatedShop | null;
-  onRated: () => void;
-  onReportProblem?: () => void;
-  /** Where the stars go; the order's own review unless a group sends private feedback. */
-  rate?: ((body: RatingBody) => Promise<unknown>) | null;
-  title?: string;
-}) {
-  return (
-    <View className="gg-card">
-      <RatingForm
-        shop={shop}
-        orderId={orderId}
-        onRated={onRated}
-        onReportProblem={onReportProblem}
-        rate={rate}
-        title={title}
-        // A group's private feedback route takes no tag list.
-        tagsIn={rate ? "comment" : "list"}
-      />
     </View>
   );
 }

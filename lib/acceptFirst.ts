@@ -171,7 +171,7 @@ export function stageTitle(stage: AcceptFirstStage, input: { shop: string; home:
     case "receipt_kept":
       return "Checking your receipt";
     default:
-      return "Express order";
+      return "Order";
   }
 }
 

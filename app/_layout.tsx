@@ -460,7 +460,7 @@ function AppNavigation() {
                 />
                 <Stack.Screen
                   name="express/order/[id]"
-                  options={{ ...pushedScreenOptions("Express order", { bell: false }), ...expressHeaderOptions }}
+                  options={{ ...pushedScreenOptions("Order", { bell: false }), ...expressHeaderOptions }}
                 />
                 <Stack.Screen name="order/cash-repayment" options={pushedScreenOptions("Cash repayment")} />
                 <Stack.Screen name="order/[id]" options={pushedScreenOptions("Order")} />

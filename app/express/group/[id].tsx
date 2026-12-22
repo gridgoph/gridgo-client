@@ -8,7 +8,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DeliveryMap } from "@/components/DeliveryMap";
 import { ErrorState } from "@/components/ErrorState";
-import { RatingCard } from "@/components/express/ExpressOrderCards";
+import { RatingForm } from "@/components/express/ShopRating";
 import {
   arrivalLine,
   GroupCodeCard,
@@ -415,7 +415,8 @@ export default function GroupScreen() {
         ) : null}
 
         {done && !group.me.review && !rated ? (
-          <RatingCard
+          <RatingForm
+            key={view?.orderId ?? group.id}
             orderId={view?.orderId ?? group.id}
             title={host ? "How was the group order?" : "How did your prints turn out?"}
             rate={(body) => api.reviewExpressGroup(group.id, body)}

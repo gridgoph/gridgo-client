@@ -20,7 +20,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { AcceptFirstScreen } from "@/components/express/AcceptFirstScreen";
 import { PickupPinScreen, useShopFacts } from "@/components/express/PickupPinScreens";
 import { VoucherCashBlockedScreen } from "@/components/express/VoucherCashBlocked";
-import { RatingPrompt } from "@/components/express/ShopRating";
+import { RatingForm } from "@/components/express/ShopRating";
 import { FormScreen } from "@/components/FormScreen";
 import {
   ExpressHero,
@@ -28,7 +28,6 @@ import {
   FriendPassCard,
   HomePrinterCard,
   PickupCodeCard,
-  RatingCard,
   ShopCard,
 } from "@/components/express/ExpressOrderCards";
 import { GuideTarget } from "@/components/GuideTarget";
@@ -45,6 +44,7 @@ import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptF
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
 import { expressOrderLinks } from "@/lib/expressDesignLinks";
 import { serverClockKnown } from "@/lib/serverClock";
+import { canRate } from "@/lib/rating";
 import { pinGroups, pinStage, trackerOf } from "@/lib/orderTracker";
 import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 import { homePickupPlace, isHomePrinter, mappablePickup, printerPhrase } from "@/lib/homePrinter";
@@ -342,7 +342,7 @@ function ExpressOrderScreen() {
     const owed = replacement.refund?.status === "owed";
     return (
       <View className="flex-1 bg-canvas">
-        <Stack.Screen options={{ title: "Express order" }} />
+        <Stack.Screen options={{ title: "Order" }} />
         {headerEscape}
         {!owed && <SentStepLine current="done" />}
         <FormScreen contentContainerStyle={{ padding: 16, gap: 16 }}>
@@ -446,7 +446,7 @@ function ExpressOrderScreen() {
   const done = view.phase === "done";
   const windowOpen = order.state === "issue_window_open" || order.state === "delivered";
   // Express may be rated as soon as it is picked up (`tracker.ratingDue`); other orders once the window closes.
-  const rateable = !order.rated && (trackerOf(order)?.ratingDue === true || ["completed", "payout_released"].includes(order.state));
+  const rateable = !justRated && canRate(order);
 
   // Same files and settings, back on "Who prints it?" (A3 never moves by itself).
   const repick = async () => {
@@ -485,7 +485,7 @@ function ExpressOrderScreen() {
   return (
     <FormScreen contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
       {/* The accept-first panels title the header per stage; this view takes its own name back. */}
-      {isAcceptFirst(express) ? <Stack.Screen options={{ title: "Express order" }} /> : null}
+      {isAcceptFirst(express) ? <Stack.Screen options={{ title: "Order" }} /> : null}
       {headerEscape}
       {request && (done || view.phase === "ready" || view.phase === "printing") &&
         <OrderSummary order={order} request={request} />}
@@ -595,10 +595,10 @@ function ExpressOrderScreen() {
       {done && rateable ? (
         <AfterPickupRating
           order={order}
-          onReportProblem={details}
+          onReportProblem={windowOpen ? details : undefined}
           onRated={() => {
             setJustRated(true);
-            setOrder({ ...order, rated: true });
+            setOrder((current) => current && { ...current, rated: true });
           }}
         />
       ) : null}
@@ -637,36 +637,24 @@ function AfterPickupRating({
 }: {
   order: api.Order;
   onRated: () => void;
-  onReportProblem: () => void;
+  onReportProblem?: () => void;
 }) {
   const facts = useShopFacts(order);
   const hydrated = useRatingPrompt((state) => state.hydrated);
   const skipped = useRatingPrompt((state) => state.skipped.includes(order.id));
-  const [open, setOpen] = useState(true);
-  // The order names its shop and logo (gridgo-api#484); initials only when there is no logo.
-  const shop = { name: facts.name, home: facts.home, logoUrl: facts.logoUrl, logoCacheKey: facts.logoCacheKey, named: facts.name !== "the shop" };
-  const skip = () => {
-    setOpen(false);
-    useRatingPrompt.getState().skip(order.id);
-  };
-  const rated = () => {
-    setOpen(false);
-    onRated();
-  };
+  if (!hydrated) return null;
+  const skip = () => useRatingPrompt.getState().skip(order.id);
   return (
-    <>
-      <RatingCard orderId={order.id} shop={shop} onRated={rated} onReportProblem={onReportProblem} />
-      <RatingPrompt
-        open={open && hydrated && !skipped}
-        shop={shop}
-        orderId={order.id}
-        onRated={rated}
-        onSkip={skip}
-        onReportProblem={() => {
-          skip();
-          onReportProblem();
-        }}
-      />
-    </>
+    <RatingForm
+      key={order.id}
+      shop={{ name: facts.name, home: facts.home, logoUrl: facts.logoUrl, logoCacheKey: facts.logoCacheKey, named: facts.name !== "the shop" }}
+      orderId={order.id}
+      onRated={onRated}
+      onSkip={skipped ? undefined : skip}
+      onReportProblem={onReportProblem && (() => {
+        skip();
+        onReportProblem();
+      })}
+    />
   );
 }

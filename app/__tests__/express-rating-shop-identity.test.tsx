@@ -51,9 +51,9 @@ beforeEach(() => {
 it("names the shop and shows its logo from the order", async () => {
   jest.mocked(api.getOrder).mockResolvedValue(pickedUp({ shopName: SHOP_NAME, logo: LOGO }));
   await renderScreen(<ExpressOrderRoute />);
-  expect((await screen.findAllByText(`How was ${SHOP_NAME}?`)).length).toBe(2);
+  expect((await screen.findAllByText(`How was ${SHOP_NAME}?`)).length).toBe(1);
   const logos = screen.getAllByLabelText(`${SHOP_NAME} logo`);
-  expect(logos.length).toBe(2);
+  expect(logos.length).toBe(1);
   // expo-image hands its host view an array; the logo is cached under its file (no copies here).
   expect(logos[0].props.source).toEqual([{ uri: LOGO.downloadUrl, cacheKey: LOGO.fileId }]);
   expect(screen.queryByText("SC")).toBeNull();
@@ -62,13 +62,13 @@ it("names the shop and shows its logo from the order", async () => {
 it("falls back to initials only when the order has no logo", async () => {
   jest.mocked(api.getOrder).mockResolvedValue(pickedUp({ shopName: SHOP_NAME, logo: null }));
   await renderScreen(<ExpressOrderRoute />);
-  expect((await screen.findAllByText(`How was ${SHOP_NAME}?`)).length).toBe(2);
-  expect(screen.getAllByText("SC").length).toBe(2);
+  expect((await screen.findAllByText(`How was ${SHOP_NAME}?`)).length).toBe(1);
+  expect(screen.getAllByText("SC").length).toBe(1);
   expect(screen.queryByLabelText(`${SHOP_NAME} logo`)).toBeNull();
 });
 
 it("still says the shop when neither the order nor the phone knows its name", async () => {
   jest.mocked(api.getOrder).mockResolvedValue(pickedUp({}));
   await renderScreen(<ExpressOrderRoute />);
-  expect((await screen.findAllByText("How was the shop?")).length).toBe(2);
+  expect((await screen.findAllByText("How was the shop?")).length).toBe(1);
 });
