@@ -231,7 +231,7 @@ export function reorderArtworkNote(
 ): string | null {
   const parts: string[] = [];
   const source = CARRIED_FROM[from];
-  if (carried.length) parts.push(`${carried.join(", ")} came from ${source}. Remove it to use a different file.`);
+  if (carried.length) parts.push(`${carried.join(", ")} came from ${source}. Remove ${carried.length > 1 ? "them to use different files" : "it to use a different file"}.`);
   if (refused.length) parts.push(`${productName} does not take ${refused.join(", ")} from ${source}. Upload a file here instead.`);
   if (failed.length) parts.push(`${failed.join(", ")} from ${source} could not be added. Upload it here.`);
   return parts.length ? parts.join(" ") : null;
