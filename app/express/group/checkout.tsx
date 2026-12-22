@@ -34,7 +34,7 @@ import { checkPaymentReference } from "@/lib/payment";
 import { afterSheetClose } from "@/lib/sheet";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
 import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
-import { RECEIPT_SHORT, receiptIsShort, totalChangedMessage } from "@/lib/totalChanged";
+import { RECEIPT_SHORT, receiptIsShort, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
 import { VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
@@ -207,7 +207,8 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
   const ticked = !!prepared && reviewed === prepared;
   const [placing, setPlacing] = useState(false);
   const [reconciling, setReconciling] = useState(false);
-  const [placeError, setPlaceError] = useState<string | null>(null);
+  const [placeFailure, setPlaceError] = useState<string | TotalMoved | null>(null);
+  const placeError = placeErrorLine(placeFailure, prepared?.quote);
 
   useEffect(() => {
     useExpressPayment.getState().bind(owner);
@@ -274,7 +275,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
         setPlaceError(
           checked === "unavailable"
             ? VOUCHER_PRICE_UNAVAILABLE
-            : totalChangedMessage(prepared.quote, checked, !noCash && !cashSelected),
+            : { from: prepared.quote, to: checked, paidByQr: !noCash && !cashSelected },
         );
         return;
       }

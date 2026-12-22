@@ -179,7 +179,7 @@ import {
   memberPerkOf,
 } from "@/lib/memberships";
 import { apiErrorCode } from "@/lib/whoPrints";
-import { quoteChanged, receiptIsShort, reviewedBasket, totalChangedMessage } from "@/lib/totalChanged";
+import { quoteChanged, receiptIsShort, reviewedBasket, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
 import { VOUCHER_PRICE_UNAVAILABLE, voucherErrorMessage, voucherSettlesUpFront } from "@/lib/vouchers";
 import { discountLineLabel } from "@/lib/promotions";
 import { artworkSignature, checkKey, useDesignLink } from "@/store/designLink";
@@ -251,7 +251,7 @@ export default function CheckoutScreen() {
   const [placing, setPlacing] = useState(false);
   /** An answer the phone never heard: being looked up, or found placed. */
   const [placeStatus, setPlaceStatus] = useState<"checking" | "placed" | null>(null);
-  const [placeError, setPlaceError] = useState<string | null>(null);
+  const [placeFailure, setPlaceError] = useState<string | TotalMoved | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
   const [paymentGuide, setPaymentGuide] = useState<{ quote: string; step: "breakdown" | "proof" } | null>(null);
@@ -430,6 +430,7 @@ export default function CheckoutScreen() {
   const approvalDraft = useApproval((state) => (approvalScope ? state.drafts[approvalScope] : undefined));
   const approvalState = approvalMethod ? approvalStatus(approvalDraft, approvalMethod, reviewedVersion) : "given";
   const receiptMinor = useReceiptAmount(useCheckoutPayment, noProof ? null : proof.state.fileId, totals.downpaymentMinor, showQr);
+  const placeError = placeErrorLine(placeFailure, cart?.clientQuote ?? totals);
   const newTotalAsked = useNewTotals((state) => Boolean(cartId && state.asked[cartId]));
   const asksNewTotal = !approvalMethod && newTotalAsked;
   const blockers = placeOrderBlockers({
@@ -745,7 +746,7 @@ export default function CheckoutScreen() {
           useNewTotals.getState().ask(cartId);
           adopt(fresh);
           if (voucherHeld) void useVouchers.getState().load();
-          setPlaceError(totalChangedMessage(cart?.clientQuote ?? totals, fresh.clientQuote ?? now, !noProof));
+          setPlaceError({ from: cart?.clientQuote ?? totals, to: fresh.clientQuote ?? now, paidByQr: !noProof });
           return;
         }
       }

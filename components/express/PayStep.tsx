@@ -50,7 +50,7 @@ import { useNewTotals } from "@/store/newTotals";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
 import { NewTotalCheck } from "@/components/NewTotalCheck";
 import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
-import { RECEIPT_SHORT, receiptIsShort, totalChangedMessage } from "@/lib/totalChanged";
+import { RECEIPT_SHORT, receiptIsShort, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
 import { VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
@@ -481,9 +481,10 @@ function blockerLine(input: {
 
 type PaymentRefusal = { quote: api.ExpressQuote | null; qrOpensAt: string | null };
 
-function useCheckoutError(error: string | PaymentRefusal | null, quote: api.ExpressQuote | null) {
-  const now = useServerDeadlineNow(typeof error === "string" ? null : error?.qrOpensAt);
+function useCheckoutError(error: string | PaymentRefusal | TotalMoved | null, quote: api.ExpressQuote | null) {
+  const now = useServerDeadlineNow(error && typeof error !== "string" && "qrOpensAt" in error ? error.qrOpensAt : null);
   if (!error || typeof error === "string") return error;
+  if ("from" in error) return placeErrorLine(error, quote);
   if (error.quote !== quote) return null;
   const line = error.qrOpensAt
     ? expressPaymentLine(error.qrOpensAt, now)
@@ -503,7 +504,7 @@ export function PayFooter() {
   const changingVoucher = useVouchers((state) => state.changingCartId === draft?.cartId);
   const [busy, setBusy] = useState(false);
   const placing = useRef(false);
-  const [checkoutError, setError] = useState<string | PaymentRefusal | null>(null);
+  const [checkoutError, setError] = useState<string | PaymentRefusal | TotalMoved | null>(null);
   const error = useCheckoutError(checkoutError, quote);
   const [reconciling, setReconciling] = useState(false);
   const [placedNote, setPlacedNote] = useState<string | null>(null);
@@ -653,7 +654,7 @@ export function PayFooter() {
           }
           setError(checked === "unavailable"
             ? VOUCHER_PRICE_UNAVAILABLE
-            : totalChangedMessage(draft.quote, checked, !noCash && !payLater && !cashSelected));
+            : { from: draft.quote, to: checked, paidByQr: !noCash && !payLater && !cashSelected });
           return;
         }
       }

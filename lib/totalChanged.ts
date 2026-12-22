@@ -58,6 +58,20 @@ export function totalChangedMessage(shown: AmountsLike | null | undefined, fresh
   }`;
 }
 
+/** A total that moved at Place order: what the client last saw, what replaced it, and how they pay. */
+export type TotalMoved = { from: AmountsLike; to: AmountsLike; paidByQr: boolean };
+
+/**
+ * The line for a moved total, or a plain error as it stands. It names the total
+ * on screen now, so a second change never leaves the first one's amount up.
+ */
+export function placeErrorLine(error: string | TotalMoved | null, shown: AmountsLike | null | undefined): string | null {
+  if (!error || typeof error === "string") return error;
+  // Until the screen has the new quote it still shows the old one.
+  const now = shown && shown !== error.from ? shown : error.to;
+  return amountsOf(now) === amountsOf(error.from) && now !== error.to ? null : totalChangedMessage(error.from, now, error.paidByQr);
+}
+
 /**
  * A receipt belongs to the amount on screen when it was added. GRIDGO records
  * the whole amount due against it, so one for less can't go with a higher total.

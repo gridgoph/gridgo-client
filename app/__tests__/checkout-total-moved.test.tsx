@@ -153,6 +153,10 @@ it.each([
   jest.mocked(api.getCart).mockResolvedValue(moved(cart, -700));
   await press("Place this order");
   expect(api.checkoutCart).not.toHaveBeenCalled();
+  // The warning names the total on screen, not the first change's (A-37).
+  const total = (byMinor: number) => api.formatPhp(cart.clientQuote!.totalMinor! + byMinor).replace(/[.]/g, "\\.");
+  expect(screen.getByText(new RegExp(`changed from ${total(0)} to ${total(-700)}\\.`))).toBeTruthy();
+  expect(screen.queryByText(new RegExp(`to ${total(-500)}\\.`))).toBeNull();
   expect(agree).toBeTruthy();
   await fireEvent.press(screen.getByRole("checkbox", { name: /^I agree to the new total of ₱/ }));
   await press("Place this order");
