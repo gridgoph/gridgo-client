@@ -87,7 +87,7 @@ it("fills the prices in once the preview settles", async () => {
     }),
   );
   // The pins are redrawn in the live map page; the panel shows the priced read.
-  expect(await screen.findByText("1 printer near you · prices are your total")).toBeTruthy();
+  expect(await screen.findByText("1 printer available")).toBeTruthy();
 });
 
 // UX review of #529 (red): A4 -> A3 showed "36 shops print A3" from the A4 read.

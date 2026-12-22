@@ -39,8 +39,8 @@ it("says no printer can take it, and Order the regular way starts a regular docu
   });
   await renderScreen(<PrinterStep />);
 
-  expect(screen.getByText("No printer can take this Express order")).toBeTruthy();
-  expect(screen.getByText("1 shop near you is on the map, but can't take this Express order. Tap it to see why.")).toBeTruthy();
+  expect(screen.getByText("Express unavailable")).toBeTruthy();
+  expect(screen.getByText("Doesn't print this through Express")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Order the regular way" }));
   await waitFor(() =>
     expect(mockReplace).toHaveBeenCalledWith({

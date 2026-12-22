@@ -59,7 +59,7 @@ it("keeps polling during a slow preparation and removes Try again as soon as pri
   await act(async () => jest.advanceTimersByTimeAsync(550));
   expect(read).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  expect(screen.getByText("1 printer near you · prices are your total")).toBeTruthy();
+  expect(screen.getByText("1 printer available")).toBeTruthy();
 });
 
 it("clears Finding price… as soon as the preview settles on the first adaptive poll", async () => {

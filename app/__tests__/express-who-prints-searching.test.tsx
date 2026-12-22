@@ -44,7 +44,7 @@ async function answer(index: number, shops: api.ExpressShop[]) {
 }
 
 // gridgo-client#546 (2F759A08): the first read had not answered and the sheet
-// read "0 printers near you · prices are your total" over an empty map.
+// read "0 printers available" over an empty map.
 it("says it is looking for printers, never 0 printers, until the first read answers", async () => {
   seedWhoPrints({ fulfilment: "pickup", place: HOME, printers: null, shops: null });
   await renderScreen(<Route />);
@@ -54,7 +54,7 @@ it("says it is looking for printers, never 0 printers, until the first read answ
   // The route owns the read: one request, not one from the route and one from the step.
   expect(api.readExpressPrinters).toHaveBeenCalledTimes(1);
   await answer(0, ONE);
-  expect(await screen.findByText("1 printer near you · prices are your total")).toBeTruthy();
+  expect(await screen.findByText("1 printer available")).toBeTruthy();
 });
 
 it("says what it is looking for under Deliver and for shop-priced A3", async () => {
@@ -69,7 +69,7 @@ it("holds the count back while a new place is read, drops the old read, and show
   seedWhoPrints({ fulfilment: "pickup", place: HOME, printers: null, shops: null });
   await renderScreen(<Route />);
   await answer(0, ONE);
-  expect(await screen.findByText("1 printer near you · prices are your total")).toBeTruthy();
+  expect(await screen.findByText("1 printer available")).toBeTruthy();
 
   await act(async () => useExpress.getState().setPlace(OFFICE));
   expect(await screen.findByText("Looking for printers near you…")).toBeTruthy();
@@ -78,7 +78,7 @@ it("holds the count back while a new place is read, drops the old read, and show
   expect(reads[1].body.location).toEqual({ lat: OFFICE.lat, lng: OFFICE.lng });
 
   await answer(1, TWO);
-  expect(await screen.findByText("2 printers near you · prices are your total")).toBeTruthy();
+  expect(await screen.findByText("2 printers available")).toBeTruthy();
 });
 
 it("says a real zero as a result, with its own help", async () => {
@@ -105,7 +105,7 @@ it("says the kept list is being updated, then that it was not, with Try again ov
   seedWhoPrints({ fulfilment: "pickup", place: HOME, printers: null, shops: null });
   await renderScreen(<Route />);
   await answer(0, ONE);
-  expect(await screen.findByText("1 printer near you · prices are your total")).toBeTruthy();
+  expect(await screen.findByText("1 printer available")).toBeTruthy();
 
   await act(async () => void retryPrinters());
   expect(await screen.findByText("Updating printers near you…")).toBeTruthy();
@@ -124,7 +124,7 @@ it("shows the count again once the same place's read answers", async () => {
   await answer(0, ONE);
   await act(async () => void retryPrinters());
   await answer(1, TWO);
-  expect(await screen.findByText("2 printers near you · prices are your total")).toBeTruthy();
+  expect(await screen.findByText("2 printers available")).toBeTruthy();
 });
 
 // The only press in this file, so it goes last (see "Running and testing" in AGENTS.md).
@@ -135,5 +135,5 @@ it("reads the printers again from Try again, and shows what that read found", as
   fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
   expect(api.readExpressPrinters).toHaveBeenCalledTimes(2);
   await answer(1, ONE);
-  expect(await screen.findByText("1 printer near you · prices are your total")).toBeTruthy();
+  expect(await screen.findByText("1 printer available")).toBeTruthy();
 });

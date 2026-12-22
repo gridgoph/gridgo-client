@@ -89,7 +89,7 @@ describe("a Deliver map while GRIDGO's delivery is not running", () => {
   it("keeps Closed when delivery is not the question", () => {
     expect(printerPins([greyed], { selectedId: null, areas: {}, minimumMinor: null })[0].label).toBe("Closed");
     expect(unavailableWords(greyed)).toBe("Closed now");
-    expect(unavailableFootLine(2)).toBe("2 shops near you are on the map, but can't take this Express order. Tap one to see why.");
+    expect(unavailableFootLine(2)).toBe("2 shops found. Check availability or try a regular order.");
   });
 
   it("carries the same label and count onto a group", () => {

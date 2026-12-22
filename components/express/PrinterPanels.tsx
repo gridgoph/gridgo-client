@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { PrinterRow } from "@/components/express/PrinterCard";
 import { PrintSticker } from "@/components/PrintSticker";
 import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { PrimaryButton } from "@/components/PrimaryButton";
@@ -10,12 +11,17 @@ import { Pressable } from "@/components/Pressable";
 import { Sheet } from "@/components/Sheet";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { ExpressShop } from "@/lib/api";
+import type { DeliveryPause } from "@/lib/gridgoHours";
+import { isHomePrinter } from "@/lib/homePrinter";
 import type { ExpressFulfilment } from "@/lib/express";
 import {
   activeFilterCount,
   applyFilters,
   filterCounts,
   isClosedPrice,
+  isAskPrice,
+  isExpressUnavailable,
+  unavailableWords,
   MAP_SORTS,
   NO_FILTERS,
   panelActionState,
@@ -29,6 +35,56 @@ import {
   type PriceBasis,
   type PrinterKind,
 } from "@/lib/printerMap";
+
+/** The same results and actions as the map, also usable without tiles or a precise tap on a pin. */
+export function PrinterListPanel({
+  open, onClose, cards, fulfilment, shopPrices, minimumMinor, pause, onSelect,
+}: {
+  open: boolean;
+  onClose: () => void;
+  cards: ExpressShop[];
+  fulfilment: ExpressFulfilment;
+  shopPrices: boolean;
+  minimumMinor: number;
+  pause: DeliveryPause | null;
+  onSelect: (id: string) => void;
+}) {
+  const colors = useThemeColors();
+  return (
+    <Sheet open={open} onClose={onClose} title="Printer list">
+      <ScrollView contentContainerClassName="gap-2 px-4 pb-2 pt-3">
+        {cards.map((card) => {
+          const openCard = () => onSelect(card.supplierId);
+          if (!isExpressUnavailable(card) && !isAskPrice(card)) {
+            return (
+              <PrinterRow key={card.supplierId} card={card} fulfilment={fulfilment} shopPrices={shopPrices}
+                deliveryMinimumMinor={minimumMinor} onPress={openCard} />
+            );
+          }
+          const home = isHomePrinter(card);
+          const name = home ? "Home printer" : card.name;
+          const detail = isAskPrice(card) ? "Ask for a price" : unavailableWords(card, pause);
+          return (
+            <Pressable
+              key={card.supplierId}
+              onPress={openCard}
+              accessibilityRole="button"
+              accessibilityLabel={`${name}, ${detail}`}
+              className="min-h-14 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"
+            >
+              <PrintSticker name={home ? "pin" : "building"} size={32} />
+              <View className="min-w-0 flex-1 gap-1">
+                <Text className="text-body-lg font-medium text-text-primary">{name}</Text>
+                <Text className="text-body text-text-secondary">{detail}</Text>
+              </View>
+              <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </Sheet>
+  );
+}
 
 function Radio({ selected }: { selected: boolean }) {
   return (

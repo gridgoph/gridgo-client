@@ -8,6 +8,7 @@ import { KnockBlock, KnockRefusal, useKnockView } from "@/components/express/Kno
 import { PaymentNotice } from "@/components/express/PaymentNotice";
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 import { ServiceFeeRow } from "@/components/ServiceFeeRow";
 import { Sheet } from "@/components/Sheet";
@@ -458,6 +459,8 @@ export function PrinterRow({
   deliveryMinimumMinor?: number | null;
   onPress: () => void;
 }) {
+  const home = isHomePrinter(card);
+  const name = home ? "Home printer" : card.name;
   const price = cardPriceWords(card, shopPrices);
   const facts = cardFacts(card, fulfilment);
   const priceWords = price.total ? `${price.total} total` : isPricePending(card) ? FINDING_PRICE : null;
@@ -468,29 +471,24 @@ export function PrinterRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[card.name, priceWords, facts, minimum].filter(Boolean).join(", ")}
+      accessibilityLabel={[name, priceWords, facts, minimum].filter(Boolean).join(", ")}
       accessibilityHint="Opens this printer's card"
-      className="min-h-11 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"
+      className="min-h-12 flex-row items-center gap-3 rounded-card border border-outline bg-surface px-3 py-2"
     >
-      <ShopMark card={card} />
-      <View className="min-w-0 flex-1">
-        <Text className="text-body-lg font-medium text-text-primary" numberOfLines={1}>
-          {card.name}
-        </Text>
-        <Text className="text-caption text-text-secondary" numberOfLines={1}>
-          {facts}
-        </Text>
-        {minimum ? (
-          <Text className="text-caption font-medium text-text-primary" numberOfLines={1}>
-            {minimum}
-          </Text>
-        ) : null}
+      {home ? <PrintSticker name="pin" size={40} /> : <ShopMark card={card} />}
+      <View className="min-w-0 flex-1 gap-1">
+        <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <Text className="min-w-0 shrink text-body-lg font-bold text-text-primary">{name}</Text>
+          {priceWords ? (
+            <Text className={price.total ? "text-body-lg font-bold text-text-primary" : "text-caption text-text-secondary"}>
+              {price.total ?? priceWords}
+              {price.total ? <Text className="text-caption font-medium text-text-secondary"> total</Text> : null}
+            </Text>
+          ) : null}
+        </View>
+        {facts ? <Text className="text-body text-text-secondary" textBreakStrategy="balanced">{facts}</Text> : null}
+        {minimum ? <Text className="text-caption font-medium text-text-primary">{minimum}</Text> : null}
       </View>
-      {priceWords ? (
-        <Text className={price.total ? "text-body-lg font-bold text-text-primary" : "text-caption text-text-muted"}>
-          {price.total ?? priceWords}
-        </Text>
-      ) : null}
     </Pressable>
   );
 }

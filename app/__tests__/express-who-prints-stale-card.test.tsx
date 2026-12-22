@@ -50,7 +50,7 @@ it("closes an open printer card when the place changes, and never goes on to Pay
 
   // The new place's answer lists the same shop: its card stays closed until it is tapped again.
   await act(async () => reads[1].resolve(printersRead([PRICED])));
-  expect(await screen.findByText("1 printer near you · prices are your total")).toBeTruthy();
+  expect(await screen.findByText("1 printer available")).toBeTruthy();
   expect(screen.queryByText("Review order")).toBeNull();
 });
 

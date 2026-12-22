@@ -34,7 +34,7 @@ it("shows every printer by default, and a greyed shop says why with the regular 
   expect(screen.getByRole("checkbox", { name: "Verified" }).props.accessibilityState).toMatchObject({ checked: false });
   expect(screen.getByRole("checkbox", { name: "Open now" }).props.accessibilityState).toMatchObject({ checked: false });
   // Both printers count, the far one too; the greyed shop is pinned but not counted.
-  expect(screen.getByText("2 printers near you · prices are your total")).toBeTruthy();
+  expect(screen.getByText("2 printers available")).toBeTruthy();
   const html = screen.getByTestId("printer-map").props.source.html as string;
   expect(html).toContain("Far Print");
   expect(html).toContain("No Express");

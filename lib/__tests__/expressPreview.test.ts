@@ -197,8 +197,8 @@ describe("the map's order line under the per-page flow", () => {
     expect(shopPricedWhat([print({ paper: "a3" })])).toBe("A3");
     expect(shopPricedWhat([plan, print({ paper: "a3" })])).toBe("A3 and plans");
     expect(mapTitle(3, "pickup", true, "plans")).toBe("3 shops print plans · prices are your total");
-    expect(mapDetail({ order: "1 page · 24×36 in · Whiteprint", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: null, revealedOn: "accept", what: "plans" })).toBe(
-      "1 page · 24×36 in · Whiteprint. Each shop sets its own plans price. Home printers do documents only.",
+    expect(mapDetail({ hasHome: false, order: "1 page · 24×36 in · Whiteprint", fulfilment: "pickup", placeLabel: null, shopPrices: true, feeWords: null, revealedOn: "accept", what: "plans" })).toBe(
+      "1 page · 24×36 in · Whiteprint. Each shop sets its own plans price.",
     );
   });
 });
