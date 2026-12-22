@@ -14,6 +14,7 @@ import { PreviewFooter, PreviewStep } from "@/components/express/PreviewStep";
 import { cancelPrinterLocate, PrinterStep } from "@/components/express/PrinterStep";
 import { useExpressDefaultPlace } from "@/hooks/useExpressDefaultPlace";
 import { useExpressPrinterRead } from "@/hooks/useExpressPrinterRead";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useScreenFocused } from "@/hooks/useScreenFocused";
 import { usePrinterLocations } from "@/hooks/usePrinterLocations";
 import { FormScreen } from "@/components/FormScreen";
@@ -63,6 +64,9 @@ export default function ExpressScreen() {
 }
 
 function ExpressDraft() {
+  const scrollRef = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
+  const reducedMotion = useReducedMotion();
+  const reviewFile = () => scrollRef.current?.scrollTo?.({ y: 0, animated: !reducedMotion });
   const step = useExpress((state) => state.step);
   const files = useExpress((state) => state.files);
   const uploads = useExpress((state) => state.uploads);
@@ -271,6 +275,7 @@ function ExpressDraft() {
       <PreviewFooter
         onContinue={() => void saveToGroup()}
         continueLabel={groupBusy ? "Saving…" : "Save my files"}
+        onReview={reviewFile}
         priceNote="Share shown next"
         busy={groupBusy}
         error={groupError}
@@ -286,7 +291,7 @@ function ExpressDraft() {
       </View>
     ) : step === "preview" ? (
       <GuideTarget step="express.preview">
-        <PreviewFooter onContinue={() => useExpress.getState().goTo(withPrinter ? "printer" : "pay")} />
+        <PreviewFooter onReview={reviewFile} onContinue={() => useExpress.getState().goTo(withPrinter ? "printer" : "pay")} />
       </GuideTarget>
     ) : (
       <PayFooter />
@@ -315,7 +320,7 @@ function ExpressDraft() {
   }
 
   return (
-    <FormScreen footer={footer} contentContainerStyle={{ paddingBottom: 12 }}>
+    <FormScreen scrollRef={scrollRef} footer={footer} contentContainerStyle={{ paddingBottom: 12 }}>
       <Stack.Screen options={{ title: group && step === "files" ? "Your group files" : TITLES[step], gestureEnabled: !sample }} />
       {stepBar}
       <View className="gg-page pt-1">

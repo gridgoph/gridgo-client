@@ -8,7 +8,7 @@ import { useArtworkImage } from "@/hooks/useArtworkImage";
 import { useThemeColors } from "@/hooks/useTheme";
 import { fileViewer } from "@/constants/theme";
 import type { StoredFile } from "@/lib/api";
-import { needsA3Choice, openWarnings, PLAN_MM, previewFileSummary, type ExpressPrint } from "@/lib/express";
+import { needsA3Choice, openWarnings, PLAN_MM, previewFileSummary, type ExpressPrint, type ExpressWarning } from "@/lib/express";
 import { planInk, planPaperColour, printsLandscape } from "@/lib/expressPreview";
 import { useExpress, type FromPrice } from "@/store/express";
 
@@ -187,54 +187,31 @@ export function PreviewFileCard({
   pageOneCacheKey?: string | null;
   onExpand: () => void;
 }) {
-  const colors = useThemeColors();
-  const files = useExpress((state) => state.files);
   const offersA3 = useExpress((state) => !state.group && !state.sample && state.whoPrints !== "off");
   const plans = print.product === "plans";
   const askA3 = needsA3Choice(file, print, offersA3);
   const warnings = openWarnings(file, print);
-  const show = (offset: number) => {
-    const next = files[(index + offset + count) % count];
-    if (next) useExpress.getState().showFile(next.fileId);
-  };
   return (
     <View className="rounded-card bg-surface-variant px-3 pt-2.5">
       <View className="flex-row items-center gap-3 pb-1.5">
         <ExpandableThumb file={file} print={print} previewUri={pageOneUri} previewCacheKey={pageOneCacheKey} onExpand={onExpand} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-body-lg font-bold text-text-primary" numberOfLines={1}>
+          <Text className="text-body-lg font-bold text-text-primary" numberOfLines={2} ellipsizeMode="middle">
             {file.originalFilename}
           </Text>
-          <Text className="text-body text-text-secondary" numberOfLines={2}>
+          <Text className="text-body text-text-secondary">
             {previewFileSummary(file, print, offersA3)}
           </Text>
-          {count > 1 ? (
-            <View className="-ml-2 flex-row items-center">
-              <Pressable onPress={() => show(-1)} accessibilityRole="button" accessibilityLabel="Previous file" className="gg-touch items-center justify-center">
-                <ChevronLeft size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-              </Pressable>
-              <Text className="text-caption text-text-secondary">
-                File {index + 1} of {count}
-              </Text>
-              <Pressable onPress={() => show(1)} accessibilityRole="button" accessibilityLabel="Next file" className="gg-touch items-center justify-center">
-                <ChevronRight size={18} color={colors.textPrimary} strokeWidth={2} aria-hidden />
-              </Pressable>
-            </View>
-          ) : null}
         </View>
       </View>
+      <PreviewFilePager index={index} count={count} />
       {/* An unanswered A3 question comes before any warning; otherwise an open warning holds "Looks right". */}
       {askA3 ? (
         <View className="border-t border-outline py-2.5">
           <A3PaperAsk file={file} print={print} a3Price={a3Prices?.a3} a4Price={a3Prices?.a4} surface="variant" />
         </View>
       ) : warnings[0] ? (
-        <NoticeRow
-          tone="warning"
-          message={warnings[0].message}
-          fix={warnings[0].fix ? { label: warnings[0].fix.label, onPress: () => useExpress.getState().changePrint(file.fileId, warnings[0].fix!.change) } : null}
-          action={{ label: "Keep", onPress: () => useExpress.getState().acceptWarning(file.fileId, warnings[0].code) }}
-        />
+        <PreviewWarning fileId={file.fileId} warning={warnings[0]} />
       ) : print.switchedToPlans && plans ? (
         <NoticeRow
           tone="info"
@@ -243,6 +220,42 @@ export function PreviewFileCard({
         />
       ) : null}
     </View>
+  );
+}
+
+/** Full width so file controls stay reachable beside a large filename. */
+export function PreviewFilePager({ index, count }: { index: number; count: number }) {
+  const colors = useThemeColors();
+  const files = useExpress((state) => state.files);
+  if (count < 2) return null;
+  const show = (offset: number) => {
+    const next = files[(index + offset + count) % count];
+    if (next) useExpress.getState().showFile(next.fileId);
+  };
+  return (
+    <View className="flex-row items-center justify-between gap-2">
+      <Pressable onPress={() => show(-1)} accessibilityRole="button" accessibilityLabel="Previous file" className="gg-touch items-center justify-center">
+        <ChevronLeft size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+      </Pressable>
+      <Text className="min-w-0 shrink text-center text-caption text-text-secondary" accessibilityLiveRegion="polite">
+        File {index + 1} of {count}
+      </Text>
+      <Pressable onPress={() => show(1)} accessibilityRole="button" accessibilityLabel="Next file" className="gg-touch items-center justify-center">
+        <ChevronRight size={20} color={colors.textPrimary} strokeWidth={2} aria-hidden />
+      </Pressable>
+    </View>
+  );
+}
+
+export function PreviewWarning({ fileId, warning }: { fileId: string; warning: ExpressWarning }) {
+  const fix = warning.fix;
+  return (
+    <NoticeRow
+      tone="warning"
+      message={warning.message}
+      fix={fix ? { label: fix.label, onPress: () => useExpress.getState().changePrint(fileId, fix.change) } : null}
+      action={{ label: "Keep", onPress: () => useExpress.getState().acceptWarning(fileId, warning.code) }}
+    />
   );
 }
 
@@ -260,24 +273,28 @@ function NoticeRow({
   const colors = useThemeColors();
   const Icon = tone === "info" ? Info : TriangleAlert;
   return (
-    <View className="min-h-11 flex-row items-center gap-2 border-t border-outline py-0.5" accessibilityRole={tone === "warning" ? "alert" : undefined}>
-      <Icon size={18} color={tone === "info" ? colors.info : colors.warning} strokeWidth={2} aria-hidden />
-      <Text className="min-w-0 flex-1 text-body text-text-primary" numberOfLines={2}>
-        {message}
-      </Text>
-      {fix ? (
-        <Pressable onPress={fix.onPress} accessibilityRole="button" className="min-h-11 justify-center rounded-pill px-2">
-          <Text className="text-body font-bold text-text-primary underline">{fix.label}</Text>
+    <View className="gap-1 border-t border-outline py-2">
+      <View className="flex-row items-start gap-2" accessibilityRole={tone === "warning" ? "alert" : undefined}>
+        <View className="pt-0.5">
+          <Icon size={18} color={tone === "info" ? colors.info : colors.warning} strokeWidth={2} aria-hidden />
+        </View>
+        <Text className="min-w-0 flex-1 text-body text-text-primary">{message}</Text>
+      </View>
+      <View className="flex-row flex-wrap items-center justify-end gap-2">
+        {fix ? (
+          <Pressable onPress={fix.onPress} accessibilityRole="button" className="gg-touch max-w-full justify-center rounded-field bg-accent px-3">
+            <Text className="text-center text-button text-accent-on">{fix.label}</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={action.onPress}
+          accessibilityRole="button"
+          accessibilityLabel={`${action.label}: ${message}`}
+          className="gg-touch max-w-full justify-center rounded-field border border-outline bg-canvas px-4"
+        >
+          <Text className="text-center text-button text-text-primary">{action.label}</Text>
         </Pressable>
-      ) : null}
-      <Pressable
-        onPress={action.onPress}
-        accessibilityRole="button"
-        accessibilityLabel={`${action.label}: ${message}`}
-        className="min-h-11 justify-center rounded-pill border border-outline bg-canvas px-4"
-      >
-        <Text className="text-body font-bold text-text-primary">{action.label}</Text>
-      </Pressable>
+      </View>
     </View>
   );
 }
