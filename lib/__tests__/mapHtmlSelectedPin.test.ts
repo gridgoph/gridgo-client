@@ -256,6 +256,24 @@ describe("embedded ensureSelectedVisible and user-pan respect", () => {
   });
 });
 
+// The sheet is measured after the first draw: framed once for a short sheet, the nearest shop sat behind the full one.
+it("frames the shops again when the sheet grows over them, but not once a shop is picked or the map is moved", () => {
+  const pins = (selected = false) => [pin("near", 7.071, 125.611, selected), pin("far", 7.088, 125.625)];
+  const page = loadMapPage(makeModel(pins(), 0), {});
+  expect(page.fit).toHaveBeenCalledTimes(1);
+  page.apply(makeModel(pins(), 320));
+  expect(page.fit).toHaveBeenCalledTimes(2);
+  expect(page.fit).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ paddingBottomRight: [36, 356] }));
+  // Shrinking back, picking a shop with a taller card, and unpicking it all leave the map still.
+  page.apply(makeModel(pins(), 200));
+  page.apply(makeModel(pins(true), 400));
+  page.apply(makeModel(pins(), 320));
+  expect(page.fit).toHaveBeenCalledTimes(2);
+  page.dragBy(-60, 0);
+  page.apply(makeModel(pins(), 420));
+  expect(page.fit).toHaveBeenCalledTimes(2);
+});
+
 it("frames a lone printer above the measured card without a phone location", () => {
   const model = { ...makeModel([pin("only", 7.08, 125.62, true)]), dropoff: null };
   const page = loadMapPage(model, {});

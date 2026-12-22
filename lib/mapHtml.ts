@@ -451,6 +451,7 @@ export function buildMapHtml(model: MapModel): string {
     var accuracyLayer = null;
     var reachLayer = null;
     var printerFrameKey = null;
+    var printerFramePad = 0;
     var markers = [];
     // Printer chips by key ('p:<id>', 'g:<ids>', 'f:<id>'): a redraw (a new
     // zoom, a new answer, a tap) touches only the chips that changed.
@@ -1213,11 +1214,17 @@ export function buildMapHtml(model: MapModel): string {
         var single = m.frameSinglePrinter && !m.dropoff && bounds.length === 1;
         var key = JSON.stringify([m.dropoff && [m.dropoff.lat, m.dropoff.lng], m.frame || [], m.recenterKey || 0,
           single ? [bounds[0], m.padBottom] : null]);
-        if (key === printerFrameKey || userMoved) {
+        // The sheet is measured after the first draw, and grows when its list
+        // loads: frame again, or the nearest shop stays behind it. Never while
+        // a shop is picked, and never for a sheet that shrinks back.
+        var picked = (m.printers || []).some(function (p) { return p.selected; });
+        var covered = bounds.length >= 2 && !picked && (m.padBottom || 0) > printerFramePad;
+        if ((key === printerFrameKey && !covered) || userMoved) {
           ensureSelectedVisible(m);
           return;
         }
         printerFrameKey = key;
+        printerFramePad = m.padBottom || 0;
         if (bounds.length >= 2) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 16 }));
         else if (single) map.fitBounds(bounds, Object.assign(fitOptions(m), { maxZoom: 14, animate: false }));
         else if (bounds.length === 1) map.setView(bounds[0], 14, { animate: !m.reduceMotion });
