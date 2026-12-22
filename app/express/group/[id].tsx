@@ -1,8 +1,9 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronLeft, CircleX, MapPin, Store, UserMinus } from "lucide-react-native";
+import { ChevronLeft, CircleX, MapPin, Store } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import { GroupNotice } from "@/components/express/GroupNotice";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -209,21 +210,15 @@ export default function GroupScreen() {
     />
   ) : null;
 
-  if (!group && gone) {
+  if (!id || (!group && gone)) {
     return (
-      <Screen edges={["bottom"]}>
-        {headerEscape}
-        <View className="gg-page gap-4 pt-10">
-          <View className="items-center gap-3 px-4">
-            <View className="h-14 w-14 items-center justify-center rounded-pill bg-surface-variant">
-              <UserMinus size={24} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-            </View>
-            <Text className="text-center text-h3 font-bold text-text-primary">Not in this group</Text>
-            <Text className="text-center text-body text-text-secondary">{gone}</Text>
-          </View>
-          <SecondaryButton label="Print on your own" onPress={() => router.replace("/express")} />
-        </View>
-      </Screen>
+      <GroupNotice
+        header={headerEscape}
+        title={id ? "Not in this group" : "Group missing"}
+        body={gone || "Open the group's invitation link to join."}
+        action="Print on your own"
+        onPress={() => router.replace("/express")}
+      />
     );
   }
 

@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { Check, House, Receipt, Store, Users, Wallet, X } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { GroupBigOrderNotice } from "@/components/BigOrderNotice";
 import { ExpressRow } from "@/components/express/ExpressChrome";
+import { GroupNotice } from "@/components/express/GroupNotice";
 import { MemberRow } from "@/components/express/GroupCards";
 import { MemberPerkNote } from "@/components/MemberParts";
 import { PayWithSheet, shopFacts } from "@/components/express/PaySheets";
@@ -21,7 +22,7 @@ import * as api from "@/lib/api";
 import { cashCheckoutChoice, cashErrorMessage } from "@/lib/cash";
 import { distanceLabel, payableMinor } from "@/lib/express";
 import { homeDistanceLine, isHomePrinter, printerName } from "@/lib/homePrinter";
-import { firstName, pagesLine, timeLeft } from "@/lib/expressGroup";
+import { firstName, isHost, pagesLine, timeLeft } from "@/lib/expressGroup";
 import {
   expectedMemberPerk,
   MEMBER_PERK_CHANGED,
@@ -46,9 +47,6 @@ import {
 import { useGroupCheckout } from "@/store/groupCheckout";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useSession } from "@/store/session";
-
-/** One rights tick covers whatever the group order becomes. */
-const GROUP_RIGHTS_SCOPE = "express-group";
 
 function MoneyLine({
   label,
@@ -124,20 +122,70 @@ function ShopChoice() {
  */
 export default function GroupCheckoutScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string }>();
+  const id = typeof params.id === "string" ? params.id.trim() : "";
+  const userId = useSession((state) => state.user?.id);
+  const group = useExpressGroup((state) => state.byId[id]);
+  const gone = useExpressGroup((state) => state.gone[id]);
+  const error = useExpressGroup((state) => state.loadError[id]);
+  const now = useServerNow(1000);
+  useEffect(() => {
+    if (id && userId && !group) void useExpressGroup.getState().load(id);
+  }, [id, userId, group]);
+
+  if (!id || (!group && gone)) {
+    return (
+      <GroupNotice title="Group unavailable" body={gone || "Open your group in Express to check out."}
+        action="Go to Express" onPress={() => router.replace("/express")} />
+    );
+  }
+  if (!group) {
+    return error ? (
+      <GroupNotice title="Group not loaded" body={error} action="Try again" onPress={() => void useExpressGroup.getState().load(id)} />
+    ) : (
+      <FormScreen>
+        <View className="gg-page gap-4 pt-4" accessibilityRole="progressbar" accessibilityLabel="Loading the group">
+          <SkeletonBlock className="h-24" />
+          <SkeletonBlock className="h-40" />
+        </View>
+      </FormScreen>
+    );
+  }
+
+  // A notification or a shared link can outlive checkout or open for a member.
+  const host = isHost(group, userId) && group.me.userId === userId;
+  const payLeft = timeLeft(group.payBy, now);
+  if (!host || group.state !== "checkout_open" || !payLeft) {
+    const open = group.state === "open";
+    const expired = group.state === "checkout_open" && !payLeft;
+    return (
+      <GroupNotice
+        icon={open || expired ? "clock" : "members"}
+        title={!host ? "The host pays" : open ? "Still collecting files" : expired ? "Time to pay ran out" : "Checkout closed"}
+        body={!host ? "Your share and updates are in the group." : open ? "Close the group to review everyone’s prints." : "Check your group for the latest status."}
+        action="View group"
+        onPress={() => router.replace({ pathname: "/express/group/[id]", params: { id } })}
+      />
+    );
+  }
+
+  return <GroupPayment key={id} group={group} payLeft={payLeft} />;
+}
+
+function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: string }) {
+  const { id } = group;
+  const router = useRouter();
   const colors = useThemeColors();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const group = useExpressGroup((state) => (id ? state.byId[id] : undefined));
-  const prepared = useGroupCheckout((state) => state.prepared);
+  const prepared = useGroupCheckout((state) => state.groupId === id ? state.prepared : null);
   const preparing = useGroupCheckout((state) => state.preparing);
   const prepareError = useGroupCheckout((state) => state.error);
   const method = useExpressPayment((state) => state.method);
   const proofState = useExpressPayment((state) => state.proof);
   const reference = useExpressPayment((state) => state.reference);
-  const rights = useArtworkRights((state) => state.agreed[GROUP_RIGHTS_SCOPE] === true);
+  const owner = `express-group:${id}`;
+  const rights = useArtworkRights((state) => state.agreed[owner] === true);
   const settings = usePlatformSettings((state) => state.settings);
   const user = useSession((state) => state.user);
-  const now = useServerNow(1000);
-  const owner = `express-group:${id ?? ""}`;
   const proof = usePaymentProof(owner, useExpressPayment);
   const [sheet, setSheet] = useState<"pay" | "qr" | null>(null);
   // A close only clears its own sheet: Pay with's slide-out ends after the QR
@@ -157,10 +205,11 @@ export default function GroupCheckoutScreen() {
   }, [owner]);
 
   useEffect(() => {
-    if (!id) return;
     const current = useExpressGroup.getState().byId[id];
     if (current) void useGroupCheckout.getState().start(current);
-    else void useExpressGroup.getState().load(id).then((fresh) => fresh && void useGroupCheckout.getState().start(fresh));
+    return () => {
+      if (useGroupCheckout.getState().groupId === id) useGroupCheckout.getState().reset();
+    };
   }, [id]);
 
   const quote = prepared?.quote ?? null;
@@ -176,26 +225,19 @@ export default function GroupCheckoutScreen() {
   );
   const cashSelected = cash.eligible && method === "cash";
   const paid = noCash || cashSelected || (proofState.phase === "stored" && Boolean(proofState.fileId) && checkPaymentReference(reference).ok);
-  const payLeft = group ? timeLeft(group.payBy, now) : null;
   const members = prepared?.group.members ?? group?.members ?? [];
   const printing = members.filter((member) => member.fileCount > 0);
   const pages = printing.reduce((sum, member) => sum + (member.pageCount ?? 0), 0);
 
-  const blocker = !group
-    ? "Loading the group."
-    : !payLeft
-      ? "Time to pay ran out."
-      : pickup && !prepared && !preparing
-        ? "Choose a shop to pick up from."
-        : !prepared
-          ? "Waiting for the price."
-          : !ticked
-            ? "Tick that the list looks right."
-            : !paid
-              ? "Add your payment receipt and reference."
-              : !rights
-                ? "Tick that these files may be printed."
-                : null;
+  const blocker = !prepared
+    ? pickup && !preparing ? "Choose a pickup shop." : "Waiting for the price."
+    : !ticked
+      ? "Check the list of prints."
+      : !paid
+        ? "Add your payment receipt and reference."
+        : !rights
+          ? "Confirm your right to print these files."
+          : null;
 
   const applyCode = async (code: string) => {
     if (!prepared) return false;
@@ -219,13 +261,26 @@ export default function GroupCheckoutScreen() {
     }
   };
 
+  const sending = useRef(false);
   const place = async () => {
     setAttempted(true);
-    if (blocker || !prepared || !group || placing) return;
+    const current = () => useGroupCheckout.getState().prepared === prepared && useExpressPayment.getState().cartId === owner;
+    if (blocker || !prepared || !current() || sending.current) return;
+    sending.current = true;
     setPlacing(true);
     setPlaceError(null);
+    const finish = (ordered: api.ExpressGroup) => {
+      if (!current() || ordered.id !== id) return;
+      settleCheckoutKey(`group:${id}`);
+      useExpressGroup.getState().adopt(ordered);
+      useExpressPayment.getState().reset();
+      useArtworkRights.getState().setAgreed(owner, false);
+      useGroupCheckout.getState().reset();
+      router.replace({ pathname: "/express/group/[id]", params: { id } });
+    };
     try {
       const artworkRights = await artworkRightsPayload();
+      if (!current() || !useArtworkRights.getState().agreed[owner]) return;
       const payment = noCash
         ? null
         : cashSelected
@@ -238,25 +293,17 @@ export default function GroupCheckoutScreen() {
         expectedMemberPerkMinor: expectedMemberPerk(quote),
         idempotencyKey: checkoutKey(`group:${group.id}`),
       });
-      settleCheckoutKey(`group:${group.id}`);
-      useExpressGroup.getState().adopt(result.group);
-      useExpressPayment.getState().reset();
-      useArtworkRights.getState().setAgreed(GROUP_RIGHTS_SCOPE, false);
-      useGroupCheckout.getState().reset();
-      router.replace({ pathname: "/express/group/[id]", params: { id: group.id } });
+      finish(result.group);
     } catch (failure) {
+      if (!current()) return;
       if (isUncertainCheckout(failure)) {
         // The phone stopped waiting; the group may already be an order. Look first.
         setReconciling(true);
         const ordered = await reconcileGroupCheckout(group.id);
         setReconciling(false);
+        if (!current()) return;
         if (ordered) {
-          settleCheckoutKey(`group:${group.id}`);
-          useExpressGroup.getState().adopt(ordered);
-          useExpressPayment.getState().reset();
-          useArtworkRights.getState().setAgreed(GROUP_RIGHTS_SCOPE, false);
-          useGroupCheckout.getState().reset();
-          router.replace({ pathname: "/express/group/[id]", params: { id: group.id } });
+          finish(ordered);
           return;
         }
         setPlaceError(CHECKOUT_UNCONFIRMED);
@@ -264,7 +311,10 @@ export default function GroupCheckoutScreen() {
       }
       settleCheckoutKey(`group:${group.id}`);
       const code = apiErrorCode(failure);
-      if (code === "express_preview_required" || code === "group_preview_required" || code === "express_shop_unavailable") {
+      if (code === "group_locked" || code === "group_host_required" || code === "group_membership_required") {
+        await useExpressGroup.getState().load(id);
+        setPlaceError("Check your group for the latest status.");
+      } else if (code === "express_preview_required" || code === "group_preview_required" || code === "express_shop_unavailable") {
         void useGroupCheckout.getState().prepare();
         setPlaceError(code === "express_shop_unavailable" ? "That shop just closed. GRIDGO is finding the group another." : "Something changed. Check the new total, then pay.");
       } else if (code === MEMBER_PERK_CHANGED) {
@@ -283,6 +333,7 @@ export default function GroupCheckoutScreen() {
         setPlaceError(groupError(failure, "The order was not placed. Try again."));
       }
     } finally {
+      sending.current = false;
       setPlacing(false);
     }
   };
@@ -377,7 +428,7 @@ export default function GroupCheckoutScreen() {
         )}
         {quote ? (
           <View className="gap-1 border-t border-outline-subtle px-4 pb-3 pt-3">
-            <MoneyLine label="Printing" value={api.formatPhp(quote.clientItemSubtotalMinor ?? 0)} />
+            <MoneyLine label="Printing" value={quote.clientItemSubtotalMinor != null ? api.formatPhp(quote.clientItemSubtotalMinor) : "—"} />
             {group?.fulfillmentMode === "delivery" ? <MoneyLine label="Delivery, once" value={quote.deliveryFeeMinor != null ? api.formatPhp(quote.deliveryFeeMinor) : "—"} /> : null}
             {memberPerkOf(quote) > 0 ? (
               <MoneyLine label={memberPerkLabel(quote)} value={`−${api.formatPhp(memberPerkOf(quote))}`} off />
@@ -416,7 +467,7 @@ export default function GroupCheckoutScreen() {
         {group ? `Each person pays you back what their row says, in cash or by e-wallet, outside the app. GRIDGO only collects from you, ${firstName(group.host.name)}.` : ""}
       </Text>
 
-      <ArtworkRightsBox scope={GROUP_RIGHTS_SCOPE} onOpen={(href: Href) => router.push(href)} />
+      <ArtworkRightsBox scope={owner} disabled={placing} onOpen={(href: Href) => router.push(href)} />
 
       <PayWithSheet
         open={sheet === "pay" && !payShut}

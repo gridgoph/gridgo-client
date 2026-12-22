@@ -1,14 +1,15 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronLeft, Clock, Lock, Users } from "lucide-react-native";
-import { useCallback, useEffect } from "react";
+import { ChevronLeft } from "lucide-react-native";
+import { useCallback, useEffect, useRef } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
-import { SecondaryButton } from "@/components/SecondaryButton";
+import { GroupNotice } from "@/components/express/GroupNotice";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock, SkeletonLine } from "@/components/Skeleton";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
-import { clockTime, firstName, initials, modeLine, peopleLine, timeLeft } from "@/lib/expressGroup";
+import { clockTime, firstName, peopleLine, timeLeft } from "@/lib/expressGroup";
 import { useExpressGroup } from "@/store/expressGroup";
 import { usePendingGroupInvite } from "@/store/pendingGroupInvite";
 
@@ -20,7 +21,8 @@ import { usePendingGroupInvite } from "@/store/pendingGroupInvite";
 export default function JoinGroupScreen() {
   const router = useRouter();
   const colors = useThemeColors();
-  const { token } = useLocalSearchParams<{ token: string }>();
+  const params = useLocalSearchParams<{ token?: string }>();
+  const token = typeof params.token === "string" ? params.token.trim() : "";
   const busy = useExpressGroup((state) => state.busy === "join");
   const error = useExpressGroup((state) => state.error);
   const now = useServerNow(1000);
@@ -29,7 +31,12 @@ export default function JoinGroupScreen() {
     if (token) void useExpressGroup.getState().readInvite(token);
   }, [token]);
 
-  useEffect(load, [load]);
+  const currentToken = useRef<string | null>(null);
+  useEffect(() => {
+    currentToken.current = token;
+    load();
+    return () => { currentToken.current = null; };
+  }, [load, token]);
   // This is the invite a signed-out link was holding; it has been opened.
   useEffect(() => {
     if (token && usePendingGroupInvite.getState().token === token) usePendingGroupInvite.getState().clear();
@@ -44,7 +51,7 @@ export default function JoinGroupScreen() {
   const join = async () => {
     if (!token) return;
     const group = await useExpressGroup.getState().join(token);
-    if (group) router.replace({ pathname: "/express/group/[id]", params: { id: group.id } });
+    if (group && currentToken.current === token) router.replace({ pathname: "/express/group/[id]", params: { id: group.id } });
   };
 
   const headerEscape = !router.canGoBack() ? (
@@ -66,6 +73,13 @@ export default function JoinGroupScreen() {
     />
   ) : null;
 
+  if (!token) {
+    return (
+      <GroupNotice header={headerEscape} icon="invite" title="Invite missing" body="Ask the host for a new link."
+        action="Print on your own" onPress={() => router.replace("/express")} />
+    );
+  }
+
   if (read.status === "loading" || read.status === "member") {
     return (
       <Screen edges={["bottom"]}>
@@ -81,90 +95,92 @@ export default function JoinGroupScreen() {
   if (read.status !== "ready") {
     const closed = read.status === "closed";
     return (
-      <Screen edges={["bottom"]}>
-        {headerEscape}
-        <View className="gg-page gap-4 pt-10">
-          <View className="items-center gap-3 px-4">
-            <View className="h-14 w-14 items-center justify-center rounded-pill bg-surface-variant">
-              <Lock size={24} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-            </View>
-            <Text className="text-center text-h3 font-bold text-text-primary">{closed ? "This group is closed" : "Invite not opened"}</Text>
-            <Text className="text-center text-body text-text-secondary">{read.message}</Text>
-          </View>
-          {closed ? (
-            <SecondaryButton label="Print on your own" onPress={() => router.replace("/express")} />
-          ) : (
-            <SecondaryButton label="Try again" onPress={() => load()} />
-          )}
-        </View>
-      </Screen>
+      <GroupNotice
+        header={headerEscape}
+        icon="invite"
+        title={closed ? "This group is closed" : "Invite not opened"}
+        body={read.message}
+        action={closed ? "Print on your own" : "Try again"}
+        onPress={closed ? () => router.replace("/express") : load}
+      />
     );
   }
 
   const invite = read.invite;
   const left = timeLeft(invite.closesAt, now);
   const host = firstName(invite.hostName);
-  const footer = (
-    <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
-      {error ? (
-        <Text className="text-caption text-error" accessibilityRole="alert">
-          {error}
-        </Text>
-      ) : null}
-      <Pressable
-        onPress={() => void join()}
-        disabled={busy || !left}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: busy || !left }}
-        className={busy || !left ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
-      >
-        <Text className="text-button text-action-yellow-on">{busy ? "Joining…" : left ? `Join ${host}'s group` : "This group has closed"}</Text>
-      </Pressable>
-    </View>
-  );
+  if (!left && !busy) {
+    return (
+      <GroupNotice
+        header={headerEscape}
+        icon="clock"
+        title="This group is closed"
+        body="Time to add files ran out. Ask the host for a new invite."
+        action="Print on your own"
+        onPress={() => router.replace("/express")}
+      />
+    );
+  }
+
+  const delivery = invite.fulfillmentMode === "delivery";
+  const closing = clockTime(invite.closesAt);
+  const joinLabel = host.length > 14 ? "Join group" : `Join ${host}'s group`;
 
   return (
     <Screen edges={["bottom"]}>
       {headerEscape}
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
-        <View className="gg-card items-center gap-3 py-6">
-          <View className="h-16 w-16 items-center justify-center rounded-pill bg-accent">
-            <Text className="text-h2 font-bold text-accent-on">{initials(invite.hostName)}</Text>
-          </View>
-          <View className="items-center gap-1">
-            <Text className="text-center text-h2 font-bold text-text-primary">{host} invited you</Text>
-            <Text className="text-center text-body text-text-secondary">
-              to print together. Add your files, pay {host} back your share, and split one {invite.fulfillmentMode === "delivery" ? "delivery fee" : "pickup"}.
-            </Text>
-          </View>
-          <View className="items-center pt-1" accessible accessibilityLabel={left ? `${left} left to add files` : "Closed"}>
-            <Text className="font-bold text-text-primary" style={{ fontSize: 36, lineHeight: 42, fontVariant: ["tabular-nums"] }}>
-              {left ?? "0:00"}
-            </Text>
-            <Text className="text-caption text-text-muted">left to add files</Text>
+      <ScrollView contentContainerClassName="gg-page gap-5 pb-8 pt-5">
+        <View className="flex-row items-center gap-3">
+          <PrintSticker name="invite" size={52} />
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="text-h3 font-bold text-text-primary" accessibilityRole="header">{host} invited you</Text>
+            <Text className="text-body text-text-secondary">{peopleLine(invite.people)} in so far</Text>
           </View>
         </View>
-        <View className="gg-card-flush">
-          <View className="min-h-12 flex-row items-center gap-3 px-4 py-2.5">
-            <Users size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-            <Text className="min-w-0 flex-1 text-body text-text-primary">{peopleLine(invite.people)} in so far</Text>
+        <View className="gg-card flex-row flex-wrap items-center gap-3">
+          <View style={{ flexGrow: 1, flexBasis: 128, maxWidth: "100%" }}>
+            <Text className="text-body font-bold text-text-primary">Time to add files</Text>
+            {closing ? <Text className="text-caption text-text-secondary">Until {closing}</Text> : null}
           </View>
-          <View className="min-h-12 flex-row items-center gap-3 border-t border-outline-subtle px-4 py-2.5">
-            <Clock size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-            <Text className="min-w-0 flex-1 text-body text-text-primary">Files close at {clockTime(invite.closesAt) ?? "—"}</Text>
+          <Text
+            className="text-h2 font-bold text-text-primary"
+            accessibilityLabel={left ? `${left} left to add files` : "Closed"}
+            style={{ fontVariant: ["tabular-nums"] }}
+          >
+            {left ?? "0:00"}
+          </Text>
+        </View>
+        <View className="gap-4">
+          <View className="flex-row items-start gap-3">
+            <PrintSticker name="wallet" size={34} />
+            <View className="min-w-0 flex-1 gap-1">
+              <Text className="text-body font-bold text-text-primary">{delivery ? "One delivery to the host" : "Pickup by the host"}</Text>
+              <Text className="text-body text-text-secondary">
+                {host} pays GRIDGO. Review your share{delivery ? ", including delivery," : ""} before checkout and repay the host outside the app.
+              </Text>
+            </View>
           </View>
-          <View className="min-h-12 flex-row items-center gap-3 border-t border-outline-subtle px-4 py-2.5">
-            <Lock size={18} color={colors.textSecondary} strokeWidth={2} aria-hidden />
-            <Text className="min-w-0 flex-1 text-body text-text-primary">
-              {modeLine(invite.fulfillmentMode)}. Your files stay private; {host} cannot open them.
-            </Text>
+          <View className="flex-row items-start gap-3">
+            <PrintSticker name="shield" size={34} />
+            <View className="min-w-0 flex-1 gap-1">
+              <Text className="text-body font-bold text-text-primary">Your files stay private</Text>
+              <Text className="text-body text-text-secondary">{host} cannot open them.</Text>
+            </View>
           </View>
         </View>
-        <Text className="text-caption text-text-muted">
-          You see what you owe before anything is ordered. GRIDGO never charges you; {host} pays for the group.
-        </Text>
       </ScrollView>
-      {footer}
+      <View className="gap-2 border-t border-outline-subtle bg-surface px-4 pb-2 pt-2">
+        {error ? <Text className="text-caption text-error" accessibilityRole="alert">{error}</Text> : null}
+        <Pressable
+          onPress={() => void join()}
+          disabled={busy || !left}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy || !left, busy }}
+          className={busy || !left ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
+        >
+          <Text className="text-center text-button text-action-yellow-on">{busy ? "Joining…" : joinLabel}</Text>
+        </Pressable>
+      </View>
     </Screen>
   );
 }
