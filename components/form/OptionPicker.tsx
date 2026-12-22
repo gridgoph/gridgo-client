@@ -81,11 +81,7 @@ export function OptionPicker({
         accessibilityValue={{ text: display }}
         disabled={disabled}
         onPress={() => setOpen(true)}
-        className={
-          disabled
-            ? "gg-field gg-disabled flex-row items-center justify-between px-6"
-            : "gg-field flex-row items-center justify-between px-6"
-        }
+        className={disabled ? "gg-select gg-disabled" : "gg-select"}
       >
         <Text
           className={
@@ -98,7 +94,7 @@ export function OptionPicker({
         >
           {display}
         </Text>
-        <ChevronDown size={18} color={colors.textMuted} strokeWidth={2} />
+        <ChevronDown size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
       </Pressable>
 
       <OptionSheet
@@ -162,7 +158,7 @@ function OptionSheet({
     <Sheet open={open} onClose={onClose} title={title}>
       <>
         {customMode && custom ? (
-          <View className="gap-4 p-4">
+          <ScrollView className="shrink grow-0" contentContainerClassName="gap-4 p-4" keyboardShouldPersistTaps="handled">
             <Text className="text-body text-text-secondary">{custom.hint}</Text>
             <TextField
               value={customText}
@@ -177,7 +173,7 @@ function OptionSheet({
               <SecondaryButton label="Back to list" onPress={() => setCustomMode(false)} className="flex-1" />
               <PrimaryButton label="Use this" disabled={!customText.trim()} onPress={commitCustom} className="flex-1" />
             </View>
-          </View>
+          </ScrollView>
         ) : (
           <ScrollView keyboardShouldPersistTaps="handled">
             {!options.length ? (

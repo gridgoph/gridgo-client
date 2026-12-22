@@ -1,6 +1,6 @@
 import { CalendarClock } from "lucide-react-native";
 import { useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrimaryButton } from "@/components/PrimaryButton";
@@ -102,12 +102,12 @@ export function DateTimeField({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityValue={{ text: value ? formatDeadline(value) : placeholder }}
+        accessibilityState={{ expanded: iosOpen }}
         onPress={open}
-        className="gg-field flex-row items-center justify-between px-6"
+        className="gg-select"
       >
         <Text
           className={value ? "flex-1 text-body text-text-primary" : "flex-1 text-body text-text-muted"}
-          numberOfLines={1}
         >
           {value ? formatDeadline(value) : placeholder}
         </Text>
@@ -124,7 +124,7 @@ export function DateTimeField({
           title="Deadline"
           subtitle="When the finished job has to be in your hands."
         >
-          <View className="gap-4 px-2 pt-2">
+          <ScrollView className="shrink grow-0" contentContainerClassName="gap-4 px-2 pt-2">
             <DateTimePicker
               value={iosDraft}
               mode="datetime"
@@ -148,7 +148,7 @@ export function DateTimeField({
                 className="flex-1"
               />
             </View>
-          </View>
+          </ScrollView>
         </Sheet>
       ) : null}
     </>
