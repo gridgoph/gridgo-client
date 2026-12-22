@@ -176,11 +176,12 @@ export function orderBar(order: Order, now: number, clientFileName: string | nul
   const extras = express?.priceMode === "fixed" ? [] : (express?.shopExtras?.items ?? []).map((item) => item.label);
   const line = [orderReference(order.id), print, ...extras].filter(Boolean).join(" · ") || null;
   const state = order.state;
-  if (state === "ready_for_dispatch" || state === "awaiting_collection" || express?.status === "ready") {
-    return { tone: "done", title: order.fulfillmentMode === "delivery" ? "Ready for the rider" : "Ready for pickup", line };
-  }
-  if (["picked_up", "out_for_delivery", "rider_assigned"].includes(state)) {
+  // Express stays "ready" until the door, so the rider's own states are read first.
+  if (state === "picked_up" || state === "out_for_delivery") {
     return { tone: "done", title: order.fulfillmentMode === "delivery" ? "On its way" : "Picked up", line };
+  }
+  if (state === "ready_for_dispatch" || state === "rider_assigned" || state === "awaiting_collection" || express?.status === "ready") {
+    return { tone: "done", title: order.fulfillmentMode === "delivery" ? "Ready for the rider" : "Ready for pickup", line };
   }
   if (["issue_window_open", "delivered", "completed", "payout_released"].includes(state)) {
     return { tone: "done", title: order.fulfillmentMode === "delivery" ? "Delivered" : "Picked up", line };

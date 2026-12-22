@@ -58,6 +58,16 @@ describe("expressView", () => {
     expect(expressView(order({ status }), "Shop")).toMatchObject({ phase, railIndex, cancellable: false });
   });
 
+  // Redmi check, 23 Dec 2026: the package was still at the shop.
+  it.each([
+    ["ready_for_dispatch", "Ready for the rider", "A rider collects it from the shop next."],
+    ["rider_assigned", "Ready for the rider", "A rider is collecting it from the shop."],
+    ["picked_up", "On its way", "A rider is bringing your print."],
+    ["out_for_delivery", "On its way", "A rider is bringing your print."],
+  ] as const)("says where a delivery is at %s", (state, title, line) => {
+    expect(expressView({ ...order({ status: "ready" }, "delivery"), state }, "Shop")).toMatchObject({ title, line, phase: "on_the_way" });
+  });
+
   it("is ready with a code for pickup and on its way for delivery", () => {
     expect(expressView(order({ status: "ready" }), "Shop").phase).toBe("ready");
     expect(expressView(order({ status: "ready" }, "delivery"), "Shop").phase).toBe("on_the_way");

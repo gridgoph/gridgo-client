@@ -139,9 +139,19 @@ export function expressView(
     case "printing":
       return { phase: "printing", title: "Printing", line: `${capitalise(shop)} is printing your files.`, railIndex: 1, cancellable: false };
     case "ready":
-      return pickup
-        ? { phase: "ready", title: "Ready!", line: `Show this code at ${shop}.`, railIndex: 2, cancellable: false }
-        : { phase: "on_the_way", title: "On its way", line: "A rider is bringing your print.", railIndex: 2, cancellable: false };
+      if (pickup) return { phase: "ready", title: "Ready!", line: `Show this code at ${shop}.`, railIndex: 2, cancellable: false };
+      // Express stays "ready" until the door; the order's own state says whether a rider has it yet.
+      return {
+        phase: "on_the_way",
+        ...(order.state === "picked_up" || order.state === "out_for_delivery"
+          ? { title: "On its way", line: "A rider is bringing your print." }
+          : {
+              title: "Ready for the rider",
+              line: order.state === "rider_assigned" ? "A rider is collecting it from the shop." : "A rider collects it from the shop next.",
+            }),
+        railIndex: 2,
+        cancellable: false,
+      };
     case "picked_up":
     case "delivered":
       return {

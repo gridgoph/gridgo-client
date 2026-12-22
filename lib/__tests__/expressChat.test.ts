@@ -21,6 +21,18 @@ import { MONEY, acceptFirstOrder, acceptedOrder } from "@/test/acceptFirstFixtur
 const message = (overrides: Record<string, unknown> = {}) =>
   expressMessageFrom({ id: "m1", body: "Hello", mine: false, createdAt: "2026-11-30T06:41:00.000Z", attachments: [], ...overrides })!;
 
+describe("the order bar on a delivery", () => {
+  it.each([
+    ["rider_assigned", "Ready for the rider"],
+    ["picked_up", "On its way"],
+    ["out_for_delivery", "On its way"],
+  ] as const)("says where the package is at %s", (state, title) => {
+    // Express itself stays "ready" until the door.
+    const order = acceptedOrder([], { status: "ready" });
+    expect(orderBar({ ...order, state, fulfillmentMode: "delivery" }, 0)).toMatchObject({ title });
+  });
+});
+
 describe("the chat payload", () => {
   it("reads the Express chat block, leaving time-picked replies to the tracker", () => {
     const chat = expressChatFrom({
