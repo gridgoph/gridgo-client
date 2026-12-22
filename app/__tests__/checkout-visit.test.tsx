@@ -191,6 +191,6 @@ describe("the checkout visit", () => {
     await waitFor(() => expect(api.recordCheckoutVisit).toHaveBeenCalledWith("cart_1"));
     expect(api.recordCheckoutVisit).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/cart_empty/)).toBeNull();
-    expect(screen.getByLabelText("Place this order")).toBeTruthy();
+    expect(screen.getByLabelText("Check reference")).toBeEnabled();
   });
 });

@@ -20,7 +20,7 @@ import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { usePhotoLinkRefresh } from "@/hooks/usePhotoLinkRefresh";
 import { ChevronRight, Info, MapPin, Minus, Plus, QrCode, Trash2 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, Linking, Modal, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Text, type TextInput, View, type LayoutChangeEvent } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { useFocusEffect, useRouter } from "expo-router";
 
@@ -248,13 +248,18 @@ export default function CheckoutScreen() {
   const [paymentGuide, setPaymentGuide] = useState<{ quote: string; step: "breakdown" | "proof" } | null>(null);
   /** "About paying by QR": the wallets and the plan, folded until asked for. */
   const [payDetailsOpen, setPayDetailsOpen] = useState(false);
-  const [viewingProof, setViewingProof] = useState(false);
   // The line a swipe or a Remove tap has asked about. Nothing leaves the
   // basket until this is answered.
   const [removing, setRemoving] = useState<CartLineRecord | null>(null);
   const scrollRef = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
   const contentRef = useRef<View>(null);
   const fields = useRef<Partial<Record<"artwork" | "address" | "priceBreakdown" | "proof" | "reference" | "rights" | "approval", View | null>>>({});
+  const referenceInput = useRef<TextInput>(null);
+  const reviewY = useRef({
+    rights: { y: Infinity, height: 0 },
+    approval: { y: Infinity, height: 0 },
+  });
+  const [visibleReview, setVisibleReview] = useState({ rights: false, approval: false });
   const placedOrder = useRef(false);
 
   // One funnel visit per time checkout opens. Fixing artwork, the address or a
@@ -689,8 +694,18 @@ export default function CheckoutScreen() {
         openArtwork();
         return;
       }
-      setAttempted(true);
-      if (blockers[0] === "reference") setReferenceTouched(true);
+      // These are ordinary steps in the flow. Navigation does not constitute
+      // consent, and reaching them for the first time is not a form error.
+      if (reviewStep) {
+        scrollToField(reviewStep);
+        return;
+      }
+      if (blockers[0] === "reference") {
+        referenceInput.current?.focus();
+        setReferenceTouched(true);
+      } else {
+        setAttempted(true);
+      }
       scrollToBlocker(blockers[0]);
       return;
     }
@@ -1048,11 +1063,16 @@ export default function CheckoutScreen() {
     />
   );
   const missingShown = attempted || referenceTouched;
-  const nextArtwork = artworkTask && blockers[0] === artworkStep && !ocrReading && !placing &&
-    placeStatus == null && !(travel === "pickup" && !hubPickupEnabled(settings)) ? artworkTask : null;
-  const needsPayment =
-    blockers[0] === "proof" && !ocrReading && !placing && placeStatus === null &&
+  const canGuide = !ocrReading && !placing && placeStatus == null &&
     !(travel === "pickup" && !hubPickupEnabled(settings));
+  const nextArtwork = canGuide && blockers[0] === artworkStep ? artworkTask : null;
+  const needsPayment = canGuide && blockers[0] === "proof";
+  const needsReference = canGuide && blockers[0] === "reference";
+  const reviewStep = !canGuide ? null : blockers[0] === "rights" ? "rights"
+    : blockers[0] === "approval" || blockers[0] === "approval_signature" ? "approval" : null;
+  const reviewing = reviewStep && visibleReview[reviewStep];
+  const nextReview = reviewing ? null : reviewStep === "rights" ? "Review print rights"
+    : reviewStep === "approval" ? (blockers[0] === "approval_signature" ? "Review & sign" : "Review order") : null;
   // The footer navigates between the quote and the form. Only the form
   // opens the QR and the screenshot picker, including after cancellation.
   const quoteKey = JSON.stringify([cartId, reviewedVersion, totals.totalMinor, totals.downpaymentMinor]);
@@ -1067,15 +1087,32 @@ export default function CheckoutScreen() {
   };
   const singleFilePrompt = nextArtwork && artworkStep === "artwork" && lines.length === 1;
   const paymentLabel = uploading ? "Uploading…" : step === "breakdown" ? "Go to payment" : "Review total";
+  const nextLabel = needsPayment ? paymentLabel : needsReference ? "Check reference" : nextArtwork?.label ?? nextReview;
   const actionLabel = placeStatus === "placed"
     ? "Opening your order…"
     : placeStatus === "checking"
       ? "Checking your order…"
-      : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : needsPayment ? paymentLabel : nextArtwork?.label ?? "Place order";
+      : placing ? "Placing your order…" : ocrReading ? "Reading…" : nextLabel ?? "Place order";
+  const showHint = placeError || (!ocrReading && !reviewStep && !needsReference && !singleFilePrompt && (!needsPayment || missingShown));
 
   return (
     <FormScreen
       scrollRef={scrollRef}
+      onScroll={({ nativeEvent: { contentOffset, layoutMeasurement } }) => {
+        const top = contentOffset.y;
+        const bottom = top + layoutMeasurement.height;
+        // Once the relevant controls are visible the button represents actual
+        // placement, disabled until the client has explicitly agreed.
+        const inView = (key: "approval" | "rights") => {
+          const { y, height } = reviewY.current[key];
+          return y + height >= top + 44 && y + Math.min(height, 100) <= bottom;
+        };
+        const rights = inView("rights");
+        const approval = inView("approval");
+        if (rights !== visibleReview.rights || approval !== visibleReview.approval) {
+          setVisibleReview({ rights, approval });
+        }
+      }}
       footer={
         <TourTarget
           step="checkout"
@@ -1101,15 +1138,15 @@ export default function CheckoutScreen() {
               </View>
               <FooterButton
                 label={actionLabel}
-                accessibilityLabel={needsPayment ? paymentLabel : nextArtwork
-                  ? `${nextArtwork.label} for ${lineName(nextArtwork.line)}` : "Place this order"}
-                disabled={placeLocked || (needsPayment && uploading)}
+                accessibilityLabel={nextArtwork
+                  ? `${nextArtwork.label} for ${lineName(nextArtwork.line)}` : nextLabel ?? "Place this order"}
+                disabled={placeLocked || Boolean(reviewing) || (needsPayment && uploading)}
                 onPress={needsPayment ? guidePayment : commit}
                 className="min-w-[136px] flex-1"
               />
             </View>
 
-            {((!needsPayment && !singleFilePrompt) || placeError || missingShown) && (
+            {showHint ? (
               <Text
                 className="mt-1.5 text-center text-caption"
                 style={{
@@ -1127,12 +1164,8 @@ export default function CheckoutScreen() {
                   ? CHECKOUT_PLACED_LATE
                   : placeStatus === "checking"
                     ? "GRIDGO is taking longer than usual. Checking whether your order went through…"
-                    : placeError || (ocrReading
-                  ? OCR_READING
-                  : blockers.length
-                    ? blockers[0] === "reference" && proof.ocr.status === "unreadable"
-                      ? OCR_UNREADABLE
-                      : blockerLine(
+                    : placeError || (blockers.length
+                      ? blockerLine(
                           blockers[0],
                           blockers[0] === "shop_closed"
                             ? shopClosed.length === 1
@@ -1170,7 +1203,7 @@ export default function CheckoutScreen() {
                       ? `GRIDGO checks your file ${afterHours.reviewAt}, before the shop starts.`
                       : "GRIDGO checks your file before the shop starts.")}
               </Text>
-            )}
+            ) : null}
           </View>
         </TourTarget>
       }
@@ -1201,29 +1234,6 @@ export default function CheckoutScreen() {
             onConfirm={() => void confirmRemove()}
             onCancel={() => setRemoving(null)}
           />
-          <Modal
-            visible={viewingProof}
-            transparent
-            animationType="fade"
-            onRequestClose={() => setViewingProof(false)}
-          >
-            <Pressable
-              onPress={() => setViewingProof(false)}
-              accessibilityRole="button"
-              accessibilityLabel="Close the payment screenshot"
-              className="flex-1 items-center justify-center bg-black/90 px-4"
-            >
-              {proof.state.localUri ? (
-                <Image
-                  source={{ uri: proof.state.localUri }}
-                  accessibilityLabel="Payment screenshot"
-                  resizeMode="contain"
-                  style={{ width: "100%", height: "80%" }}
-                />
-              ) : null}
-              <Text className="mt-4 text-center text-caption text-white">Tap to close</Text>
-            </Pressable>
-          </Modal>
         </>
       }
     >
@@ -1631,7 +1641,6 @@ export default function CheckoutScreen() {
                 reading={ocrReading}
                 error={attempted && blockers.includes("proof") ? blockerLine("proof") : null}
                 onPick={() => void proof.pick()}
-                onView={() => setViewingProof(true)}
                 onReset={proof.reset}
                 onRetry={() => void proof.retry()}
               />
@@ -1659,6 +1668,7 @@ export default function CheckoutScreen() {
               >
                 <View className="relative">
                   <TextField
+                    inputRef={referenceInput}
                     value={reference}
                     onChangeText={setReference}
                     onBlur={() => setReferenceTouched(true)}
@@ -1710,8 +1720,13 @@ export default function CheckoutScreen() {
           Place order.
         */}
         {rightsScope ? (
-          <Section title="Print rights" icon="shield">
-            <View collapsable={false} ref={(node) => { fields.current.rights = node; }}>
+          <Section
+            title="Print rights"
+            icon="shield"
+            sectionRef={(node) => { fields.current.rights = node; }}
+            onLayout={({ nativeEvent }) => { reviewY.current.rights = nativeEvent.layout; }}
+          >
+            <View>
               <ArtworkRightsBox
                 scope={rightsScope}
                 onOpen={(href) => router.push(href)}
@@ -1732,8 +1747,13 @@ export default function CheckoutScreen() {
           covers everything above it.
         */}
         {approvalMethod && approvalScope ? (
-          <Section title="Final approval" icon="document">
-            <View collapsable={false} ref={(node) => { fields.current.approval = node; }}>
+          <Section
+            title="Final approval"
+            icon="document"
+            sectionRef={(node) => { fields.current.approval = node; }}
+            onLayout={({ nativeEvent }) => { reviewY.current.approval = nativeEvent.layout; }}
+          >
+            <View>
               <CheckoutApproval
                 method={approvalMethod}
                 lines={lines}
@@ -1810,12 +1830,13 @@ function SectionHeading({ title, icon }: CheckoutHeading) {
   );
 }
 
-function Section({ children, sectionRef, ...heading }: CheckoutHeading & {
+function Section({ children, sectionRef, onLayout, ...heading }: CheckoutHeading & {
   children: React.ReactNode;
   sectionRef?: React.Ref<View>;
+  onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   return (
-    <View ref={sectionRef} collapsable={false} className="mt-6 gap-3">
+    <View ref={sectionRef} onLayout={onLayout} collapsable={false} className="mt-6 gap-3">
       <SectionHeading {...heading} />
       {children}
     </View>
@@ -2039,12 +2060,9 @@ function LineRow({
           {specsLocked ? null : (
             <>
               <View className="w-px self-stretch bg-outline-subtle" />
-              <RowAction label="Edit" onPress={onEdit} />
+              <RowAction label="Edit" item={name} onPress={onEdit} />
               <View className="w-px self-stretch bg-outline-subtle" />
-              <RowAction
-                label="Artwork"
-                onPress={onArtwork}
-              />
+              <RowAction label="Artwork" item={name} onPress={onArtwork} />
             </>
           )}
           <Pressable
@@ -2069,12 +2087,12 @@ function LineRow({
  *
  * Keep both actions legible at large text sizes by allowing them to wrap.
  */
-function RowAction({ label, onPress }: { label: string; onPress: () => void }) {
+function RowAction({ label, item, onPress }: { label: string; item: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={`${label} for ${item}`}
       className="gg-touch min-w-[64px] flex-1 items-center justify-center px-1 py-3"
       style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
     >

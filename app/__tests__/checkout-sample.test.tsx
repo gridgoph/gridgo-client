@@ -128,8 +128,8 @@ it("lets a batch from a sample change only its quantity (gridgo-api#222)", async
 
   await renderInSafeArea(<CheckoutScreen />);
   expect(await screen.findByText(/^Batch from your approved sample, at the held price until .+\. Only the quantity can change\.$/)).toBeTruthy();
-  expect(screen.queryByLabelText("Edit")).toBeNull();
-  expect(screen.queryByLabelText(/^(Add artwork|Artwork)$/)).toBeNull();
+  expect(screen.queryByLabelText(/^Edit for /)).toBeNull();
+  expect(screen.queryByLabelText(/^Artwork for /)).toBeNull();
   expect(screen.queryByText(/Change what you picked/)).toBeNull();
   // The progress trail must not reopen an editor that the row locks.
   expect(screen.queryByLabelText(/Go back to it/)).toBeNull();

@@ -9,7 +9,6 @@ import { TextField } from "@/components/form/TextField";
 import { PaymentProofRow } from "@/components/PaymentProofRow";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { QrPaySheet, paymentQrFromSettings } from "@/components/QrPaySheet";
-import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
 import * as api from "@/lib/api";
@@ -65,7 +64,6 @@ function QrTopUpFields({ simulated = false, draftKey: owner, draft, amountMinor:
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [showQr, setShowQr] = useState(false);
-  const [viewingProof, setViewingProof] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ownSettings, setSettings] = useState<api.PlatformSettings | null>(null);
   const [ownSettingsError, setSettingsError] = useState<string | null>(null);
@@ -147,7 +145,6 @@ function QrTopUpFields({ simulated = false, draftKey: owner, draft, amountMinor:
         disabled={frozen}
         error={touched && !proof.state.fileId ? (simulated ? "Add a sample receipt to continue." : "Add the receipt screenshot from your wallet to continue.") : null}
         onPick={() => void proof.pick()}
-        onView={() => setViewingProof(true)}
         onReset={proof.reset}
         onRetry={() => void proof.retry()}
       />
@@ -196,7 +193,6 @@ function QrTopUpFields({ simulated = false, draftKey: owner, draft, amountMinor:
         onConfirm={() => void submit()}
         onCancel={() => { if (!busy) setConfirming(false); }}
       />
-      <ReceiptProofViewer visible={viewingProof} uri={proof.state.localUri} label="Payment receipt" onClose={() => setViewingProof(false)} />
     </View>
   );
 }

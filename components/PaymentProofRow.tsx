@@ -1,7 +1,9 @@
-import { Check, RotateCw, Trash2 } from "lucide-react-native";
+import { Check, ChevronRight, RotateCw, Trash2 } from "lucide-react-native";
+import { useState } from "react";
 import { ActivityIndicator, Image, Text, View } from "react-native";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
+import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
 import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
@@ -28,7 +30,7 @@ export function PaymentProofRow({
   reading,
   error,
   onPick,
-  onView,
+  previewLabel = "Payment screenshot",
   onReset,
   onRetry,
 }: {
@@ -40,12 +42,13 @@ export function PaymentProofRow({
   disabled?: boolean;
   error: string | null;
   onPick: () => void;
-  onView: () => void;
+  previewLabel?: string;
   onReset: () => void;
   /** Send the same screenshot again after it failed. */
   onRetry?: () => void;
 }) {
   const colors = useThemeColors();
+  const [viewing, setViewing] = useState(false);
   const sending = state.phase === "sending";
   const stored = state.phase === "stored";
   const stage = uploadStage(state.progress);
@@ -60,7 +63,7 @@ export function PaymentProofRow({
         <Text className="min-w-0 shrink text-body-lg font-bold text-text-primary">
           {simulated ? "Sample receipt" : "Payment screenshot"}
         </Text>
-        {reading ? (
+        {reading && !compact && !sending ? (
           <View className="flex-row items-center gap-2">
             <ActivityIndicator size="small" color={colors.textMuted} />
             <Text className="text-caption text-text-muted">Reading…</Text>
@@ -75,20 +78,24 @@ export function PaymentProofRow({
 
       {stored && state.localUri ? (
         <Pressable
-          onPress={onView}
+          onPress={() => setViewing(true)}
           accessibilityRole="button"
-          accessibilityLabel="Open the payment screenshot"
+          accessibilityLabel="View screenshot"
+          className="gg-touch flex-row items-center gap-3 rounded-field bg-surface-variant p-2"
+          style={({ pressed }) => pressed ? { opacity: 0.7 } : undefined}
         >
           <Image
             source={{ uri: state.localUri }}
             accessibilityLabel="Payment screenshot preview"
             resizeMode="contain"
-            style={{ height: 160, width: "100%", borderRadius: 8 }}
+            style={{ height: 72, width: 64, borderRadius: 6 }}
           />
+          <Text className="min-w-0 flex-1 text-button text-text-primary">View screenshot</Text>
+          <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
         </Pressable>
       ) : null}
 
-      {(!compact || error || state.phase !== "empty" || simulated) && (
+      {(error || (!stored && (!compact || state.phase !== "empty" || simulated))) && (
         <Text
           accessibilityRole={error || state.phase === "failed" ? "alert" : undefined}
           className={error || state.phase === "failed" ? "text-caption text-error" : "text-caption text-text-secondary"}
@@ -97,9 +104,7 @@ export function PaymentProofRow({
             ? (simulated ? "Upload a sample receipt for this review order." : "The screenshot of your QR transfer, so Operations can match it.")
             : state.phase === "sending"
               ? uploadStageLine(stage, state.progress, { slow, noun: "screenshot" })
-              : stored
-                ? "Tap the picture to view it."
-                : (state.error ?? "That screenshot did not reach GRIDGO."))}
+              : (state.error ?? "That screenshot did not reach GRIDGO."))}
         </Text>
       )}
 
@@ -129,17 +134,6 @@ export function PaymentProofRow({
           disabled={sending || disabled}
           className="min-w-32 flex-1"
         />
-        {stored && state.localUri ? (
-          <Pressable
-            onPress={onView}
-            accessibilityRole="button"
-            accessibilityLabel="View the payment screenshot"
-            className="gg-btn-secondary px-4"
-            style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-          >
-            <Text className="text-button text-text-primary">View</Text>
-          </Pressable>
-        ) : null}
         {stored ? (
           <Pressable
             onPress={onReset}
@@ -154,6 +148,9 @@ export function PaymentProofRow({
           </Pressable>
         ) : null}
       </View>
+      {viewing && stored && state.localUri ? (
+        <ReceiptProofViewer visible uri={state.localUri} label={previewLabel} onClose={() => setViewing(false)} />
+      ) : null}
     </View>
   );
 }

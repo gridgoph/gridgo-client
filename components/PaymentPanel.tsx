@@ -9,7 +9,6 @@ import { TextField } from "@/components/form/TextField";
 import { PaymentProofRow } from "@/components/PaymentProofRow";
 import { PrintSticker } from "@/components/PrintSticker";
 import { PrimaryButton } from "@/components/PrimaryButton";
-import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { QrPaySheet, paymentQrFromSettings } from "@/components/QrPaySheet";
 import { SpecRow } from "@/components/SpecRow";
@@ -60,7 +59,6 @@ function PaymentForm({ order, installment, basket, onSubmitted, expressResume = 
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [showQr, setShowQr] = useState(false);
-  const [viewingProof, setViewingProof] = useState(false);
   const [settings, setSettings] = useState<api.PlatformSettings | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const loadSettings = useCallback(() => api.getSettings().then(
@@ -142,7 +140,7 @@ function PaymentForm({ order, installment, basket, onSubmitted, expressResume = 
 
       <PaymentProofRow compact state={proof.state} reading={ocrReading} disabled={frozen}
         error={touched && !proof.state.fileId ? "Add the receipt screenshot from your wallet to continue." : null}
-        onPick={() => void proof.pick()} onView={() => setViewingProof(true)} onReset={proof.reset} onRetry={() => void proof.retry()} />
+        onPick={() => void proof.pick()} onReset={proof.reset} onRetry={() => void proof.retry()} />
       <FormField label="Payment reference" error={touched && !check.ok && !ocrReading ? check.reason : null}
         helper={ocrReading ? OCR_READING : proof.ocr.status === "unreadable" ? OCR_UNREADABLE : "Check this number against your receipt. You can correct any digit before sending."}>
         <TextField value={reference} onChangeText={setReference} onBlur={() => setTouched(true)}
@@ -160,7 +158,6 @@ function PaymentForm({ order, installment, basket, onSubmitted, expressResume = 
         body={`Amount: ${dueMinor !== null ? formatPhp(dueMinor) : "—"}. Reference: ${reference.trim()}. Confirm that this matches your receipt. Operations still needs to verify the transfer.`}
         confirmLabel="Send receipt for checking" cancelLabel="Edit details" busy={busy}
         onConfirm={() => void submit()} onCancel={() => { if (!busy) setConfirming(false); }} />
-      <ReceiptProofViewer visible={viewingProof} uri={proof.state.localUri} label="Payment receipt" onClose={() => setViewingProof(false)} />
     </View>
   );
 }

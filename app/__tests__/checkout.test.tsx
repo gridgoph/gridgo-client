@@ -699,13 +699,13 @@ describe("CheckoutScreen", () => {
     await renderInSafeArea(<CheckoutScreen />);
     expect(await screen.findByLabelText("Payment reference")).toBeTruthy();
     expect(screen.getByLabelText("Payment reference").props.value).toBe("965373469");
-    expect(screen.getByLabelText("View the payment screenshot")).toBeTruthy();
+    expect(screen.getByLabelText("View screenshot")).toBeTruthy();
 
     await cleanup();
     await renderInSafeArea(<CheckoutScreen />);
     expect(await screen.findByLabelText("Payment reference")).toBeTruthy();
     expect(screen.getByLabelText("Payment reference").props.value).toBe("965373469");
-    expect(screen.getByLabelText("View the payment screenshot")).toBeTruthy();
+    expect(screen.getByLabelText("View screenshot")).toBeTruthy();
   });
 });
 

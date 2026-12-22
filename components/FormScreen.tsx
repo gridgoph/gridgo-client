@@ -24,6 +24,7 @@ type Props = {
   edges?: readonly Edge[];
   contentContainerStyle?: StyleProp<ViewStyle>;
   overScrollMode?: ScrollViewProps["overScrollMode"];
+  onScroll?: ScrollViewProps["onScroll"];
   children: ReactNode;
   /**
    * Anything that belongs beside the scroll rather than inside it — the
@@ -80,6 +81,7 @@ export function FormScreen({
   overlay,
   footer,
   scrollRef,
+  onScroll,
   bottomOffset = KEYBOARD_CARET_GAP,
 }: Props) {
   const colors = useThemeColors();
@@ -89,6 +91,8 @@ export function FormScreen({
       <KeyboardAwareScrollView
         ref={scrollRef as never}
         overScrollMode={overScrollMode}
+        onScroll={onScroll}
+        scrollEventThrottle={onScroll ? 64 : undefined}
         style={{ flex: 1, backgroundColor: colors.canvas }}
         contentContainerStyle={contentContainerStyle}
         bottomOffset={bottomOffset}

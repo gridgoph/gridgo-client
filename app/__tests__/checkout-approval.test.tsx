@@ -77,7 +77,8 @@ describe("approving the basket at checkout", () => {
     const box = screen.getByRole("checkbox", { name: "I approve this order" });
     expect(box.props.accessibilityState.checked).toBe(false);
     expect(screen.queryByRole("button", { name: "Sign to approve this order" })).toBeNull();
-    expect(screen.getByText('Tick "I approve this order" at the end of this page.')).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Review order" })).toBeEnabled();
+    expect(screen.queryByLabelText("Place this order")).toBeNull();
   });
 
   it("asks for a signature when the basket holds custom merchandise", async () => {
@@ -92,7 +93,7 @@ describe("approving the basket at checkout", () => {
     expect(await screen.findByText(DRAWN_REASON)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign to approve this order" })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: "I approve this order" })).toBeNull();
-    expect(screen.getByText("Sign to approve your order at the end of this page.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Review & sign" })).toBeEnabled();
   });
 
   it("shows the signature that will be sent", async () => {

@@ -9,7 +9,6 @@ import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
 import { PaymentProofRow } from "@/components/PaymentProofRow";
 import { PrimaryButton } from "@/components/PrimaryButton";
-import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { paymentQrFromSettings, QrPaySheet } from "@/components/QrPaySheet";
 import { SkeletonList } from "@/components/Skeleton";
@@ -33,7 +32,6 @@ export default function CashRepaymentScreen() {
   const state = useCashRepayment();
   const settings = usePlatformSettings((state) => state.settings);
   const [showQr, setShowQr] = useState(false);
-  const [viewingProof, setViewingProof] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [touched, setTouched] = useState(false);
   const load = useCallback(async () => { if (orderId) await useCashRepayment.getState().load(orderId); }, [orderId]);
@@ -67,9 +65,9 @@ export default function CashRepaymentScreen() {
             <Text className="text-body text-text-secondary">This covers your order and its original delivery fare. Send the exact amount to GRIDGO by QR, then add the transfer receipt and reference. Operations must confirm it before cash is available again. Redelivery costs extra.</Text>
             {status === "rejected" ? <CashOrderCard order={statusOrder} detail={cash} /> : null}
             <SecondaryButton label="Show the GRIDGO QR to scan" disabled={frozen || Boolean(state.loadError)} onPress={() => setShowQr(true)} />
-            <PaymentProofRow state={proof.state} reading={reading} disabled={frozen}
+            <PaymentProofRow previewLabel="Repayment receipt" state={proof.state} reading={reading} disabled={frozen}
               error={touched && !proof.state.fileId ? "Add your transfer receipt to continue." : null}
-              onPick={() => void proof.pick()} onView={() => setViewingProof(true)} onReset={proof.reset} onRetry={() => void proof.retry()} />
+              onPick={() => void proof.pick()} onReset={proof.reset} onRetry={() => void proof.retry()} />
             <FormField label="Payment reference" error={touched && !check.ok && !reading ? check.reason : null}
               helper={reading ? OCR_READING : proof.ocr.status === "unreadable" ? OCR_UNREADABLE : "Check the reference against your transfer receipt. Do not pay twice."}>
               <TextField accessibilityLabel="Payment reference" value={reference} onChangeText={setReference}
@@ -87,7 +85,6 @@ export default function CashRepaymentScreen() {
       <ConfirmDialog visible={confirming} question="Send this repayment for checking?" body={`Amount: ${cash ? formatPhp(cash.amountDueMinor) : "—"}. Reference: ${reference.trim()}. Operations still needs to verify the transfer.`}
         confirmLabel="Send receipt for checking" cancelLabel="Edit details" busy={state.busy}
         onConfirm={() => { if (orderId) void state.submit(orderId).finally(() => setConfirming(false)); }} onCancel={() => { if (!state.busy) setConfirming(false); }} />
-      <ReceiptProofViewer visible={viewingProof} uri={proof.state.localUri} label="Repayment receipt" onClose={() => setViewingProof(false)} />
     </FormScreen>
   );
 }

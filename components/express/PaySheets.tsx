@@ -304,7 +304,6 @@ export function PayWithSheet({
               reading={reading}
               error={null}
               onPick={() => void proof.pick()}
-              onView={() => undefined}
               onReset={proof.reset}
               onRetry={() => void proof.retry()}
             />
