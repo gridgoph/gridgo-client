@@ -19,6 +19,7 @@ const mockGetDocument = jest.fn(async () => ({ canceled: true, assets: null }));
 jest.mock("@/lib/nativeModules", () => ({
   ...jest.requireActual("@/lib/nativeModules"),
   getDocumentPickerNative: () => ({ getDocumentAsync: mockGetDocument }),
+  getImagePickerNative: () => null,
 }));
 jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), payExpress: jest.fn() }));
 

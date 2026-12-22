@@ -145,6 +145,20 @@ it("asks once for two taps, and closes with its form", async () => {
   expect(mockFiles).not.toHaveBeenCalled();
 });
 
+it("opens nothing when the time to pay an Express order ended while it asked", async () => {
+  const now = jest.spyOn(Date, "now");
+  const start = 1_800_000_000_000;
+  now.mockReturnValue(start);
+  const payBy = new Date(start + 60_000).toISOString();
+  const answer = await open(await renderHook(() => usePaymentProof("order_1", useCheckoutPayment, "payment_proof", "order_1", payBy)));
+  expect(sheet).toHaveBeenCalledTimes(1);
+  now.mockReturnValue(start + 61_000);
+  await answer(0);
+  expect(mockPhotos).not.toHaveBeenCalled();
+  expect(mockUpload).not.toHaveBeenCalled();
+  now.mockRestore();
+});
+
 it("opens nothing for another account", async () => {
   const answer = await open(await show());
   setLiveOwner("u2");

@@ -19,6 +19,7 @@ jest.mock("expo-router", () => ({
 jest.mock("@/lib/nativeModules", () => ({
   ...jest.requireActual("@/lib/nativeModules"),
   getDocumentPickerNative: () => ({ getDocumentAsync: mockGetDocumentAsync }),
+  getImagePickerNative: () => null,
 }));
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
