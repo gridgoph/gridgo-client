@@ -125,6 +125,8 @@ function AppNavigation() {
   // the documents, privacy requests and sign-out stay open (`docs/LEGAL_API.md`).
   const legal = useLegalConsent((state) => legalGateFor(state, user?.id));
   const legalClear = legal === "clear";
+  // When the header bell has somewhere to go (HeaderNotificationBell).
+  const inboxOpen = isSignedIn && legalClear;
   const prioritiesReady = usePriorities((state) => state.loaded);
   const accountReadsReady = isSignedIn && legalClear && prioritiesReady;
 
@@ -253,7 +255,7 @@ function AppNavigation() {
                 it before there is an account, and the agreement screen opens
                 it while the rest of the app is closed.
               */}
-              <Stack.Screen name="legal/[versionId]" options={pushedScreenOptions("Legal")} />
+              <Stack.Screen name="legal/[versionId]" options={pushedScreenOptions("Legal", { inboxOpen })} />
 
               <Stack.Protected guard={!isSignedIn}>
                 {/*
@@ -269,15 +271,15 @@ function AppNavigation() {
                 />
                 <Stack.Screen
                   name="(auth)/login"
-                  options={pushedScreenOptions("Sign in")}
+                  options={pushedScreenOptions("Sign in", { inboxOpen })}
                 />
                 <Stack.Screen
                   name="(auth)/signup"
-                  options={pushedScreenOptions("Sign up")}
+                  options={pushedScreenOptions("Sign up", { inboxOpen })}
                 />
                 <Stack.Screen
                   name="(auth)/finish-sign-in"
-                  options={pushedScreenOptions("Finish signing in")}
+                  options={pushedScreenOptions("Finish signing in", { inboxOpen })}
                 />
               </Stack.Protected>
 
@@ -305,9 +307,9 @@ function AppNavigation() {
                 deleting the account must never wait behind a checkbox.
               */}
               <Stack.Protected guard={isSignedIn}>
-                <Stack.Screen name="legal/index" options={pushedScreenOptions("Legal & Privacy")} />
-                <Stack.Screen name="privacy/index" options={pushedScreenOptions("Your data")} />
-                <Stack.Screen name="privacy/request" options={pushedScreenOptions("Your data")} />
+                <Stack.Screen name="legal/index" options={pushedScreenOptions("Legal & Privacy", { inboxOpen })} />
+                <Stack.Screen name="privacy/index" options={pushedScreenOptions("Your data", { inboxOpen })} />
+                <Stack.Screen name="privacy/request" options={pushedScreenOptions("Your data", { inboxOpen })} />
                 {/*
                   Reached from Your data and from Danger zone on Your details.
                   It asks for the password (or an emailed code) before anything
@@ -315,7 +317,7 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="delete-account"
-                  options={pushedScreenOptions("Delete account")}
+                  options={pushedScreenOptions("Delete account", { inboxOpen })}
                 />
               </Stack.Protected>
 

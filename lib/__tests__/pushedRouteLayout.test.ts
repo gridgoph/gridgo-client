@@ -130,6 +130,36 @@ describe("pushed route layout contract", () => {
     expect(TABS.map((tab) => tab.name)).not.toContain("docs");
   });
 
+  // iOS 26 draws a glass circle around any header item, even one that renders nothing.
+  it.each([
+    ["signed out", false, true, ["legal/[versionId]", "(auth)/login", "(auth)/signup", "(auth)/finish-sign-in"]],
+    ["waiting on terms", true, false, ["legal/[versionId]", "legal/index", "privacy/index", "privacy/request", "delete-account"]],
+  ])("leaves no empty header button on iPhone while %s", async (_when, signedIn, clear, routes) => {
+    mockUser = signedIn ? { id: "client" } : null;
+    if (!clear) useLegalConsent.setState({ status: "blocked" });
+    jest.replaceProperty(Platform, "OS", "ios");
+    try {
+      await render(createElement(RootLayout));
+      for (const route of routes) {
+        expect([route, screen.getByTestId(`route:${route}`).props.options.headerRight]).toEqual([route, undefined]);
+      }
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  it("keeps the bell on those screens once the inbox is open", async () => {
+    mockUser = { id: "client" };
+    jest.replaceProperty(Platform, "OS", "ios");
+    try {
+      await render(createElement(RootLayout));
+      expect(screen.getByTestId("route:legal/[versionId]").props.options.headerRight).toEqual(expect.any(Function));
+      expect(screen.getByTestId("route:privacy/index").props.options.headerRight).toEqual(expect.any(Function));
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
   it.each([false, true])("configures reachable headers with signedIn=%s", async (signedIn) => {
     mockUser = signedIn ? { id: "client" } : null;
     jest.replaceProperty(Platform, "OS", "android");
