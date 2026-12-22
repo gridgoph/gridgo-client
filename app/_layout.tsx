@@ -398,7 +398,7 @@ function AppNavigation() {
                 */}
                 <Stack.Screen
                   name="request/fulfilment"
-                  options={pushedScreenOptions("Delivery or pick-up")}
+                  options={pushedScreenOptions("Delivery method")}
                 />
                 {/*
                   Confirm or re-rank what this one job matches on — after the

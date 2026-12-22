@@ -152,6 +152,9 @@ export default function FulfilmentScreen() {
 
   const hub = hubPickupOf(settings);
   const fee = hubFeeLabel(hub?.feeMinor);
+  const loadingAddresses = mode === "delivery" && listed == null && !chosen;
+  const needsAddress = mode === "delivery" && !chosen && listed?.length === 0;
+  const firstAddress = !pickupAvailable && needsAddress && !loadError;
   const ready = mode === "pickup" || (mode === "delivery" && chosen != null);
 
   const addAddress = () =>
@@ -163,7 +166,7 @@ export default function FulfilmentScreen() {
   const proceed = () => {
     // Delivery with nothing saved to choose from: the address is the next
     // thing to do, so the button goes there rather than scolding.
-    if (mode === "delivery" && !chosen && listed?.length === 0) {
+    if (needsAddress) {
       addAddress();
       return;
     }
@@ -195,39 +198,57 @@ export default function FulfilmentScreen() {
 
   return (
     <Screen edges={["bottom"]}>
-      <ScrollView overScrollMode="never" className="gg-screen" contentContainerClassName="gg-page pb-8 pt-2">
+      <ScrollView
+        overScrollMode="never"
+        className="gg-screen flex-1"
+        contentContainerClassName="gg-page grow pb-8 pt-2"
+      >
         {forQuote ? null : <MatchPrepNote current="delivery" />}
-        <Text className="text-h2 text-text-primary">
-          {pickupAvailable ? "How should it reach you?" : "Where should we deliver?"}
-        </Text>
-        <Text className="mt-2 text-body-lg text-text-secondary">
-          {forQuote
-            ? "Shops quote for where it is going."
-            : "We’ll use your location to find a printer and calculate the delivery fee."}
-        </Text>
+        {firstAddress ? (
+          <View className="grow items-center justify-center gap-3 py-6">
+            <PrintSticker name="pin" size={80} />
+            <Text className="text-center text-h2 text-text-primary" accessibilityRole="header">
+              Where should we deliver?
+            </Text>
+            <Text className="max-w-[320px] text-center text-body-lg text-text-secondary">
+              {forQuote
+                ? "Pin your address so shops can quote for delivery."
+                : "Pin your address to find a printer. Checkout shows the delivery fee based on distance."}
+            </Text>
+            <View className="mt-3 w-full">
+              <PrimaryButton label="Add an address" onPress={addAddress} />
+            </View>
+          </View>
+        ) : (
+          <Text className="text-h2 text-text-primary" accessibilityRole="header">
+            {pickupAvailable ? "How should it reach you?" : "Where should we deliver?"}
+          </Text>
+        )}
 
-        <View className="mt-4 gap-3" accessibilityRole="radiogroup" accessibilityLabel={pickupAvailable ? "Delivery or pick-up" : "Delivery"}>
-          <ChoiceRow
-            icon={<QuickActionIcon name="track" disabled={false} size={38} />}
-            title={fulfilmentTitle("delivery")}
-            body={fulfilmentBlurb("delivery")}
-            aside="Priced by zone"
-            selected={mode === "delivery"}
-            onPress={() => setMode("delivery")}
-          />
-          {pickupAvailable ? <ChoiceRow
-            icon={<PrintSticker name="bag" size={38} />}
-            title={fulfilmentTitle("pickup")}
-            body={fulfilmentBlurb("pickup")}
-            aside={fee}
-            selected={mode === "pickup"}
-            onPress={() => setMode("pickup")}
-          /> : null}
-        </View>
+        {pickupAvailable ? (
+          <View className="mt-4 gap-3" accessibilityRole="radiogroup" accessibilityLabel="Delivery or pick-up">
+            <ChoiceRow
+              icon={<QuickActionIcon name="track" disabled={false} size={38} />}
+              title={fulfilmentTitle("delivery")}
+              body={fulfilmentBlurb("delivery")}
+              aside="Priced by zone"
+              selected={mode === "delivery"}
+              onPress={() => setMode("delivery")}
+            />
+            <ChoiceRow
+              icon={<PrintSticker name="bag" size={38} />}
+              title={fulfilmentTitle("pickup")}
+              body={fulfilmentBlurb("pickup")}
+              aside={fee}
+              selected={mode === "pickup"}
+              onPress={() => setMode("pickup")}
+            />
+          </View>
+        ) : null}
 
         {mode === "delivery" ? (
           <View className="mt-5 gap-3">
-            <Text className="text-overline text-text-muted">DELIVER TO</Text>
+            {pickupAvailable ? <Text className="text-overline text-text-muted">DELIVER TO</Text> : null}
             {loadError ? (
               <ErrorState label="Saved addresses" body={loadError} onRetry={() => void loadAddresses()} />
             ) : null}
@@ -237,7 +258,7 @@ export default function FulfilmentScreen() {
                 <SkeletonLine width="w-1/3" />
                 <SkeletonLine width="w-2/3" />
               </View>
-            ) : (
+            ) : !needsAddress ? (
               <View className="gg-card-flush">
                 {[...listed, ...extraPoint(listed, dropoff)].map((address, index) => (
                   <AddressRow
@@ -258,25 +279,24 @@ export default function FulfilmentScreen() {
                   onPress={addAddress}
                   accessibilityRole="button"
                   accessibilityLabel="Add a new address"
-                  className={
-                    listed.length || dropoff
-                      ? "gg-touch flex-row items-center gap-3 border-t border-outline-subtle p-4"
-                      : "gg-touch flex-row items-center gap-3 p-4"
-                  }
+                  className="gg-touch flex-row items-center gap-3 border-t border-outline-subtle p-4"
                   style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
                 >
                   <Plus size={18} color={colors.textPrimary} strokeWidth={2.25} aria-hidden />
                   <Text className="min-w-0 flex-1 text-body font-medium text-text-primary">
-                    {listed.length ? "Add a new address" : "Add your delivery address"}
+                    Add a new address
                   </Text>
                   <ChevronRight size={16} color={colors.textMuted} strokeWidth={2} aria-hidden />
                 </Pressable>
               </View>
-            )}
-            <Text className="text-caption text-text-muted">
-              Delivery is charged by how far the printer is from this pin. Checkout shows the
-              amount.
-            </Text>
+            ) : null}
+            {!firstAddress && !loadingAddresses ? (
+              <Text className="text-body text-text-secondary">
+                {forQuote
+                  ? "Shops use this address to quote for delivery."
+                  : "Checkout shows the delivery fee based on distance from the printer."}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
@@ -288,17 +308,20 @@ export default function FulfilmentScreen() {
         ) : null}
       </ScrollView>
 
-      <View className="gg-page gap-2 pb-2 pt-2">
-        <PrimaryButton
-          label={ready || !mode ? (forQuote ? "Use this" : FULFILMENT_CONTINUE_LABEL) : listed?.length === 0 ? "Add an address" : "Choose an address"}
-          onPress={proceed}
-        />
-        {attempted && !ready ? (
-          <Text className="text-center text-caption text-error" accessibilityLiveRegion="polite">
-            {mode ? "Choose where it is going, or add an address." : "Choose delivery or pick-up."}
-          </Text>
-        ) : null}
-      </View>
+      {!firstAddress ? (
+        <View className="gg-page gap-2 pb-2 pt-2">
+          <PrimaryButton
+            label={loadingAddresses ? "Loading addresses…" : needsAddress ? "Add an address" : forQuote ? "Use this" : FULFILMENT_CONTINUE_LABEL}
+            disabled={loadingAddresses}
+            onPress={proceed}
+          />
+          {attempted && !ready && !needsAddress && !loadingAddresses ? (
+            <Text className="text-center text-caption text-error" accessibilityLiveRegion="polite">
+              {mode ? "Choose an address." : "Choose delivery or pick-up."}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
     </Screen>
   );
 }
