@@ -6,7 +6,7 @@ const { useCheckoutPayment, useOrderPayment } = require("@/store/checkoutPayment
 const { setLiveOwner } = require("@/lib/live");
 const mockOcr = jest.fn();
 const mockUpload = jest.fn();
-jest.mock("@/lib/nativeModules", () => ({ getDocumentPickerNative: () => ({ getDocumentAsync: async () => ({ canceled: false, assets: [{ uri: "file://receipt.jpg", name: "receipt.jpg", mimeType: "image/jpeg", size: 1000 }] }) }) }));
+jest.mock("@/lib/nativeModules", () => ({ getImagePickerNative: () => null, getDocumentPickerNative: () => ({ getDocumentAsync: async () => ({ canceled: false, assets: [{ uri: "file://receipt.jpg", name: "receipt.jpg", mimeType: "image/jpeg", size: 1000 }] }) }) }));
 jest.mock("@/lib/api", () => ({ ApiError: class ApiError extends Error {}, uploadFile: (...args) => mockUpload(...args) }));
 jest.mock("@/lib/receiptOcrRecognize", () => ({ recognizeReceiptFromUri: (...args) => mockOcr(...args) }));
 let proof;

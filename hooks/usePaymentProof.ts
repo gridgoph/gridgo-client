@@ -8,6 +8,7 @@ import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/native
 import { androidPicker, discardPickerCopy, isPickerCopy, PICK_READ_ERROR, pickForAttempt, type PickedAsset, type PickResult } from "@/lib/expressPicker";
 import { liveGeneration } from "@/lib/live";
 import { referenceFromOcr } from "@/lib/receiptOcr";
+import { askReceiptSource, asksReceiptSource, pickReceiptPhoto, type ReceiptSourceQuestion } from "@/lib/receiptPicker";
 import { recognizeReceiptFromUri } from "@/lib/receiptOcrRecognize";
 import type { PreparedAsset } from "@/lib/upload/compress";
 import { startUpload } from "@/lib/upload/send";
@@ -85,6 +86,10 @@ export function usePaymentProof(
       if (resumeOrderId && attempt?.orderId === resumeOrderId) void usePickerResume.getState().settled(attempt.id);
     };
   }, [resumeOrderId]);
+
+  /** iPhone's "Photos or Files" while it is open: a second tap does not ask twice, and it goes with its form. */
+  const askingRef = useRef<ReceiptSourceQuestion | null>(null);
+  useEffect(() => () => askingRef.current?.close(), []);
 
   const readReference = useCallback(
     (uri: string, isCurrent: () => boolean) => {
@@ -185,6 +190,7 @@ export function usePaymentProof(
   }, [cartId, claim, paymentStore, sendProof]);
 
   const pickOrRecover = useCallback(async (recovered?: PickedAsset) => {
+    if (askingRef.current) return;
     claim();
     const owner = liveGeneration();
     let generation = paymentStore.getState().generation;
@@ -207,6 +213,7 @@ export function usePaymentProof(
     };
     const panelLive = () => !resumeOrderId || (panelMounted.current && !payWindowClosed(resumePayBy));
     let result: PickResult;
+    let fromPhotos = false;
     if (recovered) {
       result = { canceled: false, assets: [recovered] };
     } else {
@@ -230,8 +237,16 @@ export function usePaymentProof(
       try {
         if (!isCurrent() || !panelLive()) return;
         if (attempt) resume.launched(attempt);
+        if (!android && asksReceiptSource()) {
+          askingRef.current = askReceiptSource();
+          const source = await askingRef.current.answer.finally(() => { askingRef.current = null; });
+          if (!source || !isCurrent() || !panelLive()) return;
+          fromPhotos = source === "photos";
+        }
         result = android && attempt
           ? await pickForAttempt(android, attempt, PROOF_MIME_TYPES, 1)
+          : fromPhotos
+          ? await pickReceiptPhoto()
           : await picker!.getDocumentAsync({ type: PROOF_MIME_TYPES, multiple: false, copyToCacheDirectory: true });
       } catch (error) {
         if (!isCurrent() || !panelLive()) return;
@@ -266,7 +281,8 @@ export function usePaymentProof(
     }
 
     const fileName = normalizeFileName(asset.name);
-    if (typeof asset.size === "number" && asset.size > PROOF_MAX_MIB * 1024 * 1024) {
+    // A big photo is made smaller before it is sent, and weighed again then.
+    if (!fromPhotos && typeof asset.size === "number" && asset.size > PROOF_MAX_MIB * 1024 * 1024) {
       discardPickerCopy(asset.uri);
       setProof({
         ...EMPTY_PROOF,
