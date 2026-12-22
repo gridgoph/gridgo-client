@@ -1685,7 +1685,7 @@ export default function CheckoutScreen() {
             <OrderDisclosure
               title={PAYMENT_DETAILS_TITLE}
               summary={settings?.cash?.enabled ? "GCash, Maya or a bank e-wallet." : PAYMENT_DETAILS_SUMMARY}
-              icon={Info}
+              icon="wallet"
               open={payDetailsOpen}
               onToggle={() => setPayDetailsOpen((open) => !open)}
             />

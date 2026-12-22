@@ -1,4 +1,4 @@
-import { CircleAlert, FileCheck, Lightbulb, Palette } from "lucide-react-native";
+import { CircleAlert, FileCheck } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Image, Text, TextInput, View } from "react-native";
 import { PrimaryButton } from "@/components/PrimaryButton";
@@ -819,7 +819,7 @@ export default function ArtworkScreen() {
                   ? "Colour, sharpness, and labelling a front and back."
                   : "Labelling a front and back, or a separate logo."
               }
-              icon={Lightbulb}
+              icon="layers"
               open={prepareOpen}
               onToggle={() => setPrepareOpen((open) => !open)}
             />
@@ -1047,7 +1047,7 @@ export default function ArtworkScreen() {
                 ? `Optional · ${colorTargetsOf(line).length} named`
                 : "Optional · match brand or school colours"
             }
-            icon={Palette}
+            icon="swatches"
             open={coloursOpen ?? colorTargetsOf(line).length > 0}
             onToggle={() =>
               setColoursOpen((open) => !(open ?? colorTargetsOf(line).length > 0))

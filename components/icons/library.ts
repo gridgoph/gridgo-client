@@ -45,7 +45,7 @@ const stickers = {
   wallet: "Wallet", id: "ID card", pin: "Saved places", folder: "My files", gift: "Invite a friend",
   building: "Organization", settings: "Settings", priorities: "Match preferences", shield: "Privacy",
   sample: "Print sample", clock: "Open now", tour: "Replay tour", document: "Document", booklet: "Booklet", hardbound: "Hardbound",
-  layers: "Layers", certificate: "Certificate", photo: "Photo",
+  swatches: "Exact colours", layers: "Layers", certificate: "Certificate", photo: "Photo",
 } satisfies Record<ComponentProps<typeof PrintSticker>["name"], string>;
 
 const layouts = {

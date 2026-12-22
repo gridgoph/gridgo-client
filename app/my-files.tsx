@@ -7,6 +7,8 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { MyFilesUsage } from "@/components/MyFilesUsage";
+import { OrderDisclosure } from "@/components/OrderDisclosure";
+import { PrintSticker } from "@/components/PrintSticker";
 import { SavedFileRow } from "@/components/SavedFileRow";
 import { Screen } from "@/components/Screen";
 import { SecondaryButton } from "@/components/SecondaryButton";
@@ -38,6 +40,7 @@ export default function MyFilesScreen() {
   const { lineId, for: target } = useLocalSearchParams<{ lineId?: string; for?: string }>();
   // Opened from Express Files: the chosen file joins that order (gridgo-client#442).
   const forExpress = target === "express";
+  const [retentionOpen, setRetentionOpen] = useState(false);
   const [expressError, setExpressError] = useState<string | null>(null);
   const files = useMyFiles((state) => state.files);
   const usage = useMyFiles((state) => state.usage);
@@ -104,7 +107,7 @@ export default function MyFilesScreen() {
     <Screen edges={["bottom"]}>
       <ScrollView overScrollMode="never" className="gg-screen">
         <View className="gg-page gap-4 pb-10 pt-3">
-          {choosing ? (
+          {choosing && files?.length ? (
             <Text className="text-body text-text-secondary">
               {forExpress
                 ? "Choose a saved file for Express."
@@ -177,16 +180,31 @@ export default function MyFilesScreen() {
           ) : (
             <EmptyState
               title="Nothing saved yet"
-              body="On the Artwork step, tick “Save to My files” under a file to keep it here for your next order."
+              illustration={<PrintSticker name="folder" size={60} />}
+              body={forExpress
+                ? "Upload a file from your phone to continue with Express."
+                : "On the Artwork step, choose “Save to My files” to reuse a file here."}
               {...(choosing
-                ? { actionLabel: "Back to your artwork", onAction: () => router.back() }
+                ? { actionLabel: forExpress ? "Back to Express" : "Back to your artwork", onAction: () => router.back() }
                 : { actionLabel: "Start a print job", onAction: () => router.push("/request/category") })}
             />
           )}
 
-          <View className="gap-1">
-            <Text className="text-body font-medium text-text-primary">How long GRIDGO keeps files</Text>
-            <Text className="text-caption text-text-secondary">{ARTWORK_RETENTION_NOTE}</Text>
+          <View className="gap-2">
+            {choosing ? (
+              <OrderDisclosure
+                icon="shield"
+                title="How long GRIDGO keeps files"
+                summary="Saved files stay until you delete them or close your account."
+                open={retentionOpen}
+                onToggle={() => setRetentionOpen((open) => !open)}
+              />
+            ) : (
+              <Text className="text-body font-medium text-text-primary">How long GRIDGO keeps files</Text>
+            )}
+            {!choosing || retentionOpen ? (
+              <Text className="text-caption text-text-secondary">{ARTWORK_RETENTION_NOTE}</Text>
+            ) : null}
           </View>
         </View>
       </ScrollView>

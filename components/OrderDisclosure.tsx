@@ -1,5 +1,7 @@
-import { ChevronDown, type LucideIcon } from "lucide-react-native";
+import { ChevronDown } from "lucide-react-native";
+import type { ComponentProps } from "react";
 import { Text, View } from "react-native";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
 
 import { useThemeColors } from "@/hooks/useTheme";
@@ -8,7 +10,7 @@ type Props = {
   title: string;
   /** What is behind it, said while it is folded so nobody has to open it to find out. */
   summary: string;
-  icon: LucideIcon;
+  icon: ComponentProps<typeof PrintSticker>["name"];
   open: boolean;
   onToggle: () => void;
 };
@@ -23,7 +25,7 @@ type Props = {
  * The summary wraps rather than truncates: at large text a cut-off line hides
  * the very thing it is there to say.
  */
-export function OrderDisclosure({ title, summary, icon: Icon, open, onToggle }: Props) {
+export function OrderDisclosure({ title, summary, icon, open, onToggle }: Props) {
   const colors = useThemeColors();
   const name = title.replace(/\?$/, "").toLowerCase();
 
@@ -37,7 +39,7 @@ export function OrderDisclosure({ title, summary, icon: Icon, open, onToggle }: 
       className="gg-card-flush gg-touch flex-row items-center gap-3 px-4 py-3.5"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
-      <Icon size={20} color={colors.textSecondary} strokeWidth={2} aria-hidden />
+      <PrintSticker name={icon} size={30} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-body-lg font-medium text-text-primary">{title}</Text>
         <Text className="text-caption text-text-muted">{summary}</Text>

@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import MyFilesScreen from "@/app/my-files";
+import { ARTWORK_RETENTION_NOTE } from "@/lib/artworkDeletion";
 import { useExpress } from "@/store/express";
 import { useMyFiles } from "@/store/myFiles";
 
@@ -116,4 +117,22 @@ it("keeps Express busy on just the chosen row and shows a refusal without leavin
   } finally {
     add.mockRestore();
   }
+});
+
+it.each([
+  [{ lineId: "cline_1" }, "Back to your artwork"],
+  [{ for: "express" }, "Back to Express"],
+])("explains an empty picker, keeps the full retention notice and returns to the caller %s", async (params, label) => {
+  mockParams = params;
+  api.listSavedFiles.mockResolvedValue(savedFilesPage([]));
+  await renderScreen(<MyFilesScreen />);
+  expect(await screen.findByText("Nothing saved yet")).toBeTruthy();
+  expect(screen.queryByText(/Choose a saved file/)).toBeNull();
+  const more = screen.getByRole("button", { name: /^How long GRIDGO keeps files/ });
+  expect(more.props.accessibilityState).toMatchObject({ expanded: false });
+  expect(screen.queryByText(ARTWORK_RETENTION_NOTE)).toBeNull();
+  await fireEvent.press(more);
+  expect(screen.getByText(ARTWORK_RETENTION_NOTE)).toBeTruthy();
+  await fireEvent.press(screen.getByText(label));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });
