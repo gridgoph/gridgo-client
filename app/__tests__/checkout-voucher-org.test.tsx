@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { cleanup, screen } from "@testing-library/react-native";
 
 import CheckoutScreen from "@/app/checkout";
 import { useCart } from "@/store/cart";

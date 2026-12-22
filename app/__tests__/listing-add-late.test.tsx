@@ -7,7 +7,7 @@ import { usePlatformSettings } from "@/store/platformSettings";
 import { useReorderJob } from "@/store/reorderJob";
 import { useSession } from "@/store/session";
 import { documentCart, documentLine } from "@/test/artworkPagesFixtures";
-import { renderSheet, reorderFlyers, startReorderJob } from "@/test/reorderListing";
+import { renderSheet, reorderFlyers } from "@/test/reorderListing";
 
 const mockReplace = jest.fn();
 const mockBack = jest.fn();

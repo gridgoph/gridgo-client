@@ -9,7 +9,7 @@ jest.mock("expo-router", () => {
   const router = { push: jest.fn() };
   return { useRouter: () => router };
 });
-jest.mock("expo-camera", () => require("@/test/cameraMock").expoCameraModule());
+jest.mock("expo-camera", () => jest.requireActual("@/test/cameraMock").expoCameraModule());
 
 it("a camera turned off for good offers Settings beside the picture and the link", async () => {
   cameraMock.permission = { granted: false, canAskAgain: false };

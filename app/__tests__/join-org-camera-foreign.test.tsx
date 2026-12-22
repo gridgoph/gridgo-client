@@ -10,7 +10,7 @@ jest.mock("expo-router", () => {
   const router = { push: jest.fn() };
   return { useRouter: () => router };
 });
-jest.mock("expo-camera", () => require("@/test/cameraMock").expoCameraModule());
+jest.mock("expo-camera", () => jest.requireActual("@/test/cameraMock").expoCameraModule());
 
 it("refuses a QR that is not a GRIDGO member QR, plainly, and goes nowhere", async () => {
   await renderScreen(<JoinOrgScreen />);

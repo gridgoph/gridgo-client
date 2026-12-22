@@ -6,8 +6,8 @@ import { externalPinScript } from "@/lib/mapHtml";
 const mockInjectJavaScript = jest.fn();
 
 jest.mock("react-native-webview", () => {
-  const React = require("react");
-  const { View } = require("react-native");
+  const React = jest.requireActual("react");
+  const { View } = jest.requireActual("react-native");
   const WebView = React.forwardRef(
     (
       props: { onLoadEnd?: () => void; onMessage?: (event: unknown) => void; accessibilityLabel?: string },

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react-native";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react-native";
 import { withQuote, type QuoteOptions } from "@/test/cartQuote";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";

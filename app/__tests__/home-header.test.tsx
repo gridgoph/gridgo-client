@@ -32,9 +32,6 @@ jest.mock("@/lib/api", () => {
   };
 });
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const api = require("@/lib/api");
-
 function renderInSafeArea(ui: ReactElement) {
   return render(ui, {
     wrapper: ({ children }) => (

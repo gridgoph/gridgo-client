@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import WhereScreen from "@/app/request/where";
+import { listAddresses, saveAddress } from "@/lib/api";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: jest.fn(), push: jest.fn(), back: jest.fn() }),
@@ -50,7 +51,7 @@ describe("Where is it going?", () => {
     expect(screen.queryByText(/barangay/i)).toBeNull();
 
     await waitFor(() => {
-      expect(require("@/lib/api").listAddresses).toHaveBeenCalled();
+      expect(listAddresses).toHaveBeenCalled();
     });
   });
 
@@ -58,6 +59,6 @@ describe("Where is it going?", () => {
     await renderInSafeArea(<WhereScreen />);
     await fireEvent.press(screen.getByText("Save this address"));
     expect(await screen.findByText("Search or tap the map to set a pin.")).toBeTruthy();
-    expect(require("@/lib/api").saveAddress).not.toHaveBeenCalled();
+    expect(saveAddress).not.toHaveBeenCalled();
   });
 });
