@@ -21,7 +21,7 @@ describe("the shared buttons", () => {
     }
   });
 
-  it("dim and refuse a press the same way when disabled", async () => {
+  it("keep a readable label on the inactive surface and refuse disabled actions", async () => {
     await render(
       <>
         <PrimaryButton label="Place order" disabled />
@@ -31,7 +31,9 @@ describe("the shared buttons", () => {
     for (const label of ["Place order", "Delete account"]) {
       const button = screen.getByRole("button", { name: label });
       expect(button.props.accessibilityState).toEqual({ disabled: true });
-      expect(button.props.className).toContain("gg-disabled");
+      expect(button).toBeDisabled();
+      expect(button.props.className).toBe("gg-disabled-button");
+      expect(screen.getByText(label).props.className).toContain("text-text-muted");
     }
   });
 

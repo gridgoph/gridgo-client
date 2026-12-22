@@ -1,7 +1,7 @@
 import { useAuth, useClerk, useSignUp } from "@clerk/expo";
 import { usePreventRemove } from "expo-router/react-navigation";
-import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, Text, type TextInput, View } from "react-native";
 
 import { AuthDivider } from "@/components/auth/AuthDivider";
 import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
@@ -56,6 +56,9 @@ export default function SignupScreen() {
   const providerBusy = useSocialFinish((state) => state.providerBusy);
 
   const [interrupted, setInterrupted] = useState<boolean | null>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInput>(null);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -244,7 +247,7 @@ export default function SignupScreen() {
   };
 
   const createAccount = async () => {
-    if (!signUp || !fullName.trim() || !email.trim() || !password) return;
+    if (!signUp || busy || !fullName.trim() || !email.trim() || !password) return;
     setPasswordError(null);
     setError(null);
     checkPassword();
@@ -335,7 +338,7 @@ export default function SignupScreen() {
       edges={["bottom"]}
       contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
     >
-      <View className="gg-page gap-5 py-4">
+      <View className="gg-page gap-5 py-4" style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}>
         {verifying ? (
           <>
             <OtpCodeStep
@@ -377,7 +380,7 @@ export default function SignupScreen() {
                 onPress={startOver}
                 className="gg-touch self-start justify-center"
               >
-                <Text className="text-button text-brand">Start over</Text>
+                <Text className="text-button text-text-primary">Start over</Text>
               </Pressable>
             </View>
             {agreement}
@@ -425,12 +428,14 @@ export default function SignupScreen() {
                   autoCapitalize="words"
                   textContentType="name"
                   returnKeyType="next"
+                  onSubmitEditing={() => emailRef.current?.focus()}
                   maxLength={80}
                 />
               </FormField>
 
               <FormField label="Email">
                 <TextField
+                  inputRef={emailRef}
                   value={email}
                   onChangeText={setEmail}
                   placeholder="you@email.com"
@@ -440,6 +445,7 @@ export default function SignupScreen() {
                   keyboardType="email-address"
                   textContentType="emailAddress"
                   returnKeyType="next"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
                   maxLength={120}
                 />
               </FormField>
@@ -450,6 +456,7 @@ export default function SignupScreen() {
                 error={passwordError ?? (passwordChecked ? newPasswordProblem(password) : null)}
               >
                 <PasswordField
+                  inputRef={passwordRef}
                   value={password}
                   onChangeText={(value) => {
                     setPassword(value);
@@ -459,11 +466,13 @@ export default function SignupScreen() {
                   accessibilityLabel="Password"
                   textContentType="newPassword"
                   returnKeyType="next"
+                  onSubmitEditing={() => confirmRef.current?.focus()}
                 />
               </FormField>
 
               <FormField label="Confirm password">
                 <PasswordField
+                  inputRef={confirmRef}
                   value={confirmPassword}
                   onChangeText={(value) => {
                     setConfirmPassword(value);

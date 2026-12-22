@@ -65,9 +65,11 @@ export function ButtonBase({
   ref,
 }: ButtonProps & { tone: ButtonTone }) {
   const colors = useThemeColors();
-  const look = TONE[tone];
+  const look = disabled
+    ? { box: "gg-disabled-button", label: "text-text-muted", ink: "textMuted" as const }
+    : TONE[tone];
   const lead = busy ? <ActivityIndicator size="small" color={colors[look.ink]} /> : icon;
-  const box = [look.box, disabled ? "gg-disabled" : null, className].filter(Boolean).join(" ");
+  const box = [look.box, className].filter(Boolean).join(" ");
   return (
     <Pressable
       ref={ref}

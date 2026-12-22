@@ -131,7 +131,7 @@ function AgeChoice({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="radio"
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={{ selected, checked: selected, disabled }}
       accessibilityLabel={label}
       className={
         selected
@@ -142,7 +142,7 @@ function AgeChoice({
     >
       <Text
         className={
-          selected ? "text-body font-bold text-text-primary" : "text-body text-text-secondary"
+          selected ? "text-center text-body font-bold text-text-primary" : "text-center text-body text-text-secondary"
         }
       >
         {label}

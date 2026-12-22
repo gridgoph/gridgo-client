@@ -221,7 +221,7 @@ Define tokens once in `constants/theme.ts` and consume them by semantic name. Ne
 | `surfaceHigh` | `#FFFFFF` | `#2A2A2A` | Selected/elevated panel |
 | `textPrimary` | `#1A1A1A` | `#F0F0F0` | Headings and core data |
 | `textSecondary` | `#4A4A4A` | `#CCCCCC` | Supporting text |
-| `textMuted` | `#7A7A7A` | `#808080` | Metadata, inactive labels |
+| `textMuted` | `#686868` | `#9B9B9B` | Metadata, inactive labels |
 | `outline` | `#DCDCDC` | `#2E2E2E` | Cards, fields, dividers |
 | `outlineSubtle` | `#EEEEEE` | `#1E1E1E` | Quiet divider |
 | `accent` | `#1A1A1A` | `#F0F0F0` | Monochrome structural control |
@@ -230,7 +230,7 @@ Define tokens once in `constants/theme.ts` and consume them by semantic name. Ne
 | `actionYellow` | `#FFDE58` | `#FFDE58` | Primary CTA, current step, active nav, map route |
 | `success` | `#2E7D32` | `#66BB6A` | Approved, completed |
 | `error` | `#C62828` | `#EF5350` | Blocked, failed |
-| `warning` | `#F57F17` | `#FFCA28` | Risk, attention |
+| `warning` | `#974900` | `#FFCA28` | Risk, attention |
 | `info` | `#1565C0` | `#42A5F5` | Informational, support |
 
 ### The yellow rule
@@ -240,7 +240,7 @@ Define tokens once in `constants/theme.ts` and consume them by semantic name. Ne
 - One primary CTA per screen or bounded panel. Nothing else.
 - Also allowed: the active stepper step, the selected bottom-nav item, and the map route/highlight.
 - Navigation, secondary buttons, filters, inputs, tabs, and routine controls stay black/white/charcoal.
-- Yellow buttons use black text and a clear verb.
+- Yellow buttons use black text and a clear verb. Disabled buttons use a neutral fill and a readable muted label.
 - No yellow page backgrounds and no large black slabs in Light. In Dark, cards must stay visibly elevated from the canvas — never let a surface disappear into black.
 
 ### Status

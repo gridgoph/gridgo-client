@@ -109,7 +109,7 @@ export function OtpCodeStep({
             onPress={onResend}
             className="gg-touch -mt-1 self-start justify-center"
           >
-            <Text className={busy ? "text-button text-text-muted" : "text-button text-brand"}>
+            <Text className={busy ? "text-button text-text-muted" : "text-button text-text-primary"}>
               Resend code
             </Text>
           </Pressable>

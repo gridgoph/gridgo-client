@@ -1,8 +1,10 @@
+import type { Ref } from "react";
 import { TextInput, type TextInputProps } from "react-native";
 
 import { useThemeColors } from "@/hooks/useTheme";
 
 type Props = {
+  inputRef?: Ref<TextInput>;
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
@@ -35,6 +37,7 @@ type Props = {
  * line, a note. Anything the platform already defines uses a picker instead.
  */
 export function TextField({
+  inputRef,
   value,
   onChangeText,
   placeholder,
@@ -60,6 +63,7 @@ export function TextField({
   const shell = multiline ? "gg-field h-auto py-3" : "gg-field";
   return (
     <TextInput
+      ref={inputRef}
       className={invalid ? `${shell} border-error` : shell}
       style={{
         paddingStart: 16,

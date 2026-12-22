@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
+import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import LoginScreen from "@/app/(auth)/login";
@@ -137,6 +138,14 @@ describe("LoginScreen Google SSO", () => {
       sessionWait: null,
       clerkSyncNonce: 0,
     });
+  });
+
+  it("offers Google on both platforms and Apple only on iOS", async () => {
+    await renderInSafeArea(<LoginScreen />);
+    expect(screen.getByLabelText("Continue with Google")).toBeTruthy();
+    const apple = screen.queryByLabelText("Continue with Apple");
+    if (Platform.OS === "ios") expect(apple).toBeTruthy();
+    else expect(apple).toBeNull();
   });
 
   it("adopts a live leftover Clerk session instead of starting Google again", async () => {

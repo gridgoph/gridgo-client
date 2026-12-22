@@ -140,7 +140,7 @@ export default function PrioritiesScreen() {
           accessibilityLabel={buttonLabel}
           disabled={!canSave}
           busy={saving}
-          icon={upToDate && !saving ? <Check size={18} color={colors.actionYellowOn} aria-hidden /> : undefined}
+          icon={upToDate && !saving ? <Check size={18} color={colors.textMuted} aria-hidden /> : undefined}
           onPress={() => void save()}
         />
       </View>
