@@ -13,7 +13,7 @@ type Props = {
   title: string;
   body: string;
   waiting?: boolean;
-  illustration?: "sample" | "receipt";
+  illustration?: "sample" | "receipt" | "wallet";
   showReceipt?: boolean;
   onRetry?: () => void;
 };

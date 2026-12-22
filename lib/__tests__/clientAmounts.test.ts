@@ -175,6 +175,8 @@ describe("a refund", () => {
 
   it("measures what was charged for printing from the saved total", () => {
     const breakdown = refundBreakdown(settlement, {
+      state: "completed",
+      timeline: [],
       payments: { initial: { amountMinor: 6900, method: "qr_manual", status: "confirmed", reference: "1", submittedAt: null, confirmedAt: null } },
       totalMinor: 6900,
       deliveryFeeMinor: 2500,

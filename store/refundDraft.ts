@@ -44,6 +44,7 @@ type Draft = {
    * same body replays and a changed body is a new request.
    */
   idempotencyKey: string | null;
+  destinationVersion: number | null;
   /** Raised by the tap that sends, lowered in its `finally`. */
   busy: boolean;
   error: string | null;
@@ -67,7 +68,7 @@ type Actions = {
   retryQr: () => void;
   retryEvidence: (key: string) => void;
   /** The key to send with the current body, minted on first use. */
-  keyForSend: () => string;
+  keyForSend: (destinationVersion?: number) => string;
   setBusy: (busy: boolean) => void;
   setError: (error: string | null) => void;
   /**
@@ -92,6 +93,7 @@ const EMPTY: Draft = {
   accountName: "",
   ownershipConfirmed: false,
   idempotencyKey: null,
+  destinationVersion: null,
   busy: false,
   error: null,
   quote: { phase: "idle" },
@@ -229,11 +231,11 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
       handles.delete(key);
       set((state) => ({ evidence: state.evidence.filter((slot) => slot.key !== key), ...edited }));
     },
-    keyForSend: () => {
+    keyForSend: (destinationVersion: number | null = null) => {
       const existing = get().idempotencyKey;
-      if (existing) return existing;
+      if (existing && get().destinationVersion === destinationVersion) return existing;
       const key = api.newIdempotencyKey();
-      set({ idempotencyKey: key });
+      set({ idempotencyKey: key, destinationVersion });
       return key;
     },
     setBusy: (busy) => set({ busy }),

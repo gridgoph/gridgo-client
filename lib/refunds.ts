@@ -348,6 +348,11 @@ export function refundProviderLabel(provider: string | null | undefined): string
   return (provider && PROVIDER_LABELS[provider]) || "Wallet";
 }
 
+/** The exact receiving account to check before sending or changing a request. */
+export function refundDestinationLabel(provider: RefundProvider | null, accountName: string): string {
+  return `${refundProviderLabel(provider)} · ${accountName.trim()}`;
+}
+
 export const REFUND_PROVIDERS: { value: RefundProvider; label: string; hint: string }[] = [
   { value: "gcash", label: "GCash", hint: "Your GCash QR from Receive money" },
   { value: "maya", label: "Maya", hint: "Your Maya QR from Receive money" },

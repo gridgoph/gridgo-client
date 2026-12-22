@@ -63,3 +63,9 @@ it("uses only the most recent cancellation quote and rejects a different order",
   expect(await draft().loadQuote("two")).toBeNull();
   expect(draft().quote).toMatchObject({ phase: "ready", quote: { quoteToken: "new" } });
 });
+
+it("retries a receiving account edit with the same key only for its reviewed version", () => {
+  const key = draft().keyForSend(3);
+  expect(draft().keyForSend(3)).toBe(key);
+  expect(draft().keyForSend(4)).not.toBe(key);
+});
