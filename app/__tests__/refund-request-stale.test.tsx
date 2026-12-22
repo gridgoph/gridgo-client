@@ -8,7 +8,9 @@ import { refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
 const mockReplace = jest.fn();
+jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: jest.fn() }));
 jest.mock("expo-router", () => ({
+  useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
   useRouter: () => ({ push: jest.fn(), replace: mockReplace, back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ orderId: "ord_refund_1" }),
 }));

@@ -6,7 +6,9 @@ import { renderScreen } from "@/test/renderScreen";
 import { useRefundDraft } from "@/store/refundDraft";
 
 const mockReplace = jest.fn();
+jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: jest.fn() }));
 jest.mock("expo-router", () => ({
+  useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
   useRouter: () => ({ push: jest.fn(), replace: mockReplace, back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ orderId: "ord_refund_1" }),
 }));
@@ -56,6 +58,7 @@ it("sends the cancellation with the quote the client confirmed, the photos and t
   await fireEvent.press(screen.getByRole("button", { name: "Send refund request" }));
   // The confirmation names the exact amount before anything is sent.
   expect(await screen.findByText("Cancel Grand opening flyers and get back ₱1,150.00?")).toBeTruthy();
+  expect(screen.getByText(/GCash · Ana Santos/)).toBeOnTheScreen();
   await fireEvent.press(screen.getByText("Cancel and send"));
 
   await waitFor(() => expect(api.requestRefund).toHaveBeenCalledTimes(1));

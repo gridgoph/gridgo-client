@@ -170,6 +170,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   const [order, setOrder] = useState<api.Order | null>(null);
   // GRIDGO's time at the Express pay deadline and on foreground: an open page moves on with it.
   const payNow = useServerDeadlineNow(order?.expressOrder?.payBy ?? null);
+  const refundNow = useServerDeadlineNow(order?.issueWindowExpiresAt);
   const [product, setProduct] = useState<api.CatalogProduct | null>(null);
   const [zones, setZones] = useState<Zone[]>([]);
   const [taxonomy, setTaxonomy] = useState<Taxonomy>(EMPTY_TAXONOMY);
@@ -442,7 +443,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     still taking a `gap-8` between the heading and whatever came next, which is
     a stripe of dead canvas on the states a client sees most.
   */
-  const refund = refunds ? refundEntry(order, refunds) : null;
+  const refund = refunds ? refundEntry(order, refunds, refundNow) : null;
   const paidComplaint = refund?.kind === "paid" ? refund : null;
   const existingRefund = currentRefund(refunds);
   const openRefund = () =>

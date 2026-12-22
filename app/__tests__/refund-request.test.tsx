@@ -5,7 +5,9 @@ import { paidComplaint, refundOrder } from "@/test/refundFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
 const mockRedirect = jest.fn();
+jest.mock("expo-router/react-navigation", () => ({ usePreventRemove: jest.fn() }));
 jest.mock("expo-router", () => ({
+  useFocusEffect: (effect: () => void) => jest.requireActual("react").useEffect(effect, [effect]),
   Redirect: (props: unknown) => { mockRedirect(props); return null; },
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ orderId: "ord_refund_1" }),

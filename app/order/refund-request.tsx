@@ -1,5 +1,6 @@
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { usePreventRemove } from "expo-router/react-navigation";
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -11,12 +12,14 @@ import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { TextField } from "@/components/form/TextField";
 import { FormScreen } from "@/components/FormScreen";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
+import { OrderDocumentState } from "@/components/OrderDocumentState";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { RefundAccountFields } from "@/components/refund/RefundAccountFields";
 import { RefundBreakdownCard } from "@/components/refund/RefundBreakdownCard";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonLine, SkeletonList } from "@/components/Skeleton";
 import { StatusChip } from "@/components/StatusChip";
+import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import * as api from "@/lib/api";
 import type { RefundKind } from "@/lib/api";
 import { formatDeadline } from "@/lib/deadline";
@@ -25,7 +28,6 @@ import { storedFileIds } from "@/lib/imageUpload";
 import {
   MAX_REFUND_EVIDENCE,
   MAX_REFUND_REASON,
-  REFUND_CLOSED_COPY,
   REFUND_EVIDENCE_MAX_MIB,
   MIN_REFUND_REASON,
   cancellationQuoteCopy,
@@ -36,30 +38,43 @@ import {
   destinationInput,
   handoverCompleted,
   missingDestination,
+  refundDestinationLabel,
   refundEntry,
   refundPolicyCopy,
   refundReasonPlaceholder,
   type RefundEntry,
 } from "@/lib/refunds";
+import { serverNow } from "@/lib/serverClock";
 import { useRefundDraft } from "@/store/refundDraft";
+import { useSession } from "@/store/session";
 
 /** Read eligibility before taking files. Only the confirmed quote may be sent. */
 export default function RefundRequestScreen() {
-  const { orderId } = useLocalSearchParams<{ orderId: string }>();
-  return <RefundRequest key={orderId} orderId={orderId} />;
+  const { orderId } = useLocalSearchParams<{ orderId?: string }>();
+  const owner = useSession((state) => state.user?.id);
+  if (typeof orderId !== "string" || !orderId.trim()) {
+    return <OrderDocumentState illustration="wallet" title="Choose an order" body="Open an order to check its refund options." />;
+  }
+  return <RefundRequest key={JSON.stringify([owner, orderId])} orderId={orderId} />;
 }
 
 function RefundRequest({ orderId }: { orderId: string }) {
   const router = useRouter();
 
   const [order, setOrder] = useState<api.Order | null>(null);
-  const [entry, setEntry] = useState<RefundEntry | null>(null);
+  const [eligibility, setEntry] = useState<RefundEntry | null>(null);
+  const deadline = eligibility?.kind === "eligible" ? eligibility.deadlineAt : null;
+  const now = useServerDeadlineNow(deadline);
+  const entry: RefundEntry | null = deadline && now >= Date.parse(deadline) ? { kind: "closed" } : eligibility;
+  const sequence = useRef(0);
+  const focused = useRef(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
   const [accountStep, setAccountStep] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const scope = `request:${orderId}`;
+  const bound = useRefundDraft((state) => state.scope === scope);
   const bind = useRefundDraft((state) => state.bind);
   const kind = useRefundDraft((state) => state.kind);
   // Verdicts, never the typed text: a letter redraws only its own field (C8).
@@ -79,37 +94,48 @@ function RefundRequest({ orderId }: { orderId: string }) {
   const removeEvidence = useRefundDraft((state) => state.removeEvidence);
   const retryEvidence = useRefundDraft((state) => state.retryEvidence);
 
-  useEffect(() => {
-    if (orderId) bind(scope);
-  }, [bind, orderId, scope]);
-
   const load = useCallback(async () => {
-    if (!orderId) return;
+    const read = ++sequence.current;
+    const { generation, scope: activeScope } = useRefundDraft.getState();
+    if (activeScope !== scope) return;
+    const active = () => read === sequence.current && generation === useRefundDraft.getState().generation;
     setLoadError(null);
     setEntry(null);
+    setConfirming(false);
+    setAccountStep(false);
     try {
       const [nextOrder, refunds] = await Promise.all([api.getOrder(orderId), api.listOrderRefunds(orderId)]);
-      if (useRefundDraft.getState().scope !== scope) return;
-      const nextEntry = refundEntry(nextOrder, refunds);
+      if (!active()) return;
+      if (nextOrder.id !== orderId) {
+        setLoadError("Open your order again to check its refund options.");
+        return;
+      }
+      const nextEntry = refundEntry(nextOrder, refunds.filter((row) => row.orderId === orderId), serverNow());
       setOrder(nextOrder);
       setEntry(nextEntry);
       if (nextEntry.kind !== "eligible") return;
-      // The likelier of the two, chosen for them: after handover it is about
-      // the goods, before it the client is calling the job off.
       const draft = useRefundDraft.getState();
-      if (cancelledAwaitingRefund(nextOrder) && draft.kind !== "cancellation") draft.setKind("cancellation");
-      else if (!draft.kind) draft.setKind(handoverCompleted(nextOrder) ? "complaint" : "cancellation");
-      if (useRefundDraft.getState().kind === "cancellation" && !cancelledAwaitingRefund(nextOrder)) await draft.loadQuote(orderId);
+      // An earlier cancellation draft can outlive delivery of the print.
+      const cancelled = cancelledAwaitingRefund(nextOrder);
+      const nextKind = cancelled ? "cancellation" : handoverCompleted(nextOrder) ? "complaint" : draft.kind ?? "cancellation";
+      if (draft.kind !== nextKind) draft.setKind(nextKind);
+      if (nextKind === "cancellation" && !cancelled) await draft.loadQuote(orderId);
     } catch (caught) {
-      setLoadError(refundErrorMessage(caught, "GRIDGO could not open this order. Check your connection and try again."));
+      if (!active()) return;
+      setLoadError(refundErrorMessage(caught, "Check your connection and try again."));
     }
   }, [orderId, scope]);
 
-  useEffect(() => {
-    void (async () => {
-      await load();
-    })();
-  }, [load]);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    bind(scope);
+    void load();
+    return () => {
+      sequence.current++;
+      focused.current = false;
+      setConfirming(false);
+    };
+  }, [bind, load, scope]));
 
   const chooseKind = (value: RefundKind) => {
     if (busy || kind === value) return;
@@ -129,7 +155,7 @@ function RefundRequest({ orderId }: { orderId: string }) {
   const paymentCheck = refusal?.code === "refund_collection_reconciliation_required";
   const quoteFailure = cancelling && quoteRead.phase === "failed" ? quoteRead.message : null;
   const quoteLoading = cancelling && (quoteRead.phase === "idle" || quoteRead.phase === "loading");
-  const canRequest = !!kind && (!cancelling || !!quote || refusal?.kind === "review");
+  const canRequest = bound && entry?.kind === "eligible" && !!kind && (!cancelling || !!quote || refusal?.kind === "review");
   const qrFileId = qr?.phase === "stored" ? qr.fileId : null;
   const photoProblem = evidence.some((slot) => slot.phase === "failed")
     ? "Retry or remove the failed photo."
@@ -138,10 +164,23 @@ function RefundRequest({ orderId }: { orderId: string }) {
     ? "Uploading QR…"
     : missingDestination({ qrFileId, provider, accountNameProblem: nameProblem, ownershipConfirmed: owned });
 
+  // The swipe/back button is the same one-step edit as the visible link.
+  usePreventRemove(accountStep && canRequest && !busy, () => {
+    setConfirming(false);
+    setAccountStep(false);
+  });
+
   const send = async () => {
     const draft = useRefundDraft.getState();
     const input = destinationInput({ qrFileId, provider, accountName: draft.accountName, ownershipConfirmed: owned });
-    if (!orderId || !kind || !input || draft.busy || draft.scope !== scope || draft.kind !== kind) return;
+    if (!focused.current || !confirming || !kind || !input || draft.busy || draft.scope !== scope || draft.kind !== kind) return;
+    if (draft.qr !== qr || draft.provider !== provider || !draft.ownershipConfirmed || draft.evidence !== evidence) return;
+    if (deadline && serverNow().getTime() >= Date.parse(deadline)) {
+      setEntry({ kind: "closed" });
+      setConfirming(false);
+      return;
+    }
+    const current = () => useRefundDraft.getState().generation === draft.generation;
     if (!accountStep || !canRequest || reasonProblem || photoProblem || missing || (cancelling && draft.quote !== quoteRead)) return;
     draft.setBusy(true);
     draft.setError(null);
@@ -157,12 +196,12 @@ function RefundRequest({ orderId }: { orderId: string }) {
         },
         draft.keyForSend(),
       );
-      if (useRefundDraft.getState().scope !== scope) return;
+      if (!current()) return;
       setConfirming(false);
-      useRefundDraft.getState().reset();
-      router.replace({ pathname: "/order/refund", params: { orderId, refundId: refund.id } });
+      draft.reset();
+      if (focused.current) router.replace({ pathname: "/order/refund", params: { orderId, refundId: refund.id } });
     } catch (caught) {
-      if (useRefundDraft.getState().scope !== scope) return;
+      if (!current()) return;
       setConfirming(false);
       // The facts moved between the amount shown and the tap: show the new
       // amount and ask again. Never send it for them.
@@ -172,10 +211,14 @@ function RefundRequest({ orderId }: { orderId: string }) {
         await draft.requote(orderId, quote);
         return;
       }
-      if (caught instanceof api.ApiError && ["refund_window_closed", "refund_already_open", "refund_payment_not_verified"].includes(caught.message)) {
+      if (caught instanceof api.ApiError && caught.message === "refund_window_closed") {
+        setEntry({ kind: "closed" });
+        return;
+      }
+      if (caught instanceof api.ApiError && ["refund_already_open", "refund_payment_not_verified"].includes(caught.message)) {
         setAccountStep(false);
         await load();
-        if (useRefundDraft.getState().scope !== scope) return;
+        if (!current()) return;
       } else if (cancelling) {
         const refusal = cancellationQuoteRefusal(caught);
         if (refusal) {
@@ -188,21 +231,15 @@ function RefundRequest({ orderId }: { orderId: string }) {
         .getState()
         .setError(refundErrorMessage(caught, "Couldn’t confirm your request. Check your connection and try again."));
     } finally {
-      if (useRefundDraft.getState().scope === scope) draft.setBusy(false);
+      if (current()) draft.setBusy(false);
     }
   };
 
   if (loadError) {
-    return (
-      <FormScreen>
-        <View className="gg-page gap-3 pt-4">
-          <ErrorState label="Could not open" body={loadError} onRetry={() => void load()} />
-        </View>
-      </FormScreen>
-    );
+    return <OrderDocumentState orderId={orderId} title="Couldn’t open order" body={loadError} onRetry={() => void load()} />;
   }
 
-  if (!order || order.id !== orderId || !entry) {
+  if (!bound || !order || order.id !== orderId || !entry) {
     return (
       <FormScreen>
         <View className="gg-page gap-4 pt-4" accessibilityLabel="Loading">
@@ -216,30 +253,48 @@ function RefundRequest({ orderId }: { orderId: string }) {
   if (entry.kind === "paid") {
     return <Redirect href={{ pathname: "/order/refund", params: { orderId: order.id, refundId: entry.refundId } }} />;
   }
-  if (entry.kind !== "eligible") {
+  if (entry.kind === "open") {
     return (
       <FormScreen>
-        <View className="gg-page gap-4 pt-4">
-          <Text className="text-h2 text-text-primary">
-            {entry.kind === "open" ? "A refund request is already open" : "A refund cannot be requested here"}
-          </Text>
-          <Text className="text-body-lg text-text-secondary">
-            {entry.kind === "open"
-              ? "Only one request can be open on an order. Open it to see where it stands."
-              : entry.kind === "closed"
-                ? REFUND_CLOSED_COPY
-                : "There is no confirmed payment on this order to refund."}
-          </Text>
-          {entry.kind === "open" ? (
-            <SecondaryButton
+        <View className="gg-page items-center gap-4 py-8">
+          <PrintSticker name="wallet" size={68} />
+          <Text accessibilityRole="header" className="text-center text-h2 text-text-primary">Refund already requested</Text>
+          <Text className="text-center text-body text-text-secondary">{order.title}</Text>
+          <View className="w-full">
+            <PrimaryButton
               label="View refund"
-              onPress={() => router.replace({ pathname: "/order/refund", params: { orderId: order.id } })}
+              onPress={() => router.replace({ pathname: "/order/refund", params: { orderId, refundId: entry.refund.id } })}
             />
-          ) : (
-            <SecondaryButton label="Back to the order" onPress={() => router.back()} />
-          )}
+          </View>
         </View>
       </FormScreen>
+    );
+  }
+  if (entry.kind === "closed") {
+    return (
+      <FormScreen>
+        <View className="gg-page gap-4 py-8">
+          <View className="items-center gap-3">
+            <PrintSticker name="clock" size={68} />
+            <Text accessibilityRole="header" className="text-center text-h2 text-text-primary">Refund window closed</Text>
+            <Text className="text-center text-body text-text-secondary">{order.title}</Text>
+          </View>
+          <PrimaryButton label="Message GRIDGO" onPress={() => router.push("/chat")} />
+          <SecondaryButton label="View this order" onPress={() => router.dismissTo({ pathname: "/order/[id]", params: { id: orderId } })} />
+        </View>
+      </FormScreen>
+    );
+  }
+  if (entry.kind === "none") {
+    const pending = Object.values(order.payments ?? {}).some((payment) => payment?.status === "pending_confirmation");
+    return (
+      <OrderDocumentState
+        orderId={orderId}
+        illustration="wallet"
+        waiting={pending}
+        title={pending ? "Checking payment" : "Refund unavailable"}
+        body={pending ? "Check your order for confirmation before requesting a refund." : "Open this order for its payment status and help options."}
+      />
     );
   }
 
@@ -249,20 +304,21 @@ function RefundRequest({ orderId }: { orderId: string }) {
       ? { headline: `Full refund · ${api.formatPhp(entry.paidMinor)}`, detail: "No shop could take this order. GRIDGO cancelled it for you." }
       : refundPolicyCopy(entry);
   const account = accountStep && canRequest;
-  const canChooseKind = !cancelledAwaitingRefund(order) && (!handoverCompleted(order) || cancelling);
+  const canChooseKind = !cancelledAwaitingRefund(order) && !handoverCompleted(order);
+  const review = cancelledAwaitingRefund(order)
+    ? "GRIDGO checks this account before sending the refund."
+    : `${handoverCompleted(order) ? "Operations reviews your request." : "Sending pauses the job."} You can withdraw until approval. Approved refunds go to this QR.`;
 
   return (
     <FormScreen
       key={account ? "account" : "request"}
       overlay={
         <ConfirmDialog
-          visible={confirming && account}
+          visible={confirming && account && !missing && !photoProblem && !reasonProblem}
           question={quote
             ? `Cancel ${order.title} and get back ${api.formatPhp(quote.refund.totalMinor)}?`
             : `Send a refund request for ${order.title}?`}
-          body={cancelledAwaitingRefund(order)
-            ? "GRIDGO will check your account and send the refund to your QR."
-            : "Sending pauses the job. You can withdraw until approval. GRIDGO sends approved refunds to your QR."}
+          body={confirming ? `${refundDestinationLabel(provider, useRefundDraft.getState().accountName)}\n\n${review}` : ""}
           confirmLabel={quote ? "Cancel and send" : "Send request"}
           cancelLabel="Not yet"
           busy={busy}
@@ -326,7 +382,7 @@ function RefundRequest({ orderId }: { orderId: string }) {
                 </View>
                 {paymentCheck ? <PrimaryButton label="Check again" onPress={() => void load()} /> : null}
                 <SecondaryButton label="Message GRIDGO" icon={<QuickActionIcon name="chat" size={25} disabled={false} />} onPress={() => router.push("/chat")} />
-                <Pressable accessibilityRole="button" onPress={() => router.back()} className="gg-touch items-center justify-center active:opacity-60">
+                <Pressable accessibilityRole="button" onPress={() => router.dismissTo({ pathname: "/order/[id]", params: { id: orderId } })} className="gg-touch items-center justify-center active:opacity-60">
                   <Text className="text-body font-medium text-text-secondary">Back to the order</Text>
                 </Pressable>
               </View>
