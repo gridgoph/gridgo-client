@@ -390,7 +390,7 @@ function AppNavigation() {
         />
         <Stack.Screen
           name="request/when"
-          options={pushedScreenOptions("When you need it")}
+          options={pushedScreenOptions("Due date")}
         />
                 {/*
                   Delivery or pick-up, straight after the date and before the

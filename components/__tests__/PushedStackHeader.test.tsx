@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Platform } from "react-native";
+import { Platform, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 
 import { PushedStackHeader } from "@/components/PushedStackHeader";
 import { pushedScreenOptions } from "@/lib/navigationHeaders";
@@ -12,7 +12,12 @@ const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 const mockInsets = { top: 48, right: 0, bottom: 0, left: 0 };
-const headerProps: { headerStatusBarHeight?: number; title?: string }[] = [];
+const headerProps: {
+  headerStatusBarHeight?: number;
+  title?: string;
+  headerRightContainerStyle?: StyleProp<ViewStyle>;
+  headerTitleContainerStyle?: StyleProp<ViewStyle>;
+}[] = [];
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => mockInsets,
@@ -20,12 +25,13 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("expo-router/react-navigation", () => {
   const React = jest.requireActual("react");
-  const { View } = jest.requireActual("react-native");
+  const { Text, View } = jest.requireActual("react-native");
   return {
+    HeaderTitle: Text,
     getHeaderTitle: (options: { title?: string }, name: string) => options.title ?? name,
-    Header: (props: { headerStatusBarHeight?: number; title?: string; headerRight?: () => ReactNode }) => {
+    Header: (props: { headerStatusBarHeight?: number; title?: string; headerTitle?: (props: { children?: string }) => ReactNode; headerRight?: () => ReactNode }) => {
       headerProps.push(props);
-      return <View testID="pushed-stack-header">{props.headerRight?.()}</View>;
+      return <View testID="pushed-stack-header">{props.headerTitle?.({ children: props.title })}{props.headerRight?.()}</View>;
     },
   };
 });
@@ -47,6 +53,17 @@ describe("PushedStackHeader", () => {
     expect(headerProps).toHaveLength(1);
     expect(headerProps[0]?.headerStatusBarHeight).toBe(mockInsets.top);
     expect(headerProps[0]?.title).toBe("Sign in");
+  });
+
+  it("gives the actions their full measured width before fitting the heading", async () => {
+    await render(<PushedStackHeader options={{ title: "Personal information" }} route={{ name: "details" }} />);
+    expect(screen.getByText("Personal information").props.minimumFontScale).toBe(0.8);
+    expect(StyleSheet.flatten(headerProps[0].headerRightContainerStyle)).toMatchObject({
+      flexGrow: 0, flexShrink: 0, flexBasis: "auto",
+    });
+    expect(StyleSheet.flatten(headerProps[0].headerTitleContainerStyle)).toMatchObject({
+      flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0,
+    });
   });
 
   it.each(["Sign in", "New request"])("keeps the theme gear in the %s header", async (title) => {
