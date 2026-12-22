@@ -28,6 +28,8 @@ export type QuoteRead =
   | { phase: "failed"; message: string };
 
 type Draft = {
+  /** A closed screen may reopen with the very same order ID under a new session. */
+  generation: number;
   /** `request:<orderId>` or `account:<refundId>`. A new scope starts empty. */
   scope: string | null;
   kind: RefundKind | null;
@@ -80,6 +82,7 @@ type Actions = {
 };
 
 const EMPTY: Draft = {
+  generation: 0,
   scope: null,
   kind: null,
   reason: "",
@@ -106,6 +109,14 @@ function cancelAll() {
 }
 
 export const useRefundDraft = create<Draft & Actions>((set, get) => {
+  let quoteSequence = 0;
+  let qrSequence = 0;
+
+  const clear = (scope: string | null) => {
+    cancelAll();
+    set({ ...EMPTY, scope, generation: get().generation + 1 });
+  };
+
   /** Stream one image to `POST /files`, writing its progress through `write`. */
   const upload = (
     asset: api.UploadAsset & { size?: number },
@@ -113,13 +124,13 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
     maxMiB: number,
     write: SlotWrite,
   ) => {
-    const scope = get().scope;
+    const generation = get().generation;
     const { key, handle } = uploadImage({
       asset,
       purpose,
       maxMiB,
       write,
-      stillCurrent: () => get().scope === scope,
+      stillCurrent: () => get().generation === generation,
       onSettled: (settled) => handles.delete(settled),
     });
     if (handle) handles.set(key, handle);
@@ -131,29 +142,31 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
     ...EMPTY,
     bind: (scope) => {
       if (get().scope === scope) return;
-      cancelAll();
-      set({ ...EMPTY, scope });
+      clear(scope);
     },
-    reset: () => {
-      cancelAll();
-      set({ ...EMPTY });
-    },
+    reset: () => clear(null),
     setKind: (kind) => set({ kind, ...edited }),
     setReason: (reason) => set({ reason, ...edited }),
-    setProvider: (provider) => set({ provider, ...edited }),
-    setAccountName: (accountName) => set({ accountName, ...edited }),
+    setProvider: (provider) => {
+      if (provider !== get().provider) set({ provider, ownershipConfirmed: false, ...edited });
+    },
+    setAccountName: (accountName) => {
+      if (accountName !== get().accountName) set({ accountName, ownershipConfirmed: false, ...edited });
+    },
     setOwnershipConfirmed: (ownershipConfirmed) => set({ ownershipConfirmed, ...edited }),
     pickQr: async () => {
-      const scope = get().scope;
+      if (get().busy || !get().scope) return;
+      const generation = get().generation;
+      const ticket = ++qrSequence;
       const picked = await pickImage();
-      if (!picked || get().scope !== scope) return;
+      if (!picked || get().generation !== generation || ticket !== qrSequence || get().busy) return;
       const previous = get().qr;
       if (previous) handles.get(previous.key)?.cancel();
       if ("error" in picked) {
-        set({ qr: failedUpload(picked.error), ...edited });
+        set({ qr: failedUpload(picked.error), ownershipConfirmed: false, ...edited });
         return;
       }
-      set(edited);
+      set({ ownershipConfirmed: false, ...edited });
       upload(picked.asset, "refund_qr", REFUND_QR_MAX_MIB, (next) =>
         set((state) => {
           const slot = typeof next === "function" ? (state.qr ? next(state.qr) : null) : next;
@@ -162,10 +175,10 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
       );
     },
     addEvidence: async () => {
-      if (get().evidence.length >= MAX_REFUND_EVIDENCE) return;
-      const scope = get().scope;
+      if (!get().scope || get().busy || get().evidence.length >= MAX_REFUND_EVIDENCE) return;
+      const generation = get().generation;
       const picked = await pickImage();
-      if (!picked || get().scope !== scope) return;
+      if (!picked || get().generation !== generation || get().busy || get().evidence.length >= MAX_REFUND_EVIDENCE) return;
       if ("error" in picked) {
         set({ error: picked.error });
         return;
@@ -182,7 +195,7 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
     retryQr: () => {
       const slot = get().qr;
       if (!slot) return;
-      const scope = get().scope;
+      const generation = get().generation;
       set(edited);
       const handle = retryImage({
         slot,
@@ -192,7 +205,7 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
             const qr = typeof next === "function" ? (state.qr ? next(state.qr) : null) : next;
             return { qr, idempotencyKey: null };
           }),
-        stillCurrent: () => get().scope === scope,
+        stillCurrent: () => get().generation === generation,
         onSettled: (settled) => handles.delete(settled),
       });
       if (handle) handles.set(slot.key, handle);
@@ -200,13 +213,13 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
     retryEvidence: (key) => {
       const slot = get().evidence.find((row) => row.key === key);
       if (!slot) return;
-      const scope = get().scope;
+      const generation = get().generation;
       set(edited);
       const handle = retryImage({
         slot,
         purpose: "refund_evidence",
         write: (next) => set((state) => ({ evidence: writeSlot(state.evidence, key, next), idempotencyKey: null })),
-        stillCurrent: () => get().scope === scope,
+        stillCurrent: () => get().generation === generation,
         onSettled: (settled) => handles.delete(settled),
       });
       if (handle) handles.set(key, handle);
@@ -226,14 +239,18 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
     setBusy: (busy) => set({ busy }),
     setError: (error) => set({ error }),
     loadQuote: async (orderId) => {
-      const scope = get().scope;
-      set({ quote: { phase: "loading" }, idempotencyKey: null });
+      if (get().scope !== `request:${orderId}`) return null;
+      const generation = get().generation;
+      const ticket = ++quoteSequence;
+      const current = () => generation === get().generation && ticket === quoteSequence;
+      set({ quote: { phase: "loading" }, quoteNotice: null, idempotencyKey: null });
       try {
         const quote = await api.getCancellationQuote(orderId);
-        if (get().scope === scope) set({ quote: { phase: "ready", quote }, idempotencyKey: null });
+        if (!current()) return null;
+        set({ quote: { phase: "ready", quote }, idempotencyKey: null });
         return quote;
       } catch (error) {
-        if (get().scope !== scope) return null;
+        if (!current()) return null;
         const refusal = cancellationQuoteRefusal(error);
         set({
           quote: refusal
@@ -248,9 +265,10 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
       }
     },
     requote: async (orderId, shown) => {
-      set({ quoteNotice: null });
+      const generation = get().generation;
       const fresh = await get().loadQuote(orderId);
-      if (!fresh || get().scope !== `request:${orderId}`) return;
+      const latest = get().quote;
+      if (!fresh || generation !== get().generation || latest.phase !== "ready" || latest.quote !== fresh) return;
       const amount = api.formatPhp(fresh.refund.totalMinor);
       set({
         quoteNotice:
@@ -259,6 +277,9 @@ export const useRefundDraft = create<Draft & Actions>((set, get) => {
             : `You now get back ${amount}. Please confirm again.`,
       });
     },
-    setQuoteRefusal: (refusal) => set({ quote: { phase: "refused", refusal }, idempotencyKey: null }),
+    setQuoteRefusal: (refusal) => {
+      quoteSequence++;
+      set({ quote: { phase: "refused", refusal }, quoteNotice: null, idempotencyKey: null });
+    },
   };
 });
