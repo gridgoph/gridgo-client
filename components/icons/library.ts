@@ -4,6 +4,8 @@
  */
 import type { ComponentProps, ComponentType } from "react";
 
+import { Xeno } from "@/components/onboarding/Xeno";
+import { StoryArt } from "@/components/onboarding/StoryArt";
 import { EmptyCheckoutArt } from "@/components/EmptyCheckoutArt";
 import { GridgoMark } from "@/components/GridgoLogo";
 import { HomeCategoryIcon } from "@/components/HomeCategoryIcon";
@@ -102,6 +104,11 @@ export const iconLibrary = {
     progress("Mission progress", { done: 3, total: 5 }),
   ],
   Appearance: entries(appearance).map(([theme, label]) => preview(label, { theme })),
+  "Print story": [
+    family("onboarding/Xeno", Xeno)("Xeno", {}),
+    ...(["tracking", "notifications", "escrow", "quality", "scheduling"] as const).map((scene) =>
+      family("onboarding/StoryArt", StoryArt)(scene, { scene })),
+  ],
   Printing: [
     family("icons/ShirtTemplate", ShirtTemplate)("Shirt mockup", {}),
     ...entries(timing).map(([answer, label]) => family("PrintTimingArt", PrintTimingIcon)(label, { answer })),

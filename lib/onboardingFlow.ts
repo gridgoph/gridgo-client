@@ -97,19 +97,19 @@ export function onboardingPushButtons(mode: OnboardingPushMode): {
       return {
         primary: { label: "Open phone settings", action: "open_settings" },
         later: "Not now",
-        status: "Your phone is blocking GRIDGO's notifications. Only its settings can turn them back on.",
+        status: "Allow GRIDGO notifications in your phone settings.",
       };
     case "on":
       return {
         primary: { label: "Next", action: "next" },
         later: null,
-        status: "Notifications are on for this phone.",
+        status: "Notifications are on.",
       };
     case "unavailable":
       return {
         primary: { label: "Next", action: "next" },
         later: null,
-        status: "This device cannot show GRIDGO notifications. Your updates still appear in the app.",
+        status: "Alerts are unavailable here. Check updates in the app.",
       };
   }
 }

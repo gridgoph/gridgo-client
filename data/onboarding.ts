@@ -12,25 +12,14 @@
  * something. Keep it that way: an address field here is the drop-off this
  * order was built to remove.
  *
- * Every picture is artwork the app already ships (`images.onboarding`), or a
- * vignette drawn from the design tokens.
+ * The shared artwork follows the same steps in components/onboarding/PrintStory.
  */
-
-/** Raster beat, keyed to `images.onboarding`. */
-export type OnboardingArt = "order" | "approve" | "track";
-
-/** What fills the picture half of a feature page. */
-export type OnboardingVisual =
-  | { type: "art"; art: OnboardingArt }
-  /** Token-drawn docket: placed at any hour, ready by the date asked for. */
-  | { type: "schedule" };
 
 export type OnboardingFeatureStep = {
   kind: "feature";
   id: "tracking" | "escrow" | "quality" | "scheduling";
   title: string;
   body: string;
-  visual: OnboardingVisual;
 };
 
 /** The one permission onboarding asks for, and only from a tap. */
@@ -60,41 +49,37 @@ export const onboardingSteps: readonly OnboardingStep[] = [
   {
     kind: "feature",
     id: "tracking",
-    title: "Watch it come to you",
-    body: "Once your order is out, follow the rider on the map. Each position says when it was last updated, so you know how fresh it is. You only watch. GRIDGO never needs your location for this.",
-    visual: { type: "art", art: "track" },
+    title: "Follow your prints",
+    body: "I’m Xeno! Track your rider on the map without sharing your location.",
   },
   {
     kind: "notifications",
     id: "notifications",
-    title: "Know when your job moves",
-    body: "The map shows where your order is. Notifications tell you when something changes, even with GRIDGO closed.",
+    title: "Get order updates",
+    body: "I can alert you about proofs, payments and delivery. Private details stay in the app.",
   },
   {
     kind: "feature",
     id: "escrow",
-    title: "Your payment waits with GRIDGO",
-    body: "You pay GRIDGO by QR, never the printer directly. The printer is paid once your job is done, and if something is wrong you can ask for a refund.",
-    visual: { type: "art", art: "order" },
+    title: "Pay through GRIDGO",
+    body: "GRIDGO holds your QR payment until the job is done. You can request a refund in Orders.",
   },
   {
     kind: "feature",
     id: "quality",
-    title: "Checked before it prints",
-    body: "GRIDGO checks every file against a preflight list. You approve the proof before anything goes to press, and you get progress photos while it prints.",
-    visual: { type: "art", art: "approve" },
+    title: "Check before printing",
+    body: "We check your file. When a proof is ready, review it and approve it or ask for changes.",
   },
   {
     kind: "feature",
     id: "scheduling",
-    title: "Order any hour, on your schedule",
-    body: "Place a job at midnight or on a Sunday. Pick the date you need it, and GRIDGO only matches you with printers that can make it.",
-    visual: { type: "schedule" },
+    title: "Pick your date",
+    body: "Tell us when you need your prints. We’ll look for a shop that can meet your deadline.",
   },
   {
     kind: "ranking",
     id: "ranking",
-    title: "What matters most on a print job?",
-    body: "Tap them in order. GRIDGO matches every job on it, and you can change it for one job or in Account.",
+    title: "What matters most?",
+    body: "Tap all four in order or drag to rank. Your top choice guides the match.",
   },
 ] as const;

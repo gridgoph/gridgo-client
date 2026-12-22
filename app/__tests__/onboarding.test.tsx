@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import OnboardingScreen from "@/app/onboarding";
+import * as api from "@/lib/api";
 import { onboardingSteps } from "@/data/onboarding";
 import { usePriorities } from "@/store/priorities";
 
@@ -37,10 +38,11 @@ function renderInSafeArea(ui: ReactElement) {
   });
 }
 
-/*
- * One press per test, and pressing tests after the ones that only read: see
- * AGENTS.md "Running and testing" — a second press empties later renders.
- */
+jest.mock("@/lib/api", () => ({
+  ...jest.requireActual("@/lib/api"),
+  savePreferences: jest.fn(),
+}));
+
 describe("OnboardingScreen", () => {
   beforeEach(() => {
     mockReplace.mockClear();
@@ -60,15 +62,17 @@ describe("OnboardingScreen", () => {
       .getAllByRole("header", { includeHiddenElements: true })
       .map((node) => node.props.children);
     expect(headings).toEqual(onboardingSteps.map((step) => step.title));
-    expect(headings[0]).toBe("Watch it come to you");
-    expect(headings[1]).toBe("Know when your job moves");
-    expect(headings[headings.length - 1]).toBe("What matters most on a print job?");
+    expect(headings[0]).toBe("Follow your prints");
+    expect(headings[1]).toBe("Get order updates");
+    expect(headings[headings.length - 1]).toBe("What matters most?");
   });
 
   it("opens on the tracking preview with a Next button and the step count", async () => {
     await renderInSafeArea(<OnboardingScreen />);
 
     expect(screen.getByText("01 / 06")).toBeTruthy();
+    expect(screen.getByLabelText("Wave to Xeno")).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/Slide 1 of/)).toBeNull();
     expect(screen.getByText("Next")).toBeTruthy();
     expect(screen.getByLabelText("Skip to your ranking")).toBeTruthy();
   });
@@ -93,7 +97,10 @@ describe("OnboardingScreen", () => {
 
   it("does not let an unranked client skip out — Skip goes to the ranking", async () => {
     await renderInSafeArea(<OnboardingScreen />);
-    fireEvent.press(screen.getByLabelText("Skip to your ranking"));
+    await fireEvent.press(screen.getByLabelText("Skip to your ranking"));
+    expect(screen.getByText("06 / 06")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Save and continue" })).toBeDisabled();
+    expect(screen.getByLabelText("Quality")).toBeOnTheScreen();
 
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
@@ -120,5 +127,28 @@ describe("OnboardingScreen", () => {
 
     expect(mockReplace).toHaveBeenCalledWith("/");
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it("keeps the chosen order through a failed first save and opens Home only on success", async () => {
+    mockParams = { returnTo: "home" };
+    const save = jest.mocked(api.savePreferences)
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockImplementationOnce(async (ranking) => ({ ranking, version: 1, updatedAt: null }));
+    await renderInSafeArea(<OnboardingScreen />);
+    await fireEvent.press(screen.getByLabelText("Wave to Xeno"));
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText("Skip to your ranking"));
+    expect(screen.getByText("0 of 4 ranked")).toBeOnTheScreen();
+    for (const label of ["Cost", "Quality", "Speed", "Distance"]) {
+      await fireEvent.press(screen.getByLabelText(label));
+    }
+    expect(screen.getByText("4 of 4 ranked")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Save and continue" }));
+    expect(await screen.findByText(/Not saved/)).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    const ranking = ["cost", "quality", "speed", "distance"];
+    expect(save.mock.calls).toEqual([[ranking], [ranking]]);
+    expect(mockReplace).toHaveBeenCalledWith("/(tabs)/home");
   });
 });

@@ -5,8 +5,8 @@
  * the footer.
  */
 
-export const ONBOARDING_CHROME_HEADER = 80;
-export const ONBOARDING_CHROME_FOOTER = 120;
+export const ONBOARDING_CHROME_HEADER = 60;
+export const ONBOARDING_CHROME_FOOTER = 60;
 
 export function estimatePagerHeight(
   windowHeight: number,
