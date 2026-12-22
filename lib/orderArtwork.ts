@@ -1,17 +1,19 @@
 import type { Order, StoredFile } from "@/lib/api";
 import { cleanLabel, lineAttachments } from "@/lib/artworkAttachments";
 import { isWordDocument } from "@/lib/artworkUpload";
+import { PAPER_OPTIONS } from "@/lib/express";
+import { printForFile } from "@/lib/productionSpecs";
 
 export type ArtworkReference = {
   fileId: string;
   kind: "artwork" | "mockup";
   itemName?: string;
-  /** The client's own name for it ("Front", "Logo PDF"), when they gave one. */
+  /** A client label takes precedence over the position of a prepared Express file. */
   label?: string;
 };
 
 /** Only production artwork/reference pictures; never receipts or private evidence. */
-export function orderArtwork(order: Pick<Order, "artworkFileIds" | "mockupFileIds" | "productionItems">): ArtworkReference[] {
+export function orderArtwork(order: Pick<Order, "artworkFileIds" | "mockupFileIds" | "productionItems" | "expressOrder">): ArtworkReference[] {
   const files: ArtworkReference[] = [];
   const seen = new Set<string>();
   function add(fileId: string | null | undefined, kind: ArtworkReference["kind"], itemName?: string, label?: string) {
@@ -21,9 +23,16 @@ export function orderArtwork(order: Pick<Order, "artworkFileIds" | "mockupFileId
     files.push({ fileId, kind, ...(itemName ? { itemName } : {}), ...(named ? { label: named } : {}) });
   }
   // Each item's files in the client's own order, labels kept (gridgo-api#243).
-  for (const item of order.productionItems ?? []) {
+  const items = order.productionItems ?? [];
+  for (const [index, item] of items.entries()) {
     for (const entry of lineAttachments(item)) {
-      if (entry.kind === "file") add(entry.fileId, "artwork", item.itemName, entry.label);
+      if (entry.kind !== "file") continue;
+      // Prepared PDFs share the same download name. Tie them to the numbered
+      // specification using the actual file, never the order of printSettings.
+      const print = items.length > 1 ? printForFile(order.expressOrder?.printSettings, entry.fileId) : undefined;
+      const paper = print && PAPER_OPTIONS.find((option) => option.value === print.paper)?.label;
+      const fallback = print ? [`File ${index + 1}`, paper].filter(Boolean).join(" · ") : undefined;
+      add(entry.fileId, "artwork", item.itemName, cleanLabel(entry.label) ?? fallback);
     }
     add(item.mockupFileId, "mockup", item.itemName);
   }

@@ -8,7 +8,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import type { Order } from "@/lib/api";
 import { cleanLabel, lineAttachments } from "@/lib/artworkAttachments";
 import { itemNote } from "@/lib/orderChanges";
-import { orderProductionItems, productionSpecRows } from "@/lib/productionSpecs";
+import { orderProductionItems, printForFile, productionSpecRows } from "@/lib/productionSpecs";
 import { formatTimelineStamp } from "@/lib/relativeTime";
 
 type Props = {
@@ -31,10 +31,7 @@ export function ProductionSpecifications({ order, taxonomy = EMPTY_TAXONOMY, bar
   const readAt = order.specialInstructionsAcknowledgement?.at ?? null;
   return <View className="gap-3">{items.map((item, index) => {
     const { note, agreed } = itemNote(item);
-    const settings = item.artworkFileId ? order.expressOrder?.printSettings?.filter(
-      (print) => print.fileId === item.artworkFileId || print.sourceFileId === item.artworkFileId,
-    ) : null;
-    const print = settings?.length === 1 && !item.agreedColourCorrection ? settings[0] : undefined;
+    const print = item.agreedColourCorrection ? undefined : printForFile(order.expressOrder?.printSettings, item.artworkFileId);
     const rows = productionSpecRows(item, (value) => taxonomyLabel(taxonomy, value), print);
     return (
       <View key={item.id} className="gap-2">

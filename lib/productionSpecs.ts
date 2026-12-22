@@ -31,6 +31,14 @@ function fieldKey(label: string, value: string): string {
   return `${field}:${comparable}`;
 }
 
+/** A prepared file and its source both identify a print, but an upload reused
+ * with two settings does not identify either unambiguously. */
+export function printForFile(settings: ExpressPrintSetting[] | undefined, fileId: string | null) {
+  if (!fileId || !settings) return undefined;
+  const matching = settings.filter((print) => print.fileId === fileId || print.sourceFileId === fileId);
+  return matching.length === 1 ? matching[0] : undefined;
+}
+
 function settingValue(key: string, raw: string, print?: ExpressPrintSetting): string | null {
   if (key === "size") return PAPER_OPTIONS.find((entry) => entry.value === raw)?.label ?? null;
   if (!print) return null;

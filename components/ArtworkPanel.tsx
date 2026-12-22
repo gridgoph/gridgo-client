@@ -179,7 +179,7 @@ function ArtworkFile({ orderId, reference, guidance, onRead }: {
       {reference.itemName ? <Text className="text-caption text-text-muted">{reference.itemName}</Text> : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={file ? `Open ${file.originalFilename}, ${detail}` : title}
+        accessibilityLabel={file ? `Open ${title}, ${detail}` : title}
         accessibilityState={{ disabled: !file || opening, busy: opening || state.kind === "loading" }}
         onPress={() => void open()}
         disabled={!file || opening}
