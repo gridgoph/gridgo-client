@@ -95,17 +95,14 @@ describe("pushed route layout contract", () => {
   });
 
 
-  it.each([
-    ["ios", "transparentModal"],
-    ["android", "formSheet"],
-  ])("presents the proof-change sheet on %s as a %s", async (os, presentation) => {
-    // iOS 26 floats a part-height form sheet short of the screen bottom, so
-    // iOS draws its own edge-to-edge surface over a transparent modal.
+  it.each(["ios", "android"])("presents the proof-change sheet on %s as a transparent modal", async (os) => {
+    // A part-height form sheet stops short of the bottom on iOS 26, and on
+    // Android it showed the keyboard with no form (rel731 A-41).
     mockUser = { id: "client" };
     jest.replaceProperty(Platform, "OS", os as typeof Platform.OS);
     try {
       await render(createElement(RootLayout));
-      expect(screen.getByTestId("route:order/request-changes").props.options.presentation).toBe(presentation);
+      expect(screen.getByTestId("route:order/request-changes").props.options.presentation).toBe("transparentModal");
     } finally {
       jest.restoreAllMocks();
     }

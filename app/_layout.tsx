@@ -38,7 +38,7 @@ import { PushExplainerSheet } from "@/components/PushExplainerSheet";
 import { SessionShell } from "@/components/SessionShell";
 import { TourOverlay } from "@/components/TourOverlay";
 import { ExpressGuideOverlay } from "@/components/ExpressGuideOverlay";
-import { colors, radius, type ThemeName, typography } from "@/constants/theme";
+import { colors, type ThemeName, typography } from "@/constants/theme";
 import { useAppFonts } from "@/hooks/useAppFonts";
 import { useAppUpdateCheck } from "@/hooks/useAppUpdateCheck";
 import { usePlayUpdateCheck } from "@/hooks/usePlayUpdateCheck";
@@ -526,37 +526,21 @@ function AppNavigation() {
                   options={pushedScreenOptions("Change delivery pin")}
                 />
                 {/*
-                  Asking for a change to a proof is a real destination with a
-                  keyboard in it, so it gets the platform's own sheet: drag to
-                  dismiss, back gesture, keyboard avoidance and focus containment
-                  for free. `fitToContents` keeps it the height of its content.
-
-                  Except on iOS. iOS 26 floats a part-height form sheet: inset
-                  from the sides and short of the screen bottom, with a band of
-                  the screen behind it under the home indicator, and UIKit has
-                  no per-sheet way out. So iOS gets a transparent modal and the
+                  Asking for a change to a proof: a transparent modal, and the
                   screen draws its own surface down to the screen edge, the
                   home-indicator inset inside it, like `components/Sheet.tsx`.
+                  Neither platform's part-height form sheet holds up here:
+                  iOS 26 floats it short of the screen bottom, and on Android
+                  the keyboard opened with no form in view (rel731 A-41).
                 */}
                 <Stack.Screen
                   name="order/request-changes"
-                  options={
-                    Platform.OS === "ios"
-                      ? {
-                          presentation: "transparentModal",
-                          animation: "fade",
-                          headerShown: false,
-                          contentStyle: { backgroundColor: "transparent" },
-                        }
-                      : {
-                          presentation: "formSheet",
-                          headerShown: false,
-                          sheetAllowedDetents: "fitToContents",
-                          sheetGrabberVisible: true,
-                          sheetCornerRadius: radius.lg,
-                          contentStyle: { backgroundColor: token.surface },
-                        }
-                  }
+                  options={{
+                    presentation: "transparentModal",
+                    animation: "fade",
+                    headerShown: false,
+                    contentStyle: { backgroundColor: "transparent" },
+                  }}
                 />
                 {/*
                   Rating a finished job. It was a content-sized sheet like the
