@@ -78,7 +78,9 @@ export function ButtonBase({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
-      accessibilityState={busy ? { disabled: Boolean(disabled), busy: true } : { disabled: Boolean(disabled) }}
+      // Android refreshes the spoken description when the busy key is present.
+      // Dropping it on completion can leave an enabled button labelled "busy".
+      accessibilityState={busy == null ? { disabled: Boolean(disabled) } : { disabled: Boolean(disabled), busy }}
       testID={testID}
       // At large text a label that wraps takes the lines it needs instead of losing its second
       // line to the fixed 44pt height ("Already have an" at 2.0). One line stays 44pt.

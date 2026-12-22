@@ -50,6 +50,13 @@ describe("the shared buttons", () => {
     expect(screen.queryByText("icon")).toBeNull();
   });
 
+  it("clears a previous busy announcement when an async action completes", async () => {
+    const { rerender } = await render(<SecondaryButton label="Uploading" busy disabled />);
+    await rerender(<SecondaryButton label="Choose another photo" busy={false} />);
+    expect(screen.getByRole("button", { name: "Choose another photo" }).props.accessibilityState)
+      .toEqual({ disabled: false, busy: false });
+  });
+
   it("sit level with a text field when asked", async () => {
     await render(<SecondaryButton label="Add" tall />);
     expect(styleOf("Add")).toMatchObject({ height: "auto", minHeight: 48 });
