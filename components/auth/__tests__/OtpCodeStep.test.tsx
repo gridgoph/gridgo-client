@@ -32,7 +32,7 @@ describe("OtpCodeStep", () => {
     expect(onChangeCode).toHaveBeenCalledWith("123456");
   });
 
-  it("uses the API countdown only when supplied and keeps a stable accessible action", async () => {
+  it("uses the API countdown only when supplied and clears the spoken wait when resending is allowed", async () => {
     jest.useFakeTimers();
     try {
       const onResend = jest.fn();
@@ -49,12 +49,15 @@ describe("OtpCodeStep", () => {
           submitLabel="Verify email"
         />,
       );
-      const resend = () => screen.getByRole("button", { name: "Resend code" });
+      const resend = () => screen.getByRole("button", { name: /^Resend code/ });
       expect(resend()).toBeDisabled();
       expect(screen.getByText("Resend in 2s")).toBeOnTheScreen();
       await fireEvent.press(resend());
       expect(onResend).not.toHaveBeenCalled();
-      await act(() => jest.advanceTimersByTime(2_000));
+      await act(() => jest.advanceTimersByTime(1_000));
+      expect(resend()).toHaveAccessibleName("Resend code in 1 second");
+      await act(() => jest.advanceTimersByTime(1_000));
+      expect(resend()).toHaveAccessibleName("Resend code");
       expect(resend()).toBeEnabled();
       await fireEvent.press(resend());
       expect(onResend).toHaveBeenCalledTimes(1);

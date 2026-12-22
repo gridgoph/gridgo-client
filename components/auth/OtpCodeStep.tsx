@@ -144,8 +144,9 @@ function ResendControl({ deadline, onPress, busy }: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Resend code"
-      accessibilityValue={waiting ? { text: `Available in ${remaining} seconds` } : undefined}
+      accessibilityLabel={waiting
+        ? `Resend code in ${remaining} ${remaining === 1 ? "second" : "seconds"}`
+        : "Resend code"}
       disabled={disabled}
       accessibilityState={{ disabled }}
       onPress={onPress}
