@@ -313,6 +313,11 @@ export function userFacingError(error: unknown, fallback: string): string {
         return "This job has no final price yet, so there is nothing to pay. You get a notification the moment a supplier accepts it.";
       case "payment_already_submitted":
         return "A reference for this payment is already with Operations. Pull the order down to see whether it has been confirmed.";
+      // Sending the same one again can never work, so each says what to change instead.
+      case "payment_proof_already_used":
+        return "That receipt was already used on another order. Attach the receipt for this payment.";
+      case "payment_reference_already_used":
+        return "That reference was already used on another order. Check the reference number on your receipt.";
       case "payment_not_pending":
         return "There is no payment waiting to be checked on this job. Pull the order down to see where it got to.";
       case "payment_reference_required":

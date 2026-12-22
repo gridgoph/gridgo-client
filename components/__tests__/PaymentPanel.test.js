@@ -64,6 +64,20 @@ it("keeps the receipt and corrected reference after failure, and blocks duplicat
   expect(view.root.findAllByType("ErrorState").some((node) => node.props.label === "Not sent")).toBe(true);
   expect(primary().props.disabled).toBe(false);
 });
+it.each([
+  ["payment_proof_already_used", "That receipt was already used on another order. Attach the receipt for this payment."],
+  ["payment_reference_already_used", "That reference was already used on another order. Check the reference number on your receipt."],
+])("says what to change after %s, and keeps what was entered", async (error, line) => {
+  const { ApiError } = require("@/lib/api");
+  mockSubmit.mockRejectedValue(Object.assign(new ApiError(error), { body: { error } }));
+  await act(async () => view.root.findByType("PrimaryButton").props.onPress());
+  await act(async () => view.root.findByType("ConfirmDialog").props.onConfirm());
+  expect(view.root.findAllByType("ErrorState").find((node) => node.props.label === "Not sent").props.body).toBe(line);
+  expect(useOrderPayment.getState().reference).toBe("1234567890123");
+  expect(view.root.findByType("PaymentProofRow").props.state.fileId).toBe("receipt-1");
+  expect(mockSubmit).toHaveBeenCalledTimes(1);
+  expect(mockOnSubmitted).not.toHaveBeenCalled();
+});
 it("does not review while OCR is reading or a receipt is missing", async () => {
   mockProof.ocr.status = "reading";
   await act(async () => view.update(React.createElement(PaymentPanel, { order: { ...order }, installment: "balance", onSubmitted: mockOnSubmitted })));
