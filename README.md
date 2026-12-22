@@ -14,6 +14,10 @@ Open [the icon library](docs/icons/index.html) locally to search by name, family
 
 The catalog covers app-owned interface icons, sign-in marks, Lucide imports and packaged images in `assets/images`. It excludes customer files, payment QR codes, remote logos and dynamically drawn content such as signatures. Google and Facebook marks belong to their respective owners.
 
+## Store artwork
+
+[Review the iPhone and Play screenshot sets](docs/store/README.md), [compare the six scenes](docs/store/preview.png) or open [the Firstmate beta handoff](docs/store/FIRSTMATE.md). The offline artwork tools are separate from the installed app.
+
 ## Where this sits
 
 GRIDGO ships one app per role. This repo is the client app only.
