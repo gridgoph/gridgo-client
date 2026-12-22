@@ -916,7 +916,13 @@ function colourWord(print: OrderLinePrint, perPage: boolean, shopPrices: boolean
   return print.colour === "colour" ? (shopPrices ? "colour" : "Colour") : "B&W";
 }
 
-type OrderLinePrint = Pick<ExpressPrint, "paper" | "colour"> & Partial<Pick<ExpressPrint, "product" | "colourMode" | "planType" | "planSize">>;
+// Both draft settings and the server's frozen order projection use this summary.
+type OrderLinePrint = {
+  paper: string;
+  colour: string;
+  product?: string;
+  colourMode?: string | null;
+} & Partial<Pick<ExpressPrint, "planType" | "planSize">>;
 
 /** "12 pages · A4 · B&W", "2 sheets · A3 · colour"; per page, "12 pages · A4 · Colour by page", "1 page · 24×36 in · Blue paper". */
 export function orderLine(prints: OrderLinePrint[], pages: number | null, shopPrices: boolean, perPage = false): string {

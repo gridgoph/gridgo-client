@@ -30,15 +30,16 @@ it("says the order is in, sums it up and promises the PIN only after I'm on my w
   seedRequest();
   jest.mocked(api.getOrder).mockResolvedValue(pinOrder());
   await renderScreen(<ExpressOrderRoute />);
-  expect(await screen.findByText(`${SHOP_A.name} accepted your order and is printing it now.`)).toBeTruthy();
+  expect(await screen.findByText("Printing now")).toBeTruthy();
   // Cash is still owed at the counter, so Pay is the current step (review of #555, B1).
   expect(screen.getByLabelText("Step 4 of 4: Pay")).toBeTruthy();
   expect(screen.getByText("12 pages · A4 · B&W")).toBeTruthy();
   expect(screen.getByText("~10 min")).toBeTruthy();
   expect(screen.getByText("Cash at pickup")).toBeTruthy();
-  expect(screen.getByLabelText(/^Pickup PIN\. Shows when you tap I'm on my way\./)).toBeTruthy();
+  expect(screen.getByText(SHOP_A.name)).toBeTruthy();
+  expect(screen.getByText(/tap “I'm on my way” to see your PIN/)).toBeTruthy();
   expect(screen.queryByText(/^\d{3}$/)).toBeNull();
   expect(screen.getByRole("button", { name: "Back to home" })).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: "Track order" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Track order" }));
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/order/tracker", params: { id: "order_1" } });
 });

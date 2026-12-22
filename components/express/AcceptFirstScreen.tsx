@@ -7,7 +7,6 @@ import {
   MessageSquare,
   Navigation,
   Phone,
-  Printer,
   Radio,
   Receipt,
   RotateCw,
@@ -37,6 +36,7 @@ import { PrinterMap } from "@/components/express/PrinterMap";
 import { QR_BOX_WIDTH, QrAmountCard } from "@/components/express/QrAmountCard";
 import { TextField } from "@/components/form/TextField";
 import { PrintSticker } from "@/components/PrintSticker";
+import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
 import { Pressable } from "@/components/Pressable";
 import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
@@ -2034,12 +2034,10 @@ function PrintingReceiptPanel({ order, now, shop, onShowOrder }: PanelProps) {
   return (
     <>
       <View className="flex-row items-center gap-3">
-        <TitleMark tone="success">
-          <Printer size={22} color={colors.surface} strokeWidth={2} aria-hidden />
-        </TitleMark>
-        <View className="min-w-0 flex-1">
-          <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
-            {printing ? `${shop.name} is printing` : `${shop.name} accepted your order`}
+        <QuickActionIcon name="start" size={44} disabled={false} />
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-h3 font-bold text-text-primary" accessibilityRole="header">
+            {shop.name === "the shop" ? "Your print shop" : shop.name}
           </Text>
           <Text className="text-body text-text-secondary">{readyLine(order, shop, now)}</Text>
         </View>
@@ -2055,7 +2053,7 @@ function PrintingReceiptPanel({ order, now, shop, onShowOrder }: PanelProps) {
       <View className="flex-row gap-2">
         <Info size={16} color={colors.info} strokeWidth={2} aria-hidden />
         <Text className="min-w-0 flex-1 text-caption text-text-secondary">
-          You don&apos;t need to wait. If GRIDGO can&apos;t find your payment, we&apos;ll message you before pickup.
+          We&apos;ll message you if there&apos;s a payment issue.
         </Text>
       </View>
       <PrimaryButton label="View order" onPress={onShowOrder} />

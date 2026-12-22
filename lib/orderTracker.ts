@@ -14,6 +14,8 @@ import type { ExpressOrder, ExpressPrintSetting, Order } from "@/lib/api";
 import { formatPhp } from "@/lib/api";
 import { metresLine } from "@/lib/acceptFirst";
 import { pickupWalkWords } from "@/lib/express";
+import { clockOf, readyByLabel } from "@/lib/readyClock";
+import { PLAN_SIZES, PLAN_TYPES } from "@/lib/expressPreview";
 import { orderLine } from "@/lib/printerMap";
 import { paymentInstallment, paysInFull } from "@/lib/payment";
 import {
@@ -153,23 +155,7 @@ export function orderReadyAt(order: { promiseBy?: string | null; tracker?: unkno
   return trackerOf(order)?.readyBy ?? order.promiseBy ?? null;
 }
 
-/** "2:41 PM" in Davao time. */
-export function clockOf(at: string | null | undefined): string | null {
-  if (!at) return null;
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleTimeString("en-US", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" });
-}
-
-/** "3:30 PM" today, "Tue 3:30 PM" on another day (Davao). */
-export function readyByLabel(at: string | null | undefined, now: number): string | null {
-  const time = clockOf(at);
-  if (!time || !at) return null;
-  const zone = { timeZone: "Asia/Manila" } as const;
-  const day = new Date(at).toLocaleDateString("en-CA", zone);
-  if (day === new Date(now).toLocaleDateString("en-CA", zone)) return time;
-  return `${new Date(at).toLocaleDateString("en-US", { ...zone, weekday: "short", month: "short", day: "numeric" })}, ${time}`;
-}
+export { clockOf, readyByLabel } from "@/lib/readyClock";
 
 /**
  * The step's name. Sent names the shop on Express, where the client chose it;
@@ -352,7 +338,17 @@ export function printLine(order: Pick<Order, "expressOrder">): string | null {
   const settings: ExpressPrintSetting[] = express?.printSettings ?? [];
   if (!settings.length) return null;
   const pages = express?.money?.printedPages ?? settings.reduce((sum, row) => sum + (row.pages?.printed ?? 0) * (row.copies || 1), 0);
-  return orderLine(settings as Parameters<typeof orderLine>[0], pages || null, false);
+  // A per-page job may use both inks even when the legacy switch says "colour".
+  const perPage = settings.some((row) => row.printVersion === 2);
+  const prints = settings.map((row) => ({
+    paper: row.paper,
+    colour: row.colour,
+    product: row.productType,
+    colourMode: row.colourMode,
+    planSize: PLAN_SIZES.find((entry) => entry.value === row.paper)?.value,
+    planType: PLAN_TYPES.find((entry) => entry.value === row.planType)?.value,
+  }));
+  return orderLine(prints, pages || null, false, perPage);
 }
 
 /**

@@ -162,6 +162,18 @@ describe("the pickup PIN flow", () => {
     expect(counterPay(order("qr_ph", "not_submitted", 0))).toMatchObject({ paid: true, label: "Nothing to pay", summary: "Nothing to pay" });
   });
 
+  it("uses the per-page colour setting and paper on a placed Express order", () => {
+    const settings = [
+      { paper: "a4", colour: "colour", colourMode: "choose", colourPages: "3", printVersion: 2, productType: "documents" },
+      { paper: "short", colour: "colour", colourMode: "auto", printVersion: 2, productType: "documents" },
+    ];
+    expect(printLine({ expressOrder: express({ printSettings: settings, money: { printedPages: 3 } }) }))
+      .toBe("3 pages · Mixed paper · Colour by page");
+    const plan = { paper: "24x36", colour: "blue", planType: "blue_paper", printVersion: 2, productType: "plans" };
+    expect(printLine({ expressOrder: express({ printSettings: [plan], money: { printedPages: 1 } }) }))
+      .toBe("1 page · 24×36 in · Blue paper");
+  });
+
   it("writes the print the way the report does", () => {
     expect(printLine({ expressOrder: express() })).toBe("12 pages · A4 · B&W");
     expect(
