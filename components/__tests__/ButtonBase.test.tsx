@@ -64,3 +64,9 @@ describe("the shared buttons", () => {
     expect(styleOf("Add")).toMatchObject({ height: "auto", minHeight: 48 });
   });
 });
+
+it("gives Android the current label when a file button becomes a different action", async () => {
+  const { rerender } = await render(<SecondaryButton label="Choose a different file" busy={false} />);
+  await rerender(<SecondaryButton label="Add one by one" />);
+  expect(screen.getByRole("button", { name: "Add one by one" }).props.accessibilityLabel).toBe("Add one by one");
+});
