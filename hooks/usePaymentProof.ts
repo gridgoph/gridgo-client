@@ -4,7 +4,7 @@ import * as api from "@/lib/api";
 import { artworkErrorMessage, normalizeFileName } from "@/lib/artworkUpload";
 import { PROOF_ACCEPTED, PROOF_MAX_MIB, PROOF_MIME_TYPES } from "@/lib/checkout";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
-import { androidPicker, discardPickerCopy, PICK_READ_ERROR, pickForAttempt, type PickedAsset, type PickResult } from "@/lib/expressPicker";
+import { androidPicker, discardPickerCopy, isPickerCopy, PICK_READ_ERROR, pickForAttempt, type PickedAsset, type PickResult } from "@/lib/expressPicker";
 import { liveGeneration } from "@/lib/live";
 import { referenceFromOcr } from "@/lib/receiptOcr";
 import { recognizeReceiptFromUri } from "@/lib/receiptOcrRecognize";
@@ -142,7 +142,8 @@ export function usePaymentProof(
           phase: "stored",
           fileName: file.originalFilename || asset.name,
           fileId: file.fileId,
-          localUri: asset.uri,
+          // Native Android's temporary copy is deleted as soon as the reader finishes.
+          localUri: isPickerCopy(asset.uri) ? null : asset.uri,
           progress: 1,
           error: null,
         });

@@ -36,6 +36,8 @@ import {
 import { PrinterMap } from "@/components/express/PrinterMap";
 import { QR_BOX_WIDTH, QrAmountCard } from "@/components/express/QrAmountCard";
 import { TextField } from "@/components/form/TextField";
+import { PrintSticker } from "@/components/PrintSticker";
+import { ReceiptProofViewer } from "@/components/ReceiptProofViewer";
 import { Pressable } from "@/components/Pressable";
 import { paymentQrFromSettings, paymentQrImageSource } from "@/components/QrPaySheet";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
@@ -1598,7 +1600,7 @@ function ReceiptForm({
   footer?: string | null;
   sendLabel?: string;
 }) {
-  const colors = useThemeColors();
+  const [viewing, setViewing] = useState(false);
   const router = useRouter();
   const settings = usePlatformSettings((state) => state.settings);
   // The signed-in account, as the picker store holds it: the session store's module would pull its
@@ -1626,15 +1628,17 @@ function ReceiptForm({
     if (hydrated && fileId && proofAt == null && fileId !== foundFile) useQrShown.getState().recordProof(draftKey, fileId, amount);
   }, [hydrated, fileId, proofAt, foundFile, draftKey, amount]);
   const unbound = hydrated && fileId != null && proofAt == null && fileId === foundFile;
-  const referenceOk = checkPaymentReference(reference).ok;
+  const referenceCheck = checkPaymentReference(reference);
+  const referenceOk = referenceCheck.ok;
   const readFromReceipt = proof.ocr.status === "filled" && reference === proof.ocr.reference;
   const sending = attempt?.phase === "sending";
   const waiting = blocked(attempt, reads);
   const checkAgain = needsCheckAgain(attempt, reads);
   // A refusal belongs to the receipt and reference it refused; a new one clears it.
   const current = `${proof.state.fileId ?? ""}|${reference.trim()}`;
+  const sendDisabled = !canSend || !stored || !referenceOk || rule.disabled || waiting || sending;
   const send = async () => {
-    if (!canSend || proofAt == null) return;
+    if (sendDisabled || proofAt == null) return;
     // GRIDGO's time, read now: past the deadline nothing is sent and the order is read again.
     if (deadlinePassed(payBy, serverNow().getTime())) {
       setRefusal({ attempt: current, ...receiptRefusal("express_payment_expired") });
@@ -1714,39 +1718,66 @@ function ReceiptForm({
       )}
       {!simulated && saveNote ? <Text className="text-caption text-text-secondary">{saveNote}</Text> : null}
       <View className="flex-row items-center gap-3 rounded-card bg-surface-variant p-3">
-        {proof.state.localUri ? (
-          <Image source={{ uri: proof.state.localUri }} style={{ width: 40, height: 56, borderRadius: 6 }} accessibilityIgnoresInvertColors />
-        ) : (
-          <View className="h-14 w-10 items-center justify-center rounded-field bg-surface">
-            <Receipt size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
-          </View>
-        )}
-        <View className="min-w-0 flex-1">
-          <Text className="text-body font-bold text-text-primary">
+        {stored && proof.state.localUri ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View receipt"
+            className="min-h-14 min-w-12 items-center justify-center rounded-field bg-surface"
+            onPress={() => setViewing(true)}
+          >
+            <Image source={{ uri: proof.state.localUri }} resizeMode="contain" style={{ width: 48, height: 56, borderRadius: 6 }} accessibilityIgnoresInvertColors />
+          </Pressable>
+        ) : <PrintSticker name="receipt" size={36} />}
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-body font-bold text-text-primary" accessibilityLiveRegion="polite">
             {stored ? "Receipt added" : proof.state.phase === "sending" ? "Adding receipt…" : simulated ? "Add sample receipt" : "Add your receipt"}
           </Text>
-          <Text className="text-caption text-text-secondary">
-            {stored && referenceOk
-              ? `Ref ${reference.trim()}${readFromReceipt ? " · read from your receipt" : ""}`
-              : proof.state.error ?? (simulated ? "Upload a sample payment screenshot" : "A screenshot from your bank or e-wallet app")}
-          </Text>
+          {proof.state.error ? (
+            <Text className="text-caption text-error" accessibilityRole="alert">{proof.state.error}</Text>
+          ) : !stored ? (
+            <Text className="text-caption text-text-secondary">
+              {simulated ? "Use a sample screenshot" : "Bank or e-wallet screenshot"}
+            </Text>
+          ) : proof.ocr.status === "reading" ? (
+            <Text className="text-caption text-text-secondary" accessibilityLiveRegion="polite">Reading reference…</Text>
+          ) : readFromReceipt ? (
+            <Text className="text-caption text-text-secondary">Check the reference below.</Text>
+          ) : null}
         </View>
-        <Pressable onPress={() => void proof.pick()} accessibilityRole="button" className="min-h-11 justify-center px-1">
-          <Text className="text-body font-medium text-text-primary underline">{stored ? "Change" : "Add"}</Text>
+        <Pressable
+          onPress={() => void proof.pick()}
+          disabled={proof.state.phase === "sending" || sending || waiting}
+          accessibilityRole="button"
+          accessibilityHint={stored ? "Choose a different receipt" : "Choose a payment screenshot"}
+          className="min-h-12 min-w-12 items-center justify-center rounded-pill bg-surface px-3"
+        >
+          <Text className="text-body font-medium text-text-primary">{stored ? "Change" : "Add"}</Text>
         </Pressable>
       </View>
-      {stored && (simulated || (!readFromReceipt && proof.ocr.status !== "reading")) ? (
-        <TextField
-          value={reference}
-          onChangeText={(next) => {
-            proof.claim();
-            useAcceptFirstPayment.getState().setReference(next);
-          }}
-          placeholder={simulated ? "Sample reference" : "Reference number"}
-          accessibilityLabel={simulated ? "Sample reference" : "Reference number from your receipt"}
-          keyboardType={simulated ? "default" : "number-pad"}
-          invalid={reference.length > 0 && !referenceOk}
-        />
+      {viewing && stored && proof.state.localUri ? (
+        <ReceiptProofViewer visible uri={proof.state.localUri} label="Payment receipt" onClose={() => setViewing(false)} />
+      ) : null}
+      {stored ? (
+        <View className="gap-1.5">
+          <Text className="text-body font-medium text-text-primary">{simulated ? "Sample reference" : "Reference number"}</Text>
+          <TextField
+            value={reference}
+            onChangeText={(next) => {
+              proof.claim();
+              useAcceptFirstPayment.getState().setReference(next);
+            }}
+            placeholder={simulated ? "Sample reference" : "From your receipt"}
+            accessibilityLabel={simulated ? "Sample reference" : "Reference number from your receipt"}
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!sending && !waiting}
+            returnKeyType="done"
+            invalid={reference.length > 0 && !referenceOk}
+          />
+          {!referenceCheck.ok && reference.length > 0 ? (
+            <Text className="text-caption text-error" accessibilityRole="alert">{referenceCheck.reason}</Text>
+          ) : null}
+        </View>
       ) : null}
       {rule.field}
       {unbound ? <ErrorLine text={addReceiptAgainLine(amount)} /> : null}
@@ -1765,7 +1796,7 @@ function ReceiptForm({
         <PrimaryButton
           label={sending ? "Sending…" : waiting ? "Checking your order…" : simulated ? "Send sample receipt" : sendLabel}
           busy={sending}
-          disabled={!stored || proofAt == null || !referenceOk || rule.disabled || !canSend || waiting}
+          disabled={sendDisabled || proofAt == null}
           onPress={() => void send()}
         />
       )}

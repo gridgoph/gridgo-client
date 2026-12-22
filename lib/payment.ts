@@ -250,19 +250,19 @@ export function checkPaymentReference(reference: string): ReferenceCheck {
   if (!trimmed) {
     return {
       ok: false,
-      reason: "Enter the reference number from your payment receipt. Operations finds your transfer by it.",
+      reason: "Enter the reference number on your receipt.",
     };
   }
   if (trimmed.length < MIN_REFERENCE_LENGTH) {
     return {
       ok: false,
-      reason: `That is too short to be a reference number. Copy the whole one from your receipt — GCash's is 13 characters.`,
+      reason: "Enter the full reference. GCash uses 13 characters.",
     };
   }
   if (trimmed.length > MAX_REFERENCE_LENGTH) {
     return {
       ok: false,
-      reason: "That is longer than any wallet reference. Enter just the reference number, not the whole receipt.",
+      reason: "Enter only the reference number on your receipt.",
     };
   }
   return { ok: true, reason: null };
