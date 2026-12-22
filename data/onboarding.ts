@@ -48,7 +48,7 @@ export const onboardingSteps: readonly OnboardingStep[] = [
     kind: "feature",
     id: "escrow",
     title: "Pay through GRIDGO",
-    body: "We hold your QR payment until the job is done. You can request a refund in Orders.",
+    body: "Paying by QR? Upload your receipt for review. Check payment status and refund options in Orders.",
   },
   {
     kind: "feature",

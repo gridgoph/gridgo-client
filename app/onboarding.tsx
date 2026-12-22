@@ -132,6 +132,10 @@ export default function OnboardingScreen() {
       router.back();
       return;
     }
+    if (target.type === "dismissTo") {
+      router.dismissTo(target.href);
+      return;
+    }
     router.replace(target.href as Href);
   }
 

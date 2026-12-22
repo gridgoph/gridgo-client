@@ -10,6 +10,7 @@ import { onboardingSteps } from "@/data/onboarding";
 import { usePriorities } from "@/store/priorities";
 
 const mockReplace = jest.fn();
+const mockDismissTo = jest.fn();
 const mockBack = jest.fn();
 const mockCanGoBack = jest.fn(() => false);
 let mockParams: { returnTo?: string | string[] } = {};
@@ -17,6 +18,7 @@ let mockParams: { returnTo?: string | string[] } = {};
 jest.mock("expo-router", () => ({
   router: {
     replace: (...args: unknown[]) => mockReplace(...args),
+    dismissTo: (...args: unknown[]) => mockDismissTo(...args),
     back: (...args: unknown[]) => mockBack(...args),
     canGoBack: () => mockCanGoBack(),
   },
@@ -46,6 +48,7 @@ jest.mock("@/lib/api", () => ({
 describe("OnboardingScreen", () => {
   beforeEach(() => {
     mockReplace.mockClear();
+    mockDismissTo.mockClear();
     mockBack.mockClear();
     mockCanGoBack.mockReturnValue(false);
     mockParams = {};
@@ -63,6 +66,8 @@ describe("OnboardingScreen", () => {
       .map((node) => node.props.children);
     expect(headings).toEqual(onboardingSteps.map((step) => step.title));
     expect(headings[0]).toBe("Your first print");
+    expect(screen.getByText(/Upload your receipt for review/, { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByText(/hold your QR payment/, { includeHiddenElements: true })).toBeNull();
     expect(headings[4]).toBe("Get order updates");
     expect(headings[headings.length - 1]).toBe("What matters most?");
   });
@@ -111,10 +116,26 @@ describe("OnboardingScreen", () => {
     mockCanGoBack.mockReturnValue(true);
 
     await renderInSafeArea(<OnboardingScreen />);
-    fireEvent.press(screen.getByLabelText("Skip onboarding"));
-
-    expect(mockReplace).toHaveBeenCalledWith("/settings");
+    await fireEvent.press(screen.getByLabelText("Skip onboarding"));
+    expect(mockDismissTo).toHaveBeenCalledWith("/settings");
+    expect(mockReplace).not.toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it("finishes a replay at the existing Settings screen without saving a duplicate ranking", async () => {
+    usePriorities.setState({ ranking: ["speed", "cost", "quality", "distance"] });
+    mockParams = { returnTo: "settings" };
+    mockCanGoBack.mockReturnValue(true);
+    await renderInSafeArea(<OnboardingScreen />);
+    for (let i = 0; i < 4; i++) {
+      await fireEvent.press(screen.getByRole("button", { name: "Next" }));
+    }
+    await fireEvent.press(screen.getByRole("button", { name: /^(Not now|Next)$/ }));
+    expect(screen.getByLabelText("Speed").props.accessibilityValue.text).toBe("Ranked 1");
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+    expect(mockDismissTo).toHaveBeenCalledWith("/settings");
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(api.savePreferences).not.toHaveBeenCalled();
   });
 
   it("replaces to the launcher when a ranked client skips with no history", async () => {

@@ -3,18 +3,18 @@ import { resolveOnboardingDismissTarget } from "@/lib/onboardingExit";
 describe("resolveOnboardingDismissTarget", () => {
   it("returns to Settings when replayed from Settings (finish or skip)", () => {
     expect(resolveOnboardingDismissTarget("settings", true)).toEqual({
-      type: "replace",
+      type: "dismissTo",
       href: "/settings",
     });
     expect(resolveOnboardingDismissTarget("settings", false)).toEqual({
-      type: "replace",
+      type: "dismissTo",
       href: "/settings",
     });
   });
 
   it("accepts Expo Router array params for returnTo", () => {
     expect(resolveOnboardingDismissTarget(["settings"], false)).toEqual({
-      type: "replace",
+      type: "dismissTo",
       href: "/settings",
     });
   });
