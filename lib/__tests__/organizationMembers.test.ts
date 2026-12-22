@@ -201,3 +201,9 @@ describe("refusals", () => {
     expect(fixMessage("something_new", "From GRIDGO")).toBe("From GRIDGO");
   });
 });
+
+it("offers historical dates down to the API cutoff and rejects earlier ones", () => {
+  expect(memberYearOptions(NOW).at(-1)?.value).toBe("1950");
+  expect(pickValue({ year: "1949", month: "12" }, NOW)).toBeNull();
+  expect(pickProblem({ year: "1949", month: "12" }, NOW)).toMatch(/1950/);
+});

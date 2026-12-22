@@ -70,12 +70,12 @@ export function manilaMonth(now: Date = new Date()): { year: number; month: numb
   return { year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) };
 }
 
-/** How far back the year picker goes. Enough for an adviser who joined as a student. */
-const YEARS_BACK = 40;
+// The member API accepts dates starting on 1 January 1950.
+const FIRST_MEMBER_YEAR = 1950;
 
 export function memberYearOptions(now: Date = new Date()): { value: string; label: string }[] {
   const { year } = manilaMonth(now);
-  return Array.from({ length: YEARS_BACK + 1 }, (_, index) => {
+  return Array.from({ length: year - FIRST_MEMBER_YEAR + 1 }, (_, index) => {
     const value = String(year - index);
     return { value, label: value };
   });
@@ -102,13 +102,15 @@ export function pickValue(pick: MonthPick, now: Date = new Date()): string | nul
   if (!/^\d{4}$/.test(pick.year) || !/^(0[1-9]|1[0-2])$/.test(pick.month)) return null;
   const current = manilaMonth(now);
   const year = Number(pick.year);
-  if (year > current.year || (year === current.year && Number(pick.month) > current.month)) return null;
+  if (year < FIRST_MEMBER_YEAR || year > current.year || (year === current.year && Number(pick.month) > current.month)) return null;
   return `${pick.year}-${pick.month}`;
 }
 
 /** What is still missing from the pickers, said as the thing to do. */
 export function pickProblem(pick: MonthPick, now: Date = new Date()): string | null {
   if (pickValue(pick, now)) return null;
+  if (pick.year && Number(pick.year) < FIRST_MEMBER_YEAR) return "Choose 1950 or a later year.";
+  if (pick.month && pick.year) return "Choose a valid month and year up to this month.";
   if (!pick.month && !pick.year) return "Choose the month and year they joined.";
   return pick.month ? "Choose the year they joined." : "Choose the month they joined.";
 }

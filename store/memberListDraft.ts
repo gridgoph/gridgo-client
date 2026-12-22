@@ -34,6 +34,7 @@ type State = {
   /** Rows GRIDGO stored. */
   savedCount: number;
   savedEmailCount: number;
+  skippedCount: number;
   /** Why the chosen file was not used; said beside choosing one. */
   fileError: string | null;
   /** Why a check or save did not land; said beside those. */
@@ -48,7 +49,7 @@ type State = {
   setConsent: (consent: boolean) => void;
   setFileError: (fileError: string | null) => void;
   check: () => Promise<boolean>;
-  fix: (key: string, row: MemberListRow) => Promise<boolean>;
+  fix: (key: string, row: MemberListRow, confirmedChange?: boolean) => Promise<boolean>;
   save: () => Promise<boolean>;
   backToChoose: () => void;
   /** After saving: carry on with the rows that were left out. */
@@ -69,6 +70,7 @@ const empty = () => ({
   saving: false,
   savedCount: 0,
   savedEmailCount: 0,
+  skippedCount: 0,
   fileError: null,
   error: null,
   fixing: null,
@@ -85,7 +87,21 @@ const busy = (state: State) => state.checking || state.saving || !!state.fixing;
 const CHECK_FAILED = "GRIDGO could not check the list. Nothing was saved. Check your connection and try again.";
 const SAVE_FAILED = "GRIDGO could not confirm the list was saved. Check your connection and try again. Nobody is added twice.";
 
-/** The rows that passed: what a save sends. */
+// Compare edits the way GRIDGO checks a CSV. A local number and its
+// international spelling refer to the same invite.
+function contactForComparison(raw: string): string {
+  const value = raw.trim().toLowerCase();
+  const mobile = /^(?:0|\+?63)(9\d{9})$/.exec(value.replace(/[\s()-]/g, ""));
+  return mobile ? `+63${mobile[1]}` : value;
+}
+
+export function changedPerson(previous: MemberListRow, next: Pick<MemberListRow, "name" | "contact">): boolean {
+  return previous.name.trim() !== next.name.trim() ||
+    contactForComparison(previous.contact) !== contactForComparison(next.contact);
+}
+
+/** Valid rows, including existing entries. The server alone knows which
+ * contacts to skip. Display totals.readyCount, never this array's length. */
 export function readyRows(state: Pick<State, "rows" | "fixes">): DraftRow[] {
   const broken = new Set(state.fixes.map((fix) => fix.key));
   return state.rows.filter((row) => !broken.has(row.key));
@@ -119,7 +135,7 @@ export const useMemberListDraft = create<State>((set, get) => ({
       if (!current) return {};
       return {
         rows: state.rows.map((entry) => entry === current ? { ...entry, ...plain(row) } : entry),
-        consent: state.consent && current.name === row.name && current.contact === row.contact,
+        consent: state.consent && !changedPerson(current, row),
         error: null,
       };
     }),
@@ -158,12 +174,14 @@ export const useMemberListDraft = create<State>((set, get) => ({
     return true;
   },
 
-  fix: async (key, row) => {
+  fix: async (key, row, confirmedChange = false) => {
     const state = get();
     if (state.step !== "checked" || busy(state) || !state.consent || !state.fixes.some((fix) => fix.key === key)) return false;
+    const previous = state.rows.find((entry) => entry.key === key);
+    if (!previous || (!confirmedChange && changedPerson(previous, row))) return false;
     set({ fixing: key, fixError: null });
-    const contact = row.contact.trim().toLowerCase();
-    if (contact && readyRows(get()).some((entry) => entry.key !== key && entry.contact.trim().toLowerCase() === contact)) {
+    const contact = contactForComparison(row.contact);
+    if (contact && readyRows(get()).some((entry) => entry.key !== key && contactForComparison(entry.contact) === contact)) {
       set({ fixing: null, fixError: "Somebody else on this list has the same contact." });
       return false;
     }
@@ -203,7 +221,7 @@ export const useMemberListDraft = create<State>((set, get) => ({
   save: async () => {
     const state = get();
     const ready = readyRows(state);
-    if (state.step !== "checked" || busy(state) || !ready.length || !state.consent) return false;
+    if (state.step !== "checked" || busy(state) || !state.totals.readyCount || !ready.length || !state.consent) return false;
     set({ saving: true, error: null });
     const result = await reads.run("save", () => members.saveMemberList(ready.map(plain)));
     if (!result) return false;
@@ -224,6 +242,7 @@ export const useMemberListDraft = create<State>((set, get) => ({
       step: "saved",
       savedCount: saved.savedCount,
       savedEmailCount: saved.emailCount,
+      skippedCount: saved.alreadyListedCount,
       fixes: left,
       rows: current.rows.filter((row) => keep.has(row.key)),
       totals: NO_TOTALS,
@@ -235,7 +254,8 @@ export const useMemberListDraft = create<State>((set, get) => ({
   backToChoose: () => set((state) => busy(state) ? {} : {
     step: "choose", fixes: [], totals: NO_TOTALS, error: null,
   }),
-  fixRest: () => set({ step: "checked", error: null }),
+  fixRest: () => set((state) => state.step === "saved" && state.fixes.length
+    ? { step: "checked", error: null } : {}),
 
   reset: () => {
     reads.cancel();

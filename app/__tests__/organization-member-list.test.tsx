@@ -76,7 +76,7 @@ it("counts emails, mobiles and rows to fix, and never who is already on GRIDGO",
   expect(screen.getByLabelText(/^With an email: 1\./)).toBeOnTheScreen();
   expect(screen.getByLabelText(/^With a mobile number: 0\./)).toBeOnTheScreen();
   expect(screen.getByText("No working email or mobile")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Fix Bea Example")).toBeOnTheScreen();
+  expect(screen.getByLabelText(/^Fix Bea Example, row 2/)).toBeOnTheScreen();
   expect(screen.getByText("Save 1 person")).toBeOnTheScreen();
   expect(screen.queryByText(/already on GRIDGO|have an account|have accounts/i)).toBeNull();
 });
@@ -98,4 +98,45 @@ it("checks nothing without the consent tick", async () => {
   await renderScreen(<MemberListScreen />);
   await fireEvent.press(screen.getByText("Check list"));
   expect(api.checkMemberList).not.toHaveBeenCalled();
+});
+
+it("counts only new invites in the action and does not promise to edit existing entries", async () => {
+  const draft = useMemberListDraft.getState();
+  draft.choose("qa.csv", [ROWS[0]!, { ...ROWS[1]!, contact: "sample@example.com" }]);
+  draft.setConsent(true);
+  api.checkMemberList.mockResolvedValueOnce({
+    rowCount: 2, readyCount: 1, alreadyListedCount: 1, needsFix: [], needsFixCount: 0, emailCount: 1, mobileCount: 0,
+  });
+  await draft.check();
+  await renderScreen(<MemberListScreen />);
+  expect(screen.getByText("1 person ready")).toBeOnTheScreen();
+  expect(screen.getByText("Save 1 person")).toBeOnTheScreen();
+  expect(screen.queryByText(/name and date are updated/i)).toBeNull();
+  expect(screen.getByText(/already listed/i)).toBeOnTheScreen();
+});
+
+it("offers no empty save when every contact is already listed", async () => {
+  const draft = useMemberListDraft.getState();
+  draft.choose("qa.csv", [ROWS[0]!]);
+  draft.setConsent(true);
+  api.checkMemberList.mockResolvedValueOnce({
+    rowCount: 1, readyCount: 0, alreadyListedCount: 1, needsFix: [], needsFixCount: 0, emailCount: 0, mobileCount: 0,
+  });
+  await draft.check();
+  await renderScreen(<MemberListScreen />);
+  expect(screen.getByText("No new contacts")).toBeOnTheScreen();
+  expect(screen.queryByText(/^Save /)).toBeNull();
+  expect(screen.getByText("See who is waiting")).toBeOnTheScreen();
+});
+
+it("requires confirmation before removing a person, including a duplicate", async () => {
+  useMemberListDraft.getState().choose("qa.csv", ROWS);
+  await renderScreen(<MemberListScreen />);
+  await fireEvent.press(screen.getByLabelText(/Take Alex Sample off the list/));
+  expect(useMemberListDraft.getState().rows).toHaveLength(2);
+  await fireEvent.press(screen.getByText("Keep person"));
+  expect(useMemberListDraft.getState().rows).toHaveLength(2);
+  await fireEvent.press(screen.getByLabelText(/Take Alex Sample off the list/));
+  await fireEvent.press(screen.getByText("Remove"));
+  expect(useMemberListDraft.getState().rows.map((row) => row.name)).toEqual(["Bea Example"]);
 });

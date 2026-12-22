@@ -52,7 +52,7 @@ it("puts GRIDGO's answer on the row it was about", async () => {
 it("checks a fixed row on its own, and never the whole list again", async () => {
   await checked();
   api.checkMemberList.mockResolvedValueOnce(ONE);
-  expect(await store().fix(store().rows[1]!.key, { ...ROWS[1]!, contact: "bea@example.com" })).toBe(true);
+  expect(await store().fix(store().rows[1]!.key, { ...ROWS[1]!, contact: "bea@example.com" }, true)).toBe(true);
   expect(api.checkMemberList).toHaveBeenLastCalledWith([{ ...ROWS[1]!, contact: "bea@example.com" }]);
   expect(store().fixes).toEqual([]);
   expect(store().totals).toMatchObject({ readyCount: 3, emailCount: 2, mobileCount: 1 });
@@ -60,7 +60,7 @@ it("checks a fixed row on its own, and never the whole list again", async () => 
 
 it("refuses a fix that repeats somebody already on the list, without asking GRIDGO", async () => {
   await checked();
-  expect(await store().fix(store().rows[1]!.key, { ...ROWS[1]!, contact: "ALEX@example.com" })).toBe(false);
+  expect(await store().fix(store().rows[1]!.key, { ...ROWS[1]!, contact: "ALEX@example.com" }, true)).toBe(false);
   expect(api.checkMemberList).toHaveBeenCalledTimes(1);
   expect(store().fixError).toMatch(/same contact/);
 });
@@ -146,8 +146,32 @@ it("never checks an unrecognized fix or sends the list while a row is being chec
   api.checkMemberList.mockResolvedValue(ONE);
   expect(await store().fix("gone", ROWS[0]!)).toBe(false);
   expect(api.checkMemberList).toHaveBeenCalledTimes(1);
-  const checking = store().fix(store().rows[1]!.key, { ...ROWS[1]!, contact: "bea@example.com" });
+  const checking = store().fix(store().rows[1]!.key, { ...ROWS[1]!, contact: "bea@example.com" }, true);
   expect(await store().save()).toBe(false);
   await checking;
   expect(api.saveMemberList).not.toHaveBeenCalled();
+});
+
+it("prevents an empty save when GRIDGO skipped every valid contact", async () => {
+  store().choose("members.csv", [ROWS[0]!]);
+  store().setConsent(true);
+  api.checkMemberList.mockResolvedValueOnce({ ...ONE, readyCount: 0, emailCount: 0, alreadyListedCount: 1 });
+  await store().check();
+  api.saveMemberList.mockResolvedValue({ ...ONE, savedCount: 0, expiresAt: null });
+  expect(await store().save()).toBe(false);
+  expect(api.saveMemberList).not.toHaveBeenCalled();
+});
+
+it("catches the same Philippine number in a different format before fixing it", async () => {
+  await checked();
+  api.checkMemberList.mockResolvedValueOnce(ONE);
+  expect(await store().fix(store().rows[1]!.key, { ...ROWS[1]!, contact: "+63 917 000 0000" }, true)).toBe(false);
+  expect(api.checkMemberList).toHaveBeenCalledTimes(1);
+  expect(store().fixError).toMatch(/same contact/);
+});
+
+it("keeps a changed contact local until the officer confirms permission for it", async () => {
+  await checked();
+  expect(await store().fix(store().rows[1]!.key, { ...ROWS[1]!, contact: "new@example.com" })).toBe(false);
+  expect(api.checkMemberList).toHaveBeenCalledTimes(1);
 });

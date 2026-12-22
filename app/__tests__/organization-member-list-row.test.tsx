@@ -50,12 +50,34 @@ it("fixes a row: says what GRIDGO found, and checks only that row", async () => 
     rowCount: 1, readyCount: 1, alreadyListedCount: 0, needsFixCount: 0, needsFix: [], emailCount: 1, mobileCount: 0,
   });
   await renderScreen(<MemberListRowScreen />);
-  expect(screen.getByText("GRIDGO found: no working email or mobile.")).toBeOnTheScreen();
+  expect(screen.getByText("No working email or mobile")).toBeOnTheScreen();
   await fireEvent.changeText(screen.getByLabelText("Email or mobile"), "bea@example.com");
   await waitFor(() => expect(screen.getByLabelText("Email or mobile")).toHaveDisplayValue("bea@example.com"));
+  expect(screen.getByRole("button", { name: "Check this row" })).toBeDisabled();
+  await fireEvent.press(screen.getByRole("checkbox", { checked: false }));
   await fireEvent.press(screen.getByText("Check this row"));
   await waitFor(() =>
     expect(api.checkMemberList).toHaveBeenCalledWith([{ name: "Bea Example", contact: "bea@example.com", memberSince: "2025-01" }]),
   );
   await waitFor(() => expect(mockBack).toHaveBeenCalled());
+});
+
+it("does not let a stale edit link turn into a new person with the previous contact", async () => {
+  useMemberListDraft.getState().choose("members.csv", [{ name: "Existing", contact: "old@example.com", memberSince: "2024-03" }]);
+  mockParams.current = { key: useMemberListDraft.getState().rows[0]!.key };
+  const result = await renderScreen(<MemberListRowScreen />);
+  expect(await screen.findByDisplayValue("old@example.com")).toBeOnTheScreen();
+  mockParams.current = { key: "no-longer-present" };
+  await result.rerender(<MemberListRowScreen />);
+  expect(screen.queryByDisplayValue("old@example.com")).toBeNull();
+  expect(screen.queryByText("Add to list")).toBeNull();
+  expect(screen.getByText("Back to list")).toBeOnTheScreen();
+});
+
+it("does not preserve an invalid calendar day that the month controls cannot edit", async () => {
+  useMemberListDraft.getState().choose("members.csv", [{ name: "Sample", contact: "sample@example.com", memberSince: "2024-02-31" }]);
+  mockParams.current = { key: useMemberListDraft.getState().rows[0]!.key };
+  await renderScreen(<MemberListRowScreen />);
+  await fireEvent.press(await screen.findByText("Save change"));
+  expect(useMemberListDraft.getState().rows[0]!.memberSince).toBe("2024-02");
 });

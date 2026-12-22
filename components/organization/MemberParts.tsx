@@ -1,9 +1,11 @@
 import { Award, Check, ChevronRight, CircleAlert } from "lucide-react-native";
-import { router } from "expo-router";
-import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, type ReactNode } from "react";
+import { Text, useWindowDimensions, View } from "react-native";
 
 import { EmptyState } from "@/components/EmptyState";
+import { ErrorScreenState } from "@/components/ErrorState";
+import { SkeletonList } from "@/components/Skeleton";
 import { MemberChip } from "@/components/MemberParts";
 import { Pressable } from "@/components/Pressable";
 import { OptionPicker } from "@/components/form/OptionPicker";
@@ -17,6 +19,7 @@ import {
   type MonthPick,
 } from "@/lib/organizationMembers";
 import { useOrganizationMembers } from "@/store/organizationMembers";
+import { useSession } from "@/store/session";
 
 /** The small parts the officer's member screens share (gridgo-client#474). */
 
@@ -201,9 +204,11 @@ export function MemberSinceField({
   onChange: (pick: MonthPick) => void;
   disabled?: boolean;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 350 || fontScale > 1.35;
   return (
-    <View className="flex-row gap-3">
-      <View className="min-w-0 flex-[3]">
+    <View className={stacked ? "gap-2" : "flex-row gap-3"}>
+      <View className={stacked ? "" : "min-w-0 flex-[3]"}>
         <OptionPicker
           title="Month they joined"
           value={pick.month}
@@ -214,7 +219,7 @@ export function MemberSinceField({
           disabled={disabled}
         />
       </View>
-      <View className="min-w-0 flex-[2]">
+      <View className={stacked ? "" : "min-w-0 flex-[2]"}>
         <OptionPicker
           title="Year they joined"
           value={pick.year}
@@ -226,6 +231,33 @@ export function MemberSinceField({
         />
       </View>
     </View>
+  );
+}
+
+/** Direct links to contact entry need a current officer before exposing a draft. */
+export function MemberListAccess({ children }: { children: ReactNode }) {
+  const owner = useSession((s) => s.signingOut ? null : s.user?.id);
+  const status = useOrganizationMembers((s) => s.summaryStatus);
+  const error = useOrganizationMembers((s) => s.summaryError);
+  const summary = useOrganizationMembers((s) => s.summary);
+  const load = useOrganizationMembers((s) => s.loadSummary);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (owner && !useOrganizationMembers.getState().summary) void load();
+    }, [owner, load]),
+  );
+
+  return (
+    <PartnerGate key={owner}>
+      {!owner || !summary ? status === "failed" ? (
+        <ErrorScreenState label="Organization unavailable" body={error ?? "Check your connection."} onRetry={() => void load()} />
+      ) : (
+        <View className="gg-page pt-4" accessibilityRole="progressbar" accessibilityLabel="Checking organization">
+          <SkeletonList count={2} />
+        </View>
+      ) : children}
+    </PartnerGate>
   );
 }
 
