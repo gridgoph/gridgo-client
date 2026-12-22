@@ -1,44 +1,43 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer } from "react";
 import { AppState } from "react-native";
 
 import { effectiveOffsetMs } from "@/lib/serverClock";
 
-/**
- * GRIDGO's time, read again when a deadline passes and when the app comes
- * back to the foreground, without a per-second redraw. A page that stays
- * open across GRIDGO's `payBy` moves on at the deadline, not at its next read,
- * and a deadline that arrives already past is past at once.
- */
+const FINAL_WINDOW = 15 * 60_000;
+
+// Native timers can count less elapsed time than the wall clock after sleep.
+// Leave distant vouchers alone, then check more often near the boundary.
+function nextCheck(left: number): number {
+  if (left > FINAL_WINDOW) return Math.min(left - FINAL_WINDOW, 2_000_000_000);
+  return Math.min(left + 50, left <= 60_000 ? 5_000 : 30_000);
+}
+
+/** Read the current server clock on each render. An idle screen redraws at the
+ * deadline, on a clock correction or on resume, never on each timer tick. */
 export function useServerDeadlineNow(deadline: string | null | undefined, fallbackMs = 0): number {
+  const [, refresh] = useReducer((tick: number) => tick + 1, 0);
+  const until = deadline ? Date.parse(deadline) : NaN;
   const offset = effectiveOffsetMs(fallbackMs);
-  const [measurement, setMeasurement] = useState(() => ({ deadline, offset, now: Date.now() + offset }));
-  // A slow read can bring a different deadline or a corrected server clock.
-  if (measurement.deadline !== deadline || measurement.offset !== offset) {
-    setMeasurement({ deadline, offset, now: Date.now() + offset });
-  }
+  const now = Date.now() + offset;
+  const reached = now >= until;
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const schedule = (now: number) => {
-      const left = deadline ? Date.parse(deadline) - now : NaN;
-      // Re-arm long voucher deadlines before the native timer would overflow.
-      if (left > 0) timer = setTimeout(read, Math.min(left + 50, 2_000_000_000));
-    };
-    const read = () => {
-      if (timer) clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = (resumed = false) => {
+      clearTimeout(timer);
       const latest = effectiveOffsetMs(fallbackMs);
-      const now = Date.now() + latest;
-      setMeasurement({ deadline, offset: latest, now });
-      schedule(now);
+      const left = until - (Date.now() + latest);
+      if (resumed || latest !== offset || (left <= 0) !== reached) refresh();
+      if (left > 0) timer = setTimeout(check, nextCheck(left));
     };
     const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active") read();
+      if (next === "active") check(true);
     });
-    schedule(Date.now() + offset);
+    check();
     return () => {
       subscription.remove();
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer);
     };
-  }, [deadline, offset, fallbackMs]);
-  return measurement.now;
+  }, [until, reached, offset, fallbackMs]);
+  return now;
 }

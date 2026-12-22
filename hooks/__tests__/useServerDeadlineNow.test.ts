@@ -34,3 +34,26 @@ it("re-arms a 30-day award without overflowing the native timer", async () => {
   await act(() => jest.advanceTimersByTime(100));
   expect(result.current).toBeGreaterThanOrEqual(expires);
 });
+
+it("resamples a visible screen after wall time passes while the native timer is delayed", async () => {
+  const now = Date.now();
+  const deadline = new Date(now + 600_000).toISOString();
+  const { result, rerender } = await renderHook((_: number) => useServerDeadlineNow(deadline), { initialProps: 1 });
+  jest.setSystemTime(now + 620_000);
+  await rerender(2);
+  expect(result.current).toBeGreaterThanOrEqual(Date.parse(deadline));
+});
+
+it("rechecks the last minutes without redrawing until a delayed deadline is crossed", async () => {
+  const now = Date.now();
+  const expires = now + 600_000;
+  const { result, rerender } = await renderHook((at: string | null) => useServerDeadlineNow(at), { initialProps: null as string | null });
+  await rerender(new Date(expires).toISOString());
+  const initial = result.current;
+  await act(() => jest.advanceTimersByTime(120_000));
+  expect(result.current).toBe(initial);
+  // Native timers measure elapsed uptime. A phone can sleep while real time advances.
+  jest.setSystemTime(expires + 1000);
+  await act(() => jest.advanceTimersByTime(30_000));
+  expect(result.current).toBeGreaterThanOrEqual(expires);
+});
