@@ -393,7 +393,7 @@ describe("what the celebration says about the voucher", () => {
     const copy = celebrationCopy(earned({ foundingTester: earnedTester }));
     expect(copy.title).toBe("You're a Founding User");
     expect(copy.body).toBe(
-      "You finished all five steps, from your first cart to the survey. A ₱15 voucher is in your wallet. Use it on an order before Thu, 19 Nov, 4:00 PM.",
+      "All five steps complete. A ₱15 voucher is in your wallet. Use it before Thu, 19 Nov, 4:00 PM.",
     );
     expect(copy.action).toBe("See my voucher");
   });
@@ -418,7 +418,7 @@ describe("what the celebration says about the voucher", () => {
   it("promises nothing to spend once the voucher is used or expired", () => {
     for (const status of ["used", "expired", "void"]) {
       const copy = celebrationCopy(earned({ foundingTester: { ...earnedTester, reward: { ...earnedTester.reward!, status } } }));
-      expect(copy.body).not.toMatch(/Use it on an order/);
+      expect(copy.body).not.toMatch(/Use it/);
     }
   });
 

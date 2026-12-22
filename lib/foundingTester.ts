@@ -381,11 +381,11 @@ export type CelebrationCopy = { title: string; body: string; action: string };
  */
 export function celebrationCopy(view: EarnedView): CelebrationCopy {
   const title = `You're a ${view.label}`;
-  const done = "You finished all five steps, from your first cart to the survey.";
+  const done = "All five steps complete.";
   if (view.rewardStatus === "existing_survey_reward") {
     return {
       title,
-      body: `${done} The survey voucher you already earned counts as your reward, so no second voucher is added.`,
+      body: `${done} The survey voucher you already earned counts as your reward.`,
       action: "See my vouchers",
     };
   }
@@ -398,7 +398,7 @@ export function celebrationCopy(view: EarnedView): CelebrationCopy {
   if (view.reward) {
     return {
       title,
-      body: `${done} A ${stubAmount(view.reward.valueMinor)} voucher is in your wallet. Use it on an order before ${exactTime(
+      body: `${done} A ${stubAmount(view.reward.valueMinor)} voucher is in your wallet. Use it before ${exactTime(
         view.reward.expiresAt,
       )}.`,
       action: "See my voucher",

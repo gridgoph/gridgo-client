@@ -1,7 +1,7 @@
 import { router, useSegments } from "expo-router";
-import { Award, Check } from "lucide-react-native";
+import { Check } from "lucide-react-native";
 import { useEffect } from "react";
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -11,6 +11,8 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { HomeCategoryIcon } from "@/components/HomeCategoryIcon";
+import { useFontScale } from "@/hooks/useFontScale";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { Sheet } from "@/components/Sheet";
@@ -100,9 +102,9 @@ export function FoundingTesterCelebration({ ready }: { ready: boolean }) {
   return (
     <Sheet open={Boolean(showing) && ready} title={copy?.title ?? ""} onClose={close} maxHeightRatio={0.9}>
       {copy ? (
-        <View className="gap-5 px-4 pt-2">
+        <ScrollView className="shrink grow-0" contentContainerClassName="gap-4 px-4 pb-3 pt-2">
           <Badge />
-          <Text className="text-body-lg text-text-secondary">{copy.body}</Text>
+          <Text className="text-center text-body text-text-secondary">{copy.body}</Text>
           <View className="gap-3 pb-2">
             <PrimaryButton
               label={copy.action}
@@ -113,7 +115,7 @@ export function FoundingTesterCelebration({ ready }: { ready: boolean }) {
             />
             <SecondaryButton label="Done" onPress={close} />
           </View>
-        </View>
+        </ScrollView>
       ) : null}
     </Sheet>
   );
@@ -123,6 +125,7 @@ export function FoundingTesterCelebration({ ready }: { ready: boolean }) {
 function Badge() {
   const colors = useThemeColors();
   const reduceMotion = useReducedMotion();
+  const compact = useFontScale() > 1.3;
   const badge = useSharedValue(reduceMotion ? 1 : 0);
   const confetti = [colors.brand, colors.success, colors.info, colors.warning, colors.error];
 
@@ -145,25 +148,22 @@ function Badge() {
         </View>
       )}
       <Animated.View style={badgeStyle}>
-        <View className="h-20 w-20 items-center justify-center rounded-pill border-2" style={{ borderColor: colors.brand }}>
-          <View
-            pointerEvents="none"
-            className="absolute inset-0 rounded-pill"
-            style={{ backgroundColor: colors.brand, opacity: 0.14 }}
-          />
-          <Award size={38} color={colors.brand} strokeWidth={2} />
-        </View>
+        <HomeCategoryIcon glyph="award" express={false} />
       </Animated.View>
-      <View className="flex-row flex-wrap justify-center gap-2">
+      <View
+        className="flex-row flex-wrap justify-center gap-2"
+        accessible
+        accessibilityLabel={FOUNDING_TESTER_STEPS.map((step) => step.title).join(", ")}
+      >
         {FOUNDING_TESTER_STEPS.map((step, index) => (
-          <MissionTick key={step.key} label={step.title} index={index} reduceMotion={reduceMotion} />
+          <MissionTick key={step.key} label={compact ? null : step.title} index={index} reduceMotion={reduceMotion} />
         ))}
       </View>
     </View>
   );
 }
 
-function MissionTick({ label, index, reduceMotion }: { label: string; index: number; reduceMotion: boolean }) {
+function MissionTick({ label, index, reduceMotion }: { label: string | null; index: number; reduceMotion: boolean }) {
   const colors = useThemeColors();
   const shown = useSharedValue(reduceMotion ? 1 : 0);
 
@@ -180,9 +180,9 @@ function MissionTick({ label, index, reduceMotion }: { label: string; index: num
 
   return (
     <Animated.View style={style}>
-      <View className="gg-chip">
-        <Check size={14} color={colors.success} strokeWidth={2.5} aria-hidden />
-        <Text className="text-caption text-text-primary">{label}</Text>
+      <View className={label ? "flex-row items-center gap-1 px-1" : "h-7 w-7 items-center justify-center rounded-pill bg-surface-variant"}>
+        <Check size={label ? 14 : 18} color={colors.success} strokeWidth={2.5} aria-hidden />
+        {label ? <Text className="shrink text-caption text-text-primary">{label}</Text> : null}
       </View>
     </Animated.View>
   );
