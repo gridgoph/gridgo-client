@@ -266,7 +266,8 @@ export function PayWithSheet({
   amountMinor: number | null;
 }) {
   const colors = useThemeColors();
-  const method = useExpressPayment((state) => state.method);
+  // A shop or price change can withdraw cash while the payment draft survives.
+  const method = useExpressPayment((state) => cash.eligible ? state.method : "qr_manual");
   const reference = useExpressPayment((state) => state.reference);
   const [touched, setTouched] = useState(false);
   const check = checkPaymentReference(reference);

@@ -20,7 +20,7 @@ import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { cashCheckoutChoice, cashErrorMessage } from "@/lib/cash";
+import { cashErrorMessage, expressCashChoice } from "@/lib/cash";
 import {
   CHECKOUT_PLACED_LATE,
   CHECKOUT_UNCONFIRMED,
@@ -80,11 +80,7 @@ function useExpressPay() {
   const settings = usePlatformSettings((state) => state.settings);
   const user = useSession((state) => state.user);
   const quote = paperOriginal ? (chosenShop?.quote ?? null) : (draft?.quote ?? null);
-  const cash = cashCheckoutChoice(
-    settings,
-    user,
-    quote ? ({ fulfillmentMode: fulfilment, clientQuote: quote } as unknown as api.Cart) : null,
-  );
+  const cash = expressCashChoice(settings, user, fulfilment, quote, draft?.shop ?? chosenShop);
   const method = useExpressPayment((state) => state.method);
   // A3: checkout takes no payment; the client pays once the shop accepts. Paper originals always pay upfront.
   const payLater = !paperOriginal && draft?.paymentTiming === "after_acceptance" && !voucherSettlesUpFront(quote);

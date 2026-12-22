@@ -19,7 +19,7 @@ import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
-import { cashCheckoutChoice, cashErrorMessage } from "@/lib/cash";
+import { cashErrorMessage, expressCashChoice } from "@/lib/cash";
 import { distanceLabel, payableMinor } from "@/lib/express";
 import { homeDistanceLine, isHomePrinter, printerName } from "@/lib/homePrinter";
 import { firstName, isHost, pagesLine, timeLeft } from "@/lib/expressGroup";
@@ -193,11 +193,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
   // Never ₱0.00 and never a QR before a shop has priced the order.
   const amountMinor = payableMinor({ downpaymentMinor: quote?.downpaymentMinor ?? quote?.totalMinor });
   const payShut = !noCash && amountMinor == null;
-  const cash = cashCheckoutChoice(
-    settings,
-    user,
-    quote ? ({ fulfillmentMode: group?.fulfillmentMode, clientQuote: quote } as unknown as api.Cart) : null,
-  );
+  const cash = expressCashChoice(settings, user, group.fulfillmentMode, quote, prepared?.shop, true);
   const cashSelected = cash.eligible && method === "cash";
   const paid = noCash || cashSelected || (proofState.phase === "stored" && Boolean(proofState.fileId) && checkPaymentReference(reference).ok);
   const members = prepared?.group.members ?? group?.members ?? [];
