@@ -1,9 +1,10 @@
+import { OrdersBackButton } from "@/components/OrdersBackButton";
 import { OrderNotices } from "@/components/OrderNotices";
 import { CashOrderCard } from "@/components/CashOrderCard";
 import { cashDebtOutstanding, cashOrderLine, isCashOrder } from "@/lib/cash";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { PrintSticker } from "@/components/PrintSticker";
-import { ChevronLeft, ChevronRight, Share2, Star } from "lucide-react-native";
+import { ChevronRight, Share2, Star } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
@@ -335,18 +336,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   const headerEscape = stranded ? (
     <Stack.Screen
       options={{
-        headerLeft: () => (
-          <Pressable
-            onPress={exitToOrders}
-            accessibilityRole="button"
-            accessibilityLabel="Back to orders"
-            hitSlop={12}
-            className="flex-row items-center gap-1 pr-3"
-          >
-            <ChevronLeft size={24} color={colors.textPrimary} strokeWidth={2} />
-            <Text className="text-body-lg text-text-primary">Orders</Text>
-          </Pressable>
-        ),
+        headerLeft: () => <OrdersBackButton onPress={exitToOrders} />,
       }}
     />
   ) : null;
@@ -401,18 +391,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
             headerRight: () => <DropOffPill />,
             ...(stranded
               ? {
-                  headerLeft: () => (
-                    <Pressable
-                      onPress={exitToOrders}
-                      accessibilityRole="button"
-                      accessibilityLabel="Back to orders"
-                      hitSlop={12}
-                      className="flex-row items-center gap-1 pr-3"
-                    >
-                      <ChevronLeft size={24} color={colors.textPrimary} strokeWidth={2} />
-                      <Text className="text-body-lg text-text-primary">Orders</Text>
-                    </Pressable>
-                  ),
+                  headerLeft: () => <OrdersBackButton onPress={exitToOrders} />,
                 }
               : {}),
           }}

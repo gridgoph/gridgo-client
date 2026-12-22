@@ -1,9 +1,9 @@
+import { OrdersBackButton } from "@/components/OrdersBackButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { Pressable } from "@/components/Pressable";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
-import { CircleCheck, ChevronLeft } from "lucide-react-native";
+import { CircleCheck } from "lucide-react-native";
 
 import { ErrorState } from "@/components/ErrorState";
 import { PrimaryButton } from "@/components/PrimaryButton";
@@ -61,7 +61,6 @@ export default function OrderReceiptScreen() {
 
 function Receipt({ orderId, from }: { orderId: string; from?: string }) {
   const router = useRouter();
-  const colors = useThemeColors();
   const fromCheckout = isCheckoutReceipt(from);
   // Checkout and the receipt-ready notice are the receipt being issued: both
   // play the sound. Reopening from an order uses the same animation silently.
@@ -154,18 +153,7 @@ function Receipt({ orderId, from }: { orderId: string; from?: string }) {
     <Stack.Screen
       options={{
         title: "Order placed",
-        headerLeft: () => (
-          <Pressable
-            onPress={exitToOrders}
-            accessibilityRole="button"
-            accessibilityLabel="Back to orders"
-            hitSlop={12}
-            className="flex-row items-center gap-1 pr-3"
-          >
-            <ChevronLeft size={24} color={colors.textPrimary} strokeWidth={2} />
-            <Text className="text-body-lg text-text-primary">Orders</Text>
-          </Pressable>
-        ),
+        headerLeft: () => <OrdersBackButton onPress={exitToOrders} />,
       }}
     />
   ) : null;

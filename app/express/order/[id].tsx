@@ -1,9 +1,9 @@
+import { OrdersBackButton } from "@/components/OrdersBackButton";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { OrderSummary } from "@/components/oneOrder/OrderSummary";
 import { useOrderRequest } from "@/store/oneOrders";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, Text, View } from "react-native";
 
@@ -36,7 +36,6 @@ import { PaymentPanel } from "@/components/PaymentPanel";
 import { Screen } from "@/components/Screen";
 import { SkeletonLine, SkeletonPill } from "@/components/Skeleton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
@@ -131,7 +130,6 @@ function ExpressOrderScreen() {
   const [viewedReceiptOrder, setViewedReceiptOrder] = useState<string | null>(null);
   const now = useServerNow(1000);
   const shops = useExpressShops((state) => state.shops);
-  const colors = useThemeColors();
 
   const readSequence = useRef(0);
   const load = useCallback(async () => {
@@ -274,18 +272,7 @@ function ExpressOrderScreen() {
   const headerEscape = !router.canGoBack() ? (
     <Stack.Screen
       options={{
-        headerLeft: () => (
-          <Pressable
-            onPress={() => router.replace("/(tabs)/orders")}
-            accessibilityRole="button"
-            accessibilityLabel="Back to orders"
-            hitSlop={12}
-            className="flex-row items-center gap-1 pr-3"
-          >
-            <ChevronLeft size={24} color={colors.textPrimary} strokeWidth={2} />
-            <Text className="text-body-lg text-text-primary">Orders</Text>
-          </Pressable>
-        ),
+        headerLeft: () => <OrdersBackButton onPress={() => router.replace("/(tabs)/orders")} />,
       }}
     />
   ) : null;
