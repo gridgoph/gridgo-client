@@ -190,9 +190,11 @@ function FeaturedCard({
             >
               {sample.name}
             </Text>
+            {/* Let a long unit wrap at words. A nonbreaking “per pack of 100”
+                made Android split the digits of the pack size at large text. */}
             <GridgoPrice
               clientMinor={sample.clientFromPriceMinor}
-              suffix={` ${unit.replace(/ /g, "\u00a0")}`}
+              suffix={` ${unit.replace(/\bof (\d)/g, "of\u00a0$1")}`}
               className="text-caption font-medium text-text-secondary"
               waitingWidth="w-20"
             />

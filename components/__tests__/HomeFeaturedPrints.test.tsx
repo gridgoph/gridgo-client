@@ -108,6 +108,13 @@ it("cuts every card the same square, and puts a two-line name and the price unde
   expect(screen.queryByTestId("featured-price-badge-sci_blueprint_blue")).toBeNull();
 });
 
+it("keeps the package count together while allowing long price units to wrap", async () => {
+  const items = [{ ...card("sci_flyers", "Flyers", null, "per_package"), packageQty: 100 }];
+  await render(<HomeFeaturedPrints samples={featuredPrintsFrom({ items })} loading={false} onPick={jest.fn()} onSeeAll={jest.fn()} />);
+  expect(screen.getByRole("button", { name: "Flyers, from ₱495.00 per pack of 100" })).toBeOnTheScreen();
+  expect(screen.getByText("₱495.00 per pack of\u00a0100", { normalizer: (value) => value })).toBeOnTheScreen();
+});
+
 it("labels each card as one button with its name and starting price", async () => {
   await render(<HomeFeaturedPrints samples={ALL} loading={false} onPick={jest.fn()} onSeeAll={jest.fn()} />);
 
