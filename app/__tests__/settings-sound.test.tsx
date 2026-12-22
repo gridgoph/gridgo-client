@@ -41,9 +41,10 @@ describe("Settings app sounds", () => {
 
     const row = screen.getByRole("switch", { name: "App sounds" });
     expect(row.props.accessibilityState).toEqual({ checked: true });
-    expect(screen.getByText(/silent mode still mutes them/)).toBeTruthy();
+    expect(row.props.accessibilityHint).toContain("follow silent mode");
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
 
-    fireEvent.press(row);
+    await fireEvent.press(screen.getByText("App sounds", { includeHiddenElements: true }));
     expect(useNotificationNudge.getState().muted).toBe(true);
     expect(mockPreview).not.toHaveBeenCalled();
   });
@@ -52,7 +53,8 @@ describe("Settings app sounds", () => {
     useNotificationNudge.setState({ muted: true });
     await renderInSafeArea(<SettingsScreen />);
 
-    fireEvent.press(screen.getByRole("switch", { name: "App sounds" }));
+    const control = screen.getByRole("switch", { name: "App sounds" });
+    await fireEvent(control, "valueChange", true);
     expect(useNotificationNudge.getState().muted).toBe(false);
     expect(mockPreview).toHaveBeenCalledTimes(1);
   });

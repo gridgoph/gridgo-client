@@ -38,9 +38,9 @@ describe("SettingsScreen", () => {
     await renderInSafeArea(<SettingsScreen />);
 
     expect(screen.getByLabelText("Appearance")).toBeTruthy();
-    expect(screen.getByText("View onboarding")).toBeTruthy();
+    expect(screen.getByText("Replay introduction")).toBeTruthy();
 
-    await fireEvent.press(screen.getByText("View onboarding"));
+    await fireEvent.press(screen.getByText("Replay introduction"));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/onboarding",
       params: { returnTo: "settings" },

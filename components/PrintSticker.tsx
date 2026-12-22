@@ -5,7 +5,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import type { DocsGlyph } from "@/lib/docsPage";
 
 type Sticker = "members" | "invite" | "events" | "sample" | "email" | "key" | "receipt" | DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet"
-  | "pin" | "folder" | "gift" | "building" | "settings" | "priorities" | "shield" | "clock" | "tour" | "swatches";
+  | "pin" | "folder" | "gift" | "building" | "settings" | "priorities" | "shield" | "clock" | "tour" | "swatches" | "sound";
 
 /** Flat paper illustrations shared by the header, Home, Docs and Alerts. */
 export function PrintSticker({ name, size = 40 }: { name: Sticker; size?: number }) {
@@ -108,6 +108,13 @@ export function PrintSticker({ name, size = 40 }: { name: Sticker; size?: number
             <Path d="m17 4 10 0 1 6 5 3 5-1 4 9-5 4-1 5 1 4-8 6-5-4h-5l-5 4-8-6 2-6-2-4-4-3 4-9 5 1 5-3Z" fill={yellow} />
             <Circle cx={22} cy={22} r={7} />
           </>
+        )}
+        {name === "sound" && (
+          <G transform="rotate(-6 22 22)">
+            <Path d="M12 16 21 8q4-3 4 2v24q0 5-4 2l-9-8Z" fill={yellow} />
+            <Rect x={4} y={15} width={10} height={14} rx={3} />
+            <Path d="M30 16q6 6 0 12m5-17q11 11 0 22" fill="none" stroke={theme.textPrimary} strokeWidth={3} />
+          </G>
         )}
         {name === "priorities" && (
           <>
