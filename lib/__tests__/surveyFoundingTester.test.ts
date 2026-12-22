@@ -50,7 +50,7 @@ describe("a Founding Tester survey", () => {
   it("draws the issued wallet voucher's own amount once all five steps earned it", () => {
     const issued = sentSurvey({ rewardProgram: "founding_tester", rewardStatus: "founding_tester", reward: voucher({ valueMinor: 2500 }) });
     expect(issuedSurveyReward(issued)?.valueMinor).toBe(2500);
-    expect(surveyThanks(issued)).toMatchObject({ rewardIssued: true, body: expect.stringMatching(/^Your ₱25.00 voucher is in your wallet/) });
+    expect(surveyThanks(issued)).toMatchObject({ rewardIssued: true, body: expect.stringContaining("one-time Founding User voucher") });
   });
 
   it("says the voucher is still to come when the answers are in but no voucher is issued (budget pause, steps left)", () => {
@@ -58,7 +58,7 @@ describe("a Founding Tester survey", () => {
     expect(issuedSurveyReward(waiting)).toBeNull();
     const thanks = surveyThanks(waiting);
     expect(thanks.rewardIssued).toBe(false);
-    expect(thanks.body).toBe("Your answers reached GRIDGO. Your Founding User voucher comes once GRIDGO counts all five steps.");
+    expect(thanks.body).toBe("Feedback saved. Check your Founding User progress in Account.");
     expect(thanks.body).not.toMatch(/₱/);
   });
 });

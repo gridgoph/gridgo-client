@@ -484,14 +484,16 @@ export function surveyThanks(survey: OrderSurvey): SurveyThanks {
   if (issued) {
     return {
       title: "Thank you",
-      body: `Your ${formatPhp(issued.valueMinor)} voucher is in your wallet. It comes off a future order at checkout.`,
+      body: survey.rewardStatus === "founding_tester"
+        ? "Your one-time Founding User voucher is shown below."
+        : `Your ${formatPhp(issued.valueMinor)} voucher is in your wallet.`,
       rewardIssued: true,
     };
   }
   if (survey.rewardStatus === "founding_tester") {
     return {
       title: "Thank you",
-      body: "Your answers reached GRIDGO. Your Founding User voucher comes once GRIDGO counts all five steps.",
+      body: "Feedback saved. Check your Founding User progress in Account.",
       rewardIssued: false,
     };
   }
@@ -500,7 +502,7 @@ export function surveyThanks(survey: OrderSurvey): SurveyThanks {
   if (survey.rewardStatus === "cooldown" && hasNextReward(survey)) {
     return {
       title: "Thank you",
-      body: "Your answers reached GRIDGO. You already had a survey voucher in the last 7 days, so this one does not add another.",
+      body: "Feedback saved. You can earn one survey voucher every 7 days.",
       rewardIssued: false,
     };
   }
@@ -511,9 +513,9 @@ export function surveyThanks(survey: OrderSurvey): SurveyThanks {
  * The way to the issue form after a low star score, only while GRIDGO says
  * the window is open. Said plainly that the survey itself reported nothing.
  */
-export const REPORT_PROBLEM_TITLE = "Something wrong with the order itself?";
+export const REPORT_PROBLEM_TITLE = "Need help with this order?";
 export const REPORT_PROBLEM_BODY =
-  "Report it while the issue window is open and Operations will review it. Your survey answers do not report a problem or ask for a refund.";
+  "Survey answers do not report a problem or ask for a refund. Send a separate report for review.";
 export const REPORT_PROBLEM_LABEL = "Report a problem with this order";
 
 /* --------------------------------------------------------------------------

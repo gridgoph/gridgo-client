@@ -284,7 +284,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
             const shares = useOrderShare.getState();
             if (sequence !== loadSequence.current || !focusedRef.current) return;
             const held = heldVisitRef.current.has(current.id) || shares.repeatUnconfirmed(current.id);
-            if (!repeatDue(read, held)) return;
+            if (!repeatDue(read, held) || useSurvey.getState().reportIntent === current.id) return;
             if (shares.presenting || shares.hold || useFoundingTester.getState().showing) return;
             if (repeatOpened.current.has(current.id)) return;
             repeatOpened.current.add(current.id);

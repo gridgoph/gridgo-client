@@ -144,6 +144,7 @@ function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string;
       return () => {
         onScreenRef.current = false;
         sendAttempt.current++;
+        useOrderShare.getState().release(orderId);
       };
     }, [orderId, load]),
   );
@@ -160,8 +161,16 @@ function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string;
     const share = useOrderShare.getState();
     const attempt = ++sendAttempt.current;
     share.holdForSurvey(orderId);
+    let deferUntilBlur = false;
     try {
       if (!(await submit(orderId)) || attempt !== sendAttempt.current || !current()) return;
+      // The issue window is time-sensitive. Keep the thank-you clear of
+      // prompts when help is needed. Manual sharing stays on the order.
+      const sent = useSurvey.getState().surveys[orderId];
+      if (sent?.needsFollowUp || sent?.reportProblem) {
+        deferUntilBlur = true;
+        return;
+      }
       const prepared = await share.prepare(orderId);
       // The client left the thank-you while GRIDGO answered: the moment passed.
       if (attempt !== sendAttempt.current || !current() || prepared?.orderId !== orderId) return;
@@ -171,7 +180,7 @@ function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string;
         router.push({ pathname: "/order/share", params: { orderId, presentation: "after_survey" } });
       }
     } finally {
-      if (useSession.getState().user?.id === owner) share.release(orderId);
+      if (!deferUntilBlur && attempt === sendAttempt.current && current()) share.release(orderId);
     }
   };
 
@@ -253,29 +262,18 @@ function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string;
     const report = view.survey.reportProblem;
     return (
       <FormScreen
+        key="thanks"
         footer={
           <View className="gap-3 border-t border-outline bg-surface px-4 pb-2 pt-3">
             {report ? <SecondaryButton label="Done" onPress={leave} /> : <PrimaryButton label="Done" onPress={leave} />}
           </View>
         }
       >
-        <View className="gg-page gap-6 pb-8 pt-4">
-          <View className="gap-3" accessible accessibilityRole="header" accessibilityLabel={`${thanks.title}. ${thanks.body}`}>
-            <CircleCheck size={40} color={colors.success} strokeWidth={1.75} aria-hidden />
-            <Text className="text-h1 text-text-primary">{thanks.title}</Text>
-            <Text className="text-body text-text-secondary">{thanks.body}</Text>
+        <View className="gg-page gap-4 pb-8 pt-4">
+          <View className="flex-row items-center gap-3" accessible accessibilityRole="header">
+            <CircleCheck size={28} color={colors.success} strokeWidth={1.75} aria-hidden />
+            <Text className="min-w-0 flex-1 text-h2 text-text-primary">{thanks.title}</Text>
           </View>
-
-          {reward ? (
-            <View className="gap-3">
-              <VoucherTicket voucher={reward} />
-              <Text className="text-caption text-text-muted">
-                Only you can use this voucher. Check your discount at checkout.
-              </Text>
-              <SecondaryButton label="See your vouchers" onPress={() => router.push(VOUCHERS_ROUTE)} />
-            </View>
-          ) : null}
-
           {report ? (
             <View className="gg-card gap-3 border-warning" testID="survey-report">
               <View className="flex-row items-start gap-3">
@@ -286,6 +284,15 @@ function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string;
                 </View>
               </View>
               <PrimaryButton label={report.label || REPORT_PROBLEM_LABEL} onPress={reportProblem} />
+            </View>
+          ) : null}
+
+          <Text className="text-body text-text-secondary">{thanks.body}</Text>
+
+          {reward ? (
+            <View className="gap-3">
+              <VoucherTicket voucher={reward} />
+              <SecondaryButton label="See your vouchers" onPress={() => router.push(VOUCHERS_ROUTE)} />
             </View>
           ) : null}
         </View>

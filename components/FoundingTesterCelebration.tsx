@@ -29,6 +29,7 @@ import { VOUCHERS_ROUTE } from "@/lib/vouchers";
 import { useAppUpdate } from "@/store/appUpdate";
 import { useCheckoutExit } from "@/store/checkoutExit";
 import { useFoundingTester, useInstallationSettled } from "@/store/foundingTester";
+import { useSurvey } from "@/store/survey";
 import { useOrderShare } from "@/store/orderShare";
 import { usePromotions } from "@/store/promotions";
 import { usePushPrompt } from "@/store/pushPrompt";
@@ -68,6 +69,7 @@ export function FoundingTesterCelebration({ ready }: { ready: boolean }) {
   const claimSheet = usePromotions((s) => s.sheet != null);
   // The share card after a survey comes first; the celebration follows it.
   const shareCard = useOrderShare((s) => s.presenting != null || s.hold != null);
+  const reporting = useSurvey((s) => s.reportIntent != null) && segments[0] === "order";
   const tour = useVisibleTourStep();
   const tourShowing = tour.step != null && tour.progress?.status === "active";
 
@@ -75,7 +77,7 @@ export function FoundingTesterCelebration({ ready }: { ready: boolean }) {
   const view = foundingTesterView(user);
   const due = celebrationDue(userId, view, celebrated, seenOpen);
   const clear =
-    ready && hydrated && onScreen && installationSettled && !pushPrompt && !updatePrompt && !exitQuestion && !claimSheet && !tourShowing && !shareCard;
+    ready && hydrated && onScreen && installationSettled && !pushPrompt && !updatePrompt && !exitQuestion && !claimSheet && !tourShowing && !shareCard && !reporting;
 
   // What this installation has seen of the account, once its memory is back:
   // an award already there on first sight is history, never celebrated.

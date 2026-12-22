@@ -216,7 +216,7 @@ describe("thanks", () => {
       surveyThanks(survey({ status: "submitted", rewardStatus: "cooldown", nextRewardAt: "2026-10-18T08:00:00.000Z" })),
     ).toMatchObject({
       rewardIssued: false,
-      body: "Your answers reached GRIDGO. You already had a survey voucher in the last 7 days, so this one does not add another.",
+      body: "Feedback saved. You can earn one survey voucher every 7 days.",
     });
   });
 
