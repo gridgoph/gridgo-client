@@ -91,19 +91,21 @@ export function countdownTickMs(remainingMs: number): number {
   return remainingMs > 0 && remainingMs < HOUR ? 1000 : 30_000;
 }
 
-/** "Fri, 16 Oct, 4:00 PM" — the exact moment, in Davao time. */
-export function exactTime(iso: string): string {
+/** Davao time. For dates more than a month away the year helps more than the weekday. */
+export function exactTime(iso: string, serverNow?: number): string {
   const at = new Date(iso);
   if (!Number.isFinite(at.getTime())) return "—";
+  const showYear = serverNow != null && Math.abs(at.getTime() - serverNow) > 31 * DAY;
   // Assembled from parts: engines disagree on the order of day and month.
   const parts = new Intl.DateTimeFormat("en-PH", {
     timeZone: VOUCHER_TIME_ZONE,
-    weekday: "short",
+    ...(showYear ? { year: "numeric" as const } : { weekday: "short" as const }),
     day: "numeric",
     month: "short",
   }).formatToParts(at);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${part("weekday")}, ${part("day")} ${part("month")}, ${shortTime(iso)}`;
+  const day = `${part("day")} ${part("month")}`;
+  return `${showYear ? day + " " + part("year") : part("weekday") + ", " + day}, ${shortTime(iso)}`;
 }
 
 /** "4:00 PM" in Davao time. */
@@ -174,18 +176,18 @@ export function voucherState(voucher: Voucher, serverNow: number, cartId: string
 }
 
 /** The one line under a voucher that says where it stands, when the tone alone cannot. */
-export function voucherStateLine(state: VoucherState, voucher: Voucher): string | null {
+export function voucherStateLine(state: VoucherState, voucher: Voucher, serverNow?: number): string | null {
   switch (state.kind) {
     case "held":
       return state.onThisBasket
         ? `Held for your current order until ${shortTime(state.until)}. Place the order before then.`
         : "Held for an order. It is used once GRIDGO confirms the payment, and comes back here if that order does not go through.";
     case "paused":
-      return "GRIDGO has paused this offer. It stays in your wallet, but it cannot be used right now.";
+      return "This voucher stays here until the offer resumes.";
     case "used":
-      return "Used on an order.";
+      return null;
     case "expired":
-      return `Expired ${exactTime(voucher.expiresAt)}.`;
+      return `Expired ${exactTime(voucher.expiresAt, serverNow)}.`;
     case "void":
       return "Withdrawn by GRIDGO.";
     default:
@@ -252,7 +254,7 @@ export function walletSummary(list: VoucherList | null, serverNow: number): stri
   if (!ready.length) return "Add a voucher code or view history";
   const first = ready[0];
   const count = ready.length === 1 ? voucherLabel(first) : `${ready.length} vouchers`;
-  return `${count} · the next expires ${exactTime(first.expiresAt)}`;
+  return `${count} · the next expires ${exactTime(first.expiresAt, serverNow)}`;
 }
 
 /** How many wallet items can be used now, for a count beside the row. */
@@ -270,9 +272,11 @@ export function groupedCode(code: string): string {
   return code.replace(/\s+/g, "").replace(/(.{4})(?=.)/g, "$1 ");
 }
 
-/** A code as GRIDGO compares it: trimmed and upper case. */
+/** Accept a selection copied from this wallet as well as the raw code from Copy. */
 export function normalizeCode(code: string): string {
-  return code.trim().toUpperCase();
+  const upper = code.trim().toUpperCase();
+  // Only the 16-character personal rewards are displayed in groups of four.
+  return /^(?:[A-F0-9]{4}\s){3}[A-F0-9]{4}$/.test(upper) ? upper.replace(/\s/g, "") : upper;
 }
 
 /** Letters, digits and hyphens, 4 to 40 — GRIDGO's own rule, checked before a wrong guess is counted. */
@@ -309,7 +313,7 @@ export function codeAdded(result: { voucher: Voucher; issued: boolean }, serverN
       message:
         voucher.status === "void"
           ? "GRIDGO withdrew the voucher from this code."
-          : `The voucher from this code expired ${exactTime(voucher.expiresAt)}.`,
+          : `The voucher from this code expired ${exactTime(voucher.expiresAt, serverNow)}.`,
     };
   }
   if (!voucher.redeemable || voucher.reservation) {
@@ -327,7 +331,7 @@ export function codeAdded(result: { voucher: Voucher; issued: boolean }, serverN
     usable: true,
     voucher,
     message: issued
-      ? `${label} added. Use it before ${exactTime(voucher.expiresAt)}.`
+      ? `${label} added. Use it before ${exactTime(voucher.expiresAt, serverNow)}.`
       : `This ${label} is already in your wallet.`,
   };
 }
@@ -336,6 +340,10 @@ function errorCode(error: unknown): string | null {
   if (!(error instanceof ApiError)) return null;
   const body = error.body;
   return typeof body === "object" && body && "error" in body ? String((body as { error: unknown }).error) : null;
+}
+
+export function voucherRetryMessage(until: string): string {
+  return `Too many attempts. Try again at ${shortTime(until)}.`;
 }
 
 /** When a locked code entry opens again, from a `429 voucher_code_locked`. */
@@ -352,12 +360,12 @@ export function lockedUntilOf(error: unknown): string | null {
 export function voucherErrorMessage(error: unknown, fallback: string): string {
   switch (errorCode(error)) {
     case "voucher_code_invalid":
-      return "GRIDGO does not recognise that code. Check each letter and try again. Codes that have ended stop working too.";
+      return "Check the code. It may have expired.";
     case "voucher_code_locked": {
       const until = lockedUntilOf(error);
       return until
-        ? `Too many codes that did not work. You can try again at ${shortTime(until)}.`
-        : "Too many codes that did not work. Wait 15 minutes, then try again.";
+        ? voucherRetryMessage(until)
+        : "Too many attempts. Try again in 15 minutes.";
     }
     case "voucher_campaign_unavailable":
       return "This offer has ended, so its code no longer works.";

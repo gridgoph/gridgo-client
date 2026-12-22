@@ -88,7 +88,7 @@ describe("the voucher wallet", () => {
     await waitFor(() => expect(screen.getByLabelText("Voucher code").props.value).toBe("wrong-code"));
     await fireEvent.press(screen.getByLabelText("Add code"));
 
-    expect(await screen.findByText(/^Too many codes that did not work\. You can try again at/)).toBeTruthy();
+    expect(await screen.findByText(/^Too many attempts\. Try again at/)).toBeTruthy();
     expect(api.addVoucherCode).toHaveBeenCalledWith("WRONG-CODE");
     expect(useVouchers.getState().lockedUntil).toBe(retryAt);
   });

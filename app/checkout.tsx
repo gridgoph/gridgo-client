@@ -476,7 +476,7 @@ export default function CheckoutScreen() {
       vouchers.setCodeNotice({
         ok: false,
         text: voucherErrorMessage(e, userFacingError(e, "GRIDGO could not change the voucher on your order. Try again in a moment.")),
-      });
+      }, cartId);
       return false;
     } finally {
       void useVouchers.getState().load();
@@ -512,14 +512,14 @@ export default function CheckoutScreen() {
     );
   /** A code typed at checkout: into the wallet first, so its answer is precise, then onto this order. */
   const applyCode = async (code: string): Promise<boolean> => {
-    const outcome = await useVouchers.getState().addCode(code);
+    const outcome = await useVouchers.getState().addCode(code, cartId);
     if (!outcome.ok || !outcome.usable) return false;
     const applied = await voucherChange(
       (id) => api.applyCartVoucher(id, { voucherId: outcome.voucher.id }),
       () => cartId && useVouchers.getState().markRemoved(cartId, false),
     );
     if (applied) {
-      useVouchers.getState().setCodeNotice({ ok: true, text: `${voucherLabel(outcome.voucher)} added and applied to this order.` });
+      useVouchers.getState().setCodeNotice({ ok: true, text: `${voucherLabel(outcome.voucher)} added and applied to this order.` }, cartId);
     }
     return applied;
   };
@@ -1439,6 +1439,7 @@ export default function CheckoutScreen() {
         <CheckoutMemberPerk quote={cart?.clientQuote} busy={busy || placing} onChoose={choosePerk} />
         <View className="mt-3">
           <CheckoutVoucher
+            key={cartId}
             cartId={cartId}
             fulfillmentMode={cart?.fulfillmentMode}
             quote={cart?.clientQuote}

@@ -52,7 +52,7 @@ export function CheckoutVoucher({ cartId, fulfillmentMode, quote, isOrganization
   const colors = useThemeColors();
   const wallet = useVouchers((state) => state.list);
   const removedCarts = useVouchers((state) => state.removedCarts);
-  const notice = useVouchers((state) => state.codeNotice);
+  const notice = useVouchers((state) => state.codeNotice?.cartId === cartId ? state.codeNotice : null);
   const now = useServerNow(30_000);
   const [codeOpen, setCodeOpen] = useState(false);
   const [othersOpen, setOthersOpen] = useState(false);
@@ -172,7 +172,7 @@ export function CheckoutVoucher({ cartId, fulfillmentMode, quote, isOrganization
       ) : null}
 
       {showCode ? (
-        <VoucherCodeField onSubmit={onCode} />
+        <VoucherCodeField cartId={cartId} disabled={busy} onSubmit={onCode} />
       ) : (
         <Pressable
           onPress={() => setCodeOpen(true)}
@@ -226,12 +226,12 @@ function VoucherChoice({
       <View
         className={`min-w-0 gap-1 ${stacked ? "" : "flex-1"}`}
         accessible
-        accessibilityLabel={`${description}. Expires ${exactTime(voucher.expiresAt)}`}
+        accessibilityLabel={`${description}. Expires ${exactTime(voucher.expiresAt, now)}`}
       >
         <Text className="text-body font-medium text-text-primary">
           {voucher.kind === "delivery_reward" || title === benefit ? description : `${formatPhp(voucher.valueMinor)} · ${title}`}
         </Text>
-        <Text className="text-caption text-text-muted">Expires {exactTime(voucher.expiresAt)}</Text>
+        <Text className="text-caption text-text-muted">Expires {exactTime(voucher.expiresAt, now)}</Text>
         {tone === "soon" || tone === "urgent" ? (
           <View className="flex-row">
             <StatusChip

@@ -22,6 +22,8 @@ import { effectiveOffsetMs } from "@/lib/serverClock";
  * whenever the app comes back to the foreground. The countdown runs on GRIDGO's
  * clock (`offsetMs`), not the phone's.
  */
+type CodeNotice = { ok: boolean; text: string };
+
 type VouchersState = {
   list: api.VoucherList | null;
   /** GRIDGO's clock minus the phone's, from the last read. */
@@ -31,16 +33,15 @@ type VouchersState = {
   /** Code entry is locked until then after five codes that did not work. */
   lockedUntil: string | null;
   /** What the last code entry came to, said under the field until the next one. */
-  codeNotice: { ok: boolean; text: string } | null;
+  codeNotice: (CodeNotice & { cartId: string | null }) | null;
   /** A code is with GRIDGO now. */
   codeBusy: boolean;
-  setCodeNotice: (notice: { ok: boolean; text: string } | null) => void;
-  setCodeBusy: (busy: boolean) => void;
+  setCodeNotice: (notice: CodeNotice | null, cartId?: string | null) => void;
   /** Baskets the client took a voucher off this session (GRIDGO stops picking one). */
   removedCarts: string[];
   load: () => Promise<void>;
   /** Claims a code into the wallet. Never throws. */
-  addCode: (code: string) => Promise<CodeOutcome>;
+  addCode: (code: string, cartId?: string | null) => Promise<CodeOutcome>;
   /** Stores a quote or wallet answer's clock. */
   adoptClock: (serverTime: string | null | undefined) => void;
   markRemoved: (cartId: string, removed: boolean) => void;
@@ -48,6 +49,7 @@ type VouchersState = {
 };
 
 let generation = 0;
+let latestRead = 0;
 
 export const useVouchers = create<VouchersState>()((set, get) => ({
   list: null,
@@ -59,47 +61,52 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
   codeBusy: false,
   removedCarts: [],
 
-  setCodeNotice: (codeNotice) => set({ codeNotice }),
-  setCodeBusy: (codeBusy) => set({ codeBusy }),
+  setCodeNotice: (notice, cartId = null) => set({ codeNotice: notice ? { ...notice, cartId } : null }),
 
   load: async () => {
-    const mine = generation;
+    const mine = ++latestRead;
     set({ loading: true });
     try {
       const list = await api.listVouchers("all");
-      if (mine !== generation) return;
+      if (mine !== latestRead) return;
       set({ list, offsetMs: clockOffsetMs(list.serverTime), loading: false, error: null });
     } catch (error) {
-      if (mine !== generation) return;
+      if (mine !== latestRead) return;
       set({
         loading: false,
-        error: userFacingError(error, "GRIDGO could not load your vouchers. Pull down to try again."),
+        error: userFacingError(error, "Check your connection and try again."),
       });
     }
   },
 
-  addCode: async (raw) => {
+  addCode: async (raw, cartId = null) => {
+    const { codeBusy, lockedUntil, offsetMs } = get();
+    if (codeBusy || (lockedUntil && Date.parse(lockedUntil) > Date.now() + effectiveOffsetMs(offsetMs))) {
+      return { ok: false, message: "", lockedUntil };
+    }
     const shape = codeShapeProblem(raw);
     if (shape) {
-      set({ codeNotice: { ok: false, text: shape } });
+      set({ lockedUntil: null, codeNotice: { cartId, ok: false, text: shape } });
       return { ok: false, message: shape, lockedUntil: null };
     }
     const mine = generation;
-    set({ codeBusy: true, codeNotice: null });
+    set({ codeBusy: true, lockedUntil: null, codeNotice: null });
     try {
       const result = await api.addVoucherCode(normalizeCode(raw));
       if (mine !== generation) return { ok: false, message: "", lockedUntil: null };
       const outcome = codeAdded(result, Date.now() + effectiveOffsetMs(get().offsetMs));
-      set({ lockedUntil: null, codeBusy: false, codeNotice: { ok: outcome.ok && outcome.usable, text: outcome.message } });
+      set({ lockedUntil: null, codeBusy: false, codeNotice: { cartId, ok: outcome.ok && outcome.usable, text: outcome.message } });
       void get().load();
       return outcome;
     } catch (error) {
+      if (mine !== generation) return { ok: false, message: "", lockedUntil: null };
       const lockedUntil = lockedUntilOf(error);
       const message = voucherErrorMessage(
         error,
         userFacingError(error, "GRIDGO could not check that code. Try again in a moment."),
       );
-      if (mine === generation) set({ lockedUntil, codeBusy: false, codeNotice: { ok: false, text: message } });
+      // The field renders the lock directly from retryAt, so it disappears on time.
+      set({ lockedUntil, codeBusy: false, codeNotice: lockedUntil ? null : { cartId, ok: false, text: message } });
       return { ok: false, lockedUntil, message };
     }
   },
@@ -117,6 +124,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
 
   reset: () => {
     generation++;
+    latestRead++;
     set({
       list: null,
       offsetMs: 0,

@@ -10,6 +10,8 @@ import {
   countdownLabel,
   countdownTickMs,
   exactTime,
+  groupedCode,
+  normalizeCode,
   expiryTone,
   lockedUntilOf,
   stubAmount,
@@ -79,7 +81,9 @@ describe("the countdown", () => {
   });
 
   it("states the exact expiry in Davao time", () => {
-    expect(exactTime("2026-10-16T08:00:00.000Z")).toBe("Fri, 16 Oct, 4:00 PM");
+    expect(exactTime("2026-10-16T08:00:00.000Z", VOUCHER_NOW)).toBe("Fri, 16 Oct, 4:00 PM");
+    expect(exactTime("2027-10-09T08:00:00.000Z", VOUCHER_NOW)).toBe("9 Oct 2027, 4:00 PM");
+    expect(exactTime("2026-12-31T16:05:00.000Z", VOUCHER_NOW)).toBe("1 Jan 2027, 12:05 AM");
   });
 
   it("runs on GRIDGO's clock, not the phone's", () => {
@@ -160,6 +164,9 @@ describe("adding a code", () => {
     expect(codeShapeProblem("ab")).toMatch(/4 to 40 letters/);
     expect(codeShapeProblem("bad code!")).toMatch(/4 to 40 letters/);
     expect(codeShapeProblem(" testers15 ")).toBeNull();
+    expect(normalizeCode(groupedCode("abcdef0123456789"))).toBe("ABCDEF0123456789");
+    expect(normalizeCode("TEST CODE")).toBe("TEST CODE");
+    expect(codeShapeProblem("TEST CODE")).not.toBeNull();
   });
 
   it("says added, already there, already used or expired — never 'added' for a spent one", () => {
@@ -182,10 +189,10 @@ describe("adding a code", () => {
 
   it("words every refusal plainly, and the lock with the time it opens", () => {
     const invalid = new ApiError(400, { error: "voucher_code_invalid" });
-    expect(voucherErrorMessage(invalid, "x")).toMatch(/^GRIDGO does not recognise that code/);
+    expect(voucherErrorMessage(invalid, "x")).toBe("Check the code. It may have expired.");
     const locked = new ApiError(429, { error: "voucher_code_locked", retryAt: at(15 * 60_000) });
     expect(lockedUntilOf(locked)).toBe(at(15 * 60_000));
-    expect(voucherErrorMessage(locked, "x")).toBe("Too many codes that did not work. You can try again at 4:15 PM.");
+    expect(voucherErrorMessage(locked, "x")).toBe("Too many attempts. Try again at 4:15 PM.");
     expect(voucherErrorMessage(new ApiError(409, { error: "voucher_not_better_than_organization" }), "x")).toMatch(
       /organization discount saves as much or more/,
     );

@@ -102,7 +102,7 @@ export default function VouchersScreen() {
         </View>
 
         <View className="gap-4">
-          <View className="flex-row flex-wrap gap-2" accessibilityRole="tablist">
+          <View accessibilityRole="tablist" className="flex-row flex-wrap gap-1 rounded-card bg-surface-variant p-1">
             {WALLET_TABS.map((name) => {
               const selected = name === tab;
               return (
@@ -111,23 +111,24 @@ export default function VouchersScreen() {
                   onPress={() => setTab(name)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={`${WALLET_TAB_LABEL[name]}, ${counts[name]}`}
-                  className={
-                    selected
-                      ? "gg-chip gg-touch min-w-24 flex-1 justify-center border-accent bg-accent px-2"
-                      : "gg-chip gg-touch min-w-24 flex-1 justify-center bg-surface px-2"
-                  }
+                  accessibilityLabel={list ? `${WALLET_TAB_LABEL[name]}, ${counts[name]}` : WALLET_TAB_LABEL[name]}
+                  className={`gg-touch grow items-center justify-center rounded-card px-2 py-1.5 ${selected ? "bg-action-yellow" : ""}`}
                   style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
                 >
-                  <Text className={selected ? "shrink text-center text-button text-accent-on" : "shrink text-center text-button text-text-secondary"}>
+                  {list ? (
+                    <Text className={selected ? "text-button text-action-yellow-on" : "text-button text-text-primary"}>
+                      {counts[name]}
+                    </Text>
+                  ) : null}
+                  <Text className={selected ? "text-center text-caption font-medium text-action-yellow-on" : "text-center text-caption font-medium text-text-secondary"}>
                     {WALLET_TAB_LABEL[name]}
-                    {list ? ` ${counts[name]}` : ""}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
 
+          {error && list ? <ErrorState label="Couldn’t refresh vouchers" body={error} onRetry={read} /> : null}
           {error && !list ? (
             <ErrorState label="Vouchers not loaded" body={error} onRetry={read} />
           ) : !list && loading ? (
@@ -168,7 +169,6 @@ export default function VouchersScreen() {
             />
           ) : null}
 
-          {error && list ? <Text className="text-caption text-error">{error}</Text> : null}
         </View>
 
         <Text className="text-caption text-text-muted">{VOUCHER_TERMS}</Text>
