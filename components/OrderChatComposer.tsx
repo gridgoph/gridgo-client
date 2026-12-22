@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable } from "@/components/Pressable";
-import { Image, Text, View } from "react-native";
+import { ActivityIndicator, Image, Text, View } from "react-native";
 import { Send, X, type LucideIcon } from "lucide-react-native";
 
 import { TextField } from "@/components/form/TextField";
@@ -102,14 +102,18 @@ export function OrderChatComposer({
           disabled={!canSend}
           accessibilityRole="button"
           accessibilityLabel="Send"
-          accessibilityState={{ disabled: !canSend }}
+          accessibilityState={{ disabled: !canSend, busy: sending }}
           className="gg-touch h-12 w-12 items-center justify-center rounded-pill"
           style={({ pressed }) => ({
             backgroundColor: canSend ? colors.actionYellow : colors.surfaceVariant,
             opacity: pressed ? 0.7 : 1,
           })}
         >
-          <Send size={21} color={canSend ? colors.actionYellowOn : colors.textSecondary} strokeWidth={2} aria-hidden />
+          {sending ? (
+            <ActivityIndicator color={colors.textSecondary} />
+          ) : (
+            <Send size={21} color={canSend ? colors.actionYellowOn : colors.textSecondary} strokeWidth={2} aria-hidden />
+          )}
         </Pressable>
       </View>
     </>

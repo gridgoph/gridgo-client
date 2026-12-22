@@ -48,12 +48,15 @@ const mockGetSupportChatThread = jest.fn();
 const mockOpenSupportChatThread = jest.fn();
 const mockSendSupportChatMessage = jest.fn();
 const mockDeleteSupportChatThread = jest.fn();
+const mockGetDocumentAsync = jest.fn();
+const mockUploadFile = jest.fn();
 const mockMarkSupportChatRead = jest.fn<Promise<SupportChatRead>, unknown[]>(async () => ({
   thread: null,
   unreadCount: 0,
 }));
 
 jest.mock("@/lib/api", () => ({
+  uploadFile: (...args: unknown[]) => mockUploadFile(...args),
   ApiError: jest.requireActual("@/lib/api").ApiError,
   getSupportChatMe: (...args: unknown[]) => mockGetSupportChatMe(...args),
   getSupportChatThread: (...args: unknown[]) => mockGetSupportChatThread(...args),
@@ -65,10 +68,7 @@ jest.mock("@/lib/api", () => ({
 
 jest.mock("@/lib/nativeModules", () => ({
   getDocumentPickerNative: () => ({
-    getDocumentAsync: async () => ({
-      canceled: false,
-      assets: [{ name: "sample.png", uri: "file:///sample.png", mimeType: "image/png", size: 512 }],
-    }),
+    getDocumentAsync: () => mockGetDocumentAsync(),
   }),
 }));
 
@@ -112,6 +112,11 @@ beforeEach(() => {
   mockOpenSupportChatThread.mockReset();
   mockSendSupportChatMessage.mockReset();
   mockGetSupportChatThread.mockReset();
+  mockUploadFile.mockReset();
+  mockGetDocumentAsync.mockReset().mockResolvedValue({
+    canceled: false,
+    assets: [{ name: "sample.png", uri: "file:///sample.png", mimeType: "image/png", size: 512 }],
+  });
 });
 
 describe("chat history", () => {
@@ -228,6 +233,36 @@ describe("a chat thread route", () => {
     expect(screen.queryByText("sample.png")).toBeNull();
     expect(screen.getByDisplayValue("Keep this draft")).toBeTruthy();
     expect(mockSendSupportChatMessage).not.toHaveBeenCalled();
+  });
+
+  it("keeps the conversation visible after a picker failure and reuses a stored photo on retry", async () => {
+    mockParams = { thread: historyThread.id };
+    const message = { id: "m1", threadId: historyThread.id, mine: true, body: "Earlier", createdAt: historyThread.createdAt };
+    mockGetSupportChatThread.mockResolvedValue({ thread: historyThread, messages: [message] });
+    mockGetDocumentAsync.mockRejectedValueOnce(new Error("picker rejected"));
+    mockUploadFile.mockReturnValue({ done: Promise.resolve({ fileId: "sample1" }), abort: jest.fn() });
+    mockSendSupportChatMessage.mockRejectedValueOnce(new Error("failed")).mockResolvedValueOnce({
+      thread: historyThread,
+      message: { ...message, id: "m2", body: "Please check" },
+    });
+    await renderInSafeArea(<ChatThreadScreen />);
+    await fireEvent.changeText(await screen.findByLabelText("Message Operations"), "Please check");
+    await fireEvent.press(screen.getByLabelText("Add photos"));
+    expect(await screen.findByText("Couldn’t open your files. Try again.")).toBeTruthy();
+    expect(screen.getByText("Earlier")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Add photos"));
+    await screen.findByText("sample.png");
+    await fireEvent.press(screen.getByLabelText("Send"));
+    expect(await screen.findByText("Couldn’t send. Try again.")).toBeTruthy();
+    expect(screen.getByText("Earlier")).toBeTruthy();
+    expect(screen.getByDisplayValue("Please check")).toBeTruthy();
+    expect(screen.getByText("sample.png")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Send"));
+    expect(await screen.findByText("Please check")).toBeTruthy();
+    expect(screen.queryByText("sample.png")).toBeNull();
+    expect(mockUploadFile).toHaveBeenCalledTimes(1);
+    expect(mockSendSupportChatMessage).toHaveBeenCalledTimes(2);
+    expect(mockSendSupportChatMessage).toHaveBeenLastCalledWith("Please check", historyThread.id, { attachmentFileIds: ["sample1"] });
   });
 
   it("sends into that conversation", async () => {

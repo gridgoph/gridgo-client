@@ -72,7 +72,7 @@ export default function ShopChatScreen() {
     );
   }
 
-  return <ChatFor orderId={orderId} headerEscape={headerEscape} onOpenOrder={openOrder} />;
+  return <ChatFor key={orderId} orderId={orderId} headerEscape={headerEscape} onOpenOrder={openOrder} />;
 }
 
 /** How often the order is read while a price discussion or its no-deal choice is on (14BC3220). */

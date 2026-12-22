@@ -25,11 +25,10 @@ import { OrderChatComposer } from "@/components/OrderChatComposer";
 import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { formatTimelineStamp } from "@/lib/relativeTime";
 import * as api from "@/lib/api";
-import { forgetUploads, uploadAll } from "@/lib/upload/batch";
+import { useChatDraft } from "@/hooks/useChatDraft";
 import { isAtChatEnd, shouldRepinOnResize } from "@/lib/chatScroll";
-import { SUPPORT_CHAT_IMAGE_PURPOSE, addChatPhotos } from "@/lib/chatImages";
+import { SUPPORT_CHAT_IMAGE_PURPOSE } from "@/lib/chatImages";
 import { userFacingError } from "@/lib/copy";
-import { getDocumentPickerNative } from "@/lib/nativeModules";
 import { openSupportChatStream } from "@/lib/supportChatStream";
 import { useSupportChatStore } from "@/store/supportChat";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
@@ -56,8 +55,8 @@ export function SupportChatConversation({
   const [messages, setMessages] = useState<api.SupportChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState(() => orderRef ? `Order #${orderRef} ` : "");
-  const [sending, setSending] = useState(false);
+  const { draft, setDraft, pending, clearPending, sending, sendError, attach, send } =
+    useChatDraft(SUPPORT_CHAT_IMAGE_PURPOSE, orderRef ? `Order #${orderRef} ` : "");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,7 +73,6 @@ export function SupportChatConversation({
   const searchResults = searchResult?.threadId === currentThreadId && searchResult?.query === query.trim()
     ? searchResult.messages : [];
   const photos = photoResult?.threadId === currentThreadId ? photoResult?.photos ?? [] : [];
-  const [pending, setPending] = useState<api.UploadAsset[]>([]);
 
   const adopt = useCallback((next: api.SupportChatMessage[]) => {
     setMessages(next);
@@ -157,52 +155,18 @@ export function SupportChatConversation({
     viewportHeight.current = next;
   }, []);
 
-  const pickPhoto = useCallback(async () => {
-    const picker = getDocumentPickerNative();
-    if (!picker) {
-      setError("This build cannot pick a photo. Install a development build that includes the file picker.");
-      return;
-    }
-    const picked = await picker.getDocumentAsync({
-      type: ["image/jpeg", "image/png", "image/webp"],
-      copyToCacheDirectory: true,
-      multiple: true,
-    });
-    if (picked.canceled || !picked.assets?.length) return;
-    const added = addChatPhotos(pending, picked.assets, (asset) => asset);
-    if (!added.ok) {
-      setError(added.error);
-      return;
-    }
-    setError(null);
-    setPending(added.pending);
-  }, [pending]);
-
-  const send = useCallback(async () => {
-    const body = draft.trim();
-    if ((!body && !pending.length) || sending) return;
-    setSending(true);
-    setError(null);
-    try {
-      // Two at a time; a photo already stored is not sent again on a retry.
-      const fileIds = await uploadAll(pending, SUPPORT_CHAT_IMAGE_PURPOSE);
+  function sendMessage() {
+    void send(async (body, fileIds) => {
       const posted = fileIds.length
         ? await api.sendSupportChatMessage(body, activeId, { attachmentFileIds: fileIds })
         : await api.sendSupportChatMessage(body, activeId);
-      forgetUploads(pending, SUPPORT_CHAT_IMAGE_PURPOSE);
       setActiveId(posted.thread.id);
-      setDraft("");
-      setPending([]);
       setMessages((current) => (
         current.some((row) => row.id === posted.message.id) ? current : [...current, posted.message]
       ));
       requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-    } catch (err) {
-      setError(userFacingError(err, "That did not reach Operations. Try sending it again."));
-    } finally {
-      setSending(false);
-    }
-  }, [activeId, draft, pending, sending]);
+    }, (err) => userFacingError(err, "Couldn’t send. Try again."));
+  }
 
   const removeChat = useCallback(() => {
     if (!activeId) return;
@@ -360,11 +324,16 @@ export function SupportChatConversation({
                 </ScrollView>
               )}
 
+              {sendError ? (
+                <Text className="text-caption text-error" accessibilityRole="alert" accessibilityLiveRegion="polite">
+                  {sendError}
+                </Text>
+              ) : null}
               <OrderChatComposer
                 draft={draft}
                 onChangeDraft={setDraft}
-                onSend={() => void send()}
-                onAttach={() => void pickPhoto()}
+                onSend={sendMessage}
+                onAttach={() => void attach()}
                 sending={sending}
                 maxLength={4000}
                 placeholder="Write to Operations"
@@ -374,10 +343,7 @@ export function SupportChatConversation({
                 pendingSummary={pending.length ? (pending.length === 1 ? pending[0].name : `${pending.length} photos ready to send`) : null}
                 pendingPhotos={pending}
                 clearPendingLabel="Remove attached photos"
-                onClearPending={() => {
-                  forgetUploads(pending, SUPPORT_CHAT_IMAGE_PURPOSE);
-                  setPending([]);
-                }}
+                onClearPending={clearPending}
                 pendingNote={<WhyWeAsk>Only GRIDGO Operations can see these photos.</WhyWeAsk>}
               />
             </>

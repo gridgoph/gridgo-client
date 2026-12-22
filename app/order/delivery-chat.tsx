@@ -61,7 +61,7 @@ export default function DeliveryChatScreen() {
   return (
     <>
       {headerEscape}
-      <DeliveryChatConversation orderId={orderId} onOpenOrder={openOrder} />
+      <DeliveryChatConversation key={orderId} orderId={orderId} onOpenOrder={openOrder} />
     </>
   );
 }

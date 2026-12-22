@@ -19,8 +19,7 @@ import { useChatTranscriptEnd } from "@/hooks/useChatTranscriptEnd";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
-import { forgetUploads, uploadAll } from "@/lib/upload/batch";
-import { addChatPhotos } from "@/lib/chatImages";
+import { useChatDraft } from "@/hooks/useChatDraft";
 import {
   DELIVERY_CHAT_IMAGE_PURPOSE,
   DELIVERY_CHAT_POLL_MS,
@@ -33,7 +32,6 @@ import {
   type DeliveryChatSummary,
   type DeliveryChatUnavailable,
 } from "@/lib/deliveryChat";
-import { getDocumentPickerNative } from "@/lib/nativeModules";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
 
 const EMPTY_TITLE = "No messages yet";
@@ -64,10 +62,8 @@ export function DeliveryChatConversation({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState<DeliveryChatUnavailable | null>(null);
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const [pending, setPending] = useState<api.UploadAsset[]>([]);
+  const { draft, setDraft, pending, clearPending, sending, sendError, attach, send } =
+    useChatDraft(DELIVERY_CHAT_IMAGE_PURPOSE);
 
   const load = useCallback(async () => {
     const current = ++sequence.current;
@@ -115,54 +111,22 @@ export function DeliveryChatConversation({
     }, [foreground, load]),
   );
 
-  const pickPhoto = useCallback(async () => {
-    const picker = getDocumentPickerNative();
-    if (!picker) {
-      setSendError("This build cannot pick a photo. Install the latest GRIDGO app to send one.");
-      return;
-    }
-    const picked = await picker.getDocumentAsync({
-      type: ["image/jpeg", "image/png", "image/webp"],
-      copyToCacheDirectory: true,
-      multiple: true,
-    });
-    if (picked.canceled || !picked.assets?.length) return;
-    const added = addChatPhotos(pending, picked.assets, (asset) => asset);
-    if (!added.ok) {
-      setSendError(added.error);
-      return;
-    }
-    setSendError(null);
-    setPending(added.pending);
-  }, [pending]);
-
-  const send = useCallback(async () => {
-    const body = draft.trim();
-    if ((!body && !pending.length) || sending) return;
-    setSending(true);
-    setSendError(null);
-    try {
-      // Two at a time; a photo already stored is not sent again on a retry.
-      const fileIds = await uploadAll(pending, DELIVERY_CHAT_IMAGE_PURPOSE);
+  function sendMessage() {
+    void send(async (body, fileIds) => {
       const posted = fileIds.length
         ? await api.sendDeliveryMessage(orderId, body, { attachmentFileIds: fileIds })
         : await api.sendDeliveryMessage(orderId, body);
-      forgetUploads(pending, DELIVERY_CHAT_IMAGE_PURPOSE);
-      setDraft("");
-      setPending([]);
       setChat(posted.chat);
       setMessages((current) =>
         current.some((row) => row.id === posted.message.id) ? current : [...current, posted.message],
       );
       jumpToEnd();
-    } catch (err) {
-      setSendError(deliverySendError(err));
-      // A refusal can mean the delivery just finished; re-read to say so.
+    }, (err) => {
+      // A refusal can mean the chat just closed.
       void load();
-    } finally {
-      setSending(false);
-    }
-  }, [draft, jumpToEnd, load, orderId, pending, sending]);
+      return deliverySendError(err);
+    });
+  }
 
   const open = chat?.status === "open";
 
@@ -265,8 +229,8 @@ export function DeliveryChatConversation({
             <OrderChatComposer
               draft={draft}
               onChangeDraft={setDraft}
-              onSend={() => void send()}
-              onAttach={() => void pickPhoto()}
+              onSend={sendMessage}
+              onAttach={() => void attach()}
               sending={sending}
               maxLength={DELIVERY_MESSAGE_MAX}
               placeholder="Write to your rider"
@@ -280,8 +244,9 @@ export function DeliveryChatConversation({
                     ? pending[0].name
                     : `${pending.length} photos ready to send`
               }
+              pendingPhotos={pending}
               clearPendingLabel={pending.length === 1 ? "Remove the photo" : "Remove the photos"}
-              onClearPending={() => setPending([])}
+              onClearPending={clearPending}
               pendingNote={
                 <WhyWeAsk>Your rider and GRIDGO Operations see these photos, to help with this delivery.</WhyWeAsk>
               }
