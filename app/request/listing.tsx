@@ -525,6 +525,9 @@ export default function ListingScreen() {
   const shopTotal =
     quoteStatus === "unsupported" ? lineTotalMinor(item, quantity, measurement, shopUnit) : null;
   const estimate = complete ? null : clientLineEstimateMinor(item, quantity, measurement, selection);
+  const shopEstimate = complete ? null : lineTotalMinor(item, quantity, measurement, shopUnit);
+  // GRIDGO prices the whole line once every choice is made, and can land a centavo away.
+  const estimated = kind !== "pages" && (estimate ?? shopEstimate) != null;
   const atMinimum = minimumApplies(item, measurement);
   const runMinimum = belowMinimumOrder(item, quantity);
   const uploads = fileFormats(item);
@@ -1176,7 +1179,7 @@ export default function ListingScreen() {
       <TourTarget step="listing" className="border-t border-outline bg-surface px-4 pb-2 pt-3">
         <View testID="listing-printing" className="flex-row items-baseline justify-between gap-3">
           <View className="min-w-0 flex-1 gap-1">
-            <Text className="text-body text-text-secondary">{sampleLeads ? "Your batch" : "Printing"}</Text>
+            <Text className="text-body text-text-secondary">{sampleLeads ? "Your batch" : estimated ? "Estimated print" : "Printing"}</Text>
             <Text className="text-caption text-text-muted">
               {quantityCaption}
               {measurement ? ` · ${measurementSummary(item, measurement)}` : ""}
@@ -1189,7 +1192,7 @@ export default function ListingScreen() {
           ) : (
           <GridgoPrice
             clientMinor={!complete ? estimate : quoteStatus === "priced" ? quoted?.clientLineSubtotalMinor : null}
-            supplierMinor={!complete && estimate == null ? lineTotalMinor(item, quantity, measurement, shopUnit) : shopTotal}
+            supplierMinor={!complete && estimate == null ? shopEstimate : shopTotal}
             pending={complete && (quoteStatus === "pending" || quoteStatus === "idle")}
             className="text-h3 text-text-primary"
             waitingWidth="w-24"
@@ -1378,6 +1381,7 @@ function MeasureInput({
   error?: string | null;
   inputRef?: (node: TextInput | null) => void;
 }) {
+  const colors = useThemeColors();
   return (
     <View className="gap-2">
       <View className={error ? "gg-field flex-row items-center border-error" : "gg-field flex-row items-center"}>
@@ -1391,6 +1395,7 @@ function MeasureInput({
           }
           keyboardType={wholeNumbers ? "number-pad" : "decimal-pad"}
           placeholder="0"
+          placeholderTextColor={colors.textMuted}
           accessibilityLabel={label}
           className="min-w-0 flex-1 text-body-lg text-text-primary"
           style={{ paddingStart: 16, paddingEnd: 8, includeFontPadding: false }}
