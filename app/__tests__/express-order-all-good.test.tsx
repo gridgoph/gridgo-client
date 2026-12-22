@@ -4,6 +4,7 @@ import ExpressOrderRoute from "@/app/express/order/[id]";
 import * as api from "@/lib/api";
 import { CLOSE_AS_FINE_BODY } from "@/lib/issueWindow";
 import { acceptedA3Order } from "@/test/expressOrderA3";
+import { useSurvey } from "@/store/survey";
 import { renderScreen } from "@/test/renderScreen";
 
 jest.mock("expo-router", () => {
@@ -20,6 +21,7 @@ jest.mock("@/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => undefined }))
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
   getOrder: jest.fn(),
+  listIssues: jest.fn(async () => []),
   listOrderRefunds: jest.fn(async () => []),
   confirmDelivery: jest.fn(),
 }));
@@ -35,4 +37,23 @@ it("asks before closing a picked-up Express order as fine", async () => {
   expect(screen.getByText(CLOSE_AS_FINE_BODY)).toBeTruthy();
   expect(CLOSE_AS_FINE_BODY).not.toMatch(/paid|payout/i);
   expect(api.confirmDelivery).not.toHaveBeenCalled();
+});
+
+it("opens the selected pickup’s report without closing the order", async () => {
+  useSurvey.getState().reset();
+  const order = acceptedA3Order({ status: "picked_up", paymentTiming: "checkout", payBy: null }, "issue_window_open");
+  jest.mocked(api.getOrder).mockResolvedValue({ ...order, fulfillmentMode: "pickup", rated: true });
+  await renderScreen(<ExpressOrderRoute />);
+  await fireEvent.press(await screen.findByRole("link", { name: "Report a problem" }));
+  expect(useSurvey.getState().reportIntent).toBe(order.id);
+  expect(api.confirmDelivery).not.toHaveBeenCalled();
+});
+
+it("keeps a previous report visible in Express when the order has no payment hold field", async () => {
+  const order = acceptedA3Order({ status: "picked_up", paymentTiming: "checkout", payBy: null }, "issue_window_open");
+  jest.mocked(api.getOrder).mockResolvedValue({ ...order, fulfillmentMode: "pickup", rated: true });
+  jest.mocked(api.listIssues).mockResolvedValueOnce([{ orderId: order.id, status: "open" } as api.Issue]);
+  await renderScreen(<ExpressOrderRoute />);
+  expect(await screen.findByRole("button", { name: "View your report" })).toBeEnabled();
+  expect(screen.queryByText("All good")).toBeNull();
 });

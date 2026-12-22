@@ -1,4 +1,5 @@
 import { OrdersBackButton } from "@/components/OrdersBackButton";
+import { OrderDocumentState } from "@/components/OrderDocumentState";
 import { OrderNotices } from "@/components/OrderNotices";
 import { CashOrderCard } from "@/components/CashOrderCard";
 import { cashDebtOutstanding, cashOrderLine, isCashOrder } from "@/lib/cash";
@@ -159,7 +160,11 @@ import { firstPaymentDueAfterRejection, trackerOf, trackerOffered } from "@/lib/
  */
 export default function OrderDetailScreen() {
   const { id, full, from } = useLocalSearchParams<{ id: string; full?: string; from?: string }>();
-  return <OrderDetail key={id} id={id} full={full} from={from} />;
+  const owner = useSession((s) => s.user?.id);
+  if (typeof id !== "string" || !id.trim()) {
+    return <OrderDocumentState title="Choose an order" body="Select an order to see its details." />;
+  }
+  return <OrderDetail key={JSON.stringify([owner, id])} id={id} full={full} from={from} />;
 }
 
 function OrderDetail({ id, full, from }: { id: string; full?: string; from?: string }) {
@@ -195,6 +200,28 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   const [error, setError] = useState<string | null>(null);
   // OrderDetail is keyed by order id. Switching shop groups always opens Status.
   const [tab, setTab] = useState<OrderTab>("Status");
+  // Returning from a low-score survey should reveal the form, including
+  // when the previous order scroll position was far down the page.
+  const reportRequested = useSurvey((s) => !!id && s.reportIntent === id);
+  const scroller = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
+  const [statusTop, setStatusTop] = useState(0);
+  const revealed = useRef(false);
+  useEffect(() => {
+    if (!reportRequested) {
+      revealed.current = false;
+      return;
+    }
+    if (revealed.current || !statusTop || tab !== "Status" || order?.state !== "issue_window_open") return;
+    const frame = requestAnimationFrame(() => {
+      scroller.current?.scrollTo?.({ y: Math.max(0, statusTop - 8), animated: false });
+      revealed.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [order?.state, reportRequested, statusTop, tab]);
+  useEffect(() => () => {
+    const state = useSurvey.getState();
+    if (state.reportIntent === id) state.clearReport();
+  }, [id]);
   const unreadShopChat = useUnreadShopChat(id);
 
   const loadSequence = useRef(0);
@@ -236,6 +263,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
     try {
       const current = await api.getOrder(id);
       if (sequence !== loadSequence.current) return;
+      if (current.id !== id) throw new Error("Unexpected order");
       if (current.orderType === "express" && full !== "1") {
         routerRef.current.replace({ pathname: "/express/order/[id]", params: { id: current.id } });
         return;
@@ -271,7 +299,9 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       setError(null);
       // The post-order survey lives in its own store, read alongside the
       // order so a completed hand-over, a skip or a send shows on return.
-      if (mayHaveSurvey(useSession.getState().user, current)) void useSurvey.getState().load(current.id);
+      const surveyRead = mayHaveSurvey(useSession.getState().user, current)
+        ? useSurvey.getState().load(current.id)
+        : undefined;
       // The share card (gridgo-client#341): a delivered order's Share button,
       // and the one repeat of a card put off after the survey. Card events and
       // taps the network lost go first, in order, so the read below reflects them.
@@ -280,11 +310,16 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
           .getState()
           .flush()
           .then(() => useOrderShare.getState().load(current.id))
-          .then((read) => {
+          .then(async (read) => {
+            if (!read?.card.showFromOrder) return;
+            await surveyRead;
+            const feedback = useSurvey.getState();
+            if (feedback.surveys[current.id]?.needsFollowUp || feedback.reportIntent === current.id) return;
+            if (current.heldPayment?.status === "disputed" || current.refundHold) return;
             const shares = useOrderShare.getState();
             if (sequence !== loadSequence.current || !focusedRef.current) return;
             const held = heldVisitRef.current.has(current.id) || shares.repeatUnconfirmed(current.id);
-            if (!repeatDue(read, held) || useSurvey.getState().reportIntent === current.id) return;
+            if (!repeatDue(read, held)) return;
             if (shares.presenting || shares.hold || useFoundingTester.getState().showing) return;
             if (repeatOpened.current.has(current.id)) return;
             repeatOpened.current.add(current.id);
@@ -315,6 +350,10 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   useFocusEffect(
     useCallback(() => {
       focusedRef.current = true;
+      if (id && useSurvey.getState().reportIntent === id) {
+        heldVisitRef.current.add(id);
+        setTab("Status");
+      }
       if (id && useOrderShare.getState().takePutOff(id)) heldVisitRef.current.add(id);
       void load();
       void loadSettings({ refresh: true }).catch(() => undefined);
@@ -736,6 +775,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
           order={order}
           onUpdated={applyOrderUpdate}
           onRefresh={() => void load()}
+          onReported={() => scroller.current?.scrollTo?.({ y: Math.max(0, statusTop - 8), animated: false })}
         />
       )}
     </Animated.View>
@@ -1054,12 +1094,16 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         })}
       />
       {/* Switching tabs must not discard a payment, issue or correction in progress. */}
-      <View className="gap-3" style={tab === "Status" ? undefined : { display: "none" }}>
+      <View
+        className="gap-3"
+        style={tab === "Status" ? undefined : { display: "none" }}
+        onLayout={({ nativeEvent }) => setStatusTop(nativeEvent.layout.y)}
+      >
         {request && !shopDecision && !cashDebt && !order.refundHold && (finished || order.state === "awaiting_collection" || order.state === "production") &&
           <OrderSummary order={order} request={request} otp={handover !== "error" && isHubHandover(handover) ? handover.otp : undefined} />}
         <OrderNotices order={order} />
         {sampleLink}
-        {refundOffered && refund.deadlineAt ? (
+        {refundOffered && refund.deadlineAt && !reportRequested ? (
           <Pressable
             accessibilityRole="button"
             className="gg-touch flex-row items-center gap-2"
@@ -1112,7 +1156,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
       action zone, and the description on an issue report. FormScreen keeps the
       caret above the keyboard for both.
     */
-    <FormScreen overScrollMode="never" overlay={headerEscape}>{content}</FormScreen>
+    <FormScreen scrollRef={scroller} overScrollMode="never" overlay={headerEscape}>{content}</FormScreen>
   );
 }
 

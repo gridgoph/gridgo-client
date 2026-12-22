@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { CircleCheck, TriangleAlert } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
+import { useOrderIssueStatus } from "@/hooks/useOrderIssueStatus";
 import { useFontScale } from "@/hooks/useFontScale";
 import { PrintSticker } from "@/components/PrintSticker";
 import { Pressable } from "@/components/Pressable";
@@ -114,6 +115,7 @@ function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string;
   const dismiss = useSurvey((state) => state.dismiss);
   const requestReport = useSurvey((state) => state.requestReport);
   const now = useVoucherDeadline(survey?.expiresAt);
+  const issueCheck = useOrderIssueStatus(survey?.reportProblem ? orderId : null);
 
   // The order's name and total: context only, so a failed read costs nothing.
   const [order, setOrder] = useState<api.Order | null>(null);
@@ -203,7 +205,7 @@ function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string;
     // Opened from the order: the issue form is one step back. Opened from a
     // notification: the order replaces the survey, with its form open.
     if (from === "order" && router.canGoBack()) router.back();
-    else router.replace({ pathname: "/order/[id]", params: { id: orderId } });
+    else router.replace({ pathname: "/order/[id]", params: { id: orderId, full: "1" } });
   };
 
   const view = surveyView(survey?.orderId === orderId ? survey : null, now);
@@ -260,6 +262,7 @@ function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string;
     const thanks = surveyThanks(view.survey);
     const reward = thanks.rewardIssued ? view.survey.reward : null;
     const report = view.survey.reportProblem;
+    const reported = issueCheck.status === "reported";
     return (
       <FormScreen
         key="thanks"
@@ -275,15 +278,19 @@ function SurveyForm({ orderId, owner, from }: { orderId: string; owner?: string;
             <Text className="min-w-0 flex-1 text-h2 text-text-primary">{thanks.title}</Text>
           </View>
           {report ? (
-            <View className="gg-card gap-3 border-warning" testID="survey-report">
+            <View className={reported ? "gg-card gap-3" : "gg-card gap-3 border-warning"} testID="survey-report">
               <View className="flex-row items-start gap-3">
-                <TriangleAlert size={20} color={colors.warning} strokeWidth={2} aria-hidden />
+                {reported ? <PrintSticker name="clock" size={24} /> : <TriangleAlert size={20} color={colors.warning} strokeWidth={2} aria-hidden />}
                 <View className="flex-1 gap-1">
-                  <Text className="text-body-lg font-medium text-text-primary">{REPORT_PROBLEM_TITLE}</Text>
-                  <Text className="text-body text-text-secondary">{REPORT_PROBLEM_BODY}</Text>
+                  <Text className="text-body-lg font-medium text-text-primary">{reported ? "Report under review" : REPORT_PROBLEM_TITLE}</Text>
+                  {!reported ? <Text className="text-body text-text-secondary">{REPORT_PROBLEM_BODY}</Text> : null}
                 </View>
               </View>
-              <PrimaryButton label={report.label || REPORT_PROBLEM_LABEL} onPress={reportProblem} />
+              <PrimaryButton
+                label={reported ? "View your report" : issueCheck.status === "clear" ? report.label || REPORT_PROBLEM_LABEL : "Check order"}
+                disabled={issueCheck.status === "checking"}
+                onPress={reportProblem}
+              />
             </View>
           ) : null}
 

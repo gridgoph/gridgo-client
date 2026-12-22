@@ -100,7 +100,9 @@ export function SurveyCard({ orderId, primary }: { orderId: string; primary: boo
   const title = sent ? "Survey sent. Thank you." : "Order survey";
   const detail = sent
     ? issued
-      ? `Your ${formatPhp(issued.valueMinor)} voucher is in your wallet. Open for its code.`
+      ? view.survey.rewardStatus === "founding_tester"
+        ? `View your one-time ${formatPhp(issued.valueMinor)} Founding User voucher.`
+        : `Your ${formatPhp(issued.valueMinor)} voucher is in your wallet.`
       : "Your answers reached GRIDGO."
     : `Skipped. You can still answer it. ${openUntilLine(view.survey)}.`;
   return (

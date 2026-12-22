@@ -43,7 +43,7 @@ import { GUIDE_SAMPLE_ORDER_ID, SAMPLE_PICKUP_CODE, SAMPLE_SHOP } from "@/lib/ex
 import { acceptFirstStage, isAcceptFirst, pickupPointTitle } from "@/lib/acceptFirst";
 import { acceptCountdown, expressView } from "@/lib/expressOrder";
 import { expressOrderLinks } from "@/lib/expressDesignLinks";
-import { serverClockKnown } from "@/lib/serverClock";
+import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { canRate } from "@/lib/rating";
 import { pinGroups, pinStage, trackerOf } from "@/lib/orderTracker";
 import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
@@ -54,6 +54,8 @@ import { payCountdown } from "@/lib/whoPrints";
 import { useExpress } from "@/store/express";
 import { useExpressShops } from "@/store/expressShops";
 import { useReceiptSends } from "@/store/expressReceipt";
+import { useOrderIssueStatus } from "@/hooks/useOrderIssueStatus";
+import { useSurvey } from "@/store/survey";
 import { useRatingPrompt } from "@/store/ratingPrompt";
 
 /**
@@ -112,6 +114,7 @@ function ExpressOrderScreen() {
   const request = useOrderRequest(id);
   const [showPickup, openPickup] = useState(false);
   const [order, setOrder] = useState<api.Order | null>(null);
+  const issueCheck = useOrderIssueStatus(order?.state === "issue_window_open" && !order.heldPayment ? order.id : null);
   const [refunds, setRefunds] = useState<api.Refund[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A read since this screen came into focus: the price discussion's choices wait for one (14BC3220).
@@ -444,7 +447,12 @@ function ExpressOrderScreen() {
   const countdown = clockKnown && (view.phase === "sending" || view.phase === "moved") ? acceptCountdown(express.acceptBy, now) : null;
   const point = mappablePickup(order.pickup ?? known?.location ?? null, home);
   const done = view.phase === "done";
-  const windowOpen = order.state === "issue_window_open" || order.state === "delivered";
+  const cutoff = Date.parse(order.issueWindowExpiresAt ?? "");
+  const windowOpen = order.state === "issue_window_open" && !(clockKnown && now >= cutoff);
+  const reportProblem = () => {
+    if (windowOpen) useSurvey.getState().requestReport(order.id);
+    details();
+  };
   // Express may be rated as soon as it is picked up (`tracker.ratingDue`); other orders once the window closes.
   const rateable = !justRated && canRate(order);
 
@@ -463,6 +471,11 @@ function ExpressOrderScreen() {
 
   const confirm = async () => {
     if (confirmSent.current) return;
+    if (!windowOpen || issueCheck.status !== "clear" || (serverClockKnown() && serverNow().getTime() >= cutoff)) {
+      setClosingAsFine(false);
+      void load();
+      return;
+    }
     confirmSent.current = true;
     setConfirming(true);
     setCloseError(null);
@@ -470,6 +483,7 @@ function ExpressOrderScreen() {
       setOrder(await api.confirmDelivery(order.id));
     } catch (failure) {
       // Offline, or GRIDGO refused (an open issue, a payout hold): said beside All good, which stays usable.
+      if (failure instanceof api.ApiError && failure.message === "issue_open") issueCheck.retry();
       setCloseError(userFacingError(failure, CLOSE_AS_FINE_FAILED));
     } finally {
       confirmSent.current = false;
@@ -564,6 +578,12 @@ function ExpressOrderScreen() {
 
       {order.heldPayment && order.state === "issue_window_open" ? (
         <IssueWindowCard order={order} onUpdated={setOrder} onRefresh={() => void load()} />
+      ) : done && windowOpen && !order.heldPayment && issueCheck.status === "reported" ? (
+        <SecondaryButton label="View your report" onPress={reportProblem} />
+      ) : done && windowOpen && !order.heldPayment && issueCheck.status === "unknown" ? (
+        <ErrorState label="Could not check reports" body="Check again before confirming your order." onRetry={issueCheck.retry} />
+      ) : done && windowOpen && !order.heldPayment && issueCheck.status === "checking" ? (
+        <Text accessibilityRole="progressbar" className="text-body text-text-secondary">Checking reports…</Text>
       ) : done && windowOpen && !order.heldPayment ? (
         <View className="gap-2">
           <SecondaryButton
@@ -587,15 +607,15 @@ function ExpressOrderScreen() {
             onConfirm={() => void confirm()}
             onCancel={() => setClosingAsFine(false)}
           />
-          <Pressable onPress={details} accessibilityRole="link" className="min-h-11 items-center justify-center">
-            <Text className="text-body font-medium text-text-primary underline">Something wrong? Report a problem</Text>
+          <Pressable onPress={reportProblem} disabled={confirming} accessibilityRole="link" className="min-h-11 items-center justify-center">
+            <Text className="text-body font-medium text-text-primary">Report a problem</Text>
           </Pressable>
         </View>
       ) : null}
       {done && rateable ? (
         <AfterPickupRating
           order={order}
-          onReportProblem={windowOpen ? details : undefined}
+          onReportProblem={windowOpen && (order.heldPayment?.status === "held" || (!order.heldPayment && issueCheck.status === "clear")) ? reportProblem : undefined}
           onRated={() => {
             setJustRated(true);
             setOrder((current) => current && { ...current, rated: true });

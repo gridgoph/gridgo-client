@@ -8,7 +8,7 @@ import { qaBlockedOrder } from "@/test/voucherCashBlockedFixtures";
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ id: "order_1", full: "1" }),
+  useLocalSearchParams: () => ({ id: "order_9f3a1c27b4e8", full: "1" }),
   useFocusEffect: (effect: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useEffect } = require("react");

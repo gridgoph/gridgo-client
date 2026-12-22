@@ -25,6 +25,7 @@ jest.mock("@/lib/api", () => {
   return {
     ...actual,
     getOrder: jest.fn(),
+    listIssues: jest.fn(async () => []),
     getOrderSurvey: jest.fn(),
     submitOrderSurvey: jest.fn(),
     dismissOrderSurvey: jest.fn(),
