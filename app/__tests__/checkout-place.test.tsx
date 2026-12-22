@@ -231,6 +231,11 @@ describe("placing the order", () => {
         expect.any(String),
       ),
     );
+    // While native navigation opens the receipt, the cleared cart is never
+    // presented as an empty bag or a second chance to place this order.
+    expect(await screen.findByText("Your order was placed.")).toBeTruthy();
+    expect(screen.queryByText("Your bag is empty")).toBeNull();
+    expect(screen.queryByLabelText("Place this order")).toBeNull();
     expect(api.setCartFulfilment).not.toHaveBeenCalled();
     // The order's own notices land while its receipt prints: no chime over it (#229).
     expect(useNotificationNudge.getState().hushedUntil).toBeGreaterThan(Date.now());

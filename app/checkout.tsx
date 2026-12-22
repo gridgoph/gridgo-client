@@ -827,6 +827,9 @@ export default function CheckoutScreen() {
       // by QR and waiting on Operations.
       const placed = receiptFromCheckout(invoice, order, noProof ? "" : reference);
       holdPlacedReceipt(placed && basket?.groups ? withBasket(placed, basket) : placed);
+      // The cart clears before native navigation finishes. Keep a success
+      // state on the departing screen instead of inviting another purchase.
+      setPlaceStatus("placed");
       resetPayment();
       if (approvalScope) useApproval.getState().withdraw(approvalScope);
       useBasketGroupTarget.getState().clear();
@@ -961,8 +964,9 @@ export default function CheckoutScreen() {
   if (lines.length === 0 && (placing || placeStatus)) {
     return (
       <FormScreen>
-        <View className="gg-page pt-16" accessibilityLiveRegion="polite">
-          <Text className={placeStatus === "placed" ? "text-body text-success" : "text-body text-text-muted"}>
+        <View className="gg-page items-center gap-3 pt-16" accessibilityLiveRegion="polite">
+          <PrintSticker name="receipt" size={56} />
+          <Text className="text-center text-body-lg font-medium text-text-primary">
             {placeStatus === "placed"
               ? CHECKOUT_PLACED_LATE
               : placeStatus === "checking"
