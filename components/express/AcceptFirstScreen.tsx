@@ -24,6 +24,7 @@ import {
   CountdownRing,
   MoneyBox,
   PrimaryButton,
+  useRevealAction,
   SentStepLine,
   StepList,
   type StepState,
@@ -533,8 +534,6 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
   const [asking, setAsking] = useState(false);
   const action = useRequestAction(onResult);
   const facts = shopFactsLine({ zone: shop.card?.zone?.label ?? null, rating: shop.card?.rating ?? null });
-  // A shop by its first word; an unnamed one stays "the shop", never "the" (C7).
-  const short = shop.home ? "printer" : shop.name === UNNAMED_SHOP ? UNNAMED_SHOP : shop.name.split(" ")[0];
   // Ask price (gridgo-api#530): the shop has GRIDGO's minute to send its prices, and none exists yet.
   const ask = isAskPriceOrder(order);
   // Moved to a new shop after paying (finding C7). Paid in full: nothing is
@@ -589,7 +588,7 @@ function WaitingPanel({ order, now, shop, onResult }: PanelProps) {
             : `${moveLine}${paidSome ? "" : " Nothing is charged."}`}
         </Text>
       </View>
-      <ShopMessageButton orderId={order.id} label={`Message ${short}`} />
+      <ShopMessageButton orderId={order.id} label={`Message ${shop.home ? "printer" : shop.name}`} />
       {paid ? (
         <PrimaryButton label="Already paid" onPress={() => undefined} disabled />
       ) : paidSome ? null : (
@@ -1597,6 +1596,7 @@ function ReceiptForm({
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ attempt: string; line: string; expired: boolean } | null>(null);
   const stored = proof.state.phase === "stored" && Boolean(proof.state.fileId);
+  useRevealAction(stored);
   // The amount on screen when this proof was added: the receipt is for that transfer (review of #558).
   const fileId = stored ? (proof.state.fileId as string) : null;
   const hydrated = useQrShown((state) => state.hydrated);

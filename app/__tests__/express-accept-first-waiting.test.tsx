@@ -35,7 +35,7 @@ it("waits on the shop with its minute, the steps, Message, and Pay shut", async 
   expect(screen.getByLabelText("Shop is checking your files, now")).toBeTruthy();
   expect(screen.getByLabelText("You pay once they accept, next")).toBeTruthy();
   expect(screen.getByText(/We send it to the next nearest open shop automatically\. Nothing is charged\.$/)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Message Lantaw" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Message Lantaw Prints" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Call" })).toBeNull();
   expect(screen.getByRole("button", { name: "Pay · after they accept" }).props.accessibilityState).toMatchObject({ disabled: true });
   expect(screen.getByRole("button", { name: "Cancel request" })).toBeTruthy();

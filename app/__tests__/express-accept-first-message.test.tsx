@@ -16,6 +16,6 @@ it("Message opens the chat with the shop for this order", async () => {
   await renderScreen(
     <AcceptFirstScreen order={acceptFirstOrder()} previous={null} now={FIXED_NOW} onResult={jest.fn()} onShowOrder={jest.fn()} />,
   );
-  fireEvent.press(screen.getByRole("button", { name: "Message Lantaw" }));
+  fireEvent.press(screen.getByRole("button", { name: "Message Lantaw Prints" }));
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/order/shop-chat", params: { orderId: "order_1" } });
 });
