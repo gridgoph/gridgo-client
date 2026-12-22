@@ -239,12 +239,12 @@ function TemplateFrame({
 }) {
   if (template === "tshirt" && image) {
     return (
-      <View className="w-full" style={{ maxWidth: 248, aspectRatio: 240 / 224 }}>
+      <FittedFrame maxWidth={248} aspectRatio={240 / 224}>
         <ShirtTemplate />
         <View style={{ position: "absolute", left: "29%", top: "25%", width: "42%", height: "48%" }}>
           {children}
         </View>
-      </View>
+      </FittedFrame>
     );
   }
 
@@ -252,12 +252,40 @@ function TemplateFrame({
   // White paper remains visible even when the rest of the app is dark.
   const aspectRatio = image ? ratio : 1.45;
   return (
-    <View
+    <FittedFrame
+      maxWidth={Math.min(440, 236 * aspectRatio)}
+      aspectRatio={aspectRatio}
       testID="preview-sheet"
       className="overflow-hidden rounded-sm border border-outline bg-white"
-      style={{ width: "100%", maxWidth: Math.min(440, 236 * aspectRatio), aspectRatio }}
     >
       {children}
+    </FittedFrame>
+  );
+}
+
+/**
+ * A shape as wide as it may be. The limit and the shape sit on two views:
+ * on one view a phone takes the height from the full width and only then
+ * narrows it, which drew an A4 sheet as a long strip. A browser does not.
+ */
+function FittedFrame({
+  maxWidth,
+  aspectRatio,
+  testID,
+  className,
+  children,
+}: {
+  maxWidth: number;
+  aspectRatio: number;
+  testID?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <View style={{ width: "100%", maxWidth }}>
+      <View testID={testID} className={className} style={{ width: "100%", aspectRatio }}>
+        {children}
+      </View>
     </View>
   );
 }
