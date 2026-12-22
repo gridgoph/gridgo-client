@@ -11,6 +11,7 @@ import { useMyFiles } from "@/store/myFiles";
 import { useCoverSpine } from "@/store/coverSpine";
 import { useExpress } from "@/store/express";
 import { useExpressGroup } from "@/store/expressGroup";
+import { useGroupCheckout } from "@/store/groupCheckout";
 import { claimAppleRevocation, forgetAppleRevocation, useAccountDeletion } from "@/store/accountDeletion";
 import { useCart } from "@/store/cart";
 import { useListingDraft } from "@/store/listingDraft";
@@ -493,13 +494,14 @@ useSession.subscribe((state, previous) => {
     }
     clearExpressReceipts();
     useCashRepayment.getState().reset();
+    // A restored login can recover an invitation. An account swap or sign-out cannot.
+    useExpressGroup.getState().reset(!state.signingOut && !previous.user);
+    useGroupCheckout.getState().reset();
   }
   // The basket goes on a real sign-out, and when a different account signs in
   // (`claim`). An empty `user` alone is neither: every launch starts with one
   // while the session restores, and forgetting the basket then is #150.
   if (state.signingOut && !previous.signingOut) useCart.getState().reset();
-  // A group invite the host held on this phone goes with a real sign-out.
-  if (state.signingOut && !previous.signingOut) useExpressGroup.getState().reset();
   // Apple's held code and result belong to the identity: a sign-out, or Clerk
   // reporting the session gone, ends it. A mid-session 401 keeps `source`, so
   // the same person signing in again still finds them.
@@ -535,8 +537,6 @@ useSession.subscribe((state, previous) => {
     useCart.getState().claim(id);
     claimAppleRevocation(id);
   }
-  // Groups are read per account; held invite tokens survive a launch restore.
-  useExpressGroup.setState({ available: "unknown", mine: null, byId: {}, tracking: {}, loadError: {}, gone: {}, busy: null, error: null });
   useHandoverActions.getState().reset();
   // Uploads in flight belong to the account that started them.
   useArtworkAttachments.getState().reset();

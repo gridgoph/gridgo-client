@@ -69,7 +69,7 @@ type GroupState = {
   decide: (id: string, decision: "use" | "cancel") => Promise<boolean>;
   adopt: (group: api.ExpressGroup) => void;
   clearError: () => void;
-  reset: () => void;
+  reset: (keepTokens?: boolean) => void;
 };
 
 /** A route an API from before group orders does not have. */
@@ -84,34 +84,64 @@ export function groupError(error: unknown, fallback: string): string {
 export const useExpressGroup = create<GroupState>()(
   persist(
     (set, get) => {
+      let owner = 0;
+      let listRead = 0;
+      const reads = new Map<string, symbol>();
+      const trackingReads = new Map<string, symbol>();
+      // A list requested before a join, close or leave must not undo it.
+      // A group's version alone cannot order all replies (e.g. checkout).
+      const changed = (id: string) => {
+        listRead++;
+        reads.delete(id);
+        trackingReads.delete(id);
+      };
       const put = (group: api.ExpressGroup) => {
-        const mine = get().mine;
+        const { id } = group;
+        const state = get();
+        if (state.byId[id]?.version > group.version) return;
+        changed(id);
+        const { [id]: _gone, ...gone } = state.gone;
+        const { [id]: _error, ...loadError } = state.loadError;
+        const { [id]: _token, ...otherTokens } = state.tokens;
         set({
-          byId: { ...get().byId, [group.id]: group },
-          mine: mine ? [group, ...mine.filter((row) => row.id !== group.id)] : [group],
+          byId: { ...state.byId, [id]: group },
+          mine: [group, ...(state.mine ?? []).filter((row) => row.id !== id)],
+          tokens: group.state === "open" && group.me.userId === group.host.id ? state.tokens : otherTokens,
           available: "on",
+          gone,
+          loadError,
         });
       };
+      const drop = (id: string) => {
+        changed(id);
+        const { [id]: _group, ...byId } = get().byId;
+        const { [id]: _token, ...tokens } = get().tokens;
+        const { [id]: _tracking, ...tracking } = get().tracking;
+        const { [id]: _error, ...loadError } = get().loadError;
+        set({ byId, tokens, tracking, loadError, mine: (get().mine ?? []).filter((row) => row.id !== id) });
+      };
 
-      /** Runs one action with its busy flag and plain-words error. */
-      const run = async <T>(action: GroupAction, fallback: string, work: () => Promise<T>): Promise<T | null> => {
+      /** Apply both success and failure only for the account that started the request. */
+      const run = async <T, R>(action: GroupAction, fallback: string, work: () => Promise<T>, apply: (answer: T) => R): Promise<R | null> => {
         if (get().busy) return null;
+        const session = owner;
         set({ busy: action, error: null });
         try {
-          return await work();
+          const answer = await work();
+          return session === owner ? apply(answer) : null;
         } catch (error) {
-          set({ error: groupError(error, fallback) });
+          if (session === owner) set({ error: groupError(error, fallback) });
           return null;
         } finally {
-          set({ busy: null });
+          if (session === owner) set({ busy: null });
         }
       };
-
-      const drop = (id: string) => {
-        const { [id]: _gone, ...byId } = get().byId;
-        const { [id]: _token, ...tokens } = get().tokens;
-        set({ byId, tokens, mine: (get().mine ?? []).filter((row) => row.id !== id) });
-      };
+      const update = async (action: GroupAction, fallback: string, work: () => Promise<api.ExpressGroup>) =>
+        (await run(action, fallback, work, (group) => {
+          put(group);
+          if (action === "decision") void get().loadTracking(group.id);
+          return true;
+        })) === true;
 
       return {
         available: "unknown",
@@ -128,18 +158,23 @@ export const useExpressGroup = create<GroupState>()(
         adopt: put,
 
         readInvite: async (token) => {
-          set({ invite: { status: "loading", token }, error: null });
+          const reading = { status: "loading", token } as const;
+          set({ invite: reading, error: null });
           try {
             const invite = await api.getExpressGroupInvite(token);
-            const mine = get().mine ?? (await api.listMyExpressGroups().catch(() => [] as api.ExpressGroup[]));
-            if (get().invite?.token !== token) return;
+            if (get().invite !== reading) return;
+            const known = get().mine;
+            const mine = known?.some((row) => row.id === invite.id)
+              ? known
+              : await api.listMyExpressGroups().catch(() => [] as api.ExpressGroup[]);
+            if (get().invite !== reading) return;
             set({
               invite: mine.some((group) => group.id === invite.id)
                 ? { status: "member", token, groupId: invite.id }
                 : { status: "ready", token, invite },
             });
           } catch (error) {
-            if (get().invite?.token !== token) return;
+            if (get().invite !== reading) return;
             const code = apiErrorCode(error);
             const closed = code === "group_closed" || code === "group_full" || code === "group_not_found";
             set({
@@ -151,27 +186,40 @@ export const useExpressGroup = create<GroupState>()(
         },
 
         loadMine: async () => {
+          const request = ++listRead;
           try {
             const groups = await api.listMyExpressGroups();
-            const byId = { ...get().byId };
-            for (const group of groups) byId[group.id] = group;
+            if (request !== listRead) return;
+            const byId = Object.fromEntries(groups.map((row) => [row.id, row]));
+            const gone = { ...get().gone };
+            const tracking = { ...get().tracking };
+            for (const id of Object.keys(get().byId)) {
+              if (byId[id]) continue;
+              changed(id);
+              delete tracking[id];
+              gone[id] = groupErrorLine("group_membership_required") as string;
+            }
+            for (const group of groups) delete gone[group.id];
             // Tokens of groups that are no longer open are spent.
             const tokens = Object.fromEntries(
-              Object.entries(get().tokens).filter(([id]) => groups.some((row) => row.id === id && row.state === "open")),
+              Object.entries(get().tokens).filter(([id]) => groups.some((row) => row.id === id && row.state === "open" && row.host.id === row.me.userId)),
             );
-            set({ available: "on", mine: groups, byId, tokens });
+            set({ available: "on", mine: groups, byId, tokens, tracking, gone });
           } catch (error) {
-            if (groupsMissing(error)) set({ available: "off", mine: [] });
+            if (request === listRead && groupsMissing(error)) set({ available: "off", mine: [] });
           }
         },
 
         load: async (id) => {
+          const request = Symbol();
+          reads.set(id, request);
           try {
             const group = await api.getExpressGroup(id);
-            const { [id]: _old, ...loadError } = get().loadError;
-            set({ byId: { ...get().byId, [id]: group }, loadError, available: "on" });
-            return group;
+            if (reads.get(id) !== request || group.id !== id) return null;
+            put(group);
+            return get().byId[id] ?? null;
           } catch (error) {
+            if (reads.get(id) !== request) return null;
             const code = apiErrorCode(error);
             if (code === "group_membership_required" || code === "group_not_found") {
               drop(id);
@@ -185,77 +233,65 @@ export const useExpressGroup = create<GroupState>()(
         },
 
         loadTracking: async (id) => {
+          const request = Symbol();
+          trackingReads.set(id, request);
           try {
             const tracking = await api.getExpressGroupTracking(id);
-            set({ tracking: { ...get().tracking, [id]: tracking } });
+            if (trackingReads.get(id) === request) set({ tracking: { ...get().tracking, [id]: tracking } });
           } catch {
             // The group itself still says where things stand.
           }
         },
 
         create: (setup) =>
-          run("create", "The group was not started. Try again.", async () => {
-            const { group, inviteToken } = await api.createExpressGroup(setup);
+          run("create", "The group was not started. Try again.", () => api.createExpressGroup(setup), ({ group, inviteToken }) => {
             put(group);
             set({ tokens: { ...get().tokens, [group.id]: inviteToken } });
             return group;
           }),
 
         join: (token) =>
-          run("join", "You did not join. Try again.", async () => {
-            const group = await api.joinExpressGroup(token);
+          run("join", "You did not join. Try again.", () => api.joinExpressGroup(token), (group) => {
             put(group);
             return group;
           }),
 
-        saveFiles: async (id, files) =>
-          (await run("files", "Your files were not saved. Try again.", async () => {
-            put(await api.saveExpressGroupFiles(id, files));
-            return true;
-          })) === true,
+        saveFiles: (id, files) =>
+          update("files", "Your files were not saved. Try again.", () => api.saveExpressGroupFiles(id, files)),
 
         leave: async (id) =>
-          (await run("leave", "You are still in the group. Try again.", async () => {
-            await api.leaveExpressGroup(id);
+          (await run("leave", "You are still in the group. Try again.", () => api.leaveExpressGroup(id), () => {
             drop(id);
             return true;
           })) === true,
 
-        remove: async (id, userId) =>
-          (await run("remove", "They are still in the group. Try again.", async () => {
-            put(await api.removeExpressGroupMember(id, userId));
-            return true;
-          })) === true,
+        remove: (id, userId) =>
+          update("remove", "They are still in the group. Try again.", () => api.removeExpressGroupMember(id, userId)),
 
-        close: async (id) =>
-          (await run("close", "Checkout did not open. Try again.", async () => {
-            put(await api.closeExpressGroup(id));
-            return true;
-          })) === true,
+        close: (id) =>
+          update("close", "Checkout did not open. Try again.", () => api.closeExpressGroup(id)),
 
-        cancel: async (id) =>
-          (await run("cancel", "The group was not cancelled. Try again.", async () => {
-            put(await api.cancelExpressGroup(id));
-            return true;
-          })) === true,
+        cancel: (id) =>
+          update("cancel", "The group was not cancelled. Try again.", () => api.cancelExpressGroup(id)),
 
-        setPaidBack: async (id, userId, paidBack) =>
-          (await run("paid_back", "That tick did not save. Try again.", async () => {
-            put(await api.setExpressGroupPaidBack(id, userId, paidBack));
-            return true;
-          })) === true,
+        setPaidBack: (id, userId, paidBack) =>
+          update("paid_back", "That tick did not save. Try again.", () => api.setExpressGroupPaidBack(id, userId, paidBack)),
 
-        decide: async (id, decision) =>
-          (await run("decision", "Your choice did not save. Try again.", async () => {
-            put(await api.decideExpressGroupShop(id, decision));
-            void get().loadTracking(id);
-            return true;
-          })) === true,
+        decide: (id, decision) =>
+          update("decision", "Your choice did not save. Try again.", () => api.decideExpressGroupShop(id, decision)),
 
         clearError: () => set({ error: null }),
 
-        reset: () =>
-          set({ available: "unknown", mine: null, byId: {}, tracking: {}, tokens: {}, loadError: {}, gone: {}, busy: null, error: null, invite: null }),
+        reset: (keepTokens = false) => {
+          owner++;
+          listRead++;
+          reads.clear();
+          trackingReads.clear();
+          set({
+            available: "unknown", mine: null, byId: {}, tracking: {}, tokens: keepTokens ? get().tokens : {},
+            loadError: {}, gone: {}, busy: null, error: null, invite: null,
+          });
+        },
       };
     },
     {
