@@ -116,34 +116,37 @@ function join<T extends { id: string }>(before: T[], after: T[]): T[] {
 }
 
 export const useOrganizationMembers = create<State>((set, get) => {
-  /** One refusal answers for every screen: this account is not a live partner. */
+  let openId: string | null = null;
+  /** One refusal answers for every screen, including older reads still in flight. */
   const notPartner = (error: unknown) => {
-    if (isNotPartner(error)) set({ partner: "none", summary: null, partnership: null });
+    if (!isNotPartner(error)) return;
+    reads.cancel();
+    openId = null;
+    set({ ...empty(), partner: "none" });
   };
 
-  const act = async (key: string, run: () => Promise<void>): Promise<boolean> => {
-    if (get().acting) return false;
-    const ownerId = useSession.getState().user?.id ?? null;
-    if (!ownerId) return false;
+  // Commit the result and refresh only after checking the original account.
+  const act = async <T,>(key: string, request: () => Promise<T>, apply: (value: T) => void): Promise<boolean> => {
+    const { user, signingOut } = useSession.getState();
+    if (get().acting || !user || signingOut || get().partner === "none") return false;
     set({ acting: key, actionError: null, notice: null });
-    try {
-      await run();
-      if (useSession.getState().user?.id !== ownerId) return false;
+    const result = await reads.run("action", request);
+    if (!result) return false;
+    if (result.ok) {
+      apply(result.value);
       set({ acting: null });
       return true;
-    } catch (error) {
-      if (useSession.getState().user?.id !== ownerId) return false;
-      set({ acting: null, actionError: memberErrorMessage(error, ACTION_FAILED) });
-      notPartner(error);
-      if (isStaleMember(error)) {
-        void get().loadRequests();
-        void get().loadSummary();
-        const open = get().member;
-        if (open) void get().openMember(open.id);
-        if (get().expired.status !== "idle") void get().loadExpired();
-      }
-      return false;
     }
+    const { error } = result;
+    set({ acting: null, actionError: memberErrorMessage(error, ACTION_FAILED) });
+    notPartner(error);
+    if (isStaleMember(error)) {
+      void get().loadRequests();
+      void get().loadSummary();
+      if (openId) void get().openMember(openId);
+      if (get().expired.status !== "idle") void get().loadExpired();
+    }
+    return false;
   };
 
   const refresh = () => {
@@ -153,13 +156,13 @@ export const useOrganizationMembers = create<State>((set, get) => {
     if (get().partnershipStatus !== "idle") void get().loadPartnership();
   };
 
-  const replaceMember = (member: OrganizationMember) =>
+  const replaceMember = (member: OrganizationMember) => {
+    if (openId === member.id) reads.cancel("member");
     set((state) => ({
-      member,
-      memberStatus: "ready",
-      memberError: null,
+      ...(openId === member.id ? { member, memberStatus: "ready" as const, memberError: null } : {}),
       list: { ...state.list, rows: state.list.rows.map((row) => (row.id === member.id ? member : row)) },
     }));
+  };
 
   return {
     ...empty(),
@@ -200,7 +203,7 @@ export const useOrganizationMembers = create<State>((set, get) => {
         set({ requests: { rows: requests, total, nextCursor, status: "ready", error: null, loadingMore: false } });
         return;
       }
-      set((state) => ({ requests: { ...state.requests, status: "failed", error: memberErrorMessage(result.error, READ_FAILED) } }));
+      set((state) => ({ requests: { ...state.requests, status: "failed", loadingMore: false, error: memberErrorMessage(result.error, READ_FAILED) } }));
       notPartner(result.error);
     },
 
@@ -209,10 +212,8 @@ export const useOrganizationMembers = create<State>((set, get) => {
       if (!nextCursor || loadingMore) return;
       set((state) => ({ requests: { ...state.requests, loadingMore: true } }));
       const result = await reads.run("requests", () => members.listMemberRequests(nextCursor));
-      if (!result) {
-        set((state) => ({ requests: { ...state.requests, loadingMore: false } }));
-        return;
-      }
+      if (!result) return;
+      if (!result.ok && isNotPartner(result.error)) return notPartner(result.error);
       set((state) => ({
         requests: result.ok
           ? {
@@ -237,7 +238,7 @@ export const useOrganizationMembers = create<State>((set, get) => {
         set({ list: { rows, total, nextCursor, status: "ready", error: null, loadingMore: false } });
         return;
       }
-      set((state) => ({ list: { ...state.list, status: "failed", error: memberErrorMessage(result.error, READ_FAILED) } }));
+      set((state) => ({ list: { ...state.list, status: "failed", loadingMore: false, error: memberErrorMessage(result.error, READ_FAILED) } }));
       notPartner(result.error);
     },
 
@@ -248,10 +249,8 @@ export const useOrganizationMembers = create<State>((set, get) => {
       const result = await reads.run("members", () =>
         members.listMembers({ q: query, filter, status: "active", after: list.nextCursor }),
       );
-      if (!result) {
-        set((state) => ({ list: { ...state.list, loadingMore: false } }));
-        return;
-      }
+      if (!result) return;
+      if (!result.ok && isNotPartner(result.error)) return notPartner(result.error);
       set((state) => ({
         list: result.ok
           ? {
@@ -275,9 +274,15 @@ export const useOrganizationMembers = create<State>((set, get) => {
         return { all: all!.total, ordered: ordered!.total, not_ordered: notOrdered!.total };
       });
       if (result?.ok) set({ counts: result.value });
+      else if (result) notPartner(result.error);
     },
 
-    setQuery: (query) => set({ query }),
+    setQuery: (query) => {
+      if (get().query === query) return;
+      // A page cursor belongs to the old query, including during debounce.
+      reads.cancel("members");
+      set({ query, list: emptyPage<OrganizationMember>() });
+    },
 
     setFilter: (filter) => {
       if (get().filter === filter) return;
@@ -286,6 +291,7 @@ export const useOrganizationMembers = create<State>((set, get) => {
     },
 
     openMember: async (id) => {
+      openId = id;
       const known = get().member?.id === id ? get().member : (get().list.rows.find((row) => row.id === id) ?? null);
       set({ member: known, memberStatus: known ? "ready" : "loading", memberError: null });
       const result = await reads.run("member", () => members.getMember(id));
@@ -303,8 +309,7 @@ export const useOrganizationMembers = create<State>((set, get) => {
     },
 
     approve: (request, memberSince, term) =>
-      act(`approve:${request.id}`, async () => {
-        await members.approveMember(request.id, request.version, memberSince, term);
+      act(`approve:${request.id}`, () => members.approveMember(request.id, request.version, memberSince, term), () => {
         set((state) => ({
           requests: withoutRow(state.requests, request.id),
           notice: `${request.name} is now a member`,
@@ -313,8 +318,7 @@ export const useOrganizationMembers = create<State>((set, get) => {
       }),
 
     decline: (request) =>
-      act(`decline:${request.id}`, async () => {
-        await members.declineMember(request.id, request.version);
+      act(`decline:${request.id}`, () => members.declineMember(request.id, request.version), () => {
         set((state) => ({
           requests: withoutRow(state.requests, request.id),
           notice: `Request from ${request.name} declined`,
@@ -323,27 +327,29 @@ export const useOrganizationMembers = create<State>((set, get) => {
       }),
 
     editSince: (member, memberSince) =>
-      act(`edit:${member.id}`, async () => {
-        replaceMember(await members.editMemberSince(member.id, member.version, memberSince));
+      act(`edit:${member.id}`, () => members.editMemberSince(member.id, member.version, memberSince), (updated) => {
+        replaceMember(updated);
         set({ notice: "Date updated" });
       }),
 
     remove: (member) =>
-      act(`remove:${member.id}`, async () => {
-        await members.removeMember(member.id, member.version);
+      act(`remove:${member.id}`, () => members.removeMember(member.id, member.version), () => {
+        if (openId === member.id) {
+          reads.cancel("member");
+          openId = null;
+        }
         set((state) => ({
           list: withoutRow(state.list, member.id),
           expired: withoutRow(state.expired, member.id),
           selected: state.selected.filter((id) => id !== member.id),
-          member: null,
+          member: state.member?.id === member.id ? null : state.member,
           notice: `${member.name} is no longer a member`,
         }));
         refresh();
       }),
 
     renewOne: (member) =>
-      act(`renew:${member.id}`, async () => {
-        const renewed = await members.renewMember(member.id, member.version);
+      act(`renew:${member.id}`, () => members.renewMember(member.id, member.version), (renewed) => {
         replaceMember(renewed);
         set((state) => ({
           expired: withoutRow(state.expired, member.id),
@@ -366,7 +372,7 @@ export const useOrganizationMembers = create<State>((set, get) => {
         }));
         return;
       }
-      set((state) => ({ expired: { ...state.expired, status: "failed", error: memberErrorMessage(result.error, READ_FAILED) } }));
+      set((state) => ({ expired: { ...state.expired, status: "failed", loadingMore: false, error: memberErrorMessage(result.error, READ_FAILED) } }));
       notPartner(result.error);
     },
 
@@ -375,10 +381,8 @@ export const useOrganizationMembers = create<State>((set, get) => {
       if (!nextCursor || loadingMore) return;
       set((state) => ({ expired: { ...state.expired, loadingMore: true } }));
       const result = await reads.run("expired", () => members.listMembers({ status: "expired", limit: 200, after: nextCursor }));
-      if (!result) {
-        set((state) => ({ expired: { ...state.expired, loadingMore: false } }));
-        return;
-      }
+      if (!result) return;
+      if (!result.ok && isNotPartner(result.error)) return notPartner(result.error);
       set((state) => ({
         expired: result.ok
           ? {
@@ -410,8 +414,7 @@ export const useOrganizationMembers = create<State>((set, get) => {
     renewSelected: () => {
       const ids = get().selected;
       if (!ids.length) return Promise.resolve(false);
-      return act("renew", async () => {
-        const { renewed, term } = await members.renewMembers(ids);
+      return act("renew", () => members.renewMembers(ids), ({ renewed, term }) => {
         const done = new Set(renewed);
         set((state) => ({
           selected: [],
@@ -430,6 +433,7 @@ export const useOrganizationMembers = create<State>((set, get) => {
     clearNotice: () => set({ notice: null }),
 
     reset: () => {
+      openId = null;
       reads.cancel();
       set(empty());
     },

@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { ChevronRight, Search, X } from "lucide-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Text, TextInput, View, type TextStyle } from "react-native";
 
 import { PrintSticker } from "@/components/PrintSticker";
@@ -333,17 +333,12 @@ function Members() {
   const query = useOrganizationMembers((s) => s.query);
   const filter = useOrganizationMembers((s) => s.filter);
   const counts = useOrganizationMembers((s) => s.counts);
-  const asked = useRef(query);
-
-  // One read once the typing settles, never one per letter.
+  // A new query retires the old page immediately. Only fetch after typing settles.
   useEffect(() => {
-    if (asked.current === query) return;
-    const timer = setTimeout(() => {
-      asked.current = query;
-      void useOrganizationMembers.getState().loadMembers();
-    }, SEARCH_WAIT_MS);
+    if (list.status !== "idle") return;
+    const timer = setTimeout(() => void useOrganizationMembers.getState().loadMembers(), SEARCH_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, list.status]);
 
   const narrowed = Boolean(query.trim()) || filter !== "all";
   const store = useOrganizationMembers.getState();
