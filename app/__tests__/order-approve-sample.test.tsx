@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { Platform } from "react-native";
 
 import ApproveSampleScreen from "@/app/order/approve-sample";
 import type { ApprovalProofRead } from "@/lib/api";
@@ -73,7 +74,7 @@ it("sends the signature, the photo and the review fingerprint with the decision"
       signatureFileId: "file_signature",
       samplePhotoFileId: "file_photo",
       expectedSnapshotSha256: "review-digest",
-      device: expect.objectContaining({ platform: "ios" }),
+      device: expect.objectContaining({ platform: Platform.OS }),
     },
   });
   await waitFor(() => expect(mockBack).toHaveBeenCalled());

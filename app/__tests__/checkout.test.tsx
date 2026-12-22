@@ -431,14 +431,18 @@ describe("CheckoutScreen", () => {
   });
 
   it("names the item still waiting for artwork", async () => {
-    const withoutArt = cart({ lines: [line({ artworkFileId: null })] });
+    const withoutArt = cart({ lines: [line({ artworkFileId: null }), line({ id: "cline_2" })] });
     api.getCart.mockResolvedValue(withoutArt);
     useCart.setState({ cart: withoutArt });
     await renderInSafeArea(<CheckoutScreen />);
     await screen.findByText("Your order");
 
-    await fireEvent.press(screen.getByLabelText("Place this order"));
+    expect(screen.getByLabelText("Step 3 of 4: Artwork, needs attention.")).toBeTruthy();
+    expect(screen.queryByLabelText("Place this order")).toBeNull();
     expect(screen.getByText("Attach artwork to Flyers before you place this.")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Add artwork for Flyers"));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/request/artwork", params: { lineId: "cline_1" } });
+    expect(api.checkoutCart).not.toHaveBeenCalled();
   });
 
   it("withholds the total until GRIDGO knows where the job is going", async () => {

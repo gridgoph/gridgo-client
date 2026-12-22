@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react-native";
 
 import CheckoutScreen from "@/app/checkout";
-import type { Cart, CoverSpineRecord } from "@/lib/api";
+import type { Cart } from "@/lib/api";
 import { useCart } from "@/store/cart";
 import { useCheckoutPayment } from "@/store/checkoutPayment";
 import { useDesignLink } from "@/store/designLink";
@@ -51,15 +51,6 @@ const api = require("@/lib/api");
 
 const BOOK = checkoutListing({ id: "sci_book", subcategoryCode: "binding_hardbound", name: "Hardbound thesis", coverSpineForm: true });
 
-const GIVEN: CoverSpineRecord = {
-  status: "given",
-  cover: "first_page",
-  coverFileId: null,
-  spine: { institutionCode: null, title: "Flood Risk Mapping", author: "Sample Author", month: 10, year: 2026 },
-  spineDate: "October 2026",
-  spineSummary: "Flood Risk Mapping | Sample Author | October 2026",
-};
-
 function show(cart: Cart) {
   agreeArtworkRights(`cart:${cart.id}`);
   api.getCart.mockResolvedValue(cart);
@@ -86,7 +77,7 @@ describe("checkout with a required cover and spine missing", () => {
     await show(checkoutCart({ lines: [checkoutLine({ listing: BOOK, coverSpine: null, coverSpineRequired: true })] }));
     await screen.findByText("Your order");
 
-    await fireEvent.press(screen.getByLabelText("Place this order"));
+    await fireEvent.press(screen.getByLabelText("Add cover details for Hardbound thesis"));
 
     expect(api.checkoutCart).not.toHaveBeenCalled();
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/request/artwork", params: { lineId: "cline_1", focus: "cover" } });

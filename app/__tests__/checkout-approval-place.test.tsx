@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { Platform } from "react-native";
 
 import CheckoutScreen from "@/app/checkout";
 import type { Cart } from "@/lib/api";
@@ -83,7 +84,7 @@ it("sends the one-tap approval for the version the client approved", async () =>
     accepted: true,
     method: "one_tap",
     expectedCartVersion: 1,
-    device: { id: expect.stringMatching(/^client-/), platform: "ios", appVersion: expect.any(String) },
+    device: { id: expect.stringMatching(/^client-/), platform: Platform.OS, appVersion: expect.any(String) },
   });
   expect(approval).not.toHaveProperty("signatureFileId");
   // A placed order's approval is spent.

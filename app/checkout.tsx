@@ -55,6 +55,7 @@ import { SpecRow } from "@/components/SpecRow";
 import { StepTrail } from "@/components/StepTrail";
 import { SwipeToRemove } from "@/components/SwipeToRemove";
 import { TourTarget } from "@/components/TourTarget";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useTourScreen } from "@/hooks/useTourScreen";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
@@ -212,6 +213,7 @@ const COLOUR_POLL_MS = 4000;
 export default function CheckoutScreen() {
   const router = useRouter();
   const colors = useThemeColors();
+  const reducedMotion = useReducedMotion();
 
   const cart = useCart((state) => state.cart);
   const cartId = useCart((state) => state.cartId);
@@ -551,6 +553,7 @@ export default function CheckoutScreen() {
    * restarted since.
    */
   const lastLine = lines.at(-1) ?? null;
+  const lockedBatch = lastLine != null && lineSpecsLocked(lastLine);
 
   /**
    * "Add more from Shop A for Fri 12 Oct": the products that group's shop can
@@ -588,6 +591,27 @@ export default function CheckoutScreen() {
       },
     });
 
+  // A draft can be opened from Home before any files were attached. Route
+  // the trail and the footer to the same unfinished line, even in a basket
+  // where the most recently added line already has its artwork.
+  const artworkStep = blockers.find((blocker) =>
+    blocker === "artwork" || blocker === "artwork_problem" ||
+    blocker === "layout" || blocker === "cover_spine",
+  );
+  const artworkTask = lockedBatch ? null
+    : artworkStep === "artwork" ? { line: missingArtwork[0], label: "Add artwork" }
+    : artworkStep === "artwork_problem" ? { line: artworkProblem[0], label: "Fix artwork" }
+    : artworkStep === "layout" ? { line: missingLayout[0], label: "Choose layout", focus: "layout" }
+    : artworkStep === "cover_spine" ? { line: missingCoverSpine[0], label: "Add cover details", focus: "cover" }
+    : null;
+  const openArtwork = () => {
+    const target = artworkTask?.line ?? lastLine;
+    if (target) router.push({
+      pathname: "/request/artwork",
+      params: { lineId: target.id, ...(artworkTask?.focus ? { focus: artworkTask.focus } : {}) },
+    });
+  };
+
   const goStep = (step: OrderStepId) => {
     if (step === "shop") {
       const flow = orderFlowNow();
@@ -609,9 +633,7 @@ export default function CheckoutScreen() {
       });
       return;
     }
-    if (step === "artwork") {
-      router.push({ pathname: "/request/artwork", params: { lineId: lastLine.id } });
-    }
+    if (step === "artwork") openArtwork();
   };
 
   /** Confirmed: this line leaves the basket. */
@@ -652,7 +674,7 @@ export default function CheckoutScreen() {
     const content = contentRef.current;
     if (!content) return;
     fields.current[key]?.measureLayout(content, (_x, y) => {
-      scrollRef.current?.scrollTo?.({ y: Math.max(0, y - 12), animated: true });
+      scrollRef.current?.scrollTo?.({ y: Math.max(0, y - 12), animated: !reducedMotion });
     }, () => undefined);
   };
 
@@ -663,13 +685,12 @@ export default function CheckoutScreen() {
       return;
     }
     if (blockers.length) {
-      setAttempted(true);
-      if (blockers.includes("reference")) setReferenceTouched(true);
-      // The form is on the book's Artwork: that is where the client goes.
-      if (blockers[0] === "cover_spine" && missingCoverSpine[0]) {
-        router.push({ pathname: "/request/artwork", params: { lineId: missingCoverSpine[0].id, focus: "cover" } });
+      if (artworkTask && blockers[0] === artworkStep) {
+        openArtwork();
         return;
       }
+      setAttempted(true);
+      if (blockers[0] === "reference") setReferenceTouched(true);
       scrollToBlocker(blockers[0]);
       return;
     }
@@ -1027,6 +1048,8 @@ export default function CheckoutScreen() {
     />
   );
   const missingShown = attempted || referenceTouched;
+  const nextArtwork = artworkTask && blockers[0] === artworkStep && !ocrReading && !placing &&
+    placeStatus == null && !(travel === "pickup" && !hubPickupEnabled(settings)) ? artworkTask : null;
   const needsPayment =
     blockers[0] === "proof" && !ocrReading && !placing && placeStatus === null &&
     !(travel === "pickup" && !hubPickupEnabled(settings));
@@ -1042,12 +1065,13 @@ export default function CheckoutScreen() {
     setPaymentGuide({ quote: quoteKey, step: next });
     scrollToField(next === "proof" ? "proof" : "priceBreakdown");
   };
+  const singleFilePrompt = nextArtwork && artworkStep === "artwork" && lines.length === 1;
   const paymentLabel = uploading ? "Uploading…" : step === "breakdown" ? "Go to payment" : "Review total";
   const actionLabel = placeStatus === "placed"
     ? "Opening your order…"
     : placeStatus === "checking"
       ? "Checking your order…"
-      : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : needsPayment ? paymentLabel : "Place order";
+      : placing ? "Placing your order…" : ocrReading ? "Reading the reference…" : needsPayment ? paymentLabel : nextArtwork?.label ?? "Place order";
 
   return (
     <FormScreen
@@ -1077,14 +1101,15 @@ export default function CheckoutScreen() {
               </View>
               <FooterButton
                 label={actionLabel}
-                accessibilityLabel={needsPayment ? paymentLabel : "Place this order"}
+                accessibilityLabel={needsPayment ? paymentLabel : nextArtwork
+                  ? `${nextArtwork.label} for ${lineName(nextArtwork.line)}` : "Place this order"}
                 disabled={placeLocked || (needsPayment && uploading)}
                 onPress={needsPayment ? guidePayment : commit}
                 className="min-w-[136px] flex-1"
               />
             </View>
 
-            {(!needsPayment || placeError || missingShown) && (
+            {((!needsPayment && !singleFilePrompt) || placeError || missingShown) && (
               <Text
                 className="mt-1.5 text-center text-caption"
                 style={{
@@ -1204,7 +1229,14 @@ export default function CheckoutScreen() {
     >
       <View ref={contentRef} collapsable={false} className="gg-page pb-8 pt-2">
         {/* Where this sits in the run, and the way back to any of it. */}
-        <StepTrail showCaption={cashSelected} paymentMethod={cashSelected ? "cash" : undefined} current="pay" onStep={goStep} canGo={(step) => step === "shop" || Boolean(lastLine)} />
+        <StepTrail
+          showCaption={cashSelected}
+          paymentMethod={cashSelected ? "cash" : undefined}
+          current="pay"
+          needsAttention={artworkTask ? "artwork" : undefined}
+          onStep={goStep}
+          canGo={(step) => !lockedBatch && (step === "shop" || Boolean(lastLine))}
+        />
 
         <View className="mt-2">
           <SectionHeading title="Your order" icon="bag" />
@@ -2010,7 +2042,7 @@ function LineRow({
               <RowAction label="Edit" onPress={onEdit} />
               <View className="w-px self-stretch bg-outline-subtle" />
               <RowAction
-                label={lineHasArtwork(line) ? "Artwork" : "Add artwork"}
+                label="Artwork"
                 onPress={onArtwork}
               />
             </>
@@ -2035,8 +2067,7 @@ function LineRow({
 /**
  * A labelled way to one screen.
  *
- * No `numberOfLines`: on a narrow phone "Add artwork" wraps onto two lines,
- * which is legible, and truncates to "Add artw…", which is not.
+ * Keep both actions legible at large text sizes by allowing them to wrap.
  */
 function RowAction({ label, onPress }: { label: string; onPress: () => void }) {
   return (

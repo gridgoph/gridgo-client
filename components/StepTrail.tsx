@@ -1,9 +1,10 @@
-import { ChevronLeft } from "lucide-react-native";
+import { ChevronLeft, CircleAlert } from "lucide-react-native";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { useThemeColors } from "@/hooks/useTheme";
 import {
+  ORDER_STEP_IDS,
   orderStepAccessibilityLabel,
   orderStepCaption,
   orderSteps,
@@ -16,6 +17,8 @@ type Props = {
   current: OrderStepId;
   paymentMethod?: "cash";
   showCaption?: boolean;
+  /** A previous step that still needs input, e.g. a reopened draft. */
+  needsAttention?: OrderStepId;
   /**
    * Where a finished step goes back to. Return null for a step this screen
    * cannot address — the trail draws it as done but leaves it unpressable
@@ -45,7 +48,7 @@ type Props = {
  * content — a shop's sample, trimmed — so spending them on chrome is what would
  * turn the motif into decoration.
  */
-export function StepTrail({ current, onStep, canGo, paymentMethod, showCaption = true }: Props) {
+export function StepTrail({ current, onStep, canGo, paymentMethod, showCaption = true, needsAttention }: Props) {
   const steps = orderSteps(current);
   const caption = orderStepCaption(current, paymentMethod);
 
@@ -61,6 +64,7 @@ export function StepTrail({ current, onStep, canGo, paymentMethod, showCaption =
             key={step.id}
             step={step}
             position={index + 1}
+            incomplete={step.id === needsAttention && step.state === "done"}
             // Only a finished step is a destination, and only where the screen
             // has one to offer.
             onPress={
@@ -83,10 +87,12 @@ export function StepTrail({ current, onStep, canGo, paymentMethod, showCaption =
 function TrailStep({
   step,
   position,
+  incomplete,
   onPress,
 }: {
   step: OrderStep;
   position: number;
+  incomplete: boolean;
   onPress: (() => void) | null;
 }) {
   const colors = useThemeColors();
@@ -104,11 +110,17 @@ function TrailStep({
         ? "text-caption text-text-secondary"
         : "text-caption text-text-muted";
 
+  const spoken = incomplete
+    ? `Step ${position} of ${ORDER_STEP_IDS.length}: ${step.label}, needs attention.`
+    : orderStepAccessibilityLabel(step, position, !!onPress);
+
   const body = (
     <>
-      <View className={rule} />
+      <View className={incomplete ? "h-1 w-full rounded-pill bg-warning" : rule} />
       <View className="min-w-0 flex-row items-center gap-0.5">
-        {onPress ? (
+        {incomplete ? (
+          <CircleAlert size={14} color={colors.warning} strokeWidth={2} aria-hidden />
+        ) : onPress ? (
           <ChevronLeft size={14} color={colors.textSecondary} strokeWidth={2} aria-hidden />
         ) : null}
         <Text className={`min-w-0 flex-shrink ${label}`}>
@@ -127,7 +139,7 @@ function TrailStep({
         accessible
         accessibilityRole="text"
         accessibilityState={{ selected: step.state === "current" }}
-        accessibilityLabel={orderStepAccessibilityLabel(step, position, false)}
+        accessibilityLabel={spoken}
       >
         {body}
       </View>
@@ -138,7 +150,7 @@ function TrailStep({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={orderStepAccessibilityLabel(step, position)}
+      accessibilityLabel={spoken}
       className="gg-touch min-w-0 flex-1 justify-start gap-2 py-2"
       style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
     >
