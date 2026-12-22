@@ -19,7 +19,7 @@ jest.mock("@/lib/api", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useSession.setState({ user: { id: "org1", accountType: "organization", approvalCase: { status: "approved" } } as api.User });
+  useSession.setState({ user: { id: "org1", accountType: "organization", approvalCase: { id: "case1", kind: "business_client", version: 1, status: "approved" } } as api.User });
   useStatements.getState().reset();
 });
 

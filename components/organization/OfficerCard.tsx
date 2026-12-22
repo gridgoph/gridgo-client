@@ -33,10 +33,10 @@ export function OfficerCard({ organization }: { organization: ClientOrganization
         <Text className="text-body text-text-secondary">
           Verify whose name appears on invoices and statements.
         </Text>
-        <PrimaryButton
+        {organization?.actions.includes("submit_application") ? <PrimaryButton
           label="Verify your officer"
           onPress={() => router.push({ pathname: "/business-apply", params: { mode: "first_officer" } })}
-        />
+        /> : null}
       </View>
     );
   }
@@ -78,13 +78,13 @@ export function OfficerCard({ organization }: { organization: ClientOrganization
         </Text>
       ) : state === "handover_rejected" ? (
         <Text className="text-body text-text-secondary">
-          {officer?.fullName} remains the officer. Try again with new documents.
+          {officer?.fullName} remains the officer.{organization?.actions.includes("change_officer") ? " Review what needs updating." : ""}
         </Text>
       ) : null}
 
-      {state === "handover_pending" ? null : (
+      {state === "handover_pending" || !organization?.actions.includes("change_officer") ? null : (
         <SecondaryButton
-          label={state === "handover_rejected" ? "Start the change again" : "Change officer"}
+          label={state === "handover_rejected" ? "Review officer change" : "Change officer"}
           onPress={() => router.push("/officer-handover")}
         />
       )}
@@ -124,13 +124,14 @@ export function OfficerReminderCard({
         <PrimaryButton
           label={confirming ? "Confirming…" : confirmOfficerQuestion(organization)}
           disabled={confirming}
+          busy={confirming}
           onPress={onConfirm}
         />
-        <SecondaryButton
+        {organization?.actions.includes("change_officer") ? <SecondaryButton
           label="No, change officer"
           disabled={confirming}
           onPress={() => router.push("/officer-handover")}
-        />
+        /> : null}
       </View>
     </View>
   );

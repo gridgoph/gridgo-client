@@ -158,11 +158,11 @@ export default function AccountScreen() {
                 <ClientMonogram name={headline} size={52} highlight imageUrl={photoUrl} />
               )}
               <View className="min-w-0 flex-1 gap-0.5">
-                <Text className="text-h3 font-bold text-text-primary" numberOfLines={2}>
+                <Text className="text-h3 font-bold text-text-primary" textBreakStrategy="balanced" lineBreakStrategyIOS="standard">
                   {headline}
                 </Text>
                 {subName ? (
-                  <Text className="text-body text-text-secondary" numberOfLines={1}>
+                  <Text className="text-body text-text-secondary">
                     {subName}
                   </Text>
                 ) : null}
@@ -575,6 +575,8 @@ function officerRowDetail(organization: ClientOrganization | null): string {
       return "Officer verification needed";
     case "handover_pending":
       return `${name} · Officer change in review`;
+    case "handover_rejected":
+      return `${name} · Officer change not approved`;
     case "confirmation_due":
       return `${name} · confirm they are still the officer`;
     default:

@@ -197,6 +197,20 @@ describe("the Organizations tab", () => {
     expect(screen.queryByText("Is Ana Reyes still your officer?")).toBeNull();
   });
 
+  it("keeps a rejected handover open with the existing officer and respects the available actions", async () => {
+    useSession.setState({ user: { ...ORG_USER, approvalCase: { ...ORG_USER.approvalCase!, status: "rejected" } } });
+    api.getOrganization.mockResolvedValue({
+      ...ORGANIZATION, actions: ["confirm_officer"],
+      approvalCase: { id: "apc_1", status: "rejected", version: 4 },
+    });
+    await renderInSafeArea(<OrganizationsScreen />);
+    expect(await screen.findByText("Change not approved")).toBeTruthy();
+    expect(screen.getByText("Confirm Ana Reyes is still the officer")).toBeTruthy();
+    expect(screen.queryByText("Review officer change")).toBeNull();
+    expect(screen.queryByText("No, change officer")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Statements" })).toBeTruthy();
+  });
+
   it("is closed to an account Operations has not approved as an organization", async () => {
     useSession.setState({ user: { ...ORG_USER, approvalCase: null } });
     api.getOrganization.mockResolvedValue(null);

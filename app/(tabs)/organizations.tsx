@@ -81,6 +81,21 @@ export default function OrganizationsScreen() {
     }, []),
   );
 
+  if (!approved && user?.accountType === "organization" && !organization &&
+      (orgStatus === "idle" || orgStatus === "loading" || orgStatus === "failed")) {
+    return (
+      <TabScreen>
+        <View className="gg-page gap-4 pt-2">
+          <OrganizationHeader onBack={() => router.navigate(ACCOUNT_ROUTE)} />
+          {orgStatus === "failed" ? (
+            <ErrorState label="Organization not loaded" body={orgError ?? "Try again when you’re online."}
+              onRetry={() => void useOrganization.getState().load()} />
+          ) : <SkeletonList count={3} />}
+        </View>
+      </TabScreen>
+    );
+  }
+
   if (!approved) {
     return (
       <TabScreen>
@@ -118,7 +133,7 @@ export default function OrganizationsScreen() {
           />
           {section === "statements" ? <Statements /> : (
             <View className="gap-4">
-              {state === "confirmation_due" ? (
+              {organization?.confirmationRequestedAt && organization.actions.includes("confirm_officer") && state !== "handover_pending" ? (
                 <OfficerReminderCard
                   organization={organization}
                   confirming={confirming}
@@ -126,7 +141,7 @@ export default function OrganizationsScreen() {
                   onConfirm={() => void useOrganization.getState().confirm()}
                 />
               ) : null}
-              {justConfirmed && state === "verified" ? (
+              {justConfirmed && !organization?.confirmationRequestedAt && organization?.currentOfficer ? (
                 <StatusChip
                   tone="success"
                   label={`${organization?.currentOfficer?.fullName ?? "Officer"} confirmed`}
@@ -135,7 +150,7 @@ export default function OrganizationsScreen() {
               ) : null}
 
               <AccountPartnerRows />
-              {orgStatus === "loading" && !organization ? (
+              {(orgStatus === "idle" || orgStatus === "loading") && !organization ? (
                 <SkeletonBlock className="h-40 w-full rounded-card" />
               ) : orgStatus === "failed" ? (
                 <ErrorState

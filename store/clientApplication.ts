@@ -34,6 +34,7 @@ import { userFacingError } from "@/lib/copy";
 import { FILE_PICKER_NEEDS_REBUILD, getDocumentPickerNative } from "@/lib/nativeModules";
 import { useOrganization } from "@/store/organization";
 import { useSession } from "@/store/session";
+import { onAccountChange } from "@/lib/ownedReads";
 
 /**
  * Where a client is in an organization or business application, or in an
@@ -573,3 +574,7 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
     set({ ...EMPTY });
   },
 }));
+
+// A route can stay mounted while an account signs out. Drop personal details,
+// document handles and late upload callbacks at the identity boundary.
+onAccountChange(() => useClientApplication.getState().reset());

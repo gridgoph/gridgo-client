@@ -44,6 +44,7 @@ const EMPTY = {
 };
 
 let readSequence = 0;
+let confirmationSequence = 0;
 
 function code(error: unknown): string | null {
   if (!(error instanceof api.ApiError)) return null;
@@ -56,7 +57,7 @@ export const useOrganization = create<OrganizationState>((set, get) => ({
 
   load: async () => {
     const ownerId = useSession.getState().user?.id ?? null;
-    if (!ownerId) return;
+    if (!ownerId || useSession.getState().signingOut) return;
     const sequence = ++readSequence;
     set((state) => ({
       // Another account's record is never shown while this one loads.
@@ -67,13 +68,30 @@ export const useOrganization = create<OrganizationState>((set, get) => ({
     try {
       const organization = await api.getOrganization();
       if (sequence !== readSequence || useSession.getState().user?.id !== ownerId) return;
-      set({ organization, status: "ready", error: null });
+      if (organization && organization.userId !== ownerId) {
+        confirmationSequence++;
+        set({ ...EMPTY, ownerId, status: "failed", error: "Check your account and try again." });
+        return;
+      }
+      const previous = get().organization;
+      const changed = organization?.currentOfficer?.id !== previous?.currentOfficer?.id ||
+        organization?.approvalCase?.version !== previous?.approvalCase?.version;
+      if (changed) confirmationSequence++;
+      set({
+        organization, status: "ready", error: null,
+        ...(changed ? { confirming: false, confirmError: null, justConfirmed: false } : {}),
+      });
     } catch (error) {
       if (sequence !== readSequence || useSession.getState().user?.id !== ownerId) return;
       // No organization record (a personal account), or an API from before
       // organizations: neither is a failure to show anyone.
       if (error instanceof api.ApiError && (error.status === 404 || error.status === 405)) {
-        set({ organization: null, status: "ready", error: null });
+        get().adopt(null);
+        return;
+      }
+      if (error instanceof api.ApiError && (error.status === 401 || error.status === 403)) {
+        confirmationSequence++;
+        set({ ...EMPTY, ownerId, status: "failed", error: "Check your organization access and try again." });
         return;
       }
       set({
@@ -83,19 +101,38 @@ export const useOrganization = create<OrganizationState>((set, get) => ({
     }
   },
 
-  adopt: (organization) =>
-    set({ organization, ownerId: useSession.getState().user?.id ?? null, status: "ready", error: null }),
+  adopt: (organization) => {
+    const { user, signingOut } = useSession.getState();
+    if (signingOut || !user || (organization && organization.userId !== user.id)) return;
+    readSequence++;
+    confirmationSequence++;
+    set({ ...EMPTY, organization, ownerId: user.id, status: "ready" });
+  },
 
   confirm: async () => {
-    const { organization, confirming } = get();
+    const { organization, confirming, ownerId } = get();
+    const { user, signingOut } = useSession.getState();
     const officerId = organization?.currentOfficer?.id;
-    if (confirming || !officerId) return false;
+    if (signingOut || !user || user.accountType !== "organization" || (user.accountStatus && user.accountStatus !== "active") ||
+        ownerId !== user.id || confirming || !officerId ||
+        !organization?.confirmationRequestedAt || !organization.actions.includes("confirm_officer") ||
+        organization.approvalCase?.status === "pending" || organization.approvalCase?.status === "suspended") return false;
+    const sequence = ++confirmationSequence;
+    const active = () => sequence === confirmationSequence && useSession.getState().user?.id === ownerId;
     set({ confirming: true, confirmError: null, justConfirmed: false });
     try {
       const next = await api.confirmOrganizationOfficer(officerId);
-      set({ organization: next, confirming: false, justConfirmed: true });
+      if (!active()) return false;
+      if (next?.userId !== ownerId || next.currentOfficer?.id !== officerId || next.confirmationRequestedAt) {
+        set({ confirming: false, confirmError: "Check the current officer and try again." });
+        void get().load();
+        return false;
+      }
+      readSequence++;
+      set({ organization: next, status: "ready", error: null, confirming: false, justConfirmed: true });
       return true;
     } catch (error) {
+      if (!active()) return false;
       set({
         confirming: false,
         confirmError:
@@ -108,7 +145,11 @@ export const useOrganization = create<OrganizationState>((set, get) => ({
     }
   },
 
-  reset: () => set({ ...EMPTY }),
+  reset: () => {
+    readSequence++;
+    confirmationSequence++;
+    set({ ...EMPTY });
+  },
 }));
 
 /**
@@ -123,8 +164,7 @@ export function useOwnOrganization(): ClientOrganization | null {
 
 // A different account, or nobody, signed in: drop the record outright.
 useSession.subscribe((state, previous) => {
-  if (state.user?.id !== previous.user?.id) {
-    readSequence++;
+  if ((state.signingOut && !previous.signingOut) || state.user?.id !== previous.user?.id) {
     useOrganization.getState().reset();
   }
 });
@@ -132,7 +172,7 @@ useSession.subscribe((state, previous) => {
 /**
  * Whether the signed-in client is an approved organization — the gate for the
  * Organizations tab. The organization record only matters during an officer
- * handover, when the case is pending again but the account is still approved.
+ * handover, including when the replacement is declined and the original officer stays.
  */
 export function useIsApprovedOrganization(): boolean {
   const user = useSession((s) => s.user);

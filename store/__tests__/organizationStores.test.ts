@@ -73,6 +73,54 @@ describe("the organization record", () => {
     expect(useOrganization.getState().organization?.confirmationRequestedAt).toBeNull();
   });
 
+  it("does not confirm for a different account or after the officer has changed", async () => {
+    useOrganization.getState().adopt(ORGANIZATION);
+    let finish!: (org: ClientOrganization) => void;
+    api.confirmOrganizationOfficer.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const confirming = useOrganization.getState().confirm();
+    expect(await useOrganization.getState().confirm()).toBe(false);
+    expect(api.confirmOrganizationOfficer).toHaveBeenCalledTimes(1);
+    useSession.setState({ user: null });
+    finish({ ...ORGANIZATION, confirmationRequestedAt: null });
+    expect(await confirming).toBe(false);
+    expect(useOrganization.getState()).toMatchObject({ confirming: false, justConfirmed: false, organization: null });
+    useOrganization.getState().adopt(ORGANIZATION);
+    expect(useOrganization.getState().organization).toBeNull();
+  });
+
+  it("keeps a newer officer record over earlier reads and writes", async () => {
+    useOrganization.getState().adopt(ORGANIZATION);
+    let read!: (org: ClientOrganization) => void;
+    let write!: (org: ClientOrganization) => void;
+    api.getOrganization.mockReturnValueOnce(new Promise((resolve) => { read = resolve; }));
+    api.confirmOrganizationOfficer.mockReturnValueOnce(new Promise((resolve) => { write = resolve; }));
+    const reload = useOrganization.getState().load();
+    const confirming = useOrganization.getState().confirm();
+    const next = { ...ORGANIZATION, currentOfficer: { ...ORGANIZATION.currentOfficer!, id: "next" } };
+    useOrganization.getState().adopt(next);
+    read(ORGANIZATION);
+    write({ ...ORGANIZATION, confirmationRequestedAt: null });
+    await reload;
+    expect(await confirming).toBe(false);
+    expect(useOrganization.getState()).toMatchObject({ organization: next, confirming: false, justConfirmed: false });
+  });
+
+  it("drops the cached officer when the API refuses access", async () => {
+    useOrganization.getState().adopt(ORGANIZATION);
+    api.getOrganization.mockRejectedValueOnce(new ApiError(403, { error: "membership_required" }));
+    await useOrganization.getState().load();
+    expect(useOrganization.getState()).toMatchObject({ status: "failed", organization: null });
+  });
+
+  it("honours a read-only record and drops unowned reads", async () => {
+    useOrganization.getState().adopt({ ...ORGANIZATION, actions: [] });
+    expect(await useOrganization.getState().confirm()).toBe(false);
+    expect(api.confirmOrganizationOfficer).not.toHaveBeenCalled();
+    api.getOrganization.mockResolvedValueOnce({ ...ORGANIZATION, userId: "another" });
+    await useOrganization.getState().load();
+    expect(useOrganization.getState()).toMatchObject({ organization: null, status: "failed" });
+  });
+
   it("re-reads when the officer changed under the question", async () => {
     api.getOrganization.mockResolvedValue(ORGANIZATION);
     await useOrganization.getState().load();

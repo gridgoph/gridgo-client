@@ -138,6 +138,22 @@ describe("an organization application", () => {
     expect(store().email.error).toContain("wrong or has expired");
   });
 
+  it("clears verification details on an account switch and ignores a late submission", async () => {
+    store().start({ mode: "apply", user: USER });
+    store().editPerson(PERSON);
+    let answer!: (user: User) => void;
+    api.submitClientApplication.mockReturnValueOnce(new Promise<User>((resolve) => { answer = resolve; }));
+    const sending = store().submit();
+    expect(store().submitting).toBe(true);
+    useSession.setState({ user: { ...USER, id: "different" } });
+    expect(store().draft.person.fullName).toBe("");
+    expect(store().loginEmail).toBe("");
+    answer(USER);
+    expect(await sending).toBe(false);
+    expect(useSession.getState().user?.id).toBe("different");
+    expect(store().submitting).toBe(false);
+  });
+
   it("lands on the account GRIDGO returns, still waiting for Operations", async () => {
     store().start({ mode: "apply", user: USER });
     const pending = { ...USER, approvalCase: { id: "apc_1", kind: "business_client" as const, status: "pending" as const, version: 1 } };

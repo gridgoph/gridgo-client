@@ -52,7 +52,7 @@ const DUE: ClientOrganization = {
   nextConfirmationAt: "2027-01-01T02:00:00Z",
   confirmationRequestedAt: "2026-10-01T02:00:00Z",
   approvalCase: { id: "apc_1", status: "approved", version: 3 },
-  actions: [],
+  actions: ["confirm_officer", "change_officer"],
 };
 
 function renderInSafeArea(ui: ReactElement) {

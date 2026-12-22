@@ -33,8 +33,8 @@ import {
  * `accountType` alone is not enough: sign-up lets a client *declare* an
  * organization, and only an approved case makes it one. During an officer
  * handover the case is pending again while the organization keeps its verified
- * officer and keeps ordering (5 Oct decision on #164) — so a pending case with
- * a current officer is still an approved organization.
+ * officer and keeps ordering. The same is true if Operations rejects the new
+ * officer. An initial application without a verified officer has no such access.
  */
 export function isApprovedOrganization(
   user: User | null,
@@ -42,9 +42,11 @@ export function isApprovedOrganization(
 ): boolean {
   if (!user || user.accountType !== "organization") return false;
   if (user.accountStatus && user.accountStatus !== "active") return false;
-  const status = user.approvalCase?.status;
+  if (organization && (organization.userId !== user.id || organization.approvalCase?.status === "suspended")) return false;
+  if (user.approvalCase?.kind !== "business_client") return false;
+  const status = user.approvalCase.status;
   if (status === "approved") return true;
-  return status === "pending" && Boolean(organization?.currentOfficer);
+  return (status === "pending" || status === "rejected") && Boolean(organization?.currentOfficer);
 }
 
 /* --------------------------------------------------------------------------
