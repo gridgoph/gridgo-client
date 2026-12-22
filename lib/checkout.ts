@@ -209,9 +209,6 @@ export type PlaceOrderBlocker =
   | "approval_signature"
   | "settings";
 
-/** Quiet helper on the basket lines. Swipe is not the only remove path. */
-export const SWIPE_TO_DELETE_HINT = "Swipe left to delete";
-
 /**
  * What still stands between the basket and a placed order.
  *

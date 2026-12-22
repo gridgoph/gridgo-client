@@ -4,7 +4,6 @@ import {
   movePriority,
   priorityDrag,
   isCompleteRanking,
-  rankOf,
   rankingSentence,
   sameRanking,
   togglePlacement,
@@ -48,15 +47,6 @@ describe("togglePlacement", () => {
   });
 });
 
-describe("rankOf", () => {
-  it("counts from one, and answers null for anything unplaced", () => {
-    const order: Priority[] = ["distance", "quality"];
-    expect(rankOf(order, "distance")).toBe(1);
-    expect(rankOf(order, "quality")).toBe(2);
-    expect(rankOf(order, "speed")).toBeNull();
-  });
-});
-
 describe("rankingSentence", () => {
   it("reads the finished order back in the order it matches on", () => {
     expect(rankingSentence(["speed", "distance", "cost", "quality"])).toBe(
@@ -84,7 +74,6 @@ describe("displayOrder", () => {
     const drawn = displayOrder(order);
 
     expect(drawn).toEqual(["quality", "speed", "distance", "cost"]);
-    expect(drawn.map((priority) => rankOf(order, priority))).toEqual([1, 2, 3, 4]);
   });
 
   it("puts what is not ranked yet underneath, in the usual order", () => {

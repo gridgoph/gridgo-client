@@ -56,12 +56,6 @@ export function isCompleteRanking(value: unknown): value is PriorityRanking {
   return true;
 }
 
-/** 1, 2 or 3. Null when this priority has not been placed yet. */
-export function rankOf(order: readonly Priority[], priority: Priority): number | null {
-  const index = order.indexOf(priority);
-  return index === -1 ? null : index + 1;
-}
-
 /**
  * Tap-to-place, the way the ranking screen builds an order.
  *

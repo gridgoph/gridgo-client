@@ -83,10 +83,6 @@ export function firstPhysicalInvoiceError(
   return null;
 }
 
-export function physicalInvoiceReady(draft: PhysicalInvoiceDraft): boolean {
-  return firstPhysicalInvoiceError(draft) == null;
-}
-
 /**
  * Whether Super Admin is accepting new printed-invoice requests.
  *
