@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useStore } from "zustand";
 
 import type { PaymentDraftStore } from "@/store/checkoutPayment";
 
@@ -13,7 +14,7 @@ export function useReceiptAmount(
   dueMinor: number | null,
   qrOpen = false,
 ): number | null {
-  const sentMinor = store((state) => (fileId ? state.receiptAmounts[fileId] : undefined));
+  const sentMinor = useStore(store, (state) => (fileId ? state.receiptAmounts[fileId] : undefined));
   useEffect(() => {
     store.getState().noteDue(dueMinor, qrOpen);
   }, [store, dueMinor, qrOpen]);

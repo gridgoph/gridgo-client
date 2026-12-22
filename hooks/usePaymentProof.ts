@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { useStore } from "zustand";
 
 import * as api from "@/lib/api";
 import { artworkErrorMessage, normalizeFileName } from "@/lib/artworkUpload";
@@ -47,11 +48,11 @@ export function usePaymentProof(
 ) {
   // Each form reads its own key's draft, bound or set aside, so a form left
   // mounted under another order's form still shows its receipt (review of #557).
-  const proof = paymentStore((state) => draftOf(state, cartId, "proof"));
-  const ocr = paymentStore((state) => draftOf(state, cartId, "ocr"));
-  const bind = paymentStore((state) => state.bind);
-  const setProof = paymentStore((state) => state.setProof);
-  const setOcr = paymentStore((state) => state.setOcr);
+  const proof = useStore(paymentStore, (state) => draftOf(state, cartId, "proof"));
+  const ocr = useStore(paymentStore, (state) => draftOf(state, cartId, "ocr"));
+  const bind = useStore(paymentStore, (state) => state.bind);
+  const setProof = useStore(paymentStore, (state) => state.setProof);
+  const setOcr = useStore(paymentStore, (state) => state.setOcr);
   const handleRef = useRef<api.UploadHandle | null>(null);
   /** The picked screenshot and its idempotency key: Try again sends the same file. */
   const lastRef = useRef<{ asset: PreparedAsset; key: string | null; reading: Promise<void> } | null>(null);

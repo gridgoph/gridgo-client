@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useStore } from "zustand";
 import { Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 
@@ -58,8 +59,8 @@ export function QrTopUpForm(props: Props) {
 function QrTopUpFields({ simulated = false, draftKey: owner, draft, amountMinor: amount, rejectionReason, paymentKind, afterConfirmed, primary, send, onConflict, settingsSource }: Props) {
   const proof = usePaymentProof(owner, draft);
   useFocusEffect(useCallback(() => { draft.getState().bind(owner); }, [draft, owner]));
-  const reference = draft((state) => (state.cartId === owner ? state.reference : ""));
-  const setReference = draft((state) => state.setReference);
+  const reference = useStore(draft, (state) => (state.cartId === owner ? state.reference : ""));
+  const setReference = useStore(draft, (state) => state.setReference);
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
