@@ -43,6 +43,8 @@ export function SignaturePad({ value, onChange, disabled = false, height = 180, 
   const [live, setLive] = useState<SignaturePoint[] | null>(null);
   // The stroke under the pen, read by the gesture's callbacks between renders.
   const stroke = useSharedValue<SignaturePoint[]>([]);
+  // The last finger left the pad by itself, rather than the system taking the touch.
+  const lifted = useSharedValue(false);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height: measured } = event.nativeEvent.layout;
@@ -71,20 +73,27 @@ export function SignaturePad({ value, onChange, disabled = false, height = 180, 
       .shouldCancelWhenOutside(false)
       .onBegin((event) => {
         const first = [point(event.x, event.y)];
+        lifted.set(false);
         stroke.set(first);
         setLive(first);
       })
       // The move that activates the pan arrives as `onStart`, every later one as `onUpdate`.
       .onStart((event) => extend(event.x, event.y))
       .onUpdate((event) => extend(event.x, event.y))
+      .onTouchesUp((event) => {
+        if (event.numberOfTouches === 0) lifted.set(true);
+      })
+      // A pan starts on iPhone and web only once the finger moves, so a still
+      // tap (the dot on an "i") ends as a failed gesture. Only a stroke the
+      // system took away is dropped.
       .onFinalize((_event, success) => {
         const done = stroke.get();
-        if (success && done.length) onChange({ width, height: tall, strokes: [...base.strokes, done] });
+        if ((success || lifted.get()) && done.length) onChange({ width, height: tall, strokes: [...base.strokes, done] });
         stroke.set([]);
         setLive(null);
       });
     return parentScroll ? gesture.blocksExternalGesture(parentScroll) : gesture;
-  }, [disabled, height, onChange, parentScroll, size, stroke, value]);
+  }, [disabled, height, lifted, onChange, parentScroll, size, stroke, value]);
 
   const strokes = [...(value?.strokes ?? []), ...(live ? [live] : [])];
   const blank = strokes.length === 0;
