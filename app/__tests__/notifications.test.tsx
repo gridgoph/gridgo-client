@@ -157,6 +157,25 @@ describe("NotificationsScreen", () => {
     expect(screen.getByLabelText(/Aug 9, .*(AM|PM)$/)).toBeTruthy();
   });
 
+  it("offers a visible action on a single standalone alert and recovers from an offline read", async () => {
+    const role = {
+      ...assignment, type: "role_changed", title: "Account access changed",
+      body: "Open GRIDGO to review the latest update.", orderId: undefined, orderTitle: undefined, orderState: undefined,
+    };
+    api.listNotifications.mockResolvedValue({ notifications: [role], snapshot: "ntf_1" });
+    api.markNotificationRead.mockRejectedValueOnce(new Error("offline"));
+    await renderInSafeArea(<NotificationsScreen />);
+    expect(await screen.findByText(role.title)).toBeTruthy();
+    expect(screen.queryByText(role.body)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Mark as read" }));
+    expect(await screen.findByText(/Couldn’t mark as read/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Mark as read" }));
+    await waitFor(() => expect(screen.queryByText(/Couldn’t mark as read/)).toBeNull());
+    expect(screen.queryByText("1 unread")).toBeNull();
+    expect(api.markNotificationRead).toHaveBeenCalledWith("ntf_1", true);
+    expect(api.markAllNotificationsRead).not.toHaveBeenCalled();
+  });
+
   it("marks an update read without a swipe, for anyone who cannot make one", async () => {
     await renderInSafeArea(<NotificationsScreen />);
 
@@ -237,7 +256,7 @@ describe("NotificationsScreen", () => {
     await renderInSafeArea(<NotificationsScreen />);
 
     expect(await screen.findByText("You are all caught up")).toBeTruthy();
-    expect(screen.getByText(/GRIDGO Office counter/)).toBeTruthy();
+    expect(screen.getByText(/pickup reminders/)).toBeTruthy();
   });
 
   it("draws a collect job as a counter docket, not a door delivery", async () => {

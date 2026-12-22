@@ -13,6 +13,7 @@ import { AppUpdateNotices } from "@/components/AppUpdateNotices";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { NotificationCard } from "@/components/NotificationCard";
+import { TabSticker } from "@/components/TabSticker";
 import { PushEnableCard } from "@/components/PushEnableCard";
 import { SkeletonList } from "@/components/Skeleton";
 import { businessApplicationSentBack } from "@/lib/accountProfile";
@@ -42,7 +43,6 @@ import {
   type NotificationGroup,
 } from "@/lib/notificationPresentation";
 import {
-  countUnreadGroups,
   isNotificationRead,
   useNotifications,
 } from "@/store/notifications";
@@ -66,7 +66,7 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
   const router = useRouter();
   const one = usePlatformSettings(s => s.settings?.oneOrderFlow?.enabled === true);
   const servicesOn = usePlatformSettings((s) => agreedRequestsOn(s.settings));
-  const { items, loading, error, refresh, readIds, markManyRead, markAllRead } =
+  const { items, loading, error, refresh, readIds, markManyRead, markAllRead, snapshot, readFailedIds } =
     useNotifications();
 
   useLiveRefresh(["notifications"], refresh, { refreshOnFocus: false });
@@ -77,13 +77,18 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
     }, [refresh]),
   );
 
-  const unreadCount = countUnreadGroups(items, readIds);
   const applicationSentBack = useSession((state) => businessApplicationSentBack(state.user));
   const accountType = useSession((state) => state.user?.accountType);
   const applicationNoticeId = openApplicationNoticeId(items, applicationSentBack);
   const requests = usePendingRequests();
   const waitingRequests = new Set(requests.filter((row) => row.actionBy === "client").map((row) => row.id));
   const { needYou, updates } = partitionInbox(items, { applicationNoticeId, waitingRequests });
+  const unread = [...needYou, ...updates].filter((group) =>
+    isGroupUnread(group, (item) => isNotificationRead(item, readIds)),
+  );
+  const unreadCount = unread.length;
+  const single = unreadCount === 1 ? unread[0] : null;
+  const markLabel = single ? "Mark as read" : "Mark all as read";
   const splitInbox = needYou.length > 0 && updates.length > 0;
   // A long inbox is drawn top first (`useRowsInSteps`); the two lanes are one
   // list, cut where the drawing has reached. A parent that does not say
@@ -231,15 +236,15 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
             <View className="h-2 w-2 rounded-pill bg-action-yellow" aria-hidden />
             <Text className="text-body font-medium text-text-secondary">{`${unreadCount} unread`}</Text>
           </View>
-          {unreadCount > 1 ? (
+          {single || snapshot ? (
             <Pressable
-              onPress={() => void markAllRead()}
+              onPress={() => single ? void markManyRead(single.items.map((item) => item.id)) : void markAllRead()}
               accessibilityRole="button"
-              accessibilityLabel="Mark all as read"
+              accessibilityLabel={markLabel}
               className="gg-touch justify-center"
               style={({ pressed }) => (pressed ? { opacity: 0.6 } : undefined)}
             >
-              <Text className="text-body font-bold text-text-primary">Mark all as read</Text>
+              <Text className="text-body font-bold text-text-primary">{markLabel}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -251,6 +256,11 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
         who dismissed the ask elsewhere, or refused it months ago, always
         has a way back. It draws nothing once permission is granted.
       */}
+      {unread.some(({ latest }) => readFailedIds.includes(latest.id)) && !error ? (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-body text-error">
+          Couldn’t mark as read. Try again.
+        </Text>
+      ) : null}
       <PushEnableCard />
 
       {error ? (
@@ -287,8 +297,9 @@ export function NotificationInbox({ scrolled = true }: { scrolled?: boolean }) {
 
       {!items.length && !loading && !error ? (
         <EmptyState
+          illustration={<TabSticker name="notifications" size={42} focused />}
           title="You are all caught up"
-          body="When Operations needs your artwork, a job is ready at the GRIDGO Office counter, or a rider is bringing one to your door, the update lands here."
+          body="You’ll see order updates, pickup reminders and messages here."
         />
       ) : null}
     </>

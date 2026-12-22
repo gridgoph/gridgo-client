@@ -4,14 +4,11 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Clock,
-  MapPin,
   PackageCheck,
   SquarePen,
   Star,
   TicketPercent,
   Upload,
-  Wallet,
   type LucideIcon,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
@@ -58,15 +55,12 @@ const DOT_SIZE = 8;
 const DOT_TOP = 6;
 
 const CALLOUT_ICONS = {
-  wallet: Wallet,
-  clock: Clock,
   upload: Upload,
   "square-pen": SquarePen,
   "package-check": PackageCheck,
   star: Star,
   ticket: TicketPercent,
-  "map-pin": MapPin,
-} satisfies Record<NotificationCalloutIcon, LucideIcon>;
+} satisfies Record<Exclude<NotificationCalloutIcon, "wallet" | "clock" | "map-pin">, LucideIcon>;
 
 /** Semantic tone → the theme colour it is drawn in. `neutral` carries no signal. */
 const TONE_TOKEN = {
@@ -180,7 +174,8 @@ export function NotificationCard({ group, read, onOpen, onMarkRead, applicationN
     presented.reference ? orderReferenceSpoken(notification.orderId) : null,
     exact,
   ]
-    .filter(Boolean)
+    .filter((value): value is string => Boolean(value))
+    .map((value) => value.replace(/\.$/, ""))
     .join(". ");
 
   return (
@@ -302,14 +297,18 @@ export function NotificationCard({ group, read, onOpen, onMarkRead, applicationN
 function Callout({ callout }: { callout: NotificationCallout }) {
   const colors = useThemeColors();
   const color = colors[TONE_TOKEN[callout.tone]];
-  const Icon = CALLOUT_ICONS[callout.icon];
-  const wallet = callout.icon === "wallet";
+  const { icon } = callout;
+  const symbol = () => {
+    if (icon === "wallet" || icon === "clock" || icon === "map-pin") {
+      return <PrintSticker name={icon === "map-pin" ? "pin" : icon} size={32} />;
+    }
+    const Icon = CALLOUT_ICONS[icon];
+    return <Icon size={22} color={color} strokeWidth={2} />;
+  };
 
   return (
     <View testID="notification-callout" className="flex-row items-center gap-2.5 rounded-field bg-surface-variant p-2.5">
-      <View aria-hidden>
-        {wallet ? <PrintSticker name="wallet" size={32} /> : <Icon size={22} color={color} strokeWidth={2} />}
-      </View>
+      <View aria-hidden>{symbol()}</View>
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-body font-bold text-text-primary">{callout.title}</Text>
         {callout.detail ? (
