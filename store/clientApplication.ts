@@ -4,6 +4,8 @@ import * as api from "@/lib/api";
 import type { PreparedAsset } from "@/lib/upload/compress";
 import { startUpload } from "@/lib/upload/send";
 import type { ClientOrganization, User } from "@/lib/api";
+import { serverNow } from "@/lib/serverClock";
+import { otpReady } from "@/lib/otp";
 import { normalizeFileName } from "@/lib/artworkUpload";
 import {
   applicantPerson,
@@ -83,6 +85,7 @@ export type ClientApplicationState = {
     phase: EmailPhase;
     code: string;
     resendAfter: string | null;
+    expiresAt: string | null;
     error: string | null;
   };
   submitting: boolean;
@@ -120,7 +123,11 @@ export type ClientApplicationState = {
   reset: () => void;
 };
 
-const EMPTY_EMAIL = { phase: "idle" as EmailPhase, code: "", resendAfter: null, error: null };
+const EMPTY_EMAIL = { phase: "idle" as EmailPhase, code: "", resendAfter: null, expiresAt: null, error: null };
+
+function expired(expiresAt: string | null) {
+  return !!expiresAt && Date.parse(expiresAt) <= serverNow().getTime();
+}
 
 const EMPTY = {
   mode: "apply" as ApplicationMode,
@@ -369,7 +376,7 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
     const problem = stepProblem(step.id, state.draft, {
       mode: state.mode,
       checklist: currentChecklist(state),
-      emailVerified: state.email.phase === "verified",
+      emailVerified: state.email.phase === "verified" && !expired(state.email.expiresAt),
       today: manilaToday(),
       sentBack: state.sentBack,
     });
@@ -390,7 +397,10 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
     set({ index: state.index + 1, showProblem: false, notice: null });
   },
 
-  back: () => set((state) => ({ index: Math.max(0, state.index - 1), showProblem: false, notice: null })),
+  back: () => set((state) => ({
+    index: Math.max(0, state.index - 1), showProblem: false, notice: null,
+    email: state.email.code ? { ...state.email, code: "" } : state.email,
+  })),
 
   goTo: (step) =>
     set((state) => {
@@ -491,13 +501,14 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
 
   sendCode: async () => {
     const { email, loginEmail } = get();
-    if (email.phase === "sending" || email.phase === "verifying") return;
+    if (email.phase === "sending" || email.phase === "verifying" ||
+        (email.resendAfter && Date.parse(email.resendAfter) > serverNow().getTime())) return;
     const mine = scope;
-    set({ email: { ...email, phase: "sending", error: null } });
+    set({ email: { ...email, phase: "sending", error: null }, notice: null });
     try {
       const sent = await api.requestOrganizationEmailCode(loginEmail);
       if (mine !== scope) return;
-      set({ email: { phase: "sent", code: "", resendAfter: sent.resendAfter, error: null } });
+      set({ email: { phase: "sent", code: "", resendAfter: sent.resendAfter, expiresAt: sent.expiresAt, error: null } });
     } catch (error) {
       if (mine !== scope) return;
       set((state) => ({
@@ -515,13 +526,16 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
 
   verifyCode: async () => {
     const { email } = get();
-    if (email.phase !== "sent") return;
+    if (email.phase !== "sent" || !otpReady(email.code) || expired(email.expiresAt)) return;
     const mine = scope;
     set({ email: { ...email, phase: "verifying", error: null } });
     try {
-      await api.verifyOrganizationEmailCode(email.code);
+      const result = await api.verifyOrganizationEmailCode(email.code);
       if (mine !== scope) return;
-      set((state) => ({ email: { ...state.email, phase: "verified", error: null }, showProblem: false }));
+      set((state) => ({
+        email: { ...state.email, phase: "verified", code: "", expiresAt: result.expiresAt, error: null },
+        showProblem: false,
+      }));
     } catch (error) {
       if (mine !== scope) return;
       set((state) => ({
@@ -538,6 +552,10 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
   submit: async () => {
     const state = get();
     if (state.submitting || openPicker) return false;
+    if (state.steps.some((step) => step.id === "email") && expired(state.email.expiresAt)) {
+      get().goTo("email");
+      return false;
+    }
     const mine = scope;
     const checklist = currentChecklist(state);
     if (checklist.some(({ key }) => state.uploads[key]?.phase === "sending" ||

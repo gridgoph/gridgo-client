@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { OtpCodeStep } from "@/components/auth/OtpCodeStep";
 
@@ -28,8 +28,39 @@ describe("OtpCodeStep", () => {
     expect(screen.queryByText("Recovery code")).toBeNull();
     expect(screen.queryByText("Check your email")).toBeNull();
 
-    fireEvent.changeText(field, "12-34-56");
+    await fireEvent.changeText(field, "12-34-56");
     expect(onChangeCode).toHaveBeenCalledWith("123456");
+  });
+
+  it("uses the API countdown only when supplied and keeps a stable accessible action", async () => {
+    jest.useFakeTimers();
+    try {
+      const onResend = jest.fn();
+      await render(
+        <OtpCodeStep
+          heading="Email verification"
+          body="Check your inbox."
+          code=""
+          onChangeCode={() => undefined}
+          onSubmit={() => undefined}
+          onResend={onResend}
+          resendAfter={new Date(Date.now() + 1_750).toISOString()}
+          busy={false}
+          submitLabel="Verify email"
+        />,
+      );
+      const resend = () => screen.getByRole("button", { name: "Resend code" });
+      expect(resend()).toBeDisabled();
+      expect(screen.getByText("Resend in 2s")).toBeOnTheScreen();
+      await fireEvent.press(resend());
+      expect(onResend).not.toHaveBeenCalled();
+      await act(() => jest.advanceTimersByTime(2_000));
+      expect(resend()).toBeEnabled();
+      await fireEvent.press(resend());
+      expect(onResend).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("treats GRIDGO adopt as busy, not only Clerk fetching", async () => {

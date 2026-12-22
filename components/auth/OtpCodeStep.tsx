@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { useThemeColors } from "@/hooks/useTheme";
+import { serverNow } from "@/lib/serverClock";
 import { normalizeOtp, OTP_LENGTH, otpReady } from "@/lib/otp";
 
 type Props = {
@@ -13,6 +14,8 @@ type Props = {
   onSubmit: () => void;
   /** Omit when Clerk did not mail a code (TOTP / backup). */
   onResend?: () => void;
+  /** Optional API deadline. Other identity providers control their own resend policy. */
+  resendAfter?: string | null;
   busy: boolean;
   submitLabel: string;
   busyLabel?: string;
@@ -32,6 +35,7 @@ export function OtpCodeStep({
   onChangeCode,
   onSubmit,
   onResend,
+  resendAfter,
   busy,
   submitLabel,
   busyLabel = "Checking…",
@@ -104,18 +108,7 @@ export function OtpCodeStep({
           />
         </View>
         {onResend ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Resend code"
-            disabled={busy}
-            accessibilityState={{ disabled: busy }}
-            onPress={onResend}
-            className="gg-touch -mt-1 self-start justify-center"
-          >
-            <Text className={busy ? "text-button text-text-muted" : "text-button text-text-primary"}>
-              Resend code
-            </Text>
-          </Pressable>
+          <ResendControl key={resendAfter} deadline={resendAfter} onPress={onResend} busy={busy} />
         ) : null}
       </View>
 
@@ -127,5 +120,40 @@ export function OtpCodeStep({
         onPress={onSubmit}
       />
     </View>
+  );
+}
+
+function secondsLeft(deadline?: string | null) {
+  const due = deadline ? Date.parse(deadline) : NaN;
+  return Number.isFinite(due) ? Math.max(0, Math.ceil((due - serverNow().getTime()) / 1000)) : 0;
+}
+
+function ResendControl({ deadline, onPress, busy }: {
+  deadline?: string | null;
+  onPress: () => void;
+  busy: boolean;
+}) {
+  const [remaining, setRemaining] = useState(() => secondsLeft(deadline));
+  const waiting = remaining > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setRemaining(secondsLeft(deadline)), 1000);
+    return () => clearInterval(timer);
+  }, [deadline, waiting]);
+  const disabled = busy || waiting;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Resend code"
+      accessibilityValue={waiting ? { text: `Available in ${remaining} seconds` } : undefined}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
+      onPress={onPress}
+      className="gg-touch -mt-1 self-start justify-center"
+    >
+      <Text className={disabled ? "text-button text-text-secondary" : "text-button text-text-primary"}>
+        {waiting ? `Resend in ${remaining}s` : "Resend code"}
+      </Text>
+    </Pressable>
   );
 }

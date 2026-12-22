@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -67,4 +67,33 @@ it("starts at the new officer and says the current one stays until Operations ap
   expect(screen.getByText("Use the address on the ID.")).toBeOnTheScreen();
   await fireEvent.changeText(screen.getByLabelText("Date of birth"), "20040919");
   expect(useClientApplication.getState().draft.person.dateOfBirth).toBe("2004-09-19");
+});
+
+it("moves an expired review back to email without requesting another code or erasing answers", async () => {
+  jest.useFakeTimers();
+  try {
+    useSession.setState({
+      user: { id: "u1", email: "pta@school.edu.ph", name: "Ana Reyes", role: "client", accountType: "organization" },
+      loading: false, source: "clerk",
+    });
+    useOrganization.setState({ organization: ORGANIZATION, ownerId: "u1", status: "ready" });
+    await renderInSafeArea(<OfficerHandoverScreen />);
+    await act(() => {
+      useClientApplication.getState().editPerson({ fullName: "Sam QA" });
+      useClientApplication.setState({
+        index: 3,
+        email: { phase: "verified", expiresAt: new Date(Date.now() + 5_000).toISOString(), resendAfter: null, code: "", error: null },
+      });
+    });
+    expect(screen.getByText("Send for review")).toBeOnTheScreen();
+    expect(screen.getByText(/Submit by .*Manila time/)).toBeOnTheScreen();
+    await act(() => jest.advanceTimersByTime(5_100));
+    expect(screen.queryByText("Send for review")).toBeNull();
+    await fireEvent.press(screen.getByText("Verify email again"));
+    expect(screen.getByText("Code expired")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Send new code" })).toBeEnabled();
+    expect(useClientApplication.getState().draft.person.fullName).toBe("Sam QA");
+  } finally {
+    jest.useRealTimers();
+  }
 });

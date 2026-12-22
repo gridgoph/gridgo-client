@@ -27,6 +27,8 @@ import { SkeletonBlock, SkeletonLine } from "@/components/Skeleton";
 import { StatusChip } from "@/components/StatusChip";
 import { FormField } from "@/components/form/FormField";
 import { TextField } from "@/components/form/TextField";
+import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
+import { holdUntilTime } from "@/lib/reschedule";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { CalendarDateField } from "@/components/form/CalendarDateField";
 import { calendarDayFromPicker, localPickerDay } from "@/lib/calendarDay";
@@ -116,6 +118,12 @@ export function ApplicationFlow({
   const stepId = step?.id ?? "account";
   const last = index === steps.length - 1;
   const organizationTrack = mode !== "apply" || draft.accountType === "organization";
+  const now = useServerDeadlineNow(email.expiresAt);
+  const emailExpired = !!email.expiresAt && Date.parse(email.expiresAt) <= now;
+  const emailVerified = email.phase === "verified" && !emailExpired;
+  const emailUntil = holdUntilTime(email.expiresAt);
+  const submitBy = emailUntil ? `Submit by ${emailUntil} (Manila time).` : "Submit before the code expires.";
+  const needsCode = last && organizationTrack && !emailVerified;
   const checklist = currentChecklist(state);
   const today = manilaToday();
   const accountShown = showProblem && stepId === "account" ? accountProblems(draft) : {};
@@ -235,7 +243,8 @@ export function ApplicationFlow({
 
   // The code box carries its own button; a second one under it would be two
   // primaries for one action.
-  const codeOpen = stepId === "email" && (email.phase === "sent" || email.phase === "verifying");
+  const codeOpen = stepId === "email" && (email.phase === "verifying" ||
+    (!emailExpired && (email.phase === "sent" || (email.phase === "sending" && !!email.resendAfter))));
 
   return (
     <FormScreen
@@ -581,35 +590,31 @@ export function ApplicationFlow({
           codeOpen ? (
             <OtpCodeStep
               heading="Enter the code"
-              body={`We sent a 6-digit code to ${loginEmail}. It works for 10 minutes.`}
+              body={`Check ${loginEmail} for your 6-digit code.${emailUntil ? ` Use it by ${emailUntil} (Manila time).` : ""}`}
               code={email.code}
               onChangeCode={setCode}
               onSubmit={() => void verifyCode()}
               onResend={() => void sendCode()}
-              busy={email.phase === "verifying"}
+              resendAfter={email.resendAfter}
+              busy={email.phase === "verifying" || email.phase === "sending"}
               submitLabel="Verify email"
-              busyLabel="Checking…"
-              error={email.error ? <Text className="text-body text-error">{email.error}</Text> : null}
+              busyLabel={email.phase === "sending" ? "Sending code…" : "Checking…"}
+              error={email.error ? <Text accessibilityRole="alert" className="text-body text-error">{email.error}</Text> : null}
             />
           ) : (
             <StepShell
-              heading="Verify the organization email"
-              body="We’ll send a code to the shared sign-in email your organization passes between officers."
+              heading={emailVerified ? "Email verified" : emailExpired ? "Code expired" : "Verify email"}
+              body={
+                emailVerified ? submitBy : emailExpired
+                  ? "Your answers and files are still here. Request another code to continue."
+                  : "We’ll send a 6-digit code to this address. You’ll have 10 minutes to submit."
+              }
             >
-              <EmailPanel email={loginEmail} verified={email.phase === "verified"} />
-              {email.error ? <Text className="text-body text-error">{email.error}</Text> : null}
-              {showProblem && email.phase !== "verified" ? (
-                <Text className="text-caption text-error">Verify the email to continue.</Text>
+              <EmailPanel email={loginEmail} />
+              {email.error ? <Text accessibilityRole="alert" className="text-body text-error">{email.error}</Text> : null}
+              {!emailVerified && !emailExpired ? (
+                <Text className="text-caption text-text-secondary">To switch emails, edit Your details first.</Text>
               ) : null}
-              {email.phase === "verified" ? (
-                <Text className="text-caption text-text-muted">
-                  Send the application in the next 10 minutes, or you will need a new code.
-                </Text>
-              ) : (
-                <Text className="text-caption text-text-muted">
-                  Codes expire in 10 minutes. To switch emails, edit Your details first.
-                </Text>
-              )}
             </StepShell>
           )
         ) : null}
@@ -686,12 +691,19 @@ export function ApplicationFlow({
 
             {organizationTrack ? (
               <View className="gap-2">
-                <Text className="text-caption text-text-muted">Organization email</Text>
+                <Text className="text-caption text-text-secondary">Organization email</Text>
+                <Text selectable className="text-body text-text-primary">{loginEmail || "—"}</Text>
                 <View className="flex-row flex-wrap items-center gap-2">
-                  <Text className="text-body-lg text-text-primary">{loginEmail || "—"}</Text>
-                  {email.phase === "verified" ? (
-                    <StatusChip tone="success" label="Verified" icon="circle-check" />
-                  ) : null}
+                  {emailVerified ? (
+                    <>
+                      <StatusChip tone="success" label="Verified" icon="circle-check" />
+                      <Text className="text-caption text-text-secondary">{submitBy}</Text>
+                    </>
+                  ) : (
+                    <Text accessibilityRole="alert" className="text-body text-error">
+                      {emailExpired ? "Code expired. Verify again to send." : "Verify your email to send."}
+                    </Text>
+                  )}
                 </View>
               </View>
             ) : null}
@@ -703,26 +715,22 @@ export function ApplicationFlow({
         ) : null}
 
         {notice ? (
-          notice.tone === "error" && last ? (
-            <ErrorState
-              label="Not sent"
-              body={notice.message}
-              retryLabel="Try again"
-              onRetry={() => void finish()}
-            />
-          ) : (
-            <Text className={notice.tone === "error" ? "text-body text-error" : "text-body text-text-secondary"}>
-              {notice.message}
-            </Text>
-          )
+          <Text
+            accessibilityRole={notice.tone === "error" ? "alert" : undefined}
+            className={notice.tone === "error" ? "text-body text-error" : "text-body text-text-secondary"}
+          >
+            {notice.message}
+          </Text>
         ) : null}
 
         <View className="gap-3">
-          {stepId === "email" && email.phase === "idle" ? (
-            <PrimaryButton label="Send code" onPress={() => void sendCode()} />
-          ) : stepId === "email" && email.phase === "sending" ? (
+          {codeOpen ? null : stepId === "email" && email.phase === "sending" ? (
             <PrimaryButton label="Sending code…" disabled />
-          ) : codeOpen ? null : last ? (
+          ) : stepId === "email" && !emailVerified ? (
+            <PrimaryButton label={emailExpired ? "Send new code" : "Send code"} onPress={() => void sendCode()} />
+          ) : needsCode && !submitting ? (
+            <PrimaryButton label="Verify email again" onPress={() => goTo("email")} />
+          ) : last ? (
             <PrimaryButton label={primaryLabel} disabled={submitting} onPress={() => void finish()} />
           ) : (
             <PrimaryButton label={primaryLabel} onPress={continueStep} />
@@ -735,7 +743,7 @@ export function ApplicationFlow({
   );
 }
 
-function EmailPanel({ email, verified }: { email: string; verified: boolean }) {
+function EmailPanel({ email }: { email: string }) {
   return (
     <View className="gg-card gap-2">
       <View className="flex-row items-center gap-2">
@@ -743,7 +751,6 @@ function EmailPanel({ email, verified }: { email: string; verified: boolean }) {
         <Text className="min-w-0 flex-1 text-caption text-text-secondary">Organization sign-in email</Text>
       </View>
       <Text selectable className="text-body font-medium text-text-primary">{email || "—"}</Text>
-      {verified ? <StatusChip tone="success" label="Verified" icon="circle-check" /> : null}
     </View>
   );
 }

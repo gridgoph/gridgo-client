@@ -142,7 +142,47 @@ describe("an organization application", () => {
     store().setCode("123456");
     await store().verifyCode();
     expect(api.verifyOrganizationEmailCode).toHaveBeenCalledWith("123456");
-    expect(store().email.phase).toBe("verified");
+    expect(store().email).toMatchObject({ phase: "verified", code: "", expiresAt: "x" });
+  });
+
+  it("honors resend and verification deadlines and keeps the draft after timeout", async () => {
+    jest.useFakeTimers();
+    try {
+      store().start({ mode: "handover", user: USER, organization: ORGANIZATION });
+      store().editPerson(PERSON);
+      useClientApplication.setState({ index: 2 });
+      const start = Date.now();
+      const resendAfter = new Date(start + 60_000).toISOString();
+      const expiresAt = new Date(start + 600_000).toISOString();
+      api.requestOrganizationEmailCode.mockResolvedValue({ expiresAt, resendAfter });
+      api.verifyOrganizationEmailCode.mockResolvedValue({ verified: true, expiresAt });
+
+      await store().sendCode();
+      await store().sendCode();
+      expect(api.requestOrganizationEmailCode).toHaveBeenCalledTimes(1);
+      store().setCode("123");
+      await store().verifyCode();
+      expect(api.verifyOrganizationEmailCode).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(590_000);
+      store().setCode("123456");
+      await store().verifyCode();
+      store().next();
+      expect(store().index).toBe(3);
+      jest.advanceTimersByTime(10_000);
+      expect(await store().submit()).toBe(false);
+      expect(api.handoverOrganizationOfficer).not.toHaveBeenCalled();
+      expect(store().index).toBe(2);
+      expect(store().draft.person).toEqual(PERSON);
+      store().next();
+      expect(store().index).toBe(2);
+      await store().sendCode();
+      expect(api.requestOrganizationEmailCode).toHaveBeenCalledTimes(2);
+      store().setCode("987654");
+      await store().verifyCode();
+      expect(api.verifyOrganizationEmailCode).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("says a wrong code plainly and clears it for the next try", async () => {
