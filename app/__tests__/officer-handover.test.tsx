@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -56,8 +56,15 @@ it("starts at the new officer and says the current one stays until Operations ap
   await renderInSafeArea(<OfficerHandoverScreen />);
 
   expect(screen.getByText("Who is the new officer?")).toBeTruthy();
-  expect(screen.getByText(/Ana Reyes stays the officer of record until Operations approves them/)).toBeTruthy();
+  expect(screen.getByText(/Ana Reyes stays responsible until Operations approves the change/)).toBeTruthy();
   // A new person: nothing of the current officer is filled in.
   expect(screen.getByLabelText("Full name").props.value).toBe("");
   expect(useClientApplication.getState().expectedVersion).toBe(7);
+  await fireEvent.press(screen.getByText("Continue"));
+  expect(screen.getByText("Use the name on the ID.")).toBeOnTheScreen();
+  await fireEvent.changeText(screen.getByLabelText("Full name"), "Sam QA");
+  expect(screen.queryByText("Use the name on the ID.")).toBeNull();
+  expect(screen.getByText("Use the address on the ID.")).toBeOnTheScreen();
+  await fireEvent.changeText(screen.getByLabelText("Date of birth"), "20040919");
+  expect(useClientApplication.getState().draft.person.dateOfBirth).toBe("2004-09-19");
 });

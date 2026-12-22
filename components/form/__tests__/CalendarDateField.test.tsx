@@ -17,6 +17,29 @@ it("keeps a day literal through the device-local picker", () => {
   expect(calendarDayFromPicker(new Date(2026, 11, 31, 23, 59))).toBe("2026-12-31");
 });
 
+it.each([
+  ["2027-01-01", undefined, "2026-12-21", "2026-12-21"],
+  ["2026-01-01", "2026-12-22", undefined, "2026-12-22"],
+] as const)("starts the native calendar inside the permitted dates for %s", async (value, minimumDay, maximumDay, initial) => {
+  const open = jest.fn();
+  const native = jest.fn(() => null);
+  const change = jest.fn();
+  jest.mocked(getDateTimePickerNative).mockReturnValue({
+    default: native, DateTimePickerAndroid: { open },
+  } as unknown as NonNullable<ReturnType<typeof getDateTimePickerNative>>);
+  await renderScreen(<CalendarDateField
+    value={value} minimumDay={minimumDay} maximumDay={maximumDay} onChange={change} accessibilityLabel="Day"
+  />);
+  await fireEvent.press(screen.getByRole("button", { name: "Open calendar for Day" }));
+  const calls = (Platform.OS === "ios" ? native : open).mock.calls;
+  expect(calls.at(-1)?.[0]).toEqual(expect.objectContaining({
+    value: localPickerDay(initial),
+    minimumDate: minimumDay ? localPickerDay(minimumDay) : undefined,
+    maximumDate: maximumDay ? localPickerDay(maximumDay) : undefined,
+  }));
+  expect(change).not.toHaveBeenCalled();
+});
+
 it("opens the native date control and commits only a confirmed day", async () => {
   const open = jest.fn();
   const change = jest.fn();

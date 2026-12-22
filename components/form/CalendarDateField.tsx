@@ -18,11 +18,13 @@ type Props = {
   inputRef?: Ref<TextInput>;
   onNext?: () => void;
   editable?: boolean;
+  minimumDay?: string;
+  maximumDay?: string;
 };
 
 /** Date only. The number pad also works on older builds without the native picker. */
 export function CalendarDateField({
-  value, onChange, accessibilityLabel, invalid, inputRef, onNext, editable = true,
+  value, onChange, accessibilityLabel, invalid, inputRef, onNext, editable = true, minimumDay, maximumDay,
 }: Props) {
   const theme = useThemeName();
   const colors = useThemeColors();
@@ -31,17 +33,23 @@ export function CalendarDateField({
   const [draft, setDraft] = useState<Date | null>(null);
   const [fallback, setFallback] = useState(false);
   const hasCalendar = Platform.OS === "ios" ? !!NativeDate : Platform.OS === "android" && !!picker?.DateTimePickerAndroid;
+  const minimumDate = minimumDay ? localPickerDay(minimumDay) : undefined;
+  const maximumDate = maximumDay ? localPickerDay(maximumDay) : undefined;
+  const pickedDay = localPickerDay(value);
+  const initial = minimumDate && pickedDay < minimumDate ? minimumDate :
+    maximumDate && pickedDay > maximumDate ? maximumDate : pickedDay;
   const open = () => {
     if (!editable) return;
     Keyboard.dismiss();
-    const date = localPickerDay(value);
     if (Platform.OS === "ios") {
-      setDraft(date);
+      setDraft(initial);
       return;
     }
     picker?.DateTimePickerAndroid?.open({
       mode: "date",
-      value: date,
+      value: initial,
+      minimumDate,
+      maximumDate,
       onValueChange: (_event, picked) => onChange(calendarDayFromPicker(picked)),
       onError: () => setFallback(true),
     });
@@ -88,7 +96,9 @@ export function CalendarDateField({
               display="inline"
               themeVariant={theme}
               accentColor={colors.textPrimary}
-              value={draft ?? localPickerDay(value)}
+              value={draft ?? initial}
+              minimumDate={minimumDate}
+              maximumDate={maximumDate}
               onValueChange={(_event, picked) => setDraft(picked)}
             />
             <PrimaryButton label="Use date" disabled={!draft || !editable} onPress={() => {

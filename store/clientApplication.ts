@@ -353,7 +353,7 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
         // Changing track changes the checklist; a new key keeps a retry of the
         // old answers from being mistaken for this one.
         ...(typeChanged ? { idempotencyKey: api.newIdempotencyKey() } : {}),
-        showProblem: false,
+        showProblem: patch.accountType && patch.accountType !== state.draft.accountType ? false : state.showProblem,
         notice: null,
       };
     }),
@@ -361,7 +361,6 @@ export const useClientApplication = create<ClientApplicationState>((set, get) =>
   editPerson: (patch) =>
     set((state) => ({
       draft: { ...state.draft, person: { ...state.draft.person, ...patch } },
-      showProblem: false,
       notice: null,
     })),
 

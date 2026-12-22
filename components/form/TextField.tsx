@@ -90,6 +90,7 @@ export function TextField({
       textContentType={textContentType}
       secureTextEntry={secureTextEntry}
       autoCorrect={autoCorrect}
+      submitBehavior={multiline && returnKeyType === "next" && onSubmitEditing ? "submit" : undefined}
       onSubmitEditing={onSubmitEditing}
       onFocus={onFocus}
       onBlur={onBlur}

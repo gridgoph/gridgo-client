@@ -7,11 +7,11 @@ import {
   LoaderCircle,
   LockKeyhole,
 } from "lucide-react-native";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
-import { StatusChip } from "@/components/StatusChip";
+import { PrintSticker } from "@/components/PrintSticker";
 import { UploadBar, useSlowCheck } from "@/components/upload/UploadBar";
 import { useThemeColors } from "@/hooks/useTheme";
 import {
@@ -36,12 +36,12 @@ export function StepShell({
   children: ReactNode;
 }) {
   return (
-    <View className="gap-6">
-      <View className="gap-3">
-        <Text className="text-h1 text-text-primary" accessibilityRole="header">
+    <View className="gap-4">
+      <View className="gap-2">
+        <Text className="text-h2 text-text-primary" accessibilityRole="header">
           {heading}
         </Text>
-        <Text className="text-body-lg text-text-secondary">{body}</Text>
+        <Text className="text-body text-text-secondary">{body}</Text>
       </View>
       {children}
     </View>
@@ -202,37 +202,24 @@ export function ChecklistProgress({ done, total }: { done: number; total: number
 export function SentBackCard({ sentBack }: { sentBack: SentBack }) {
   const keys = sentBackKeys(sentBack);
   return (
-    <View className="gg-card gap-3" testID="sent-back-card">
-      <StatusChip tone="error" label="Not approved" icon="circle-x" />
-      <Text className="text-body-lg font-medium text-text-primary">
-        {keys.length
-          ? `Operations asked for ${keys.length === 1 ? "one document" : `${keys.length} documents`} again`
-          : "Operations sent your application back"}
-      </Text>
-      {keys.length ? (
-        <View className="gap-2">
-          {keys.map((key) => (
-            <View key={key} className="flex-row gap-2">
-              <Text className="text-body text-text-primary" aria-hidden>
-                •
-              </Text>
-              <Text className="min-w-0 flex-1 text-body text-text-primary">
-                <Text className="font-medium">{DOCUMENTS[key].label}</Text>
-                {sentBack.documents[key]?.note ? `: ${sentBack.documents[key]?.note}` : ""}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : (
-        <Text className="text-body text-text-primary">
-          {sentBack.reason ? `Operations said: ${sentBack.reason}` : "Operations did not approve the last application."}
+    <View className="gap-2 border-l-2 border-error pl-3" testID="sent-back-card">
+      <View className="flex-row items-center gap-2">
+        <PrintSticker name="folder" size={24} />
+        <Text className="min-w-0 flex-1 text-body font-bold text-text-primary" accessibilityRole="header">
+          {keys.length ? `Replace ${keys.length === 1 ? "one document" : `${keys.length} documents`}` : "Changes requested"}
         </Text>
-      )}
-      <Text className="text-caption text-text-muted">
-        {keys.length
-          ? `Everything else you sent is kept and filled in. Upload ${keys.length === 1 ? "that one" : "those"} again, then send the application.`
-          : "Everything you sent is filled in. Fix what they asked for, then send the application again."}
-      </Text>
+      </View>
+      {sentBack.reason ? (
+        <Text className="text-body text-text-secondary">{sentBack.reason}</Text>
+      ) : !keys.length ? (
+        <Text className="text-body text-text-secondary">Check your details and documents before sending again.</Text>
+      ) : null}
+      {keys.map((key) => (
+        <Text key={key} className="text-body text-text-secondary">
+          <Text className="font-medium text-text-primary">{DOCUMENTS[key].label}</Text>
+          {sentBack.documents[key]?.note ? ` · ${sentBack.documents[key]?.note}` : ""}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -243,6 +230,7 @@ export function SentBackCard({ sentBack }: { sentBack: SentBack }) {
  * nothing depends on colour.
  */
 export function DocumentRow({
+  fieldRef,
   item,
   uploaded,
   upload,
@@ -252,6 +240,7 @@ export function DocumentRow({
   onRemove,
   onRetry,
 }: {
+  fieldRef?: Ref<View>;
   item: ChecklistItem;
   uploaded: UploadedDocument | undefined;
   upload: DocumentUpload | undefined;
@@ -309,6 +298,8 @@ export function DocumentRow({
           ? "gap-3 rounded-card border border-error bg-surface p-4"
           : "gap-3 rounded-card border border-outline bg-surface p-4"
       }
+      ref={fieldRef}
+      collapsable={false}
       testID={`document-${item.key}`}
     >
       <View className="flex-row items-start gap-3">
