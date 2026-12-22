@@ -5,7 +5,7 @@ import { useMyFiles } from "@/store/myFiles";
 import { useCoverSpine } from "@/store/coverSpine";
 import { useExpress } from "@/store/express";
 import { useExpressGroup } from "@/store/expressGroup";
-import { claimAppleRevocation, forgetAppleRevocation } from "@/store/accountDeletion";
+import { claimAppleRevocation, forgetAppleRevocation, useAccountDeletion } from "@/store/accountDeletion";
 import { useCart } from "@/store/cart";
 import { useListingDraft } from "@/store/listingDraft";
 import { useCashPayment, useCheckoutPayment, useOrderPayment } from "@/store/checkoutPayment";
@@ -468,6 +468,7 @@ useSession.subscribe((state, previous) => {
   if (state.user !== previous.user) accountReadSequence++;
   if ((state.signingOut && !previous.signingOut) || state.user?.id !== previous.user?.id) {
     usePrivacyRequests.getState().reset();
+    useAccountDeletion.getState().reset();
   }
   // The basket goes on a real sign-out, and when a different account signs in
   // (`claim`). An empty `user` alone is neither: every launch starts with one

@@ -1,11 +1,12 @@
 import { useSession as useClerkSession, useUser } from "@clerk/expo";
 import { router } from "expo-router";
 import { useEffect } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 
 import { DangerButton } from "@/components/DangerButton";
 import { ErrorState } from "@/components/ErrorState";
 import { FormScreen } from "@/components/FormScreen";
+import { Pressable } from "@/components/Pressable";
 import { LoadingOverlay } from "@/components/LoadingOverlay";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { StatusChip } from "@/components/StatusChip";
@@ -37,7 +38,7 @@ const APPLE_NEXT_LABEL = {
 /**
  * Delete account: what it means, then proof that it is the account holder.
  *
- * Reached only from Danger zone on Your details. Nothing leaves the phone
+ * Reached from Your details and Your data. Nothing leaves the phone
  * until Clerk has re-checked the person on this session — the password for an
  * account that has one, an emailed code for a Google-only account — and only
  * then is a `deletion` request sent to the privacy queue
@@ -151,7 +152,7 @@ export default function DeleteAccountScreen() {
             </View>
           ) : null}
           <SecondaryButton
-            label="Back to your details"
+            label="Go back"
             disabled={appleWorking || apple === "pending"}
             onPress={() => router.back()}
           />
@@ -161,25 +162,25 @@ export default function DeleteAccountScreen() {
   }
 
   const askingForCode = method === "email_code" && !codeSent && !confirmed;
+  const ready = confirmed || (method === "password" ? secret.length > 0 : /^\d{6}$/.test(secret));
 
   return (
     <FormScreen
       overlay={<LoadingOverlay visible={busy != null} label={busy ? BUSY_LABEL[busy] : ""} />}
     >
-      <View className="gg-page gap-8 pb-16 pt-4">
-        <View className="gap-3">
+      <View className="gg-page gap-5 pb-12 pt-4">
+        <View className="gap-2">
           <Text className="text-h2 text-text-primary" accessibilityRole="header">
-            Delete your GRIDGO account
+            Before you delete
+          </Text>
+          <Text className="text-body-lg text-text-primary">
+            You’ll lose your sign-in, personal data and access to all GRIDGO apps. Deletion cannot be undone.
           </Text>
           <Text className="text-body text-text-secondary">
-            Operations will delete your GRIDGO sign-in and personal data. You will lose access
-            across GRIDGO apps, and deletion cannot be undone.
+            You can still use your account while Operations reviews your request.
           </Text>
+          <Text className="pt-2 text-button text-text-primary" accessibilityRole="header">Records we keep</Text>
           <Text className="text-body text-text-secondary">{RETENTION_NOTE}</Text>
-          <Text className="text-body text-text-secondary">
-            This sends a request that Operations handle by hand. Your account stays available
-            while it is reviewed.
-          </Text>
           {withApple ? (
             <Text className="text-body text-text-secondary">
               You sign in with Apple. Once the request is sent, Apple asks you to sign in once
@@ -189,7 +190,7 @@ export default function DeleteAccountScreen() {
         </View>
 
         <View className="gap-4">
-          <Text className="text-overline text-text-muted">CONFIRM IT IS YOU</Text>
+          <Text className="text-button text-text-primary" accessibilityRole="header">Confirm your identity</Text>
 
           {confirmed ? (
             <Text className="text-body text-text-secondary">
@@ -199,23 +200,20 @@ export default function DeleteAccountScreen() {
           ) : method === "password" ? (
             <FormField
               label="Your password"
-              helper="The one you sign in to GRIDGO with. GRIDGO checks it with your sign-in and never stores it."
+              helper="GRIDGO checks your sign-in without storing your password."
               error={fieldError}
             >
               <PasswordField
                 value={secret}
                 onChangeText={setSecret}
                 accessibilityLabel="Your password"
-                placeholder="Your password"
                 textContentType="password"
-                returnKeyType="go"
-                onSubmitEditing={() => void submit(method, session, appleOwner)}
+                returnKeyType="done"
               />
             </FormField>
           ) : askingForCode ? (
             <Text className="text-body text-text-secondary">
-              This account signs in with Google, so it has no password. GRIDGO will email a
-              6-digit code to {email || "the address you sign in with"} to confirm it is you.
+              We’ll send a 6-digit code to {email || "your sign-in email"} to verify your identity.
             </Text>
           ) : (
             <View className="gap-3">
@@ -233,8 +231,7 @@ export default function DeleteAccountScreen() {
                   textContentType="oneTimeCode"
                   maxLength={6}
                   autoCorrect={false}
-                  returnKeyType="go"
-                  onSubmitEditing={() => void submit(method, session, appleOwner)}
+                  returnKeyType="done"
                 />
               </FormField>
               <Pressable
@@ -243,7 +240,7 @@ export default function DeleteAccountScreen() {
                 hitSlop={12}
                 disabled={busy != null}
                 onPress={() => void emailCode(session)}
-                className="self-start"
+                className="gg-touch self-start justify-center"
               >
                 <Text className="text-caption font-medium text-brand">Send another code</Text>
               </Pressable>
@@ -257,7 +254,7 @@ export default function DeleteAccountScreen() {
           {askingForCode ? (
             <SecondaryButton
               label={busy === "emailing" ? "Emailing…" : "Email me a code"}
-              disabled={busy != null}
+              disabled={!isLoaded || busy != null}
               onPress={() => void emailCode(session)}
             />
           ) : (
@@ -271,7 +268,7 @@ export default function DeleteAccountScreen() {
                       ? "Send the request again"
                       : "Delete my account"
               }
-              disabled={busy != null}
+              disabled={!isLoaded || !ready || busy != null}
               onPress={() => void submit(method, session, appleOwner)}
             />
           )}

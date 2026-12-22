@@ -68,6 +68,18 @@ describe("the deletion request waits on the person proving it is them", () => {
     expect(useAccountDeletion.getState().sent).toBe(true);
   });
 
+  it("restores the verification field after the previous confirmation expires", async () => {
+    const s = session();
+    useAccountDeletion.setState({ confirmedAt: Date.now() - 60 * 60 * 1000 });
+    await useAccountDeletion.getState().submit("password", s);
+    expect(useAccountDeletion.getState().confirmedAt).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    useAccountDeletion.getState().setSecret("secret-pass");
+    await useAccountDeletion.getState().submit("password", s);
+    await useAccountDeletion.getState().submit("password", s);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("retries a failed send without asking for the proof again", async () => {
     const s = session();
     send.mockRejectedValueOnce(new Error("offline"));
