@@ -1,6 +1,7 @@
-import { type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import type { ReactNode, Ref } from "react";
+import { useWindowDimensions, type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
+import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
+import { useState, type ReactNode, type Ref } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Screen, type Edge } from "@/components/Screen";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -85,23 +86,40 @@ export function FormScreen({
   bottomOffset = KEYBOARD_CARET_GAP,
 }: Props) {
   const colors = useThemeColors();
+  const { bottom } = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [barHeight, setBarHeight] = useState(0);
+  // The scroll view already reserves space for this sibling. Raise compact
+  // actions with the keyboard and allow for their measured height when
+  // revealing a field. A tall summary must leave room to type.
+  const lift = !!footer && barHeight > 0 && barHeight <= height / 4;
 
   return (
     <Screen edges={edges}>
       <KeyboardAwareScrollView
+        testID="form-scroll"
         ref={scrollRef as never}
         overScrollMode={overScrollMode}
         onScroll={onScroll}
         scrollEventThrottle={onScroll ? 64 : undefined}
         style={{ flex: 1, backgroundColor: colors.canvas }}
         contentContainerStyle={contentContainerStyle}
-        bottomOffset={bottomOffset}
+        bottomOffset={bottomOffset + (lift ? barHeight : 0)}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={KEYBOARD_DISMISS_MODE}
       >
         {children}
       </KeyboardAwareScrollView>
-      {footer}
+      {footer ? (
+        <KeyboardStickyView
+          testID="form-actions"
+          enabled={lift}
+          offset={{ opened: edges.includes("bottom") ? bottom : 0 }}
+          onLayout={({ nativeEvent }) => setBarHeight(Math.ceil(nativeEvent.layout.height))}
+        >
+          {footer}
+        </KeyboardStickyView>
+      ) : null}
       {overlay}
     </Screen>
   );
