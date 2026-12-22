@@ -126,7 +126,11 @@ it("offers no empty save when every contact is already listed", async () => {
   await renderScreen(<MemberListScreen />);
   expect(screen.getByText("No new contacts")).toBeOnTheScreen();
   expect(screen.queryByText(/^Save /)).toBeNull();
-  expect(screen.getByText("See who is waiting")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByText("See who is waiting"));
+  expect(mockDismissTo).toHaveBeenCalledWith("/organization/waiting");
+  expect(mockReplace).not.toHaveBeenCalled();
+  await screen.unmount();
+  expect(useMemberListDraft.getState().rows).toEqual([]);
 });
 
 it("requires confirmation before removing a person, including a duplicate", async () => {

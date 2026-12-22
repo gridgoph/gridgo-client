@@ -33,7 +33,9 @@ export default function MemberListScreen() {
   const scroll = useRef<ScrollView>(null);
   useEffect(
     () => () => {
-      if (useMemberListDraft.getState().step === "saved") useMemberListDraft.getState().reset();
+      const draft = useMemberListDraft.getState();
+      const nothingNew = draft.step === "checked" && !draft.totals.readyCount && !draft.fixes.length;
+      if (draft.step === "saved" || nothingNew) draft.reset();
     },
     [],
   );
@@ -325,7 +327,7 @@ function Checked() {
             onPress={() => void store.save()}
           />
         ) : !issues && alreadyListedCount ? (
-          <PrimaryButton label="See who is waiting" onPress={() => router.replace(MEMBER_WAITING_ROUTE)} />
+          <PrimaryButton label="See who is waiting" onPress={() => router.dismissTo(MEMBER_WAITING_ROUTE)} />
         ) : null}
         <SecondaryButton label="Back to the list" disabled={busy} onPress={store.backToChoose} />
       </View>
@@ -373,7 +375,7 @@ function Saved() {
       ) : null}
       <View className="gap-2">
         <PrimaryButton label="Done" onPress={() => router.dismissTo(MEMBER_INVITE_ROUTE)} />
-        <SecondaryButton label="See who is waiting" onPress={() => router.replace(MEMBER_WAITING_ROUTE)} />
+        <SecondaryButton label="See who is waiting" onPress={() => router.dismissTo(MEMBER_WAITING_ROUTE)} />
       </View>
     </>
   );
