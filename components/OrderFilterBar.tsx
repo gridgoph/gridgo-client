@@ -1,7 +1,7 @@
-import { PrintSticker } from "@/components/PrintSticker";
-import { Check, ChevronDown, X } from "lucide-react-native";
+import { SearchField } from "@/components/form/SearchField";
+import { Check, ChevronDown } from "lucide-react-native";
 import { useState } from "react";
-import { ScrollView, Text, TextInput, View, type TextStyle } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { Sheet } from "@/components/Sheet";
@@ -59,44 +59,16 @@ export function OrderFilterBar({
   shown,
 }: Props) {
   const colors = useThemeColors();
-  const [focused, setFocused] = useState(false);
   const [sorting, setSorting] = useState(false);
 
   return (
     <View className="gap-2">
-      <View
-        className={
-          focused
-            ? "flex-row items-center gap-2 rounded-pill border-2 border-accent bg-surface px-3"
-            : "flex-row items-center gap-2 rounded-pill border border-outline bg-surface px-3"
-        }
-      >
-        <PrintSticker name="search" size={23} />
-        <TextInput
-          className="min-h-12 flex-1 text-body text-text-primary"
-          style={NO_NATIVE_OUTLINE}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          value={query}
-          onChangeText={onQueryChange}
-          placeholder="Find a job"
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          accessibilityLabel="Find a job by name or specification"
-        />
-        {query ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-            onPress={() => onQueryChange("")}
-            className="gg-touch items-center justify-center"
-          >
-            <X size={18} color={colors.textSecondary} strokeWidth={2} />
-          </Pressable>
-        ) : null}
-      </View>
+      <SearchField
+        value={query}
+        onChange={onQueryChange}
+        placeholder="Find a job"
+        label="Find a job by name, reference or specification"
+      />
 
       {/* Bled to the screen edge: the page's own 16px inset moves onto the
           scrolling content, so a chip that continues past the edge reads as
@@ -223,6 +195,3 @@ function FilterChip({
     </Pressable>
   );
 }
-
-/** RN Web draws its own focus ring; the field already has one. */
-const NO_NATIVE_OUTLINE = { outline: "none" } as unknown as TextStyle;

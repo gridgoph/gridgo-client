@@ -14,6 +14,7 @@
 
 import type { Order } from "@/lib/api";
 import { needsClientNow, type ServerClock } from "@/lib/actionable";
+import { orderReference } from "@/lib/orderReference";
 import { orderTotalMinor } from "@/lib/orderState";
 import { balanceDue, downpaymentDue } from "@/lib/payment";
 
@@ -147,7 +148,9 @@ export function filterCounts(orders: Order[], clock?: ServerClock): Record<Order
  * shows, so a client copying what they can see must find the job.
  */
 function haystack(order: Order): string {
-  return [order.title, order.size, order.material, order.finish, order.artworkName]
+  const reference = orderReference(order.id);
+  return [order.title, order.size, order.material, order.finish, order.artworkName,
+    order.id, reference && `#${reference}`]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();

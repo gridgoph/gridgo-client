@@ -1,7 +1,9 @@
 import { router, useFocusEffect } from "expo-router";
-import { ChevronRight, Search, X } from "lucide-react-native";
+import { ChevronRight } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
-import { Text, TextInput, View, type TextStyle } from "react-native";
+import { Text, View } from "react-native";
+
+import { SearchField } from "@/components/form/SearchField";
 
 import { PrintSticker } from "@/components/PrintSticker";
 import { PrimaryButton } from "@/components/PrimaryButton";
@@ -228,7 +230,13 @@ function Requests({ label }: { label: string }) {
       {requests.error ? (
         <NotFresh message={requests.error} onRetry={() => void useOrganizationMembers.getState().loadRequests()} />
       ) : null}
-      <SearchField value={query} onChange={setQuery} label={requests.nextCursor ? "Search loaded requests by name" : "Search requests by name"} />
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        label={requests.nextCursor ? "Search loaded requests by name" : "Search requests by name"}
+        placeholder={requests.nextCursor ? "Search this list" : "Find a person"}
+        maxLength={120}
+      />
       {!matches.length ? <Text className="text-body text-text-muted">No matching requests here.</Text> : null}
       {matches.map((request) => (
         <RequestCard
@@ -345,7 +353,7 @@ function Members() {
 
   return (
     <View className="gap-3">
-      <SearchField value={query} onChange={store.setQuery} />
+      <SearchField value={query} onChange={store.setQuery} label="Search members" maxLength={120} />
       <Filters filter={filter} counts={query.trim() ? null : counts} onChange={store.setFilter} />
       {list.error && list.rows.length ? <NotFresh message={list.error} onRetry={() => void store.loadMembers()} /> : null}
 
@@ -397,49 +405,6 @@ function Members() {
           onAction={() => router.push(MEMBER_INVITE_ROUTE)}
         />
       )}
-    </View>
-  );
-}
-
-const NO_NATIVE_OUTLINE = { outlineStyle: "none" } as unknown as TextStyle;
-
-function SearchField({ value, onChange, label = "Search members" }: { label?: string; value: string; onChange: (value: string) => void }) {
-  const colors = useThemeColors();
-  const [focused, setFocused] = useState(false);
-  return (
-    <View
-      className={
-        focused
-          ? "flex-row items-center gap-3 rounded-field border-2 border-accent bg-surface px-3"
-          : "flex-row items-center gap-3 rounded-field border border-outline bg-surface px-3"
-      }
-    >
-      <Search size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
-      <TextInput
-        className="min-h-12 flex-1 text-body text-text-primary"
-        style={NO_NATIVE_OUTLINE}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        value={value}
-        onChangeText={onChange}
-        placeholder={label}
-        placeholderTextColor={colors.textMuted}
-        accessibilityLabel={label}
-        autoCapitalize="none"
-        autoCorrect={false}
-        maxLength={120}
-        returnKeyType="search"
-      />
-      {value ? (
-        <Pressable
-          onPress={() => onChange("")}
-          accessibilityRole="button"
-          accessibilityLabel="Clear search"
-          className="gg-touch -mr-3 items-center justify-center"
-        >
-          <X size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
-        </Pressable>
-      ) : null}
     </View>
   );
 }

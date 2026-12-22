@@ -58,7 +58,7 @@ describe("OrderFilterBar", () => {
   it("offers every order in words, and each says what it does", async () => {
     await render(<Harness />);
 
-    fireEvent.press(screen.getByLabelText(/^Sort: recently updated/i));
+    await fireEvent.press(screen.getByLabelText(/^Sort: recently updated/i));
 
     // The sheet mounts on the state change, so wait for it rather than
     // asserting on the frame the press happened in.
@@ -72,8 +72,8 @@ describe("OrderFilterBar", () => {
     const onSort = jest.fn();
     await render(<Harness onSort={onSort} />);
 
-    fireEvent.press(screen.getByLabelText(/^Sort: recently updated/i));
-    fireEvent.press(await screen.findByLabelText(/^Highest price\./));
+    await fireEvent.press(screen.getByLabelText(/^Sort: recently updated/i));
+    await fireEvent.press(await screen.findByLabelText(/^Highest price\./));
 
     expect(onSort).toHaveBeenCalledWith("price");
     // The closed control carries the new order, so the screen never has to be
@@ -94,9 +94,19 @@ describe("OrderFilterBar", () => {
   it("counts what is actually on screen, in the client's own words", async () => {
     const many = await render(<Harness shown={3} />);
     expect(screen.getByText("3 jobs")).toBeTruthy();
-    many.unmount();
+    await many.unmount();
 
     await render(<Harness shown={1} />);
     expect(screen.getByText("1 job")).toBeTruthy();
+  });
+
+  it("clears the same search box without leaving the order list", async () => {
+    await render(<Harness />);
+    const field = screen.getByLabelText("Find a job by name, reference or specification");
+    await fireEvent.changeText(field, "Leaflets");
+    expect(screen.getByDisplayValue("Leaflets")).toBe(field);
+    await fireEvent.press(screen.getByLabelText("Clear search"));
+    expect(screen.getByPlaceholderText("Find a job")).toBe(field);
+    expect(screen.queryByLabelText("Clear search")).toBeNull();
   });
 });
