@@ -1,4 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { ChevronRight } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
@@ -11,6 +12,7 @@ import { EventStatusChip, PACK_NOTE, PackButton, PackNotice } from "@/components
 import { NotFresh, PartnerGate, ProblemLine, TextButton } from "@/components/organization/MemberParts";
 import { Screen } from "@/components/Screen";
 import { SkeletonBlock } from "@/components/Skeleton";
+import { useThemeColors } from "@/hooks/useTheme";
 import { formatPhp } from "@/lib/api";
 import { manilaDay } from "@/lib/organization";
 import { countOf, EVENT_EDIT_ROUTE } from "@/lib/organizationMembers";
@@ -63,6 +65,7 @@ export default function EventScreen() {
 }
 
 function EventDetail({ event }: { event: OrganizationEventDetail }) {
+  const colors = useThemeColors();
   const deleting = useOrganizationEvents((s) => s.deleting);
   const deleteError = useOrganizationEvents((s) => s.deleteError);
   const [asking, setAsking] = useState(false);
@@ -71,15 +74,17 @@ function EventDetail({ event }: { event: OrganizationEventDetail }) {
 
   return (
     <>
-      <View className="flex-row items-center gap-3">
-        <PrintSticker name="events" size={42} />
-        <View className="min-w-0 flex-1 gap-1">
-          <Text className="text-h3 text-text-primary" accessibilityRole="header">{event.name}</Text>
+      <View className="gap-2">
+        <View className="flex-row items-center gap-3">
+          <PrintSticker name="events" size={40} />
+          <Text className="min-w-0 flex-1 text-h3 text-text-primary" accessibilityRole="header">{event.name}</Text>
+        </View>
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
           <Text className="text-body text-text-secondary">
             {countOf(event.orderCount, "order", "orders")} · {formatPhp(event.totalMinor)}
           </Text>
+          <EventStatusChip status={event.status} />
         </View>
-        <EventStatusChip status={event.status} />
       </View>
 
       {event.orders.length ? (
@@ -91,22 +96,20 @@ function EventDetail({ event }: { event: OrganizationEventDetail }) {
               accessibilityHint="Open order details"
               onPress={() => router.push(`/order/${order.orderId}`)}
               style={({ pressed }) => pressed ? { opacity: 0.65 } : undefined}
-              className={index ? "flex-row items-start gap-3 border-t border-outline-subtle px-4 py-3" : "flex-row items-start gap-3 px-4 py-3"}
+              className={index ? "flex-row items-center gap-2 border-t border-outline-subtle px-4 py-3" : "flex-row items-center gap-2 px-4 py-3"}
               accessible
             >
-              <View className="min-w-0 flex-1 gap-0.5">
-                <Text className="text-body font-bold text-text-primary">
-                  {order.product || "Print order"}
-                </Text>
-                <Text className="text-caption text-text-muted">
+              <View className="min-w-0 flex-1 gap-1">
+                <View className="flex-row flex-wrap justify-between gap-x-3 gap-y-1">
+                  <Text className="text-body font-bold text-text-primary">{order.product || "Print order"}</Text>
+                  <Text className="text-body font-bold text-text-primary">{formatPhp(order.amountMinor)}</Text>
+                </View>
+                <Text className="text-caption text-text-secondary">
                   {[manilaDay(order.date) ?? order.date, orderReference(order.orderId)].filter(Boolean).join(" · ")}
                 </Text>
                 {order.closed ? null : <Text className="text-caption text-text-secondary">Still in progress</Text>}
               </View>
-              <View className="max-w-[46%] items-end gap-1">
-                <Text className="text-body font-bold text-text-primary">{formatPhp(order.amountMinor)}</Text>
-                <Text className="text-caption font-medium text-text-secondary">View order →</Text>
-              </View>
+              <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
             </Pressable>
           ))}
         </View>
@@ -120,7 +123,7 @@ function EventDetail({ event }: { event: OrganizationEventDetail }) {
         <View className="gg-panel gap-2">
           <View className="flex-row items-center gap-2">
             <PrintSticker name="receipt" size={26} />
-            <Text className="text-body font-bold text-text-primary">Event statement</Text>
+            <Text className="min-w-0 flex-1 text-body font-bold text-text-primary">Event statement</Text>
           </View>
           {closed ? (
             <>

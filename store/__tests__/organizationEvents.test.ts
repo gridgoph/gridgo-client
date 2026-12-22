@@ -137,3 +137,53 @@ it("does not restore a previous officer's deletion error after an account change
   expect(await store().remove()).toBe(false);
   expect(store()).toMatchObject({ event: null, deleteError: null });
 });
+
+it("never turns an edit into a new event after a stale response and deletion", async () => {
+  store().startForm(EVENT);
+  api.updateOrganizationEvent.mockRejectedValueOnce(refused(409, { error: "organization_event_stale" }));
+  api.getOrganizationEvent.mockRejectedValueOnce(refused(404, { error: "organization_event_not_found" }));
+  expect(await store().save()).toBeNull();
+  expect(store().event).toBeNull();
+  api.createOrganizationEvent.mockResolvedValueOnce(EVENT);
+  expect(await store().save()).toBeNull();
+  expect(api.createOrganizationEvent).not.toHaveBeenCalled();
+});
+
+it("removes only the unavailable order and respects earlier conflicts on the next save", async () => {
+  store().startForm(null);
+  store().setName("Workshop");
+  for (const id of ["missing", "taken", "ok"]) store().togglePicked(id);
+  api.createOrganizationEvent
+    .mockRejectedValueOnce(refused(409, { error: "event_order_already_recorded", orderIds: ["taken"] }))
+    .mockRejectedValueOnce(refused(404, { error: "event_order_not_found", orderId: "missing" }))
+    .mockResolvedValueOnce(EVENT);
+  expect(await store().save()).toBeNull();
+  expect(await store().save()).toBeNull();
+  store().togglePicked("taken");
+  expect(store().picked).toEqual(["ok"]);
+  expect(await store().save()).toBe(EVENT.id);
+  expect(api.createOrganizationEvent).toHaveBeenLastCalledWith("Workshop", ["ok"]);
+});
+
+it("prevents adding a 201st order while still allowing a replacement", () => {
+  store().startForm(null);
+  for (let i = 0; i <= 200; i++) store().togglePicked(String(i));
+  expect(store().picked).toHaveLength(200);
+  store().togglePicked("0");
+  store().togglePicked("200");
+  expect(store().picked).toContain("200");
+  expect(store().picked).toHaveLength(200);
+});
+
+it("recovers an edit when the latest version was temporarily unavailable", async () => {
+  store().startForm(EVENT);
+  api.updateOrganizationEvent.mockRejectedValue(refused(409, { error: "organization_event_stale" }));
+  api.getOrganizationEvent.mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ ...EVENT, version: 3, name: "Updated" });
+  expect(await store().save()).toBeNull();
+  expect(store().saving).toBe(false);
+  expect(store().saveError).toMatch(/Could not refresh/);
+  expect(await store().save()).toBeNull();
+  expect(store()).toMatchObject({ saving: false, name: "Updated", event: { version: 3 } });
+  expect(api.createOrganizationEvent).not.toHaveBeenCalled();
+});

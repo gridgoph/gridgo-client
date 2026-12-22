@@ -4,7 +4,7 @@ import { listOrders, type Order } from "@/lib/api";
 import { refusalCode, saveSignedInFile } from "@/lib/fileSave";
 import { privateFileScope } from "@/lib/privateFileScope";
 import { ownedReads } from "@/lib/ownedReads";
-import { memberErrorMessage, refusal } from "@/lib/organizationMembers";
+import { EVENT_ORDER_LIMIT, memberErrorMessage, refusal } from "@/lib/organizationMembers";
 import * as events from "@/lib/organizationMembersApi";
 import type { OrganizationEvent, OrganizationEventDetail } from "@/lib/organizationMembersApi";
 import { EXPORT_NEEDS_REBUILD } from "@/lib/statementExport";
@@ -29,6 +29,8 @@ type State = {
   ordersStatus: ReadStatus;
   ordersError: string | null;
   /** The form: what the event will be called and hold. */
+  /** An unavailable edit must never fall through to creation on retry. */
+  editingId: string | null;
   name: string;
   picked: string[];
   /** Orders another event already holds, learned when GRIDGO said so. */
@@ -63,6 +65,7 @@ const empty = () => ({
   orders: [] as Order[],
   ordersStatus: "idle" as ReadStatus,
   ordersError: null,
+  editingId: null,
   name: "",
   picked: [] as string[],
   taken: [] as string[],
@@ -77,9 +80,12 @@ const empty = () => ({
 const reads = ownedReads();
 let packSequence = 0;
 
-function takenOrders(error: unknown): string[] {
-  const body = (error as { body?: unknown } | null)?.body as { orderIds?: unknown } | undefined;
-  return Array.isArray(body?.orderIds) ? body.orderIds.filter((id): id is string => typeof id === "string") : [];
+function rejectedOrders(error: unknown, picked: string[]): string[] {
+  const body = (error as { body?: { orderId?: unknown; orderIds?: unknown } } | null)?.body;
+  if (refusal(error) === "event_order_not_found") return picked.filter((id) => id === body?.orderId);
+  const ids = body?.orderIds;
+  if (refusal(error) !== "event_order_already_recorded" || !Array.isArray(ids)) return [];
+  return picked.filter((id) => ids.includes(id));
 }
 
 /** "Founders Night" → "founders-night", for the file the officer keeps. */
@@ -100,7 +106,7 @@ export const useOrganizationEvents = create<State>((set, get) => ({
   },
 
   open: async (id, conflict) => {
-    if (get().event?.id !== id) {
+    if (get().event?.id !== id || (!conflict && get().saving)) {
       reads.cancel("save");
       reads.cancel("delete");
       set({ saving: false, deleting: false });
@@ -123,13 +129,17 @@ export const useOrganizationEvents = create<State>((set, get) => ({
       const event = result.value;
       set({
         event, eventStatus: "ready",
-        ...(conflict === "save" ? { name: event.name, picked: event.orders.map((row) => row.orderId) } : {}),
+        ...(conflict === "save" ? { saving: false, name: event.name, picked: event.orders.map((row) => row.orderId), taken: [] } : {}),
       });
     } else {
       const error = result.ok ? null : result.error;
       const unavailable = result.ok || refusal(error) === "organization_event_not_found";
       set({
         ...(unavailable ? { event: null } : {}),
+        ...(conflict === "save" ? {
+          saving: false,
+          saveError: unavailable ? null : "Could not refresh this event. Check your connection and try again.",
+        } : {}),
         eventStatus: "failed",
         eventError: memberErrorMessage(error, unavailable ? "This event is unavailable." : "Check your connection and try again."),
       });
@@ -157,6 +167,7 @@ export const useOrganizationEvents = create<State>((set, get) => ({
     reads.cancel("delete");
     set({
       event, saving: false, deleting: false, deleteError: null,
+      editingId: event?.id ?? null,
       name: event?.name ?? "",
       picked: event?.orders.map((row) => row.orderId) ?? [],
       taken: [],
@@ -164,17 +175,20 @@ export const useOrganizationEvents = create<State>((set, get) => ({
     });
   },
 
-  setName: (name) => set({ name, saveError: null }),
+  setName: (name) => {
+    if (!get().saving) set({ name, saveError: null });
+  },
 
-  togglePicked: (orderId) =>
-    set((state) => ({
-      saveError: null,
-      picked: state.picked.includes(orderId) ? state.picked.filter((id) => id !== orderId) : [...state.picked, orderId],
-    })),
+  togglePicked: (orderId) => {
+    const { picked, saving, taken } = get();
+    const remove = picked.includes(orderId);
+    if (saving || (!remove && (taken.includes(orderId) || picked.length >= EVENT_ORDER_LIMIT))) return;
+    set({ saveError: null, picked: remove ? picked.filter((id) => id !== orderId) : [...picked, orderId] });
+  },
 
   save: async () => {
-    const { event, name, picked, saving } = get();
-    if (saving || get().deleting || !name.trim()) return null;
+    const { event, editingId, name, picked, saving, deleting } = get();
+    if (saving || deleting || !name.trim() || editingId !== (event?.id ?? null)) return null;
     set({ saving: true, saveError: null });
     const result = await reads.run("save", () =>
       event
@@ -184,19 +198,26 @@ export const useOrganizationEvents = create<State>((set, get) => ({
     if (!result || (!result.ok && lostPartnerAccess(result.error))) return null;
     if (result.ok) {
       reads.cancel("event");
-      set({ saving: false, event: result.value, eventStatus: "ready", eventError: null });
+      set({ saving: false, editingId: result.value.id, event: result.value, eventStatus: "ready", eventError: null });
       void get().loadList();
       void useOrganizationMembers.getState().loadPartnership();
       return result.value.id;
     }
-    const taken = takenOrders(result.error);
+    const code = refusal(result.error);
+    if (event && code === "organization_event_not_found") {
+      reads.cancel("event");
+      set({ saving: false, event: null, eventStatus: "failed", eventError: memberErrorMessage(result.error, "This event is unavailable.") });
+      return null;
+    }
+    const stale = !!event && code === "organization_event_stale";
+    const rejected = rejectedOrders(result.error, picked);
     set((state) => ({
-      saving: false,
+      saving: stale,
       saveError: memberErrorMessage(result.error, "GRIDGO could not save the event. Check your connection and try again."),
-      taken: taken.length ? taken : state.taken,
-      picked: state.picked.filter((id) => !taken.includes(id)),
+      taken: [...new Set([...state.taken, ...rejected])],
+      picked: state.picked.filter((id) => !rejected.includes(id)),
     }));
-    if (event && refusal(result.error) === "organization_event_stale") {
+    if (event && stale) {
       await get().open(event.id, "save");
     }
     return null;

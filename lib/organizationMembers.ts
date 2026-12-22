@@ -39,6 +39,9 @@ export const approveRoute = (id: string) => ({ pathname: "/organization/approve/
 export const memberRoute = (id: string) => ({ pathname: "/organization/member/[id]", params: { id } }) as const;
 export const eventRoute = (id: string) => ({ pathname: "/organization/event/[id]", params: { id } }) as const;
 
+/** Maximum orderIds in a single event, including existing selections. */
+export const EVENT_ORDER_LIMIT = 200;
+
 export const PARTNER_BADGE = "GRIDGO Partner Org";
 
 /** `POST /members/renew` takes 500 at most. */
@@ -331,13 +334,13 @@ export function memberErrorMessage(error: unknown, fallback: string): string {
     case "event_limit_reached":
       return "You have reached the limit for events. Delete one you no longer need.";
     case "event_order_already_recorded":
-      return "One or more of these orders is already in another event. They are unticked now.";
+      return "Removed orders already in another event. Check your selection.";
     case "invalid_event_orders":
-      return "An event holds up to 200 orders. Untick some and try again.";
+      return `An event holds up to ${EVENT_ORDER_LIMIT} orders. Untick some and try again.`;
     case "event_order_not_found":
-      return "One of these orders is no longer available. Check the list and try again.";
+      return "An order is no longer available. Check your selection.";
     case "organization_event_stale":
-      return "This event changed since you opened it. Here is the latest, so check it and try again.";
+      return "This event changed. Review the latest version before saving.";
     case "organization_event_not_found":
       return "This event was deleted.";
     default:
