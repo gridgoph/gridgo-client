@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import { onAccountChange, ownedReads } from "@/lib/ownedReads";
-import { memberErrorMessage, refusal } from "@/lib/organizationMembers";
+import { isNotPartner, memberErrorMessage, refusal } from "@/lib/organizationMembers";
 import * as members from "@/lib/organizationMembersApi";
 import type { MemberInvite, MemberListEntries, MemberListEntry } from "@/lib/organizationMembersApi";
 import type { ReadStatus } from "@/store/organizationMembers";
@@ -58,13 +58,27 @@ const reads = ownedReads();
 const INVITE_FAILED = "GRIDGO could not read your invite link. Check your connection and try again.";
 const ENTRIES_FAILED = "GRIDGO could not read your member list. Check your connection and try again.";
 
+function entriesFailure(error: unknown) {
+  return {
+    ...(isNotPartner(error) ? { entries: [], entriesNext: null, entryCounts: null } : {}),
+    loadingMore: false,
+    entriesError: memberErrorMessage(error, ENTRIES_FAILED),
+  };
+}
+
 export const useMemberInvite = create<State>((set, get) => ({
   ...empty(),
 
   load: async () => {
+    if (get().replacing) return;
     set((state) => ({ status: state.status === "ready" ? "ready" : "loading", error: null }));
-    // Asking twice keeps one link, so a first visit makes it and later ones read it.
-    const result = await reads.run("invite", async () => (await members.getMemberInvite()) ?? members.createMemberInvite());
+    // A late "no link" from a previous session must never create a link as
+    // the new officer. Check ownership between the read and the write.
+    const existing = await reads.run("invite", members.getMemberInvite);
+    if (!existing) return;
+    const result = existing.ok && !existing.value
+      ? await reads.run("invite", () => members.createMemberInvite())
+      : existing;
     if (!result) return;
     if (result.ok) set({ invite: result.value, status: "ready", error: null });
     // An unread link is never handed out: it may have been replaced since.
@@ -87,6 +101,9 @@ export const useMemberInvite = create<State>((set, get) => ({
       return true;
     }
     set({
+      ...(isNotPartner(result.error)
+        ? { invite: null, status: "failed" as const, error: memberErrorMessage(result.error, INVITE_FAILED) }
+        : {}),
       replacing: false,
       notice: { tone: "error", message: memberErrorMessage(result.error, "The link was not changed. Check your connection and try again.") },
     });
@@ -110,7 +127,7 @@ export const useMemberInvite = create<State>((set, get) => ({
       });
       return;
     }
-    set({ entriesStatus: "failed", entriesError: memberErrorMessage(result.error, ENTRIES_FAILED) });
+    set({ entriesStatus: "failed", ...entriesFailure(result.error) });
   },
 
   moreEntries: async () => {
@@ -118,20 +135,17 @@ export const useMemberInvite = create<State>((set, get) => ({
     if (!entriesNext || loadingMore) return;
     set({ loadingMore: true });
     const result = await reads.run("entries", () => members.getMemberListEntries(entriesNext));
-    if (!result) {
-      set({ loadingMore: false });
-      return;
-    }
+    if (!result) return;
     set((state) =>
       result.ok
         ? {
-            entries: [...state.entries, ...result.value.entries],
+            entries: [...new Map([...state.entries, ...result.value.entries].map((row) => [row.id, row])).values()],
             entryCounts: result.value.counts,
             entriesNext: result.value.nextCursor,
             loadingMore: false,
             entriesError: null,
           }
-        : { loadingMore: false, entriesError: memberErrorMessage(result.error, ENTRIES_FAILED) },
+        : entriesFailure(result.error),
     );
   },
 

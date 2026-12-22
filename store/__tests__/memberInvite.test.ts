@@ -71,3 +71,26 @@ it("takes a person off the list and reads the counts again", async () => {
   expect(store().entries).toEqual([]);
   expect(store().entryCounts?.waiting).toBe(0);
 });
+
+it("never creates a link from a previous officer's late empty response", async () => {
+  let finish!: (invite: null) => void;
+  api.getMemberInvite.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const pending = store().load();
+  useSession.setState({ user: { ...ORG_USER, id: "other" } });
+  finish(null);
+  await pending;
+  expect(api.createMemberInvite).not.toHaveBeenCalled();
+  expect(store().invite).toBeNull();
+});
+
+it("does not cancel link rotation when focus asks for another read", async () => {
+  let finish!: (invite: typeof INVITE) => void;
+  api.createMemberInvite.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  api.getMemberInvite.mockResolvedValueOnce(INVITE);
+  const rotating = store().replace();
+  await store().load();
+  finish({ ...INVITE, path: "/join/new" });
+  expect(await rotating).toBe(true);
+  expect(store().replacing).toBe(false);
+  expect(store().invite?.path).toBe("/join/new");
+});
