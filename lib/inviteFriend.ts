@@ -161,7 +161,7 @@ export function inviteFriendShareMessage(link: string): string {
 }
 
 /** The Account row's line while the programme runs. */
-export const INVITE_FRIEND_ROW_DETAIL = "Share your link. When a friend pays for their first order, you can each get a voucher";
+export const INVITE_FRIEND_ROW_DETAIL = "Earn vouchers together on their first paid order.";
 
 /* --------------------------------------------------------------------------
    The claim at sign-up

@@ -238,7 +238,7 @@ export function stubAmount(minor: number): string {
 /** Account's line for the wallet row. */
 export function walletSummary(list: VoucherList | null, serverNow: number): string {
   const ready = list ? walletTab(list.vouchers, "available", serverNow) : [];
-  if (!ready.length) return "Add a voucher code, or see the ones you have used";
+  if (!ready.length) return "Add a voucher code or view history";
   const first = ready[0];
   const count = ready.length === 1 ? `${formatPhp(first.valueMinor)} voucher` : `${ready.length} vouchers`;
   return `${count} · the next expires ${exactTime(first.expiresAt)}`;

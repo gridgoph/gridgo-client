@@ -6,7 +6,8 @@ import { router, useFocusEffect } from "expo-router";
 import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { PrintSticker } from "@/components/PrintSticker";
 import { ChevronRight, QrCode } from "lucide-react-native";
-import { Children, cloneElement, isValidElement, useCallback, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useState } from "react";
+import { DestinationRow, RowGroup } from "@/components/AccountRows";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -146,7 +147,8 @@ export default function AccountScreen() {
               // choice that is not one. The header is the account; the row is the
               // form that changes it.
               accessibilityLabel="Your account"
-              accessibilityHint="Opens your details — name, number and organisation name"
+              accessibilityValue={{ text: [headline, subName, user?.email].filter(Boolean).join(", ") }}
+              accessibilityHint="Edit your profile and sign-in details"
               className="flex-row items-center gap-3 py-1"
               style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
             >
@@ -164,7 +166,7 @@ export default function AccountScreen() {
                     {subName}
                   </Text>
                 ) : null}
-                <Text className="text-caption text-text-secondary">
+                <Text numberOfLines={1} ellipsizeMode="middle" className="text-caption text-text-secondary">
                   {user?.email || "—"}
                 </Text>
               </View>
@@ -272,7 +274,7 @@ export default function AccountScreen() {
           */}
           {approvedOrganization ? (
             <View className="gap-2">
-              <Text className="text-h3 text-text-primary">Your organization</Text>
+              <Text accessibilityRole="header" className="text-h3 text-text-primary">Your organization</Text>
               <RowGroup label="Your organization">
                 <DestinationRow
                   leading={<PrintSticker name="building" size={34} />}
@@ -333,13 +335,12 @@ export default function AccountScreen() {
               {canInvite(user) && installationSettled ? (
                 <View className={foundingTester?.kind === "missions" ? "border-t border-outline-subtle" : undefined}>
                   <DestinationRow
-                    inset
                     leading={<PrintSticker name="gift" size={30} />}
                     title={INVITE_TITLE}
                     detail={
                       inviteFriendLive
                         ? INVITE_FRIEND_ROW_DETAIL
-                        : "You can both earn a voucher when they finish all five steps."
+                        : "Earn vouchers together when they finish 5 steps."
                     }
                     onPress={() => router.push(INVITE_ROUTE)}
                   />
@@ -349,7 +350,7 @@ export default function AccountScreen() {
           ) : null}
 
           <View className="gap-2">
-            <Text className="text-h3 text-text-primary">Your account</Text>
+            <Text accessibilityRole="header" className="text-h3 text-text-primary">Your account</Text>
             <RowGroup label="Your account">
               <DestinationRow
                 leading={<PrintSticker name="id" size={30} />}
@@ -360,7 +361,7 @@ export default function AccountScreen() {
               <DestinationRow
                 leading={<PrintSticker name="pin" size={30} />}
                 title="Saved Places"
-                detail="Home, work and delivery addresses"
+                detail="Delivery addresses"
                 onPress={() => router.push("/saved-places")}
               />
               {/* Orgs this person belongs to (#475). An organization account joins none, but keeps one it already held. */}
@@ -382,7 +383,7 @@ export default function AccountScreen() {
                 <DestinationRow
                   leading={<PrintSticker name="certificate" size={30} />}
                   title="Account application"
-                  detail="With Operations for review. You keep ordering as you do now until they decide"
+                  detail="In review · You can still order"
                   onPress={() => router.push("/business-apply")}
                 />
               ) : canApplyAsBusiness(user) ? (
@@ -393,7 +394,7 @@ export default function AccountScreen() {
                       ? "Register an organization or business"
                       : `Verify your ${user?.accountType === "business" ? "business" : "organization"}`
                   }
-                  detail="Send your documents to Operations. Approved organizations get a discount on every order"
+                  detail="Submit verification documents"
                   onPress={() => router.push("/business-apply")}
                 />
               ) : null}
@@ -401,7 +402,7 @@ export default function AccountScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-h3 text-text-primary">Print library</Text>
+            <Text accessibilityRole="header" className="text-h3 text-text-primary">Print library</Text>
             <RowGroup label="Print library">
               {/*
                 The artwork the client chose to keep (gridgo-client#334). Only
@@ -412,20 +413,20 @@ export default function AccountScreen() {
               <DestinationRow
                 leading={<PrintSticker name="document" size={30} />}
                 title="My quotes"
-                detail="Custom signage and 3D printing, priced by shops"
+                detail="Signage and 3D printing"
                 onPress={() => router.push(QUOTES_ROUTE)}
               />
               {/* Samples paid for before a batch, and the batch each one holds (gridgo-api#222). */}
               <DestinationRow
                 leading={<PrintSticker name="layers" size={30} />}
                 title="My samples"
-                detail="Samples and reserved batch prices"
+                detail="Reserved batch prices"
                 onPress={() => router.push(SAMPLES_ROUTE)}
               />
               <DestinationRow
                 leading={<PrintSticker name="folder" size={30} />}
                 title="My files"
-                detail="Saved artwork for your next print"
+                detail="Saved artwork"
                 onPress={() => router.push(MY_FILES_ROUTE)}
               />
               {/*
@@ -444,20 +445,20 @@ export default function AccountScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-h3 text-text-primary">Preferences</Text>
+            <Text accessibilityRole="header" className="text-h3 text-text-primary">Preferences</Text>
             <RowGroup label="Preferences">
               {/*
-                What GRIDGO matches on lives here, with the account it belongs
+                The printer ranking lives here, with the account it belongs
                 to, and nowhere else. It was on Settings; two homes for one
                 setting is two places to look and one of them always out of date.
               */}
               <DestinationRow
                 leading={<PrintSticker name="priorities" size={30} />}
-                title="What GRIDGO matches on"
+                title="Printer priorities"
                 detail={
                   ranking
                     ? ranking.map((entry) => priorityLabel(entry)).join(" · ")
-                    : "Put quality, speed and distance in your order"
+                    : "Rank your matching criteria"
                 }
                 onPress={() =>
                   router.push({
@@ -469,14 +470,14 @@ export default function AccountScreen() {
               <DestinationRow
                 leading={<PrintSticker name="settings" size={30} />}
                 title="Settings"
-                detail="Appearance and introduction"
+                detail="Theme, sounds and more"
                 onPress={() => router.push("/settings")}
               />
             </RowGroup>
           </View>
 
           <View className="gap-2">
-            <Text className="text-h3 text-text-primary">Help</Text>
+            <Text accessibilityRole="header" className="text-h3 text-text-primary">Help</Text>
             <RowGroup label="Help">
               {/*
                 Goes to the Operations desk as a chat message, so the reply turns
@@ -492,14 +493,14 @@ export default function AccountScreen() {
               <DestinationRow
                 leading={<PrintSticker name="booklet" size={30} />}
                 title="How to order"
-                detail="Print a document in under a minute"
+                detail="Express printing guide"
                 onPress={() => startHowToOrder(router)}
               />
               {user ? (
                 <DestinationRow
                   leading={<PrintSticker name="tour" size={30} />}
                   title="Replay the tour"
-                  detail="A short walk from Home to checkout, one tip per screen"
+                  detail="Home to checkout"
                   onPress={() => {
                     useTour.getState().replay(user.id);
                     router.navigate("/(tabs)/home");
@@ -509,7 +510,7 @@ export default function AccountScreen() {
               <DestinationRow
                 leading={<QuickActionIcon name="report" disabled={false} />}
                 title="Report a problem"
-                detail="Tell GRIDGO support what went wrong. They reply in Chat"
+                detail="Support replies in Chat"
                 onPress={() => router.push("/report-problem")}
               />
             </RowGroup>
@@ -523,18 +524,18 @@ export default function AccountScreen() {
             account holder asking.
           */}
           <View className="gap-2">
-            <Text className="text-h3 text-text-primary">Privacy</Text>
+            <Text accessibilityRole="header" className="text-h3 text-text-primary">Privacy</Text>
             <RowGroup label="Privacy">
               <DestinationRow
                 leading={<PrintSticker name="shield" size={30} />}
                 title="Legal & Privacy"
-                detail="Terms of Service, Privacy Notice and the policies GRIDGO works by"
+                detail="Terms and policies"
                 onPress={() => router.push("/legal")}
               />
               <DestinationRow
                 leading={<PrintSticker name="folder" size={30} />}
                 title="Your data"
-                detail="See, correct or delete the personal data GRIDGO holds about you"
+                detail="Access, correct or delete"
                 onPress={() => router.push("/privacy")}
               />
             </RowGroup>
@@ -579,70 +580,4 @@ function officerRowDetail(organization: ClientOrganization | null): string {
     default:
       return `${name} · Officer & statements`;
   }
-}
-
-/**
- * One destination, and a line saying what is behind it.
- *
- * The line is not decoration: it is what lets a client choose from the screen
- * instead of remembering the app. Where the row's content is a value they set
- * — the match ranking — the line is that value, so the setting can be read
- * without opening it.
- */
-function RowGroup({ label, children }: { label: string; children: ReactNode }) {
-  const rows = Children.toArray(children).filter((child) => isValidElement(child));
-  return (
-    <View className="gg-card-flush px-3.5" testID={`account-group-${label}`}>
-      {rows.map((row, index) => (
-        <View key={(row as ReactElement).key ?? index} className={index > 0 ? "border-t border-outline-subtle" : undefined}>
-          {cloneElement(row as ReactElement<{ inset?: boolean }>, { inset: true })}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function DestinationRow({
-  title,
-  detail,
-  onPress,
-  inset = false,
-  leading,
-}: {
-  leading?: ReactNode;
-  title: string;
-  detail: string;
-  onPress: () => void;
-  /** Inside a `RowGroup`: plain hairline row without its own card border. */
-  inset?: boolean;
-}) {
-  const colors = useThemeColors();
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityHint={detail}
-      className={
-        inset
-          ? "gg-touch flex-row items-center gap-3 py-3"
-          : "gg-touch flex-row items-center gap-3 rounded-card border border-outline bg-surface px-4 py-3"
-      }
-      style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-    >
-      {leading}
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body-lg font-bold text-text-primary">{title}</Text>
-        <Text className="text-body text-text-secondary">
-          {detail}
-        </Text>
-      </View>
-      <ChevronRight
-        size={20}
-        color={colors.textMuted}
-        aria-hidden
-      />
-    </Pressable>
-  );
 }
