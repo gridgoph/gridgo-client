@@ -78,6 +78,7 @@ import {
   deliveryFeeRowLabel,
   groupDeliveryNote,
   groupsHeading,
+  lineDeadlineOf,
   isMultiShop,
   MULTI_SHOP_PAYMENT_TITLE,
   multiShopPaymentNote,
@@ -87,6 +88,7 @@ import {
 } from "@/lib/basketGroups";
 import { noteCheckoutVisit } from "@/lib/checkoutExit";
 import { unpricedLineReason } from "@/lib/clientPrice";
+import { dayKeyOfDeadline } from "@/lib/deadlineCalendar";
 import { lineArtworkLinks, lineArtworkSummary, lineHasArtwork } from "@/lib/designLink";
 import { HOME_TAB, holdPlacedReceipt, openReceiptAfterCheckout, receiptFromCheckout, withBasket } from "@/lib/receipt";
 import { leaveToTab } from "@/lib/tabReturn";
@@ -389,6 +391,10 @@ export default function CheckoutScreen() {
   const artworkProblem = lines.filter((line) => artworkStatus(line)?.kind === "problem");
   const missingLayout = lines.filter(lineNeedsLayout);
   const missingCoverSpine = lines.filter(lineMissingCoverSpine);
+  const itemsNeedingAttention = new Set([
+    ...artworkProblem, ...checkingArtwork, ...missingLayout, ...missingCoverSpine,
+    ...colourUnready, ...colourPriceCheck, ...unpriced, ...missingArtwork,
+  ]);
   const referenceCheck = checkPaymentReference(reference);
   // A whole-order launch voucher that leaves nothing to pay now: GRIDGO
   // settles the first payment with it, so no QR, screenshot or reference is
@@ -973,10 +979,17 @@ export default function CheckoutScreen() {
   const placeLocked = ocrReading || placing || busy || placeStatus === "placed" || shopClosed.length > 0;
 
   const afterHours = checkoutNoticeView(cart?.checkoutNotice);
+  const readyAfterDeadline = (line: CartLineRecord) => {
+    const promised = dayKeyOfDeadline(line.promiseBy);
+    const requested = dayKeyOfDeadline(lineDeadlineOf(line, cart));
+    return !!(promised && requested && promised > requested);
+  };
   const lineRow = (line: CartLineRecord) => (
     <LineRow
       key={line.id}
       line={line}
+      grouped={multi}
+      late={multi && readyAfterDeadline(line)}
       dateInSchedule={lines.length === 1 && !!line.promiseBy && line.promiseBy === afterHours?.readyBy}
       artwork={artworkStatus(line)}
       serviceFeeRateBps={settings?.serviceFeeRateBps ?? null}
@@ -1210,10 +1223,11 @@ export default function CheckoutScreen() {
                 as what arrives when.
               */}
               <Text className="text-overline text-text-muted">{groupsHeading(groups)}</Text>
-              {groups.map((group, index) => (
+              {groups.map((group) => (
                 <ShopGroupSection
                   key={group.id}
-                  divided={index > 0}
+                  late={group.lines.some(readyAfterDeadline)}
+                  needsAttention={group.lines.some((line) => itemsNeedingAttention.has(line) || shopPaused(line.listing?.shopHours))}
                   group={group}
                   pickup={travel === "pickup"}
                   sharedPickupFee={totals.pickupFeeMinor != null && totals.pickupFeeMinor > 0}
@@ -1798,6 +1812,8 @@ function Section({ children, sectionRef, ...heading }: CheckoutHeading & {
  * word for artwork.
  */
 function LineRow({
+  grouped,
+  late,
   dateInSchedule,
   line,
   artwork,
@@ -1809,6 +1825,8 @@ function LineRow({
   onQuantity,
   onRemove,
 }: {
+  grouped: boolean;
+  late: boolean;
   dateInSchedule: boolean;
   line: CartLineRecord;
   /** Where this line's artwork stands with GRIDGO's check; null when it is fine. */
@@ -1862,12 +1880,12 @@ function LineRow({
 
   return (
     <SwipeToRemove label={name} onRemove={onRemove} disabled={busy}>
-      <View className="gg-card-flush bg-surface">
+      <View className={grouped ? "border-t border-outline-subtle bg-surface" : "gg-card-flush bg-surface"}>
         <Pressable
           onPress={onEdit}
           disabled={specsLocked}
           accessibilityRole={specsLocked ? undefined : "button"}
-          accessibilityLabel={`${name}.${specsLocked ? "" : " Change what you picked."}${readyBy ? ` Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : ""}`}
+          accessibilityLabel={`${name}.${specsLocked ? "" : " Change what you picked."}${readyBy ? ` Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : ""}${late ? " After your requested date." : ""}`}
           className="gg-touch"
           style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
         >
@@ -1882,6 +1900,7 @@ function LineRow({
                 onStale={onStalePhoto}
                 altText={name}
                 gutter="tight"
+                frame="plain"
                 emptyLabel="No sample"
               />
             </View>
@@ -1896,7 +1915,7 @@ function LineRow({
                   <Text className="text-caption text-warning">{SHOP_PAUSED_LINE}</Text>
                 </View>
               ) : null}
-              {dateInSchedule ? null : <ReadyTime promiseBy={line.promiseBy} showExplanation={false} />}
+              {!grouped && !dateInSchedule ? <ReadyTime promiseBy={line.promiseBy} showExplanation={false} /> : null}
               {options ? (
                 <Text className="text-caption text-text-secondary">
                   {options}
@@ -1957,6 +1976,12 @@ function LineRow({
               ) : null}
             </View>
           </View>
+          {grouped && readyBy ? (
+            <View className="gap-1 px-3 pb-3">
+              <Text className="text-caption text-text-secondary">Ready by {readyBy}</Text>
+              {late ? <Text className="text-caption font-medium text-warning">After your requested date. Check the date above.</Text> : null}
+            </View>
+          ) : null}
         </Pressable>
 
         <View className="flex-row flex-wrap items-stretch border-t border-outline-subtle">

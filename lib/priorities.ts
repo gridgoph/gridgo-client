@@ -155,3 +155,11 @@ export function completeRanking(stored: unknown): PriorityRanking | null {
 
 /** Where the client is asked to rank, and where they go back to change it. */
 export const PRIORITIES_ROUTE = "/priorities";
+
+/** A single move preserves every other factor's relative position. */
+export function movePriority(order: PriorityRanking, from: number, to: number): PriorityRanking {
+  const next = [...order];
+  const [factor] = next.splice(from, 1);
+  next.splice(to, 0, factor);
+  return isCompleteRanking(next) ? next : order;
+}

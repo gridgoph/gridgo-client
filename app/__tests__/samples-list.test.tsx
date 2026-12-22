@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import SamplesScreen from "@/app/samples/index";
 import { renderScreen } from "@/test/renderScreen";
@@ -7,8 +7,9 @@ import { useSampleBatches } from "@/store/sampleBatches";
 
 /** My samples says where each sample stands and how long its price is held (gridgo-api#222). */
 
+const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
+  useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn() }),
   useFocusEffect: (effect: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useEffect } = require("react");
@@ -38,6 +39,7 @@ it("labels each sample's stage and its price hold", async () => {
   await renderScreen(<SamplesScreen />);
 
   expect(await screen.findByText("Sample on its way")).toBeTruthy();
+  expect(screen.queryByText(/Example ·/)).toBeNull();
   expect(screen.getByText("Check your sample")).toBeTruthy();
   expect(screen.getAllByText("Approved")).toHaveLength(2);
   expect(screen.getByText("Batch ordered")).toBeTruthy();
@@ -52,4 +54,7 @@ it("says plainly when there are no samples", async () => {
   api.listSampleBatches.mockResolvedValue([]);
   await renderScreen(<SamplesScreen />);
   expect(await screen.findByText("No samples yet")).toBeTruthy();
+  expect(screen.getByText("Example · 50 shirts")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Browse products" }));
+  expect(mockPush).toHaveBeenCalledWith("/request/category");
 });

@@ -1024,9 +1024,12 @@ export default function ArtworkScreen() {
             <ProductPreview
               subcategoryCode={item?.subcategoryCode}
               artworkFileId={line.artworkPreviewFileId ?? primaryId}
-              artworkName={primary.fileName || name}
+              artworkName={line.artworkPreviewFileId
+                ? files[line.artworkPreviewFileId]?.originalFilename
+                : primary.fileName || name}
               productName={name}
-              size={size || null}
+              size={size || measuredSizeLabel(line.measurement, item?.measureUnit)}
+              printSize={orderedSize}
             />
           </View>
         ) : null}

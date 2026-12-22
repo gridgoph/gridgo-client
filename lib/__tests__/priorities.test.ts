@@ -1,6 +1,7 @@
 import {
   PRIORITIES,
   displayOrder,
+  movePriority,
   isCompleteRanking,
   rankOf,
   rankingSentence,
@@ -98,4 +99,17 @@ describe("sameRanking", () => {
     expect(sameRanking(["quality", "speed"], ["quality", "speed", "cost", "distance"])).toBe(false);
     expect(sameRanking(null, ["quality", "speed", "cost", "distance"])).toBe(false);
   });
+});
+
+it("moves a factor without dropping other ranks or changing the saved order", () => {
+  const saved = ["quality", "speed", "cost", "distance"] as const;
+  for (let from = 0; from < 4; from++) {
+    for (let to = 0; to < 4; to++) {
+      const order = movePriority(saved, from, to);
+      expect(order[to]).toBe(saved[from]);
+      expect(order.filter((value) => value !== saved[from])).toEqual(saved.filter((value) => value !== saved[from]));
+      expect(isCompleteRanking(order)).toBe(true);
+    }
+  }
+  expect(saved).toEqual(["quality", "speed", "cost", "distance"]);
 });

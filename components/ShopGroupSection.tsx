@@ -1,7 +1,7 @@
-import { CalendarDays, Plus } from "lucide-react-native";
-import { type ReactNode } from "react";
+import { CalendarDays, ChevronDown, ChevronUp, Plus } from "lucide-react-native";
+import { useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
-import { SecondaryButton } from "@/components/SecondaryButton";
+import { lineName } from "@/lib/basket";
 import { Pressable } from "@/components/Pressable";
 
 import { VOUCHER_SHARE_LABEL, voucherAmount } from "@/lib/vouchers";
@@ -53,8 +53,9 @@ type Props = {
    */
   sharedPickupFee?: boolean;
   busy: boolean;
-  /** A hairline above the group, to part it from the one before. */
-  divided?: boolean;
+  /** Keep any products requiring action visible during validation. */
+  needsAttention?: boolean;
+  late?: boolean;
   /** The group's basket lines, drawn by checkout. */
   children: ReactNode;
   onAddMore: () => void;
@@ -80,7 +81,8 @@ export function ShopGroupSection({
   pickup,
   sharedPickupFee = false,
   busy,
-  divided = false,
+  needsAttention = false,
+  late = false,
   children,
   onAddMore,
   onChangeDate,
@@ -88,6 +90,9 @@ export function ShopGroupSection({
   deliveryChoice,
 }: Props) {
   const colors = useThemeColors();
+  const [collapsed, setCollapsed] = useState(false);
+  const expanded = !collapsed || needsAttention;
+  const Chevron = expanded ? ChevronUp : ChevronDown;
   const count = group.lines.length;
   // "Delivery 1 of 2" once this shop goes out separately; nothing otherwise.
   const ofCount = deliveryOf(group);
@@ -99,32 +104,43 @@ export function ShopGroupSection({
 
   return (
     <View
-      className={divided ? "gap-3 border-t border-outline pt-6" : "gap-3"}
+      className="gg-card-flush"
       testID={`shop-group-${group.letter}`}
     >
-      <View
-        className="flex-row items-center gap-3"
-        accessible
-        accessibilityRole="header"
-        accessibilityLabel={`${group.label}. ${ofCount ? `${ofCount}. ` : ""}${groupDateLine(group.deadline)}. ${items}. ${
-          group.itemsMinor == null ? "Price not yet known" : formatPhp(group.itemsMinor)
-        }`}
-      >
-        <GroupPlate letter={group.letter} />
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-body-lg font-medium text-text-primary">{group.label}</Text>
-          <Text className="text-caption text-text-muted">{ofCount ? `${ofCount} · ${items}` : items}</Text>
+      <View className="flex-row items-center bg-surface-variant py-3 pl-3 pr-1">
+        <View
+          className="min-w-0 flex-1 flex-row items-center gap-3"
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={`${group.label}. ${ofCount ? `${ofCount}. ` : ""}${groupDateLine(group.deadline)}. ${items}. ${group.itemsMinor == null ? "Price not yet known" : formatPhp(group.itemsMinor)}`}
+        >
+          <View aria-hidden className="h-10 w-10 items-center justify-center rounded-field border border-action-yellow-rule bg-action-yellow-soft">
+            <Text className="text-h3 text-text-primary">{group.letter}</Text>
+          </View>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-body-lg font-bold text-text-primary">{group.label}</Text>
+            <Text className="text-caption text-text-secondary">{ofCount ? `${ofCount} · ${items}` : items}</Text>
+          </View>
+          <View className="shrink items-end gap-0.5">
+            <Text className="text-body font-bold text-text-primary">
+              {group.itemsMinor == null ? "Not yet" : formatPhp(group.itemsMinor)}
+            </Text>
+            <Text className="text-caption text-text-secondary">Item subtotal</Text>
+          </View>
         </View>
-        <Text className="text-body text-text-secondary">
-          {group.itemsMinor == null ? "Not yet" : formatPhp(group.itemsMinor)}
-        </Text>
+        {!needsAttention ? (
+          <Pressable
+            className="gg-touch items-center justify-center active:opacity-60"
+            accessibilityRole="button"
+            accessibilityLabel={`${expanded ? "Hide" : "Show"} items from ${group.label}. ${groupDateLine(group.deadline)}`}
+            accessibilityState={{ expanded }}
+            onPress={() => setCollapsed(!collapsed)}
+          >
+            <Chevron size={20} color={colors.textPrimary} aria-hidden />
+          </Pressable>
+        ) : <View className="w-2" />}
       </View>
 
-      {/*
-        The date is the group's other half: same shop, two dates, two groups.
-        It sits on its own row, with the way to move it, because "which of
-        these arrives when" is the question a client brings to this screen.
-      */}
       <Pressable
         onPress={onChangeDate}
         disabled={!onChangeDate || busy}
@@ -134,8 +150,8 @@ export function ShopGroupSection({
         testID={`shop-group-date-${group.letter}`}
         className={
           dateError
-            ? "gg-touch flex-row items-center gap-2 rounded-field border border-error px-3 py-2"
-            : "gg-touch flex-row items-center gap-2 rounded-field border border-outline px-3 py-2"
+            ? "gg-touch flex-row items-center gap-2 border-b border-error px-3 py-2"
+            : "gg-touch flex-row items-center gap-2 border-b border-outline-subtle px-3 py-2"
         }
         style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
       >
@@ -156,9 +172,16 @@ export function ShopGroupSection({
 
       {deliveryChoice}
 
-      {children}
+      {expanded ? children : (
+        <View className="gap-1 px-3 py-2">
+          <Text className="text-body text-text-primary" numberOfLines={2}>
+            {group.lines.map((line) => lineName(line)).join(" · ")}
+          </Text>
+          {late ? <Text className="text-caption font-medium text-warning">Ready after your requested date</Text> : null}
+        </View>
+      )}
 
-      <View className="gg-panel flex-row items-baseline justify-between gap-3">
+      <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-outline-subtle px-3 py-3">
         <View className="min-w-0 flex-1 gap-0.5">
           <Text className="text-body text-text-secondary">
             {pickup
@@ -169,7 +192,7 @@ export function ShopGroupSection({
           </Text>
           {!pickup && zone ? <Text className="text-caption text-text-muted">{zone}</Text> : null}
         </View>
-        <Text className="text-body font-medium text-text-primary">
+        <Text className="shrink text-body font-medium text-text-primary">
           {pickup && sharedPickupFee
             ? "In the one pick-up fee"
             : group.deliveryFeeMinor == null
@@ -184,7 +207,7 @@ export function ShopGroupSection({
 
       {group.organizationDiscountMinor > 0 ? (
         <View
-          className="flex-row items-baseline justify-between gap-3 px-4"
+          className="flex-row flex-wrap items-baseline justify-between gap-2 px-3 pb-2"
           accessible
           accessibilityLabel={`${ORGANIZATION_DISCOUNT_LABEL} on ${group.label}, minus ${formatPhp(group.organizationDiscountMinor)}`}
         >
@@ -195,7 +218,7 @@ export function ShopGroupSection({
 
       {group.memberPerkMinor ? (
         <View
-          className="flex-row items-baseline justify-between gap-3 px-4"
+          className="flex-row flex-wrap items-baseline justify-between gap-2 px-3 pb-2"
           accessible
           accessibilityLabel={`${MEMBER_PERK_LABEL} on ${group.label}, minus ${formatPhp(group.memberPerkMinor)}`}
         >
@@ -206,7 +229,7 @@ export function ShopGroupSection({
 
       {group.voucherDiscountMinor ? (
         <View
-          className="flex-row items-baseline justify-between gap-3 px-4"
+          className="flex-row flex-wrap items-baseline justify-between gap-2 px-3 pb-2"
           accessible
           accessibilityLabel={`${VOUCHER_SHARE_LABEL} on ${group.label}, minus ${formatPhp(group.voucherDiscountMinor)}`}
         >
@@ -215,13 +238,16 @@ export function ShopGroupSection({
         </View>
       ) : null}
 
-      <SecondaryButton
-        label={addMoreFromLabel(group.label, group.deadline)}
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel={`${addMoreFromLabel(group.label, group.deadline)}. No extra delivery fee.`}
-        icon={<Plus size={16} color={colors.textPrimary} strokeWidth={2.5} />}
+        className="gg-touch flex-row items-center justify-center gap-2 border-t border-outline-subtle px-3 py-2 active:opacity-60"
         disabled={busy}
         onPress={onAddMore}
-      />
+      >
+        <Plus size={17} color={colors.textPrimary} strokeWidth={2.5} aria-hidden />
+        <Text className="shrink text-center text-button text-text-primary">Add more from {group.label}</Text>
+      </Pressable>
     </View>
   );
 }

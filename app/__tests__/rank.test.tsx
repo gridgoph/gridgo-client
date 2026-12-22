@@ -81,7 +81,7 @@ describe("JobRankingScreen — asked on every job", () => {
   it("opens on the usual order, ready to confirm in one tap", async () => {
     await renderInSafeArea(<JobRankingScreen />);
 
-    expect(screen.getByText("What matters most for this job?")).toBeTruthy();
+    expect(screen.getByText("What matters most?")).toBeTruthy();
     expect(rankOf("Quality")).toBe("Ranked 1");
     expect(rankOf("Speed")).toBe("Ranked 2");
     expect(rankOf("Cost")).toBe("Ranked 3");

@@ -15,6 +15,7 @@ import { FacebookMark } from "@/components/auth/FacebookButton";
 import { GoogleMark } from "@/components/auth/GoogleButton";
 import { PixelStar, RooftopSignIcon, ScooterIcon } from "@/components/quest/QuestKit";
 
+import { ShirtTemplate } from "./ShirtTemplate";
 import { AppearancePreview } from "./AppearancePreview";
 import { ExpressLayoutGlyph, PlanGlyph } from "./ExpressGlyph";
 import { CutoffGlyph, LayoutGlyph } from "./LayoutGlyph";
@@ -40,7 +41,7 @@ const stickers = {
   bag: "Shopping bag", search: "Search", light: "Light mode", dark: "Dark mode",
   wallet: "Wallet", id: "ID card", pin: "Saved places", folder: "My files", gift: "Invite a friend",
   building: "Organization", settings: "Settings", priorities: "Match preferences", shield: "Privacy",
-  clock: "Open now", tour: "Replay tour", document: "Document", booklet: "Booklet", hardbound: "Hardbound",
+  sample: "Print sample", clock: "Open now", tour: "Replay tour", document: "Document", booklet: "Booklet", hardbound: "Hardbound",
   layers: "Layers", certificate: "Certificate", photo: "Photo",
 } satisfies Record<ComponentProps<typeof PrintSticker>["name"], string>;
 
@@ -101,6 +102,7 @@ export const iconLibrary = {
   ],
   Appearance: entries(appearance).map(([theme, label]) => preview(label, { theme })),
   Printing: [
+    family("icons/ShirtTemplate", ShirtTemplate)("Shirt mockup", {}),
     ...entries(timing).map(([answer, label]) => family("PrintTimingArt", PrintTimingIcon)(label, { answer })),
     ...entries(layouts).flatMap(([layout, label]) => [
       layoutIcon(label, { layout, selected: false }),
