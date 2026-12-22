@@ -345,9 +345,14 @@ export function colourHelp(print: ExpressPrint, views: PageView[] | null): strin
 export function reviewInk(print: ExpressPrint, perPage: boolean): string {
   if (!perPage) return print.colour === "bw" ? "B&W" : "Colour";
   if (print.product === "plans") return planTypeLabel(print.planType);
-  if (print.colourMode === "all_bw") return "B&W";
-  if (print.colourMode === "auto") return "Auto colour";
-  const pages = normalColourPages(print.colourPages);
+  return documentInk(print.colourMode, print.colourPages);
+}
+
+/** The same page numbers are shown on the saved job and in the preview. */
+export function documentInk(mode: ExpressColourMode, colourPages: string): string {
+  if (mode === "all_bw") return "B&W";
+  if (mode === "auto") return "Auto colour";
+  const pages = normalColourPages(colourPages);
   if (!pages) return "B&W";
   return `Colour on ${/^\d+$/.test(pages) ? "page" : "pages"} ${pages}`;
 }

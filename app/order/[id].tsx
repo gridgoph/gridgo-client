@@ -99,6 +99,7 @@ import { handoverKind, isHubHandover } from "@/lib/handover";
 import {
   installmentLabel,
   installmentUnderReview,
+  isInstallmentSubmitted,
   payableInstallment,
   paymentInstallment,
   paysInFull,
@@ -830,7 +831,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
           ) : (
             <SpecRow label="Deliver to" value={order.address || "—"} />
           )}
-          <SpecRow label="Area" value={zoneName(zones, order.zone)} />
+          {order.zone?.trim() ? <SpecRow label="Area" value={zoneName(zones, order.zone)} /> : null}
         </View>
         {finishLine || order.promiseBy || order.scheduling?.readyBy || readyEarlyLabel(order) ? (
           <View className="pt-3">
@@ -1334,7 +1335,9 @@ function MoneyDetails({
           ) : null}
           {downpayment ? (
             <SpecRow
-              label={`${installmentLabel("downpayment", order)} · ${installmentStatusLabel(downpayment.status)}`}
+              label={isInstallmentSubmitted(downpayment) && paysInFull(order)
+                ? "Payment · Being checked"
+                : `${installmentLabel("downpayment", order)} · ${installmentStatusLabel(downpayment.status)}`}
               value={downpayment.amountMinor != null ? formatPhp(downpayment.amountMinor) : "—"}
             />
           ) : null}
