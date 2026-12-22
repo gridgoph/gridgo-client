@@ -85,6 +85,7 @@ import { useCart } from "@/store/cart";
 import { useMyFiles } from "@/store/myFiles";
 import { useReorderJob } from "@/store/reorderJob";
 import { MY_FILES_ROUTE, listingTakes } from "@/lib/myFiles";
+import { usePickerResume } from "@/store/pickerResume";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { checkKey, currentProblem, useDesignLink } from "@/store/designLink";
 import { coverFileOnItem, coverSpineDirty, coverSpineInput, lineAsksCoverSpine, lineMissingCoverSpine } from "@/lib/coverSpine";
@@ -294,6 +295,16 @@ export default function ArtworkScreen() {
       jobs.update(carriedJobId, { artworkNote: reorderArtworkNote(item.name, carried, refused, carriedFrom, failed) });
     })();
   }, [carriedJobId, carriedFiles, carriedFrom, line, item]);
+  // A file picked here before Android ended the app: sent once the item's
+  // formats are known, so it is checked like any other pick.
+  const recoveredPick = usePickerResume((state) => state.artwork?.lineId === lineId && state.artwork !== null);
+  useEffect(() => {
+    if (!recoveredPick || !line || !item) return;
+    const recovered = usePickerResume.getState().takeArtwork(line.id);
+    if (recovered) void useArtworkAttachments.getState().addPicked(line.id, recovered.assets, guard, recovered.replaces);
+    // `guard` is rebuilt every render from `item`; the pick is taken once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recoveredPick, line, item]);
   // "Save to My files" on each file, and a file held from My files for a new order.
   const savePending = useMyFiles((state) => state.pendingSave);
   const saveErrors = useMyFiles((state) => state.saveError);

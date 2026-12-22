@@ -9,6 +9,7 @@ import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import { payLeftLabel, receiptResumeLine, receiptStillDue, RECEIPT_RESUME_TITLE } from "@/lib/pickerResume";
 import { serverClockKnown } from "@/lib/serverClock";
+import { useCart } from "@/store/cart";
 import { useExpress } from "@/store/express";
 import { expressPlanHref } from "@/lib/planExpress";
 import { usePickerResume } from "@/store/pickerResume";
@@ -28,6 +29,8 @@ const IDLE_TICK_MS = 60 * 60 * 1000;
 export function usePickerResumeCard(focused = true): PickerResumeCardView | null {
   const router = useRouter();
   const recovered = usePickerResume((state) => state.recovered);
+  // The Artwork step draws a basket item, so its file waits for the basket.
+  const basketRead = useCart((state) => state.cart !== null);
   const owner = usePickerResume((state) => state.owner);
   const offer = usePickerResume((state) => state.offer);
   const order = usePickerResume((state) => state.offerOrder);
@@ -52,11 +55,15 @@ export function usePickerResumeCard(focused = true): PickerResumeCardView | null
   }, [stale]);
 
   useEffect(() => {
-    if (!focused || !recovered) return;
+    if (!focused || !recovered || (recovered.kind === "artwork" && !basketRead)) return;
     const result = usePickerResume.getState().openRecovered();
     if (!result) return;
     if (result.kind === "express_receipt") {
       router.push({ pathname: "/express/order/[id]", params: { id: result.orderId, receipt: "1" } });
+      return;
+    }
+    if (result.kind === "artwork") {
+      router.push({ pathname: "/request/artwork", params: { lineId: result.lineId } });
       return;
     }
     const { planPreset, planTarget } = result.draft;
@@ -65,7 +72,7 @@ export function usePickerResumeCard(focused = true): PickerResumeCardView | null
     for (const { asset, idempotencyKey } of result.pending ?? []) useExpress.getState().upload(asset, idempotencyKey);
     for (const asset of result.assets) useExpress.getState().upload({ ...asset, mimeType: asset.mimeType ?? null });
     router.push(planPreset ? expressPlanHref(planPreset, planTarget) : "/express");
-  }, [focused, recovered, order, router]);
+  }, [focused, recovered, basketRead, order, router]);
 
   if (!offer || !due || recovered) return null;
   return { title: RECEIPT_RESUME_TITLE, line: receiptResumeLine(payLeftLabel(due.payBy, now, clockKnown)), orderId: offer.orderId };
