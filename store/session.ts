@@ -1,5 +1,7 @@
 import { clearExpressReceipts, useQrShown } from "@/store/expressReceipt";
 import { useCashRepayment } from "@/store/cashRepayment";
+import { useAddressDeletion } from "@/store/addressDeletion";
+import { useArtworkDeletion } from "@/store/artworkDeletion";
 import { useArtworkAttachments } from "@/store/artworkAttachments";
 import { useMyFiles } from "@/store/myFiles";
 import { useCoverSpine } from "@/store/coverSpine";
@@ -469,6 +471,9 @@ useSession.subscribe((state, previous) => {
   if ((state.signingOut && !previous.signingOut) || state.user?.id !== previous.user?.id) {
     usePrivacyRequests.getState().reset();
     useAccountDeletion.getState().reset();
+    // These confirmations contain names, addresses and private file IDs.
+    useAddressDeletion.setState(useAddressDeletion.getInitialState(), true);
+    useArtworkDeletion.setState(useArtworkDeletion.getInitialState(), true);
   }
   // The basket goes on a real sign-out, and when a different account signs in
   // (`claim`). An empty `user` alone is neither: every launch starts with one
