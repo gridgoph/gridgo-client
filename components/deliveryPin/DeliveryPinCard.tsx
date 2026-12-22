@@ -114,12 +114,12 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
   const intro =
     view.kind === "ask"
       ? pin.canChange
-        ? "Your order is finished and leaves the shop next. Tell us you will be here to receive it, or move the pin."
+        ? "Your order is ready. Confirm you’ll be here or move the pin."
         : "Your rider is bringing your order to this pin. Tell us you will be here to receive it."
       : view.kind === "pay"
-        ? "Your new pin costs more to deliver to. Until Operations confirms this payment, your rider keeps the pin below."
+        ? "Delivery costs more at the new pin. The pin below stays active until Operations confirms payment."
         : view.kind === "checking"
-          ? "Operations is matching your transfer against GRIDGO's wallet. Your rider keeps the pin below until they confirm it."
+          ? "Operations is checking your payment. Your rider still has the pin below."
           : confirmed
             ? `${pin.receiverName.trim() ? `You confirmed ${pin.receiverName.trim()} will be here` : "You said you will be here"}${pin.confirmedAt ? ` (${formatTimelineStamp(pin.confirmedAt)})` : ""}. Your rider is given this pin with your notes.`
             : "Nobody confirmed this pin, so your rider goes to it as it was saved.";
@@ -165,7 +165,7 @@ export function DeliveryPinCard({ order, primary, showMap = true, onChangePin, o
         <Text className="text-body text-text-secondary">
           {pin.canChange
             ? "You kept this pin. The new pin you chose was not saved, and nothing was charged for it."
-            : "A rider was assigned before your new pin was paid for, so your rider uses the pin above. Nothing was charged for it."}
+            : "A rider was already assigned. The pin above still applies. You weren’t charged for the change."}
         </Text>
       ) : null}
 

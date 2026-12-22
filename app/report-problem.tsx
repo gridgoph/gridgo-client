@@ -152,7 +152,7 @@ export default function ReportProblemScreen() {
       // Said as an upload, whatever the cause: a bare "cannot reach the server"
       // would not tell the client the screenshots are what to drop if it persists.
       setError(
-        "A screenshot did not upload, so nothing was sent. Check this phone’s connection and send it again — what you wrote and your screenshots are still here. If it keeps failing, remove the screenshots and send without them.",
+        "A screenshot did not upload. Your draft is here. Try again or send without screenshots.",
       );
       setSending(false);
       return;
@@ -183,7 +183,7 @@ export default function ReportProblemScreen() {
       setError(
         userFacingError(
           err,
-          "Your report did not reach Operations. Check this phone’s connection and send it again — what you wrote is still here.",
+          "Report not sent. Check your connection and try again. Your draft is here.",
         ),
       );
       setSending(false);

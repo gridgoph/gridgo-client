@@ -1496,14 +1496,11 @@ export default function CheckoutScreen() {
 
           {totals.totalMinor == null && colourPriceCheck.length ? (
             <Text className="text-caption text-warning">
-              A page in your order needs a price check, so there is no total yet. The shop has not
-              priced that much colour on that paper, and GRIDGO never fills in a price. Operations is
-              checking it with the shop; you can place the order once it is priced.
+              Operations is checking the colour price with the shop. You can order once it’s confirmed.
             </Text>
           ) : totals.totalMinor == null && colourUnready.length ? (
             <Text className="text-caption text-text-muted">
-              The total appears once GRIDGO has measured and priced every page. Open the item&apos;s
-              Artwork to see each page.
+              Pricing your pages. Open Artwork to check each page.
             </Text>
           ) : totals.totalMinor == null && unpriced.length ? (
             <Text className="text-caption text-text-muted">
@@ -1516,8 +1513,7 @@ export default function CheckoutScreen() {
           ) : totals.totalMinor == null && lines.some((line) => shopPaused(line.listing?.shopHours)) ? (
             // GRIDGO keeps the line's price but will not total or take it.
             <Text className="text-caption text-text-muted">
-              A shop in your order is closed for now and is not taking new orders. Remove its items to
-              see the total and place your order.
+              One shop is closed. Remove its items to see your total and order now.
             </Text>
           ) : totals.totalMinor == null && totals.reasons.some((reason) => reason.code === "catalog_item_stale" || reason.code === "shop_unavailable") ? (
             <Text className="text-caption text-text-muted">
@@ -1526,8 +1522,7 @@ export default function CheckoutScreen() {
             </Text>
           ) : totals.totalMinor == null ? (
             <Text className="text-caption text-text-muted">
-              GRIDGO charges delivery by the distance from where a run is printed to your
-              drop-off, so the total lands once every item has an address with a map pin.
+              Add a map pin for each delivery so we can calculate the distance and total.
             </Text>
           ) : null}
           <Text className="text-caption text-text-secondary">

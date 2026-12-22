@@ -16,6 +16,7 @@ import { FacebookMark } from "@/components/auth/FacebookButton";
 import { GoogleMark } from "@/components/auth/GoogleButton";
 import { PixelStar, RooftopSignIcon, ScooterIcon } from "@/components/quest/QuestKit";
 
+import { SignInArt } from "./SignInArt";
 import { ShirtTemplate } from "./ShirtTemplate";
 import { AppearancePreview } from "./AppearancePreview";
 import { ExpressLayoutGlyph, PlanGlyph } from "./ExpressGlyph";
@@ -126,6 +127,7 @@ export const iconLibrary = {
     star("Pixel star", { cell: 4, color: "#FFDE58" }),
   ],
   Identity: [
+    family("icons/SignInArt", SignInArt)("Sign in", {}),
     family("GridgoLogo", GridgoMark)("GRIDGO", {}),
     family("icons/OrderMarks", CompletedMark)("Job complete", { size: 44 }),
     family("icons/OrderMarks", SlipMark)("Receipt", {}),

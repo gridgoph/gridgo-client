@@ -6,7 +6,6 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 
-import { Skyline, Orbit } from "./Skyline";
 import { StoryArt, type Scene } from "./StoryArt";
 import { FoldedPaperButton } from "@/components/TabSticker";
 import { colors } from "@/constants/theme";
@@ -55,17 +54,6 @@ export function PrintStory({ scrollX, width, height, active }: Omit<Motion, "red
     return () => cancelAnimation(arrival);
   }, [arrival, reduced]);
 
-  const backdrop = useAnimatedStyle(() => {
-    const t = progress(motion);
-    return { opacity: Math.min(1, last - t), transform: [{ translateX: width * (2 - t) * 0.075 }] };
-  });
-  const sun = useAnimatedStyle(() => {
-    const t = progress(motion);
-    return {
-      opacity: interpolate(t, [2.3, 3, 4, last], [0, 1, 1, 0], "clamp"),
-      transform: [{ translateX: 235 - 50 * t }, { translateY: 10 }],
-    };
-  });
   const stage = useAnimatedStyle(() => ({
     transform: [{ translateY: (1 - arrival.get()) * 36 }, { scale: scale * (0.85 + arrival.get() * 0.15) }],
   }));
@@ -88,9 +76,7 @@ export function PrintStory({ scrollX, width, height, active }: Omit<Motion, "red
   });
   return (
     <View aria-hidden pointerEvents="none" className="absolute inset-x-0 top-0 items-center justify-center overflow-hidden" style={{ height }}>
-      <Animated.View style={[{ position: "absolute", width: width * 1.5, height }, backdrop]}><Skyline /></Animated.View>
       <Animated.View style={[{ width: 320, height: 276 }, stage]}>
-        <Animated.View style={[{ position: "absolute" }, sun]}><Orbit /></Animated.View>
         {onboardingSteps.map(({ id }, index) => id === "ranking" ? null : (
           <Print scene={id} index={index} key={id} motion={motion} />
         ))}

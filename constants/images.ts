@@ -17,11 +17,6 @@ export type QuestWalkerKey = "w1" | "w2" | "w3" | "w4" | "w5";
  */
 export const images = {
   gcashQr,
-  onboarding: {
-    order: require("../assets/images/onboarding/first-onboarding.png"),
-    approve: require("../assets/images/onboarding/second-onboarding.png"),
-    track: require("../assets/images/onboarding/third-onboarding.png"),
-  },
   /** Xeno's Printshop Builder (client#571); crops in `assets/images/quest/README.md`. */
   quest: {
     stages: {

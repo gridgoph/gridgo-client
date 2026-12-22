@@ -230,7 +230,7 @@ export function ApplicationFlow({
             }
             body={
               mode === "first_officer"
-                ? "Your organization is approved. Verify the officer who answers for it now, so their name can go on your invoices and statements."
+                ? "Organization approved. Verify the officer named on your invoices and statements."
                 : "Operations checks this before the account changes. You keep ordering as you do now in the meantime."
             }
           >
@@ -345,7 +345,7 @@ export function ApplicationFlow({
               mode === "handover"
                 ? `Enter the new officer's details exactly as they are on their ID. ${currentOfficer ?? "The current officer"} stays the officer of record until Operations approves them, and ordering carries on as normal.`
                 : organizationTrack
-                  ? "The officer answers for this account, and their name goes on every invoice and statement. Enter the details exactly as they are on the ID."
+                  ? "Use the officer’s ID details. Their name appears on every invoice and statement."
                   : "The owner or the person authorised to sign. Enter the details exactly as they are on the ID."
             }
           >
@@ -528,7 +528,7 @@ export function ApplicationFlow({
           ) : (
             <StepShell
               heading="Verify the organization email"
-              body="The organization signs in with one shared email that passes from officer to officer. A code sent there shows the organization still holds it."
+              body="We’ll send a code to the shared sign-in email your organization passes between officers."
             >
               <EmailPanel email={loginEmail} verified={email.phase === "verified"} />
               {email.error ? <Text className="text-body text-error">{email.error}</Text> : null}
@@ -541,7 +541,7 @@ export function ApplicationFlow({
                 </Text>
               ) : (
                 <Text className="text-caption text-text-muted">
-                  Send the code when you are ready to finish — it works for 10 minutes. To use a different email, change the sign-in email in Your details first.
+                  Codes expire in 10 minutes. To switch emails, edit Your details first.
                 </Text>
               )}
             </StepShell>
@@ -554,7 +554,7 @@ export function ApplicationFlow({
             body={
               mode === "handover"
                 ? `${currentOfficer ?? "The current officer"} stays the officer of record until Operations approves ${draft.person.fullName.trim() || "the new officer"}. Orders keep the current officer's name until then, and ordering is not paused.`
-                : "This goes to Operations. Nothing on the account changes until they approve it, and you keep ordering in the meantime."
+                : "Keep ordering as usual. Changes apply once Operations approves."
             }
           >
             {mode !== "handover" ? (

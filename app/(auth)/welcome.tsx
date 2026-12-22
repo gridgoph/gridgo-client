@@ -1,4 +1,3 @@
-import { Skyline } from "@/components/onboarding/Skyline";
 import { StoryArt } from "@/components/onboarding/StoryArt";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -51,7 +50,6 @@ export default function WelcomeScreen() {
           {/* The picture takes the height the words and buttons leave: on a
               360x740 phone a fixed square pushed Sign Up off the screen. */}
           <View testID="welcome-illustration" style={WELCOME_ILLUSTRATION} accessible accessibilityRole="image" accessibilityLabel="A local printer producing a landscape print">
-            <View className="absolute inset-0"><Skyline /></View>
             <View className="absolute inset-0 p-4"><StoryArt scene="scheduling" /></View>
           </View>
 

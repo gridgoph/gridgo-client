@@ -11,7 +11,6 @@ import {
   joinTitles,
   legalStatusLook,
   libraryOrder,
-  noticeBody,
   noticeHeading,
   openRequestOf,
   privacyRequestLine,
@@ -152,15 +151,12 @@ describe("the blocking screen and notices", () => {
 
   it("words one notice or several", () => {
     expect(noticeHeading([{ title: "Cookie Notice", version: 2 }])).toBe(
-      "GRIDGO updated its Cookie Notice",
+      "Cookie Notice",
     );
     expect(noticeHeading([{ title: "A", version: 1 }, { title: "B", version: 1 }])).toBe(
-      "2 GRIDGO policies to read",
+      "2 new policies",
     );
-    expect(noticeBody([{ title: "A" }, { title: "B" }])).toMatch(/^A and B\. Nothing to agree to\. They stay/);
-    expect(noticeBody([{ title: "A" }])).toBe(
-      "Nothing to agree to. It stays in Account, under Legal & Privacy.",
-    );
+    expect(noticeHeading([{ title: "A", version: 1 }, { title: "B", version: 2 }])).toBe("2 policy notices");
   });
 });
 

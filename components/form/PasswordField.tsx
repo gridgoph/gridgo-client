@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from "lucide-react-native";
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { Pressable, TextInput, View, type TextInputProps } from "react-native";
 
 import { useThemeColors } from "@/hooks/useTheme";
@@ -12,6 +12,7 @@ type Props = Pick<
   onChangeText: (value: string) => void;
   accessibilityLabel: string;
   placeholder?: string;
+  inputRef?: Ref<TextInput>;
 };
 
 /** GRIDGO field primitive with an accessible show/hide password action. */
@@ -20,6 +21,7 @@ export function PasswordField({
   onChangeText,
   accessibilityLabel,
   placeholder,
+  inputRef,
   onBlur,
   onFocus,
   onSubmitEditing,
@@ -32,6 +34,7 @@ export function PasswordField({
   return (
     <View className="relative justify-center">
       <TextInput
+        ref={inputRef}
         className="gg-field"
         style={{
           paddingStart: 16,

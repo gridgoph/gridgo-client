@@ -1,12 +1,13 @@
 import { router } from "expo-router";
-import { ChevronRight, FileText } from "lucide-react-native";
+import { ChevronRight } from "lucide-react-native";
 import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
+import { PrintSticker } from "@/components/PrintSticker";
 import { StatusChip } from "@/components/StatusChip";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { LegalVersion } from "@/lib/api";
-import { changeNote, legalDocumentHref, legalStatusLook, versionLine } from "@/lib/legal";
+import { ARTWORK_RIGHTS_ID, PRIVACY_ID, changeNote, legalDocumentHref, legalStatusLook, versionLine } from "@/lib/legal";
 
 /**
  * One document as a way in: its title, which version this is, and whether it
@@ -39,12 +40,14 @@ export function LegalDocumentRow({
       }
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
     >
-      <View className="h-10 w-10 items-center justify-center rounded-pill bg-surface-variant">
-        <FileText size={20} color={colors.textPrimary} aria-hidden />
-      </View>
+      <PrintSticker
+        name={doc.documentId === PRIVACY_ID ? "shield" : doc.documentId === ARTWORK_RIGHTS_ID ? "sample"
+          : doc.documentId === "age-policy" ? "id" : doc.documentId === "cookie-notice" ? "settings" : "document"}
+        size={34}
+      />
       <View className="min-w-0 flex-1 gap-1">
-        <Text className="text-body-lg font-medium text-text-primary">{doc.title}</Text>
-        <Text className="text-caption text-text-muted">{versionLine(doc)}</Text>
+        <Text className="text-button text-text-primary">{doc.title}</Text>
+        <Text className="text-caption text-text-secondary">{versionLine(doc)}</Text>
         {change ? <Text className="text-caption text-text-secondary">{change}</Text> : null}
         <View className="flex-row">
           <StatusChip tone={look.tone} label={look.label} icon={look.icon} />

@@ -257,20 +257,9 @@ export function unseenNotices(
 }
 
 export function noticeHeading(notices: readonly Pick<LegalVersion, "title" | "version">[]): string {
-  const updated = notices.some((doc) => doc.version > 1);
-  if (notices.length === 1) {
-    return updated ? `GRIDGO updated its ${notices[0].title}` : `New to read: ${notices[0].title}`;
-  }
-  return updated
-    ? `GRIDGO updated ${notices.length} policies`
-    : `${notices.length} GRIDGO policies to read`;
-}
-
-/** The banner's line: which ones, and that nothing is asked of the client. */
-export function noticeBody(notices: readonly Pick<LegalVersion, "title">[]): string {
-  const which = notices.length > 1 ? `${joinTitles(notices)}. ` : "";
-  const where = notices.length > 1 ? "They stay" : "It stays";
-  return `${which}Nothing to agree to. ${where} in Account, under Legal & Privacy.`;
+  if (notices.length === 1) return notices[0].title;
+  if (notices.every((doc) => doc.version === 1)) return `${notices.length} new policies`;
+  return `${notices.length} policy notices`;
 }
 
 // ---------------------------------------------------------------------------

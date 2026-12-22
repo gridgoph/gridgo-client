@@ -447,7 +447,7 @@ export default function MatchScreen() {
         <View className="gg-screen gg-page justify-center">
           <EmptyState
             title={`${targetLabel ?? "This shop"} cannot print ${subcategoryName.toLowerCase()}`}
-            body="GRIDGO can look at every shop instead. A different shop joins your order as its own group, with its own delivery fee."
+            body="Items from a different shop have a separate delivery fee."
             actionLabel="Look at every shop"
             onAction={() => {
               clearMatchPrefetch();
@@ -482,7 +482,9 @@ export default function MatchScreen() {
         <View className="gg-screen gg-page justify-center">
           <EmptyState
             title={`GRIDGO cannot print ${subcategoryName.toLowerCase()} today`}
-            body="Nothing on GRIDGO's presses covers this one right now. Operations can still quote it with you — or pick something else to print."
+            body={isQuotedProduct(subcategory)
+              ? "Ask Operations for a quote or choose another product."
+              : "Choose another product or try again later."}
             {...(isQuotedProduct(subcategory)
               ? {
                   actionLabel: "Request a quote",
