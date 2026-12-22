@@ -181,7 +181,7 @@ export function buildMapHtml(model: MapModel): string {
     crossorigin="anonymous"
   ></script>
   <style>
-    html, body, #map { margin: 0; padding: 0; height: 100%; width: 100%; background: #f0f0f0; }
+    html, body, #map { margin: 0; padding: 0; height: 100%; width: 100%; background: ${model.theme === "dark" ? "#1e1e1e" : "#f0f0f0"}; }
     /* A long press drops a pin; it must not select text or open a callout. */
     body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     ${darkTiles ? "" : ".dark-attr .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(1.25) saturate(.7); }"}

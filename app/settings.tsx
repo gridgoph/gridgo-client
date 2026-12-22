@@ -20,6 +20,9 @@ export default function SettingsScreen() {
   const preference = useThemeStore(s => s.preference);
   const appearance = preference === "system" ? `System · ${themeLabels[scheme]}` : themeLabels[preference];
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  // The knob is wider than its track: in Dark, `accentOn` is black on a near-black card.
+  const onThumb = scheme === "dark" ? colors.actionYellow : colors.accentOn;
+  const onTrack = scheme === "dark" ? colors.actionYellowRule : colors.accent;
   const muted = useNotificationNudge((s) => s.muted);
   const setMuted = useNotificationNudge((s) => s.setMuted);
   const changeSound = (enabled: boolean) => {
@@ -62,10 +65,10 @@ export default function SettingsScreen() {
                     accessibilityState={{ checked: !muted }}
                     onValueChange={changeSound}
                     value={!muted}
-                    trackColor={{ false: colors.outline, true: colors.accent }}
-                    thumbColor={muted ? colors.textMuted : colors.accentOn}
+                    trackColor={{ false: colors.outline, true: onTrack }}
+                    thumbColor={muted ? colors.textMuted : onThumb}
                     ios_backgroundColor={colors.outline}
-                    {...(Platform.OS === "web" ? { activeThumbColor: colors.accentOn } : {})}
+                    {...(Platform.OS === "web" ? { activeThumbColor: onThumb } : {})}
                   />
                 </View>
                 <Text aria-hidden className="text-caption text-text-secondary">{APP_SOUND_COPY.caption}</Text>

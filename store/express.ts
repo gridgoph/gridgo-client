@@ -1193,6 +1193,18 @@ export function retryPrinters(): Promise<void> {
   return useExpress.getState().loadPrinters();
 }
 
+/**
+ * A file kept on an order, under the name the client gave it: a prepared copy
+ * is called "print-ready.pdf".
+ */
+async function savedFile(setting: api.ExpressPrintSetting): Promise<api.StoredFile> {
+  const [file, source] = await Promise.all([
+    api.getFile(setting.fileId),
+    setting.sourceFileId && setting.sourceFileId !== setting.fileId ? api.getFile(setting.sourceFileId).catch(() => null) : null,
+  ]);
+  return source?.originalFilename ? { ...file, originalFilename: source.originalFilename } : file;
+}
+
 export const useExpress = create<ExpressState>((set, get) => ({
   ...INITIAL,
 
@@ -1707,7 +1719,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const settings = order.expressOrder?.printSettings ?? [];
     const files: api.StoredFile[] = [];
     try {
-      for (const setting of settings) files.push(await api.getFile(setting.fileId));
+      for (const setting of settings) files.push(await savedFile(setting));
     } catch (error) {
       return userFacingError(error, "Your files could not be opened. Start a new Express order.");
     }
@@ -1761,7 +1773,7 @@ export const useExpress = create<ExpressState>((set, get) => ({
     const settings = order.expressOrder?.printSettings ?? [];
     const files: api.StoredFile[] = [];
     try {
-      for (const setting of settings) files.push(await api.getFile(setting.fileId));
+      for (const setting of settings) files.push(await savedFile(setting));
     } catch (error) {
       return userFacingError(error, "Your files could not be opened. Try again.");
     }

@@ -45,6 +45,11 @@ describe("buildMapHtml", () => {
     expect(html).toContain('crossorigin="anonymous"');
   });
 
+  it("is dark from the first paint in Dark, before its script runs", () => {
+    expect(buildMapHtml({ ...model, theme: "dark" })).toMatch(/html, body, #map \{[^}]*background: #1e1e1e;/);
+    expect(buildMapHtml({ ...model, theme: "light" })).toMatch(/html, body, #map \{[^}]*background: #f0f0f0;/);
+  });
+
   it("uses dark CARTO tiles only with a key and otherwise shades the OSM tile layer", () => {
     const previous = process.env.EXPO_PUBLIC_CARTO_API_KEY;
     try {

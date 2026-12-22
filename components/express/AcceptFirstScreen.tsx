@@ -776,15 +776,8 @@ function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelP
           {facts ? <Text className="text-body text-text-secondary">{facts}</Text> : null}
         </View>
       </View>
-      <View
-        className="flex-row items-center justify-between gap-3 rounded-card bg-surface-variant px-4 py-3"
-        accessible
-        accessibilityLabel="Try up to 3 shops, then ask me. Always on."
-      >
-        <Text className="min-w-0 flex-1 text-body text-text-primary">Try up to 3 shops, then ask me</Text>
-        <View className="h-7 w-12 justify-center rounded-pill bg-action-yellow px-1">
-          <View className="h-5 w-5 self-end rounded-pill bg-accent" />
-        </View>
+      <View className="rounded-card bg-surface-variant px-4 py-3">
+        <Text className="text-body text-text-primary">GRIDGO tries up to 3 shops, then asks you</Text>
       </View>
       <ErrorLine text={action.error ?? mine.error} />
       <View className="flex-row gap-2">
