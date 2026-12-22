@@ -77,6 +77,28 @@ it("sees a price that moved while the signature was uploading", async () => {
   expect(jest.mocked(api.getCart)).toHaveBeenLastCalledWith("cart_1", { fresh: true });
 });
 
+it.each([
+  ["the reference was corrected", () => useCheckoutPayment.setState({ reference: "9999999999999" })],
+  ["the screenshot was removed", () => useCheckoutPayment.setState({ proof: { ...useCheckoutPayment.getState().proof, fileId: null, phase: "empty" } as never })],
+  ["the approval was withdrawn", () => useApproval.getState().withdraw(SCOPE)],
+])("sends nothing when %s during the last price read", async (_what, change) => {
+  await show(DRAWN);
+  useCheckoutPayment.setState({ proof: { ...useCheckoutPayment.getState().proof, fileId: "file_proof", phase: "stored" } as never });
+  await place();
+  await waitFor(() => expect(mockStored).toBeDefined());
+  await settle();
+  let answer: (cart: api.Cart) => void = () => undefined;
+  jest.mocked(api.getCart).mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+  await act(async () => mockStored("file_signature"));
+  await settle();
+  expect(screen.getByLabelText("Payment reference").props.editable).toBe(false);
+  await act(async () => change());
+  await act(async () => answer(DRAWN));
+  await settle();
+  expect(api.checkoutCart).not.toHaveBeenCalled();
+  expect(screen.getByText(/changed while it was being sent/)).toBeTruthy();
+});
+
 it("sends nothing when the approval went, or the account changed, during the upload", async () => {
   await show(DRAWN);
   await place();

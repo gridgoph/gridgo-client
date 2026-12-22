@@ -38,7 +38,7 @@ import { RECEIPT_SHORT, receiptIsShort, placeErrorLine, type TotalMoved } from "
 import { VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
-import { useExpressPayment } from "@/store/checkoutPayment";
+import { CHANGED_WHILE_SENDING, samePayment, useExpressPayment } from "@/store/checkoutPayment";
 import { groupError, useExpressGroup } from "@/store/expressGroup";
 import {
   CHECKOUT_UNCONFIRMED,
@@ -254,6 +254,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
     const current = () => useGroupCheckout.getState().prepared === prepared && useExpressPayment.getState().cartId === owner;
     if (blocker || !prepared || !current() || sending.current || useVouchers.getState().changingCartId === prepared.cartId) return;
     sending.current = true;
+    const tapped = useExpressPayment.getState();
     setPlacing(true);
     setPlaceError(null);
     const finish = (ordered: api.ExpressGroup) => {
@@ -277,6 +278,10 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
             ? VOUCHER_PRICE_UNAVAILABLE
             : { from: prepared.quote, to: checked, paidByQr: !noCash && !cashSelected },
         );
+        return;
+      }
+      if (!samePayment(useExpressPayment.getState(), tapped)) {
+        setPlaceError(CHANGED_WHILE_SENDING);
         return;
       }
       const payment = noCash

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import GroupCheckoutScreen from "@/app/express/group/checkout";
 import * as api from "@/lib/api";
@@ -27,7 +27,13 @@ jest.mock("@/lib/api", () => ({
 }));
 jest.mock("@/store/artworkRights", () => ({ ...jest.requireActual("@/store/artworkRights"), artworkRightsPayload: jest.fn(async () => null) }));
 
-it("a group total that moved is reviewed again before the host pays, and the old receipt is not used for more", async () => {
+const priced = (totalMinor: number) => ({
+  group: { ...groupFixture({ state: "checkout_open", payBy: new Date(Date.now() + 9 * 60_000).toISOString() }), totalMinor }, shop: printerCard(), cartId: "cart_1", confirmation: `checked_${totalMinor}`,
+  quote: { clientItemSubtotalMinor: totalMinor - 2500, deliveryFeeMinor: 2500, totalMinor, downpaymentMinor: totalMinor } as api.ExpressQuote,
+}) as api.ExpressGroupPrepared;
+
+/** The host is ready to pay 51.10. */
+async function ready() {
   const group = groupFixture({ state: "checkout_open", payBy: new Date(Date.now() + 9 * 60_000).toISOString() });
   useExpressGroup.getState().reset();
   useGroupCheckout.getState().reset();
@@ -36,12 +42,7 @@ it("a group total that moved is reviewed again before the host pays, and the old
   useArtworkRights.setState({ agreed: {} });
   useSession.setState({ user: { id: group.host.id } as never });
   useExpressGroup.setState({ byId: { [group.id]: group } });
-  const priced = (totalMinor: number) => ({
-    group: { ...group, totalMinor }, shop: printerCard(), cartId: "cart_1", confirmation: `checked_${totalMinor}`,
-    quote: { clientItemSubtotalMinor: totalMinor - 2500, deliveryFeeMinor: 2500, totalMinor, downpaymentMinor: totalMinor } as api.ExpressQuote,
-  }) as api.ExpressGroupPrepared;
-  jest.mocked(api.prepareExpressGroup).mockResolvedValueOnce(priced(5110)).mockResolvedValue(priced(6110));
-  jest.mocked(api.getCart).mockResolvedValue({ id: "cart_1", state: "draft", clientQuote: priced(6110).quote } as never);
+  jest.mocked(api.prepareExpressGroup).mockReset().mockResolvedValueOnce(priced(5110)).mockResolvedValue(priced(6110));
   await renderScreen(<GroupCheckoutScreen />);
   await fireEvent.press(await screen.findByText("Review prints · ₱51.10"));
   await fireEvent.press(screen.getByRole("checkbox", { name: "The list looks right" }));
@@ -53,6 +54,23 @@ it("a group total that moved is reviewed again before the host pays, and the old
     });
     expect(screen.getByText("Place group order · ₱51.10")).toBeTruthy();
   });
+}
+
+it("sends nothing when the receipt changed while the group price was read", async () => {
+  await ready();
+  let answer: (cart: never) => void = () => undefined;
+  jest.mocked(api.getCart).mockImplementation(() => new Promise((resolve) => { answer = resolve as never; }));
+  await fireEvent.press(screen.getByText("Place group order · ₱51.10"));
+  await waitFor(() => expect(api.getCart).toHaveBeenCalled());
+  await act(async () => useExpressPayment.setState({ reference: "9999999999999" }));
+  await act(async () => answer({ id: "cart_1", state: "draft", clientQuote: priced(5110).quote } as never));
+  expect(await screen.findByText(/changed while it was being sent/)).toBeTruthy();
+  expect(api.checkoutExpressGroup).not.toHaveBeenCalled();
+});
+
+it("a group total that moved is reviewed again before the host pays, and the old receipt is not used for more", async () => {
+  await ready();
+  jest.mocked(api.getCart).mockResolvedValue({ id: "cart_1", state: "draft", clientQuote: priced(6110).quote } as never);
   await fireEvent.press(screen.getByText("Place group order · ₱51.10"));
 
   expect(await screen.findByText(/Your total changed from ₱51\.10 to ₱61\.10\. Your order was not placed/)).toBeTruthy();

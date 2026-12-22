@@ -65,6 +65,14 @@ const NO_AMOUNTS = { dueMinor: null, qrMinor: null, qrOpen: false, pickedForMino
 /** What the client was asked to pay: the amount on the QR when it was last opened, else what is due. */
 export const askedAmount = (state: { qrMinor: number | null; dueMinor: number | null }) => state.qrMinor ?? state.dueMinor;
 
+type Paying = { method: unknown; reference: string; proof: { fileId?: string | null } };
+/** Whether the client still pays as they did at the tap: same way, same receipt, same reference. */
+export const samePayment = (now: Paying, tapped: Paying) =>
+  now.method === tapped.method && now.reference === tapped.reference && (now.proof.fileId ?? null) === (tapped.proof.fileId ?? null);
+
+/** Said when the client changed something while the order was being prepared. */
+export const CHANGED_WHILE_SENDING = "Your order changed while it was being sent. Check it, then place it again.";
+
 const EMPTY_DRAFT: DraftSnapshot = { proof: EMPTY_PROOF, ocr: OCR_IDLE, reference: "", autofilledReference: null };
 
 /** What a draft keeps while another key is bound: a stored receipt and its reference, never an upload mid-flight. */

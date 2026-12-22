@@ -7,6 +7,7 @@ import { useNewTotals } from "@/store/newTotals";
 import { useVouchers } from "@/store/vouchers";
 import { voucherCart } from "@/test/checkoutVoucherHarness";
 import { voucher, withVoucher } from "@/test/voucherFixtures";
+import { useExpressPayment } from "@/store/checkoutPayment";
 import { expressChoices, useExpress } from "@/store/express";
 import { agreeArtworkRights } from "@/test/legalGate";
 import { renderScreen } from "@/test/renderScreen";
@@ -20,6 +21,7 @@ jest.mock("@/lib/api", () => ({
   listExpressShops: jest.fn(async () => []),
   createExpressDraft: jest.fn(),
   getSettings: jest.fn(async () => ({})),
+  getCart: jest.fn(),
   getCartVoucher: jest.fn(),
   applyCartVoucher: jest.fn(),
   removeCartVoucher: jest.fn(),
@@ -124,4 +126,16 @@ it("sends an unchanged draft once after verifying the price", async () => {
   await waitFor(() => expect(api.checkoutExpress).toHaveBeenCalledTimes(1));
   expect(api.getCartVoucher).toHaveBeenCalledWith("cart_1", { fresh: true });
   expect(api.checkoutExpress).toHaveBeenCalledWith("cart_1", expect.objectContaining({ payment: null, confirmation: "conf_1" }));
+});
+
+it("sends nothing when the rights or the receipt changed while the price was read", async () => {
+  await show(true);
+  let answer: (value: Awaited<ReturnType<typeof api.getCartVoucher>>) => void = () => undefined;
+  jest.mocked(api.getCartVoucher).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+  await fireEvent.press(screen.getByText("Place order · ₱54.00"));
+  await waitFor(() => expect(api.getCartVoucher).toHaveBeenCalled());
+  await act(async () => useExpressPayment.setState({ reference: "9999999999999" }));
+  await act(async () => answer({ cart: repriced, serverTime }));
+  expect(await screen.findByText(/changed while it was being sent/)).toBeTruthy();
+  expect(api.checkoutExpress).not.toHaveBeenCalled();
 });

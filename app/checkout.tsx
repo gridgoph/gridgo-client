@@ -166,7 +166,7 @@ import { NewTotalCheck } from "@/components/NewTotalCheck";
 import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
 import { useNewTotals } from "@/store/newTotals";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
-import { useCheckoutPayment } from "@/store/checkoutPayment";
+import { CHANGED_WHILE_SENDING, samePayment, useCheckoutPayment } from "@/store/checkoutPayment";
 import { useIsApprovedOrganization } from "@/store/organization";
 import { useMemberships } from "@/store/memberships";
 import { useNotificationNudge } from "@/store/notificationNudge";
@@ -744,13 +744,16 @@ export default function CheckoutScreen() {
           : null;
       const artworkRights = await artworkRightsPayload();
       if (!current()) return;
-      const agreedNow = rightsScope != null && useArtworkRights.getState().agreed[rightsScope] === true;
-      const approvedNow = !approvalMethod || !approvalScope
-        || approvalStatus(useApproval.getState().drafts[approvalScope], approvalMethod, reviewedVersion) === "given";
-      const payment = useCheckoutPayment.getState();
-      const paymentNow = payment.method === paying.method && payment.reference === paying.reference && payment.proof.fileId === paying.proof.fileId;
-      if (!agreedNow || !approvedNow || !paymentNow || useVouchers.getState().changingCartId === cartId) {
-        setPlaceError("Your order changed while it was being sent. Check it, then place it again.");
+      // What the client agreed to and pays with, as it was at the tap.
+      const unchanged = () =>
+        rightsScope != null && useArtworkRights.getState().agreed[rightsScope] === true
+        && (!approvalMethod || !approvalScope
+          || approvalStatus(useApproval.getState().drafts[approvalScope], approvalMethod, reviewedVersion) === "given")
+        && samePayment(useCheckoutPayment.getState(), paying)
+        && useVouchers.getState().changingCartId !== cartId
+        && useCart.getState().cart?.version === cart?.version;
+      if (!unchanged()) {
+        setPlaceError(CHANGED_WHILE_SENDING);
         return;
       }
       // A shop can change its price, or a voucher or perk run out, between the
@@ -785,6 +788,11 @@ export default function CheckoutScreen() {
           setPlaceError({ from: cart?.clientQuote ?? totals, to: fresh.clientQuote ?? now, paidByQr: !noProof });
           return;
         }
+      }
+      // The read took its time too: the receipt or an approval may have gone meanwhile.
+      if (!unchanged()) {
+        setPlaceError(CHANGED_WHILE_SENDING);
+        return;
       }
       // The order's own notices land while its receipt prints: no chime over the print.
       useNotificationNudge.getState().hush(PLACE_HUSH_MS);
@@ -1272,7 +1280,8 @@ export default function CheckoutScreen() {
         </>
       }
     >
-      <View ref={contentRef} collapsable={false} className="gg-page pb-8 pt-2">
+      {/* Nothing that goes into the order can be changed while it is being placed. */}
+      <View ref={contentRef} collapsable={false} pointerEvents={placing ? "none" : "auto"} className="gg-page pb-8 pt-2">
         {/* Where this sits in the run, and the way back to any of it. */}
         <StepTrail
           showCaption={cashSelected}
@@ -1680,6 +1689,7 @@ export default function CheckoutScreen() {
                 onPick={() => void proof.pick()}
                 onReset={proof.reset}
                 onRetry={() => void proof.retry()}
+                disabled={placing}
               />
               <ReceiptAmountNote
                 sentMinor={receiptMinor}
@@ -1724,7 +1734,7 @@ export default function CheckoutScreen() {
                     autoCapitalize="characters"
                     autoCorrect={false}
                     maxLength={100}
-                    editable={!ocrReading}
+                    editable={!ocrReading && !placing}
                   />
                   {ocrReading ? (
                     <View

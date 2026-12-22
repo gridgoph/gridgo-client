@@ -46,7 +46,7 @@ import { checkPaymentReference } from "@/lib/payment";
 import { expressPaymentLine } from "@/lib/printerMap";
 import { serverNow } from "@/lib/serverClock";
 import { afterSheetClose } from "@/lib/sheet";
-import { findUnheardScanCopyOrder, placeScanCopyOrder, scanCopyUnheard } from "@/lib/scanCopyAttempt";
+import { placeScanCopyOrder, scanCopyRefused, scanCopyUnheard, settleScanCopyOrder } from "@/lib/scanCopyAttempt";
 import { liveGeneration } from "@/lib/live";
 import { useNewTotals } from "@/store/newTotals";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
@@ -56,7 +56,7 @@ import { RECEIPT_SHORT, receiptIsShort, placeErrorLine, type TotalMoved } from "
 import { VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
-import { useExpressPayment } from "@/store/checkoutPayment";
+import { CHANGED_WHILE_SENDING, samePayment, useExpressPayment } from "@/store/checkoutPayment";
 import { expressChoices, expressFlow, useExpress } from "@/store/express";
 import { originalSizeLabel, scanCopyRequestBody } from "@/lib/scanCopy";
 import { requestContext, useExpressRequest } from "@/store/expressRequest";
@@ -546,6 +546,13 @@ export function PayFooter() {
   }) ?? receiptShortLine ?? (asksNewTotal ? "Agree to the new total first." : null);
 
   const placeOrder = async () => {
+    const tapped = useExpressPayment.getState();
+    const tickedKey = useExpress.getState().tickedKey;
+    // The receipt, the rights and the preview tick, still as they were at the tap.
+    const unchanged = () =>
+      samePayment(useExpressPayment.getState(), tapped)
+      && useArtworkRights.getState().agreed[EXPRESS_RIGHTS_SCOPE] === true
+      && useExpress.getState().tickedKey === tickedKey;
     // How to order's sample is never placed.
     if (useExpress.getState().sample || placing.current || placed.current || leaving || placedNote) return;
     if (paperOriginal) {
@@ -560,6 +567,7 @@ export function PayFooter() {
       setPlacedNote(null);
       const flow = expressFlow();
       const current = () => expressFlow() === flow;
+      const live = () => current() && !useExpress.getState().leaving;
       const openScanOrder = (orderId: string) => {
         if (!current()) return;
         placed.current = true;
@@ -570,13 +578,18 @@ export function PayFooter() {
         if (!ready) {
           // Something is asked for again, and the last try may already be an order: look before the client pays twice.
           setReconciling(true);
-          const orderId = await findUnheardScanCopyOrder();
+          const orderId = await settleScanCopyOrder(flow);
           if (current()) setScanUnheard(false);
           if (orderId) openScanOrder(orderId);
           return;
         }
         const artworkRights = await artworkRightsPayload();
-        if (!current() || useExpress.getState().leaving) return;
+        if (!live()) return;
+        const now = useExpress.getState();
+        if (!unchanged() || now.chosenShop !== chosenShop || now.place !== place || now.fulfilment !== fulfilment || now.prints[0] !== print || now.paperOriginal !== paperOriginal) {
+          setError(CHANGED_WHILE_SENDING);
+          return;
+        }
         const base = scanCopyRequestBody({
           paperOriginal,
           print,
@@ -598,13 +611,14 @@ export function PayFooter() {
             artworkRights,
           },
           flow,
+          live,
         );
         openScanOrder(orderId);
       } catch (failure) {
         if (!current()) return;
         const waiting = scanCopyUnheard(flow);
         setScanUnheard(waiting);
-        if (waiting) {
+        if (waiting && !scanCopyRefused(failure)) {
           setError(CHECKOUT_UNCONFIRMED);
           return;
         }
@@ -693,6 +707,11 @@ export function PayFooter() {
       const live = useExpress.getState();
       if (!current() || live.leaving || live.draft.status !== "ready" || live.draft.draft !== draft) {
         letGo();
+        return;
+      }
+      if (!unchanged()) {
+        letGo();
+        setError(CHANGED_WHILE_SENDING);
         return;
       }
       sent = true;
