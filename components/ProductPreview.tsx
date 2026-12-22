@@ -91,7 +91,7 @@ export function ProductPreview({
         cachePolicy="none"
         transition={0}
         onError={markUnrenderable}
-        accessibilityLabel={view.page ? `Mockup of ${name}, page 1` : `Mockup of ${name}`}
+        accessibilityLabel={`${showingFile ? "Artwork" : "Mockup"} of ${name}${view.page ? ", page 1" : ""}`}
       />
     );
   } else if (view.kind === "failed") artwork = <FailedFace name={name} />;

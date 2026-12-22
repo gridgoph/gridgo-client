@@ -65,6 +65,7 @@ it("fits a landscape image into an A5 sheet and can switch back to the file prop
   expect(screen.getByTestId("preview-sheet")).toHaveStyle({ aspectRatio: 210 / 148 });
   expect(image.props.contentFit).toBe("contain");
   await fireEvent.press(screen.getByRole("tab", { name: "Artwork" }));
+  expect(screen.getByLabelText("Artwork of wide.png")).toBeTruthy();
   expect(screen.getByTestId("preview-sheet")).toHaveStyle({ aspectRatio: 1600 / 900 });
   expect(screen.getByText(MOCKUP_LABEL)).toBeTruthy();
   await fireEvent.press(screen.getByRole("tab", { name: "Mockup" }));

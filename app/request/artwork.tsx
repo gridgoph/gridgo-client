@@ -674,7 +674,9 @@ export default function ArtworkScreen() {
       }
       if (!(await useCoverSpine.getState().save(line.id))) return;
     }
-    router.replace("/checkout");
+    // Reuse checkout when editing a draft. On the first pass there is
+    // no checkout yet, so dismissTo replaces this step.
+    router.dismissTo("/checkout");
   };
   const name = item?.name ?? "this item";
   /** Check the link and, once it is proven public, add it to the item. */

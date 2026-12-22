@@ -10,6 +10,7 @@ import { useArtworkRights } from "@/store/artworkRights";
 import { useCart } from "@/store/cart";
 import { agreeArtworkRights } from "@/test/legalGate";
 
+const mockDismissTo = jest.fn();
 const mockPick = jest.fn(async () => undefined);
 
 /** What GRIDGO read from the stored file. A phone screenshot unless a test says otherwise. */
@@ -55,6 +56,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({
     push: jest.fn(),
     replace: jest.fn(),
+    dismissTo: mockDismissTo,
     navigate: jest.fn(),
     back: jest.fn(),
   }),
@@ -209,7 +211,7 @@ describe("ArtworkScreen", () => {
     expect(screen.getByLabelText("Go to checkout")).toBeEnabled();
   });
 
-  it("gives the yellow back to checkout once the file is on the line", async () => {
+  it("returns to checkout without stacking a second copy once the file is on the line", async () => {
     useCart.setState({ cart: cart({ lines: [line({ artworkFileId: "file_art" })] }) });
     await renderInSafeArea(<ArtworkScreen />);
 
@@ -217,6 +219,8 @@ describe("ArtworkScreen", () => {
     // And choosing files stops being the screen's yellow: it is "Upload more from phone" now.
     expect(screen.queryByLabelText("Upload from phone")).toBeNull();
     expect(screen.getByLabelText("Upload more from phone")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Go to checkout"));
+    expect(mockDismissTo).toHaveBeenCalledWith("/checkout");
   });
 
   // Adding another product is checkout's, beside the whole basket. Here it
