@@ -390,7 +390,7 @@ function ExpressOrderScreen() {
     return (
       <>
         {headerEscape}
-        <PickupPinScreen order={order} stage={pin} now={now} onResult={adopt} />
+        <PickupPinScreen order={order} stage={pin} now={now} onResult={adopt} onDetails={details} />
         {replacementCard}
       </>
     );

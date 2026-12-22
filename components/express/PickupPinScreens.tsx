@@ -2,7 +2,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { PrintSticker } from "@/components/PrintSticker";
 import { Stack, useRouter } from "expo-router";
-import { Check, PersonStanding } from "lucide-react-native";
+import { Check, ChevronRight, PersonStanding } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -38,6 +38,7 @@ import { useExpressShops } from "@/store/expressShops";
 type Props = {
   order: api.Order;
   stage: Exclude<PinStage, "other">;
+  onDetails: () => void;
   now: number;
   onResult: (result: api.ExpressActionResult) => void;
 };
@@ -49,10 +50,10 @@ type Props = {
  * screen at the usual text size; the map stays behind the bottom panel, which
  * scrolls when larger text makes it taller than the screen.
  */
-export function PickupPinScreen({ order, stage, now, onResult }: Props) {
+export function PickupPinScreen({ order, stage, now, onResult, onDetails }: Props) {
   const shop = useShopFacts(order);
   const { fontScale } = useWindowDimensions();
-  if (stage === "received") return <OrderReceived order={order} shop={shop} now={now} />;
+  if (stage === "received") return <OrderReceived order={order} shop={shop} now={now} onDetails={onDetails} />;
   const express = order.expressOrder as api.ExpressOrder;
   const requestId = express.request?.requestId ?? order.id;
   return (
@@ -70,6 +71,7 @@ export function PickupPinScreen({ order, stage, now, onResult }: Props) {
         ) : (
           <OnMyWayPanel order={order} shop={shop} now={now} />
         )}
+        <DetailsLink onPress={onDetails} />
       </BottomPanel>
     </View>
   );
@@ -112,7 +114,25 @@ function readyIn(order: api.Order, now: number): { label: string; value: string 
   return { label: "Ready by", value: readyByLabel(at, now) };
 }
 
-function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts; now: number }) {
+function DetailsLink({ onPress }: { onPress: () => void }) {
+  const colors = useThemeColors();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel="Order details"
+      accessibilityHint="View your files, payment and help options"
+      className="gg-touch flex-row items-center gap-2 border-t border-outline-subtle pt-1"
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+      onPress={onPress}
+    >
+      <PrintSticker name="document" size={26} />
+      <Text className="flex-1 text-button text-text-primary">Order details</Text>
+      <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
+    </Pressable>
+  );
+}
+
+function OrderReceived({ order, shop, now, onDetails }: Pick<Props, "order" | "now" | "onDetails"> & { shop: ShopFacts }) {
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const stackFacts = width / fontScale < 300;
@@ -130,7 +150,7 @@ function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts
       <Stack.Screen options={{ title: expressPillCompact(fontScale) ? "Received" : "Order received" }} />
       <SentStepLine current={pay.paid ? "done" : "pay"} />
       <ScrollView className="flex-1" contentContainerStyle={{ flexGrow: 1 }}>
-        <View className="grow justify-center gap-5 px-4 py-5">
+        <View className="grow justify-center gap-4 px-4 py-4">
           <View className="items-center gap-2">
             <QuickActionIcon name="start" size={72} disabled={false} />
             <Text className="text-center text-h1 font-bold text-text-primary" accessibilityRole="header" accessibilityLiveRegion="polite">
@@ -141,7 +161,7 @@ function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts
             </Text>
           </View>
           <OrderNotices order={order} compact />
-          <View className="gap-3 rounded-card bg-surface-variant px-4 py-4">
+          <View className="gap-2 rounded-card bg-surface-variant px-4 pb-1 pt-3">
             {rows.map((row) => (
               <View key={row.label} className={stackFacts ? "gap-1" : "flex-row items-baseline gap-3"} accessible>
                 <Text className="text-body text-text-secondary">{row.label}</Text>
@@ -154,6 +174,7 @@ function OrderReceived({ order, shop, now }: { order: api.Order; shop: ShopFacts
                 </Text>
               </View>
             ))}
+            <DetailsLink onPress={onDetails} />
           </View>
           <View className="flex-row items-center gap-3 px-2" accessible>
             <PrintSticker name="key" size={36} />

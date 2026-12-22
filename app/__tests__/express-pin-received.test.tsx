@@ -40,6 +40,10 @@ it("says the order is in, sums it up and promises the PIN only after I'm on my w
   expect(screen.getByText(/tap “I'm on my way” to see your PIN/)).toBeTruthy();
   expect(screen.queryByText(/^\d{3}$/)).toBeNull();
   expect(screen.getByRole("button", { name: "Back to home" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("link", { name: "Order details" }));
+  expect(mockRouter.push).toHaveBeenCalledWith({
+    pathname: "/order/[id]", params: { id: "order_1", full: "1", from: "express" },
+  });
   await fireEvent.press(screen.getByRole("button", { name: "Track order" }));
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/order/tracker", params: { id: "order_1" } });
 });
