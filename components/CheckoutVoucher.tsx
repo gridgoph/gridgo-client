@@ -243,6 +243,7 @@ function VoucherChoice({
         ) : null}
       </View>
       <SecondaryButton
+        hug={!stacked}
         label={label}
         accessibilityLabel={`${label}: ${benefit}`}
         disabled={busy}
