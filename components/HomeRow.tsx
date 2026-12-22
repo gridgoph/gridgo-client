@@ -38,10 +38,7 @@ import { isPastReady } from "@/lib/orderFinish";
 /**
  * The icons a docket row draws an action with, keyed by their name.
  *
- * A registry rather than Lucide's whole surface — the same shape `StatusChip`
- * and `HomeCategoryRow` keep. It covers the action vocabulary and the status
- * one, so a row with no action of its own can still fall back to the state's
- * icon rather than to nothing.
+ * A row without an action uses its status icon, as in `StatusChip`.
  */
 const ICONS = {
   wallet: Wallet,

@@ -173,15 +173,18 @@ describe("ChooseCategoryScreen", () => {
     expect(await screen.findByText("6 MATCHES")).toBeTruthy();
   });
 
-  it("keeps the audience in the accessible category name", async () => {
+  it("announces the same examples as the illustrated row and keeps the audience in its hint", async () => {
     await renderInSafeArea(<ChooseCategoryScreen />);
 
-    expect(
-      await screen.findByLabelText(/Best for student orgs, HR teams, event organizers/i),
-    ).toBeTruthy();
-    expect(
-      screen.getByLabelText(/Best for businesses, startups, and events/i),
-    ).toBeTruthy();
+    const row = screen.getByRole("button", { name: "Marketing & promotional collateral. Flyers, Brochures and 4 more" });
+    expect(row.props.accessibilityHint).toMatch(/Best for businesses, startups, and events/i);
+    expect(screen.getByRole("button", { name: /corporate & event/i }).props.accessibilityHint)
+      .toMatch(/Best for student orgs, HR teams, event organizers/i);
+    expect(screen.getByText("Flyers, Brochures and 4 more")).toBeTruthy();
+    expect(screen.getByText("3D printing & scale models, Blueprint & CAD plotting and 1 more").props.numberOfLines)
+      .toBeUndefined();
+    await fireEvent.press(row);
+    expect(mockPush).toHaveBeenCalledWith("/request/marketing_collateral");
   });
 
   it("finds a subcategory by an example, not only by its name", async () => {

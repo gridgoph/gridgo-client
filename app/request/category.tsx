@@ -192,19 +192,20 @@ function CategoryCard({
   onPress: () => void;
 }) {
   const colors = useThemeColors();
+  const examples = categoryExamples(category);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${category.name}. Best for ${category.bestFor}`}
-      accessibilityHint={`${category.subcategories.length} things to print`}
+      accessibilityLabel={[category.name, examples].filter(Boolean).join(". ")}
+      accessibilityHint={category.bestFor ? `Best for ${category.bestFor}` : undefined}
       className={`flex-row items-center gap-3 py-4 ${divided ? "border-t border-outline-subtle" : ""}`}
       style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
     >
       <HomeCategoryIcon glyph={categoryGlyph(category)} express={false} />
       <View className="min-w-0 flex-1 gap-1">
         <Text className="text-body-lg font-bold text-text-primary">{categoryShortName(category)}</Text>
-        <Text className="text-body text-text-secondary">{categoryExamples(category) || category.bestFor}</Text>
+        <Text className="text-body text-text-secondary">{examples || category.bestFor}</Text>
       </View>
       <ChevronRight size={18} color={colors.textMuted} aria-hidden />
     </Pressable>
