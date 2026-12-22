@@ -20,7 +20,8 @@ function davao(hour: number, plusDays = 0): string {
   return new Date(Date.parse(`${day}T${String(hour).padStart(2, "0")}:00:00+08:00`) + plusDays * 86_400_000).toISOString();
 }
 
-const NOW = new Date();
+// Calendar days are Davao days, whatever zone this machine is in.
+const NOW = new Date(`${new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10)}T12:00:00`);
 const MONTH = new Date(NOW.getFullYear(), NOW.getMonth(), 1);
 const at = (plusDays: number) => localKey(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + plusDays));
 const TODAY = at(0);
