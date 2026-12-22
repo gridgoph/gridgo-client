@@ -109,6 +109,7 @@ export function ConfirmDialog({
         ) : null}
 
         <Animated.View
+          testID="confirmation-dialog"
           accessibilityViewIsModal
           className="gap-4 rounded-card border border-outline bg-surface p-5"
           style={[{ maxHeight: "90%" }, cardStyle]}
@@ -122,19 +123,15 @@ export function ConfirmDialog({
             <Text className="text-body text-text-secondary">{body}</Text>
           </ScrollView>
           <View className="gap-3 pt-1">
-            {/* Named explicitly: the same verb can appear on the screen behind the dialog, and the
-                answer to the question has to be reachable without counting matches. */}
             {tone === "destructive" ? (
               <DangerButton
                 label={confirmLabel}
-                accessibilityLabel={confirmLabel}
                 disabled={busy}
                 onPress={onConfirm}
               />
             ) : (
               <PrimaryButton
                 label={confirmLabel}
-                accessibilityLabel={confirmLabel}
                 disabled={busy}
                 onPress={onConfirm}
               />

@@ -1,5 +1,5 @@
 import "react-native-gesture-handler/jestSetup";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { Controls } from "@/components/oneOrder/Controls";
 import { OrderSummary } from "@/components/oneOrder/OrderSummary";
 import { Request } from "@/components/oneOrder/Request";
@@ -171,7 +171,8 @@ it.each(["waiting", "agreed"] as const)("asks once before cancelling a %s reques
 
   await fireEvent.press(screen.getByText("Cancel request"));
   expect(call).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByLabelText("Cancel request"));
+  const dialog = within(screen.getByTestId("confirmation-dialog"));
+  await fireEvent.press(dialog.getByRole("button", { name: "Cancel request" }));
   expect(await screen.findByText("Request cancelled")).toBeTruthy();
   expect(call).toHaveBeenCalledTimes(1);
   expect(JSON.parse(String(call.mock.calls[0][1]?.body))).toEqual({ action: "cancel", expectedVersion: 1 });
