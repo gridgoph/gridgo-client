@@ -250,8 +250,8 @@ export function dayReasonLine(
     case "before_shortest": {
       const day = formatEarliestDay(earliest);
       return day
-        ? `Before the shop's shortest time. The earliest is ${day}.`
-        : "Before the shop's shortest time.";
+        ? `Too soon to print. Try ${day} or later.`
+        : "Too soon to print. Choose a later date.";
     }
     case "too_soon": {
       const day = formatEarliestDay(earliest);

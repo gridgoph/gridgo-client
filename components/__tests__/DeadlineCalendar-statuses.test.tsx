@@ -89,7 +89,7 @@ it("says a chosen Tight today's ready time under the month", async () => {
   await renderCalendar(TODAY);
   expect(screen.getByTestId("day-ready")).toBeTruthy();
   expect(screen.getByText("Today, ready by 3:00 PM")).toBeTruthy();
-  expect(screen.getByText("Tight: quicker than the shop's usual time, so the shop may decline.")).toBeTruthy();
+  expect(screen.getByText("Tight timing. The shop may decline.")).toBeTruthy();
 });
 
 it("names the cutoff when today is too late", async () => {
@@ -107,6 +107,6 @@ it("reads an older answer without the new fields", async () => {
   await renderCalendar(TODAY, older);
   expect(screen.getByLabelText(`${dayNumber(TODAY)}: Secured`)).toBeTruthy();
   // No ready time was sent, so none is said: the chosen day is named instead.
-  expect(screen.getByText("Secured: the shop's usual time makes this date.")).toBeTruthy();
+  expect(screen.getByText("Secured at standard speed.")).toBeTruthy();
   expect(screen.queryByText(/ready by/)).toBeNull();
 });

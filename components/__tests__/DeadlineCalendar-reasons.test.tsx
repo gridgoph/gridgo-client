@@ -21,12 +21,13 @@ function octoberAvailability(): DeadlineDay[] {
 
 const daysFor = (month: Date) => monthGrid({ month, availability: octoberAvailability(), now: NOW });
 
-function renderCalendar(onSelectDay = jest.fn()) {
+function renderCalendar(onSelectDay = jest.fn(), onFeedbackLayout?: (bottom: number) => void) {
   return render(
     <DeadlineCalendar
       daysFor={daysFor}
       month={OCTOBER}
-      selectedDayKey={null}
+      selectedDayKey="2026-10-20"
+      onFeedbackLayout={onFeedbackLayout}
       onSelectDay={onSelectDay}
       onStepMonth={jest.fn()}
       canStepBack={false}
@@ -52,13 +53,19 @@ it("says why an unreachable day cannot be had, without anyone tapping", async ()
 // Presses, so it goes last in the file (see AGENTS.md on testing-library and React 19).
 it("opens the reason under the month for a tapped unreachable day, without choosing it", async () => {
   const onSelectDay = jest.fn();
-  await renderCalendar(onSelectDay);
+  const reveal = jest.fn();
+  await renderCalendar(onSelectDay, reveal);
 
-  fireEvent.press(
+  await fireEvent.press(
     screen.getByLabelText("13: Not possible. Too soon. Artwork review, printing and delivery take until Mon 19 Oct"),
   );
 
   expect(await screen.findByTestId("day-reason")).toBeTruthy();
   expect(screen.getByText("Too soon. Artwork review, printing and delivery take until Mon 19 Oct.")).toBeTruthy();
+  expect(screen.getByText(/Still selected: .*October 20/)).toBeTruthy();
+  await fireEvent(screen.getByTestId("day-reason"), "layout", {
+    nativeEvent: { layout: { y: 362, height: 68 } },
+  });
+  expect(reveal).toHaveBeenCalledWith(430);
   expect(onSelectDay).not.toHaveBeenCalled();
 });

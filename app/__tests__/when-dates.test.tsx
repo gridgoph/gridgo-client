@@ -75,7 +75,7 @@ describe("WhenScreen, with an order already started", () => {
     expect(screen.getByLabelText("Tue 20 Oct, 1 item already on this date")).toBeTruthy();
     expect(screen.getByText(SAME_DATE_NOTE)).toBeTruthy();
     // Nothing forces the order's date: "no rush" and the month are both there.
-    expect(screen.getByText("No rush — show me anyone")).toBeTruthy();
+    expect(screen.getByText("No rush · skip date")).toBeTruthy();
     expect(screen.queryByText(/shares your order's date|whole order/)).toBeNull();
     expect(api.deadlineDays).toHaveBeenCalledWith("brochures");
   });
@@ -92,7 +92,7 @@ describe("WhenScreen, with an order already started", () => {
 
     expect(screen.getByText("New date for Shop A")).toBeTruthy();
     expect(screen.getByText(/^Needed by Mon 12 Oct now\. Every item in this group moves/)).toBeTruthy();
-    expect(screen.queryByText("No rush — show me anyone")).toBeNull();
+    expect(screen.queryByText("No rush · skip date")).toBeNull();
     // The group's own date is not offered as somewhere to move it.
     expect(screen.queryByLabelText(/^Mon 12 Oct/)).toBeNull();
     expect(screen.getByLabelText("Fri 16 Oct, 1 item already on this date")).toBeTruthy();
