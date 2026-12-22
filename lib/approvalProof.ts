@@ -48,7 +48,7 @@ export const DRAWN_REASON =
   "This order includes custom merchandise, so GRIDGO asks for your signature rather than a tap.";
 
 export const SAMPLE_PHOTO_REASON =
-  "Take a photo of the printed sample you received. GRIDGO keeps it with your signature, so everyone can see what you approved.";
+  "GRIDGO keeps your sample photo and signature with this order.";
 
 /**
  * How this basket is approved, or null when GRIDGO does not say (an API from

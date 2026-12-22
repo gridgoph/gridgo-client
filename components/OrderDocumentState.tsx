@@ -13,12 +13,13 @@ type Props = {
   title: string;
   body: string;
   waiting?: boolean;
+  illustration?: "sample" | "receipt";
   showReceipt?: boolean;
   onRetry?: () => void;
 };
 
 /** An absent document, a failed read and an incomplete link have different next steps. */
-export function OrderDocumentState({ orderId, title, body, waiting, showReceipt, onRetry }: Props) {
+export function OrderDocumentState({ orderId, title, body, waiting, illustration = "receipt", showReceipt, onRetry }: Props) {
   const router = useRouter();
   const toOrder = () => orderId
     ? router.dismissTo({ pathname: "/order/[id]", params: { id: orderId } })
@@ -31,7 +32,7 @@ export function OrderDocumentState({ orderId, title, body, waiting, showReceipt,
           <ErrorState label={title} body={body} onRetry={onRetry} />
         ) : (
           <View className="items-center gap-3">
-            <PrintSticker name={waiting ? "clock" : "receipt"} size={68} />
+            <PrintSticker name={waiting ? "clock" : illustration} size={68} />
             <Text accessibilityRole="header" className="text-center text-h2 text-text-primary">{title}</Text>
             <Text className="text-center text-body text-text-secondary">{body}</Text>
           </View>

@@ -95,30 +95,34 @@ export function ProofDecision({
       <View className="gap-2">
         <Text className="text-h2 text-text-primary">Approve your artwork proof</Text>
         <Text className="text-body text-text-secondary">
-          Operations has checked your file against the print specification. Approving sends
-          this job out for supplier matching.
+          {signsApproval
+            ? "Compare the printed sample with these details before signing."
+            : "Check your print details. Approval sends this order for matching."}
         </Text>
       </View>
 
-      <ProductPreview
-        family={family}
-        artworkName={order.artworkName}
-        productName={order.title}
-        size={order.size}
-        artworkFileId={artworkFileId}
-      />
+      {artworkFileId || order.artworkName ? (
+        <ProductPreview
+          family={family}
+          artworkName={order.artworkName}
+          productName={order.title}
+          size={order.size}
+          artworkFileId={artworkFileId}
+        />
+      ) : null}
 
       <View className="gg-card">
-        <SpecRow label="Quantity" value={describeQuantity(order.quantity, unit)} />
-        <SpecRow label="Size" value={order.size || "—"} />
-        <SpecRow label="Material" value={materialLabel} />
-        {finishLabel ? <SpecRow label="Finish" value={finishLabel} /> : null}
-        <SpecRow label="Deadline" value={formatDeadline(order.deadline)} />
+        <SpecRow label="Quantity" value={describeQuantity(order.quantity, unit)} whole />
+        <SpecRow label="Size" value={order.size || "—"} whole />
+        <SpecRow label="Material" value={materialLabel} whole />
+        {finishLabel ? <SpecRow label="Finish" value={finishLabel} whole /> : null}
+        <SpecRow label="Deadline" value={formatDeadline(order.deadline)} whole />
+        {!artworkFileId && !order.artworkName ? <SpecRow label="Artwork" value="No file attached" whole /> : null}
         {range ? (
           <View className="gap-1 pt-3">
-            <View className="flex-row items-baseline justify-between gap-4">
+            <View className="flex-row flex-wrap items-baseline justify-between gap-x-4">
               <Text className="text-body-lg text-text-secondary">Estimated print</Text>
-              <Text className="text-h3 text-text-primary">
+              <Text className="ml-auto max-w-full text-right text-h3 text-text-primary">
                 {formatPriceRange(range.subtotalMinMinor, range.subtotalMaxMinor)}
               </Text>
             </View>
@@ -157,7 +161,7 @@ export function ProofDecision({
 
       <View className="gap-3">
         <PrimaryButton
-          label="Approve & continue"
+          label={signsApproval ? "Review sample" : "Approve & continue"}
           disabled={busy}
           onPress={() =>
             signsApproval
@@ -165,11 +169,6 @@ export function ProofDecision({
               : setConfirmApprove(true)
           }
         />
-        {signsApproval ? (
-          <Text className="text-caption text-text-muted">
-            You will add a photo of the sample you received and sign to approve it.
-          </Text>
-        ) : null}
         <SecondaryButton
           label="Request changes"
           disabled={busy}

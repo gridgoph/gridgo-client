@@ -1,6 +1,6 @@
-import { Camera, ImageUp } from "lucide-react-native";
+import { SamplePhotoField } from "@/components/approval/SamplePhotoField";
 import { useState } from "react";
-import { ActivityIndicator, Image, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
 import { DangerButton } from "@/components/DangerButton";
@@ -9,7 +9,6 @@ import { TextField } from "@/components/form/TextField";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { ChoiceList } from "@/components/sampleFirst/ChoiceList";
 import { SecondaryButton } from "@/components/SecondaryButton";
-import { useThemeColors } from "@/hooks/useTheme";
 import type { SampleBatch } from "@/lib/api";
 import { useApproval } from "@/store/approval";
 import { useSampleBatches } from "@/store/sampleBatches";
@@ -37,7 +36,6 @@ export function SampleDecision({
   batch: SampleBatch;
   onOpenSampleOrder: () => void;
 }) {
-  const colors = useThemeColors();
   const scope = sampleDecisionScope(batch.id);
   const photo = useApproval((state) => state.samplePhotos[scope]);
   const busy = useSampleBatches((state) => state.busy);
@@ -125,52 +123,7 @@ export function SampleDecision({
         batch is made to.
       </Text>
 
-      {photo?.localUri ? (
-        <View className="flex-row items-center gap-3">
-          <Image
-            source={{ uri: photo.localUri }}
-            accessibilityLabel="Photo of the sample you received"
-            className="h-20 w-20 rounded-card bg-surface-variant"
-            resizeMode="cover"
-          />
-          <View className="min-w-0 flex-1 gap-1">
-            <Text className="text-body text-text-primary" numberOfLines={1}>
-              {photo.fileName ?? "Sample photo"}
-            </Text>
-            {photo.phase === "sending" ? (
-              <View className="flex-row items-center gap-2">
-                <ActivityIndicator size="small" color={colors.textMuted} />
-                <Text className="text-caption text-text-muted">Sending to GRIDGO…</Text>
-              </View>
-            ) : photo.phase === "stored" ? (
-              <Text className="text-caption text-success">Saved with GRIDGO</Text>
-            ) : null}
-          </View>
-        </View>
-      ) : null}
-      {photo?.error ? (
-        <Text className="text-caption text-error" accessibilityRole="alert">
-          {photo.error}
-        </Text>
-      ) : null}
-      <Pressable
-        onPress={() => void useApproval.getState().pickSamplePhoto(scope)}
-        disabled={busy != null || photo?.phase === "sending"}
-        accessibilityRole="button"
-        accessibilityLabel={photo?.localUri ? "Choose another photo" : "Add a photo of the sample"}
-        accessibilityState={{ disabled: busy != null || photo?.phase === "sending" }}
-        className={busy != null || photo?.phase === "sending" ? "gg-btn-secondary gg-disabled" : "gg-btn-secondary"}
-        style={({ pressed }) => (pressed ? { opacity: 0.85 } : undefined)}
-      >
-        {photo?.localUri ? (
-          <ImageUp size={16} color={colors.textPrimary} strokeWidth={2.5} aria-hidden />
-        ) : (
-          <Camera size={16} color={colors.textPrimary} strokeWidth={2.5} aria-hidden />
-        )}
-        <Text className="text-button text-text-primary">
-          {photo?.localUri ? "Choose another photo" : "Add a photo of the sample"}
-        </Text>
-      </Pressable>
+      <SamplePhotoField scope={scope} disabled={busy != null} />
 
       <CheckboxRow
         checked={ticked}

@@ -30,6 +30,8 @@ export type ApprovalDraft = {
 /** The photo of a received sample, on its way to (or stored on) GRIDGO. */
 export type SamplePhotoUpload = {
   phase: "sending" | "stored" | "failed";
+  /** Signed sample reviews are tied to one version, including the photo. */
+  reviewed?: string;
   fileName: string | null;
   localUri: string | null;
   /** Only a `201` with an id sets this. Transfer progress is not success. */
@@ -50,7 +52,7 @@ type ApprovalState = {
   withdraw: (scope: string) => void;
   /** The stored signature's file id, uploading it first when needed. */
   signatureFileId: (scope: string) => Promise<string>;
-  pickSamplePhoto: (scope: string) => Promise<void>;
+  pickSamplePhoto: (scope: string, reviewed?: string) => Promise<void>;
   reset: () => void;
 };
 
@@ -109,12 +111,12 @@ export const useApproval = create<ApprovalState>((set, get) => ({
     signatures.set(scope, { controller, draft, result });
     return result;
   },
-  pickSamplePhoto: async (scope) => {
+  pickSamplePhoto: async (scope, reviewed) => {
     if (photos.has(scope)) return;
     const controller = new AbortController();
     photos.set(scope, controller);
     const write = (photo: SamplePhotoUpload) => {
-      if (!controller.signal.aborted) set({ samplePhotos: { ...get().samplePhotos, [scope]: photo } });
+      if (!controller.signal.aborted) set({ samplePhotos: { ...get().samplePhotos, [scope]: { ...photo, reviewed } } });
     };
     try {
       const picked = await pickImage();

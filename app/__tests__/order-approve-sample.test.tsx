@@ -18,7 +18,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@/lib/api", () => {
   const actual = jest.requireActual("@/lib/api");
-  return { ...actual, getApprovalProof: jest.fn(), transitionOrder: jest.fn() };
+  return { ...actual, getOrder: jest.fn(), getApprovalProof: jest.fn(), transitionOrder: jest.fn() };
 });
 jest.mock("@/lib/signatureUpload", () => ({ uploadSignature: jest.fn(async () => "file_signature") }));
 
@@ -36,6 +36,8 @@ const REVIEW: ApprovalProofRead = {
 };
 
 beforeEach(() => {
+  jest.clearAllMocks();
+  api.getOrder.mockResolvedValue({ id: "ord_1", state: "proof_approval", approvalProof: { requirement: REVIEW.requirement, records: [] } });
   api.getApprovalProof.mockResolvedValue(REVIEW);
   useApproval.setState({ drafts: {}, samplePhotos: {}, uploaded: {} });
 });
@@ -48,14 +50,44 @@ it("shows what is approved and holds the approval until there is a photo and a s
   expect(screen.getByRole("button", { name: "Add a photo of the sample" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Sign to approve" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Approve and continue" }).props.accessibilityState.disabled).toBe(true);
-  expect(screen.getByText("Add a photo of the sample to approve.")).toBeTruthy();
+  expect(screen.getByText("Add a photo and sign to continue.")).toBeTruthy();
+});
+
+it("does not ask for evidence when an old link now points at payment review", async () => {
+  api.getOrder.mockResolvedValueOnce({ id: "ord_1", state: "initial_payment_review", approvalProof: { records: [] } });
+  await renderScreen(<ApproveSampleScreen />);
+  expect(await screen.findByText("No sample to approve")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "View this order" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Sign to approve" })).toBeNull();
+  expect(api.getApprovalProof).not.toHaveBeenCalled();
+  expect(api.transitionOrder).not.toHaveBeenCalled();
+});
+
+it("drops both a signature and a photo after a sample revision", async () => {
+  useApproval.getState().sign("order:ord_1", "previous", SIGNATURE);
+  useApproval.setState({
+    samplePhotos: { "order:ord_1": { reviewed: "previous", phase: "stored", fileName: "sample.jpg", localUri: "file://sample.jpg", fileId: "file_photo", error: null } },
+  });
+  await renderScreen(<ApproveSampleScreen />);
+  expect(await screen.findByText(/This order changed/)).toBeTruthy();
+  expect(useApproval.getState().drafts).toEqual({});
+  expect(useApproval.getState().samplePhotos).toEqual({});
+  expect(screen.getByRole("button", { name: "Approve and continue" })).toBeDisabled();
+  expect(api.transitionOrder).not.toHaveBeenCalled();
+});
+
+it("does not allow signing an absent review", async () => {
+  api.getApprovalProof.mockResolvedValueOnce({ ...REVIEW, review: { snapshot: {}, snapshotSha256: "" } });
+  await renderScreen(<ApproveSampleScreen />);
+  expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Sign to approve" })).toBeNull();
 });
 
 // Presses, so last in the file (AGENTS.md).
 it("sends the signature, the photo and the review fingerprint with the decision", async () => {
   useApproval.getState().sign("order:ord_1", "review-digest", SIGNATURE);
   useApproval.setState({
-    samplePhotos: { "order:ord_1": { phase: "stored", fileName: "sample.jpg", localUri: "file://sample.jpg", fileId: "file_photo", error: null } },
+    samplePhotos: { "order:ord_1": { reviewed: "review-digest", phase: "stored", fileName: "sample.jpg", localUri: "file://sample.jpg", fileId: "file_photo", error: null } },
   });
   api.transitionOrder.mockResolvedValue({ id: "ord_1", state: "approved_for_matching" });
   await renderScreen(<ApproveSampleScreen />);

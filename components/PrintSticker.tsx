@@ -4,7 +4,7 @@ import { colors } from "@/constants/theme";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { DocsGlyph } from "@/lib/docsPage";
 
-type Sticker = "members" | "invite" | "events" | "sample" | "email" | "key" | "receipt" | DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet"
+type Sticker = "signature" | "members" | "invite" | "events" | "sample" | "email" | "key" | "receipt" | DocsGlyph | "bag" | "light" | "dark" | "search" | "wallet"
   | "pin" | "folder" | "gift" | "building" | "settings" | "priorities" | "shield" | "clock" | "tour" | "swatches" | "sound";
 
 /** Flat paper illustrations shared by the header, Home, Docs and Alerts. */
@@ -16,6 +16,14 @@ export function PrintSticker({ name, size = 40 }: { name: Sticker; size?: number
   return (
     <Svg width={size} height={size} viewBox="0 0 44 44" aria-hidden pointerEvents="none">
       <G fill={paper} stroke={ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+        {name === "signature" && (
+          <>
+            <Path d="M6 4h22l7 7v26a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z" />
+            <Path d="M10 12h10M10 18h7M9 33q7-18 6-5t6 2" fill="none" />
+            <Path d="m21 31 1-8 13-13q2-2 4 0l2 2q2 2 0 4L28 29Z" fill={yellow} />
+            <Path d="m22 23 6 6m3-15 6 6" fill="none" />
+          </>
+        )}
         {name === "members" && (
           <>
             <Path d="M19 33q0-12 11-12t11 12v2H19Z" />

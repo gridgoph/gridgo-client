@@ -40,7 +40,7 @@ const categories = {
 
 const stickers = {
   members: "Organization members", invite: "Member invite", events: "Organization events",
-  email: "Sign-in email", key: "Password", receipt: "Order receipt",
+  email: "Sign-in email", key: "Password", receipt: "Order receipt", signature: "Signature",
   bag: "Shopping bag", search: "Search", light: "Light mode", dark: "Dark mode",
   wallet: "Wallet", id: "ID card", pin: "Saved places", folder: "My files", gift: "Invite a friend",
   building: "Organization", settings: "Settings", priorities: "Match preferences", shield: "Privacy",

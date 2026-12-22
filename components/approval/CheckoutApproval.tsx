@@ -1,11 +1,10 @@
-import { PenLine } from "lucide-react-native";
+import { PrintSticker } from "@/components/PrintSticker";
 import { Text, View } from "react-native";
 import { SecondaryButton } from "@/components/SecondaryButton";
 
 import { ApprovalReviewList } from "@/components/approval/ApprovalReviewList";
 import { SignaturePreview } from "@/components/approval/SignaturePreview";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
-import { useThemeColors } from "@/hooks/useTheme";
 import type { ApprovalMethod, CartLineRecord } from "@/lib/api";
 import {
   type ApprovalReviewItem,
@@ -39,7 +38,6 @@ type Props = {
  * still Place order, which sends the approval with the payment.
  */
 export function CheckoutApproval({ method, lines, items, status, signature, onTap, onSign, error, disabled = false }: Props) {
-  const colors = useThemeColors();
   const given = status === "given";
 
   return (
@@ -78,7 +76,7 @@ export function CheckoutApproval({ method, lines, items, status, signature, onTa
           <SecondaryButton
             label={given ? "Sign again" : "Sign to approve"}
             accessibilityLabel={given ? "Sign again" : "Sign to approve this order"}
-            icon={<PenLine size={16} color={colors.textPrimary} strokeWidth={2.5} />}
+            icon={<PrintSticker name="signature" size={26} />}
             disabled={disabled}
             onPress={onSign}
           />
