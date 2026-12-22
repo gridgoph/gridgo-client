@@ -78,7 +78,7 @@ type State = {
   renewSelected: () => Promise<boolean>;
   clearAction: () => void;
   clearNotice: () => void;
-  reset: () => void;
+  reset: (partner?: "unknown" | "none") => void;
 };
 
 const empty = () => ({
@@ -120,9 +120,7 @@ export const useOrganizationMembers = create<State>((set, get) => {
   /** One refusal answers for every screen, including older reads still in flight. */
   const notPartner = (error: unknown) => {
     if (!isNotPartner(error)) return;
-    reads.cancel();
-    openId = null;
-    set({ ...empty(), partner: "none" });
+    get().reset("none");
   };
 
   // Commit the result and refresh only after checking the original account.
@@ -432,10 +430,10 @@ export const useOrganizationMembers = create<State>((set, get) => {
     clearAction: () => set({ actionError: null }),
     clearNotice: () => set({ notice: null }),
 
-    reset: () => {
+    reset: (partner = "unknown") => {
       openId = null;
       reads.cancel();
-      set(empty());
+      set({ ...empty(), partner });
     },
   };
 });
@@ -446,3 +444,18 @@ function withoutRow<T extends { id: string }>(page: Page<T>, id: string): Page<T
 }
 
 onAccountChange(() => useOrganizationMembers.getState().reset());
+
+/** One refusal revokes the related drafts, event packs and links together.
+ * An ordinary network error can still be retried with the draft intact. */
+export function lostPartnerAccess(error: unknown): boolean {
+  if (!isNotPartner(error)) return false;
+  useOrganizationMembers.getState().reset("none");
+  return true;
+}
+
+export function onOfficerAccessLost(clear: () => void) {
+  onAccountChange(clear);
+  useOrganizationMembers.subscribe((state, previous) => {
+    if (state.partner === "none" && previous.partner !== "none") clear();
+  });
+}

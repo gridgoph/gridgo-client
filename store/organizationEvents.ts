@@ -3,12 +3,12 @@ import { create } from "zustand";
 import { listOrders, type Order } from "@/lib/api";
 import { refusalCode, saveSignedInFile } from "@/lib/fileSave";
 import { privateFileScope } from "@/lib/privateFileScope";
-import { onAccountChange, ownedReads } from "@/lib/ownedReads";
-import { isNotPartner, memberErrorMessage, refusal } from "@/lib/organizationMembers";
+import { ownedReads } from "@/lib/ownedReads";
+import { memberErrorMessage, refusal } from "@/lib/organizationMembers";
 import * as events from "@/lib/organizationMembersApi";
 import type { OrganizationEvent, OrganizationEventDetail } from "@/lib/organizationMembersApi";
 import { EXPORT_NEEDS_REBUILD } from "@/lib/statementExport";
-import { useOrganizationMembers, type ReadStatus } from "@/store/organizationMembers";
+import { lostPartnerAccess, onOfficerAccessLost, useOrganizationMembers, type ReadStatus } from "@/store/organizationMembers";
 
 /**
  * Liquidation records: the organization's own orders grouped by event, and the
@@ -94,7 +94,7 @@ export const useOrganizationEvents = create<State>((set, get) => ({
   loadList: async () => {
     set((state) => ({ status: state.status === "ready" ? "ready" : "loading", packNotice: null }));
     const result = await reads.run("list", events.listOrganizationEvents);
-    if (!result) return;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return;
     if (result.ok) set({ list: result.value, status: "ready", error: null });
     else set({ status: "failed", error: memberErrorMessage(result.error, "GRIDGO could not read your events. Check your connection and try again.") });
   },
@@ -118,7 +118,7 @@ export const useOrganizationEvents = create<State>((set, get) => ({
       packNotice: null,
     }));
     const result = await reads.run("event", () => events.getOrganizationEvent(id));
-    if (!result) return;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return;
     if (result.ok && result.value.id === id) {
       const event = result.value;
       set({
@@ -127,7 +127,7 @@ export const useOrganizationEvents = create<State>((set, get) => ({
       });
     } else {
       const error = result.ok ? null : result.error;
-      const unavailable = result.ok || refusal(error) === "organization_event_not_found" || isNotPartner(error);
+      const unavailable = result.ok || refusal(error) === "organization_event_not_found";
       set({
         ...(unavailable ? { event: null } : {}),
         eventStatus: "failed",
@@ -181,7 +181,7 @@ export const useOrganizationEvents = create<State>((set, get) => ({
         ? events.updateOrganizationEvent(event.id, { expectedVersion: event.version, name: name.trim(), orderIds: picked })
         : events.createOrganizationEvent(name.trim(), picked),
     );
-    if (!result) return null;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return null;
     if (result.ok) {
       reads.cancel("event");
       set({ saving: false, event: result.value, eventStatus: "ready", eventError: null });
@@ -207,7 +207,7 @@ export const useOrganizationEvents = create<State>((set, get) => ({
     if (!event || deleting || get().saving) return false;
     set({ deleting: true, deleteError: null });
     const result = await reads.run("delete", () => events.deleteOrganizationEvent(event.id, event.version));
-    if (!result) return false;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return false;
     if (result.ok || refusal(result.error) === "organization_event_not_found") {
       reads.cancel("event");
       set((state) => ({ deleting: false, event: null, eventStatus: "idle", list: state.list.filter((row) => row.id !== event.id) }));
@@ -262,4 +262,4 @@ export const useOrganizationEvents = create<State>((set, get) => ({
   },
 }));
 
-onAccountChange(() => useOrganizationEvents.getState().reset());
+onOfficerAccessLost(() => useOrganizationEvents.getState().reset());

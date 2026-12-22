@@ -1,10 +1,10 @@
 import { create } from "zustand";
 
-import { onAccountChange, ownedReads } from "@/lib/ownedReads";
-import { isNotPartner, memberErrorMessage, refusal } from "@/lib/organizationMembers";
+import { ownedReads } from "@/lib/ownedReads";
+import { memberErrorMessage, refusal } from "@/lib/organizationMembers";
 import * as members from "@/lib/organizationMembersApi";
 import type { MemberInvite, MemberListEntries, MemberListEntry } from "@/lib/organizationMembersApi";
-import type { ReadStatus } from "@/store/organizationMembers";
+import { lostPartnerAccess, onOfficerAccessLost, type ReadStatus } from "@/store/organizationMembers";
 
 /**
  * The term's join link, and the people on the member list who have not
@@ -60,7 +60,7 @@ const ENTRIES_FAILED = "GRIDGO could not read your member list. Check your conne
 
 function entriesFailure(error: unknown) {
   return {
-    ...(isNotPartner(error) ? { entries: [], entriesNext: null, entryCounts: null } : {}),
+    entriesStatus: "failed" as const,
     loadingMore: false,
     entriesError: memberErrorMessage(error, ENTRIES_FAILED),
   };
@@ -79,7 +79,7 @@ export const useMemberInvite = create<State>((set, get) => ({
     const result = existing.ok && !existing.value
       ? await reads.run("invite", () => members.createMemberInvite())
       : existing;
-    if (!result) return;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return;
     if (result.ok) set({ invite: result.value, status: "ready", error: null });
     // An unread link is never handed out: it may have been replaced since.
     else set({ invite: null, status: "failed", error: memberErrorMessage(result.error, INVITE_FAILED) });
@@ -89,7 +89,7 @@ export const useMemberInvite = create<State>((set, get) => ({
     if (get().replacing) return false;
     set({ replacing: true, notice: null });
     const result = await reads.run("invite", () => members.createMemberInvite(true));
-    if (!result) return false;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return false;
     if (result.ok) {
       set({
         invite: result.value,
@@ -101,9 +101,6 @@ export const useMemberInvite = create<State>((set, get) => ({
       return true;
     }
     set({
-      ...(isNotPartner(result.error)
-        ? { invite: null, status: "failed" as const, error: memberErrorMessage(result.error, INVITE_FAILED) }
-        : {}),
       replacing: false,
       notice: { tone: "error", message: memberErrorMessage(result.error, "The link was not changed. Check your connection and try again.") },
     });
@@ -113,9 +110,10 @@ export const useMemberInvite = create<State>((set, get) => ({
   setNotice: (notice) => set({ notice }),
 
   loadEntries: async () => {
-    set((state) => ({ entriesStatus: state.entriesStatus === "ready" ? "ready" : "loading" }));
+    // Never let an old cursor supersede a new first page.
+    set({ entriesStatus: "loading", loadingMore: false });
     const result = await reads.run("entries", () => members.getMemberListEntries());
-    if (!result) return;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return;
     if (result.ok) {
       set({
         entries: result.value.entries,
@@ -127,19 +125,20 @@ export const useMemberInvite = create<State>((set, get) => ({
       });
       return;
     }
-    set({ entriesStatus: "failed", ...entriesFailure(result.error) });
+    set(entriesFailure(result.error));
   },
 
   moreEntries: async () => {
     const { entriesNext, loadingMore } = get();
-    if (!entriesNext || loadingMore) return;
+    if (!entriesNext || loadingMore || get().entriesStatus === "loading" || get().removing) return;
     set({ loadingMore: true });
     const result = await reads.run("entries", () => members.getMemberListEntries(entriesNext));
-    if (!result) return;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return;
     set((state) =>
       result.ok
         ? {
             entries: [...new Map([...state.entries, ...result.value.entries].map((row) => [row.id, row])).values()],
+            entriesStatus: "ready" as const,
             entryCounts: result.value.counts,
             entriesNext: result.value.nextCursor,
             loadingMore: false,
@@ -150,14 +149,18 @@ export const useMemberInvite = create<State>((set, get) => ({
   },
 
   removeEntry: async (entry) => {
-    if (get().removing) return false;
+    if (get().removing || !get().entries.some((row) => row.id === entry.id)) return false;
     set({ removing: entry.id, removeError: null });
     const result = await reads.run("remove-entry", () => members.removeMemberListEntry(entry.id));
-    if (!result) return false;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return false;
     const gone = result.ok || refusal(result.error) === "member_list_entry_not_found";
+    if (gone) reads.cancel("entries");
     set((state) => ({
       removing: null,
       entries: gone ? state.entries.filter((row) => row.id !== entry.id) : state.entries,
+      entryCounts: gone && state.entryCounts && state.entries.some((row) => row.id === entry.id)
+        ? { ...state.entryCounts, waiting: Math.max(0, state.entryCounts.waiting - 1) }
+        : state.entryCounts,
       removeError: result.ok ? null : memberErrorMessage(result.error, "That was not taken off. Check your connection and try again."),
     }));
     if (gone) void get().loadEntries();
@@ -170,4 +173,4 @@ export const useMemberInvite = create<State>((set, get) => ({
   },
 }));
 
-onAccountChange(() => useMemberInvite.getState().reset());
+onOfficerAccessLost(() => useMemberInvite.getState().reset());

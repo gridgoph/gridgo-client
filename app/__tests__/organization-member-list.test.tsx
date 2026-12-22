@@ -140,3 +140,33 @@ it("requires confirmation before removing a person, including a duplicate", asyn
   await fireEvent.press(screen.getByText("Remove"));
   expect(useMemberListDraft.getState().rows.map((row) => row.name)).toEqual(["Bea Example"]);
 });
+
+it("keeps a 500-row import manageable and only removes the requested row", async () => {
+  const rows = Array.from({ length: 500 }, (_, i) => ({ name: `Member ${i + 1}`, contact: `sample${i}@example.com`, memberSince: "2024-04" }));
+  useMemberListDraft.getState().choose("many.csv", rows);
+  await renderScreen(<MemberListScreen />);
+  expect(screen.getByText("500 people")).toBeOnTheScreen();
+  expect(screen.queryByText("Member 1")).toBeNull();
+  await fireEvent.press(screen.getByLabelText(/^Review people/));
+  expect(screen.getByText("Member 1")).toBeOnTheScreen();
+  expect(screen.queryByText("Member 6")).toBeNull();
+  await fireEvent.press(screen.getByLabelText("Next people"));
+  expect(screen.getByText("Member 6")).toBeOnTheScreen();
+  expect(screen.queryByText("Member 1")).toBeNull();
+  await fireEvent.press(screen.getByLabelText(/^Take Member 6 off/));
+  await fireEvent.press(screen.getByText("Remove"));
+  expect(screen.getByText("499 people")).toBeOnTheScreen();
+  expect(screen.getByText("Member 7")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByLabelText("Previous people"));
+  expect(screen.getByText("Member 1")).toBeOnTheScreen();
+  expect(api.checkMemberList).not.toHaveBeenCalled();
+});
+
+it("offers a retry after an offline permission check and withholds contact entry", async () => {
+  api.getMembersSummary.mockRejectedValueOnce(new Error("offline"));
+  await renderScreen(<MemberListScreen />);
+  expect(await screen.findByText("Organization unavailable")).toBeOnTheScreen();
+  expect(screen.queryByText("Choose file")).toBeNull();
+  await fireEvent.press(screen.getByText("Try again"));
+  expect(await screen.findByText("Choose file")).toBeOnTheScreen();
+});

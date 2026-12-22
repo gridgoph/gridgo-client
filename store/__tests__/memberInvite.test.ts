@@ -1,3 +1,7 @@
+import { ApiError } from "@/lib/api";
+import { useMemberListDraft } from "@/store/memberListDraft";
+import { useOrganizationEvents } from "@/store/organizationEvents";
+import { useOrganizationMembers } from "@/store/organizationMembers";
 import * as members from "@/lib/organizationMembersApi";
 import { useMemberInvite } from "@/store/memberInvite";
 import { useSession } from "@/store/session";
@@ -27,6 +31,7 @@ const COUNTS = { waiting: 1, accepted: 0, dismissed: 0, expired: 0, removed: 0 }
 beforeEach(() => {
   Object.values(api).forEach((fn) => jest.isMockFunction(fn) && fn.mockReset());
   useSession.setState({ user: ORG_USER, source: "clerk", loading: false, error: null, signingOut: false });
+  useOrganizationMembers.getState().reset();
   store().reset();
 });
 
@@ -93,4 +98,45 @@ it("does not cancel link rotation when focus asks for another read", async () =>
   expect(await rotating).toBe(true);
   expect(store().replacing).toBe(false);
   expect(store().invite?.path).toBe("/join/new");
+});
+
+it("does not remove a contact that has left this officer's list", async () => {
+  api.removeMemberListEntry.mockResolvedValueOnce(undefined);
+  api.getMemberListEntries.mockResolvedValueOnce({ entries: [], nextCursor: null, counts: COUNTS });
+  expect(await store().removeEntry(ENTRY)).toBe(false);
+  expect(api.removeMemberListEntry).not.toHaveBeenCalled();
+});
+
+it("drops the link, waiting contacts, pending pages, event details and unsent rows after access is withdrawn", async () => {
+  api.getMemberInvite.mockResolvedValueOnce(INVITE);
+  api.getMemberListEntries.mockResolvedValueOnce({ entries: [ENTRY], nextCursor: "later", counts: COUNTS });
+  await store().load();
+  await store().loadEntries();
+  useMemberListDraft.getState().add(ENTRY);
+  useOrganizationEvents.getState().setName("Private event");
+  let finish!: (page: members.MemberListEntries) => void;
+  api.getMemberListEntries.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const more = store().moreEntries();
+  api.removeMemberListEntry.mockRejectedValueOnce(new ApiError(403, { error: "officer_of_record_required" }));
+  expect(await store().removeEntry(ENTRY)).toBe(false);
+  finish({ entries: [ENTRY], nextCursor: "late", counts: COUNTS });
+  await more;
+  expect(useOrganizationMembers.getState().partner).toBe("none");
+  expect(store()).toMatchObject({ invite: null, entries: [], entryCounts: null, entriesNext: null, loadingMore: false });
+  expect(useMemberListDraft.getState().rows).toEqual([]);
+  expect(useOrganizationEvents.getState().name).toBe("");
+});
+
+it("prevents a stale next page from cancelling a first-page refresh", async () => {
+  api.getMemberListEntries.mockResolvedValueOnce({ entries: [ENTRY], nextCursor: "older", counts: COUNTS });
+  await store().loadEntries();
+  let finish!: (page: members.MemberListEntries) => void;
+  api.getMemberListEntries.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  api.getMemberListEntries.mockResolvedValueOnce({ entries: [ENTRY], nextCursor: null, counts: COUNTS });
+  const refresh = store().loadEntries();
+  await store().moreEntries();
+  finish({ entries: [], nextCursor: null, counts: { ...COUNTS, waiting: 0 } });
+  await refresh;
+  expect(api.getMemberListEntries).toHaveBeenCalledTimes(2);
+  expect(store().entries).toEqual([]);
 });

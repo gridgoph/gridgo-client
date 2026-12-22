@@ -1,11 +1,12 @@
 import { create } from "zustand";
 
-import { onAccountChange, ownedReads } from "@/lib/ownedReads";
+import { ownedReads } from "@/lib/ownedReads";
 import { fixMessage, memberErrorMessage, type ListTotals } from "@/lib/organizationMembers";
 import * as members from "@/lib/organizationMembersApi";
 import type { MemberListRow } from "@/lib/organizationMembersApi";
 import { LIST_ROW_LIMIT } from "@/lib/memberListCsv";
 import { useMemberInvite } from "@/store/memberInvite";
+import { lostPartnerAccess, onOfficerAccessLost } from "@/store/organizationMembers";
 
 /**
  * A member list on its way to GRIDGO: chosen, checked, fixed, saved
@@ -156,7 +157,7 @@ export const useMemberListDraft = create<State>((set, get) => ({
     if (step !== "choose" || busy(state) || !consent || !rows.length) return false;
     set({ checking: true, error: null });
     const result = await reads.run("check", () => members.checkMemberList(rows.map(plain)));
-    if (!result) return false;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return false;
     if (!result.ok) {
       set({ checking: false, error: memberErrorMessage(result.error, CHECK_FAILED) });
       return false;
@@ -186,7 +187,7 @@ export const useMemberListDraft = create<State>((set, get) => ({
       return false;
     }
     const result = await reads.run("fix", () => members.checkMemberList([plain(row)]));
-    if (!result) return false;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return false;
     if (!result.ok) {
       set({ fixing: null, fixError: memberErrorMessage(result.error, CHECK_FAILED) });
       return false;
@@ -224,7 +225,7 @@ export const useMemberListDraft = create<State>((set, get) => ({
     if (state.step !== "checked" || busy(state) || !state.totals.readyCount || !ready.length || !state.consent) return false;
     set({ saving: true, error: null });
     const result = await reads.run("save", () => members.saveMemberList(ready.map(plain)));
-    if (!result) return false;
+    if (!result || (!result.ok && lostPartnerAccess(result.error))) return false;
     if (!result.ok) {
       set({ saving: false, error: memberErrorMessage(result.error, SAVE_FAILED) });
       return false;
@@ -263,4 +264,4 @@ export const useMemberListDraft = create<State>((set, get) => ({
   },
 }));
 
-onAccountChange(() => useMemberListDraft.getState().reset());
+onOfficerAccessLost(() => useMemberListDraft.getState().reset());
