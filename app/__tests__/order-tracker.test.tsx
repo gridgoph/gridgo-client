@@ -1,11 +1,11 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import OrderTrackerRoute from "@/app/order/tracker";
 import * as api from "@/lib/api";
 import { pinOrder, pinTracker, seedRequest, SHOP_A } from "@/test/acceptFirstFixtures";
 import { renderScreen } from "@/test/renderScreen";
 
-const mockRouter = { push: jest.fn(), replace: jest.fn(), canGoBack: () => true };
+const mockRouter = { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn(), canGoBack: () => true };
 jest.mock("expo-router", () => {
   const { useEffect } = jest.requireActual("react");
   return {
@@ -44,6 +44,20 @@ it.each([
   expect(screen.getByText("We’ll notify you at each step.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Message the shop" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Call in app" })).toBeNull();
+});
+
+// The PIN only exists after "I'm on my way", which is on the order's own screen.
+it.each([
+  ["before the client is on the way", null, "Get your PIN", "Tell the shop you’re on your way to get your PIN"],
+  ["once the PIN is issued", { at: "2026-12-22T15:40:00Z", walkMinutes: 5 }, "Show your PIN", "Show your PIN at the counter"],
+])("leads a ready order to its PIN %s", async (_when, onMyWay, label, hint) => {
+  mockRouter.dismissTo.mockClear();
+  seedRequest();
+  jest.mocked(api.getOrder).mockResolvedValue(pinOrder({ status: "ready", onMyWay }));
+  await renderScreen(<OrderTrackerRoute />);
+  expect((await screen.findByTestId("tracker-detail-picked_up")).props.children).toBe(hint);
+  await fireEvent.press(screen.getByRole("button", { name: label }));
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith({ pathname: "/express/order/[id]", params: { id: "order_1" } });
 });
 
 // Every product has a tracker; only Express names the shop it chose.

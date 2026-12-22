@@ -2,6 +2,7 @@ import { Bell, Check, TriangleAlert } from "lucide-react-native";
 import { ScrollView, Text, View } from "react-native";
 
 import { OrderReference } from "@/components/OrderReference";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { QuickActionIcon } from "@/components/QuickActionIcon";
 import { ShopMessageButton } from "@/components/ShopMessageButton";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -26,6 +27,8 @@ type Props = {
   shop: string | null;
   /** The pickup is handed over with the PIN shown after I'm on my way. */
   pin: boolean;
+  /** The way to the PIN once the order is ready, and the line that says so. */
+  pinAction?: { hint: string; label: string; onPress: () => void } | null;
   /** GRIDGO's message for an order that cannot be paid in cash (`lib/voucherCashBlocked.ts`). */
   cashBlockedMessage?: string | null;
   now: number;
@@ -56,7 +59,7 @@ function headline(tracker: Tracker, now: number, held: boolean): { overline: str
  * each with who did it and when, as GRIDGO recorded it. Every step pushes,
  * so the client is told they need not keep it open. Fits one phone screen.
  */
-export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop, pin, cashBlockedMessage = null, now }: Props) {
+export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop, pin, pinAction = null, cashBlockedMessage = null, now }: Props) {
   const colors = useThemeColors();
   const held = Boolean(cashBlockedMessage);
   const top = headline(tracker, now, held);
@@ -102,7 +105,7 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
               step={step}
               held={onHold}
               title={onHold ? VOUCHER_CASH_ON_HOLD : stepTitle(step, { delivery, shop })}
-              detail={onHold ? null : stepDetail(step, { pin, now })}
+              detail={onHold ? null : pinAction && step.key === "picked_up" && step.status !== "done" ? pinAction.hint : stepDetail(step, { pin, now })}
               nextDone={tracker.steps[index + 1]?.status === "done" || tracker.steps[index + 1]?.status === "current"}
               last={index === tracker.steps.length - 1}
             />
@@ -116,7 +119,8 @@ export function OrderTrackerView({ orderId, tracker, productLine, delivery, shop
           </Text>
         </View>
       </ScrollView>
-      <View className="px-4 pb-3 pt-2">
+      <View className="gap-2 px-4 pb-3 pt-2">
+        {pinAction ? <PrimaryButton label={pinAction.label} onPress={pinAction.onPress} /> : null}
         <ShopMessageButton orderId={orderId} />
       </View>
     </View>
