@@ -29,7 +29,7 @@ import {
   choiceLabel,
   dayReasonLine,
   monthKeyOf,
-  readyByLine,
+  readyForDayLine,
   shiftMonth,
   shopClock,
   type CalendarDay,
@@ -546,7 +546,7 @@ const CHOSEN_NOTE: Record<"open" | "tight" | "rush", string> = {
 };
 
 /**
- * The chosen day's ready time, under the month (report 45F0B547).
+ * The chosen day and its ready time, under the month (report 45F0B547).
  *
  * Same-day work used to be a date with no time. "Today, ready by 3:00 PM" is
  * GRIDGO's own `readyBy`, never worked out here; an older API sends none, and
@@ -555,7 +555,7 @@ const CHOSEN_NOTE: Record<"open" | "tight" | "rush", string> = {
 function ChosenDay({ day, onFeedbackLayout }: { day: CalendarDay; onFeedbackLayout?: (bottom: number) => void }) {
   const colors = useThemeColors();
   if (day.choice !== "open" && day.choice !== "tight" && day.choice !== "rush") return null;
-  const ready = readyByLine(day.readyBy);
+  const ready = readyForDayLine(day.readyBy, day.dayKey);
   const note = CHOSEN_NOTE[day.choice];
   const Icon = day.choice === "tight" ? TriangleAlert : Zap;
 
@@ -572,9 +572,8 @@ function ChosenDay({ day, onFeedbackLayout }: { day: CalendarDay; onFeedbackLayo
         <Icon size={22} color={colors.warning} strokeWidth={2} aria-hidden />
       )}
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-button text-text-primary">
-          {ready ?? chosenLabel(day.dayKey)}
-        </Text>
+        <Text className="text-button text-text-primary">{chosenLabel(day.dayKey)}</Text>
+        {ready ? <Text className="text-body text-text-primary">{ready}</Text> : null}
         <Text className="text-body text-text-secondary">{note}</Text>
       </View>
     </View>
@@ -789,7 +788,7 @@ const DayCell = memo(function DayCell({
   // season's message — never with a selection.
   const pressable = day.selectable || (day.inMonth && (day.season !== null || day.reason !== null));
   const reasonText = day.inMonth && day.reason ? dayReasonLine(day.reason, earliest, cutoffMinute) : null;
-  const readyText = day.inMonth ? readyByLine(day.readyBy) : null;
+  const readyText = day.inMonth ? readyForDayLine(day.readyBy, day.dayKey) : null;
   // A white disc on a white page is not a disc. It becomes an outlined circle
   // there instead, which is what vacant looks like anyway.
   const needsEdge = paintedChoice(day.choice) === "open" && light;

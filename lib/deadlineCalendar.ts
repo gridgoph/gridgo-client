@@ -341,6 +341,20 @@ export function nearReadyLine(readyBy: string | null | undefined, now: Date = ne
 }
 
 /**
+ * The ready time beside a calendar day the client is looking at. Paper that is
+ * ready before that day says so ("Print ready today by 3:49 PM" for the 24th),
+ * so a chosen later day never reads as if it were today.
+ */
+export function readyForDayLine(readyBy: string | null | undefined, dayKey: string, now: Date = new Date()): string | null {
+  const at = parseDeadline(readyBy ?? null);
+  if (!at) return null;
+  if (at.toLocaleDateString("en-CA", { timeZone: SHOP_TIME_ZONE }) === dayKey) return readyByLine(readyBy, now);
+  const gap = davaoDayNumber(at.getTime()) - davaoDayNumber(now.getTime());
+  const day = gap === 0 ? "today" : gap === 1 ? "tomorrow" : formatEarliestDay(at);
+  return `Print ready ${day} by ${davaoClock(at)}`;
+}
+
+/**
  * The clock, in the time the shops actually work in.
  *
  * A deadline is a moment in Davao, not on the phone. Somebody ordering from
