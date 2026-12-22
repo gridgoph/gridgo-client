@@ -76,10 +76,10 @@ export function ButtonBase({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      // Android only overwrites a previous busy description with a nonempty native label.
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      // Android refreshes the spoken description when the busy key is present.
-      // Dropping it on completion can leave an enabled button labelled "busy".
+      // Keep an explicit false after the spinner stops, even when the label stays the same.
       accessibilityState={busy == null ? { disabled: Boolean(disabled) } : { disabled: Boolean(disabled), busy }}
       testID={testID}
       // At large text a label that wraps takes the lines it needs instead of losing its second

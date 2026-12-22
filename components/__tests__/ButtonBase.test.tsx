@@ -52,7 +52,9 @@ describe("the shared buttons", () => {
 
   it("clears a previous busy announcement when an async action completes", async () => {
     const { rerender } = await render(<SecondaryButton label="Uploading" busy disabled />);
+    expect(screen.getByRole("button", { name: "Uploading" }).props.accessibilityLabel).toBe("Uploading");
     await rerender(<SecondaryButton label="Choose another photo" busy={false} />);
+    expect(screen.getByRole("button", { name: "Choose another photo" }).props.accessibilityLabel).toBe("Choose another photo");
     expect(screen.getByRole("button", { name: "Choose another photo" }).props.accessibilityState)
       .toEqual({ disabled: false, busy: false });
   });
