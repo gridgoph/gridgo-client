@@ -50,6 +50,7 @@ import { guidanceRule, orderedSizeMilli, prepareFileGuide, withPrepareFileAdvice
 import { a3LimitOf, colourAwaitsPriceCheck, colourBlocksCheckout, lineMeasuresColour } from "@/lib/colourPricing";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { measuredSizeLabel, measuredSizeMilli, physicalSizeMilli } from "@/lib/printSize";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
@@ -146,7 +147,14 @@ export default function ArtworkScreen() {
     focus?: string;
   }>();
   const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
-  const rightsY = useRef(0);
+  const reducedMotion = useReducedMotion();
+  const viewport = useRef({ top: 0, height: 0, rightsY: null as number | null });
+  const [rightsVisible, setRightsVisible] = useState(false);
+  // Once the checkbox is in view, the scroll shortcut would do nothing.
+  const updateViewport = (change: Partial<typeof viewport.current>) => {
+    const { top, height, rightsY } = Object.assign(viewport.current, change);
+    setRightsVisible(rightsY != null && top <= rightsY && rightsY + 64 <= top + height);
+  };
   const [layoutY, setLayoutY] = useState<number | null>(null);
   const [coverY, setCoverY] = useState<number | null>(null);
   /**
@@ -162,8 +170,8 @@ export default function ArtworkScreen() {
     const y = focus === "layout" ? layoutY : focus === "cover" ? coverY : null;
     if (focusedRef.current || y == null) return;
     focusedRef.current = true;
-    scrollRef.current?.scrollTo?.({ y: Math.max(0, y - 12), animated: true });
-  }, [focus, layoutY, coverY]);
+    scrollRef.current?.scrollTo?.({ y: Math.max(0, y - 12), animated: !reducedMotion });
+  }, [focus, layoutY, coverY, reducedMotion]);
 
   const cart = useCart((state) => state.cart);
   const rightsScope = cart ? cartRightsScope(cart.id) : null;
@@ -636,6 +644,7 @@ export default function ArtworkScreen() {
     (!asksPages || (primaryFile !== undefined && !saveError)) &&
     !saving &&
     !listSaving &&
+    !accepting &&
     inFlight === 0 &&
     !linkSaving &&
     !savedLinkChecking &&
@@ -679,6 +688,10 @@ export default function ArtworkScreen() {
 
       <KeyboardAwareScrollView
         ref={scrollRef}
+        testID="artwork-scroll"
+        onLayout={({ nativeEvent }) => updateViewport({ height: nativeEvent.layout.height })}
+        onScroll={({ nativeEvent }) => updateViewport({ top: nativeEvent.contentOffset.y })}
+        scrollEventThrottle={64}
         className="gg-screen"
         contentContainerClassName="gg-page pb-8 pt-3"
         overScrollMode="never"
@@ -857,7 +870,7 @@ export default function ArtworkScreen() {
           absent entirely when the file said nothing, because an empty
           confident sentence is worse than no sentence.
         */}
-        {summary ? (
+        {summary && summary !== sizeNote?.file ? (
           <View className="mt-3 flex-row items-start gap-2">
             <View className="pt-0.5">
               <FileCheck
@@ -1073,7 +1086,7 @@ export default function ArtworkScreen() {
 
         {/* Checkout shares the same per-cart permission. */}
         {hasArtwork && rightsScope ? (
-          <View className="mt-5" onLayout={(event) => { rightsY.current = event.nativeEvent.layout.y; }}>
+          <View testID="artwork-rights" className="mt-5" onLayout={(event) => { updateViewport({ rightsY: event.nativeEvent.layout.y }); }}>
             <ArtworkRightsBox scope={rightsScope} onOpen={(href) => router.push(href)} />
           </View>
         ) : null}
@@ -1118,15 +1131,15 @@ export default function ArtworkScreen() {
       </KeyboardAwareScrollView>
       {hasArtwork ? (
         <View className="gg-page border-t border-outline-subtle bg-surface py-2">
-          {readyForRights && rightsScope && !rightsAgreed ? (
+          {readyForRights && rightsScope && !rightsAgreed && !rightsVisible ? (
             <PrimaryButton
               label="Review print rights"
               accessibilityLabel="Review print rights"
-              onPress={() => scrollRef.current?.scrollTo({ y: Math.max(0, rightsY.current - 16), animated: true })}
+              onPress={() => scrollRef.current?.scrollTo({ y: Math.max(0, (viewport.current.rightsY ?? 0) - 16), animated: !reducedMotion })}
             />
           ) : (
             <PrimaryButton
-              label={saving || listSaving || coverSaving ? "Saving…" : linkChecking || savedLinkChecking ? "Checking your link…" : "Go to checkout"}
+              label={saving || listSaving || coverSaving || accepting ? "Saving…" : linkChecking || savedLinkChecking ? "Checking your link…" : "Go to checkout"}
               accessibilityLabel="Go to checkout"
               disabled={!checkoutReady}
               onPress={() => void goToCheckout()}

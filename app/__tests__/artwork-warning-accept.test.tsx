@@ -127,7 +127,7 @@ it("records the ticked warning on GRIDGO and keeps checkout open", async () => {
     </SafeAreaProvider>,
   );
 
-  expect(screen.getByText("33 DPI at the size ordered, 100 recommended")).toBeTruthy();
+  expect(screen.getByText(/33 DPI may look blurry. We recommend 100 DPI/)).toBeTruthy();
   expect(screen.getByLabelText("Go to checkout")).toBeEnabled();
 
   fireEvent.press(screen.getByRole("checkbox", { name: "Print it at this resolution" }));

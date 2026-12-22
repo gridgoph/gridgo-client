@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import ArtworkScreen from "@/app/request/artwork";
 import type { Cart, CartLineRecord, CatalogItem, DetectedArtwork } from "@/lib/api";
 import { useArtworkAttachments } from "@/store/artworkAttachments";
+import { useArtworkRights } from "@/store/artworkRights";
 import { useCart } from "@/store/cart";
 import { agreeArtworkRights } from "@/test/legalGate";
 
@@ -192,6 +193,22 @@ describe("ArtworkScreen", () => {
     expect(screen.getByText("GRIDGO needs the file before it can print this.")).toBeTruthy();
   });
 
+  it("only offers the print rights jump while the consent is off screen", async () => {
+    useCart.setState({ cart: cart({ lines: [line({ artworkFileId: "file_art" })] }) });
+    useArtworkRights.setState({ agreed: {} });
+    await renderInSafeArea(<ArtworkScreen />);
+    const box = screen.getByTestId("artwork-rights");
+    const scroller = screen.getByTestId("artwork-scroll");
+    await fireEvent(box, "layout", { nativeEvent: { layout: { y: 920 } } });
+    await fireEvent(scroller, "layout", { nativeEvent: { layout: { height: 510 } } });
+    expect(screen.getByLabelText("Review print rights")).toBeEnabled();
+    await fireEvent.scroll(scroller, { nativeEvent: { contentOffset: { y: 520 } } });
+    expect(screen.queryByLabelText("Review print rights")).toBeNull();
+    expect(screen.getByLabelText("Go to checkout")).toBeDisabled();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I have the right to print this artwork" }));
+    expect(screen.getByLabelText("Go to checkout")).toBeEnabled();
+  });
+
   it("gives the yellow back to checkout once the file is on the line", async () => {
     useCart.setState({ cart: cart({ lines: [line({ artworkFileId: "file_art" })] }) });
     await renderInSafeArea(<ArtworkScreen />);
@@ -248,11 +265,11 @@ describe("ArtworkScreen", () => {
     await renderInSafeArea(<ArtworkScreen />);
 
     expect(screen.getByText("PNG · 480 KB")).toBeTruthy();
-    expect(screen.getByText(/We read this as 720 × 1600 pixels/)).toBeTruthy();
+    expect(screen.queryByText(/We read this as 720 × 1600 pixels/)).toBeNull();
     expect(screen.getByText("This file does not match the print size")).toBeTruthy();
     expect(screen.getByText("Standard · 50.8 × 88.9 mm · about 600 × 1050 pixels")).toBeTruthy();
     expect(screen.getByText("720 × 1600 pixels")).toBeTruthy();
-    expect(screen.getByText(/carry on and it will be printed scaled to fit/)).toBeTruthy();
+    expect(screen.getByText(/cut off part of the design or leave a white border/)).toBeTruthy();
     // A warning, never a block: checkout stays open.
     expect(screen.getByLabelText("Go to checkout")).toBeEnabled();
   });
@@ -321,8 +338,10 @@ describe("ArtworkScreen", () => {
     expect(
       screen.getByLabelText("Preparing your files. Colour, sharpness, and labelling a front and back."),
     ).toBeTruthy();
-    expect(screen.getByText("RGB")).toBeTruthy();
-    expect(screen.getByText("72 DPI at the size ordered, 300 recommended")).toBeTruthy();
+    expect(screen.queryByText("RGB")).toBeNull();
+    expect(screen.queryByText("72 DPI at the size ordered, 300 recommended")).toBeNull();
+    expect(screen.getByText(/72 DPI may look blurry. We recommend 300 DPI/)).toBeTruthy();
+    expect(screen.getByText(/RGB colours may look duller when printed in CMYK/)).toBeTruthy();
     expect(screen.getByText("Lower resolution than recommended")).toBeTruthy();
     expect(screen.getByText("RGB file")).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Print it at this resolution" })).not.toBeChecked();
