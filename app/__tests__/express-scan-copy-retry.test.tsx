@@ -4,9 +4,10 @@ import { EXPRESS_RIGHTS_SCOPE, PayFooter } from "@/components/express/PayStep";
 import * as api from "@/lib/api";
 import { defaultPrint } from "@/lib/express";
 import { setLiveOwner } from "@/lib/live";
-import { placeScanCopyOrder } from "@/lib/scanCopyAttempt";
+import { discardScanCopyOrder, unheardScanCopyOrder } from "@/lib/scanCopyAttempt";
+import { useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
-import { expressFlow, useExpress } from "@/store/express";
+import { useExpress } from "@/store/express";
 import { agreeArtworkRights } from "@/test/legalGate";
 import { renderScreen } from "@/test/renderScreen";
 import { printerCard, WHO_PRINTS_FILE } from "@/test/whoPrintsFixtures";
@@ -36,10 +37,12 @@ const receipt = (fileId: string) => useExpressPayment.setState({
   proof: { phase: "stored", fileName: "r.jpg", fileId, localUri: null, progress: 1, error: null },
 });
 
-async function show() {
+async function show({ keep = false, owner = "client-a" } = {}) {
   jest.clearAllMocks();
   create.mockReset();
-  setLiveOwner("client-a");
+  setLiveOwner(owner);
+  const left = unheardScanCopyOrder();
+  if (left && !keep) discardScanCopyOrder(left);
   jest.mocked(api.listOrders).mockResolvedValue([]);
   useExpress.getState().reset();
   const quote = { totalMinor: 4000, downpaymentMinor: 4000 } as unknown as api.ExpressQuote;
@@ -58,100 +61,126 @@ const tap = async () => fireEvent.press(await screen.findByRole("button", { name
 
 afterEach(cleanup);
 
-it("sends the same key and body again after a lost answer, and opens the order that made", async () => {
-  await show();
-  create.mockRejectedValueOnce(timeout()).mockResolvedValue({ order: { id: "ord_1" } as api.Order });
-  await tap();
-  expect(await screen.findByText(/GRIDGO has not confirmed this order yet/)).toBeTruthy();
-  await tap();
-  await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
-  expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "ord_1" } }));
-});
-
 const lost = async () => {
   await show();
   create.mockRejectedValueOnce(timeout());
   await tap();
-  await screen.findByText(/has not confirmed this order yet/);
+  await screen.findByText("We could not confirm your order for ₱40.00.");
 };
+const sendAgain = () => screen.getByRole("button", { name: "Send that order again" });
+const discard = () => screen.getByRole("button", { name: "Discard it and review the new one" });
+const opened = (id: string) => waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id } }));
+const later = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+const earlierOrder = [{ id: "ord_first", createdAt: "2026-12-23T00:00:00Z", payments: { initial: { proofFileId: "file_1" } } }] as never;
 
-it("settles the earlier order before one with another receipt goes out", async () => {
+it("the first request never arrived: nothing goes out until the client sends that order again, unchanged", async () => {
   await lost();
-  create.mockResolvedValue({ order: { id: "ord_first" } as api.Order });
-  await waitFor(() => { receipt("file_2"); });
-  await tap();
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "ord_first" } }));
+  expect(screen.getByText(/3 sheets · receipt 1234567890123/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^Place order/ })).toBeDisabled();
+  await later();
+  expect(create).toHaveBeenCalledTimes(1);
+  create.mockResolvedValue({ order: { id: "ord_1" } as api.Order });
+  await fireEvent.press(sendAgain());
+  await opened("ord_1");
   expect(create).toHaveBeenCalledTimes(2);
   expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
 });
 
-it("empty order lists settle nothing: the other receipt waits until the earlier order is refused", async () => {
-  await lost();
-  create.mockRejectedValueOnce(timeout()).mockRejectedValueOnce(new api.ApiError(409, { error: "scan_copy_price_changed" })).mockResolvedValue({ order: { id: "ord_2" } as api.Order });
-  await waitFor(() => { receipt("file_2"); });
-  await tap();
-  await screen.findByText(/has not confirmed this order yet/);
-  expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
-  await tap();
-  await waitFor(() => expect(create).toHaveBeenCalledTimes(4));
-  expect(create.mock.calls[2]).toEqual(create.mock.calls[0]);
-  expect(create.mock.calls[3][0].payment?.proofFileId).toBe("file_2");
-  expect(create.mock.calls[3][1]).not.toBe(create.mock.calls[0][1]);
-});
-
-it("an edit with the same receipt goes out as changed, and opens the earlier order if GRIDGO has it", async () => {
-  await lost();
-  create.mockRejectedValue(new api.ApiError(409, { error: "file_already_attached" }));
-  jest.mocked(api.listOrders).mockResolvedValue([{ id: "ord_first", createdAt: "2026-12-23T00:00:00Z", payments: { initial: { proofFileId: "file_1" } } }] as never);
-  await waitFor(() => { useExpressPayment.setState({ reference: "9999999999999" }); });
-  await tap();
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "ord_first" } }));
-  expect(create.mock.calls[1][0].payment?.reference).toBe("9999999999999");
-  expect(create).toHaveBeenCalledTimes(2);
-});
-
-it("asks for the earlier order again when the form wants a receipt", async () => {
-  await lost();
-  create.mockResolvedValue({ order: { id: "ord_slow" } as api.Order });
-  await waitFor(() => { useExpressPayment.setState({ reference: "" }); });
-  await tap();
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: "ord_slow" } }));
-  expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
-});
-
-it.each(["finished", "pending"])("an abandoned edit is never sent, with another order %s meanwhile", async (other) => {
-  await lost();
-  let refuse: (error: Error) => void = () => undefined;
-  create.mockImplementationOnce(() => new Promise((_resolve, reject) => { refuse = reject; }));
-  await waitFor(() => { receipt("file_2"); });
-  await tap();
-  await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
-  // The client leaves and orders something else on the same account.
-  useExpress.getState().reset();
-  const flow = expressFlow();
-  const next = { ...create.mock.calls[0][0], note: "other", payment: { method: "qr_manual" as const, reference: "555", proofFileId: "file_3" } };
-  let done: (value: { order: api.Order }) => void = () => undefined;
-  create.mockImplementationOnce(() => new Promise((resolve) => { done = resolve; }));
-  const placing = placeScanCopyOrder(next, flow, () => true);
-  if (other === "finished") { done({ order: { id: "ord_3" } as api.Order }); await placing; }
-  await act(async () => refuse(new api.ApiError(409, { error: "scan_copy_price_changed" })));
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
-  expect(create).toHaveBeenCalledTimes(3);
-  if (other === "pending") { done({ order: { id: "ord_3" } as api.Order }); expect(await placing).toBe("ord_3"); }
-});
-
-it("a server error is not a refusal: the same request goes out again", async () => {
+it("it arrived but the reply was lost: the order is found and opened, with nothing sent", async () => {
   await show();
-  create.mockRejectedValueOnce(timeout()).mockRejectedValueOnce(new api.ApiError(500, { error: "internal" })).mockResolvedValue({ order: { id: "ord_1" } as api.Order });
+  jest.mocked(api.listOrders).mockResolvedValue(earlierOrder);
+  create.mockRejectedValueOnce(timeout());
   await tap();
-  await screen.findByText(/has not confirmed this order yet/);
+  await opened("ord_first");
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+it.each<[string, () => void]>([
+  ["another receipt", () => receipt("file_2")],
+  ["another reference", () => useExpressPayment.setState({ reference: "9999999999999" })],
+  ["fewer sheets", () => useExpress.setState({ paperOriginal: { size: "a4", sheets: 1, scheduledDate: null } })],
+  ["the receipt cleared", () => useExpressPayment.setState({ reference: "" })],
+  ["the rights withdrawn", () => useArtworkRights.getState().setAgreed(EXPRESS_RIGHTS_SCOPE, false)],
+])("with %s the earlier order can't be sent, only discarded", async (_what, change) => {
+  await lost();
+  await act(async () => change());
+  expect(sendAgain()).toBeDisabled();
+  await fireEvent.press(sendAgain());
+  expect(screen.getByRole("button", { name: /^Place order/ })).toBeDisabled();
+  await later();
+  expect(create).toHaveBeenCalledTimes(1);
+  await fireEvent.press(discard());
+  await waitFor(() => expect(screen.queryByTestId("unheard-scan-order")).toBeNull());
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+it("a discarded order gives way to the new one: looked over again, with a key of its own", async () => {
+  await lost();
+  await act(async () => receipt("file_2"));
+  await fireEvent.press(discard());
+  await waitFor(() => expect(screen.queryByTestId("unheard-scan-order")).toBeNull());
+  expect(screen.getByRole("button", { name: /^Place order/ })).toBeDisabled();
+  await act(async () => useExpress.getState().setTicked(true));
+  create.mockResolvedValue({ order: { id: "ord_2" } as api.Order });
   await tap();
+  await opened("ord_2");
+  expect(create.mock.calls[1][0].payment?.proofFileId).toBe("file_2");
+  expect(create.mock.calls[1][1]).not.toBe(create.mock.calls[0][1]);
+});
+
+it("discarding opens the order if GRIDGO has it after all, and keeps it when GRIDGO can't be asked", async () => {
+  await lost();
+  await later();
+  jest.mocked(api.listOrders).mockRejectedValueOnce(timeout());
+  await fireEvent.press(discard());
+  expect(await screen.findByText(/could not check for that order/)).toBeTruthy();
+  jest.mocked(api.listOrders).mockResolvedValue(earlierOrder);
+  await fireEvent.press(discard());
+  await opened("ord_first");
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+it("leaving the screen sends nothing, and the order is still asked about on the way back", async () => {
+  await lost();
+  await cleanup();
+  useExpress.getState().reset();
+  await later();
+  expect(create).toHaveBeenCalledTimes(1);
+  await show({ keep: true });
+  expect(await screen.findByText("We could not confirm your order for ₱40.00.")).toBeTruthy();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("an answer after the client left opens nothing", async () => {
+  await lost();
+  let answer: (value: { order: api.Order }) => void = () => undefined;
+  create.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+  await fireEvent.press(sendAgain());
+  await cleanup();
+  useExpress.getState().reset();
+  await act(async () => answer({ order: { id: "ord_1" } as api.Order }));
+  await later();
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+
+it("another account never sees or sends it", async () => {
+  await lost();
+  await cleanup();
+  await show({ keep: true, owner: "client-b" });
+  expect(screen.queryByTestId("unheard-scan-order")).toBeNull();
+  create.mockResolvedValue({ order: { id: "ord_b" } as api.Order });
+  await tap();
+  await opened("ord_b");
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+it("a server error is not a refusal: the order stays unknown", async () => {
+  await lost();
+  create.mockRejectedValueOnce(new api.ApiError(500, { error: "internal" }));
+  await fireEvent.press(sendAgain());
   await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
-  await screen.findByText(/has not confirmed this order yet/);
-  await tap();
-  await waitFor(() => expect(create).toHaveBeenCalledTimes(3));
-  expect(create.mock.calls[2]).toEqual(create.mock.calls[0]);
+  await waitFor(() => expect(sendAgain()).toBeEnabled());
+  expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
 });
 
 it("a refusal ends the try: the next one is a new request", async () => {

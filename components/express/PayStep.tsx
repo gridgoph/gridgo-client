@@ -46,11 +46,12 @@ import { checkPaymentReference } from "@/lib/payment";
 import { expressPaymentLine } from "@/lib/printerMap";
 import { serverNow } from "@/lib/serverClock";
 import { afterSheetClose } from "@/lib/sheet";
-import { placeScanCopyOrder, scanCopyRefused, scanCopyUnheard, settleScanCopyOrder } from "@/lib/scanCopyAttempt";
+import { isSameScanCopyOrder, placeScanCopyOrder, unheardScanCopyOrder } from "@/lib/scanCopyAttempt";
 import { liveGeneration } from "@/lib/live";
 import { useNewTotals } from "@/store/newTotals";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
 import { NewTotalCheck } from "@/components/NewTotalCheck";
+import { UnheardScanOrder } from "@/components/express/UnheardScanOrder";
 import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
 import { approvedAmounts, CHECKOUT_TOTAL_CHANGED, RECEIPT_SHORT, receiptIsShort, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
 import { VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
@@ -513,8 +514,9 @@ export function PayFooter() {
   // Set once GRIDGO has the order: the screen is on its way out.
   const leaving = useExpress((state) => state.leaving);
   const placed = useRef(false);
-  /** The last Scan and copy try has no answer: Place order stays open to ask again, whatever else is asked for. */
-  const [scanUnheard, setScanUnheard] = useState(() => scanCopyUnheard(expressFlow()));
+  /** An earlier Scan and copy order with no answer: it is settled before Place order comes back. */
+  const [scanUnheard, setScanUnheard] = useState(unheardScanCopyOrder);
+  const printerSort = useExpress((state) => state.printerSort);
   const asksNewTotal = useNewTotals((state) => Boolean(draft && state.asked[draft.cartId]));
 
   // The tick and the receipt belong to the order just sent. They are cleared
@@ -545,6 +547,39 @@ export function PayFooter() {
     rights,
   }) ?? receiptShortLine ?? (asksNewTotal ? "Agree to the new total first." : null);
 
+  const waitingScan = paperOriginal && scanUnheard?.owner === liveGeneration() ? scanUnheard : null;
+  const scanPrint = prints[0];
+  /** The Scan and copy order on screen, once nothing stops it. */
+  const scanBody: api.CreateScanCopyOrderBody | null =
+    paperOriginal && !blocker && chosenShop && place && scanPrint && quote?.totalMinor
+      ? {
+          ...scanCopyRequestBody({ paperOriginal, print: scanPrint, fulfilment, place, sort: printerSort }),
+          supplierId: chosenShop.supplierId,
+          expectedTotalMinor: quote.totalMinor,
+          ...(scanPrint.note.trim() ? { note: scanPrint.note.trim() } : {}),
+          payment: { method: "qr_manual", reference: reference.trim(), proofFileId: proof.fileId as string },
+        }
+      : null;
+  const openScanOrder = (orderId: string) => {
+    placed.current = true;
+    useExpress.getState().leave();
+    requestAnimationFrame(() => router.replace({ pathname: "/order/[id]", params: { id: orderId } }));
+  };
+  const scanRefused = (failure: unknown) => {
+    const code = apiErrorCode(failure);
+    if (code === "scan_copy_shop_unavailable" || code === "scan_copy_price_changed") {
+      void useExpress.getState().loadPrinters();
+      setError(
+        code === "scan_copy_price_changed"
+          ? "The shop's price updated. Review the refreshed price and try again."
+          : "That shop is no longer available for this size. Choose another shop.",
+      );
+      useExpress.getState().goTo("printer");
+    } else {
+      setError(userFacingError(failure, "Your order was not placed. Try again."));
+    }
+  };
+
   const placeOrder = async () => {
     const tapped = useExpressPayment.getState();
     const tickedKey = useExpress.getState().tickedKey;
@@ -556,87 +591,32 @@ export function PayFooter() {
     // How to order's sample is never placed.
     if (useExpress.getState().sample || placing.current || placed.current || leaving || placedNote) return;
     if (paperOriginal) {
-      const print = prints[0];
-      if (busy) return;
-      const totalMinor = quote?.totalMinor;
-      const ready = !blocker && chosenShop && place && print && totalMinor;
-      if (!ready && !scanUnheard) return;
+      if (busy || !scanBody || unheardScanCopyOrder()) return;
       placing.current = true;
       setBusy(true);
       setError(null);
       setPlacedNote(null);
       const flow = expressFlow();
-      const current = () => expressFlow() === flow;
-      const live = () => current() && !useExpress.getState().leaving;
-      const openScanOrder = (orderId: string) => {
-        if (!current()) return;
-        placed.current = true;
-        useExpress.getState().leave();
-        requestAnimationFrame(() => router.replace({ pathname: "/order/[id]", params: { id: orderId } }));
-      };
+      const owner = liveGeneration();
+      const current = () => expressFlow() === flow && liveGeneration() === owner;
+      const print = scanPrint;
       try {
-        if (!ready) {
-          // Something is asked for again, and the last try may already be an order: look before the client pays twice.
-          setReconciling(true);
-          const orderId = await settleScanCopyOrder(flow);
-          if (current()) setScanUnheard(false);
-          if (orderId) openScanOrder(orderId);
-          return;
-        }
         const artworkRights = await artworkRightsPayload();
-        if (!live()) return;
         const now = useExpress.getState();
+        if (!current() || now.leaving) return;
         if (!unchanged() || now.chosenShop !== chosenShop || now.place !== place || now.fulfilment !== fulfilment || now.prints[0] !== print || now.paperOriginal !== paperOriginal) {
           setError(CHANGED_WHILE_SENDING);
           return;
         }
-        const base = scanCopyRequestBody({
-          paperOriginal,
-          print,
-          fulfilment,
-          place,
-          sort: useExpress.getState().printerSort,
-        });
-        const orderId = await placeScanCopyOrder(
-          {
-            ...base,
-            supplierId: chosenShop.supplierId,
-            expectedTotalMinor: totalMinor,
-            ...(print.note.trim() ? { note: print.note.trim() } : {}),
-            payment: {
-              method: "qr_manual",
-              reference: reference.trim(),
-              proofFileId: proof.fileId as string,
-            },
-            artworkRights,
-          },
-          flow,
-          live,
-        );
-        openScanOrder(orderId);
+        const orderId = await placeScanCopyOrder({ ...scanBody, artworkRights });
+        if (current()) openScanOrder(orderId);
       } catch (failure) {
         if (!current()) return;
-        const waiting = scanCopyUnheard(flow);
+        const waiting = unheardScanCopyOrder();
         setScanUnheard(waiting);
-        if (waiting && !scanCopyRefused(failure)) {
-          setError(CHECKOUT_UNCONFIRMED);
-          return;
-        }
-        const code = apiErrorCode(failure);
-        if (code === "scan_copy_shop_unavailable" || code === "scan_copy_price_changed") {
-          void useExpress.getState().loadPrinters();
-          setError(
-            code === "scan_copy_price_changed"
-              ? "The shop's price updated. Review the refreshed price and try again."
-              : "That shop is no longer available for this size. Choose another shop.",
-          );
-          useExpress.getState().goTo("printer");
-        } else {
-          setError(userFacingError(failure, "Your order was not placed. Try again."));
-        }
+        if (!waiting) scanRefused(failure);
       } finally {
         placing.current = false;
-        setReconciling(false);
         setBusy(false);
       }
       return;
@@ -796,7 +776,7 @@ export function PayFooter() {
   };
 
   const amount = quote?.totalMinor != null ? ` · ${api.formatPhp(quote.totalMinor)}` : "";
-  const disabled = busy || changingVoucher || leaving || Boolean((blocker && !(paperOriginal && scanUnheard)) || placedNote);
+  const disabled = busy || changingVoucher || leaving || Boolean(blocker || placedNote);
   const guidance = payBlocker?.kind === "no_shop" ? "Place order opens once a shop can take it." : blocker;
   const label = placedNote || leaving
     ? "Opening your order…"
@@ -822,7 +802,21 @@ export function PayFooter() {
           onAgree={() => { if (draft) useNewTotals.getState().agree(draft.cartId); setError(null); }}
         />
       ) : null}
-      {leaving ? null : placedNote ? (
+      {waitingScan && !leaving ? (
+        <UnheardScanOrder
+          attempt={waitingScan}
+          unchanged={scanBody != null && isSameScanCopyOrder(waitingScan, scanBody)}
+          onPlaced={openScanOrder}
+          onUnheard={() => setScanUnheard(unheardScanCopyOrder())}
+          onSettled={(failure) => {
+            setScanUnheard(null);
+            if (failure) scanRefused(failure);
+            // Discarded: the new order is looked over again before it can be placed.
+            else useExpress.getState().setTicked(false);
+          }}
+        />
+      ) : null}
+      {leaving || waitingScan ? null : placedNote ? (
         <Text className="text-caption text-success" accessibilityRole="alert">
           {placedNote}
         </Text>
@@ -843,7 +837,7 @@ export function PayFooter() {
       ) : null}
       <PrimaryButton
         label={label}
-        disabled={disabled}
+        disabled={disabled || waitingScan != null}
         busy={busy}
         accessibilityHint={busy || leaving || placedNote ? undefined : guidance ?? undefined}
         onPress={() => void placeOrder()}
