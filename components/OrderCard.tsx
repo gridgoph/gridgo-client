@@ -23,6 +23,7 @@ import { groupTag } from "@/lib/basketGroups";
 import { orderReference, orderReferenceSpoken } from "@/lib/orderReference";
 import { orderReadyAt } from "@/lib/orderTracker";
 import { expressSpecLine, readyLine } from "@/lib/express";
+import { orderDisplayTitle } from "@/lib/productionSpecs";
 import { readyByDate, readyEarlyLabel, READY_TIME_EXPLANATION } from "@/lib/readyTime";
 import { orderFinish } from "@/lib/orderFinish";
 import { orderSampleLink } from "@/lib/sampleFirst";
@@ -35,6 +36,7 @@ import {
   orderNextAction,
   orderPaymentLabel,
   orderStateMeta,
+  repeatsPaymentCheck,
   orderTotalMinor,
   orderWaitingOn,
   type OrderStatusIcon,
@@ -118,14 +120,17 @@ export function OrderCard({
       : range
         ? formatPriceRange(range.subtotalMinMinor, range.subtotalMaxMinor)
         : "Not priced yet";
-  const moneyNote = cancelledByReplacement
+  const paymentLine = cancelledByReplacement
     ? "Refund in progress"
     : exactTotal != null
       ? orderPaymentLabel(order)
       : "Estimate";
+  const moneyNote = repeatsPaymentCheck(meta, paymentLine) ? null : paymentLine;
+  const name = orderDisplayTitle(order);
+  const items = order.productionItems?.length ?? 0;
   const sampleLink = orderSampleLink(order);
   const sampleTag = sampleLink?.tag ?? null;
-  const spec = (express ? expressSpecLine(express) : null) ?? [
+  const spec = (express ? expressSpecLine(express) : items > 1 ? `${items} items` : null) ?? [
     // A sample is one piece whatever the listing's unit (gridgo-api#222).
     sampleLink?.kind === "sample" ? "1 sample piece" : `Qty ${order.quantity}`,
     order.size || null,
@@ -138,8 +143,8 @@ export function OrderCard({
   const refLabel = orderReference(order.id);
   const spokenMoney = variant === "row" && exactTotal != null ? `Total ${money}` : money;
   const accessibilityLabel = updating
-    ? `${order.title}, ${orderReferenceSpoken(order.id) ?? order.id}. Updating order`
-    : `${order.title}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${spokenMoney}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : recoveryLine ? `. ${recoveryLine}` : ""}${finishLine ? `. ${finishLine}` : ""}`;
+    ? `${name}, ${orderReferenceSpoken(order.id) ?? order.id}. Updating order`
+    : `${name}, ${sampleTag ? `${sampleTag}, ` : ""}${order.groupLabel ? `${groupTag(order)}, part of a larger order, ` : ""}${orderReferenceSpoken(order.id) ?? `order ${order.id}`}, ${meta.label}, ${spokenMoney}${moneyNote ? `. ${moneyNote}` : ""}${readyEarlyLabel(order) ? `. ${readyEarlyLabel(order)}` : ""}${readyBy ? `. Ready by ${readyBy}. ${READY_TIME_EXPLANATION}` : expressReady ? `. ${expressReady}` : recoveryLine ? `. ${recoveryLine}` : ""}${finishLine ? `. ${finishLine}` : ""}`;
   const accessibilityHint = updating ? undefined : orderWaitingOn(order, oneOrderEnabled) ?? undefined;
 
   if (variant === "row") {
@@ -164,7 +169,7 @@ export function OrderCard({
           {({ pressed }) => (
             <>
               <View className="flex-row items-center gap-2">
-                <Text className="min-w-0 flex-1 text-h3 font-bold text-text-primary">{order.title}</Text>
+                <Text className="min-w-0 flex-1 text-h3 font-bold text-text-primary">{name}</Text>
                 <ChevronRight size={18} color={colors.textSecondary} aria-hidden />
               </View>
               <View className="mt-1.5 flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -224,11 +229,11 @@ export function OrderCard({
                   <Text className="text-body font-bold text-text-primary">{updating ? "—" : money}</Text>
                 </View>
               </View>
-              {!due && (
+              {!due && (updating || moneyNote) ? (
                 <Text className="mt-1 text-caption text-text-secondary">
                   {updating ? "Checking payment…" : moneyNote}
                 </Text>
-              )}
+              ) : null}
               {title && (
                 <View className="mt-3 flex-row flex-wrap items-center gap-2 rounded-field bg-action-yellow-soft px-2.5 py-2">
                   <PrintSticker name={action?.icon === "wallet" ? "wallet" : action?.icon === "package-check" ? "bag" : "document"} size={26} />
@@ -285,7 +290,7 @@ export function OrderCard({
               className="mt-3 text-body-lg font-medium text-text-primary"
               numberOfLines={2}
             >
-              {order.title}
+              {name}
             </Text>
             <View className="mt-2 flex-row flex-wrap items-center gap-2">
               <OrderReference id={order.id} />
@@ -336,7 +341,9 @@ export function OrderCard({
             {/* Large text: the payment words take their own line rather than run off the card. */}
             <View className="mt-3 flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <Text className="shrink text-body-lg font-medium text-text-primary">{updating ? "—" : money}</Text>
-              <Text className="shrink text-caption text-text-muted">{updating ? "Checking payment…" : moneyNote}</Text>
+              {updating || moneyNote ? (
+                <Text className="shrink text-caption text-text-muted">{updating ? "Checking payment…" : moneyNote}</Text>
+              ) : null}
             </View>
             {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0" /> : null}
           </>

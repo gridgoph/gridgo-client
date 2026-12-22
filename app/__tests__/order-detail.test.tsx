@@ -346,11 +346,11 @@ describe("OrderDetailScreen", () => {
     expect(screen.getByLabelText("Payment reference").props.value).toBe("1234567890123");
     await fireEvent.press(screen.getByText("Review payment details"));
     await fireEvent.press(await screen.findByText("Send receipt for checking"));
-    await screen.findAllByText(/We are checking your downpayment/);
+    await screen.findByText("Downpayment submitted");
 
     await act(async () => { finishCatalog([]); });
     expect(screen.queryByText("Review payment details")).toBeNull();
-    expect(screen.getAllByText(/We are checking your downpayment/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Downpayment submitted")).toBeTruthy();
   });
 
   it("opens a job that never stored a history instead of crashing", async () => {
@@ -729,10 +729,8 @@ describe("OrderDetailScreen", () => {
     });
     await renderInSafeArea(<OrderDetailScreen />);
 
-    // Once as the card's heading, once as the line under the job title.
-    expect(
-      (await screen.findAllByText(/We are checking your downpayment/)).length,
-    ).toBeGreaterThan(0);
+    expect(await screen.findByText("Downpayment submitted")).toBeTruthy();
+    expect(screen.getByText(/Operations checks your reference/)).toBeTruthy();
     expect(screen.getByText("GCASH-ABC123")).toBeTruthy();
     // Submitting a reference is not paying. Nothing here may say it is.
     expect(screen.queryByText(/paid in full/i)).toBeNull();

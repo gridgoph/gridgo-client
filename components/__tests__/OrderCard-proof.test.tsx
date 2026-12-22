@@ -40,6 +40,23 @@ function sampleOrder(partial: Partial<Order> = {}): Order {
 }
 
 describe("Orders list", () => {
+  it("shows the real products and a single review state when only the initial installment is returned", async () => {
+    const order = sampleOrder({
+      title: "Flyers",
+      state: "initial_payment_review",
+      paymentStatus: undefined,
+      productionItems: [{ itemName: "Flyers" }, { itemName: "Document printing" }] as Order["productionItems"],
+      payments: {
+        initial: { method: "qr_manual", reference: null, submittedAt: null, confirmedAt: null, status: "pending_confirmation", amountMinor: 51500 },
+      },
+    });
+    await render(<OrderCard order={order} variant="row" onPress={() => undefined} />);
+    expect(screen.getByText("Flyers + Document printing")).toBeTruthy();
+    expect(screen.getByText("2 items")).toBeTruthy();
+    expect(screen.getByText("Checking your payment")).toBeTruthy();
+    expect(screen.queryByText(/Nothing paid yet|Payment being checked|Paid in full/)).toBeNull();
+  });
+
   it("shows the total and payment line for a job that needs you", async () => {
     await render(
       <OrderCard

@@ -2,6 +2,18 @@ import type { Order, ProductionItem } from "@/lib/api";
 import { quantityModeLabel } from "@/lib/colourPricing";
 import { layoutLabel } from "@/lib/printLayout";
 
+/** A multi-line regular order can arrive titled after only its first product.
+ * Keep a custom job name and Express file group intact. */
+export function orderDisplayTitle(order: Pick<Order, "title" | "productionItems" | "expressOrder">): string {
+  const items = order.productionItems ?? [];
+  if (order.expressOrder || items.length < 2 || items[0].itemName !== order.title) return order.title;
+  const next = items[1].itemName?.trim();
+  if (items.length === 2 && next && next !== order.title && next.length <= 35) {
+    return `${order.title} + ${next}`;
+  }
+  return `${order.title} + ${items.length - 1} more`;
+}
+
 export type SpecValue = { label: string; value: string };
 export function readableSpec(value: string): string {
   return value.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim();

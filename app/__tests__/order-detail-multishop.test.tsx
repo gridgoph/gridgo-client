@@ -92,7 +92,8 @@ describe("OrderDetailScreen, one group of several shops", () => {
 
     expect(await screen.findByText(/^Shop B was cancelled\./)).toBeTruthy();
     expect(screen.getByLabelText("Shop B. Needed by Mon 26 Oct. Cancelled. Showing now.")).toBeTruthy();
-    expect(screen.queryByText(/We are checking your payment/)).toBeNull();
+    expect(screen.queryByText("Amount submitted")).toBeNull();
+    expect(screen.queryByText(/Operations checks your reference/)).toBeNull();
     expect(screen.queryByText("Show payment QR")).toBeNull();
   });
 

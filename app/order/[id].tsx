@@ -132,6 +132,7 @@ import { useFoundingTester } from "@/store/foundingTester";
 import { useSession } from "@/store/session";
 import { expressOrderPrinting } from "@/lib/expressMoneySplit";
 import { EXPRESS_SERVICE_FEE_LABEL, orderPrintingMinor, serviceFeeVisibleToClient, showsServiceFee } from "@/lib/serviceFee";
+import { orderDisplayTitle } from "@/lib/productionSpecs";
 import { latestLowered, loweredTotalLine, priceChangesOf } from "@/lib/priceDiscussion";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { openingHoursLines, orderReviewView, upcomingClosures } from "@/lib/operatingHours";
@@ -590,7 +591,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
 
   const heading = (
     <View className="gap-2">
-      <Text accessibilityRole="header" className="text-h2 font-bold text-text-primary">{order.title}</Text>
+      <Text accessibilityRole="header" className="text-h2 font-bold text-text-primary">{orderDisplayTitle(order)}</Text>
       {/* Wraps: at large text on a 320 dp phone the reference and its actions do not fit on
           one line, and Receipt was clipped (QA dev-voucherhistory-20261218). The actions then
           sit under the reference, whole. */}

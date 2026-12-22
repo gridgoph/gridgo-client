@@ -211,12 +211,34 @@ export function orderPaymentLabel(order: PaymentFields & Pick<Order, "state"> & 
   if (order.state === "cancelled" && order.paymentStatus === "cash_due") return paymentStatusLabel("cancelled_unpaid");
   // Cash cannot be taken for it, so "Cash not paid yet" would send the client to the counter.
   if (voucherCashBlocked(order)) return VOUCHER_CASH_BLOCKED_PAY;
-  if (order.paymentStatus === "unpaid") {
+  if (!order.paymentStatus || order.paymentStatus === "unpaid") {
+    const first = paymentInstallment(order, "downpayment");
+    const final = paymentInstallment(order, "balance");
+    // The regular orders response can omit the summary. Use actual installment
+    // evidence, never the legacy fulfillment fallback in upfrontPayment alone.
+    if (!inFull && final?.status === "pending_confirmation") return paymentStatusLabel("final_online_pending");
+    if (!inFull && final?.status === "confirmed") return paymentStatusLabel("paid");
     const payment = upfrontPayment(order);
     if (payment === "checking") return paymentStatusLabel("initial_payment_pending", inFull);
     if (payment === "rejected") return UNCONFIRMED_META.rejected.label;
+    if (first?.status === "confirmed" || first?.status === "legacy_confirmed") {
+      return paymentStatusLabel("initial_payment_confirmed", inFull);
+    }
+    if (!order.paymentStatus && !first) {
+      if (order.state === "initial_payment_review" || order.state === "downpayment_review") {
+        return paymentStatusLabel("initial_payment_pending", inFull);
+      }
+      // Unknown payment data carries no evidence either way.
+      return "";
+    }
   }
   return paymentStatusLabel(order.paymentStatus, inFull);
+}
+
+/** The chip already states that the full payment is under review. */
+export function repeatsPaymentCheck(meta: OrderStateMeta, line: string | null): boolean {
+  return (meta === STATE_META.initial_payment_review || meta === STATE_META.downpayment_review) &&
+    (line === meta.label || line === paymentStatusLabel("initial_payment_pending", true));
 }
 
 /** The line under an authorized order whose payment is not confirmed. */

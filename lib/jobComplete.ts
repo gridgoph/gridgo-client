@@ -140,10 +140,8 @@ export function summarizeJobComplete(
           : "Closed";
   facts.push({ label: "Check window", value: windowValue });
 
-  facts.push({
-    label: "Payment",
-    value: paid && total != null ? `Paid in full, ${formatPhp(total)}` : orderPaymentLabel(order),
-  });
+  const payment = paid && total != null ? `Paid in full, ${formatPhp(total)}` : orderPaymentLabel(order);
+  if (payment) facts.push({ label: "Payment", value: payment });
 
   if (order.rated) {
     facts.push({ label: "Your rating", value: "Sent, thank you" });

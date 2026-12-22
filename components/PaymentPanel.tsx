@@ -184,30 +184,20 @@ export function PaymentUnderReviewCard({
     : (record?.amountMinor ?? null);
 
   return (
-    <View className="gg-card gap-4">
-      {/* No status chip: the order header above already carries this state
-          once, and a screen that says it twice reads as a draft. */}
-      <View className="gap-2">
-        <Text className="text-h3 text-text-primary">
-          We are checking your {installment === "balance" ? "balance payment" : paysInFull(order) ? "payment" : "downpayment"}.
-        </Text>
-        <Text className="text-body text-text-secondary">{MANUAL_CONFIRMATION_NOTICE}</Text>
-      </View>
-
-      <View className="gg-panel">
+    <View className="gg-card gap-3">
+      {/* The status lives on the tracker. Lead with the submission evidence. */}
+      <View>
         <SpecRow label={submittedAmountLabel(installment, order)} value={
           sentMinor != null ? formatPhp(sentMinor) : "—"
         } whole />
         {order.basketId && basket ? (
-          <SpecRow label="Covers" value={capitalize(allGroupsPhrase(basket))} />
+          <SpecRow label="Covers" value={capitalize(allGroupsPhrase(basket))} whole />
         ) : null}
-        <SpecRow label="Reference you sent" value={record?.reference || "—"} />
+        <SpecRow label="Reference you sent" value={record?.reference || "—"} whole />
       </View>
 
-      <Text className="text-caption text-text-muted">
-        {afterPayCopy(installment, order)} You get a notification either way, so there is nothing to
-        watch here.
-      </Text>
+      <Text className="text-body text-text-primary">{afterPayCopy(installment, order)}</Text>
+      <Text className="text-caption text-text-secondary">{MANUAL_CONFIRMATION_NOTICE}</Text>
     </View>
   );
 }

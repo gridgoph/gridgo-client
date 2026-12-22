@@ -207,7 +207,7 @@ export const DIGITAL_ONLY_NOTICE =
   "GRIDGO takes payment by QR only — GCash, Maya or a bank e-wallet. There is no cash on delivery.";
 
 export const MANUAL_CONFIRMATION_NOTICE =
-  "Operations matches your reference against the GRIDGO wallet by hand, so it is checked in working hours rather than instantly.";
+  "Operations checks your reference against the GRIDGO wallet during working hours. We’ll notify you of the result.";
 
 export function payInstruction(code: InstallmentCode): string {
   return code === "downpayment"

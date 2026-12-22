@@ -23,7 +23,7 @@ import { packingPhotos, withPackingUpdates } from "@/lib/packingProgress";
 import { historyRows } from "@/lib/orderHistory";
 import { countLabel, photosByHistoryRow } from "@/lib/orderSections";
 import { fulfilmentRailKind, orderStageIndex } from "@/lib/orderStages";
-import { collectsAtShop, orderStateMeta, startedBeforePayment } from "@/lib/orderState";
+import { collectsAtShop, orderStateMeta, repeatsPaymentCheck, startedBeforePayment } from "@/lib/orderState";
 import { fitsBeside } from "@/lib/fitsBeside";
 import { paysInFull } from "@/lib/payment";
 import { readyEarlyLabel } from "@/lib/readyTime";
@@ -92,7 +92,8 @@ export function LatestProgressCard({ order, note, onTrack }: Props) {
   // what the client does next. GRIDGO's instruction leads instead; the history keeps the steps.
   const blockedLine = voucherCashBlockedLine(order);
   const title = blockedLine ?? latest?.title ?? null;
-  const headline = order.state === "production" && title === meta.label ? null : title;
+  const redundant = (order.state === "production" && title === meta.label) || repeatsPaymentCheck(meta, title);
+  const headline = redundant ? null : title;
   // Expanded, the history leads with the hold too, and its payment step reads as past.
   const blockedHistory = voucherCashBlockedHistory(order);
 

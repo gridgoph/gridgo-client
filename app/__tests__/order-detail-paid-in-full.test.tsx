@@ -343,7 +343,8 @@ describe("OrderDetailScreen, paid in full", () => {
     api.getOrder.mockResolvedValue(paidInFull("initial_payment_review", "pending_confirmation"));
     await renderInSafeArea(<OrderDetailScreen />);
 
-    expect((await screen.findAllByText(/We are checking your payment/)).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Amount submitted")).toBeTruthy();
+    expect(screen.getByText(/Operations checks your reference/)).toBeTruthy();
     expect(screen.getByText("GCASH-FULL1")).toBeTruthy();
     // Submitting is not paying.
     expect(screen.queryByText(/paid in full/i)).toBeNull();

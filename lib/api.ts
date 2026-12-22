@@ -649,7 +649,8 @@ export type Order = {
    */
   deliveryMilestones?: DeliveryMilestone[] | null;
   paymentMethod: string | null;
-  paymentStatus: string;
+  /** Regular orders may expose only the frozen installments. */
+  paymentStatus?: string | null;
   /** When the client was told a supplier accepted. Payment is gated on it. */
   assignmentNotifiedAt?: string | null;
   issueWindowOpenedAt?: string | null;
