@@ -199,23 +199,19 @@ export const WHATS_NEW_HISTORY_COPY = {
   settingsRow: "What's new",
   settingsCaption: "Release notes for every version",
   settingsHint: "Opens the notes for every version, newest first.",
-  intro: (installedVersion: string | null) =>
-    installedVersion
-      ? `This phone has version ${installedVersion}. Every release is here, newest first.`
-      : "Every release is here, newest first.",
+  intro: (installedVersion: string) => `Installed version ${installedVersion}`,
   installed: "On this phone",
   newer: "Not installed yet",
-  offline:
-    "You're offline, so this shows the notes that came with this version. Newer releases appear when you're back online.",
-  unavailable:
-    "Newer releases could not be checked just now, so this shows the notes that came with this version.",
+  offline: "You’re offline. Newer release notes may be missing.",
+  unavailable: "Couldn’t check for newer releases.",
   empty: "Release notes will appear here after the next update.",
 } as const;
 
-/** Read aloud for one release. */
+/** The heading announces the count. Each expanded note is read separately. */
 export function releaseAccessibilityLabel(release: ReleaseNotes, place: ReleasePlace | null): string {
   const where =
     place === "installed" ? `, ${WHATS_NEW_HISTORY_COPY.installed}` : place === "newer" ? `, ${WHATS_NEW_HISTORY_COPY.newer}` : "";
   const label = release.kind ? `, ${RELEASE_LABELS[release.kind]}` : "";
-  return `Version ${release.version}${label}${where}. ${release.notes.join(". ")}`;
+  const count = release.notes.length;
+  return `Version ${release.version}${label}${where}. ${count} ${count === 1 ? "change" : "changes"}`;
 }
