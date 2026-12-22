@@ -12,6 +12,7 @@ import { recognizeReceiptFromUri } from "@/lib/receiptOcrRecognize";
 import type { PreparedAsset } from "@/lib/upload/compress";
 import { startUpload } from "@/lib/upload/send";
 import {
+  askedAmount,
   draftOf,
   EMPTY_PROOF,
   useCheckoutPayment,
@@ -195,8 +196,10 @@ export function usePaymentProof(
       discardPickerCopy(recovered?.uri);
       return;
     }
+    // Read before the picker opens: a total that rises while the client chooses is not what they paid.
+    const askedMinor = askedAmount(paymentStore.getState());
     const beginProof = () => {
-      generation = paymentStore.getState().beginProof();
+      generation = paymentStore.getState().beginProof(askedMinor);
       handleRef.current?.cancel();
       handleRef.current = null;
       discardPickerCopy(lastRef.current?.asset.uri);

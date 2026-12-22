@@ -26,7 +26,8 @@ type CheckoutPaymentState = {
   cartId: string | null;
   generation: number;
   autofilledReference: string | null;
-  beginProof: () => number;
+  /** `askedMinor`: what was asked for when the picker opened (`askedAmount`); now, when left out. */
+  beginProof: (askedMinor?: number | null) => number;
   applyOcrReference: (reference: string) => void;
   proof: PaymentProofState;
   ocr: ReceiptOcrState;
@@ -60,6 +61,9 @@ type CheckoutPaymentState = {
 type DraftSnapshot = Pick<CheckoutPaymentState, "proof" | "ocr" | "reference" | "autofilledReference">;
 
 const NO_AMOUNTS = { dueMinor: null, qrMinor: null, qrOpen: false, pickedForMinor: null };
+
+/** What the client was asked to pay: the amount on the QR when it was last opened, else what is due. */
+export const askedAmount = (state: { qrMinor: number | null; dueMinor: number | null }) => state.qrMinor ?? state.dueMinor;
 
 const EMPTY_DRAFT: DraftSnapshot = { proof: EMPTY_PROOF, ocr: OCR_IDLE, reference: "", autofilledReference: null };
 
@@ -127,7 +131,7 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
   clearAll: () =>
     set({ cartId: null, method: "qr_manual", generation: get().generation + 1, ...EMPTY_DRAFT, kept: {} }),
 
-  beginProof: () => {
+  beginProof: (askedMinor) => {
     const state = get();
     const generation = state.generation + 1;
     set({
@@ -136,7 +140,7 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
       ocr: OCR_IDLE,
       reference: state.reference === state.autofilledReference ? "" : state.reference,
       autofilledReference: null,
-      pickedForMinor: state.qrMinor ?? state.dueMinor,
+      pickedForMinor: askedMinor === undefined ? askedAmount(state) : askedMinor,
     });
     return generation;
   },
