@@ -80,6 +80,8 @@ let nextKey = 0;
 const keyed = (row: MemberListRow): DraftRow => ({ ...row, key: `row-${++nextKey}` });
 const plain = ({ name, contact, memberSince }: MemberListRow): MemberListRow => ({ name, contact, memberSince });
 
+const busy = (state: State) => state.checking || state.saving || !!state.fixing;
+
 const CHECK_FAILED = "GRIDGO could not check the list. Nothing was saved. Check your connection and try again.";
 const SAVE_FAILED = "GRIDGO could not confirm the list was saved. Check your connection and try again. Nobody is added twice.";
 
@@ -94,6 +96,7 @@ export const useMemberListDraft = create<State>((set, get) => ({
 
   choose: (fileName, rows) =>
     set((state) => {
+      if (busy(state) || state.step !== "choose") return {};
       const typed = state.rows.filter((row) => row.typed);
       if (typed.length + rows.length > LIST_ROW_LIMIT) {
         return { fileError: `That would be more than ${LIST_ROW_LIMIT} people. Send this list first, then the file.` };
@@ -103,27 +106,38 @@ export const useMemberListDraft = create<State>((set, get) => ({
     }),
 
   add: (row) => {
-    if (get().rows.length >= LIST_ROW_LIMIT) return false;
-    set((state) => ({ rows: [...state.rows, { ...keyed(row), typed: true }], error: null }));
+    const state = get();
+    if (busy(state) || state.step !== "choose" || state.rows.length >= LIST_ROW_LIMIT) return false;
+    set((state) => ({ rows: [...state.rows, { ...keyed(row), typed: true }], consent: false, error: null }));
     return true;
   },
 
   update: (key, row) =>
-    set((state) => ({ rows: state.rows.map((entry) => (entry.key === key ? { ...entry, ...plain(row) } : entry)), error: null })),
+    set((state) => {
+      if (busy(state) || state.step !== "choose") return {};
+      const current = state.rows.find((entry) => entry.key === key);
+      if (!current) return {};
+      return {
+        rows: state.rows.map((entry) => entry === current ? { ...entry, ...plain(row) } : entry),
+        consent: state.consent && current.name === row.name && current.contact === row.contact,
+        error: null,
+      };
+    }),
 
   drop: (key) =>
-    set((state) => ({
+    set((state) => busy(state) ? {} : {
       rows: state.rows.filter((row) => row.key !== key),
       fixes: state.fixes.filter((fix) => fix.key !== key),
       error: null,
-    })),
+    }),
 
-  setConsent: (consent) => set({ consent, error: null }),
+  setConsent: (consent) => set((state) => busy(state) ? {} : { consent, error: null }),
   setFileError: (fileError) => set({ fileError }),
 
   check: async () => {
-    const { rows, checking } = get();
-    if (checking || !rows.length) return false;
+    const state = get();
+    const { rows, consent, step } = state;
+    if (step !== "choose" || busy(state) || !consent || !rows.length) return false;
     set({ checking: true, error: null });
     const result = await reads.run("check", () => members.checkMemberList(rows.map(plain)));
     if (!result) return false;
@@ -145,7 +159,8 @@ export const useMemberListDraft = create<State>((set, get) => ({
   },
 
   fix: async (key, row) => {
-    if (get().fixing) return false;
+    const state = get();
+    if (state.step !== "checked" || busy(state) || !state.consent || !state.fixes.some((fix) => fix.key === key)) return false;
     set({ fixing: key, fixError: null });
     const contact = row.contact.trim().toLowerCase();
     if (contact && readyRows(get()).some((entry) => entry.key !== key && entry.contact.trim().toLowerCase() === contact)) {
@@ -160,7 +175,10 @@ export const useMemberListDraft = create<State>((set, get) => ({
     }
     const check = result.value;
     const problem = check.needsFix[0];
-    get().update(key, row);
+    set((current) => ({
+      rows: current.rows.map((entry) => entry.key === key ? { ...entry, ...plain(row) } : entry),
+      error: null,
+    }));
     if (problem) {
       set((state) => ({
         fixing: null,
@@ -185,7 +203,7 @@ export const useMemberListDraft = create<State>((set, get) => ({
   save: async () => {
     const state = get();
     const ready = readyRows(state);
-    if (state.saving || !ready.length || !state.consent) return false;
+    if (state.step !== "checked" || busy(state) || !ready.length || !state.consent) return false;
     set({ saving: true, error: null });
     const result = await reads.run("save", () => members.saveMemberList(ready.map(plain)));
     if (!result) return false;
@@ -214,7 +232,9 @@ export const useMemberListDraft = create<State>((set, get) => ({
     return true;
   },
 
-  backToChoose: () => set({ step: "choose", fixes: [], totals: NO_TOTALS, error: null }),
+  backToChoose: () => set((state) => busy(state) ? {} : {
+    step: "choose", fixes: [], totals: NO_TOTALS, error: null,
+  }),
   fixRest: () => set({ step: "checked", error: null }),
 
   reset: () => {

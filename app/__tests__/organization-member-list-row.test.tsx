@@ -44,7 +44,7 @@ it("adds a person with every field empty", async () => {
 it("fixes a row: says what GRIDGO found, and checks only that row", async () => {
   useMemberListDraft.getState().choose("members.csv", [{ name: "Bea Example", contact: "nope", memberSince: "2025-01" }]);
   const key = useMemberListDraft.getState().rows[0]!.key;
-  useMemberListDraft.setState({ step: "checked", fixes: [{ key, message: "No working email or mobile" }] });
+  useMemberListDraft.setState({ step: "checked", consent: true, fixes: [{ key, message: "No working email or mobile" }] });
   mockParams.current = { key };
   api.checkMemberList.mockResolvedValue({
     rowCount: 1, readyCount: 1, alreadyListedCount: 0, needsFixCount: 0, needsFix: [], emailCount: 1, mobileCount: 0,

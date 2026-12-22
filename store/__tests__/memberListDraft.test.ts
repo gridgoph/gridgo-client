@@ -99,6 +99,7 @@ it("keeps the list when GRIDGO cannot be reached, and says nobody is added twice
 
 it("says the day's limit plainly", async () => {
   store().choose("members.csv", ROWS);
+  store().setConsent(true);
   api.checkMemberList.mockRejectedValue(new ApiError(429, { error: "member_list_daily_limit" }));
   await store().check();
   expect(store().error).toBe("You have reached today's limit for member lists. Try again tomorrow.");
@@ -108,4 +109,45 @@ it("forgets other people's contacts on sign out", async () => {
   await checked();
   useSession.setState({ user: null });
   expect(store().rows).toEqual([]);
+});
+
+it("checks contacts only after consent and asks again after the officer adds or edits a person", async () => {
+  store().choose("members.csv", ROWS);
+  api.checkMemberList.mockResolvedValue(CHECK);
+  expect(await store().check()).toBe(false);
+  expect(api.checkMemberList).not.toHaveBeenCalled();
+  store().setConsent(true);
+  store().add({ ...ROWS[0]!, name: "Extra QA" });
+  expect(store().consent).toBe(false);
+  store().setConsent(true);
+  store().update(store().rows[0]!.key, { ...ROWS[0]!, contact: "replacement@example.com" });
+  expect(store().consent).toBe(false);
+});
+
+it("sends only a checked list and ignores a late file swap or manual row during a check", async () => {
+  store().choose("members.csv", ROWS);
+  store().setConsent(true);
+  api.saveMemberList.mockRejectedValue(new Error("Unexpected save"));
+  expect(await store().save()).toBe(false);
+  expect(api.saveMemberList).not.toHaveBeenCalled();
+  let finish!: (check: typeof CHECK) => void;
+  api.checkMemberList.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const pending = store().check();
+  store().choose("another.csv", [ROWS[0]!]);
+  expect(store().add(ROWS[0]!)).toBe(false);
+  finish(CHECK);
+  expect(await pending).toBe(true);
+  expect(store().fileName).toBe("members.csv");
+  expect(store().rows).toHaveLength(3);
+});
+
+it("never checks an unrecognized fix or sends the list while a row is being checked", async () => {
+  await checked();
+  api.checkMemberList.mockResolvedValue(ONE);
+  expect(await store().fix("gone", ROWS[0]!)).toBe(false);
+  expect(api.checkMemberList).toHaveBeenCalledTimes(1);
+  const checking = store().fix(store().rows[1]!.key, { ...ROWS[1]!, contact: "bea@example.com" });
+  expect(await store().save()).toBe(false);
+  await checking;
+  expect(api.saveMemberList).not.toHaveBeenCalled();
 });
