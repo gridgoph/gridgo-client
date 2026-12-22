@@ -24,7 +24,7 @@ jest.mock("@/lib/api", () => ({
   listExpressShops: jest.fn(async () => []),
   createExpressDraft: jest.fn(),
   getSettings: jest.fn(async () => ({})),
-  checkoutExpress: jest.fn(),
+  checkoutExpress: jest.fn(), getCart: jest.fn(),
 }));
 
 it("never shows the rights error while a sent order opens, and clears the tick once the screen goes", async () => {
@@ -50,6 +50,7 @@ it("never shows the rights error while a sent order opens, and clears the tick o
   useExpress.setState({ draft: { status: "ready", key, draft } });
   useExpress.getState().setTicked(true);
   let complete!: () => void;
+  jest.mocked(api.getCart).mockResolvedValue({ state: "draft", clientQuote: draft.quote } as never);
   jest.mocked(api.checkoutExpress).mockImplementation(
     () => new Promise((resolve) => { complete = () => resolve({ order: { id: "ord_sent" } } as never); }),
   );

@@ -9,6 +9,7 @@ import { useCart } from "@/store/cart";
 import { useCheckoutPayment } from "@/store/checkoutPayment";
 import { useDesignLink } from "@/store/designLink";
 import { CHECKOUT_SETTINGS, checkoutCart, checkoutLine, checkoutListing, renderInSafeArea } from "@/test/checkoutFixtures";
+import { reviewedBasket } from "@/lib/totalChanged";
 import { agreeArtworkRights } from "@/test/legalGate";
 
 jest.mock("expo-router", () => ({
@@ -47,6 +48,9 @@ const api = require("@/lib/api");
 
 const SHIRTS = checkoutListing({ id: "sci_shirts", name: "Event shirts" });
 const SIGNATURE = { width: 300, height: 180, strokes: [[{ x: 10, y: 100 }, { x: 200, y: 40 }]] };
+
+/** What the client reviewed: this basket at this price. */
+const REVIEWED = reviewedBasket(checkoutCart(), { totalMinor: null });
 
 function show(cart: Cart) {
   agreeArtworkRights(`cart:${cart.id}`);
@@ -115,7 +119,7 @@ describe("approving the basket at checkout", () => {
   });
 
   it("shows the signature that will be sent", async () => {
-    useApproval.getState().sign("cart:cart_1", "1", SIGNATURE);
+    useApproval.getState().sign("cart:cart_1", REVIEWED, SIGNATURE);
     await show(checkoutCart({ lines: [checkoutLine({ approvalMethod: "drawn" })] }));
     expect(await screen.findByLabelText("Your signature")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign again" })).toBeTruthy();
@@ -123,7 +127,7 @@ describe("approving the basket at checkout", () => {
   });
 
   it("asks again once the basket has changed since the approval", async () => {
-    useApproval.getState().approve("cart:cart_1", "1");
+    useApproval.getState().approve("cart:cart_1", REVIEWED);
     await show(checkoutCart({ version: 2, lines: [checkoutLine({ approvalMethod: "one_tap" })] }));
     expect(await screen.findByText("Your order changed after you approved it. Check it again and approve this version.")).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "I approve this order" }).props.accessibilityState.checked).toBe(false);

@@ -37,6 +37,9 @@ type CheckoutPaymentState = {
   ) => void;
   setOcr: (next: ReceiptOcrState) => void;
   setReference: (next: string) => void;
+  /** What was due when each receipt was added, by file: the first amount stays (`useReceiptAmount`). */
+  receiptAmounts: Record<string, number>;
+  noteReceiptAmount: (fileId: string, amountMinor: number) => void;
   reset: () => void;
   /** Drafts set aside by `bind` when the store keeps one per key. */
   kept: Record<string, DraftSnapshot>;
@@ -143,6 +146,12 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
 
   setReference: (reference) => set({ reference }),
 
+  receiptAmounts: {},
+  noteReceiptAmount: (fileId, amountMinor) => {
+    const { receiptAmounts } = get();
+    if (receiptAmounts[fileId] == null) set({ receiptAmounts: { ...receiptAmounts, [fileId]: amountMinor } });
+  },
+
   reset: () =>
     set({
       cartId: null,
@@ -152,6 +161,7 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
       proof: EMPTY_PROOF,
       ocr: OCR_IDLE,
       reference: "",
+      receiptAmounts: {},
     }),
 }));
 

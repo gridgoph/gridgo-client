@@ -3,6 +3,7 @@ import { clearExpressReceipts, useQrShown } from "@/store/expressReceipt";
 import { useCashRepayment } from "@/store/cashRepayment";
 import { useAddressDeletion } from "@/store/addressDeletion";
 import { useApproval } from "@/store/approval";
+import { useSupportChatStore } from "@/store/supportChat";
 import { useRefundDraft } from "@/store/refundDraft";
 import { useProblemReport } from "@/store/problemReport";
 import { useArtworkRights } from "@/store/artworkRights";
@@ -482,6 +483,7 @@ useSession.subscribe((state, previous) => {
     useAccountDeletion.getState().reset();
     // Rights, signatures and sample photos are decisions by this client only.
     useApproval.getState().reset();
+    useSupportChatStore.getState().setOpener(null);
     useSampleBatches.getState().reset();
     useRefundDraft.getState().reset();
     useProblemReport.getState().reset();

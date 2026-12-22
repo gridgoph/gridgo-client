@@ -16,7 +16,7 @@ import { renderScreen } from "@/test/renderScreen";
 import { printerCard, printersRead } from "@/test/whoPrintsFixtures";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ replace: jest.fn() }) }));
-jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), checkoutExpress: jest.fn(), readExpressPrinters: jest.fn() }));
+jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), checkoutExpress: jest.fn(), getCart: jest.fn(), readExpressPrinters: jest.fn() }));
 
 const now = Date.parse("2026-12-15T12:00:00Z");
 const opens = "2026-12-16T00:00:00Z";
@@ -146,6 +146,7 @@ it.each([
   useExpress.getState().setTicked(true);
   const { files, tickedKey } = useExpress.getState();
   agreeArtworkRights(EXPRESS_RIGHTS_SCOPE);
+  jest.mocked(api.getCart).mockResolvedValue({ state: "draft", clientQuote: draft.quote } as never);
   jest.mocked(api.checkoutExpress).mockRejectedValue(new api.ApiError(409, { error: "express_payment_unavailable", qrOpensAt }));
 
   await renderScreen(<PayFooter />);

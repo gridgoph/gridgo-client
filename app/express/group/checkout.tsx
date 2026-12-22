@@ -32,7 +32,10 @@ import {
 } from "@/lib/memberships";
 import { checkPaymentReference } from "@/lib/payment";
 import { afterSheetClose } from "@/lib/sheet";
-import { VOUCHER_PRICE_CHANGED, VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
+import { useReceiptAmount } from "@/hooks/useReceiptAmount";
+import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
+import { RECEIPT_SHORT, receiptIsShort, totalChangedMessage } from "@/lib/totalChanged";
+import { VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
@@ -228,6 +231,8 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
   const cash = expressCashChoice(settings, user, group.fulfillmentMode, quote, prepared?.shop, true);
   const cashSelected = cash.eligible && method === "cash";
   const paid = noCash || cashSelected || (proofState.phase === "stored" && Boolean(proofState.fileId) && checkPaymentReference(reference).ok);
+  const receiptMinor = useReceiptAmount(useExpressPayment, noCash || cashSelected ? null : proofState.fileId, amountMinor);
+  const receiptShortLine = receiptIsShort(receiptMinor, amountMinor) ? RECEIPT_SHORT : null;
   const members = prepared?.group.members ?? group?.members ?? [];
   const printing = members.filter((member) => member.fileCount > 0);
   const pages = printing.reduce((sum, member) => sum + (member.pageCount ?? 0), 0);
@@ -240,7 +245,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
         ? "Confirm your right to print these files."
         : !paid
           ? "Choose a payment method or add a receipt."
-          : null;
+          : receiptShortLine;
 
   const changingVoucher = useVouchers((state) => state.changingCartId === prepared?.cartId);
   const sending = useRef(false);
@@ -262,15 +267,16 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
     try {
       const artworkRights = await artworkRightsPayload();
       if (!current() || !useArtworkRights.getState().agreed[owner]) return;
-      const wallet = useVouchers.getState();
-      if (wallet.needsPriceCheck(prepared.cartId, prepared.quote)) {
-        const checked = await wallet.verifyExpressPrice(prepared.cartId, prepared.quote);
-        if (!current() || !useArtworkRights.getState().agreed[owner]) return;
-        if (checked !== "same") {
-          if (checked !== "unavailable") void useGroupCheckout.getState().prepare();
-          setPlaceError(checked === "unavailable" ? VOUCHER_PRICE_UNAVAILABLE : VOUCHER_PRICE_CHANGED);
-          return;
-        }
+      const checked = await useVouchers.getState().verifyExpressPrice(prepared.cartId, prepared.quote);
+      if (!current() || !useArtworkRights.getState().agreed[owner]) return;
+      if (checked !== "same") {
+        if (checked !== "unavailable") void useGroupCheckout.getState().prepare();
+        setPlaceError(
+          checked === "unavailable"
+            ? VOUCHER_PRICE_UNAVAILABLE
+            : totalChangedMessage(prepared.quote, checked, !noCash && !cashSelected),
+        );
+        return;
       }
       const payment = noCash
         ? null
@@ -348,6 +354,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
   const amount = noCash || cashSelected ? quote?.totalMinor : amountMinor;
   const suffix = amount != null && amount > 0 ? ` · ${api.formatPhp(amount)}` : "";
   const next = !ticked ? "Review prints" : !rights ? "Review rights"
+    : receiptShortLine ? "Review payment"
     : !paid ? (cash.eligible ? "Choose payment" : proofState.phase === "stored" ? "Check reference" : "Open QR payment")
       : "Place group order";
   const advance = () => {
@@ -357,7 +364,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
       scrollTo("prints");
     } else if (!rights) {
       scrollTo("rights");
-    } else if (!paid) {
+    } else if (!paid || receiptShortLine) {
       setSheet("pay");
     } else {
       void place();
@@ -486,6 +493,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
               <ExpressRow icon="wallet" title="Pay with" value={payValue} disabled={working} onToggle={() => setSheet("pay")} />
             )}
           </View>
+          <ReceiptAmountNote sentMinor={receiptMinor} dueMinor={amountMinor} reference={reference} disabled={working} onPayNew={() => setSheet("qr")} />
           <View className="gap-2" onLayout={({ nativeEvent }) => { positions.current.rights = nativeEvent.layout.y; }}>
             <Text className="text-caption text-text-secondary">You pay GRIDGO once. Collect each share outside the app.</Text>
             <ArtworkRightsBox scope={owner} disabled={working} onOpen={(href: Href) => router.push(href)} />

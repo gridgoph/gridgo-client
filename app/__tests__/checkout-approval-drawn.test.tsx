@@ -7,6 +7,7 @@ import { useCart } from "@/store/cart";
 import { useCheckoutPayment } from "@/store/checkoutPayment";
 import { useDesignLink } from "@/store/designLink";
 import { CHECKOUT_SETTINGS, checkoutCart, checkoutLine, renderInSafeArea } from "@/test/checkoutFixtures";
+import { reviewedBasket } from "@/lib/totalChanged";
 import { agreeArtworkRights } from "@/test/legalGate";
 
 jest.mock("expo-router", () => ({
@@ -47,6 +48,9 @@ const api = require("@/lib/api");
 
 const SIGNATURE = { width: 300, height: 180, strokes: [[{ x: 10, y: 100 }, { x: 200, y: 40 }]] };
 
+/** What the client reviewed: this basket at this price. */
+const REVIEWED = reviewedBasket(checkoutCart({ version: 3 }), { totalMinor: null });
+
 function show(cart: Cart) {
   agreeArtworkRights(`cart:${cart.id}`);
   api.getCart.mockResolvedValue(cart);
@@ -73,7 +77,7 @@ afterEach(async () => {
  * file id with the approval. One press, so its own file.
  */
 it("uploads the signature and sends it with a drawn approval", async () => {
-  useApproval.getState().sign("cart:cart_1", "3", SIGNATURE);
+  useApproval.getState().sign("cart:cart_1", REVIEWED, SIGNATURE);
   api.checkoutCart.mockResolvedValue({ order: { id: "ord_1" }, invoice: { id: "inv_1" } });
   await show(checkoutCart({ version: 3, lines: [checkoutLine({ approvalMethod: "drawn" })] }));
   expect(await screen.findByLabelText("Your signature")).toBeTruthy();

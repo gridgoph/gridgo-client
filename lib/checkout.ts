@@ -204,9 +204,11 @@ export type PlaceOrderBlocker =
   | "schedule"
   | "reference"
   | "proof"
+  | "receipt_amount"
   | "rights"
   | "approval"
   | "approval_signature"
+  | "new_total"
   | "settings";
 
 /**
@@ -237,6 +239,8 @@ export function placeOrderBlockers({
   hasSettings,
   rightsAgreed = true,
   approval = "given",
+  receiptShort = false,
+  newTotal = false,
 }: {
   lineCount: number;
   /**
@@ -300,6 +304,10 @@ export function placeOrderBlockers({
    * An API that names no approval method asks nothing.
    */
   approval?: "given" | "one_tap" | "drawn";
+  /** The receipt was added for less than is due now (`lib/totalChanged.ts`). */
+  receiptShort?: boolean;
+  /** The total moved at Place order, and this basket has no approval to ask for again. */
+  newTotal?: boolean;
 }): PlaceOrderBlocker[] {
   const blockers: PlaceOrderBlocker[] = [];
   if (lineCount === 0) blockers.push("empty");
@@ -315,10 +323,12 @@ export function placeOrderBlockers({
   if (linesMissingDropoff > 0) blockers.push("address");
   if (missingBasketDate) blockers.push("date");
   if (!hasProof) blockers.push("proof");
+  if (receiptShort) blockers.push("receipt_amount");
   if (!referenceOk) blockers.push("reference");
   if (!rightsAgreed) blockers.push("rights");
   if (approval === "one_tap") blockers.push("approval");
   if (approval === "drawn") blockers.push("approval_signature");
+  if (newTotal) blockers.push("new_total");
   if (!hasSettings) blockers.push("settings");
   return blockers;
 }
@@ -371,6 +381,10 @@ export function blockerLine(blocker: PlaceOrderBlocker, detail?: string): string
       return "Pick the day and time you want it.";
     case "proof":
       return "Add the screenshot of your QR payment.";
+    case "receipt_amount":
+      return "Your receipt is for less than the new amount. Choose what to do below your screenshot.";
+    case "new_total":
+      return "Agree to the new total at the end of this page.";
     case "reference":
       return "Enter the reference number from your payment receipt.";
     case "rights":

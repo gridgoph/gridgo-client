@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import ChatListScreen from "@/app/chat/index";
 import ChatThreadScreen from "@/app/chat/[thread]";
 import type * as api from "@/lib/api";
+import { useSupportChatStore } from "@/store/supportChat";
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -216,6 +217,16 @@ describe("a chat thread route", () => {
     expect(screen.getByLabelText("Operations, conversation details")).toBeTruthy();
     expect(screen.getAllByText("Operations")).toHaveLength(1);
     expect(screen.queryByText("Chat")).toBeNull();
+  });
+
+  it("opens with text another screen prepared, unsent and only once", async () => {
+    useSupportChatStore.getState().setOpener("I paid ₱69.00 for the order in my basket.");
+    mockParams = { thread: historyThread.id };
+    mockGetSupportChatThread.mockResolvedValue({ thread: historyThread, messages: [] });
+    await renderInSafeArea(<ChatThreadScreen />);
+    expect((await screen.findByLabelText("Message Operations")).props.value).toBe("I paid ₱69.00 for the order in my basket.");
+    expect(mockSendSupportChatMessage).not.toHaveBeenCalled();
+    expect(useSupportChatStore.getState().opener).toBeNull();
   });
 
   it("helps with an order in an editable draft and clears it on thread change", async () => {

@@ -46,7 +46,11 @@ import { checkPaymentReference } from "@/lib/payment";
 import { expressPaymentLine } from "@/lib/printerMap";
 import { serverNow } from "@/lib/serverClock";
 import { afterSheetClose } from "@/lib/sheet";
-import { VOUCHER_PRICE_CHANGED, VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
+import { useReceiptAmount } from "@/hooks/useReceiptAmount";
+import { NewTotalCheck } from "@/components/NewTotalCheck";
+import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
+import { RECEIPT_SHORT, receiptIsShort, totalChangedMessage } from "@/lib/totalChanged";
+import { VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
@@ -299,6 +303,12 @@ export function PayStep() {
     useExpressPayment.getState().bind(EXPRESS_PAYMENT_OWNER);
   }, []);
   const settings = usePlatformSettings((state) => state.settings);
+  const reference = useExpressPayment((state) => state.reference);
+  const receiptMinor = useReceiptAmount(
+    useExpressPayment,
+    noCash || payLater || (method === "cash" && cash.eligible) ? null : proofState.fileId,
+    amountMinor,
+  );
 
   const payValue = noCash
     ? "Voucher covers it"
@@ -424,6 +434,9 @@ export function PayStep() {
           {draftState.message}
         </Text>
       ) : null}
+      {payShut ? null : (
+        <ReceiptAmountNote sentMinor={receiptMinor} dueMinor={amountMinor} reference={reference} disabled={paying} onPayNew={() => setSheet("qr")} />
+      )}
       <ArtworkRightsBox scope={EXPRESS_RIGHTS_SCOPE} onOpen={(href: Href) => router.push(href)} />
 
       <ShopSheet open={sheet === "shop"} onClose={closeSheet("shop")} />
@@ -478,7 +491,7 @@ function useCheckoutError(error: string | PaymentRefusal | null, quote: api.Expr
 
 export function PayFooter() {
   const router = useRouter();
-  const { paperOriginal, chosenShop, draft, quote, cashSelected, noCash, payLater, ticked, payBlocker } = useExpressPay();
+  const { paperOriginal, chosenShop, draft, quote, cashSelected, noCash, payLater, ticked, amountMinor, payBlocker } = useExpressPay();
   const fulfilment = useExpress((state) => state.fulfilment);
   const place = useExpress((state) => state.place);
   const prints = useExpress((state) => state.prints);
@@ -495,6 +508,9 @@ export function PayFooter() {
   // Set once GRIDGO has the order: the screen is on its way out.
   const leaving = useExpress((state) => state.leaving);
   const placed = useRef(false);
+  /** The cart whose total moved at the tap and is not agreed to yet. */
+  const [newTotalCart, setNewTotalCart] = useState<string | null>(null);
+  const newTotalFor = newTotalCart != null && newTotalCart === draft?.cartId;
 
   // The tick and the receipt belong to the order just sent. They are cleared
   // once this screen has gone, never while it is still drawn: cleared first,
@@ -510,6 +526,8 @@ export function PayFooter() {
   );
 
   const paid = noCash || payLater || cashSelected || (proof.phase === "stored" && Boolean(proof.fileId) && checkPaymentReference(reference).ok);
+  const receiptMinor = useReceiptAmount(useExpressPayment, noCash || payLater || cashSelected ? null : proof.fileId, amountMinor);
+  const receiptShortLine = receiptIsShort(receiptMinor, amountMinor) ? RECEIPT_SHORT : null;
   const blocker = payBlocker?.line ?? blockerLine({
     draft: paperOriginal ? Boolean(chosenShop && quote?.totalMinor != null) : Boolean(draft),
     ticked,
@@ -517,7 +535,7 @@ export function PayFooter() {
     addressOk: Boolean(place?.addressId),
     paid,
     rights,
-  });
+  }) ?? receiptShortLine ?? (newTotalFor ? "Agree to the new total first." : null);
 
   const placeOrder = async () => {
     // How to order's sample is never placed.
@@ -618,7 +636,7 @@ export function PayFooter() {
     try {
       const artworkRights = await artworkRightsPayload();
       const wallet = useVouchers.getState();
-      if (current() && !useExpress.getState().leaving && wallet.needsPriceCheck(cartId, draft.quote)) {
+      if (current() && !useExpress.getState().leaving && draft.quote) {
         const checked = await wallet.verifyExpressPrice(cartId, draft.quote);
         if (!current() || useExpress.getState().leaving) {
           letGo();
@@ -626,8 +644,13 @@ export function PayFooter() {
         }
         if (checked !== "same") {
           letGo();
-          if (checked !== "unavailable") useExpress.getState().adoptQuote(cartId, checked);
-          setError(checked === "unavailable" ? VOUCHER_PRICE_UNAVAILABLE : VOUCHER_PRICE_CHANGED);
+          if (checked !== "unavailable") {
+            useExpress.getState().adoptQuote(cartId, checked);
+            setNewTotalCart(cartId);
+          }
+          setError(checked === "unavailable"
+            ? VOUCHER_PRICE_UNAVAILABLE
+            : totalChangedMessage(draft.quote, checked, !noCash && !payLater && !cashSelected));
           return;
         }
       }
@@ -684,7 +707,10 @@ export function PayFooter() {
       } else if (code === MEMBER_PERK_CHANGED) {
         // Nothing was placed: the same cart, priced again by GRIDGO.
         const fresh = (await api.getCart(cartId).catch(() => null))?.clientQuote ?? null;
-        if (fresh) useExpress.getState().adoptQuote(cartId, fresh);
+        if (fresh) {
+          useExpress.getState().adoptQuote(cartId, fresh);
+          setNewTotalCart(cartId);
+        }
         setError(memberPerkChangedMessage(fresh, !noCash && !payLater && !cashSelected));
       } else if (code === "express_shop_unavailable") {
         const state = useExpress.getState();
@@ -730,6 +756,13 @@ export function PayFooter() {
           onChange={(next) => useExpress.getState().setTicked(next)}
           label="Looks right"
           hint="Your files print as set on Preview"
+        />
+      ) : null}
+      {newTotalFor ? (
+        <NewTotalCheck
+          totalMinor={quote?.totalMinor ?? null}
+          disabled={busy}
+          onAgree={() => { setNewTotalCart(null); setError(null); }}
         />
       ) : null}
       {leaving ? null : placedNote ? (

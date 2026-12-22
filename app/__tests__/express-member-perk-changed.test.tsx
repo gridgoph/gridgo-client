@@ -54,12 +54,16 @@ it("sends the perk on screen, and a perk that moved places nothing and shows the
   useExpress.getState().setTicked(true);
   agreeArtworkRights(EXPRESS_RIGHTS_SCOPE);
   jest.mocked(api.checkoutExpress).mockRejectedValue(new api.ApiError(409, { error: "member_perk_changed", memberPerkMinor: 0 }));
-  jest.mocked(api.getCart).mockResolvedValue({
+  // Unchanged when read at the tap; the perk goes while the order is on its way.
+  jest.mocked(api.getCart).mockResolvedValueOnce({
+    clientQuote: { clientItemSubtotalMinor: 4_000, totalMinor: 3_600, downpaymentMinor: 3_600, memberPerkMinor: 400, memberPerk: PERK_LINE },
+  } as never).mockResolvedValue({
     clientQuote: { clientItemSubtotalMinor: 4_000, totalMinor: 4_000, downpaymentMinor: 4_000, memberPerkMinor: 0, memberPerk: null },
   } as never);
   await renderScreen(<PayFooter />);
   fireEvent.press(screen.getByText("Place order · ₱36.00"));
   await waitFor(() => expect(api.checkoutExpress).toHaveBeenCalledWith("cart_1", expect.objectContaining({ expectedMemberPerkMinor: 400 })));
   expect(await screen.findByText(/can no longer be used on this order, so your total is ₱40\.00\. Your order was not placed/)).toBeTruthy();
-  expect(screen.getByText("Place order · ₱40.00")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Place order · ₱40.00" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "I agree to the new total of ₱40.00" })).toBeTruthy();
 });

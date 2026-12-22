@@ -163,6 +163,9 @@ import { artworkRightsPayload, cartRightsScope, useArtworkRights } from "@/store
 import { useCart } from "@/store/cart";
 import { useShopDeliveries } from "@/store/shopDeliveries";
 import { usePlatformSettings } from "@/store/platformSettings";
+import { NewTotalCheck } from "@/components/NewTotalCheck";
+import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
+import { useReceiptAmount } from "@/hooks/useReceiptAmount";
 import { useCheckoutPayment } from "@/store/checkoutPayment";
 import { useIsApprovedOrganization } from "@/store/organization";
 import { useMemberships } from "@/store/memberships";
@@ -175,7 +178,8 @@ import {
   memberPerkOf,
 } from "@/lib/memberships";
 import { apiErrorCode } from "@/lib/whoPrints";
-import { VOUCHER_PRICE_CHANGED, VOUCHER_PRICE_UNAVAILABLE, voucherErrorMessage, voucherPriceChanged, voucherSettlesUpFront } from "@/lib/vouchers";
+import { quoteChanged, receiptIsShort, reviewedBasket, totalChangedMessage } from "@/lib/totalChanged";
+import { VOUCHER_PRICE_UNAVAILABLE, voucherErrorMessage, voucherSettlesUpFront } from "@/lib/vouchers";
 import { discountLineLabel } from "@/lib/promotions";
 import { artworkSignature, checkKey, useDesignLink } from "@/store/designLink";
 import {
@@ -248,6 +252,8 @@ export default function CheckoutScreen() {
   const [placeStatus, setPlaceStatus] = useState<"checking" | "placed" | null>(null);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
+  /** The amounts that moved at Place order and are not agreed to yet (`reviewedBasket`). */
+  const [newTotalFor, setNewTotalFor] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
   const [paymentGuide, setPaymentGuide] = useState<{ quote: string; step: "breakdown" | "proof" } | null>(null);
   /** "About paying by QR": the wallets and the plan, folded until asked for. */
@@ -421,10 +427,14 @@ export default function CheckoutScreen() {
   // moves its version, so an approval given before it no longer counts.
   const approvalMethod = basketApprovalMethod(cart);
   const approvalScope = cartId ? cartApprovalScope(cartId) : null;
-  const reviewedVersion = cart ? String(cart.version) : "";
+  const reviewedVersion = reviewedBasket(cart, totals);
   const approvalDraft = useApproval((state) => (approvalScope ? state.drafts[approvalScope] : undefined));
   const approvalState = approvalMethod ? approvalStatus(approvalDraft, approvalMethod, reviewedVersion) : "given";
+  const receiptMinor = useReceiptAmount(useCheckoutPayment, noProof ? null : proof.state.fileId, totals.downpaymentMinor);
+  const asksNewTotal = !approvalMethod && newTotalFor != null && newTotalFor === reviewedVersion;
   const blockers = placeOrderBlockers({
+    receiptShort: !noProof && receiptIsShort(receiptMinor, totals.downpaymentMinor),
+    newTotal: asksNewTotal,
     lineCount: lines.length,
     linesShopClosed: shopClosed.length,
     linesUnpriced: unpriced.length,
@@ -638,7 +648,7 @@ export default function CheckoutScreen() {
         ? "artwork"
         : blocker === "address"
           ? "address"
-          : blocker === "proof"
+          : blocker === "proof" || blocker === "receipt_amount"
             ? "proof"
             : blocker === "reference"
               ? "reference"
@@ -707,26 +717,35 @@ export default function CheckoutScreen() {
         const after = await api.setCartFulfilment(cartId, { serviceLevel: "standard" });
         approvedVersion = after.version;
       }
-      // A voucher can run out or be released between the screen and the tap,
-      // and GRIDGO then writes the order at the full price. The payment the
-      // client just sent was for the total on screen — or, with nothing to
-      // pay, no payment at all — so read the basket again and stop if that
-      // moved.
-      if (useVouchers.getState().needsPriceCheck(cartId, cart?.clientQuote)) {
-        const fresh = await api.getCart(cartId);
-        if (useCart.getState().cartId !== cartId) return;
-        if (fresh.id !== cartId || !fresh.clientQuote || !cart?.clientQuote) {
+      // A shop can change its price, or a voucher or perk run out, between the
+      // screen and the tap, and GRIDGO then writes the order at the new price.
+      // The client approved and paid the total on screen, so read the basket
+      // again and stop if that moved. One that is already an order has no quote:
+      // checkout answers for it, so a retry after a lost reply still finds it.
+      const fresh = await api.getCart(cartId).catch(() => null);
+      if (useCart.getState().cartId !== cartId) return;
+      if (!fresh) {
+        setPlaceError(VOUCHER_PRICE_UNAVAILABLE);
+        return;
+      }
+      if (fresh.state !== "checked_out") {
+        const now = basketTotals({ cart: fresh, settings });
+        const voucherHeld = useVouchers.getState().needsPriceCheck(cartId, cart?.clientQuote);
+        if (fresh.id !== cartId || (!fresh.clientQuote && (cart?.clientQuote || voucherHeld))) {
           setPlaceError(VOUCHER_PRICE_UNAVAILABLE);
           return;
         }
-        if (fresh.clientQuote.totalMinor !== totals.totalMinor || voucherPriceChanged(cart.clientQuote, fresh.clientQuote)) {
+        const moved = cart?.clientQuote && fresh.clientQuote
+          ? quoteChanged(cart.clientQuote, fresh.clientQuote)
+          : now.totalMinor !== totals.totalMinor || now.downpaymentMinor !== totals.downpaymentMinor;
+        if (moved) {
+          if (memberPerkOf(fresh.clientQuote) !== memberPerkOf(cart?.clientQuote)) stalePerkCart.current = cartId;
+          // Asked for again: the approval was for the old amounts.
+          if (approvalScope) useApproval.getState().withdraw(approvalScope);
+          setNewTotalFor(reviewedBasket(fresh, now));
           adopt(fresh);
-          void useVouchers.getState().load();
-          if (memberPerkOf(fresh.clientQuote) !== memberPerkOf(cart?.clientQuote)) {
-            setPlaceError(memberPerkChangedMessage(fresh.clientQuote, !noProof));
-            return;
-          }
-          setPlaceError(VOUCHER_PRICE_CHANGED);
+          if (voucherHeld) void useVouchers.getState().load();
+          setPlaceError(totalChangedMessage(cart?.clientQuote ?? totals, fresh.clientQuote ?? now, !noProof));
           return;
         }
       }
@@ -826,8 +845,11 @@ export default function CheckoutScreen() {
       if (apiErrorCode(e) === MEMBER_PERK_CHANGED) {
         stalePerkCart.current = cartId;
         const fresh = await api.getCart(cartId).catch(() => null);
-        if (fresh) adopt(fresh);
-        else void loadCart();
+        if (approvalScope) useApproval.getState().withdraw(approvalScope);
+        if (fresh) {
+          setNewTotalFor(reviewedBasket(fresh, basketTotals({ cart: fresh, settings })));
+          adopt(fresh);
+        } else void loadCart();
         void useMemberships.getState().load();
         setPlaceError(memberPerkChangedMessage(fresh?.clientQuote, !noProof && !cashSelected));
         return;
@@ -1627,6 +1649,16 @@ export default function CheckoutScreen() {
                 onReset={proof.reset}
                 onRetry={() => void proof.retry()}
               />
+              <ReceiptAmountNote
+                sentMinor={receiptMinor}
+                dueMinor={totals.downpaymentMinor}
+                reference={reference}
+                disabled={placing}
+                onPayNew={() => {
+                  setPaymentGuide({ quote: quoteKey, step: "proof" });
+                  setShowQr(true);
+                }}
+              />
             </View>
 
             <View collapsable={false} ref={(node) => { fields.current.reference = node; }}>
@@ -1761,6 +1793,13 @@ export default function CheckoutScreen() {
               />
             </View>
           </Section>
+        ) : null}
+        {asksNewTotal ? (
+          <NewTotalCheck
+            totalMinor={totals.totalMinor}
+            disabled={placing}
+            onAgree={() => { setNewTotalFor(null); setPlaceError(null); }}
+          />
         ) : null}
 
       </View>

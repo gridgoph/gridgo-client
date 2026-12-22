@@ -13,6 +13,7 @@ import {
   voucherPriceChanged,
   type CodeOutcome,
 } from "@/lib/vouchers";
+import { quoteChanged } from "@/lib/totalChanged";
 import { userFacingError } from "@/lib/copy";
 import { effectiveOffsetMs } from "@/lib/serverClock";
 
@@ -200,6 +201,18 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
   verifyExpressPrice: async (cartId, quote) => {
     const mine = generation;
     try {
+      if (!get().needsPriceCheck(cartId, quote)) {
+        // No voucher: a shop's price change still moves the total.
+        const cart = await api.getCart(cartId);
+        // Already an order: it has no quote, and checkout's own answer finds it.
+        if (cart.state === "checked_out") return "same";
+        if (mine !== generation || !cart.clientQuote) return "unavailable";
+        // No price any more: the shop closed or stopped printing this. Said the way checkout says it.
+        if (cart.clientQuote.totalMinor == null && quote.totalMinor != null) {
+          throw new api.ApiError(409, { error: "express_shop_unavailable" });
+        }
+        return quoteChanged(quote as api.CartQuote, cart.clientQuote) ? cart.clientQuote : "same";
+      }
       const { cart, serverTime } = await api.getCartVoucher(cartId);
       if (mine !== generation || cart.id !== cartId || cart.clientQuote?.totalMinor == null) return "unavailable";
       get().adoptClock(serverTime);
@@ -208,7 +221,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
       return cart.clientQuote;
     } catch (error) {
       // Preserve checkout's own reconciliation for an already-placed order.
-      if (error instanceof api.ApiError && error.status === 409 && (error.body as { error?: unknown } | null)?.error === "cart_checked_out") throw error;
+      if (error instanceof api.ApiError && error.status === 409 && ["cart_checked_out", "express_shop_unavailable"].includes(String((error.body as { error?: unknown } | null)?.error))) throw error;
       return "unavailable";
     }
   },

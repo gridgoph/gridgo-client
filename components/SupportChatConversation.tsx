@@ -30,6 +30,7 @@ import { useSupportConversation } from "@/hooks/useSupportConversation";
 import { SecondaryButton } from "@/components/SecondaryButton";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { SUPPORT_CHAT_IMAGE_PURPOSE } from "@/lib/chatImages";
+import { useSupportChatStore } from "@/store/supportChat";
 import { userFacingError } from "@/lib/copy";
 import { WhyWeAsk } from "@/components/legal/WhyWeAsk";
 
@@ -53,7 +54,9 @@ export function SupportChatConversation({
   }, [followNewMessages]);
   const { activeId, messages, loading, error, retry, append } = useSupportConversation(threadId, onReply);
   const { draft, setDraft, pending, clearPending, sending, sendError, attach, send } =
-    useChatDraft(SUPPORT_CHAT_IMAGE_PURPOSE, orderRef ? `Order #${orderRef} ` : "");
+    useChatDraft(SUPPORT_CHAT_IMAGE_PURPOSE, useSupportChatStore.getState().opener ?? (orderRef ? `Order #${orderRef} ` : ""));
+  // Used once: the next conversation starts empty.
+  useEffect(() => { useSupportChatStore.getState().setOpener(null); }, []);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   useEffect(() => {
