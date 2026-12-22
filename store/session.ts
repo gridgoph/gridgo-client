@@ -3,6 +3,7 @@ import { useCashRepayment } from "@/store/cashRepayment";
 import { useAddressDeletion } from "@/store/addressDeletion";
 import { useApproval } from "@/store/approval";
 import { useRefundDraft } from "@/store/refundDraft";
+import { useProblemReport } from "@/store/problemReport";
 import { useArtworkRights } from "@/store/artworkRights";
 import { useArtworkDeletion } from "@/store/artworkDeletion";
 import { useArtworkAttachments } from "@/store/artworkAttachments";
@@ -480,6 +481,7 @@ useSession.subscribe((state, previous) => {
     useApproval.getState().reset();
     useSampleBatches.getState().reset();
     useRefundDraft.getState().reset();
+    useProblemReport.getState().reset();
     useArtworkRights.setState({ agreed: {} });
     // These confirmations contain names, addresses and private file IDs.
     useAddressDeletion.setState(useAddressDeletion.getInitialState(), true);
