@@ -37,6 +37,7 @@ const wrap = (node: ReactElement) => (
 
 describe("physical invoice request", () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     api.getSettings.mockResolvedValue({
       issueWindowHours: 24,
       serviceFeeRateBps: 1000,
@@ -53,7 +54,63 @@ describe("physical invoice request", () => {
     expect(screen.getByLabelText("Contact person")).toBeTruthy();
     expect(screen.getByLabelText("Office address")).toBeTruthy();
     expect(screen.getByLabelText("Operating hours")).toBeTruthy();
-    expect(screen.getByText(/when nobody will be at the drop-off/i)).toBeTruthy();
+    expect(screen.getByText(/Your order delivery stays the same/)).toBeTruthy();
+  });
+
+  it.each([403, 404])("routes away from an inaccessible invoice (%d)", async (status) => {
+    api.getPhysicalInvoice.mockRejectedValueOnce(
+      new api.ApiError(status, { error: status === 403 ? "forbidden" : "order_not_found" }),
+    );
+    await render(wrap(<PhysicalInvoiceScreen />));
+    expect(await screen.findByRole("button", { name: "Go to Orders" })).toBeTruthy();
+    expect(screen.queryByText("View this order")).toBeNull();
+    expect(screen.queryByText("Send request")).toBeNull();
+  });
+
+  it("offers a retry when the switch is unreachable, without suggesting a pause", async () => {
+    api.getPhysicalInvoice.mockResolvedValue(null);
+    api.getSettings.mockRejectedValueOnce(new TypeError("offline"));
+    await render(wrap(<PhysicalInvoiceScreen />));
+    expect(await screen.findByText("Invoice didn’t load")).toBeTruthy();
+    expect(screen.queryByText("Printed invoices unavailable")).toBeNull();
+    expect(screen.queryByText("Send request")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText("Contact person")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Send request"));
+    expect(screen.getByText("Name the person GRIDGO should ask for.")).toBeTruthy();
+    expect(api.requestPhysicalInvoice).not.toHaveBeenCalled();
+  });
+
+  it("shows an existing invoice even when the switch cannot be read", async () => {
+    api.getPhysicalInvoice.mockResolvedValue({
+      contactPerson: "Ana Reyes", officeAddress: "Office", operatingHours: "Weekdays",
+      requestedAt: "2026-09-21T06:00:00.000Z", orderId: "ord_1",
+    });
+    api.getSettings.mockRejectedValueOnce(new TypeError("offline"));
+    await render(wrap(<PhysicalInvoiceScreen />));
+    expect(await screen.findByText("Physical invoice requested")).toBeTruthy();
+    expect(screen.getByText("Ana Reyes")).toBeTruthy();
+    expect(screen.queryByText("Send request")).toBeNull();
+  });
+
+  it("reconciles a duplicate across a failed reread without resending the request", async () => {
+    api.getPhysicalInvoice.mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce({
+        contactPerson: "On file", officeAddress: "Office", operatingHours: "Weekdays",
+        requestedAt: "2026-09-21T06:00:00.000Z", orderId: "ord_1",
+      });
+    api.requestPhysicalInvoice.mockRejectedValueOnce(
+      new api.ApiError(409, { error: "physical_invoice_already_requested" }),
+    );
+    await render(wrap(<PhysicalInvoiceScreen />));
+    await fireEvent.changeText(await screen.findByLabelText("Contact person"), "Ana");
+    await fireEvent.changeText(screen.getByLabelText("Office address"), "12 Laurel");
+    await fireEvent.changeText(screen.getByLabelText("Operating hours"), "9am–5pm");
+    await fireEvent.press(screen.getByText("Send request"));
+    await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("On file")).toBeTruthy();
+    expect(api.requestPhysicalInvoice).toHaveBeenCalledTimes(1);
   });
 
   it("sends the three fields", async () => {

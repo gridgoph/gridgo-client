@@ -105,11 +105,13 @@ function DeliveryReceipt({ orderId }: { orderId: string }) {
   }
 
   if (read.kind === "error") {
+    const missing = read.error instanceof api.ApiError && read.error.status === 404;
+    const forbidden = read.error instanceof api.ApiError && read.error.status === 403;
     return (
       <OrderDocumentState
-        orderId={orderId}
+        orderId={missing || forbidden ? undefined : orderId}
         {...receiptReadError(read.error)}
-        onRetry={() => {
+        onRetry={missing ? undefined : () => {
           setRead({ kind: "loading" });
           void load();
         }}
