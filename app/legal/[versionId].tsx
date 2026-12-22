@@ -1,6 +1,6 @@
-import { useLocalSearchParams } from "expo-router";
-import { FileDown, Info } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { FileDown } from "lucide-react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 
@@ -11,7 +11,7 @@ import { StatusChip } from "@/components/StatusChip";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import type { LegalVersion } from "@/lib/api";
-import { changeNote, legalStatusLook, PLACEHOLDER_NOTE, versionLine } from "@/lib/legal";
+import { changeNote, legalStatusLook, versionLine } from "@/lib/legal";
 import { useLegalConsent } from "@/store/legalConsent";
 import { useLegalLibrary } from "@/store/legalLibrary";
 
@@ -26,12 +26,26 @@ import { useLegalLibrary } from "@/store/legalLibrary";
  * link asked for at the tap.
  */
 export default function LegalDocumentScreen() {
+  const { versionId } = useLocalSearchParams<{ versionId?: string }>();
+  // Changing a deep link must retire the previous text, PDF action and scroll position together.
+  return <VersionReader key={versionId} versionId={versionId} />;
+}
+
+function VersionReader({ versionId }: { versionId?: string }) {
   const colors = useThemeColors();
-  const { versionId } = useLocalSearchParams<{ versionId: string }>();
   const held = useHeldVersion(versionId);
-  const [doc, setDoc] = useState<LegalVersion | null>(held);
+  const [doc, setDoc] = useState<LegalVersion | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [pdfState, setPdfState] = useState<"idle" | "opening" | "failed">("idle");
+
+  const pdfRequest = useRef<symbol | null>(null);
+
+  useFocusEffect(useCallback(() => () => {
+    // A signed URL may arrive after the reader has left the screen.
+    pdfRequest.current = null;
+    setPdfState("idle");
+  }, []));
 
   useEffect(() => {
     if (!versionId) return;
@@ -40,6 +54,10 @@ export default function LegalDocumentScreen() {
       .getLegalVersion(versionId)
       .then((read) => {
         if (live) {
+          if (read.id !== versionId) {
+            setFailed(true);
+            return;
+          }
           setDoc(read);
           setFailed(false);
         }
@@ -50,30 +68,41 @@ export default function LegalDocumentScreen() {
     return () => {
       live = false;
     };
-  }, [versionId]);
+  }, [versionId, attempt]);
 
   const shown = doc ?? held;
 
   const openPdf = async () => {
-    if (!shown) return;
+    if (!shown || pdfRequest.current) return;
+    const request = Symbol();
+    pdfRequest.current = request;
     setPdfState("opening");
     try {
       const { url } = await api.getLegalVersionPdf(shown.id);
+      if (pdfRequest.current !== request) return;
       await Linking.openURL(url);
-      setPdfState("idle");
+      if (pdfRequest.current === request) setPdfState("idle");
     } catch {
-      setPdfState("failed");
+      if (pdfRequest.current === request) setPdfState("failed");
+    } finally {
+      if (pdfRequest.current === request) pdfRequest.current = null;
     }
   };
 
   if (!shown) {
     return (
       <Screen edges={["bottom"]}>
-        <View className="gg-page gap-4 pt-6">
-          {failed ? (
+        <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-4 pb-8 pt-6">
+          {!versionId ? (
+            <ErrorState label="Incomplete link" body="Go back and select the document again." />
+          ) : failed ? (
             <ErrorState
               label="Could not open this document"
-              body="Check this phone's connection, then go back and open it again."
+              body="Check your connection or reopen the original link."
+              onRetry={() => {
+                setFailed(false);
+                setAttempt((n) => n + 1);
+              }}
             />
           ) : (
             <View className="gap-3" accessibilityLabel="Loading the document">
@@ -83,7 +112,7 @@ export default function LegalDocumentScreen() {
               <SkeletonLine width="w-5/6" />
             </View>
           )}
-        </View>
+        </ScrollView>
       </Screen>
     );
   }
@@ -104,13 +133,6 @@ export default function LegalDocumentScreen() {
               <StatusChip tone={look.tone} label={look.label} icon={look.icon} />
             </View>
           </View>
-
-          {shown.placeholder ? (
-            <View className="gg-panel flex-row items-start gap-3" accessible>
-              <Info size={18} color={colors.textSecondary} style={{ marginTop: 1 }} aria-hidden />
-              <Text className="min-w-0 flex-1 text-body text-text-secondary">{PLACEHOLDER_NOTE}</Text>
-            </View>
-          ) : null}
 
           {change ? (
             <View className="gap-1">
@@ -143,11 +165,9 @@ export default function LegalDocumentScreen() {
           ) : null}
 
           {shown.text.trim() ? (
-            <View className="gg-card">
-              <Text selectable className="text-body-lg text-text-primary">
-                {shown.text}
-              </Text>
-            </View>
+            <Text selectable className="text-body-lg text-text-primary">
+              {shown.text}
+            </Text>
           ) : null}
         </View>
       </ScrollView>

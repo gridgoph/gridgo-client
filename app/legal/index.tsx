@@ -77,7 +77,7 @@ export default function LegalLibraryScreen() {
                   body="Check this phone's connection and try again."
                   onRetry={() => void useLegalLibrary.getState().load({ force: true })}
                 />
-              ) : status === "unsupported" ? (
+              ) : status === "unsupported" || status === "ready" ? (
                 <View className="gg-card">
                   <Text className="text-body text-text-secondary">
                     No documents published yet.

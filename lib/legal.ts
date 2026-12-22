@@ -116,9 +116,6 @@ export function legalStatusLook(doc: Pick<LegalVersion, "placeholder" | "status"
   return { tone: "success", label: "In effect", icon: "circle-check" };
 }
 
-export const PLACEHOLDER_NOTE =
-  "This is placeholder text. GRIDGO will publish the reviewed document here, and ask you to agree to it then.";
-
 /**
  * The change note worth showing: a later version's own summary. The launch
  * placeholders all say "Launch placeholder", which tells a reader nothing the
