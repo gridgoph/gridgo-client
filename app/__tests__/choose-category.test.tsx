@@ -163,6 +163,7 @@ describe("ChooseCategoryScreen", () => {
     expect(screen.getByText("Merch & events")).toBeTruthy();
     expect(screen.getByText("Documents")).toBeTruthy();
     expect(screen.queryByText("Loading what GRIDGO prints…")).toBeNull();
+    expect(screen.getByLabelText("Search what GRIDGO prints").props.placeholder).toBe("Search products");
   });
 
   it("opens on the query Home's search handed over", async () => {
@@ -198,6 +199,17 @@ describe("ChooseCategoryScreen", () => {
 
     await waitFor(() => expect(screen.getByText("Custom apparel")).toBeTruthy());
     expect(screen.getByText("1 MATCH")).toBeTruthy();
+    expect(screen.getByText(/Merch & events · .*tote bag/i)).toBeTruthy();
+    expect(screen.queryByText("What are you printing?")).toBeNull();
+  });
+
+  it("keeps long misses out of the heading while the full search stays editable", async () => {
+    const pasted = "unmatched".repeat(20);
+    mockQuery = pasted;
+    await renderInSafeArea(<ChooseCategoryScreen />);
+    expect(screen.getByDisplayValue(pasted)).toBeTruthy();
+    expect(await screen.findByText("Nothing matches your search")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Browse the categories" })).toBeTruthy();
   });
 
   it("invites the client to browse instead of dead-ending on no match", async () => {

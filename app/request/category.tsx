@@ -9,7 +9,7 @@ import { categoryExamples, categoryGlyph, categoryShortName } from "@/lib/catego
 import { ChevronRight, X } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable } from "@/components/Pressable";
-import { Text, TextInput, View, type TextStyle } from "react-native";
+import { Keyboard, Text, TextInput, useWindowDimensions, View, type TextStyle } from "react-native";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 
 import { FormScreen } from "@/components/FormScreen";
@@ -21,6 +21,7 @@ import { useTourScreen } from "@/hooks/useTourScreen";
 import * as api from "@/lib/api";
 import { categoryHref } from "@/lib/docsPage";
 import {
+  normalizeSearch,
   searchSubcategories,
   SEARCH_MIN_CHARS,
   type ProductCategory,
@@ -60,6 +61,7 @@ export default function ChooseCategoryScreen() {
   }, []);
   const [query, setQuery] = useState(() => (typeof q === "string" ? q : ""));
   const [focused, setFocused] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
   useTourScreen("pick");
 
   // Seed is already the tree. Refresh in the background; never blank the
@@ -103,11 +105,9 @@ export default function ChooseCategoryScreen() {
     */
     <FormScreen overScrollMode="never">
       <View className="gg-page pb-16 pt-2">
-        {/* The one bold moment on this screen. Everything below stays quiet. */}
-        <Text className="text-h2 text-text-primary">What are you printing?</Text>
-        <Text className="mt-1 text-body text-text-secondary">
-          Choose a category or search for a product.
-        </Text>
+        {!searching ? (
+          <Text className="mb-3 text-h2 text-text-primary" accessibilityRole="header">What are you printing?</Text>
+        ) : null}
 
         {/* Focus is shown on the whole field, not on the bare input inside
             it — a ring drawn inside the rounded box reads as a broken
@@ -115,8 +115,8 @@ export default function ChooseCategoryScreen() {
         <View
           className={
             focused
-              ? "mt-4 flex-row items-center gap-2 rounded-pill border-2 border-accent bg-surface px-3"
-              : "mt-4 flex-row items-center gap-2 rounded-pill border border-outline bg-surface px-3"
+              ? "flex-row items-center gap-2 rounded-pill border-2 border-accent bg-surface px-3"
+              : "flex-row items-center gap-2 rounded-pill border border-outline bg-surface px-3"
           }
         >
           <PrintSticker name="search" size={23} />
@@ -127,7 +127,7 @@ export default function ChooseCategoryScreen() {
             onBlur={() => setFocused(false)}
             value={query}
             onChangeText={setQuery}
-            placeholder="Search flyers, shirts, documents…"
+            placeholder={width / fontScale < 180 ? "Search" : "Search products"}
             placeholderTextColor={colors.textMuted}
             autoCapitalize="none"
             autoCorrect={false}
@@ -153,14 +153,17 @@ export default function ChooseCategoryScreen() {
             hits={hits}
             query={query.trim()}
             onPick={openSubcategory}
-            onBrowse={() => setQuery("")}
+            onBrowse={() => {
+              setQuery("");
+              Keyboard.dismiss();
+            }}
             onRequestQuote={(code) => router.push(newQuoteHref(code) as Href)}
           />
         ) : (
           <View className="mt-4 gg-card-flush px-3">
             {categories.map((category, index) => {
               const card = (
-                <CategoryCard
+                <ProductRow
                   key={category.code}
                   category={category}
                   divided={index > 0}
@@ -182,30 +185,48 @@ export default function ChooseCategoryScreen() {
   );
 }
 
-function CategoryCard({
+function ProductRow({
   category,
+  subcategory,
+  query,
   divided,
   onPress,
 }: {
   category: ProductCategory;
+  subcategory?: ProductSubcategory;
+  query?: string;
   divided: boolean;
   onPress: () => void;
 }) {
   const colors = useThemeColors();
-  const examples = categoryExamples(category);
+  const shortName = categoryShortName(category);
+  // If “tote bag” leads to Custom apparel, name the example that matched.
+  const needle = normalizeSearch(query ?? "");
+  const example = subcategory && needle && !normalizeSearch(subcategory.name).includes(needle)
+    ? subcategory.examples.split(/[,;·]/).find((item) => normalizeSearch(item).includes(needle))?.trim()
+    : null;
+  const detail = subcategory
+    ? [shortName, example].filter(Boolean).join(" · ")
+    : categoryExamples(category) || category.bestFor;
+  const label = subcategory
+    ? `${subcategory.name}, in ${category.name}`
+    : [category.name, detail].filter(Boolean).join(". ");
+  const hint = subcategory ? subcategory.examples : category.bestFor && `Best for ${category.bestFor}`;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[category.name, examples].filter(Boolean).join(". ")}
-      accessibilityHint={category.bestFor ? `Best for ${category.bestFor}` : undefined}
+      accessibilityLabel={label}
+      accessibilityHint={hint || undefined}
       className={`flex-row items-center gap-3 py-4 ${divided ? "border-t border-outline-subtle" : ""}`}
       style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
     >
       <HomeCategoryIcon glyph={categoryGlyph(category)} express={false} />
       <View className="min-w-0 flex-1 gap-1">
-        <Text className="text-body-lg font-bold text-text-primary">{categoryShortName(category)}</Text>
-        <Text className="text-body text-text-secondary">{examples || category.bestFor}</Text>
+        <Text className="text-body-lg font-bold text-text-primary">{subcategory?.name ?? shortName}</Text>
+        {detail ? (
+          <Text className={subcategory ? "text-caption text-text-secondary" : "text-body text-text-secondary"}>{detail}</Text>
+        ) : null}
       </View>
       <ChevronRight size={18} color={colors.textMuted} aria-hidden />
     </Pressable>
@@ -229,12 +250,9 @@ function SearchResults({
   const quoted = hits.find(({ subcategory }) => isQuotedProduct(subcategory.code))?.subcategory ?? null;
   if (!hits.length) {
     return (
-      <View className="mt-8 gg-panel gap-3 py-8">
-        <Text className="text-center text-body-lg font-medium text-text-primary">
-          Nothing matches “{query}”
-        </Text>
-        <Text className="text-center text-body text-text-muted">
-          Try another product name or browse the categories.
+      <View className="mt-5 items-center gap-3">
+        <Text className="text-center text-body-lg font-medium text-text-primary" accessibilityLiveRegion="polite">
+          {query.length > 28 ? "Nothing matches your search" : `Nothing matches “${query}”`}
         </Text>
         <SecondaryButton label="Browse the categories" onPress={onBrowse} className="self-center px-6" />
       </View>
@@ -243,55 +261,25 @@ function SearchResults({
 
   return (
     <View className="mt-4 gap-3">
-      <Text className="text-overline text-text-muted">
+      <Text className="text-overline text-text-muted" accessibilityLiveRegion="polite">
         {hits.length} {hits.length === 1 ? "MATCH" : "MATCHES"}
       </Text>
-      {hits.map(({ category, subcategory }) => (
-        <SubcategoryResult
-          key={`${category.code}/${subcategory.code}`}
-          category={category}
-          subcategory={subcategory}
-          onPress={() => onPick(category, subcategory)}
-        />
-      ))}
+      <View className="gg-card-flush px-3">
+        {hits.map(({ category, subcategory }, index) => (
+          <ProductRow
+            key={`${category.code}/${subcategory.code}`}
+            category={category}
+            subcategory={subcategory}
+            query={query}
+            divided={index > 0}
+            onPress={() => onPick(category, subcategory)}
+          />
+        ))}
+      </View>
       {quoted ? (
         <QuoteInvite name={quoted.name} onPress={() => onRequestQuote(quoted.code)} />
       ) : null}
     </View>
-  );
-}
-
-function SubcategoryResult({
-  category,
-  subcategory,
-  onPress,
-}: {
-  category: ProductCategory;
-  subcategory: ProductSubcategory;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${subcategory.name}, in ${category.name}`}
-      className="gg-card"
-    >
-      {({ pressed }) => (
-        <>
-          <Text className="text-overline text-text-muted">
-            {category.name.toUpperCase()}
-          </Text>
-          <Text className="mt-1 text-body-lg font-medium text-text-primary">
-            {subcategory.name}
-          </Text>
-          {subcategory.examples ? (
-            <Text className="mt-1 text-caption text-text-muted">{subcategory.examples}</Text>
-          ) : null}
-          {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-card" /> : null}
-        </>
-      )}
-    </Pressable>
   );
 }
 
