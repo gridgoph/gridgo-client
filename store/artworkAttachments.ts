@@ -24,6 +24,7 @@ import {
   artworkPickRefusal,
   DOCX_CONTENT_TYPE,
   normalizeFileName,
+  wrongTypeRefusal,
   type ArtworkFormatCheck,
 } from "@/lib/artworkUpload";
 import { acceptanceAfter } from "@/lib/artworkGuidance";
@@ -144,6 +145,8 @@ const handles = new Map<string, api.UploadHandle>();
 const assets = new Map<string, PreparedAsset>();
 /** Each picked file's idempotency key, so Try again sends the same request. */
 const uploadKeys = new Map<string, string>();
+/** What each picked file's product takes, in words, for a refusal that comes back from GRIDGO. */
+const acceptedByKey = new Map<string, string>();
 const chains = new Map<string, Promise<unknown>>();
 const reading = new Set<string>();
 /**
@@ -165,6 +168,7 @@ function forget(key: string) {
   if (asset) discardPickerCopy(asset.uri);
   assets.delete(key);
   uploadKeys.delete(key);
+  acceptedByKey.delete(key);
 }
 
 const UNREADABLE = "That file could not be read. Pick it again, or copy it into Files first.";
@@ -318,7 +322,10 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
       // The same bytes meet the same limit: only another file helps.
       const code = uploadErrorCode(error);
       const tooBig = isLocalRefusal(error) || code === "file_too_large" || code === api.UPLOAD_PROXY_TOO_LARGE;
-      patchUpload(lineId, key, { phase: "failed", error: artworkErrorMessage(error), refusal: tooBig ? "size" : null });
+      patchUpload(lineId, key, { phase: "failed", 
+        error: artworkErrorMessage(error, acceptedByKey.get(key)),
+        refusal: tooBig ? "size" : wrongTypeRefusal(error) ? "format" : null,
+      });
       return null;
     } finally {
       handles.delete(key);
@@ -427,6 +434,7 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
         discardPickerCopy(asset.uri);
         continue;
       }
+      if (guard?.accepted) acceptedByKey.set(key, guard.accepted);
       assets.set(key, {
         uri: asset.uri,
         name,
@@ -586,6 +594,7 @@ export const useArtworkAttachments = create<AttachmentState>((set, get) => {
       handles.clear();
       for (const asset of assets.values()) discardPickerCopy(asset.uri);
       assets.clear();
+      acceptedByKey.clear();
       chains.clear();
       reading.clear();
       fileVersions.clear();

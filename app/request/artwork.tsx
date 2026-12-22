@@ -249,6 +249,7 @@ export default function ArtworkScreen() {
           formats: uploads,
           links: links.length ? designLinkPhrase(links) : null,
         }),
+      accepted: formatSentence(uploads),
     };
   })();
 
