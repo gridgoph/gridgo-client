@@ -513,6 +513,21 @@ export function voucherDiscountOf(source: { voucherDiscountMinor?: number | null
   return typeof minor === "number" && Number.isFinite(minor) && minor > 0 ? minor : 0;
 }
 
+/** A reservation can expire or move between the last quote and the Pay tap. */
+export function voucherPriceChanged(
+  shown: Pick<CartQuote, "totalMinor" | "downpaymentMinor" | "voucher" | "voucherDiscountMinor">,
+  fresh: CartQuote,
+): boolean {
+  return fresh.totalMinor !== shown.totalMinor ||
+    fresh.downpaymentMinor !== shown.downpaymentMinor ||
+    fresh.voucher?.id !== shown.voucher?.id ||
+    voucherDiscountOf(fresh) !== voucherDiscountOf(shown) ||
+    voucherSettlesUpFront(fresh) !== voucherSettlesUpFront(shown);
+}
+
+export const VOUCHER_PRICE_CHANGED = "Your total changed. Check the amount and payment method before ordering.";
+export const VOUCHER_PRICE_UNAVAILABLE = "Couldn’t confirm the total. Check your connection and try again.";
+
 /* --------------------------------------------------------------------------
    Inbox
    -------------------------------------------------------------------------- */

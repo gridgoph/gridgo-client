@@ -175,7 +175,7 @@ import {
   memberPerkOf,
 } from "@/lib/memberships";
 import { apiErrorCode } from "@/lib/whoPrints";
-import { voucherDiscountOf, voucherErrorMessage, voucherSettlesUpFront } from "@/lib/vouchers";
+import { VOUCHER_PRICE_CHANGED, VOUCHER_PRICE_UNAVAILABLE, voucherErrorMessage, voucherPriceChanged, voucherSettlesUpFront } from "@/lib/vouchers";
 import { discountLineLabel } from "@/lib/promotions";
 import { artworkSignature, checkKey, useDesignLink } from "@/store/designLink";
 import {
@@ -712,23 +712,21 @@ export default function CheckoutScreen() {
       // client just sent was for the total on screen — or, with nothing to
       // pay, no payment at all — so read the basket again and stop if that
       // moved.
-      if (voucherDiscountOf(cart?.clientQuote) > 0) {
+      if (useVouchers.getState().needsPriceCheck(cartId, cart?.clientQuote)) {
         const fresh = await api.getCart(cartId);
-        if (
-          fresh.clientQuote?.totalMinor !== totals.totalMinor ||
-          voucherSettlesUpFront(fresh.clientQuote) !== noCash
-        ) {
+        if (useCart.getState().cartId !== cartId) return;
+        if (fresh.id !== cartId || !fresh.clientQuote || !cart?.clientQuote) {
+          setPlaceError(VOUCHER_PRICE_UNAVAILABLE);
+          return;
+        }
+        if (fresh.clientQuote.totalMinor !== totals.totalMinor || voucherPriceChanged(cart.clientQuote, fresh.clientQuote)) {
           adopt(fresh);
           void useVouchers.getState().load();
           if (memberPerkOf(fresh.clientQuote) !== memberPerkOf(cart?.clientQuote)) {
             setPlaceError(memberPerkChangedMessage(fresh.clientQuote, !noProof));
             return;
           }
-          setPlaceError(
-            noCash
-              ? "Your total changed because the voucher can no longer be used on this order. Check the new total and how to pay it before you place the order."
-              : "Your total changed because the voucher can no longer be used on this order. Check the new total and pay that amount before you place the order.",
-          );
+          setPlaceError(VOUCHER_PRICE_CHANGED);
           return;
         }
       }

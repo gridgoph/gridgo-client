@@ -9,6 +9,8 @@ import {
   normalizeCode,
   voucherErrorMessage,
   voucherLabel,
+  voucherDiscountOf,
+  voucherPriceChanged,
   type CodeOutcome,
 } from "@/lib/vouchers";
 import { userFacingError } from "@/lib/copy";
@@ -51,6 +53,10 @@ type VouchersState = {
   /** Includes the claim, reservation or removal, and any recovery read. */
   changingCartId: string | null;
   changeCartVoucher: (input: CartVoucherChange) => Promise<boolean>;
+  /** A write may have reached GRIDGO even when its response did not. */
+  unconfirmedCarts: string[];
+  needsPriceCheck: (cartId: string, quote?: api.ExpressQuote | null) => boolean;
+  verifyExpressPrice: (cartId: string, quote: api.ExpressQuote) => Promise<"same" | "unavailable" | api.CartQuote>;
   setCodeNotice: (notice: CodeNotice | null, cartId?: string | null) => void;
   /** Baskets the client took a voucher off this session (GRIDGO stops picking one). */
   removedCarts: string[];
@@ -75,6 +81,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
   codeNotice: null,
   codeBusy: false,
   changingCartId: null,
+  unconfirmedCarts: [],
   removedCarts: [],
 
   setCodeNotice: (notice, cartId = null) => set({ codeNotice: notice ? { ...notice, cartId } : null }),
@@ -133,6 +140,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
     const live = () => mine === generation && current();
     set({ changingCartId: cartId, codeNotice: null });
     let sent = false;
+    let uncertain = false;
     try {
       let voucherId = choice && "voucherId" in choice ? choice.voucherId : null;
       let success: CodeNotice | null = null;
@@ -154,14 +162,17 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
         if (!live() || (error instanceof api.ApiError && error.status >= 400 && error.status < 500)) throw error;
         // A lost reply is ambiguous. Read the same cart once, never replay a
         // reservation or removal on a replacement basket.
+        uncertain = true;
         result = await api.getCartVoucher(cartId);
       }
       if (!live()) return false;
       const { cart, serverTime } = result;
       if (cart.id !== cartId || !cart.clientQuote || (cart.clientQuote.voucher?.id ?? null) !== voucherId) {
+        uncertain = true;
         get().setCodeNotice({ ok: false, text: "Check the current total and try again." }, cartId);
         return false;
       }
+      uncertain = false;
       get().adoptClock(serverTime);
       get().markRemoved(cartId, !voucherId);
       get().setCodeNotice(success, cartId);
@@ -175,9 +186,30 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
       return false;
     } finally {
       if (mine === generation) {
-        set({ changingCartId: null });
+        set((state) => ({
+          changingCartId: null,
+          unconfirmedCarts: uncertain ? [...new Set([...state.unconfirmedCarts, cartId])] : state.unconfirmedCarts,
+        }));
         if (sent) void get().load();
       }
+    }
+  },
+
+  needsPriceCheck: (cartId, quote) => voucherDiscountOf(quote) > 0 || get().unconfirmedCarts.includes(cartId),
+
+  verifyExpressPrice: async (cartId, quote) => {
+    const mine = generation;
+    try {
+      const { cart, serverTime } = await api.getCartVoucher(cartId);
+      if (mine !== generation || cart.id !== cartId || cart.clientQuote?.totalMinor == null) return "unavailable";
+      get().adoptClock(serverTime);
+      if (!voucherPriceChanged(quote, cart.clientQuote)) return "same";
+      void get().load();
+      return cart.clientQuote;
+    } catch (error) {
+      // Preserve checkout's own reconciliation for an already-placed order.
+      if (error instanceof api.ApiError && error.status === 409 && (error.body as { error?: unknown } | null)?.error === "cart_checked_out") throw error;
+      return "unavailable";
     }
   },
 
@@ -204,6 +236,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
       codeNotice: null,
       codeBusy: false,
       changingCartId: null,
+      unconfirmedCarts: [],
       removedCarts: [],
     });
   },

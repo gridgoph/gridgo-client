@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { Check, House, Receipt, Store, Users, Wallet, X } from "lucide-react-native";
+import { Check, House, Receipt, Store, Users, Wallet } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -7,14 +7,14 @@ import { GroupBigOrderNotice } from "@/components/BigOrderNotice";
 import { ExpressRow } from "@/components/express/ExpressChrome";
 import { GroupNotice } from "@/components/express/GroupNotice";
 import { MemberRow } from "@/components/express/GroupCards";
-import { MemberPerkNote } from "@/components/MemberParts";
+import { ExpressBreakdown } from "@/components/express/ExpressBreakdown";
 import { PayWithSheet, shopFacts } from "@/components/express/PaySheets";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
 import { FormScreen } from "@/components/FormScreen";
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 import { QrPaySheet, paymentQrFromSettings } from "@/components/QrPaySheet";
 import { SkeletonBlock } from "@/components/Skeleton";
-import { VoucherCodeField } from "@/components/VoucherCodeField";
+import { useVouchers } from "@/store/vouchers";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
@@ -27,12 +27,10 @@ import {
   expectedMemberPerk,
   MEMBER_PERK_CHANGED,
   memberPerkChangedMessage,
-  memberPerkLabel,
-  memberPerkOf,
 } from "@/lib/memberships";
 import { checkPaymentReference } from "@/lib/payment";
 import { afterSheetClose } from "@/lib/sheet";
-import { voucherDisplayName, voucherSettlesUpFront } from "@/lib/vouchers";
+import { VOUCHER_PRICE_CHANGED, VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
@@ -47,29 +45,6 @@ import {
 import { useGroupCheckout } from "@/store/groupCheckout";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { useSession } from "@/store/session";
-
-function MoneyLine({
-  label,
-  value,
-  strong = false,
-  off = false,
-}: {
-  label: string;
-  value: string;
-  strong?: boolean;
-  /** Something GRIDGO took off the total. */
-  off?: boolean;
-}) {
-  const ink = off ? "text-success" : "text-text-primary";
-  return (
-    <View className="flex-row items-center justify-between gap-3 py-0.5">
-      <Text className={strong ? "min-w-0 shrink text-body font-bold text-text-primary" : "min-w-0 shrink text-body text-text-secondary"}>
-        {label}
-      </Text>
-      <Text className={strong ? "text-body font-bold text-text-primary" : `text-body ${ink}`}>{value}</Text>
-    </View>
-  );
-}
 
 /** Pickup: the host picks the shop everyone's prints wait at. */
 function ShopChoice() {
@@ -239,33 +214,12 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
           ? "Confirm your right to print these files."
           : null;
 
-  const applyCode = async (code: string) => {
-    if (!prepared) return false;
-    try {
-      const { voucher } = await api.addVoucherCode(code);
-      const result = await api.applyCartVoucher(prepared.cartId, { voucherId: voucher.id });
-      if (result.cart.clientQuote) useGroupCheckout.getState().adoptQuote(result.cart.clientQuote);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  const removeVoucher = async () => {
-    if (!prepared) return;
-    try {
-      const result = await api.removeCartVoucher(prepared.cartId);
-      if (result.cart.clientQuote) useGroupCheckout.getState().adoptQuote(result.cart.clientQuote);
-    } catch {
-      // The quote keeps the voucher; paying still works.
-    }
-  };
-
+  const changingVoucher = useVouchers((state) => state.changingCartId === prepared?.cartId);
   const sending = useRef(false);
   const place = async () => {
     setAttempted(true);
     const current = () => useGroupCheckout.getState().prepared === prepared && useExpressPayment.getState().cartId === owner;
-    if (blocker || !prepared || !current() || sending.current) return;
+    if (blocker || !prepared || !current() || sending.current || useVouchers.getState().changingCartId === prepared.cartId) return;
     sending.current = true;
     setPlacing(true);
     setPlaceError(null);
@@ -281,6 +235,16 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
     try {
       const artworkRights = await artworkRightsPayload();
       if (!current() || !useArtworkRights.getState().agreed[owner]) return;
+      const wallet = useVouchers.getState();
+      if (wallet.needsPriceCheck(prepared.cartId, prepared.quote)) {
+        const checked = await wallet.verifyExpressPrice(prepared.cartId, prepared.quote);
+        if (!current() || !useArtworkRights.getState().agreed[owner]) return;
+        if (checked !== "same") {
+          if (checked !== "unavailable") useGroupCheckout.getState().adoptQuote(checked);
+          setPlaceError(checked === "unavailable" ? VOUCHER_PRICE_UNAVAILABLE : VOUCHER_PRICE_CHANGED);
+          return;
+        }
+      }
       const payment = noCash
         ? null
         : cashSelected
@@ -345,7 +309,6 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
       : proofState.phase === "stored"
         ? "QR Ph · receipt added"
         : "QR Ph · add receipt";
-  const voucherOff = quote?.voucherDiscountMinor ?? 0;
   const message = placeError ?? prepareError ?? (attempted ? blocker : null);
 
   const footer = (
@@ -359,10 +322,11 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
       <Pressable
         onPress={() => void place()}
         // Stays pressable while something is missing, so a press says what.
-        disabled={placing}
+        disabled={placing || changingVoucher}
+        accessibilityState={{ disabled: placing || changingVoucher, busy: placing || changingVoucher }}
         accessibilityRole="button"
         accessibilityHint={blocker ?? undefined}
-        className={placing || blocker ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
+        className={placing || changingVoucher || blocker ? "gg-btn-primary gg-disabled" : "gg-btn-primary"}
       >
         <Text className="text-button text-action-yellow-on">
           {reconciling ? "Checking your order…" : placing ? "Placing order…" : `Pay for the group${quote?.totalMinor != null ? ` · ${api.formatPhp(quote.totalMinor)}` : ""}`}
@@ -426,32 +390,18 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
         ) : (
           <ExpressRow icon={Wallet} title="Pay with" value={payValue} onToggle={() => setSheet("pay")} />
         )}
-        {quote ? (
-          <View className="gap-1 border-t border-outline-subtle px-4 pb-3 pt-3">
-            <MoneyLine label="Printing" value={quote.clientItemSubtotalMinor != null ? api.formatPhp(quote.clientItemSubtotalMinor) : "—"} />
-            {group?.fulfillmentMode === "delivery" ? <MoneyLine label="Delivery, once" value={quote.deliveryFeeMinor != null ? api.formatPhp(quote.deliveryFeeMinor) : "—"} /> : null}
-            {memberPerkOf(quote) > 0 ? (
-              <MoneyLine label={memberPerkLabel(quote)} value={`−${api.formatPhp(memberPerkOf(quote))}`} off />
-            ) : null}
-            {voucherOff > 0 ? (
-              <View className="flex-row items-center justify-between py-0.5">
-                <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
-                  {voucherDisplayName(quote.voucher?.name)}
-                </Text>
-                <Text className="text-body text-success">−{api.formatPhp(voucherOff)}</Text>
-                <Pressable onPress={() => void removeVoucher()} accessibilityRole="button" accessibilityLabel="Remove voucher" className="gg-touch items-center justify-center">
-                  <X size={16} color={colors.textMuted} strokeWidth={2} aria-hidden />
-                </Pressable>
-              </View>
-            ) : null}
-            <View className="my-1 h-px bg-outline-subtle" />
-            <MoneyLine label="Total" value={quote.totalMinor != null ? api.formatPhp(quote.totalMinor) : "—"} strong />
-            <MemberPerkNote source={quote} />
-            {voucherOff > 0 ? null : (
-              <View className="mt-3 border-t border-outline-subtle pt-3">
-                <VoucherCodeField onSubmit={applyCode} label="Voucher code" />
-              </View>
-            )}
+        {quote && prepared ? (
+          <View className="border-t border-outline-subtle px-4 py-3">
+            <ExpressBreakdown
+              key={prepared.cartId}
+              quote={quote}
+              cartId={prepared.cartId}
+              group
+              delivery={!pickup}
+              disabled={placing}
+              current={() => !sending.current && useGroupCheckout.getState().prepared === prepared}
+              onChange={(next) => useGroupCheckout.getState().adoptQuote(next)}
+            />
           </View>
         ) : (
           <View className="flex-row items-center gap-3 border-t border-outline-subtle px-4 py-3">

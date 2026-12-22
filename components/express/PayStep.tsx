@@ -1,5 +1,5 @@
 import { useRouter, type Href } from "expo-router";
-import { Bike, ChevronDown, RotateCw, Store, X } from "lucide-react-native";
+import { Bike, ChevronDown, RotateCw, Store } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { ExpressBigOrderNotice } from "@/components/BigOrderNotice";
@@ -10,12 +10,12 @@ import { PrintSticker } from "@/components/PrintSticker";
 import { ChoiceChips, ExpressRow } from "@/components/express/ExpressChrome";
 import { MemberPerkNote } from "@/components/MemberParts";
 import { PayWithSheet, PlaceSheet, ShopSheet, ShopTags, shopFacts } from "@/components/express/PaySheets";
-import { ServiceFeeRow } from "@/components/ServiceFeeRow";
+import { ExpressBreakdown, MoneyLine } from "@/components/express/ExpressBreakdown";
 import { CheckboxRow } from "@/components/form/CheckboxRow";
 import { GuideTarget } from "@/components/GuideTarget";
 import { ArtworkRightsBox } from "@/components/legal/ArtworkRightsBox";
 import { QrPaySheet, paymentQrFromSettings } from "@/components/QrPaySheet";
-import { VoucherCodeField } from "@/components/VoucherCodeField";
+import { useVouchers } from "@/store/vouchers";
 import { usePaymentProof } from "@/hooks/usePaymentProof";
 import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useThemeColors } from "@/hooks/useTheme";
@@ -42,13 +42,11 @@ import {
   memberPerkLabel,
   memberPerkOf,
 } from "@/lib/memberships";
-import { expressSplit } from "@/lib/expressMoneySplit";
 import { checkPaymentReference } from "@/lib/payment";
 import { expressPaymentLine } from "@/lib/printerMap";
 import { serverNow } from "@/lib/serverClock";
-import { EXPRESS_SERVICE_FEE_LABEL, expressShowsServiceFee } from "@/lib/serviceFee";
 import { afterSheetClose } from "@/lib/sheet";
-import { voucherDisplayName, voucherSettlesUpFront } from "@/lib/vouchers";
+import { VOUCHER_PRICE_CHANGED, VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
 import { useExpressPayment } from "@/store/checkoutPayment";
@@ -245,108 +243,6 @@ function PrinterRow() {
   );
 }
 
-function MoneyLine({
-  label,
-  value,
-  strong = false,
-  off = false,
-}: {
-  label: string;
-  value: string;
-  strong?: boolean;
-  /** Something GRIDGO took off the total. */
-  off?: boolean;
-}) {
-  const ink = off ? "text-success" : "text-text-primary";
-  return (
-    <View className="flex-row items-center justify-between gap-3 py-0.5">
-      <Text className={strong ? "min-w-0 shrink text-body font-bold text-text-primary" : "min-w-0 shrink text-body text-text-secondary"}>
-        {label}
-      </Text>
-      <Text className={strong ? "text-body font-bold text-text-primary" : `text-body ${ink}`}>{value}</Text>
-    </View>
-  );
-}
-
-function Breakdown({ quote, cartId, delivery }: { quote: api.ExpressQuote; cartId: string; delivery: boolean }) {
-  const colors = useThemeColors();
-  const [busy, setBusy] = useState(false);
-  const money = (value: number | null | undefined) => (value == null ? "—" : api.formatPhp(value));
-  const voucherOff = quote.voucherDiscountMinor ?? 0;
-  const orgOff = quote.organizationDiscountMinor ?? 0;
-  // 7AF18935: the draft's own printing and GRIDGO's fee, when they make up its item subtotal.
-  const split = expressShowsServiceFee(quote.gridgoFeeMinor)
-    ? expressSplit({ printingMinor: quote.printingMinor, feeMinor: quote.gridgoFeeMinor, totalMinor: quote.clientItemSubtotalMinor })
-    : null;
-
-  const removeVoucher = async () => {
-    setBusy(true);
-    useExpress.getState().chooseVoucher(null);
-    try {
-      const result = await api.removeCartVoucher(cartId);
-      if (result.cart.clientQuote) useExpress.getState().adoptQuote(cartId, result.cart.clientQuote);
-    } catch {
-      // The draft keeps its last quote; the next draft drops the voucher.
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const applyCode = async (code: string) => {
-    try {
-      const { voucher } = await api.addVoucherCode(code);
-      useExpress.getState().chooseVoucher(voucher.id);
-      const result = await api.applyCartVoucher(cartId, { voucherId: voucher.id });
-      if (result.cart.clientQuote) useExpress.getState().adoptQuote(cartId, result.cart.clientQuote);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  return (
-    <View className="gap-1">
-      {split ? (
-        <>
-          <MoneyLine label="Printing" value={api.formatPhp(split.printingMinor)} />
-          <ServiceFeeRow label={EXPRESS_SERVICE_FEE_LABEL} amountMinor={split.feeMinor} rateBps={null} divider={false} compact showInfoIcon />
-        </>
-      ) : (
-        <MoneyLine label="Printing" value={money(quote.clientItemSubtotalMinor)} />
-      )}
-      {delivery ? <MoneyLine label="Delivery" value={money(quote.deliveryFeeMinor)} /> : null}
-      {orgOff > 0 ? <MoneyLine label="Organization discount" value={`−${api.formatPhp(orgOff)}`} /> : null}
-      {memberPerkOf(quote) > 0 ? (
-        <MoneyLine label={memberPerkLabel(quote)} value={`−${api.formatPhp(memberPerkOf(quote))}`} off />
-      ) : null}
-      {voucherOff > 0 ? (
-        <View className="flex-row items-center justify-between py-0.5">
-          <Text className="min-w-0 flex-1 text-body text-text-secondary" numberOfLines={1}>
-            {voucherDisplayName(quote.voucher?.name)}
-          </Text>
-          <Text className="text-body text-success">−{api.formatPhp(voucherOff)}</Text>
-          <Pressable
-            onPress={() => void removeVoucher()}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel="Remove voucher"
-            className="gg-touch items-center justify-center"
-          >
-            <X size={16} color={colors.textMuted} strokeWidth={2} aria-hidden />
-          </Pressable>
-        </View>
-      ) : null}
-      <View className="my-1 h-px bg-outline-subtle" />
-      <MoneyLine label="Total" value={money(quote.totalMinor)} strong />
-      <MemberPerkNote source={quote} />
-      {quote.downpaymentMinor != null && quote.totalMinor != null && quote.downpaymentMinor !== quote.totalMinor ? (
-        <MoneyLine label="Pay now" value={api.formatPhp(quote.downpaymentMinor)} />
-      ) : null}
-      {voucherOff > 0 ? null : <VoucherCodeField onSubmit={applyCode} label="Voucher code" />}
-    </View>
-  );
-}
-
 /** The same files and print choices the customer confirmed in Preview. */
 function PrintRecap() {
   const perPage = useExpress((state) => state.printVersion === 2);
@@ -393,6 +289,7 @@ export function PayStep() {
   const proofState = useExpressPayment((state) => state.proof);
   const { paperOriginal, chosenShop, draft, draftState, quote, cash, noCash, payLater, amountMinor, payBlocker } = useExpressPay();
   const withPrinter = useExpress((state) => state.whoPrints === "on");
+  const paying = useExpress((state) => state.leaving || Boolean(draft && state.checkouts[draft.cartId]));
   const [sheet, setSheet] = useState<"shop" | "place" | "pay" | "qr" | null>(null);
   // A sheet reports its close once its slide-out ends. By then "Show the QR to
   // scan" may already have opened the next sheet, so a close only clears its
@@ -492,7 +389,22 @@ export function PayStep() {
               <MoneyLine label="Total" value={quote.totalMinor != null ? api.formatPhp(quote.totalMinor) : "—"} strong />
             </View>
           ) : draft && quote ? (
-            <Breakdown quote={quote} cartId={draft.cartId} delivery={fulfilment === "delivery"} />
+            <ExpressBreakdown
+              key={draft.cartId}
+              quote={quote}
+              cartId={draft.cartId}
+              delivery={fulfilment === "delivery"}
+              payLater={payLater}
+              disabled={paying}
+              current={() => {
+                const state = useExpress.getState();
+                return !state.leaving && !state.checkouts[draft.cartId] && state.draft.status === "ready" && state.draft.draft === draft;
+              }}
+              onChange={(next, voucherId) => {
+                useExpress.getState().adoptQuote(draft.cartId, next);
+                useExpress.getState().chooseVoucher(voucherId);
+              }}
+            />
           ) : (
             <Text className="text-caption text-text-muted">
               {draftState.status === "error"
@@ -577,6 +489,7 @@ export function PayFooter() {
   const proof = useExpressPayment((state) => state.proof);
   const reference = useExpressPayment((state) => state.reference);
   const rights = useArtworkRights((state) => state.agreed[EXPRESS_RIGHTS_SCOPE] === true);
+  const changingVoucher = useVouchers((state) => state.changingCartId === draft?.cartId);
   const [busy, setBusy] = useState(false);
   const placing = useRef(false);
   const [checkoutError, setError] = useState<string | PaymentRefusal | null>(null);
@@ -673,7 +586,9 @@ export function PayFooter() {
       }
       return;
     }
-    if (blocker || !draft || busy) return;
+    if (blocker || !draft || busy || useVouchers.getState().changingCartId === draft.cartId) return;
+    const activeDraft = useExpress.getState().draft;
+    if (activeDraft.status !== "ready" || activeDraft.draft !== draft) return;
     placing.current = true;
     setBusy(true);
     setError(null);
@@ -706,13 +621,28 @@ export function PayFooter() {
     };
     try {
       const artworkRights = await artworkRightsPayload();
+      const wallet = useVouchers.getState();
+      if (current() && !useExpress.getState().leaving && wallet.needsPriceCheck(cartId, draft.quote)) {
+        const checked = await wallet.verifyExpressPrice(cartId, draft.quote);
+        if (!current() || useExpress.getState().leaving) {
+          letGo();
+          return;
+        }
+        if (checked !== "same") {
+          letGo();
+          if (checked !== "unavailable") useExpress.getState().adoptQuote(cartId, checked);
+          setError(checked === "unavailable" ? VOUCHER_PRICE_UNAVAILABLE : VOUCHER_PRICE_CHANGED);
+          return;
+        }
+      }
       const payment = noCash || payLater
         ? null
         : cashSelected
           ? ({ method: "cash" } as const)
           : { reference: reference.trim(), proofFileId: proof.fileId as string };
       // Left behind by the client leaving this Express attempt: never sent.
-      if (!current() || useExpress.getState().leaving) {
+      const live = useExpress.getState();
+      if (!current() || live.leaving || live.draft.status !== "ready" || live.draft.draft !== draft) {
         letGo();
         return;
       }
@@ -787,7 +717,7 @@ export function PayFooter() {
   };
 
   const amount = quote?.totalMinor != null ? ` · ${api.formatPhp(quote.totalMinor)}` : "";
-  const disabled = busy || leaving || Boolean(blocker || placedNote);
+  const disabled = busy || changingVoucher || leaving || Boolean(blocker || placedNote);
   const guidance = payBlocker?.kind === "no_shop" ? "Place order opens once a shop can take it." : blocker;
   const label = placedNote || leaving
     ? "Opening your order…"
