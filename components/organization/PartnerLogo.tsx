@@ -12,12 +12,14 @@ import { submitPartnerLogo, type Partnership } from "@/lib/organizationMembersAp
 import {
   exportCroppedLogo,
   LOGO_CARD_GUIDE,
+  LOGO_LIBRARY_REFUSED,
   LOGO_SERVER_REFUSED,
   pickLogoSource,
   preparePickedLogo,
   type LogoCandidate,
   type LogoCropRect,
 } from "@/lib/partnerLogo";
+import { privateFileScope } from "@/lib/privateFileScope";
 import { useOrganizationMembers } from "@/store/organizationMembers";
 import { useSession } from "@/store/session";
 
@@ -29,11 +31,14 @@ const statuses = {
 
 export function PartnerLogo({ partnership }: { partnership: Partnership }) {
   const { version, logoReview, logoFileId } = partnership;
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "picking" | "submitting">("idle");
   const [error, setError] = useState("");
-  const [candidate, setCandidate] = useState<LogoCandidate | null>(null);
-  const [cropSaving, setCropSaving] = useState(false);
-  const [cropError, setCropError] = useState("");
+  const [draft, setDraft] = useState<{
+    candidate: LogoCandidate;
+    version: number;
+    current: () => boolean;
+  } | null>(null);
+  const pending = useRef(false);
   const upload = useRef<UploadHandle | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
@@ -45,58 +50,62 @@ export function PartnerLogo({ partnership }: { partnership: Partnership }) {
   }, []);
 
   if (version == null || logoReview === undefined) return null;
+  const busy = phase !== "idle";
 
   const choose = async () => {
-    if (busy || cropSaving) return;
     const owner = useSession.getState().user?.id;
-    const current = () => mounted.current && owner && owner === useSession.getState().user?.id;
-    setBusy(true);
+    if (!owner || pending.current) return;
+    const current = privateFileScope(() => mounted.current && owner === useSession.getState().user?.id);
+    pending.current = true;
+    setPhase("picking");
     setError("");
-    setCropError("");
     try {
+      // Keep the current frame and zoom until we have a usable replacement.
       const picked = await pickLogoSource();
       if (!current() || !picked) return;
       if ("error" in picked) return setError(picked.error);
       const prepared = await preparePickedLogo(picked.asset);
       if (!current()) return;
       if ("error" in prepared) return setError(prepared.error);
-      setCandidate(prepared.candidate);
+      setDraft({ candidate: prepared.candidate, version, current });
+    } catch {
+      if (current()) setError(LOGO_LIBRARY_REFUSED);
     } finally {
-      if (mounted.current) setBusy(false);
+      pending.current = false;
+      if (mounted.current) setPhase("idle");
     }
   };
 
   const confirmCrop = async (crop: LogoCropRect, untouched: boolean) => {
-    if (!candidate || busy || cropSaving) return;
-    const activeCandidate = candidate;
-    const owner = useSession.getState().user?.id;
-    const current = () => mounted.current && owner && owner === useSession.getState().user?.id;
-    setCropSaving(true);
-    setCropError("");
+    if (!draft || pending.current) return;
+    const { current, candidate } = draft;
+    const changed = () => {
+      setDraft(null);
+      setError("Your partnership changed. Check the latest review before uploading again.");
+    };
+    // A decision can arrive while the picker, crop or file upload is open.
+    // Never use a newer version to submit a crop from the previous review.
+    const superseded = () => (useOrganizationMembers.getState().partnership?.version ?? version) !== draft.version;
+    if (!current() || draft.version !== version || superseded()) return changed();
+    pending.current = true;
+    setPhase("submitting");
+    setError("");
     let revokeExport: (() => void) | undefined;
     try {
-      const exported = await exportCroppedLogo(activeCandidate, crop, { untouched });
-      if (!current()) {
-        if ("revoke" in exported) exported.revoke?.();
-        return;
-      }
-      if ("error" in exported) {
-        setCropError(exported.error);
-        return;
-      }
-      revokeExport = exported.revoke;
-      setCandidate(null);
-      setCropSaving(false);
-      setBusy(true);
-      setError("");
-
+      const exported = await exportCroppedLogo(candidate, crop, { untouched });
+      if ("revoke" in exported) revokeExport = exported.revoke;
+      if (!current()) return;
+      if (superseded()) return changed();
+      if ("error" in exported) return setError(exported.error);
       upload.current = uploadFile(exported.asset, "organization_logo");
       const file = await upload.current.done;
       if (!current()) return;
-      const submitted = await submitPartnerLogo(file.fileId, version);
+      if (superseded()) return changed();
+      const submitted = await submitPartnerLogo(file.fileId, draft.version);
       if (!current()) return;
+      setDraft(null);
       useOrganizationMembers.setState((s) =>
-        s.partnership?.version === version
+        s.partnership?.version === draft.version
           ? { partnership: { ...s.partnership, ...submitted } }
           : {},
       );
@@ -105,7 +114,7 @@ export function PartnerLogo({ partnership }: { partnership: Partnership }) {
       if (!current()) return;
       const code = refusal(failure);
       if (code === "organization_partner_stale" || code === "organization_partner_required") {
-        setError("Your partnership changed. Check the latest review before uploading again.");
+        changed();
         await useOrganizationMembers.getState().loadPartnership();
       } else {
         setError(
@@ -117,36 +126,31 @@ export function PartnerLogo({ partnership }: { partnership: Partnership }) {
     } finally {
       revokeExport?.();
       upload.current = null;
-      if (mounted.current) {
-        setCropSaving(false);
-        setBusy(false);
-      }
+      pending.current = false;
+      if (mounted.current) setPhase("idle");
     }
   };
 
-  const cancelCrop = () => {
-    if (cropSaving) return;
-    setCandidate(null);
-    setCropError("");
-  };
-
-  const chooseAnother = () => {
-    if (cropSaving) return;
-    setCandidate(null);
-    setCropError("");
-    void choose();
+  const closeCrop = () => {
+    // A submitted upload continues on the card even if the sheet is dismissed.
+    if (draft && !pending.current) setError("");
+    setDraft(null);
   };
 
   return (
     <View className="gg-card gap-3">
-      <Text className="text-overline text-text-muted">ORGANIZATION LOGO</Text>
       <View className="flex-row items-center gap-3">
-        <OrgTile entry={partnership} size={72} />
-        <View className="min-w-0 flex-1 items-start gap-2">
-          {logoReview && statuses[logoReview.status] ? <StatusChip {...statuses[logoReview.status]} /> : null}
-          <Text className="text-caption text-text-secondary">{LOGO_CARD_GUIDE}</Text>
-        </View>
+        <OrgTile entry={partnership} size={52} />
+        <Text accessibilityRole="header" className="min-w-0 flex-1 text-h3 text-text-primary">Organization logo</Text>
       </View>
+      {logoReview && statuses[logoReview.status] ? (
+        <View className="items-start"><StatusChip {...statuses[logoReview.status]} /></View>
+      ) : null}
+      {logoReview?.status === "pending" ? (
+        <Text className="text-body text-text-secondary">A new upload replaces this submission.</Text>
+      ) : (
+        <Text className="text-body text-text-secondary">{LOGO_CARD_GUIDE}</Text>
+      )}
       {logoReview?.status === "rejected" && logoReview.reason ? (
         <Text className="text-body text-text-primary">{logoReview.reason}</Text>
       ) : null}
@@ -155,18 +159,20 @@ export function PartnerLogo({ partnership }: { partnership: Partnership }) {
           Your approved logo stays visible until a replacement is approved.
         </Text>
       ) : null}
-      {error ? <ProblemLine message={error} /> : null}
+      {error && !draft ? <ProblemLine message={error} /> : null}
       <PrimaryButton
-        label={busy ? "Submitting…" : logoReview || logoFileId ? "Upload new logo" : "Upload logo"}
-        disabled={busy || cropSaving}
+        label={phase === "picking" ? "Opening photos…" : busy ? "Submitting…" : logoReview || logoFileId ? "Upload new logo" : "Upload logo"}
+        busy={busy}
+        disabled={busy}
         onPress={choose}
       />
       <LogoCropModal
-        candidate={candidate}
-        saving={cropSaving}
-        error={cropError}
-        onCancel={cancelCrop}
-        onChooseAnother={chooseAnother}
+        candidate={draft?.candidate ?? null}
+        saving={phase === "submitting"}
+        picking={phase === "picking"}
+        error={error}
+        onCancel={closeCrop}
+        onChooseAnother={choose}
         onConfirm={confirmCrop}
       />
     </View>

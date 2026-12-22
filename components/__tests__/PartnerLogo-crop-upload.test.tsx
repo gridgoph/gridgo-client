@@ -6,6 +6,7 @@ import * as api from "@/lib/api";
 import * as nativeModules from "@/lib/nativeModules";
 import * as partnerLogo from "@/lib/partnerLogo";
 import { pickImage } from "@/lib/pickImage";
+import { invalidatePrivateFiles } from "@/lib/privateFileScope";
 import { PARTNERSHIP } from "@/test/organizationMembers";
 import { officerApi, renderScreen, signInOfficer } from "@/test/organizationScreens";
 
@@ -31,15 +32,14 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-// Dedicated file because picking + confirming crop exercises two presses (RNTL 14 + React 19).
 it("crops a large non-square photo, streams the square result and submits with partner version", async () => {
   officerApi.submitPartnerLogo.mockResolvedValue({ logoReview: pending, logoFileId: null, version: 6 });
   await renderScreen(<PartnerLogo partnership={partner} />);
 
   await fireEvent.press(screen.getByText("Upload logo"));
-  await screen.findByText("Use logo");
+  await screen.findByText("Submit for review");
 
-  await fireEvent.press(screen.getByText("Use logo"));
+  await fireEvent.press(screen.getByText("Submit for review"));
   await waitFor(() => expect(officerApi.getPartnership).toHaveBeenCalled());
 
   expect(partnerLogo.exportCroppedLogo).toHaveBeenCalledWith(
@@ -48,5 +48,48 @@ it("crops a large non-square photo, streams the square result and submits with p
     { untouched: true },
   );
   expect(api.uploadFile).toHaveBeenCalledWith(croppedAsset, "organization_logo");
+  expect(officerApi.submitPartnerLogo).toHaveBeenCalledWith("new", 5);
+});
+
+it("does not submit a crop against a newer review after a live refresh", async () => {
+  const view = await renderScreen(<PartnerLogo partnership={partner} />);
+  await fireEvent.press(screen.getByText("Upload logo"));
+  await screen.findByText("Submit for review");
+  await view.rerender(<PartnerLogo partnership={{ ...partner, version: 6 }} />);
+  await fireEvent.press(screen.getByText("Submit for review"));
+  expect(await screen.findByText(/partnership changed/)).toBeTruthy();
+  expect(api.uploadFile).not.toHaveBeenCalled();
+  expect(officerApi.submitPartnerLogo).not.toHaveBeenCalled();
+});
+
+it("drops the exported file if the same officer signs in again", async () => {
+  const revoke = jest.fn();
+  jest.mocked(partnerLogo.exportCroppedLogo).mockImplementationOnce(async () => {
+    invalidatePrivateFiles();
+    return { asset: croppedAsset, width: 1024, height: 1024, revoke };
+  });
+  await renderScreen(<PartnerLogo partnership={partner} />);
+  await fireEvent.press(screen.getByText("Upload logo"));
+  await fireEvent.press(await screen.findByText("Submit for review"));
+  expect(revoke).toHaveBeenCalledTimes(1);
+  expect(api.uploadFile).not.toHaveBeenCalled();
+  expect(officerApi.submitPartnerLogo).not.toHaveBeenCalled();
+});
+
+it("keeps the crop after a transfer failure and lets the officer retry it", async () => {
+  jest.mocked(api.uploadFile).mockImplementationOnce(() => ({
+    cancel: jest.fn(),
+    done: Promise.reject(new Error("offline")),
+  }));
+  officerApi.submitPartnerLogo.mockResolvedValue({ logoReview: pending, logoFileId: null, version: 6 });
+  await renderScreen(<PartnerLogo partnership={partner} />);
+  await fireEvent.press(screen.getByText("Upload logo"));
+  await fireEvent.press(await screen.findByLabelText("Zoom in"));
+  await fireEvent.press(screen.getByText("Submit for review"));
+  expect(await screen.findByText(/Could not submit/)).toBeTruthy();
+  expect(screen.getByText("1.25×")).toBeTruthy();
+  expect(officerApi.submitPartnerLogo).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByText("Submit for review"));
+  expect(officerApi.submitPartnerLogo).toHaveBeenCalledTimes(1);
   expect(officerApi.submitPartnerLogo).toHaveBeenCalledWith("new", 5);
 });
