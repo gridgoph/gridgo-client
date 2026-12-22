@@ -1,4 +1,4 @@
-import { AlertCircle, Clock, Plus, Ticket } from "lucide-react-native";
+import { CircleAlert, Clock, Plus, Ticket } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -105,7 +105,7 @@ function TileBody({
               text={view.more ? `YOUR ORDER · +${view.more}` : "YOUR ORDER"}
               icon={
                 view.needsAction ? (
-                  <AlertCircle size={16} color={colors.warning} strokeWidth={2} />
+                  <CircleAlert size={16} color={colors.warning} strokeWidth={2} aria-hidden />
                 ) : view.needsPayment ? (
                   <Clock size={16} color={colors.warning} strokeWidth={2} />
                 ) : undefined
@@ -116,7 +116,7 @@ function TileBody({
           subtitle={
             view.detail ? (
               <View className="flex-row items-center gap-1" style={{ minWidth: 0 }}>
-                {view.overdue ? <AlertCircle size={14} color={colors.error} strokeWidth={2} /> : null}
+                {view.overdue ? <CircleAlert size={14} color={colors.error} strokeWidth={2} aria-hidden /> : null}
                 <Text
                   className={view.overdue ? "shrink text-caption text-error" : "shrink text-caption text-text-secondary"}
                   style={{ lineHeight: 18 }}

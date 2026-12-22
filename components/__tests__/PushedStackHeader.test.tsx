@@ -24,7 +24,6 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 jest.mock("expo-router/react-navigation", () => {
-  const React = jest.requireActual("react");
   const { Text, View } = jest.requireActual("react-native");
   return {
     HeaderTitle: Text,

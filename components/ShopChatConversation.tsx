@@ -5,7 +5,7 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { ScrollView, Text, View } from "react-native";
 import { Pressable } from "@/components/Pressable";
 import * as WebBrowser from "expo-web-browser";
-import { AlertTriangle, EyeOff, FileText, Flag, Info, Lock, Paperclip } from "lucide-react-native";
+import { EyeOff, FileText, Flag, Info, Lock, Paperclip, TriangleAlert } from "lucide-react-native";
 
 import { ChatTitle } from "@/components/ChatTitle";
 import { ChatPhoto } from "@/components/ChatPhoto";
@@ -227,7 +227,7 @@ export function ShopChatConversation({ orderId, onOpenOrder }: { orderId: string
               accessibilityRole="alert"
               accessibilityLabel={chat.warning}
             >
-              <AlertTriangle size={16} color={colors.warning} strokeWidth={2} style={{ marginTop: 2 }} aria-hidden />
+              <TriangleAlert size={16} color={colors.warning} strokeWidth={2} style={{ marginTop: 2 }} aria-hidden />
               <Text className="flex-1 text-caption text-text-primary">{chat.warning}</Text>
             </View>
           ) : null}

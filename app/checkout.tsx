@@ -1265,7 +1265,7 @@ export default function CheckoutScreen() {
                 </ShopGroupSection>
               ))}
             </>
-          ) : runs.map((run, index) => (
+          ) : runs.map((run) => (
             <View key={run.supplierId} className="gap-3">
               {runs.length > 1 ? (
                 <View className="flex-row flex-wrap items-center justify-between gap-2">

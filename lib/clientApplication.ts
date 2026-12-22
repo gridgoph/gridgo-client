@@ -20,7 +20,7 @@ import type {
   SubmittedApplication,
 } from "@/lib/api";
 import { mobileNumberProblem } from "@/lib/accountProfile";
-import { isCalendarDate, manilaToday } from "@/lib/calendarDay";
+import { isCalendarDate } from "@/lib/calendarDay";
 
 export { formatDateTyping, isCalendarDate, manilaToday } from "@/lib/calendarDay";
 

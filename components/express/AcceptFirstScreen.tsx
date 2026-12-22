@@ -1,6 +1,5 @@
 import { Stack, useRouter } from "expo-router";
 import {
-  AlertCircle,
   Check,
   CircleAlert,
   Info,
@@ -760,7 +759,7 @@ function ReroutedPanel({ order, previous, now, shop, context, onResult }: PanelP
   return (
     <>
       <View className="flex-row gap-2 rounded-card px-3 py-2.5" style={{ backgroundColor: `${resent ? colors.info : colors.warning}26` }} accessibilityLiveRegion="polite">
-        <AlertCircle size={18} color={resent ? colors.info : colors.warning} strokeWidth={2} aria-hidden />
+        <CircleAlert size={18} color={resent ? colors.info : colors.warning} strokeWidth={2} aria-hidden />
         <Text className="min-w-0 flex-1 text-body text-text-primary">{resent ? "Your replacement was sent to the same shop." : refusalLine(before, refusalOf(previous?.expressOrder))}</Text>
       </View>
       <View className="flex-row items-center gap-4">
@@ -1435,7 +1434,7 @@ function QrPanel({ order, now, shop, home, method, onMethod, onResult, onRead, f
       <View className="flex-row items-center gap-3">
         {resend ? (
           <View className="h-8 w-8 items-center justify-center rounded-pill" style={{ backgroundColor: `${colors.error}26` }}>
-            <AlertCircle size={16} color={colors.error} strokeWidth={2.5} aria-hidden />
+            <CircleAlert size={16} color={colors.error} strokeWidth={2.5} aria-hidden />
           </View>
         ) : (
           <View className="h-8 w-8 items-center justify-center rounded-pill bg-success">
