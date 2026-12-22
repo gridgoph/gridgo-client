@@ -9,7 +9,11 @@ const scenes = require("../docs/store/renderer/scenes.json");
 const kit = path.join(__dirname, "../docs/store");
 const { check } = require("./check-store.cjs");
 const src = (buffer) => "data:image/png;base64," + buffer.toString("base64");
-const textInk = "#1b1b21";
+// Use the same two inks across all store frames, regardless of app theme.
+const yellow = fs.readFileSync(path.join(__dirname, "../global.css"), "utf8")
+  .match(/--color-action-yellow:\s*(#[0-9a-f]{6});/i)?.[1];
+assert(yellow, "Check the GRIDGO yellow token");
+const black = "#000000";
 
 const layout = {
   iphone: { width: 1320, height: 2868, screen: 1012, top: 426, rim: 27, curve: 138 },
@@ -22,19 +26,18 @@ function registration(x, y, size, ink) {
     <circle r="16"/><path d="M-26 0H26M0 -26V26"/></g>`;
 }
 
-function paper(w, h, scene) {
-  const { ink, background } = scene;
-  const night = background === "#28263c";
+function paper(w, h) {
+  // One sheet held against a black surface. The dashed cut follows its edge.
+  const edge = `M0 ${h*.83} L${w} ${h*.717}`;
   return `<svg width="${w}" height="${h}" style="position:absolute;inset:0" xmlns="http://www.w3.org/2000/svg">
-    <rect width="100%" height="100%" fill="${background}"/>
-    <path d="M0 ${h*.68}L${w} ${h*.93}V${h}H0Z" fill="${ink}" opacity=".43"/>
-    <path d="M${w} ${h*.71}L0 ${h*.94}V${h}H${w}Z" fill="${ink}" opacity=".71"/>
-    <path d="M0 ${h*.36}l${w} ${h*.29}" stroke="${night ? "#9a97bf" : textInk}" stroke-dasharray="13 15" stroke-width="3" opacity=".28"/>
-    ${registration(w*.936, h*.626, w*.033, night ? "#eeeafa" : textInk)}
+    <rect width="100%" height="100%" fill="${yellow}"/>
+    <path d="${edge}V${h}H0Z" fill="${black}"/>
+    <path d="${edge}" transform="translate(0 -22)" stroke="${black}" stroke-dasharray="13 15" stroke-width="3"/>
+    ${registration(w*.936, h*.88, w*.033, yellow)}
     <path d="M0 -40Q4 -4 34 0Q4 4 0 40Q-4 4 -34 0Q-4 -4 0 -40Z"
-      transform="translate(${w*.063} ${h*.266}) scale(${w/1300})" fill="${night ? "#ffde58" : textInk}"/>
-    <path d="M0 -23Q2 -3 20 0Q2 3 0 23Q-2 3 -20 0Q-2 -3 0 -23Z"
-      transform="translate(${w*.93} ${h*.314})" fill="${night ? "#fff" : textInk}"/>
+      transform="translate(${w*.063} ${h*.266}) scale(${w/1300})" fill="${black}"/>
+    <path d="M0 -23Q2 -3 20 0Q2 3 0 23Q-2 3 0 -23Z"
+      transform="translate(${w*.93} ${h*.314})" fill="${black}"/>
   </svg>`;
 }
 
@@ -107,9 +110,7 @@ async function frame(browser, target, scene, file, native) {
   if (native && plain) return fs.writeFileSync(file, image);
   const content = `<img src="${src(image)}">${native ? "" : status(screen, h, ios, dark, !plain)}`;
   if (plain) return raster(browser, width, height, content, file);
-  const night = scene.background === "#28263c";
-  const copy = night ? "#fffaf2" : textInk;
-  const line = "position:absolute;left:4%;width:92%;text-align:center;white-space:nowrap;line-height:1.08;color:" + copy;
+  const line = "position:absolute;left:4%;width:92%;text-align:center;white-space:nowrap;line-height:1.08;color:" + black;
   const header = `<div data-fit style="${line};font-family:Satoshi-Black;font-size:${width*.088}px;letter-spacing:-.046em;top:${height*.026}px">${scene.title}</div>
     <div data-fit style="${line};font-size:${width*.038}px;letter-spacing:-.018em;top:${height*.093}px">${scene.caption}</div>`;
   const pw = screen + 2 * rim;
@@ -117,11 +118,11 @@ async function frame(browser, target, scene, file, native) {
   const buttons = [[-5, .21, .058], [-5, .28, .058], [pw - 3, .27, .096]]
     .map(([x, y, length]) => `<div style="position:absolute;left:${x}px;top:${y*h}px;width:9px;height:${length*h}px;background:#35363a;border:2px solid #18181b;border-radius:5px"></div>`).join("");
   const phone = `<div style="position:absolute;top:${top}px;left:${(width-pw)/2}px;width:${pw}px;height:${h+2*rim}px;background:#0a0a0c;
-    border-radius:${radius}px;box-shadow:0 38px 65px -21px #16151e80,0 10px 17px -5px #2018204d,inset 0 0 0 2px #111114,inset 0 0 0 6px #828282,inset 0 0 0 9px #363638">
+    border-radius:${radius}px;box-shadow:0 38px 65px -21px #00000065,0 10px 17px -5px #0000004d,inset 0 0 0 2px #111114,inset 0 0 0 6px #828282,inset 0 0 0 9px #363638">
     ${buttons}<div style="position:absolute;top:${rim}px;left:${rim}px;width:${screen}px;height:${h}px;border-radius:${curve}px;overflow:hidden">${content}</div>
   </div>`;
   assert(top + h + 2 * rim < height, "Frame out of bounds");
-  const frameHtml = paper(width, height, scene) + header + phone;
+  const frameHtml = paper(width, height) + header + phone;
   // Native controls can move with the OS, language and safe areas. Never use
   // offline coordinates to crop or enlarge them.
   if (native) return raster(browser, width, height, frameHtml, file);
@@ -159,15 +160,14 @@ async function feature(browser, destination) {
   // The printer is the actual PrintTimingArt vector, drawn by the app above.
   const printer = fs.readFileSync(path.join(out, "printer.svg"), "utf8");
   const background = `<svg width="1024" height="500" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
-    <rect width="1024" height="500" fill="#ffde58"/>
-    <path d="M653 -60L1120 74L950 612L501 491Z" fill="#f6bd32"/>
-    <path d="M520 36L1052 -62L1110 450L604 564Z" fill="#fff9dc"/>
-    <path d="M0 440L1024 262" fill="none" stroke="#1a1a1a" opacity=".19" stroke-width="2" stroke-dasharray="9 8"/>
-    ${registration(65, 60, 26, textInk)}${registration(963, 425, 25, textInk)}
+    <rect width="1024" height="500" fill="${yellow}"/>
+    <path d="M0 0H512L449 500H0Z" fill="${black}"/>
+    <path d="M524 0L461 500" stroke="${black}" stroke-width="2" stroke-dasharray="9 8"/>
+    ${registration(65, 60, 26, yellow)}${registration(963, 425, 25, black)}
   </svg>`;
-  const flyer = `<div style="position:absolute;top:160px;left:121px;font:89px/.98 Satoshi-Black;letter-spacing:-4px;color:${textInk}">From file<br>to print.</div>
-    <div style="position:absolute;top:114px;left:124px;font:27px Satoshi-Black;letter-spacing:2px;color:${textInk}">GRIDGO</div>
-    <div style="position:absolute;top:91px;left:490px;width:446px;height:321px;transform:rotate(-5deg)">${printer}</div>`;
+  const flyer = `<div style="position:absolute;top:160px;left:121px;font:83px/1.02 Satoshi-Black;letter-spacing:-3.6px;color:${yellow}">From file<br>to print.</div>
+    <div style="position:absolute;top:114px;left:124px;font:27px Satoshi-Black;letter-spacing:2px;color:${yellow}">GRIDGO</div>
+    <div style="position:absolute;top:91px;left:503px;width:446px;height:321px;transform:rotate(-5deg)">${printer}</div>`;
   await raster(browser, 1024, 500, background + flyer, path.join(destination, "play/feature.png"));
 }
 

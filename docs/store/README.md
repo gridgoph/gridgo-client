@@ -6,7 +6,7 @@
 
 ## Choose a set
 
-The first two pictures answer what can be printed and when. The rest cover choosing a printer, checking the artwork, following a job and asking the shop a question. Keep the numbered order. The two Play sets tell the same story. Pick one set per placement.
+Every framed image uses the same GRIDGO yellow and black background. The screens keep their own colors in Light and Dark. The first two pictures answer what can be printed and when. The rest cover choosing a printer, checking the artwork, following a job and asking the shop a question. Keep the numbered order. The two Play sets tell the same story. Pick one set per placement.
 
 | Files | Format | Use |
 |---|---|---|
@@ -33,7 +33,7 @@ node scripts/store.cjs
 node scripts/check-store.cjs --pack
 ```
 
-The last step uses zip and unzip to produce `dist/GRIDGO-store-kit.zip` with the selected public-safe files and handoff documents. It checks dimensions, PNG color channels, opacity, private metadata, image sequence, duplicates, descriptions and [checksums](SHA256SUMS). The ZIP carries the committed draft series. Review the visual diff when fonts, OS or Chrome change. To check the pictures without installing packages, run `shasum -a 256 -c SHA256SUMS` from the kit directory.
+The last step uses zip and unzip to produce `dist/GRIDGO-store-kit.zip` with the selected public-safe files and handoff documents. It checks dimensions, yellow and black backgrounds, PNG color channels, opacity, private metadata, image sequence, duplicates, descriptions and [checksums](SHA256SUMS). The ZIP carries the committed draft series. Review the visual diff when fonts, OS or Chrome change. To check the pictures without installing packages, run `shasum -a 256 -c SHA256SUMS` from the kit directory.
 
 ## Substitute native captures
 

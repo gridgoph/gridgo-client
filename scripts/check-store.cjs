@@ -32,6 +32,17 @@ async function check({ root = kit, generate = false } = {}) {
       ["png", width, height, "srgb", "uchar", channels], "Incorrect image format for " + name);
     assert(!m.exif && !m.xmp && !m.iptc && !m.comments?.length, "Private metadata in " + name);
     if (m.hasAlpha) assert((await image.stats()).isOpaque, "Unexpected transparency in " + name);
+    // Inspect the actual printed background, including when importing native captures.
+    const feature = name === "play/feature.png";
+    if (feature || /^(iphone|play)\/\d{2}-/.test(name)) {
+      const edge = feature
+        ? { left: 0, top: 1, width, height: 1 }
+        : { left: 1, top: 0, width: 1, height };
+      const pixels = await image.extract(edge).raw().toBuffer();
+      const colors = [pixels.subarray(0, 3), pixels.subarray(-3)].map((rgb) => rgb.toString("hex"));
+      assert.deepEqual(colors, feature ? ["000000", "ffde58"] : ["ffde58", "000000"],
+        name + " must use GRIDGO yellow and black");
+    }
     const sum = createHash("sha256").update(bytes).digest("hex");
     assert(!seen.has(sum), "Repeated image " + name);
     seen.add(sum);
