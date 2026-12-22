@@ -577,7 +577,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
   /* The receipt, one tap from the heading at every status after payment (B2911823). */
   const receiptButton = receiptEntryShown(order) ? (
     <Pressable
-      onPress={() => router.push({ pathname: "/order/receipt", params: { orderId: order.id } })}
+      onPress={() => router.push({ pathname: "/order/receipt", params: { orderId: order.id, from: "order" } })}
       accessibilityRole="button"
       accessibilityLabel="View receipt"
       testID="order-receipt"
@@ -881,7 +881,7 @@ function OrderDetail({ id, full, from }: { id: string; full?: string; from?: str
         <MoneyDetails
           order={order}
           onOpenReceipt={() =>
-            router.push({ pathname: "/order/receipt", params: { orderId: order.id } })
+            router.push({ pathname: "/order/receipt", params: { orderId: order.id, from: "order" } })
           }
           onOpenPhysicalInvoice={() =>
             router.push({ pathname: "/order/physical-invoice", params: { orderId: order.id } })

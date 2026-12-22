@@ -7,15 +7,18 @@ import { SERVICE_FEE_EXPLAINER } from "@/lib/serviceFee";
 import { setServiceFeeSwitch } from "@/test/serviceFeeSwitch";
 
 const mockPush = jest.fn();
+const mockBack = jest.fn();
+let mockParams: { orderId?: string; from?: string };
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({
     push: mockPush,
     replace: jest.fn(),
-    back: jest.fn(),
+    back: mockBack,
+    canGoBack: () => true,
     dismissTo: jest.fn(),
   }),
-  useLocalSearchParams: () => ({ orderId: "ord_3ff0128e105a" }),
+  useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ addListener: () => () => undefined }),
   useFocusEffect: (effect: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -55,6 +58,8 @@ describe("order receipt", () => {
     // Operations shows the fee; the switch-off case is receipt-fee-switch.test.tsx.
     setServiceFeeSwitch(true);
     mockPush.mockReset();
+    mockBack.mockReset();
+    mockParams = { orderId: "ord_3ff0128e105a" };
     api.getSettings.mockResolvedValue({
       issueWindowHours: 24,
       serviceFeeRateBps: 1000,
@@ -101,6 +106,28 @@ describe("order receipt", () => {
         },
       },
     });
+  });
+
+  it("goes back to the existing order instead of stacking a second detail page", async () => {
+    mockParams.from = "order";
+    await render(wrap(<OrderReceiptScreen />));
+    await screen.findByText("Order receipt");
+    await fireEvent.press(screen.getByRole("button", { name: "Back to order" }));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a way out when an incomplete link cannot request an invoice", async () => {
+    mockParams = {};
+    await render(wrap(<OrderReceiptScreen />));
+    expect(screen.getByRole("button", { name: "Go to Orders" })).toBeTruthy();
+    expect(screen.queryByText("Order receipt")).toBeNull();
+  });
+
+  it("offers navigation to the order for a direct receipt link", async () => {
+    await render(wrap(<OrderReceiptScreen />));
+    await fireEvent.press(await screen.findByRole("button", { name: "View this order" }));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/order/[id]", params: { id: mockParams.orderId } });
   });
 
   it("shows GRIDGO printing, delivery and total without adding the fee twice", async () => {

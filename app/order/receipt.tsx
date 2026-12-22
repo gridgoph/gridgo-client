@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import { Pressable } from "@/components/Pressable";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { CircleCheck, ChevronLeft } from "lucide-react-native";
@@ -39,7 +40,26 @@ import { usePlatformSettings } from "@/store/platformSettings";
  * payment reference they sent. The snapshotted fee is already inside printing.
  */
 export default function OrderReceiptScreen() {
-  const { orderId, from } = useLocalSearchParams<{ orderId: string; from?: string }>();
+  const { orderId, from } = useLocalSearchParams<{ orderId?: string; from?: string }>();
+  const router = useRouter();
+  if (!orderId) {
+    return (
+      <Screen edges={["bottom"]}>
+        <ScrollView contentContainerClassName="gg-page pb-8 pt-6">
+          <ErrorState
+            label="Incomplete receipt link"
+            body="Open the order to see its receipt."
+            retryLabel="Go to Orders"
+            onRetry={() => router.dismissTo(ORDERS_TAB)}
+          />
+        </ScrollView>
+      </Screen>
+    );
+  }
+  return <Receipt key={orderId} orderId={orderId} from={from} />;
+}
+
+function Receipt({ orderId, from }: { orderId: string; from?: string }) {
   const router = useRouter();
   const colors = useThemeColors();
   const fromCheckout = isCheckoutReceipt(from);
@@ -77,7 +97,6 @@ export default function OrderReceiptScreen() {
 
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
-    if (!orderId) return;
     try {
       const [invoiceResult, current] = await Promise.all([
         api.getInvoice(orderId).catch(() => null),
@@ -122,7 +141,12 @@ export default function OrderReceiptScreen() {
   const physicalInvoice = physicalInvoiceEntry(order, physicalInvoiceRequestsEnabled(settings));
 
   const openOrder = () => {
-    if (!orderId) return;
+    // Keep the existing order, selected tab and scroll position when this
+    // slip was opened from that order. Issued receipts have a separate back path.
+    if (from === "order" && router.canGoBack()) {
+      router.back();
+      return;
+    }
     router.push({ pathname: "/order/[id]", params: { id: orderId } });
   };
 
@@ -150,10 +174,10 @@ export default function OrderReceiptScreen() {
     return (
       <Screen edges={["bottom"]}>
         {headerEscape}
-        <View className="gg-page gap-3 pt-6">
+        <ScrollView contentContainerClassName="gg-page gap-3 pb-8 pt-6">
           <ErrorState label="Could not load receipt" body={error} onRetry={() => void load()} />
-          {orderId ? <SecondaryButton label="View this order" onPress={openOrder} /> : null}
-        </View>
+          <SecondaryButton label="View this order" onPress={openOrder} />
+        </ScrollView>
       </Screen>
     );
   }
@@ -179,14 +203,14 @@ export default function OrderReceiptScreen() {
                   onPress={() => router.push({ pathname: "/order/rate", params: { orderId: rateOrder.id } })}
                 />
               ) : (
-                <PrimaryButton label={issued ? "View order" : "View this order"} onPress={openOrder} />
+                <PrimaryButton label={issued ? "View order" : from === "order" ? "Back to order" : "View this order"} onPress={openOrder} />
               )}
             </View>
             {fromCheckout ? (
               <View className="min-w-[128px] flex-1">
                 <SecondaryButton label="Back to Home" onPress={() => setLeaving(HOME_TAB)} />
               </View>
-            ) : orderId && physicalInvoice ? (
+            ) : physicalInvoice ? (
               <View className="min-w-[128px] flex-1">
                 <SecondaryButton
                   label={physicalInvoice.label}
