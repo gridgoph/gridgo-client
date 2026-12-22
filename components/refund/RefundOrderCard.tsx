@@ -23,7 +23,7 @@ export function RefundOrderCard({ refund, order, onOpen }: { refund: Refund; ord
   // A refund GRIDGO raised for a refused file replacement reads as that, never as the client's request.
   const replacement = replacementRefundView(order, refund);
   const failure = shopFailureRefundView(order, refund);
-  const { headline, detail } = replacement?.copy ?? failure?.copy ?? refundHeadline(refund);
+  const { headline, detail } = replacement?.copy ?? failure?.copy ?? refundHeadline(refund, order);
   const credit = isDeliveryCredit(refund);
   const addQr = failure && !failure.noCash && !refund.destination && canReplaceDestination(refund);
   return (

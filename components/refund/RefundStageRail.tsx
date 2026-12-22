@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { useState } from "react";
+import { Text, useWindowDimensions, View } from "react-native";
 
 import { REFUND_STAGES, refundStageIndex } from "@/lib/refunds";
 
@@ -12,34 +13,51 @@ import { REFUND_STAGES, refundStageIndex } from "@/lib/refunds";
  * outlined, never colour alone.
  */
 export function RefundStageRail({ status }: { status: string }) {
+  const { width, fontScale } = useWindowDimensions();
+  const [available, setAvailable] = useState<number>();
+  const compact = (available ?? width - 36) / fontScale < 284;
   const currentIndex = refundStageIndex(status);
   if (currentIndex == null) return null;
   const label = `Refund stage ${currentIndex + 1} of ${REFUND_STAGES.length}: ${REFUND_STAGES[currentIndex]}`;
 
   return (
-    <View className="flex-row gap-1.5" accessibilityRole="progressbar" accessibilityLabel={label}>
-      {REFUND_STAGES.map((stage, index) => {
-        const reached = index <= currentIndex;
-        const here = index === currentIndex;
-        return (
-          <View key={stage} className="flex-1 gap-1.5">
-            <View className={reached ? "h-1 rounded-pill bg-accent" : "h-1 rounded-pill bg-outline"} />
-            <Text
-              numberOfLines={1}
-              maxFontSizeMultiplier={1.3}
-              className={
-                here
-                  ? "text-caption font-medium text-text-primary"
-                  : reached
-                    ? "text-caption text-text-secondary"
-                    : "text-caption text-text-muted"
-              }
-            >
-              {stage}
-            </Text>
-          </View>
-        );
-      })}
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{ min: 1, now: currentIndex + 1, max: REFUND_STAGES.length }}
+      onLayout={({ nativeEvent }) => setAvailable(nativeEvent.layout.width)}
+      className="gap-2"
+    >
+      <View className="flex-row gap-1.5" aria-hidden>
+        {REFUND_STAGES.map((stage, index) => {
+          const reached = index <= currentIndex;
+          const here = index === currentIndex;
+          return (
+            <View key={stage} className="flex-1 gap-1.5">
+              <View className={reached ? "h-1 rounded-pill bg-accent" : "h-1 rounded-pill bg-outline"} />
+              {compact ? null : (
+                <Text
+                  className={
+                    here
+                      ? "text-caption font-medium text-text-primary"
+                      : reached
+                        ? "text-caption text-text-secondary"
+                        : "text-caption text-text-muted"
+                  }
+                >
+                  {stage}
+                </Text>
+              )}
+            </View>
+          );
+        })}
+      </View>
+      {compact ? (
+        <Text aria-hidden className="text-caption font-medium text-text-primary">
+          {currentIndex + 1} of {REFUND_STAGES.length} · {REFUND_STAGES[currentIndex]}
+        </Text>
+      ) : null}
     </View>
   );
 }

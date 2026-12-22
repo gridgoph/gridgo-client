@@ -47,7 +47,7 @@ it("gives the rejection reason and a way to talk it through", async () => {
   expect(screen.getByText("WHY IT WAS NOT APPROVED")).toBeTruthy();
   expect(screen.getByText("The proof you approved shows these exact colours.")).toBeTruthy();
   expect(screen.getByText("Message GRIDGO support")).toBeTruthy();
-  expect(screen.getByText("Something is wrong with it")).toBeTruthy();
+  expect(screen.getByText("Order issue")).toBeTruthy();
   expect(screen.queryByText("WHAT COMES BACK")).toBeNull();
   expect(screen.queryByLabelText(/Refund stage/)).toBeNull();
 });
