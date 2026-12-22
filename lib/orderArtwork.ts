@@ -41,6 +41,27 @@ export function orderArtwork(order: Pick<Order, "artworkFileIds" | "mockupFileId
   return files;
 }
 
+/**
+ * The file a proof is drawn from, and the item it prints on. That is the first
+ * item's main file, as on the Artwork step, unless a file was attached to the
+ * order after it was placed: a correction belongs to no item and is the newest.
+ */
+export function proofArtwork(order: Pick<Order, "artworkFileIds" | "productionItems">) {
+  const items = order.productionItems ?? [];
+  const latest = order.artworkFileIds?.at(-1);
+  const held = new Set(items.flatMap((item) => [
+    item.artworkFileId,
+    item.artworkPreviewFileId,
+    ...lineAttachments(item).map((entry) => (entry.kind === "file" ? entry.fileId : null)),
+  ]));
+  if (latest && !held.has(latest)) return { fileId: latest, item: items.length === 1 ? items[0] : null };
+  for (const item of items) {
+    const fileId = item.artworkPreviewFileId ?? item.artworkFileId ?? lineAttachments(item).find((entry) => entry.kind === "file")?.fileId;
+    if (fileId) return { fileId, item };
+  }
+  return { fileId: latest ?? null, item: null };
+}
+
 export function isArtworkImage(file: Pick<StoredFile, "detectedContentType">): boolean {
   return ["image/jpeg", "image/png", "image/webp"].includes(file.detectedContentType.toLowerCase().split(";")[0].trim());
 }

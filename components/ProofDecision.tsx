@@ -18,7 +18,7 @@ import { userFacingError } from "@/lib/copy";
 import { formatDeadline } from "@/lib/deadline";
 import { formatPriceRange } from "@/lib/orderState";
 import { lineAttachments } from "@/lib/artworkAttachments";
-import { orderArtwork } from "@/lib/orderArtwork";
+import { orderArtwork, proofArtwork } from "@/lib/orderArtwork";
 import { artworkSummary } from "@/lib/orderSections";
 import { describeQuantity } from "@/lib/quantity";
 
@@ -59,7 +59,9 @@ export function ProofDecision({
 
   const files = orderArtwork(order);
   const links = (order.productionItems ?? []).flatMap(lineAttachments).filter((entry) => entry.kind === "link");
-  const artworkFileId = order.artworkFileIds?.at(-1) ?? files.find((file) => file.kind === "artwork")?.fileId;
+  const { fileId: artworkFileId, item: proofItem } = proofArtwork(order);
+  const itemSize = typeof proofItem?.structuredSpec?.size === "string" ? proofItem.structuredSpec.size : null;
+  const artworkFiles = files.filter((file) => file.kind === "artwork").length;
   const moreFiles = files.length > (artworkFileId ? 1 : 0) || links.length > 0;
   const range = order.priceRange;
   // The print check recorded with the order: what was flagged, and what the client accepted.
@@ -108,13 +110,22 @@ export function ProofDecision({
       </View>
 
       {artworkFileId || order.artworkName ? (
-        <ProductPreview
-          family={family}
-          artworkName={order.artworkName}
-          productName={order.title}
-          size={order.size}
-          artworkFileId={artworkFileId}
-        />
+        <View className="gap-2">
+          <ProductPreview
+            family={family}
+            subcategoryCode={proofItem?.subcategoryCode}
+            // The order's own name is its newest file's, which may not be the one shown.
+            artworkName={artworkFiles > 1 ? "Your artwork" : order.artworkName}
+            productName={proofItem?.itemName || order.title}
+            size={itemSize || order.size}
+            artworkFileId={artworkFileId}
+          />
+          {artworkFiles > 1 ? (
+            <Text className="text-body text-text-secondary">
+              {`This preview shows 1 of ${artworkFiles} files. Open Details to check the rest before you approve.`}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
 
       <View className="gg-card">

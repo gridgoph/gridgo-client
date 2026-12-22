@@ -324,6 +324,8 @@ export type ProductionItem = {
   measurement: { pages?: number; widthMilli?: number; heightMilli?: number; lengthMilli?: number; unit?: string | null } | null;
   structuredSpec: Record<string, unknown>;
   options: { groupName: string; label: string }[];
+  /** The first ready image or PDF among its files: the preview's source. */
+  artworkPreviewFileId?: string | null;
   artworkFileId: string | null;
   mockupFileId: string | null;
   /** Design links snapshotted at checkout; absent on an API from before them. */
