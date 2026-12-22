@@ -5,6 +5,7 @@ import * as api from "@/lib/api";
 import { useApproval } from "@/store/approval";
 import { useCart } from "@/store/cart";
 import { useCheckoutPayment } from "@/store/checkoutPayment";
+import { useNewTotals } from "@/store/newTotals";
 import { useSession } from "@/store/session";
 import { useSupportChatStore } from "@/store/supportChat";
 import { voucherCart } from "@/test/checkoutVoucherHarness";
@@ -58,6 +59,7 @@ async function show(cart: api.Cart, { cash = false } = {}) {
   jest.mocked(api.listOrders).mockResolvedValue([]);
   jest.mocked(api.checkoutCart).mockReset().mockResolvedValue({ order: { id: "ord_1" }, invoice: { id: "inv_1" } } as never);
   useSession.setState({ user: { id: "client", role: "client", email: "", name: "Client", accountType: "individual" } });
+  useNewTotals.getState().reset();
   useApproval.setState({ drafts: {}, samplePhotos: {}, uploaded: {} });
   useCheckoutPayment.setState({ cartId: cart.id, method: cash ? "cash" : "qr_manual", reference: "1234567890123" });
   agreeArtworkRights(`cart:${cart.id}`);
@@ -146,7 +148,13 @@ it.each([
   const agree = await screen.findByRole("checkbox", { name: /^I agree to the new total of ₱/ });
   await press("Place this order");
   expect(api.checkoutCart).not.toHaveBeenCalled();
-  await fireEvent.press(agree);
+  // A second change in the background does not drop the question.
+  await act(async () => useCart.getState().adopt(moved(cart, -700)));
+  jest.mocked(api.getCart).mockResolvedValue(moved(cart, -700));
+  await press("Place this order");
+  expect(api.checkoutCart).not.toHaveBeenCalled();
+  expect(agree).toBeTruthy();
+  await fireEvent.press(screen.getByRole("checkbox", { name: /^I agree to the new total of ₱/ }));
   await press("Place this order");
   await waitFor(() => expect(api.checkoutCart).toHaveBeenCalledTimes(1));
 });

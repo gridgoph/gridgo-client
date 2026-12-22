@@ -231,7 +231,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
   const cash = expressCashChoice(settings, user, group.fulfillmentMode, quote, prepared?.shop, true);
   const cashSelected = cash.eligible && method === "cash";
   const paid = noCash || cashSelected || (proofState.phase === "stored" && Boolean(proofState.fileId) && checkPaymentReference(reference).ok);
-  const receiptMinor = useReceiptAmount(useExpressPayment, noCash || cashSelected ? null : proofState.fileId, amountMinor);
+  const receiptMinor = useReceiptAmount(useExpressPayment, noCash || cashSelected ? null : proofState.fileId, amountMinor, sheet === "qr");
   const receiptShortLine = receiptIsShort(receiptMinor, amountMinor) ? RECEIPT_SHORT : null;
   const members = prepared?.group.members ?? group?.members ?? [];
   const printing = members.filter((member) => member.fileCount > 0);

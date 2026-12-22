@@ -4,6 +4,7 @@ import { EXPRESS_RIGHTS_SCOPE, PayFooter } from "@/components/express/PayStep";
 import * as api from "@/lib/api";
 import { choicesKey, defaultPrint } from "@/lib/express";
 import { expressChoices, useExpress } from "@/store/express";
+import { useNewTotals } from "@/store/newTotals";
 import { useVouchers } from "@/store/vouchers";
 import { agreeArtworkRights } from "@/test/legalGate";
 import { renderScreen } from "@/test/renderScreen";
@@ -32,6 +33,7 @@ const reads = (totalMinor: number | null) =>
 async function show() {
   jest.clearAllMocks();
   useVouchers.getState().reset();
+  useNewTotals.getState().reset();
   useExpress.getState().reset();
   useExpress.setState({
     step: "pay", files: [WHO_PRINTS_FILE], prints: [defaultPrint(WHO_PRINTS_FILE)],
@@ -55,6 +57,10 @@ it.each([[5000, "₱50.00"], [3000, "₱30.00"]])("a moved total (%s) is agreed 
   expect(screen.getByRole("button", { name: `Place order · ${shown}` })).toBeDisabled();
   expect(api.checkoutExpress).not.toHaveBeenCalled();
   expect(useExpress.getState().checkouts).toEqual({});
+  // Leaving Pay and coming back still asks.
+  await screen.unmount();
+  await renderScreen(<PayFooter />);
+  expect(screen.getByRole("button", { name: `Place order · ${shown}` })).toBeDisabled();
   await fireEvent.press(screen.getByRole("checkbox", { name: `I agree to the new total of ${shown}` }));
   await fireEvent.press(screen.getByText(`Place order · ${shown}`));
   await waitFor(() => expect(api.checkoutExpress).toHaveBeenCalledTimes(1));

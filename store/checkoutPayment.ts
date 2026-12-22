@@ -40,6 +40,12 @@ type CheckoutPaymentState = {
   /** What was due when each receipt was added, by file: the first amount stays (`useReceiptAmount`). */
   receiptAmounts: Record<string, number>;
   noteReceiptAmount: (fileId: string, amountMinor: number) => void;
+  /** What is due now; what the QR asked for when it was opened; and which of them the picked screenshot was for. */
+  dueMinor: number | null;
+  qrMinor: number | null;
+  qrOpen: boolean;
+  pickedForMinor: number | null;
+  noteDue: (dueMinor: number | null, qrOpen: boolean) => void;
   reset: () => void;
   /** Drafts set aside by `bind` when the store keeps one per key. */
   kept: Record<string, DraftSnapshot>;
@@ -52,6 +58,8 @@ type CheckoutPaymentState = {
 };
 
 type DraftSnapshot = Pick<CheckoutPaymentState, "proof" | "ocr" | "reference" | "autofilledReference">;
+
+const NO_AMOUNTS = { dueMinor: null, qrMinor: null, qrOpen: false, pickedForMinor: null };
 
 const EMPTY_DRAFT: DraftSnapshot = { proof: EMPTY_PROOF, ocr: OCR_IDLE, reference: "", autofilledReference: null };
 
@@ -100,6 +108,7 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
       cartId,
       method: "qr_manual",
       generation: state.generation + 1,
+      ...NO_AMOUNTS,
       ...restored,
       kept,
     });
@@ -127,6 +136,7 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
       ocr: OCR_IDLE,
       reference: state.reference === state.autofilledReference ? "" : state.reference,
       autofilledReference: null,
+      pickedForMinor: state.qrMinor ?? state.dueMinor,
     });
     return generation;
   },
@@ -148,8 +158,15 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
 
   receiptAmounts: {},
   noteReceiptAmount: (fileId, amountMinor) => {
-    const { receiptAmounts } = get();
-    if (receiptAmounts[fileId] == null) set({ receiptAmounts: { ...receiptAmounts, [fileId]: amountMinor } });
+    const { receiptAmounts, pickedForMinor } = get();
+    if (receiptAmounts[fileId] == null) set({ receiptAmounts: { ...receiptAmounts, [fileId]: pickedForMinor ?? amountMinor } });
+  },
+  ...NO_AMOUNTS,
+  noteDue: (dueMinor, qrOpen) => {
+    const state = get();
+    // The first amount this opening showed: the client may have paid it before it moved.
+    const opened = qrOpen && dueMinor != null && (!state.qrOpen || state.qrMinor == null);
+    set({ dueMinor, qrOpen, ...(opened ? { qrMinor: dueMinor } : {}) });
   },
 
   reset: () =>
@@ -162,6 +179,7 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
       ocr: OCR_IDLE,
       reference: "",
       receiptAmounts: {},
+      ...NO_AMOUNTS,
     }),
 }));
 

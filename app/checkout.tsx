@@ -165,6 +165,7 @@ import { useShopDeliveries } from "@/store/shopDeliveries";
 import { usePlatformSettings } from "@/store/platformSettings";
 import { NewTotalCheck } from "@/components/NewTotalCheck";
 import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
+import { useNewTotals } from "@/store/newTotals";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
 import { useCheckoutPayment } from "@/store/checkoutPayment";
 import { useIsApprovedOrganization } from "@/store/organization";
@@ -252,8 +253,6 @@ export default function CheckoutScreen() {
   const [placeStatus, setPlaceStatus] = useState<"checking" | "placed" | null>(null);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
-  /** The amounts that moved at Place order and are not agreed to yet (`reviewedBasket`). */
-  const [newTotalFor, setNewTotalFor] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
   const [paymentGuide, setPaymentGuide] = useState<{ quote: string; step: "breakdown" | "proof" } | null>(null);
   /** "About paying by QR": the wallets and the plan, folded until asked for. */
@@ -430,8 +429,9 @@ export default function CheckoutScreen() {
   const reviewedVersion = reviewedBasket(cart, totals);
   const approvalDraft = useApproval((state) => (approvalScope ? state.drafts[approvalScope] : undefined));
   const approvalState = approvalMethod ? approvalStatus(approvalDraft, approvalMethod, reviewedVersion) : "given";
-  const receiptMinor = useReceiptAmount(useCheckoutPayment, noProof ? null : proof.state.fileId, totals.downpaymentMinor);
-  const asksNewTotal = !approvalMethod && newTotalFor != null && newTotalFor === reviewedVersion;
+  const receiptMinor = useReceiptAmount(useCheckoutPayment, noProof ? null : proof.state.fileId, totals.downpaymentMinor, showQr);
+  const newTotalAsked = useNewTotals((state) => Boolean(cartId && state.asked[cartId]));
+  const asksNewTotal = !approvalMethod && newTotalAsked;
   const blockers = placeOrderBlockers({
     receiptShort: !noProof && receiptIsShort(receiptMinor, totals.downpaymentMinor),
     newTotal: asksNewTotal,
@@ -742,7 +742,7 @@ export default function CheckoutScreen() {
           if (memberPerkOf(fresh.clientQuote) !== memberPerkOf(cart?.clientQuote)) stalePerkCart.current = cartId;
           // Asked for again: the approval was for the old amounts.
           if (approvalScope) useApproval.getState().withdraw(approvalScope);
-          setNewTotalFor(reviewedBasket(fresh, now));
+          useNewTotals.getState().ask(cartId);
           adopt(fresh);
           if (voucherHeld) void useVouchers.getState().load();
           setPlaceError(totalChangedMessage(cart?.clientQuote ?? totals, fresh.clientQuote ?? now, !noProof));
@@ -846,8 +846,8 @@ export default function CheckoutScreen() {
         stalePerkCart.current = cartId;
         const fresh = await api.getCart(cartId).catch(() => null);
         if (approvalScope) useApproval.getState().withdraw(approvalScope);
+        useNewTotals.getState().ask(cartId);
         if (fresh) {
-          setNewTotalFor(reviewedBasket(fresh, basketTotals({ cart: fresh, settings })));
           adopt(fresh);
         } else void loadCart();
         void useMemberships.getState().load();
@@ -1798,7 +1798,7 @@ export default function CheckoutScreen() {
           <NewTotalCheck
             totalMinor={totals.totalMinor}
             disabled={placing}
-            onAgree={() => { setNewTotalFor(null); setPlaceError(null); }}
+            onAgree={() => { if (cartId) useNewTotals.getState().agree(cartId); setPlaceError(null); }}
           />
         ) : null}
 

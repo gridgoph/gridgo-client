@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { EXPRESS_RIGHTS_SCOPE, PayFooter, PayStep } from "@/components/express/PayStep";
 import * as api from "@/lib/api";
 import { choicesKey, defaultPrint } from "@/lib/express";
+import { useNewTotals } from "@/store/newTotals";
 import { useVouchers } from "@/store/vouchers";
 import { voucherCart } from "@/test/checkoutVoucherHarness";
 import { voucher, withVoucher } from "@/test/voucherFixtures";
@@ -38,6 +39,7 @@ const serverTime = new Date().toISOString();
 
 async function show(applied = false) {
   useVouchers.getState().reset();
+  useNewTotals.getState().reset();
   jest.clearAllMocks();
   jest.mocked(api.listVouchers).mockResolvedValue({ vouchers: [item], serverTime });
   jest.mocked(api.addVoucherCode).mockResolvedValue({ voucher: item, issued: false });

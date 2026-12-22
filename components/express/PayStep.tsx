@@ -46,6 +46,7 @@ import { checkPaymentReference } from "@/lib/payment";
 import { expressPaymentLine } from "@/lib/printerMap";
 import { serverNow } from "@/lib/serverClock";
 import { afterSheetClose } from "@/lib/sheet";
+import { useNewTotals } from "@/store/newTotals";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
 import { NewTotalCheck } from "@/components/NewTotalCheck";
 import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
@@ -308,6 +309,7 @@ export function PayStep() {
     useExpressPayment,
     noCash || payLater || (method === "cash" && cash.eligible) ? null : proofState.fileId,
     amountMinor,
+    sheet === "qr",
   );
 
   const payValue = noCash
@@ -508,9 +510,7 @@ export function PayFooter() {
   // Set once GRIDGO has the order: the screen is on its way out.
   const leaving = useExpress((state) => state.leaving);
   const placed = useRef(false);
-  /** The cart whose total moved at the tap and is not agreed to yet. */
-  const [newTotalCart, setNewTotalCart] = useState<string | null>(null);
-  const newTotalFor = newTotalCart != null && newTotalCart === draft?.cartId;
+  const asksNewTotal = useNewTotals((state) => Boolean(draft && state.asked[draft.cartId]));
 
   // The tick and the receipt belong to the order just sent. They are cleared
   // once this screen has gone, never while it is still drawn: cleared first,
@@ -526,7 +526,10 @@ export function PayFooter() {
   );
 
   const paid = noCash || payLater || cashSelected || (proof.phase === "stored" && Boolean(proof.fileId) && checkPaymentReference(reference).ok);
-  const receiptMinor = useReceiptAmount(useExpressPayment, noCash || payLater || cashSelected ? null : proof.fileId, amountMinor);
+  // Recorded by the step above (`useReceiptAmount`), which owns the QR.
+  const receiptMinor = useExpressPayment((state) =>
+    noCash || payLater || cashSelected || !proof.fileId ? null : (state.receiptAmounts[proof.fileId] ?? null),
+  );
   const receiptShortLine = receiptIsShort(receiptMinor, amountMinor) ? RECEIPT_SHORT : null;
   const blocker = payBlocker?.line ?? blockerLine({
     draft: paperOriginal ? Boolean(chosenShop && quote?.totalMinor != null) : Boolean(draft),
@@ -535,7 +538,7 @@ export function PayFooter() {
     addressOk: Boolean(place?.addressId),
     paid,
     rights,
-  }) ?? receiptShortLine ?? (newTotalFor ? "Agree to the new total first." : null);
+  }) ?? receiptShortLine ?? (asksNewTotal ? "Agree to the new total first." : null);
 
   const placeOrder = async () => {
     // How to order's sample is never placed.
@@ -646,7 +649,7 @@ export function PayFooter() {
           letGo();
           if (checked !== "unavailable") {
             useExpress.getState().adoptQuote(cartId, checked);
-            setNewTotalCart(cartId);
+            useNewTotals.getState().ask(cartId);
           }
           setError(checked === "unavailable"
             ? VOUCHER_PRICE_UNAVAILABLE
@@ -709,7 +712,7 @@ export function PayFooter() {
         const fresh = (await api.getCart(cartId).catch(() => null))?.clientQuote ?? null;
         if (fresh) {
           useExpress.getState().adoptQuote(cartId, fresh);
-          setNewTotalCart(cartId);
+          useNewTotals.getState().ask(cartId);
         }
         setError(memberPerkChangedMessage(fresh, !noCash && !payLater && !cashSelected));
       } else if (code === "express_shop_unavailable") {
@@ -758,11 +761,11 @@ export function PayFooter() {
           hint="Your files print as set on Preview"
         />
       ) : null}
-      {newTotalFor ? (
+      {asksNewTotal ? (
         <NewTotalCheck
           totalMinor={quote?.totalMinor ?? null}
           disabled={busy}
-          onAgree={() => { setNewTotalCart(null); setError(null); }}
+          onAgree={() => { if (draft) useNewTotals.getState().agree(draft.cartId); setError(null); }}
         />
       ) : null}
       {leaving ? null : placedNote ? (
