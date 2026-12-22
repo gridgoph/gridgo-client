@@ -4,7 +4,7 @@ import { listOrders, type Order } from "@/lib/api";
 import { refusalCode, saveSignedInFile } from "@/lib/fileSave";
 import { privateFileScope } from "@/lib/privateFileScope";
 import { onAccountChange, ownedReads } from "@/lib/ownedReads";
-import { memberErrorMessage, refusal } from "@/lib/organizationMembers";
+import { isNotPartner, memberErrorMessage, refusal } from "@/lib/organizationMembers";
 import * as events from "@/lib/organizationMembersApi";
 import type { OrganizationEvent, OrganizationEventDetail } from "@/lib/organizationMembersApi";
 import { EXPORT_NEEDS_REBUILD } from "@/lib/statementExport";
@@ -41,7 +41,7 @@ type State = {
   packNotice: PackNotice | null;
 
   loadList: () => Promise<void>;
-  open: (id: string) => Promise<void>;
+  open: (id: string, conflict?: "save" | "delete") => Promise<void>;
   loadOrders: () => Promise<void>;
   startForm: (event: OrganizationEventDetail | null) => void;
   setName: (name: string) => void;
@@ -99,18 +99,41 @@ export const useOrganizationEvents = create<State>((set, get) => ({
     else set({ status: "failed", error: memberErrorMessage(result.error, "GRIDGO could not read your events. Check your connection and try again.") });
   },
 
-  open: async (id) => {
+  open: async (id, conflict) => {
+    if (get().event?.id !== id) {
+      reads.cancel("save");
+      reads.cancel("delete");
+      set({ saving: false, deleting: false });
+    }
+    if (!id) {
+      reads.cancel("event");
+      set({ event: null, eventStatus: "failed", eventError: "Open this event from your organization." });
+      return;
+    }
     set((state) => ({
       event: state.event?.id === id ? state.event : null,
       eventStatus: state.event?.id === id ? state.eventStatus : "loading",
       eventError: null,
-      deleteError: null,
+      deleteError: conflict === "delete" ? state.deleteError : null,
       packNotice: null,
     }));
     const result = await reads.run("event", () => events.getOrganizationEvent(id));
     if (!result) return;
-    if (result.ok) set({ event: result.value, eventStatus: "ready" });
-    else set({ eventStatus: "failed", eventError: memberErrorMessage(result.error, "GRIDGO could not read this event. Check your connection and try again.") });
+    if (result.ok && result.value.id === id) {
+      const event = result.value;
+      set({
+        event, eventStatus: "ready",
+        ...(conflict === "save" ? { name: event.name, picked: event.orders.map((row) => row.orderId) } : {}),
+      });
+    } else {
+      const error = result.ok ? null : result.error;
+      const unavailable = result.ok || refusal(error) === "organization_event_not_found" || isNotPartner(error);
+      set({
+        ...(unavailable ? { event: null } : {}),
+        eventStatus: "failed",
+        eventError: memberErrorMessage(error, unavailable ? "This event is unavailable." : "Check your connection and try again."),
+      });
+    }
   },
 
   loadOrders: async () => {
@@ -128,14 +151,18 @@ export const useOrganizationEvents = create<State>((set, get) => ({
     set({ ordersStatus: "failed", ordersError: memberErrorMessage(result.error, "GRIDGO could not read your orders. Check your connection and try again.") });
   },
 
-  startForm: (event) =>
+  startForm: (event) => {
+    reads.cancel("event");
+    reads.cancel("save");
+    reads.cancel("delete");
     set({
-      event,
+      event, saving: false, deleting: false, deleteError: null,
       name: event?.name ?? "",
       picked: event?.orders.map((row) => row.orderId) ?? [],
       taken: [],
       saveError: null,
-    }),
+    });
+  },
 
   setName: (name) => set({ name, saveError: null }),
 
@@ -147,7 +174,7 @@ export const useOrganizationEvents = create<State>((set, get) => ({
 
   save: async () => {
     const { event, name, picked, saving } = get();
-    if (saving || !name.trim()) return null;
+    if (saving || get().deleting || !name.trim()) return null;
     set({ saving: true, saveError: null });
     const result = await reads.run("save", () =>
       event
@@ -156,6 +183,7 @@ export const useOrganizationEvents = create<State>((set, get) => ({
     );
     if (!result) return null;
     if (result.ok) {
+      reads.cancel("event");
       set({ saving: false, event: result.value, eventStatus: "ready", eventError: null });
       void get().loadList();
       void useOrganizationMembers.getState().loadPartnership();
@@ -169,20 +197,19 @@ export const useOrganizationEvents = create<State>((set, get) => ({
       picked: state.picked.filter((id) => !taken.includes(id)),
     }));
     if (event && refusal(result.error) === "organization_event_stale") {
-      await get().open(event.id);
-      const latest = get().event;
-      if (latest) set({ name: latest.name, picked: latest.orders.map((row) => row.orderId) });
+      await get().open(event.id, "save");
     }
     return null;
   },
 
   remove: async () => {
     const { event, deleting } = get();
-    if (!event || deleting) return false;
+    if (!event || deleting || get().saving) return false;
     set({ deleting: true, deleteError: null });
     const result = await reads.run("delete", () => events.deleteOrganizationEvent(event.id, event.version));
     if (!result) return false;
     if (result.ok || refusal(result.error) === "organization_event_not_found") {
+      reads.cancel("event");
       set((state) => ({ deleting: false, event: null, eventStatus: "idle", list: state.list.filter((row) => row.id !== event.id) }));
       void get().loadList();
       void useOrganizationMembers.getState().loadPartnership();
@@ -190,9 +217,7 @@ export const useOrganizationEvents = create<State>((set, get) => ({
     }
     set({ deleting: false, deleteError: memberErrorMessage(result.error, "The event was not deleted. Check your connection and try again.") });
     if (refusal(result.error) === "organization_event_stale") {
-      const message = get().deleteError;
-      await get().open(event.id);
-      set({ deleteError: message });
+      await get().open(event.id, "delete");
     }
     return false;
   },

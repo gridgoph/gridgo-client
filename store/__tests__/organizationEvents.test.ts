@@ -102,3 +102,38 @@ it("names the file for the event", () => {
   expect(packFileName("Sample Week 2026!", "csv")).toBe("sample-week-2026-statement.csv");
   expect(packFileName("節", "pdf")).toBe("event-statement.pdf");
 });
+
+it("keeps a deleted event closed when an earlier read arrives", async () => {
+  store().startForm(EVENT);
+  let finish!: (event: typeof EVENT) => void;
+  api.getOrganizationEvent.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const reading = store().open(EVENT.id);
+  api.deleteOrganizationEvent.mockResolvedValueOnce(undefined);
+  expect(await store().remove()).toBe(true);
+  finish(EVENT);
+  await reading;
+  expect(store().event).toBeNull();
+});
+
+it("does not overwrite a different event opened during a save", async () => {
+  store().startForm(EVENT);
+  let finish!: (event: typeof EVENT) => void;
+  api.updateOrganizationEvent.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const saving = store().save();
+  const other = { ...EVENT, id: "other", name: "Different event" };
+  store().startForm(other);
+  finish(EVENT);
+  expect(await saving).toBeNull();
+  expect(store()).toMatchObject({ event: other, name: other.name, saving: false });
+});
+
+it("does not restore a previous officer's deletion error after an account change", async () => {
+  store().startForm(EVENT);
+  api.deleteOrganizationEvent.mockRejectedValueOnce(refused(409, { error: "organization_event_stale" }));
+  api.getOrganizationEvent.mockImplementationOnce(async () => {
+    useSession.setState({ user: null });
+    return EVENT;
+  });
+  expect(await store().remove()).toBe(false);
+  expect(store()).toMatchObject({ event: null, deleteError: null });
+});
