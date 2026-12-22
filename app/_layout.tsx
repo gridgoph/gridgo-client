@@ -613,7 +613,7 @@ function AppNavigation() {
                 />
                 <Stack.Screen
                   name="saved-place"
-                  options={pushedScreenOptions("Saved Places")}
+                  options={pushedScreenOptions("Delivery address")}
                 />
                 {/* The artwork the client chose to keep (gridgo-client#334), from Account and the Artwork step. */}
                 <Stack.Screen name="my-files" options={pushedScreenOptions("My files")} />

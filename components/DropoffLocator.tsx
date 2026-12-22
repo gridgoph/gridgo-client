@@ -11,7 +11,7 @@ import {
   SearchX,
 } from "lucide-react-native";
 import { useEffect } from "react";
-import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 
 import { PrintSticker } from "@/components/PrintSticker";
 import { PinPicker } from "@/components/PinPicker";
@@ -50,7 +50,7 @@ export function DropoffLocator({ editor }: { editor: Editor }) {
               <TextField
                 value={editor.query}
                 onChangeText={editor.onChangeQuery}
-                placeholder="Street, building or place"
+                placeholder="Street or place"
                 accessibilityLabel="Search location"
                 autoCapitalize="words"
                 autoCorrect={false}
@@ -153,6 +153,8 @@ function SearchState({ editor }: { editor: Editor }) {
 /** Charcoal outline, not yellow: the screen's Save keeps the one yellow. */
 function SearchButton({ editor }: { editor: Editor }) {
   const colors = useThemeColors();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 360 || fontScale > 1.15;
   const empty = !editor.query.trim();
   return (
     <Pressable
@@ -161,14 +163,18 @@ function SearchButton({ editor }: { editor: Editor }) {
       accessibilityRole="button"
       accessibilityLabel="Search"
       accessibilityState={{ disabled: empty || editor.searching, busy: editor.searching }}
-      className="min-h-12 flex-row items-center gap-1.5 overflow-hidden rounded-field border border-outline bg-surface px-4"
+      className={compact
+        ? "h-12 w-12 items-center justify-center overflow-hidden rounded-field border border-outline bg-surface"
+        : "min-h-12 flex-row items-center gap-1.5 overflow-hidden rounded-field border border-outline bg-surface px-4"}
     >
       {({ pressed }) => (
         <>
-          <Search size={16} color={empty ? colors.textMuted : colors.textPrimary} strokeWidth={2} aria-hidden />
-          <Text className={empty ? "text-body font-medium text-text-muted" : "text-body font-medium text-text-primary"}>
-            Search
-          </Text>
+          <Search size={compact ? 21 : 16} color={empty ? colors.textMuted : colors.textPrimary} strokeWidth={2} aria-hidden />
+          {!compact ? (
+            <Text className={empty ? "text-body font-medium text-text-muted" : "text-body font-medium text-text-primary"}>
+              Search
+            </Text>
+          ) : null}
           {pressed && !empty ? <View pointerEvents="none" className="gg-pressed absolute inset-0" /> : null}
         </>
       )}

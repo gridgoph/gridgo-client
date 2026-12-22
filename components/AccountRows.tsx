@@ -24,14 +24,21 @@ export function DestinationRow({
   detail,
   onPress,
   leading,
+  label,
+  badge,
   hint,
   value,
+  previewLines,
 }: {
   leading?: ReactNode;
   title: string;
+  label?: string;
+  badge?: string;
   detail?: string;
   hint?: string;
   value?: string;
+  /** Summary only. The destination still shows the complete user-supplied text. */
+  previewLines?: number;
   onPress: () => void;
 }) {
   const colors = useThemeColors();
@@ -40,7 +47,7 @@ export function DestinationRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={label ?? title}
       accessibilityValue={value ? { text: value } : undefined}
       accessibilityHint={hint ?? (value ? undefined : detail)}
       className="gg-touch flex-row items-center gap-3 py-3"
@@ -48,8 +55,13 @@ export function DestinationRow({
     >
       {leading}
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-body-lg font-bold text-text-primary">{title}</Text>
-        {detail ? <Text className="text-caption text-text-secondary">{detail}</Text> : null}
+        <Text numberOfLines={previewLines} className="text-body-lg font-bold text-text-primary">{title}</Text>
+        {badge ? (
+          <Text className="my-0.5 self-start rounded-field bg-action-yellow-soft px-2 py-0.5 text-caption font-bold text-text-primary">
+            {badge}
+          </Text>
+        ) : null}
+        {detail ? <Text numberOfLines={previewLines} className="text-caption text-text-secondary">{detail}</Text> : null}
       </View>
       <ChevronRight
         size={20}

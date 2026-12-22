@@ -17,7 +17,7 @@ import { useDropoffEditor } from "@/hooks/useDropoffEditor";
 import { useThemeColors } from "@/hooks/useTheme";
 import * as api from "@/lib/api";
 import { formatPhp } from "@/lib/api";
-import { parseAddress } from "@/lib/address";
+import { editableAddress } from "@/lib/address";
 import { userFacingError } from "@/lib/copy";
 import {
   feeDifferenceDetail,
@@ -85,7 +85,7 @@ export default function DeliveryPinChangeScreen() {
     void (async () => {
       const pin = (await load())?.deliveryPin;
       if (!pin) return;
-      const parts = parseAddress(pin.point.label);
+      const parts = editableAddress(pin.point.label);
       loadSaved({ label: "", line1: parts.line1, landmark: parts.landmark, point: pin.point });
       setDetails(pinDetailsFrom(pin));
     })();

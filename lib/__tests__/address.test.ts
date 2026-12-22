@@ -2,6 +2,7 @@ import {
   checkAddress,
   composeAddress,
   DELIVERY_CITY,
+  editableAddress,
   parseAddress,
 } from "@/lib/address";
 
@@ -31,6 +32,13 @@ describe("composeAddress", () => {
   it("drops empty parts instead of leaving stray commas", () => {
     expect(composeAddress({ line1: "", barangay: "Bajada", landmark: "" })).toBe(DELIVERY_CITY);
   });
+});
+
+it("keeps unit numbers and older barangays when restoring an editable pin", () => {
+  for (const line1 of ["12 Quimpo Blvd, Unit 3", "Suite 6, Lim Building, Poblacion"]) {
+    const stored = composeAddress({ line1, barangay: "", landmark: "front gate" });
+    expect(editableAddress(stored)).toEqual({ line1, landmark: "front gate" });
+  }
 });
 
 describe("parseAddress", () => {
