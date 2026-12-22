@@ -228,7 +228,9 @@ describe("placing the order", () => {
         null,
         undefined,
         // The idempotency key, kept for the basket until GRIDGO answers for sure.
-        expect.any(String),
+        expect.any(String), undefined,
+        // A basket GRIDGO sent no quote for has no approved amount to send.
+        {},
       ),
     );
     // While native navigation opens the receipt, the cleared cart is never

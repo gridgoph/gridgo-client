@@ -52,7 +52,7 @@ import { useNewTotals } from "@/store/newTotals";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
 import { NewTotalCheck } from "@/components/NewTotalCheck";
 import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
-import { RECEIPT_SHORT, receiptIsShort, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
+import { approvedAmounts, CHECKOUT_TOTAL_CHANGED, RECEIPT_SHORT, receiptIsShort, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
 import { VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
@@ -721,6 +721,7 @@ export function PayFooter() {
         artworkRights,
         expectedMemberPerkMinor: expectedMemberPerk(quote),
         idempotencyKey: checkoutKey(cartId),
+        approved: approvedAmounts(draft.quote, { cash: cashSelected, later: payLater }),
       });
       settleCheckoutKey(cartId);
       useExpress.getState().settleExpressCheckout(cartId, "settled");
@@ -762,6 +763,12 @@ export function PayFooter() {
           useNewTotals.getState().ask(cartId);
         }
         setError(memberPerkChangedMessage(fresh, !noCash && !payLater && !cashSelected));
+      } else if (code === CHECKOUT_TOTAL_CHANGED) {
+        const fresh = (await api.getCart(cartId, { fresh: true }).catch(() => null))?.clientQuote ?? null;
+        if (!current()) return;
+        useNewTotals.getState().ask(cartId);
+        if (fresh) useExpress.getState().adoptQuote(cartId, fresh);
+        setError(fresh ? { from: draft.quote, to: fresh, paidByQr: !noCash && !payLater && !cashSelected } : VOUCHER_PRICE_UNAVAILABLE);
       } else if (code === "express_shop_unavailable") {
         const state = useExpress.getState();
         if (state.whoPrints === "on") {

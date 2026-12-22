@@ -178,7 +178,7 @@ import {
   memberPerkOf,
 } from "@/lib/memberships";
 import { apiErrorCode } from "@/lib/whoPrints";
-import { quoteChanged, receiptIsShort, reviewedBasket, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
+import { approvedAmounts, CHECKOUT_TOTAL_CHANGED, quoteChanged, receiptIsShort, reviewedBasket, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
 import { VOUCHER_PRICE_UNAVAILABLE, voucherErrorMessage, voucherSettlesUpFront } from "@/lib/vouchers";
 import { discountLineLabel } from "@/lib/promotions";
 import { artworkSignature, checkKey, useDesignLink } from "@/store/designLink";
@@ -807,8 +807,10 @@ export default function CheckoutScreen() {
           // Only a GRIDGO that quotes member perks is asked to hold one.
           expectedMemberPerk(cart?.clientQuote),
           checkoutKey(cartId),
-          ...(cart?.clientQuote?.memberPerkChoices || stalePerkCart.current === cartId
-            ? [cart?.clientQuote?.memberPerk?.membershipId ?? null] : []),
+          cart?.clientQuote?.memberPerkChoices || stalePerkCart.current === cartId
+            ? cart?.clientQuote?.memberPerk?.membershipId ?? null : undefined,
+          // GRIDGO's own quote only: a total worked out here may round differently.
+          approvedAmounts(cart?.clientQuote, { cash: cashSelected }),
         );
       } catch (failure) {
         if (!isUncertainCheckout(failure)) {
@@ -892,6 +894,21 @@ export default function CheckoutScreen() {
         } else void loadCart();
         void useMemberships.getState().load();
         setPlaceError(memberPerkChangedMessage(fresh?.clientQuote, !noProof && !cashSelected));
+        return;
+      }
+      // The price moved in the last instant and GRIDGO wrote nothing: the same as a moved total found here.
+      if (apiErrorCode(e) === CHECKOUT_TOTAL_CHANGED) {
+        const fresh = await api.getCart(cartId, { fresh: true }).catch(() => null);
+        if (!current()) return;
+        if (approvalScope) useApproval.getState().withdraw(approvalScope);
+        useNewTotals.getState().ask(cartId);
+        if (!fresh) {
+          void loadCart();
+          setPlaceError(VOUCHER_PRICE_UNAVAILABLE);
+          return;
+        }
+        adopt(fresh);
+        setPlaceError({ from: cart?.clientQuote ?? totals, to: fresh.clientQuote ?? basketTotals({ cart: fresh, settings }), paidByQr: !noProof });
         return;
       }
       // The approval was refused: said beside the approval, where the fix is.

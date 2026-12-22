@@ -70,7 +70,7 @@ it("still sends the QR reference and screenshot when cash is owed", async () => 
       null,
       undefined,
       // Kept for the basket until GRIDGO answers for sure.
-      expect.any(String),
+      expect.any(String), undefined, { expectedTotalMinor: expect.any(Number), expectedDueNowMinor: expect.any(Number) },
     ),
   );
 });

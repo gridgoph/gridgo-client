@@ -34,7 +34,7 @@ import { checkPaymentReference } from "@/lib/payment";
 import { afterSheetClose } from "@/lib/sheet";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
 import { ReceiptAmountNote } from "@/components/ReceiptAmountNote";
-import { RECEIPT_SHORT, receiptIsShort, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
+import { approvedAmounts, CHECKOUT_TOTAL_CHANGED, RECEIPT_SHORT, receiptIsShort, placeErrorLine, type TotalMoved } from "@/lib/totalChanged";
 import { VOUCHER_PRICE_UNAVAILABLE, voucherSettlesUpFront } from "@/lib/vouchers";
 import { apiErrorCode } from "@/lib/whoPrints";
 import { artworkRightsPayload, useArtworkRights } from "@/store/artworkRights";
@@ -295,6 +295,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
         artworkRights,
         expectedMemberPerkMinor: expectedMemberPerk(quote),
         idempotencyKey: checkoutKey(`group:${group.id}`),
+        approved: approvedAmounts(prepared.quote, { cash: cashSelected }),
       });
       finish(result.group);
     } catch (failure) {
@@ -326,6 +327,11 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
         setPlaceError(
           memberPerkChangedMessage(useGroupCheckout.getState().prepared?.quote, !noCash && !cashSelected),
         );
+      } else if (code === CHECKOUT_TOTAL_CHANGED) {
+        // Preparing again reads the new total and asks the host to review it.
+        await useGroupCheckout.getState().prepare();
+        const next = useGroupCheckout.getState().prepared;
+        setPlaceError(next && next !== prepared ? { from: prepared.quote, to: next.quote, paidByQr: !noCash && !cashSelected } : VOUCHER_PRICE_UNAVAILABLE);
       } else if (code && code.startsWith("cash_")) {
         useExpressPayment.getState().chooseMethod("qr_manual");
         setPlaceError(cashErrorMessage(code));

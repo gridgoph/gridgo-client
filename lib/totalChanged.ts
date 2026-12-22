@@ -1,4 +1,4 @@
-import { formatPhp, type Cart, type CartQuote } from "@/lib/api";
+import { formatPhp, type ApprovedAmounts, type Cart, type CartQuote } from "@/lib/api";
 import { memberPerkChangedMessage, memberPerkOf } from "@/lib/memberships";
 import { VOUCHER_PRICE_CHANGED, voucherPriceChanged } from "@/lib/vouchers";
 
@@ -56,6 +56,17 @@ export function totalChangedMessage(shown: AmountsLike | null | undefined, fresh
   return `Your total changed from ${formatPhp(from)} to ${formatPhp(to)}. Your order was not placed. Check and approve the new total, then place it again.${
     paidByQr && to > from ? " Already paid? Message GRIDGO before you pay again." : ""
   }`;
+}
+
+/** GRIDGO's own refusal of an order that would no longer come to what the client approved. Nothing was written. */
+export const CHECKOUT_TOTAL_CHANGED = "checkout_total_changed";
+
+/** The amounts on screen, sent with the order. `later`: the client pays after a shop accepts, so nothing is said of now. */
+export function approvedAmounts(shown: AmountsLike | null | undefined, how: { cash?: boolean; later?: boolean }): ApprovedAmounts {
+  const total = shown?.totalMinor;
+  if (total == null) return {};
+  const now = how.later ? null : how.cash ? total : shown?.downpaymentMinor;
+  return { expectedTotalMinor: total, ...(now == null ? {} : { expectedDueNowMinor: now }) };
 }
 
 /** A total that moved at Place order: what the client last saw, what replaced it, and how they pay. */

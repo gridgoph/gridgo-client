@@ -99,6 +99,25 @@ it.each([
   expect(screen.getByText(/changed while it was being sent/)).toBeTruthy();
 });
 
+it("sends the approved amounts, and GRIDGO refusing them asks for the new total to be approved", async () => {
+  await show(DRAWN);
+  jest.mocked(api.checkoutCart).mockImplementationOnce(async () => {
+    jest.mocked(api.getCart).mockResolvedValue(dearer(DRAWN));
+    throw new api.ApiError(409, { error: "checkout_total_changed" });
+  });
+  await place();
+  await waitFor(() => expect(mockStored).toBeDefined());
+  await settle();
+  await act(async () => mockStored("file_signature"));
+  expect(await screen.findByText(/Your total changed from ₱69\.00 to ₱89\.00/)).toBeTruthy();
+  const quote = DRAWN.clientQuote!;
+  expect(jest.mocked(api.checkoutCart).mock.calls[0][7]).toEqual({ expectedTotalMinor: quote.totalMinor, expectedDueNowMinor: quote.downpaymentMinor });
+  expect(useApproval.getState().drafts[SCOPE]?.signature ?? null).toBeNull();
+  await place();
+  await settle();
+  expect(api.checkoutCart).toHaveBeenCalledTimes(1);
+});
+
 it("sends nothing when the approval went, or the account changed, during the upload", async () => {
   await show(DRAWN);
   await place();

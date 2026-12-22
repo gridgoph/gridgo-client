@@ -4787,6 +4787,14 @@ export async function acceptArtworkWarnings(
 }
 
 /**
+ * What the client approved, for the whole basket: GRIDGO refuses the order with
+ * `checkout_total_changed`, and writes nothing, if it would come to anything
+ * else. Due now is the full total for cash or one full payment, and 0 when a
+ * voucher covers it. A GRIDGO from before this check ignores both.
+ */
+export type ApprovedAmounts = { expectedTotalMinor?: number; expectedDueNowMinor?: number };
+
+/**
  * Place the order.
  *
  * QR Ph sends its reference and receipt screenshot; cash sends its method only. The
@@ -4808,6 +4816,7 @@ export async function checkoutCart(
   /** Kept for the basket until GRIDGO answers for sure (`lib/checkoutReconcile.ts`). */
   idempotencyKey?: string,
   expectedMembershipId?: string | null,
+  approved?: ApprovedAmounts,
 ): Promise<{ order: MatchedOrder; invoice: Invoice; basket?: Basket }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
     method: "POST",
@@ -4823,6 +4832,7 @@ export async function checkoutCart(
       ...(approval ? { approval } : {}),
       ...(expectedMemberPerkMinor === undefined ? {} : { expectedMemberPerkMinor }),
       ...(expectedMembershipId === undefined ? {} : { expectedMembershipId }),
+      ...approved,
     }),
   });
 }
@@ -8334,6 +8344,7 @@ export async function checkoutExpress(
     expectedMemberPerkMinor?: number;
     /** Kept for the basket until GRIDGO answers for sure (`lib/checkoutReconcile.ts`). */
     idempotencyKey?: string;
+    approved?: ApprovedAmounts;
   },
 ): Promise<{ order: MatchedOrder & { orderType?: string; expressOrder?: ExpressOrder | null }; invoice: Invoice }> {
   return request(`/me/carts/${encodeURIComponent(cartId)}/checkout`, {
@@ -8350,8 +8361,10 @@ function expressCheckoutBody(input: {
   payment: { reference: string; proofFileId: string } | { method: "cash" } | null;
   artworkRights: ArtworkRightsBody | null;
   expectedMemberPerkMinor?: number;
+  approved?: ApprovedAmounts;
 }) {
   return {
+    ...input.approved,
     looksRight: true,
     expressConfirmation: input.confirmation,
     ...(input.payment ? { payment: { method: "qr_manual", ...input.payment } } : {}),
@@ -8619,6 +8632,7 @@ export async function checkoutExpressGroup(
     artworkRights: ArtworkRightsBody | null;
     expectedMemberPerkMinor?: number;
     idempotencyKey?: string;
+    approved?: ApprovedAmounts;
   },
 ): Promise<{ group: ExpressGroup; orderId: string }> {
   return request(groupPath(id, "/checkout"), {

@@ -139,3 +139,16 @@ it("sends nothing when the rights or the receipt changed while the price was rea
   expect(await screen.findByText(/changed while it was being sent/)).toBeTruthy();
   expect(api.checkoutExpress).not.toHaveBeenCalled();
 });
+
+it("GRIDGO refusing the approved amounts asks for the new total to be agreed to", async () => {
+  await show(true);
+  jest.mocked(api.getCartVoucher).mockResolvedValueOnce({ cart: repriced, serverTime });
+  jest.mocked(api.checkoutExpress).mockRejectedValueOnce(new api.ApiError(409, { error: "checkout_total_changed" }));
+  jest.mocked(api.getCart).mockResolvedValue(cart);
+  await fireEvent.press(screen.getByText("Place order · ₱54.00"));
+  expect(await screen.findByText(/Your total changed from ₱54\.00 to ₱69\.00/)).toBeTruthy();
+  // Paid after the shop accepts: only the total is approved here.
+  expect(jest.mocked(api.checkoutExpress).mock.calls[0][1].approved).toEqual({ expectedTotalMinor: 5400 });
+  await fireEvent.press(screen.getByText("Place order · ₱69.00"));
+  expect(api.checkoutExpress).toHaveBeenCalledTimes(1);
+});

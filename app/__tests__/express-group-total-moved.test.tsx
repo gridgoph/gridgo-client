@@ -81,3 +81,13 @@ it("a group total that moved is reviewed again before the host pays, and the old
   await fireEvent.press(await screen.findByText("Review payment · ₱61.10"));
   expect(api.checkoutExpressGroup).not.toHaveBeenCalled();
 });
+
+it("GRIDGO refusing the approved amounts prices the group again for review", async () => {
+  await ready();
+  jest.mocked(api.getCart).mockResolvedValue({ id: "cart_1", state: "draft", clientQuote: priced(5110).quote } as never);
+  jest.mocked(api.checkoutExpressGroup).mockRejectedValueOnce(new api.ApiError(409, { error: "checkout_total_changed" }));
+  await fireEvent.press(screen.getByText("Place group order · ₱51.10"));
+  expect(await screen.findByText(/Your total changed from ₱51\.10 to ₱61\.10/)).toBeTruthy();
+  expect(await screen.findByText("Review prints · ₱61.10")).toBeTruthy();
+  expect(jest.mocked(api.checkoutExpressGroup).mock.calls[0][1].approved).toEqual({ expectedTotalMinor: 5110, expectedDueNowMinor: 5110 });
+});
