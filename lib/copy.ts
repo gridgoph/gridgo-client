@@ -154,11 +154,11 @@ export function userFacingError(error: unknown, fallback: string): string {
       case "sample_batch_specs_locked":
         return "Your batch keeps the specs of the sample you approved. Only the quantity, drop-off and date can change. To change anything else, reject the sample and order a new one.";
       case "sample_hold_expired":
-        return "The held price has ended. You can still order this batch at today's price.";
+        return "The held price ended. Check the latest price before ordering.";
       case "sample_batch_not_approved":
         return "Approve the sample before you order its batch.";
       case "sample_shop_changed":
-        return "Another shop made your sample, so its batch price was not held. You can order at today's price.";
+        return "Another shop made your sample. Check the latest price before ordering.";
       case "sample_batch_ordered":
         return "This batch has already been ordered. Open it from Orders.";
       case "sample_batch_not_resampleable":

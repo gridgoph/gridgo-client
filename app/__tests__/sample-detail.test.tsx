@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react-native";
 
 import SampleBatchScreen from "@/app/samples/[id]";
+import * as listings from "@/lib/listingCache";
 import { renderScreen } from "@/test/renderScreen";
 import { approvedBatch, expiredBatch, sampleBatch } from "@/test/sampleBatch";
 import { useApproval } from "@/store/approval";
@@ -50,7 +51,7 @@ it("asks for a photo and a tick before the sample can be approved", async () => 
   await renderScreen(<SampleBatchScreen />);
   const approve = await screen.findByRole("button", { name: "Approve the sample" });
   expect(approve.props.accessibilityState).toMatchObject({ disabled: true });
-  expect(screen.getByText("Add a photo of the sample to approve.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add a photo of the sample" })).toBeEnabled();
   expect(screen.getByRole("checkbox", { name: "This sample is right. Make my batch to match it." })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Something is wrong" })).toBeTruthy();
 });
@@ -63,7 +64,7 @@ it("orders the batch at the held price by default, beside today's price", async 
   expect(screen.getByText("₱2,500.00")).toBeTruthy();
   expect(screen.getByText("₱3,000.00")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Order the batch at the held price" })).toBeTruthy();
-  expect(screen.getByText(/keeps the specs of the sample you approved/)).toBeTruthy();
+  expect(screen.getByText(/Your batch will match the approved sample/)).toBeTruthy();
 });
 
 it("offers today's price once the hold has ended, and says why", async () => {
@@ -95,4 +96,32 @@ it("links both orders once the batch is ordered", async () => {
   expect(await screen.findByText("Batch ordered")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Open the batch order" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Order the batch at/ })).toBeNull();
+});
+
+it("does not promise today's price when neither price can be used", async () => {
+  api.getSampleBatch.mockResolvedValue(expiredBatch({ currentPrice: null, canOrderAtCurrentPrice: false }));
+  await renderScreen(<SampleBatchScreen />);
+  expect(await screen.findByText("Unavailable for this batch")).toBeOnTheScreen();
+  expect(screen.queryByText(/Today's price applies/)).toBeNull();
+  expect(screen.queryByRole("button", { name: /Order the batch at/ })).toBeNull();
+});
+
+it("has a way back to the list on an inaccessible sample link", async () => {
+  api.getSampleBatch.mockRejectedValue(new api.ApiError(404, { error: "sample_batch_not_found" }));
+  await renderScreen(<SampleBatchScreen />);
+  expect(await screen.findByRole("button", { name: "My samples" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+});
+
+it("offers browsing when the shop has removed an expired sample product", async () => {
+  const listing = jest.spyOn(listings, "takeListing").mockRejectedValue(new api.ApiError(404, { error: "catalog_item_not_found" }));
+  try {
+    api.getSampleBatch.mockResolvedValue(expiredBatch({ currentPrice: null, canOrderAtCurrentPrice: false }));
+    await renderScreen(<SampleBatchScreen />);
+    expect(await screen.findByRole("button", { name: "Browse products" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Increase quantity|Order a new sample|Order the batch at/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open the sample order" })).toBeEnabled();
+  } finally {
+    listing.mockRestore();
+  }
 });

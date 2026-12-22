@@ -16,9 +16,7 @@ export type Choice<T extends string> = {
 };
 
 /**
- * One choice from a short list, in the grouped-row look of the layout
- * choice on the listing sheet: ink check marker, never yellow, because it is
- * a control and not the screen's action.
+ * Keep prices intact at large text sizes by wrapping the entire amount.
  */
 export function ChoiceList<T extends string>({
   label,
@@ -47,16 +45,20 @@ export function ChoiceList<T extends string>({
               accessibilityRole="radio"
               accessibilityState={{ checked: chosen, disabled: off }}
               accessibilityLabel={[choice.label, choice.trailingLabel, choice.note].filter(Boolean).join(". ")}
-              className={off && !chosen ? "gg-touch gg-disabled flex-row items-center gap-3 px-4 py-3" : "gg-touch flex-row items-center gap-3 px-4 py-3"}
+              className="gg-touch flex-row items-center gap-3 px-4 py-3"
             >
               {({ pressed }) => (
                 <>
                   <Marker selected={chosen} />
-                  <View className="min-w-0 flex-1 gap-0.5">
-                    <Text className="text-body text-text-primary">{choice.label}</Text>
-                    {choice.note ? <Text className="text-caption text-text-muted">{choice.note}</Text> : null}
+                  <View className="min-w-0 flex-1 gap-1">
+                    <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <Text className={off && !chosen ? "max-w-full text-body text-text-secondary" : "max-w-full text-body font-medium text-text-primary"}>
+                        {choice.label}
+                      </Text>
+                      {choice.trailing}
+                    </View>
+                    {choice.note ? <Text className="text-caption text-text-secondary">{choice.note}</Text> : null}
                   </View>
-                  {choice.trailing}
                   {pressed && !off ? <View pointerEvents="none" className="gg-pressed absolute inset-0" /> : null}
                 </>
               )}

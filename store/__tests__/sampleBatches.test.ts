@@ -51,7 +51,7 @@ describe("useSampleBatches", () => {
 
     await expect(useSampleBatches.getState().orderBatch("sbd_1", "held", 750)).resolves.toBeNull();
     expect(useSampleBatches.getState().actionError).toBe(
-      "The held price has ended. You can still order this batch at today's price.",
+      "The held price ended. Check the latest price before ordering.",
     );
     expect(api.getSampleBatch).toHaveBeenCalledWith("sbd_1", 750);
     expect(useSampleBatches.getState().busy).toBeNull();

@@ -10,6 +10,7 @@ import { Screen } from "@/components/Screen";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { StatusChip } from "@/components/StatusChip";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { useServerDeadlineNow } from "@/hooks/useServerDeadlineNow";
 import { useThemeColors } from "@/hooks/useTheme";
 import type { SampleBatch } from "@/lib/api";
 import { holdLine, sampleBatchHref, sampleBatchSummary, sampleStatusView } from "@/lib/sampleFirst";
@@ -38,7 +39,6 @@ export default function SamplesScreen() {
   return (
     <Screen edges={["bottom"]}>
       <ScrollView className="gg-screen" contentContainerClassName="gg-page gap-6 pb-10 pt-2">
-        {list?.length ? <Text className="text-h2 text-text-primary">My samples</Text> : null}
         {listError ? <ErrorState label="Samples not loaded" body={listError} onRetry={() => void load()} /> : null}
 
         {list == null && !listError ? (
@@ -97,30 +97,31 @@ export default function SamplesScreen() {
 function SampleRow({ batch, onPress }: { batch: SampleBatch; onPress: () => void }) {
   const colors = useThemeColors();
   const view = sampleStatusView(batch);
-  const hold = holdLine(batch);
+  const now = useServerDeadlineNow(batch.heldUntil);
+  const hold = holdLine(batch, now);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={[sampleBatchSummary(batch), view.label, hold].filter(Boolean).join(", ")}
-      className="gg-card flex-row items-center gap-3"
+      className="gg-card gap-2"
     >
       {({ pressed }) => (
         <>
-          <PrintSticker name="sample" size={44} />
-          <View className="min-w-0 flex-1 gap-1">
-            <Text className="text-body-lg font-bold text-text-primary" numberOfLines={2}>
-              {batch.itemName ?? "Your product"}
-            </Text>
-            <Text className="text-caption text-text-secondary">
-              Batch of {batch.batch.quantity.toLocaleString("en-PH")}
-            </Text>
-            <View className="mt-1 flex-row">
-              <StatusChip tone={view.tone} label={view.label} icon={view.icon} />
+          <View className="flex-row items-center gap-3">
+            <PrintSticker name="sample" size={40} />
+            <View className="min-w-0 flex-1">
+              <Text className="text-body-lg font-bold text-text-primary">{batch.itemName ?? "Your product"}</Text>
+              <Text className="text-caption text-text-secondary">
+                Quantity · {batch.batch.quantity.toLocaleString("en-PH")}
+              </Text>
             </View>
-            {hold ? <Text className="text-caption text-text-secondary">{hold}</Text> : null}
+            <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
           </View>
-          <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} aria-hidden />
+          <View className="items-start">
+            <StatusChip tone={view.tone} label={view.label} icon={view.icon} />
+          </View>
+          {hold ? <Text className="text-caption text-text-secondary">{hold}</Text> : null}
           {pressed ? <View pointerEvents="none" className="gg-pressed absolute inset-0 rounded-card" /> : null}
         </>
       )}
