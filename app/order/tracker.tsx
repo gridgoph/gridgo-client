@@ -12,7 +12,7 @@ import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useServerNow } from "@/hooks/useVoucherClock";
 import * as api from "@/lib/api";
 import { userFacingError } from "@/lib/copy";
-import { pinStage, trackerOf, trackerProductLine, usesPickupPin } from "@/lib/orderTracker";
+import { pinStage, trackerOf, trackerProductLine, usesPickupPin, withRide } from "@/lib/orderTracker";
 import { voucherCashBlocked } from "@/lib/voucherCashBlocked";
 
 const POLL_MS = 15000;
@@ -115,7 +115,7 @@ function TrackerBody({ order, now, onRetry }: { order: api.Order; now: number; o
   return (
     <OrderTrackerView
       orderId={order.id}
-      tracker={tracker}
+      tracker={withRide(tracker, order)}
       productLine={trackerProductLine(order, express ? { name: shopName, distanceMeters: distance } : null)}
       delivery={order.fulfillmentMode === "delivery"}
       shop={shopName}

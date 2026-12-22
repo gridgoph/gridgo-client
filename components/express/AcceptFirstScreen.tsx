@@ -89,6 +89,7 @@ import {
   ALREADY_PAID_LINE,
   deadlinePassed,
   RECEIPT_NOT_CONFIRMED,
+  RECEIPT_NOT_THERE,
   RECEIPT_UNCERTAIN,
   receiptRefusal,
   receiptRejection,
@@ -1758,7 +1759,7 @@ function ReceiptForm({
       ) : null}
       {rule.field}
       {unbound ? <ErrorLine text={addReceiptAgainLine(amount)} /> : null}
-      <ErrorLine text={shownRefusal?.line ?? null} />
+      <ErrorLine text={shownRefusal?.line === RECEIPT_UNCERTAIN && !waiting ? RECEIPT_NOT_THERE : (shownRefusal?.line ?? null)} />
       {shownRefusal?.expired ? (
         <Pressable onPress={() => router.push("/chat")} accessibilityRole="link" className="min-h-11 justify-center">
           <Text className="text-body font-medium text-text-primary underline">Message GRIDGO</Text>

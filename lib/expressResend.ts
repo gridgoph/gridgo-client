@@ -147,6 +147,8 @@ export type ReceiptRefusal = { line: string; expired: boolean };
 
 /** The answer never came: the app cannot tell whether GRIDGO has the receipt. */
 export const RECEIPT_UNCERTAIN = "The app could not tell whether GRIDGO got your receipt. Checking your order now.";
+/** The order was read since and still waits for a receipt: the first send left nothing. */
+export const RECEIPT_NOT_THERE = "GRIDGO does not have your receipt yet. Send it again.";
 
 /** Express Pay's own 4xx codes for a receipt: each a definite refusal, nothing recorded. */
 const RECEIPT_REFUSALS = new Set([

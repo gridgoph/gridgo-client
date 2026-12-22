@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronRight } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { ActionHeading } from "@/components/ActionHeading";
 import { Pressable } from "@/components/Pressable";
@@ -91,6 +91,7 @@ export default function NewQuoteScreen() {
     router.push({ pathname: "/request/fulfilment", params: { purpose: "quote" } });
   };
 
+  const scroll = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void }>(null);
   const send = async () => {
     const store = useQuoteBrief.getState();
     if (store.busy) return;
@@ -100,6 +101,8 @@ export default function NewQuoteScreen() {
     if (!brief || !fulfilment) {
       if (found.notes || found.budget || found.eventDate) setExtrasOpen(true);
       store.setError("Check the fields marked above.");
+      // The file is asked for first, out of view from the button.
+      if (found.referenceFileId) scroll.current?.scrollTo?.({ y: 0, animated: true });
       return;
     }
     store.setBusy(true);
@@ -120,7 +123,7 @@ export default function NewQuoteScreen() {
   };
 
   return (
-    <FormScreen>
+    <FormScreen scrollRef={scroll}>
       <View className="gg-page gap-5 pb-8 pt-3">
         <ActionHeading
           action="quote"

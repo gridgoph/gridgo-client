@@ -80,6 +80,17 @@ it("keeps GRIDGO the counter on an ordinary order", async () => {
   expect(screen.queryByText("Show your PIN at the counter")).toBeNull();
 });
 
+// GRIDGO's own steps say "ready" until the door; the order's state says a rider has it (A-42).
+it("shows the ride as its own step once a rider has the order", async () => {
+  const steps = pinTracker().steps.map((step) =>
+    step.key === "picked_up" ? { key: "delivered", status: "upcoming", at: null } : step.key === "ready" ? { ...step, status: "current", at: "2026-12-22T15:40:00Z" } : { ...step, status: "done" });
+  jest.mocked(api.getOrder).mockResolvedValue({ ...pinOrder({ status: "ready" }), state: "out_for_delivery", fulfillmentMode: "delivery", tracker: pinTracker({ pickup: null, steps }) } as unknown as api.Order);
+  await renderScreen(<OrderTrackerRoute />);
+  expect(await screen.findByLabelText("On its way, now")).toBeTruthy();
+  expect(screen.getByLabelText(/^Ready for the rider, done/)).toBeTruthy();
+  expect(screen.queryByText("READY SINCE")).toBeNull();
+});
+
 it("keeps the reference readable and avoids promising a time without an estimate", async () => {
   const steps = pinTracker().steps.map((step) => ({ ...step, expectedAt: null }));
   jest.mocked(api.getOrder).mockResolvedValue(pinOrder({}, { tracker: pinTracker({ readyBy: null, steps }) }));

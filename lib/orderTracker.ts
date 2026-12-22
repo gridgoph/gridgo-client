@@ -24,7 +24,7 @@ import {
   type VoucherCashBlocked,
 } from "@/lib/voucherCashBlocked";
 
-export type TrackerStepKey = "sent" | "accepted" | "printing" | "ready" | "picked_up" | "delivered";
+export type TrackerStepKey = "sent" | "accepted" | "printing" | "ready" | "on_the_way" | "picked_up" | "delivered";
 export type TrackerStepStatus = "done" | "current" | "upcoming" | "cancelled";
 export type ProgressUnit = "pages" | "copies" | "pieces";
 
@@ -155,6 +155,20 @@ export function trackerOf(order: { tracker?: unknown } | null | undefined): Trac
   };
 }
 
+/**
+ * GRIDGO's steps stop at "ready" until the door. Once the order's own state says
+ * a rider has it, the ride is a step of its own, so the tracker and the order
+ * page say the same (rel731 A-42).
+ */
+export function withRide(tracker: Tracker, order: Pick<Order, "fulfillmentMode" | "state">): Tracker {
+  if (order.fulfillmentMode !== "delivery" || !["picked_up", "out_for_delivery"].includes(order.state)) return tracker;
+  const at = tracker.steps.findIndex((step) => step.key === "ready");
+  if (at < 0 || tracker.steps.some((step) => step.key === "delivered" && step.status !== "upcoming")) return tracker;
+  const steps = tracker.steps.map((step, index) => (index === at ? { ...step, status: "done" as const } : step));
+  steps.splice(at + 1, 0, { key: "on_the_way", status: "current", at: null, expectedAt: null, byFirstName: null, progress: null });
+  return { ...tracker, steps };
+}
+
 /** The server's ready time for this order: live tracker estimate when present, else the order's client promise. */
 export function orderReadyAt(order: { promiseBy?: string | null; tracker?: unknown } | null | undefined): string | null {
   if (!order) return null;
@@ -177,6 +191,8 @@ export function stepTitle(step: TrackerStep, input: { delivery: boolean; shop: s
       return "Printing";
     case "ready":
       return input.delivery ? "Ready for the rider" : "Ready for pickup";
+    case "on_the_way":
+      return "On its way";
     case "picked_up":
       return "Picked up";
     case "delivered":

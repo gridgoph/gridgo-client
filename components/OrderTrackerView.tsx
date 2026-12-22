@@ -45,6 +45,7 @@ function headline(tracker: Tracker, now: number, held: boolean): { overline: str
     return { overline: time ? action + " AT" : action, time };
   }
   if (held) return { overline: VOUCHER_CASH_ON_HOLD.toUpperCase(), time: null };
+  if (tracker.steps.some((step) => step.key === "on_the_way")) return { overline: "On its way", time: null };
   if (ready?.status === "done" || ready?.status === "current") {
     const time = readyByLabel(ready.at, now);
     return { overline: time ? "READY SINCE" : "READY", time };
