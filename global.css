@@ -22,6 +22,18 @@
 
 @import "nativewind/theme";
 
+/* NativeWind sets --font-sans to the phone's system font in an unlayered :root
+   rule, which beats the @theme value below. Set it again, after that import. */
+:root {
+  @media ios {
+    --font-sans: Satoshi-Regular;
+  }
+
+  @media android {
+    --font-sans: Satoshi-Regular;
+  }
+}
+
 @theme static {
   /* -- Colour (Light) -----------------------------------------------------
      Dark values live in the `prefers-color-scheme: dark` block at the end of
