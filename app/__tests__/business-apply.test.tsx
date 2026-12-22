@@ -67,8 +67,9 @@ describe("the account application", () => {
     expect(screen.getByLabelText("Organization")).toBeTruthy();
     expect(screen.getByLabelText("Business")).toBeTruthy();
     expect(screen.getByLabelText("School")).toBeTruthy();
-    expect(screen.getByLabelText("Step 4: Email")).toBeTruthy();
-    expect(screen.getByLabelText("Step 5: Send")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Step 1 of 5: About" })).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Business"));
+    expect(screen.getByRole("progressbar", { name: "Step 1 of 4: About" })).toBeTruthy();
   });
 
   it("shows a pending application as with Operations, with a way to resend it complete", async () => {
