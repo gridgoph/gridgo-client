@@ -14,8 +14,10 @@ import * as api from "@/lib/api";
 import { HOW_SOON_CHOICES, HOW_SOON_TITLE, readHowSoonParams, regularTarget, type HowSoonAnswer } from "@/lib/howSoon";
 import { oneOrderOn } from "@/lib/oneOrder";
 import { expressPlanHref } from "@/lib/planExpress";
+import { useExpress } from "@/store/express";
 import { useHowSoon } from "@/store/howSoon";
 import { usePlatformSettings } from "@/store/platformSettings";
+import { useReorderJob } from "@/store/reorderJob";
 
 /**
  * Ask before picking files. Either choice continues immediately. Back shows
@@ -43,6 +45,9 @@ function HowSoonQuestion({ plan, target }: ReturnType<typeof readHowSoonParams>)
   const choose = (next: HowSoonAnswer) => {
     useHowSoon.getState().choose(next);
     if (next === "soon") {
+      // A Reorder prepared this job: its files come along, as they do to the regular order.
+      const again = useHowSoon.getState().prepared && useReorderJob.getState().job?.prints;
+      if (again?.length) void useExpress.getState().startReorder(again);
       // `from` tells Express the question is its parent, so "Order the regular way" removes both.
       router.push(plan ? expressPlanHref(plan, target, "how-soon") : { pathname: "/express", params: { from: "how-soon" } });
       return;

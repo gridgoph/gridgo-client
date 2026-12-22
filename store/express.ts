@@ -47,6 +47,7 @@ import { clearThumbCache } from "@/lib/expressPageThumbs";
 import { SAMPLE_FILE, SAMPLE_PLACE, SAMPLE_SHOP, sampleDraft } from "@/lib/expressGuide";
 import { useExpressGuide } from "@/store/expressGuide";
 import { useExpressShops } from "@/store/expressShops";
+import type { ReorderPrint } from "@/store/reorderJob";
 import {
   apiErrorCode,
   A3_PICK_YOURSELF,
@@ -341,6 +342,8 @@ type ExpressState = {
   refreshDraft: () => Promise<void>;
   /** Opens the flow on a group's files, filled in with what the caller already saved. */
   startGroupFiles: (groupId: string, saved: api.ExpressGroupFile[]) => Promise<string | null>;
+  /** A past document again: its files and print settings on the Files step, priced and checked as new. */
+  startReorder: (prints: ReorderPrint[]) => Promise<void>;
   adoptQuote: (cartId: string, quote: api.ExpressQuote) => void;
   /** Prepares the current prints (and polls while GRIDGO works). */
   /** `retry`: ask GRIDGO to prepare afresh the files it said it could not prepare. */
@@ -1724,6 +1727,33 @@ export const useExpress = create<ExpressState>((set, get) => ({
       step: "printer",
     });
     return null;
+  },
+
+  startReorder: async (saved) => {
+    get().reset();
+    const flow = expressFlow();
+    // A file GRIDGO no longer keeps is left off, and the Files step asks for one as on any order.
+    const read = await Promise.all(saved.map((row) => api.getFile(row.fileId).catch(() => null)));
+    if (flow !== expressFlow()) return;
+    const added = get();
+    const files: api.StoredFile[] = [];
+    const prints: ExpressPrint[] = [];
+    read.forEach((file, index) => {
+      if (!file || expressFileProblem(file) || [...files, ...added.files].some((row) => row.fileId === file.fileId)) return;
+      if (files.length + added.files.length >= EXPRESS_MAX_FILES) return;
+      const { setting } = saved[index];
+      files.push(file);
+      // A warning accepted on the last order is asked again: this is a new one.
+      prints.push(setting ? savedPrint(file, { ...setting, pageRange: setting.pages?.range ?? null, acceptedWarnings: [] }) : defaultPrintV2(file));
+    });
+    if (!files.length) return;
+    // One order is one product, also for a file picked while these were read.
+    const { product } = prints[0];
+    set({
+      files: [...files, ...added.files],
+      prints: [...prints, ...added.prints].map((print) => (print.product === product ? print : { ...print, product, switchedToPlans: false })),
+      activeFileId: added.activeFileId ?? files[0].fileId,
+    });
   },
 
   startRequestPick: async (order, place) => {

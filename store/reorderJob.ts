@@ -1,9 +1,13 @@
 import { create } from "zustand";
 
+import type { ExpressPrintSetting } from "@/lib/api";
 import type { CarriedFrom, ReorderAnswers } from "@/lib/reorder";
 
 /** A past order's file GRIDGO still keeps. */
 export type ReorderFile = { fileId: string; name: string; contentType: string };
+
+/** What Express starts from when a past document is wanted soon: each file, and how it was printed. */
+export type ReorderPrint = { fileId: string; setting: ExpressPrintSetting | null };
 
 export type ReorderJob = {
   /** Never reused, and unchanged by `update`: what a late answer checks it is writing to. */
@@ -13,6 +17,8 @@ export type ReorderJob = {
   answers: ReorderAnswers;
   /** Null until read. Spent, and so empty, once the Artwork step has taken them. */
   files: ReorderFile[] | null;
+  /** The same files for Express, kept apart: the Artwork step never spends these. */
+  prints?: ReorderPrint[];
   /** The basket line it became; from then on a sheet starts empty again. */
   lineId: string | null;
   /** What the Artwork step says about the files it was handed. */

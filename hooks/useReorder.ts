@@ -16,6 +16,7 @@ import {
 } from "@/lib/reorder";
 import { startingDraft } from "@/lib/orderDraft";
 import { oneOrderOn, oneStart } from "@/lib/oneOrder";
+import { printForFile } from "@/lib/productionSpecs";
 import { useBasketGroupTarget } from "@/store/basketGroup";
 import { useHowSoon } from "@/store/howSoon";
 import { useJobFulfilment } from "@/store/jobFulfilment";
@@ -57,7 +58,8 @@ async function keptArtwork(order: api.Order): Promise<ReorderFile[]> {
  * carried along (`lib/reorder.ts`). It joins an open basket like a new print
  * does, and when nothing says which product it was, the client chooses.
  * Document printing asks "How soon do you need it?" first, like any new
- * document order; "Plan it for later" continues this prepared job.
+ * document order; "Plan it for later" continues this prepared job, and "As soon
+ * as possible" opens Express with its files and settings.
  *
  * The "+" sheet and the Orders tab both reorder through here.
  */
@@ -107,6 +109,10 @@ export function useReorder() {
         subcategory: target.subcategory,
         answers: reorderAnswers(order),
         files: null,
+        prints: reorderArtworkFileIds(order).map((fileId) => ({
+          fileId,
+          setting: printForFile(order.expressOrder?.printSettings, fileId) ?? null,
+        })),
         lineId: null,
         artworkNote: null,
       });
