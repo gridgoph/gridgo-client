@@ -477,6 +477,7 @@ useSession.subscribe((state, previous) => {
     useAccountDeletion.getState().reset();
     // Rights, signatures and sample photos are decisions by this client only.
     useApproval.getState().reset();
+    useSampleBatches.getState().reset();
     useArtworkRights.setState({ agreed: {} });
     // These confirmations contain names, addresses and private file IDs.
     useAddressDeletion.setState(useAddressDeletion.getInitialState(), true);
@@ -553,7 +554,6 @@ useSession.subscribe((state, previous) => {
   useNotifications.getState().setOwner(id);
   useVouchers.getState().reset();
   useQuotes.getState().reset();
-  useSampleBatches.getState().reset();
   // A new sign-in brings the claim sheet back while there is one to claim.
   usePromotions.getState().reset();
   useSurvey.getState().reset();

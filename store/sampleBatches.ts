@@ -14,11 +14,13 @@ import { useCart } from "@/store/cart";
  * `store/session.ts`. Never persisted.
  */
 type SampleBatchesState = {
+  generation: number;
   list: api.SampleBatch[] | null;
   listError: string | null;
   byId: Record<string, api.SampleBatch>;
   readError: Record<string, string | null>;
-  /** What is running on a sample screen right now. */
+  /** The order and refusal belong to a single sample, even on a stacked screen. */
+  actionId: string | null;
   busy: "approve" | "reject" | "cancel" | "order" | null;
   /** Why the last decision or batch order failed. */
   actionError: string | null;
@@ -43,6 +45,16 @@ function put(state: SampleBatchesState, batch: api.SampleBatch): Partial<SampleB
 }
 
 export const useSampleBatches = create<SampleBatchesState>((set, get) => {
+  let sequence = 0;
+  let listRead = 0;
+  const reads = new Map<string, number>();
+
+  function sameSession() {
+    const generation = get().generation;
+    const owner = liveGeneration();
+    return () => get().generation === generation && owner === liveGeneration();
+  }
+
   /** One decision at a time; a refusal re-reads the draft so the screen shows where it stands. */
   const act = async (
     id: string,
@@ -51,21 +63,28 @@ export const useSampleBatches = create<SampleBatchesState>((set, get) => {
     fallback: string,
   ): Promise<boolean> => {
     if (get().busy) return false;
-    set({ busy, actionError: null });
+    const active = sameSession();
+    set({ busy, actionId: id, actionError: null });
     try {
       const batch = await work();
-      set((state) => put(state, batch));
+      if (!active()) return false;
+      // A decision invalidates reads that started before it landed.
+      reads.set(id, ++sequence);
+      set((state) => ({ ...put(state, batch), readError: { ...state.readError, [id]: null } }));
       return true;
     } catch (error) {
+      if (!active()) return false;
       set({ actionError: userFacingError(error, fallback) });
       void get().load(id);
       return false;
     } finally {
-      set({ busy: null });
+      if (active()) set({ busy: null });
     }
   };
 
   return {
+    generation: 0,
+    actionId: null,
     list: null,
     listError: null,
     byId: {},
@@ -74,32 +93,55 @@ export const useSampleBatches = create<SampleBatchesState>((set, get) => {
     actionError: null,
 
     loadList: async () => {
-      const owner = liveGeneration();
+      const active = sameSession();
+      const ticket = ++sequence;
+      listRead = ticket;
       try {
-        const list = await api.listSampleBatches();
-        if (owner !== liveGeneration()) return;
-        set((state) => ({
-          list,
-          listError: null,
-          byId: { ...Object.fromEntries(list.map((row) => [row.id, row])), ...keepPreviews(state.byId, list) },
-        }));
+        const rows = await api.listSampleBatches();
+        if (!active() || ticket !== listRead) return;
+        set((state) => {
+          const byId = { ...state.byId };
+          const list = rows.map((row) => {
+            const previous = state.byId[row.id];
+            if (previous && (previous.version > row.version || (reads.get(row.id) ?? 0) > ticket)) {
+              return previous;
+            }
+            // Only the figures are specific to the quantity preview. A hold
+            // can expire without a draft version change.
+            const preview = previous?.heldPrice ?? previous?.currentPrice;
+            byId[row.id] = previous && preview && preview.quantity !== row.batch.quantity && previous.version === row.version
+              ? { ...row, heldPrice: previous.heldPrice, currentPrice: row.currentPrice ? previous.currentPrice : null }
+              : row;
+            return row;
+          });
+          return { list, listError: null, byId };
+        });
       } catch (error) {
-        if (owner !== liveGeneration()) return;
+        if (!active() || ticket !== listRead) return;
         set({ listError: userFacingError(error, "GRIDGO could not read your samples.") });
       }
     },
 
     load: async (id, quantity) => {
-      const owner = liveGeneration();
+      const active = sameSession();
+      const ticket = ++sequence;
+      reads.set(id, ticket);
       try {
         const batch = await api.getSampleBatch(id, quantity);
-        if (owner !== liveGeneration()) return;
+        if (!active() || reads.get(id) !== ticket || get().byId[id]?.version > batch.version) return;
         set((state) => ({ ...put(state, batch), readError: { ...state.readError, [id]: null } }));
       } catch (error) {
-        if (owner !== liveGeneration()) return;
-        set((state) => ({
-          readError: { ...state.readError, [id]: userFacingError(error, "GRIDGO could not read this sample.") },
-        }));
+        if (!active() || reads.get(id) !== ticket) return;
+        const unavailable = error instanceof api.ApiError && (error.status === 403 || error.status === 404);
+        // A link that no longer belongs here must not expose the cached decision.
+        if (unavailable) listRead = ++sequence;
+        set((state) => {
+          const readError = { ...state.readError, [id]: userFacingError(error, "GRIDGO could not read this sample.") };
+          if (!unavailable) return { readError };
+          const byId = { ...state.byId };
+          delete byId[id];
+          return { byId, readError, list: state.list?.filter((row) => row.id !== id) ?? null };
+        });
       }
     },
 
@@ -110,60 +152,52 @@ export const useSampleBatches = create<SampleBatchesState>((set, get) => {
       act(id, "reject", () => api.rejectSampleBatch(id, { reason, next }), "GRIDGO could not send your answer. Try again."),
 
     cancel: async (id) => {
+      const active = sameSession();
       const cancelled = await act(id, "cancel", () => api.cancelSampleBatch(id), "GRIDGO could not cancel the batch. Try again.");
       // A batch already ordered into the basket leaves it with the cancel, so
       // the badge and checkout stop offering what the client just cancelled.
-      if (cancelled) await dropBatchLines(id);
-      return cancelled;
+      if (cancelled && active()) await dropBatchLines(id, active);
+      return cancelled && active();
     },
 
     orderBatch: async (id, pricing, quantity) => {
       if (get().busy) return null;
-      set({ busy: "order", actionError: null });
+      const active = sameSession();
+      set({ busy: "order", actionId: id, actionError: null });
       try {
-        return await api.createSampleBatchCart(id, { pricing, quantity });
+        const cart = await api.createSampleBatchCart(id, { pricing, quantity });
+        return active() ? cart : null;
       } catch (error) {
+        if (!active()) return null;
         set({ actionError: userFacingError(error, "GRIDGO could not start the batch order. Try again.") });
         // An ended hold or another refusal changes what the screen offers.
         void get().load(id, quantity);
         return null;
       } finally {
-        set({ busy: null });
+        if (active()) set({ busy: null });
       }
     },
 
     clearActionError: () => set({ actionError: null }),
 
-    reset: () => set({ list: null, listError: null, byId: {}, readError: {}, busy: null, actionError: null }),
+    reset: () => {
+      reads.clear();
+      set((state) => ({
+        generation: state.generation + 1, list: null, listError: null, byId: {}, readError: {},
+        busy: null, actionId: null, actionError: null,
+      }));
+    },
   };
 });
 
-/**
- * A sample's screen may hold a read priced at another quantity. The list
- * prices the saved quantity, so it only replaces a held read that is older.
- */
-function keepPreviews(
-  held: Record<string, api.SampleBatch>,
-  list: api.SampleBatch[],
-): Record<string, api.SampleBatch> {
-  const kept: Record<string, api.SampleBatch> = {};
-  for (const row of list) {
-    const previous = held[row.id];
-    if (previous && previous.version === row.version && previous.heldPrice?.quantity !== row.batch.quantity) {
-      kept[row.id] = previous;
-    }
-  }
-  return kept;
-}
-
 /** Take a cancelled batch's lines out of the basket; a failure re-reads it instead. */
-async function dropBatchLines(batchId: string): Promise<void> {
+async function dropBatchLines(batchId: string, active: () => boolean): Promise<void> {
   const cart = useCart.getState();
   const lines = (cart.cart?.lines ?? []).filter((line) => line.sampleBatch?.draftId === batchId).map((line) => line.id);
   if (!lines.length) return;
   try {
     await cart.removeLines(lines);
   } catch {
-    await useCart.getState().load();
+    if (active()) await useCart.getState().load();
   }
 }
