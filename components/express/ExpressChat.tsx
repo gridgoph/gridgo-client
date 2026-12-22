@@ -477,9 +477,9 @@ function ChatTitle({ name, openNow, plain }: { name: string; openNow: boolean; p
   );
 }
 
-function OrderBarCard({ bar, reference }: { bar: ReturnType<typeof orderBar>; reference: string }) {
+function OrderBarCard({ bar, reference }: { bar: ReturnType<typeof orderBar>; reference: string | null }) {
   const [expanded, setExpanded] = useState(false);
-  const summary = bar.tone === "done" ? reference : bar.line;
+  const summary = bar.tone === "done" && reference ? reference : bar.line;
   const showDetails = Boolean(bar.line && bar.line !== reference);
   const colors = useThemeColors();
   return (
