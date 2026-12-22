@@ -46,6 +46,7 @@ import { checkPaymentReference } from "@/lib/payment";
 import { expressPaymentLine } from "@/lib/printerMap";
 import { serverNow } from "@/lib/serverClock";
 import { afterSheetClose } from "@/lib/sheet";
+import { liveGeneration } from "@/lib/live";
 import { useNewTotals } from "@/store/newTotals";
 import { useReceiptAmount } from "@/hooks/useReceiptAmount";
 import { NewTotalCheck } from "@/components/NewTotalCheck";
@@ -618,9 +619,12 @@ export function PayFooter() {
     // the phone and `letGo` returns the cart to what it was.
     const flow = expressFlow();
     const current = () => expressFlow() === flow;
+    const owner = liveGeneration();
+    const sameAccount = () => liveGeneration() === owner;
     const earlier = useExpress.getState().checkouts[cartId];
     useExpress.getState().beginExpressCheckout(cartId, startedAt);
     let sent = false;
+    const sentProof = noCash || payLater || cashSelected ? null : proof.fileId;
     const letGo = () => {
       if (current()) useExpress.getState().settleExpressCheckout(cartId, earlier ? "unknown" : "settled");
     };
@@ -684,13 +688,14 @@ export function PayFooter() {
       if (isUncertainCheckout(failure)) {
         // The phone stopped waiting; GRIDGO may still have placed it. Never say "not placed" before looking.
         setReconciling(true);
-        const outcome = await reconcileCheckout(cartId, startedAt);
+        const outcome = await reconcileCheckout(cartId, { proofFileId: sentProof }, {}, sameAccount);
         setReconciling(false);
+        if (!sameAccount()) return;
         if (outcome.placed) {
           settleCheckoutKey(cartId);
           useExpress.getState().settleExpressCheckout(cartId, "settled");
           setPlacedNote(CHECKOUT_PLACED_LATE);
-          setTimeout(() => openOrder(outcome.orderId), PLACED_NOTE_MS);
+          setTimeout(() => { if (sameAccount()) openOrder(outcome.orderId); }, PLACED_NOTE_MS);
           return;
         }
         // Still unknown: kept, so the switch waits until Pay hears this cart's own answer.
@@ -710,7 +715,7 @@ export function PayFooter() {
         setError("Something changed. Check the preview and tick Looks right again.");
       } else if (code === MEMBER_PERK_CHANGED) {
         // Nothing was placed: the same cart, priced again by GRIDGO.
-        const fresh = (await api.getCart(cartId).catch(() => null))?.clientQuote ?? null;
+        const fresh = (await api.getCart(cartId, { fresh: true }).catch(() => null))?.clientQuote ?? null;
         if (fresh) {
           useExpress.getState().adoptQuote(cartId, fresh);
           useNewTotals.getState().ask(cartId);

@@ -1665,7 +1665,7 @@ function canCoalesceGet(
   forceFreshToken: boolean,
 ): boolean {
   if (forceFreshToken) return false;
-  if (options.ignoreUnauthorized || options.deferUnauthorized) return false;
+  if (options.ignoreUnauthorized || options.deferUnauthorized || options.fresh) return false;
   if ((init.method ?? "GET").toUpperCase() !== "GET") return false;
   return init.body == null && init.signal == null && init.headers == null;
 }
@@ -1748,6 +1748,11 @@ export type RequestOptions = {
    * would remove the only screen that can explain the failure.
    */
   deferUnauthorized?: boolean;
+  /**
+   * A read of its own: never another caller's pending answer, which GRIDGO may
+   * have priced before a change. For the last price read before an order.
+   */
+  fresh?: boolean;
 };
 
 /** Shared with the per-feature API files beside this one. */
@@ -4428,8 +4433,8 @@ export async function createCart(input: CartFulfilment = {}): Promise<Cart> {
   return result.cart;
 }
 
-export async function getCart(cartId: string): Promise<Cart> {
-  const result = await request<{ cart: Cart }>(`/me/carts/${encodeURIComponent(cartId)}`);
+export async function getCart(cartId: string, options?: Pick<RequestOptions, "fresh">): Promise<Cart> {
+  const result = await request<{ cart: Cart }>(`/me/carts/${encodeURIComponent(cartId)}`, {}, options);
   return result.cart;
 }
 
@@ -4968,8 +4973,8 @@ export function chooseCartPerk(cartId: string, membershipId: string | null): Pro
 export type CartVoucherResult = { cart: Cart; serverTime: string };
 
 /** `GET /me/carts/:id/voucher` — the quote with GRIDGO's automatic pick. Holds nothing. */
-export async function getCartVoucher(cartId: string): Promise<CartVoucherResult> {
-  return request(`/me/carts/${encodeURIComponent(cartId)}/voucher`);
+export async function getCartVoucher(cartId: string, options?: Pick<RequestOptions, "fresh">): Promise<CartVoucherResult> {
+  return request(`/me/carts/${encodeURIComponent(cartId)}/voucher`, {}, options);
 }
 
 /** `POST /me/carts/:id/voucher` — applies a wallet voucher or a code, and holds it for 30 minutes. */

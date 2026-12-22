@@ -54,7 +54,7 @@ export function isUncertainCheckout(error: unknown): boolean {
   return isConnectionFailure(error);
 }
 
-/** When this checkout attempt began, for the order-list fallback. */
+/** When this checkout attempt began. */
 export function checkoutStartedAt(): number {
   return Date.now();
 }
@@ -88,7 +88,7 @@ type Deps = {
 };
 
 const defaultDeps: Deps = {
-  getCart: (cartId) => api.getCart(cartId),
+  getCart: (cartId) => api.getCart(cartId, { fresh: true }),
   listOrders: () => api.listOrders(),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
@@ -96,13 +96,14 @@ const defaultDeps: Deps = {
 /**
  * Find out whether checkout of this basket went through. Reads the basket a
  * few times, because GRIDGO may still be placing the order when the phone
- * gives up. A basket that no longer exists falls back to the newest order made
- * since the attempt began. `placed: false` means "not confirmed yet", never
+ * gives up. A basket that no longer exists, or names no order, falls back to an
+ * order tied to this attempt by its basket or its receipt; a recent order alone
+ * proves nothing. `isCurrent` is false once the account changed. `placed: false` means "not confirmed yet", never
  * "refused": the client is told to place it again, which cannot duplicate.
  */
 export async function reconcileCheckout(
   cartId: string,
-  startedAt: number,
+  attempt: { proofFileId: string | null },
   deps: Partial<Deps> = {},
   isCurrent: () => boolean = () => true,
 ): Promise<CheckoutOutcome> {
@@ -112,18 +113,19 @@ export async function reconcileCheckout(
     if (!isCurrent()) return { placed: false };
     try {
       const cart = await getCart(cartId);
+      if (!isCurrent()) return { placed: false };
       if (cart.checkedOutOrderId) {
         return { placed: true, orderId: cart.checkedOutOrderId, basketId: cart.basketId ?? null };
       }
       // Out of draft without naming its order: the order list knows.
       if (cart.state !== "draft") {
-        const found = await placedSince(listOrders, startedAt).catch(() => null);
-        return found ? { placed: true, orderId: found, basketId: cart.basketId ?? null } : { placed: false };
+        const found = await placedFrom(listOrders, attempt.proofFileId, cart.basketId ?? null).catch(() => null);
+        return found && isCurrent() ? { placed: true, orderId: found, basketId: cart.basketId ?? null } : { placed: false };
       }
     } catch (error) {
       if (errorCode(error) === "cart_not_found") {
-        const found = await placedSince(listOrders, startedAt).catch(() => null);
-        return found ? { placed: true, orderId: found, basketId: null } : { placed: false };
+        const found = await placedFrom(listOrders, attempt.proofFileId, null).catch(() => null);
+        return found && isCurrent() ? { placed: true, orderId: found, basketId: null } : { placed: false };
       }
       // Still no line to GRIDGO: try again on the next beat.
     }
@@ -131,14 +133,13 @@ export async function reconcileCheckout(
   return { placed: false };
 }
 
-/** The newest order created since this checkout began (a minute of clock slack). */
-async function placedSince(listOrders: Deps["listOrders"], startedAt: number): Promise<string | null> {
-  const orders = await listOrders();
-  const since = startedAt - 60_000;
-  const recent = orders
-    .filter((order) => Date.parse(order.createdAt) >= since)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  return recent[0]?.id ?? null;
+/** The first order carrying this attempt's receipt, or its basket. */
+export async function placedFrom(listOrders: Deps["listOrders"], proofFileId: string | null, basketId: string | null): Promise<string | null> {
+  if (!proofFileId && !basketId) return null;
+  const mine = (await listOrders())
+    .filter((order) => (basketId && order.basketId === basketId) || (proofFileId && order.payments?.initial?.proofFileId === proofFileId))
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  return mine[0]?.id ?? null;
 }
 
 /**
@@ -149,11 +150,13 @@ async function placedSince(listOrders: Deps["listOrders"], startedAt: number): P
 export async function reconcileGroupCheckout(
   groupId: string,
   deps: { getGroup?: (id: string) => Promise<api.ExpressGroup>; wait?: (ms: number) => Promise<void> } = {},
+  isCurrent: () => boolean = () => true,
 ): Promise<api.ExpressGroup | null> {
   const getGroup = deps.getGroup ?? ((id: string) => api.getExpressGroup(id));
   const wait = deps.wait ?? defaultDeps.wait;
   for (const delay of RECONCILE_DELAYS_MS) {
     if (delay) await wait(delay);
+    if (!isCurrent()) return null;
     const group = await getGroup(groupId).catch(() => null);
     if (group && group.state !== "open" && group.state !== "checkout_open" && group.state !== "cancelled") return group;
   }

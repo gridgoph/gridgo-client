@@ -10,7 +10,6 @@ import {
   voucherErrorMessage,
   voucherLabel,
   voucherDiscountOf,
-  voucherPriceChanged,
   type CodeOutcome,
 } from "@/lib/vouchers";
 import { quoteChanged } from "@/lib/totalChanged";
@@ -203,7 +202,7 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
     try {
       if (!get().needsPriceCheck(cartId, quote)) {
         // No voucher: a shop's price change still moves the total.
-        const cart = await api.getCart(cartId);
+        const cart = await api.getCart(cartId, { fresh: true });
         // Already an order: it has no quote, and checkout's own answer finds it.
         if (cart.state === "checked_out") return "same";
         if (mine !== generation || !cart.clientQuote) return "unavailable";
@@ -213,10 +212,10 @@ export const useVouchers = create<VouchersState>()((set, get) => ({
         }
         return quoteChanged(quote as api.CartQuote, cart.clientQuote) ? cart.clientQuote : "same";
       }
-      const { cart, serverTime } = await api.getCartVoucher(cartId);
+      const { cart, serverTime } = await api.getCartVoucher(cartId, { fresh: true });
       if (mine !== generation || cart.id !== cartId || cart.clientQuote?.totalMinor == null) return "unavailable";
       get().adoptClock(serverTime);
-      if (!voucherPriceChanged(quote, cart.clientQuote)) return "same";
+      if (!quoteChanged(quote as api.CartQuote, cart.clientQuote)) return "same";
       void get().load();
       return cart.clientQuote;
     } catch (error) {

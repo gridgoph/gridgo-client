@@ -45,7 +45,7 @@ describe("checkoutKey", () => {
 describe("reconcileCheckout", () => {
   it("opens the order the basket became at once when GRIDGO already placed it", async () => {
     const getCart = jest.fn().mockResolvedValue(cart({ state: "checked_out", checkedOutOrderId: "ord_9", basketId: "bsk_1" }));
-    await expect(reconcileCheckout("cart_1", Date.now(), { getCart, wait: noWait })).resolves.toEqual({
+    await expect(reconcileCheckout("cart_1", { proofFileId: null }, { getCart, wait: noWait })).resolves.toEqual({
       placed: true,
       orderId: "ord_9",
       basketId: "bsk_1",
@@ -60,7 +60,7 @@ describe("reconcileCheckout", () => {
       .mockResolvedValueOnce(cart())
       .mockResolvedValue(cart({ state: "checked_out", checkedOutOrderId: "ord_late" }));
     const wait = jest.fn(noWait);
-    await expect(reconcileCheckout("cart_1", Date.now(), { getCart, wait })).resolves.toEqual({
+    await expect(reconcileCheckout("cart_1", { proofFileId: null }, { getCart, wait })).resolves.toEqual({
       placed: true,
       orderId: "ord_late",
       basketId: null,
@@ -72,7 +72,7 @@ describe("reconcileCheckout", () => {
   it("says not confirmed, never refused, when the basket is still a draft", async () => {
     const getCart = jest.fn().mockResolvedValue(cart());
     const listOrders = jest.fn();
-    await expect(reconcileCheckout("cart_1", Date.now(), { getCart, listOrders, wait: noWait })).resolves.toEqual({
+    await expect(reconcileCheckout("cart_1", { proofFileId: null }, { getCart, listOrders, wait: noWait })).resolves.toEqual({
       placed: false,
     });
     expect(getCart).toHaveBeenCalledTimes(RECONCILE_DELAYS_MS.length);
@@ -80,23 +80,30 @@ describe("reconcileCheckout", () => {
     expect(listOrders).not.toHaveBeenCalled();
   });
 
-  it("falls back to the newest order since the attempt when the basket is gone", async () => {
-    const started = Date.parse("2026-12-01T08:00:00Z");
+  const orders = [
+    { id: "ord_other", createdAt: "2026-12-01T08:00:12Z", payments: { initial: { proofFileId: "file_else" } } },
+    { id: "ord_mine", createdAt: "2026-12-01T08:00:05Z", basketId: "bsk_1", payments: { initial: { proofFileId: "file_mine" } } },
+  ] as unknown as Order[];
+
+  it("takes only an order tied to this attempt when the basket is gone", async () => {
     const getCart = jest.fn().mockRejectedValue(new ApiError(404, { error: "cart_not_found" }));
-    const listOrders = jest.fn().mockResolvedValue([
-      { id: "ord_old", createdAt: "2026-11-30T08:00:00Z" },
-      { id: "ord_new", createdAt: "2026-12-01T08:00:12Z" },
-    ] as Order[]);
-    await expect(reconcileCheckout("cart_1", started, { getCart, listOrders, wait: noWait })).resolves.toEqual({
-      placed: true,
-      orderId: "ord_new",
-      basketId: null,
-    });
+    const listOrders = jest.fn().mockResolvedValue(orders);
+    const look = (proofFileId: string | null) => reconcileCheckout("cart_1", { proofFileId }, { getCart, listOrders, wait: noWait });
+    await expect(look("file_mine")).resolves.toMatchObject({ placed: true, orderId: "ord_mine" });
+    // Cash, or another receipt: a recent order proves nothing.
+    await expect(look(null)).resolves.toEqual({ placed: false });
+    await expect(look("file_new")).resolves.toEqual({ placed: false });
+  });
+
+  it("knows a basket's order by the basket it became", async () => {
+    const getCart = jest.fn().mockResolvedValue(cart({ state: "checked_out", basketId: "bsk_1" }));
+    const listOrders = jest.fn().mockResolvedValue(orders);
+    await expect(reconcileCheckout("cart_1", { proofFileId: null }, { getCart, listOrders, wait: noWait })).resolves.toMatchObject({ placed: true, orderId: "ord_mine" });
   });
 
   it("stops when the screen has gone", async () => {
     const getCart = jest.fn();
-    await expect(reconcileCheckout("cart_1", Date.now(), { getCart, wait: noWait }, () => false)).resolves.toEqual({
+    await expect(reconcileCheckout("cart_1", { proofFileId: null }, { getCart, wait: noWait }, () => false)).resolves.toEqual({
       placed: false,
     });
     expect(getCart).not.toHaveBeenCalled();

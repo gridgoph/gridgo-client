@@ -122,7 +122,6 @@ import {
   CHECKOUT_PLACED_LATE,
   CHECKOUT_UNCONFIRMED,
   checkoutKey,
-  checkoutStartedAt,
   isUncertainCheckout,
   PLACED_NOTE_MS,
   reconcileCheckout,
@@ -190,6 +189,7 @@ import {
   approvalRefusalCode,
   basketApprovalMethod,
 } from "@/lib/approvalProof";
+import { liveGeneration } from "@/lib/live";
 import { approvalStatus, cartApprovalScope, useApproval } from "@/store/approval";
 
 /**
@@ -704,6 +704,12 @@ export default function CheckoutScreen() {
     if (blockers.length || ocrReading || placing || busy || !cartId || (!noProof && !proofFileId)) return;
     if (committing.current || useCart.getState().cartId !== cartId || useVouchers.getState().changingCartId === cartId) return;
     committing.current = true;
+    // The same account and the same basket as at the tap, after every wait.
+    const owner = liveGeneration();
+    const current = () => liveGeneration() === owner && useCart.getState().cartId === cartId;
+    const paying = useCheckoutPayment.getState();
+    // Once it is an order, another screen's refresh may already have dropped the basket.
+    const stillMine = () => liveGeneration() === owner && [cartId, null].includes(useCart.getState().cartId);
     setPlacing(true);
     setPlaceError(null);
     setApprovalError(null);
@@ -718,13 +724,39 @@ export default function CheckoutScreen() {
         const after = await api.setCartFulfilment(cartId, { serviceLevel: "standard" });
         approvedVersion = after.version;
       }
+      // One approval for the basket; GRIDGO records it against every order
+      // the basket becomes. A drawn one sends its signature first.
+      const approval: api.ApprovalBody | null =
+        approvalMethod && approvalScope && approvedVersion != null
+          ? {
+              accepted: true,
+              method: approvalMethod,
+              ...(approvalMethod === "drawn"
+                ? { signatureFileId: await useApproval.getState().signatureFileId(approvalScope) }
+                : {}),
+              expectedCartVersion: approvedVersion,
+              device: await approvalDevice(),
+            }
+          : null;
+      const artworkRights = await artworkRightsPayload();
+      if (!current()) return;
+      const agreedNow = rightsScope != null && useArtworkRights.getState().agreed[rightsScope] === true;
+      const approvedNow = !approvalMethod || !approvalScope
+        || approvalStatus(useApproval.getState().drafts[approvalScope], approvalMethod, reviewedVersion) === "given";
+      const payment = useCheckoutPayment.getState();
+      const paymentNow = payment.method === paying.method && payment.reference === paying.reference && payment.proof.fileId === paying.proof.fileId;
+      if (!agreedNow || !approvedNow || !paymentNow || useVouchers.getState().changingCartId === cartId) {
+        setPlaceError("Your order changed while it was being sent. Check it, then place it again.");
+        return;
+      }
       // A shop can change its price, or a voucher or perk run out, between the
       // screen and the tap, and GRIDGO then writes the order at the new price.
       // The client approved and paid the total on screen, so read the basket
-      // again and stop if that moved. One that is already an order has no quote:
+      // again and stop if that moved. This is the last thing before the order
+      // goes out: everything slow is ready above, and the read is its own. One that is already an order has no quote:
       // checkout answers for it, so a retry after a lost reply still finds it.
-      const fresh = await api.getCart(cartId).catch(() => null);
-      if (useCart.getState().cartId !== cartId) return;
+      const fresh = await api.getCart(cartId, { fresh: true }).catch(() => null);
+      if (!current()) return;
       if (!fresh) {
         setPlaceError(VOUCHER_PRICE_UNAVAILABLE);
         return;
@@ -750,24 +782,8 @@ export default function CheckoutScreen() {
           return;
         }
       }
-      // One approval for the basket; GRIDGO records it against every order
-      // the basket becomes. A drawn one sends its signature first.
-      const approval: api.ApprovalBody | null =
-        approvalMethod && approvalScope && approvedVersion != null
-          ? {
-              accepted: true,
-              method: approvalMethod,
-              ...(approvalMethod === "drawn"
-                ? { signatureFileId: await useApproval.getState().signatureFileId(approvalScope) }
-                : {}),
-              expectedCartVersion: approvedVersion,
-              device: await approvalDevice(),
-            }
-          : null;
       // The order's own notices land while its receipt prints: no chime over the print.
       useNotificationNudge.getState().hush(PLACE_HUSH_MS);
-      const artworkRights = await artworkRightsPayload();
-      const startedAt = checkoutStartedAt();
       let placedResult: Awaited<ReturnType<typeof api.checkoutCart>>;
       try {
         placedResult = await api.checkoutCart(
@@ -790,7 +806,11 @@ export default function CheckoutScreen() {
         // The phone stopped waiting; GRIDGO may still have placed it. Look
         // before saying anything, so nobody orders the same thing twice.
         setPlaceStatus("checking");
-        const outcome = await reconcileCheckout(cartId, startedAt);
+        const outcome = await reconcileCheckout(cartId, { proofFileId: noProof ? null : proofFileId }, {}, stillMine);
+        if (!stillMine()) {
+          setPlaceStatus(null);
+          return;
+        }
         if (!outcome.placed) {
           setPlaceStatus(null);
           setPlaceError(CHECKOUT_UNCONFIRMED);
@@ -804,6 +824,10 @@ export default function CheckoutScreen() {
         // The receipt reads its own invoice: nothing is held from a reply the phone never heard.
         // The form stays as the client filled it until the receipt covers it.
         setTimeout(() => {
+          if (!stillMine()) {
+            setPlaceStatus(null);
+            return;
+          }
           resetPayment();
           if (approvalScope) useApproval.getState().withdraw(approvalScope);
           clearCart();
@@ -814,6 +838,7 @@ export default function CheckoutScreen() {
       }
       settleCheckoutKey(cartId);
       const { order, invoice, basket } = placedResult;
+      if (!stillMine()) return;
       placedOrder.current = true;
       void api.recordFunnel({ kind: "paid", orderId: order.id });
       // A multi-shop basket answers with one combined receipt; its order is
@@ -833,6 +858,7 @@ export default function CheckoutScreen() {
       clearOrderFlow();
       openReceiptAfterCheckout(router, order.id);
     } catch (e) {
+      if (!stillMine()) return;
       if (e instanceof api.ApiError && typeof e.body === "object" && e.body && "error" in e.body) {
         const code = String(e.body.error);
         if (code === "cash_client_barred") setCashBarred(true);
@@ -845,7 +871,8 @@ export default function CheckoutScreen() {
       // GRIDGO's new total is read and shown before anyone pays it.
       if (apiErrorCode(e) === MEMBER_PERK_CHANGED) {
         stalePerkCart.current = cartId;
-        const fresh = await api.getCart(cartId).catch(() => null);
+        const fresh = await api.getCart(cartId, { fresh: true }).catch(() => null);
+        if (!current()) return;
         if (approvalScope) useApproval.getState().withdraw(approvalScope);
         useNewTotals.getState().ask(cartId);
         if (fresh) {

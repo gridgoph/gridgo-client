@@ -122,6 +122,6 @@ it("sends an unchanged draft once after verifying the price", async () => {
   jest.mocked(api.checkoutExpress).mockRejectedValueOnce(new api.ApiError(409, { error: "payment_invalid" }));
   await fireEvent.press(screen.getByText("Place order · ₱54.00"));
   await waitFor(() => expect(api.checkoutExpress).toHaveBeenCalledTimes(1));
-  expect(api.getCartVoucher).toHaveBeenCalledWith("cart_1");
+  expect(api.getCartVoucher).toHaveBeenCalledWith("cart_1", { fresh: true });
   expect(api.checkoutExpress).toHaveBeenCalledWith("cart_1", expect.objectContaining({ payment: null, confirmation: "conf_1" }));
 });

@@ -297,7 +297,7 @@ function GroupPayment({ group, payLeft }: { group: api.ExpressGroup; payLeft: st
       if (isUncertainCheckout(failure)) {
         // The phone stopped waiting; the group may already be an order. Look first.
         setReconciling(true);
-        const ordered = await reconcileGroupCheckout(group.id);
+        const ordered = await reconcileGroupCheckout(group.id, {}, current);
         setReconciling(false);
         if (!current()) return;
         if (ordered) {
