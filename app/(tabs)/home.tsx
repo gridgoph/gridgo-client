@@ -485,7 +485,7 @@ export default function HomeScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={KEYBOARD_DISMISS_MODE}
       >
-        <View className="gg-page grow gap-3 pb-3 pt-2">
+        <View className="gg-page grow gap-3 pb-4 pt-2">
           <ScreenHeader>
             <GridgoLogo role={logoRoleForClientAccount(user?.accountType)} />
           </ScreenHeader>
