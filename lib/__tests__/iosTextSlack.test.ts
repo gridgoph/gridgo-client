@@ -9,7 +9,7 @@ function sentToPhone(os: "ios" | "android", style: object) {
   jest.isolateModules(() => {
     /* eslint-disable @typescript-eslint/no-require-imports */
     require("react-native").Platform.OS = os;
-    require("@/lib/iosTextLineHeight");
+    require("@/lib/iosTextSlack");
     jest.requireActual("react-native/Libraries/Text/TextNativeComponent");
     const { get } = require("react-native/Libraries/Renderer/shims/ReactNativeViewConfigRegistry");
     const { create } = require("react-native/Libraries/ReactNative/ReactFabricPublicInstance/ReactNativeAttributePayload");
@@ -25,29 +25,36 @@ function sentToPhone(os: "ios" | "android", style: object) {
 const f = Math.fround;
 const SCALE = 3;
 function boxHeight(topPixel: number, needed: number) {
-  const pixels = Math.ceil(needed * SCALE);
+  const pixels = Math.ceil(needed * SCALE - 1e-9);
   return f(f((topPixel + pixels) / SCALE) - f(topPixel / SCALE));
 }
 function lostLastLine(lineHeight: number) {
   let lost = 0;
   for (const lines of [2, 3, 4, 6, 10]) {
-    const needed = lines * f(lineHeight);
+    const needed = lines * lineHeight;
     for (let top = 0; top < 4096 * SCALE; top += 1) if (boxHeight(top, needed) < needed) lost += 1;
   }
   return lost;
 }
 
+/** Satoshi's own line, from the font files: 1010 up and 240 down per 1000. */
+const SATOSHI_LINE = 1.25;
+
 describe("the last line of wrapped text on iPhone", () => {
-  it.each(Object.entries(typography))("fits its box anywhere on the page in %s", (_step, { lineHeight }) => {
-    const sent = sentToPhone("ios", { lineHeight })?.lineHeight as number;
-    expect(lostLastLine(lineHeight)).toBeGreaterThan(0);
-    expect(lostLastLine(sent)).toBe(0);
-    // Under a pixel in total, so the design's rhythm stays.
-    expect(sent - lineHeight).toBeCloseTo(0.001, 6);
+  // Classes reach a phone without their line height, so this is most of the app.
+  it.each(Object.entries(typography))("fits anywhere on the page in %s, at the font's own line", (_step, { fontSize }) => {
+    const sent = sentToPhone("ios", { fontSize })?.fontSize as number;
+    expect(lostLastLine(fontSize * SATOSHI_LINE)).toBeGreaterThan(0);
+    expect(lostLastLine(f(sent) * SATOSHI_LINE)).toBe(0);
+    // Far under a pixel, so nothing looks different.
+    expect(sent - fontSize).toBeCloseTo(0.001, 6);
   });
 
-  it("leaves text without a line height alone", () => {
-    expect(sentToPhone("ios", { fontSize: 14 })).toEqual({ fontSize: 14 });
+  it.each(Object.entries(typography))("fits anywhere on the page in %s, at a set line height", (_step, { lineHeight }) => {
+    const sent = sentToPhone("ios", { lineHeight })?.lineHeight as number;
+    expect(lostLastLine(lineHeight)).toBeGreaterThan(0);
+    expect(lostLastLine(f(sent))).toBe(0);
+    expect(sent - lineHeight).toBeCloseTo(0.001, 6);
   });
 
   it("changes nothing on Android", () => {
@@ -55,6 +62,6 @@ describe("the last line of wrapped text on iPhone", () => {
   });
 
   it("is loaded with the app's first layout", () => {
-    expect(readFileSync(join(__dirname, "../../app/_layout.tsx"), "utf8")).toContain('import "@/lib/iosTextLineHeight";');
+    expect(readFileSync(join(__dirname, "../../app/_layout.tsx"), "utf8")).toContain('import "@/lib/iosTextSlack";');
   });
 });

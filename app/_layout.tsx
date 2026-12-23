@@ -64,7 +64,7 @@ import { requestInPath, useOrderResume } from "@/store/orderResume";
 // Side-effect: rehydrate persisted theme preference from AsyncStorage.
 import "@/store/theme";
 // Side-effect: iPhone text keeps its last line. Runs before the first Text is drawn.
-import "@/lib/iosTextLineHeight";
+import "@/lib/iosTextSlack";
 
 SplashScreen.preventAutoHideAsync();
 
