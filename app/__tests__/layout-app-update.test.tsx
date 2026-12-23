@@ -7,6 +7,7 @@ import { useAppUpdate } from "@/store/appUpdate";
 
 jest.mock("@/global.css", () => ({}));
 jest.mock("@clerk/expo", () => ({
+  getClerkInstance: () => null,
   ClerkProvider: ({ children }: { children: ReactNode }) => children,
 }));
 jest.mock("@clerk/expo/token-cache", () => ({ tokenCache: {} }));

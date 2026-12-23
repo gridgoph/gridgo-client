@@ -80,6 +80,11 @@ type SessionState = {
   unreachable: string | null;
   /** The launch bridge is trying that join again. */
   reconnecting: boolean;
+  /**
+   * Clerk could not load, and either this phone does not yet know whether
+   * somebody was signed in or a form is open. A note on Welcome, not a screen.
+   */
+  signInServiceDown: boolean;
   /** The client left the unreachable screen to sign in as someone else. */
   otherAccount: boolean;
   /** Clerk is signed in but GRIDGO still needs account type (Google / unmapped). */
@@ -173,6 +178,7 @@ export const useSession = create<SessionState>((set) => ({
   error: null,
   unreachable: null,
   reconnecting: false,
+  signInServiceDown: false,
   otherAccount: false,
   pendingClerkProfile: false,
   justProvisioned: false,
@@ -285,7 +291,6 @@ export const useSession = create<SessionState>((set) => ({
       loading: false,
       error: message,
       unreachable: null,
-      otherAccount: false,
       pendingClerkProfile: false,
       signingOut: false,
       ssoInFlight: false,
@@ -297,7 +302,16 @@ export const useSession = create<SessionState>((set) => ({
         ? {}
         : { loading: false, unreachable: message, ssoInFlight: false, sessionWait: null },
     ),
-  chooseAnotherAccount: () => set({ unreachable: null, otherAccount: true, error: null }),
+  // The retry this leaves behind is abandoned, so its wait goes with it.
+  chooseAnotherAccount: () =>
+    set({
+      unreachable: null,
+      otherAccount: true,
+      error: null,
+      loading: false,
+      ssoInFlight: false,
+      sessionWait: null,
+    }),
   needClerkProfile: () =>
     set((state) =>
       state.signingOut

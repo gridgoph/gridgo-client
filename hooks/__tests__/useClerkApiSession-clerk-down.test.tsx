@@ -3,6 +3,7 @@ import { ClerkProvider } from "@clerk/expo";
 import { act, render, waitFor } from "@testing-library/react-native";
 
 import { useClerkApiSession } from "@/hooks/useClerkApiSession";
+import { authFormOpened } from "@/lib/authFormOpen";
 import { CONNECTION_ERROR_MESSAGE } from "@/lib/connectionError";
 import { useSession } from "@/store/session";
 
@@ -57,16 +58,37 @@ async function launch() {
 
 afterEach(() => { global.fetch = realFetch; });
 
-// In this order: Clerk is one instance for the life of the app, and the second loads it.
+// In this order: Clerk is one instance for the life of the app, and the last loads it.
 it("leaves a signed-out visitor on the ordinary Welcome", async () => {
-  await AsyncStorage.removeItem(HELD);
+  await AsyncStorage.setItem(HELD, "0");
   await launch();
-  await waitFor(() => expect(useSession.getState().clerkSyncNonce).toBe(1), { timeout: 12_000 });
+  await waitFor(() => expect(useSession.getState().clerkSyncNonce).toBeGreaterThan(0), { timeout: 12_000 });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1_000)); });
   expect(network.requests).toBeGreaterThan(0);
   expect(useSession.getState().unreachable).toBeNull();
   expect(useSession.getState().error).toBeNull();
+  expect(useSession.getState().signInServiceDown).toBe(false);
   await view.unmount();
+}, 30_000);
+
+it("on the first launch after an update, offers a retry without taking Welcome away", async () => {
+  await AsyncStorage.removeItem(HELD);
+  await launch();
+  await waitFor(() => expect(useSession.getState().signInServiceDown).toBe(true), { timeout: 12_000 });
+  expect(useSession.getState().unreachable).toBeNull();
+  await view.unmount();
+  useSession.setState({ signInServiceDown: false });
+}, 30_000);
+
+it("does not replace a sign-in form that is already open", async () => {
+  await AsyncStorage.setItem(HELD, "1");
+  const close = authFormOpened();
+  await launch();
+  await waitFor(() => expect(useSession.getState().signInServiceDown).toBe(true), { timeout: 12_000 });
+  expect(useSession.getState().unreachable).toBeNull();
+  close();
+  await view.unmount();
+  useSession.setState({ signInServiceDown: false });
 }, 30_000);
 
 it("with both down, says so, then restores the same session by itself once both are back", async () => {

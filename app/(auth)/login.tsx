@@ -19,6 +19,7 @@ import { PasswordField } from "@/components/form/PasswordField";
 import { TextField } from "@/components/form/TextField";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import * as api from "@/lib/api";
+import { useAuthFormOpen } from "@/lib/authFormOpen";
 import { shouldPreventAuthLeave } from "@/lib/authLanding";
 import {
   clerkErrorMessage,
@@ -58,6 +59,7 @@ const KEYBOARD_GUESS = 0.45;
 const CARET_INSET = Platform.OS === "ios" ? 16 : 4;
 
 export default function LoginScreen() {
+  useAuthFormOpen();
   const router = useRouter();
   const passwordRef = useRef<TextInput>(null);
   const { signIn, fetchStatus } = useSignIn();

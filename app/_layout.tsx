@@ -5,7 +5,7 @@ import { useLiveNotifications } from "@/hooks/useLiveNotifications";
 import { useUpdateNudge } from "@/hooks/useUpdateNudge";
 import { useSupportChatUnread } from "@/hooks/useSupportChatUnread";
 import { useAccountTheme } from "@/hooks/useAccountTheme";
-import { ClerkProvider } from "@clerk/expo";
+import { ClerkProvider, getClerkInstance } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import "../global.css";
 
@@ -42,6 +42,7 @@ import { colors, type ThemeName, typography } from "@/constants/theme";
 import { useAppFonts } from "@/hooks/useAppFonts";
 import { useAppUpdateCheck } from "@/hooks/useAppUpdateCheck";
 import { usePlayUpdateCheck } from "@/hooks/usePlayUpdateCheck";
+import { boundClerkLoad } from "@/lib/clerkReload";
 import { useClerkApiSession } from "@/hooks/useClerkApiSession";
 import { useClientPreferences } from "@/hooks/useClientPreferences";
 import { usePriorities } from "@/store/priorities";
@@ -107,6 +108,9 @@ export default function RootLayout() {
     Constants.expoConfig?.extra?.clerkPublishableKey,
     __DEV__,
   );
+
+  // The provider below starts the load and gives this same instance its token cache.
+  if (Platform.OS !== "web") boundClerkLoad(getClerkInstance({ publishableKey }));
 
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>

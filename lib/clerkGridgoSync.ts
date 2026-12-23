@@ -7,8 +7,10 @@
 
 import { liveGeneration } from "@/lib/live";
 import * as api from "@/lib/api";
+import { CONNECTION_ERROR_MESSAGE, ConnectionError } from "@/lib/connectionError";
 import {
   awaitClerkSessionToken,
+  clerkCachedSessionToken,
   clerkFreshSessionToken,
   clerkTokenProvider,
   releaseRefusedSession,
@@ -18,10 +20,13 @@ import {
 } from "@/lib/clerkSignIn";
 import {
   bridgeClerkToGridgo,
+  clerkTokenUnavailableMessage,
   wrongRoleMessage,
   type ClerkBridgeResult,
 } from "@/lib/clerkSessionBridge";
 import { useEnrollmentConsent } from "@/store/enrollmentConsent";
+import { useLoginFlow } from "@/store/loginFlow";
+import { useSignupFlow } from "@/store/signupFlow";
 import { activateSignupClient } from "@/store/inviteClaim";
 import { useSession } from "@/store/session";
 
@@ -59,6 +64,28 @@ export function invalidateClerkGridgoSync(): void {
   useSession.getState().endClerkSync();
 }
 
+/**
+ * A 401 is an answer about the person only if a token went with the request.
+ * Clerk can lose its connection between the first read and this one.
+ */
+async function answeredWithToken<T>(getToken: ClerkGetToken, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof api.ApiError && error.status === 401 && !(await clerkCachedSessionToken(getToken))) {
+      throw new ConnectionError(error);
+    }
+    throw error;
+  }
+}
+
+/** Clerk is collecting a code for a sign-in this join is not part of. */
+export function authCodeStepOpen(): boolean {
+  return (
+    useLoginFlow.getState().step !== "credentials" || useSignupFlow.getState().step !== "details"
+  );
+}
+
 async function loadClerkGridgoUser(
   getToken: ClerkGetToken,
   tokenWait?: ClerkTokenWait,
@@ -76,8 +103,8 @@ async function loadClerkGridgoUser(
     // often not in cache for well over 3×150ms.
     awaitToken: () =>
       awaitClerkSessionToken(getToken, tokenWait ?? { attempts: 3, delayMs: 150 }),
-    me: () => api.me({ ignoreUnauthorized: true }),
-    activate: activateSignupClient,
+    me: () => answeredWithToken(getToken, () => api.me({ ignoreUnauthorized: true })),
+    activate: (input) => answeredWithToken(getToken, () => activateSignupClient(input)),
     // Activate wrote `gridgo_role`; the cached JWT predates that claim, so
     // this is one of the two places a forced mint is the point.
     refreshToken: () => clerkFreshSessionToken(getToken),
@@ -99,6 +126,7 @@ async function loadClerkGridgoUser(
 async function applyClerkGridgoResult(
   result: ClerkBridgeResult,
   signOut: ClerkSignOut,
+  background: boolean,
 ): Promise<void> {
   if (result.kind === "adopt") {
     useSession.getState().adoptClerkUser(result.user, { provisioned: result.provisioned });
@@ -116,8 +144,12 @@ async function applyClerkGridgoResult(
   const current = useSession.getState();
   if (!current.user && !current.pendingClerkProfile) {
     // A failed connection is not a refusal: `error` stops later joins.
-    if (result.unreachable) current.loseConnection(result.message);
-    else current.failClerkSync(result.message);
+    const tokenMissing = background && result.message === clerkTokenUnavailableMessage;
+    if (result.unreachable || tokenMissing) {
+      // This join did not come from the form, so it may not cover its code step.
+      if (background && !current.unreachable && authCodeStepOpen()) current.clearSessionWait();
+      else current.loseConnection(tokenMissing ? CONNECTION_ERROR_MESSAGE : result.message);
+    } else current.failClerkSync(result.message);
   } else {
     useSession.setState({ loading: false });
   }
@@ -135,6 +167,11 @@ export function syncClerkToGridgo(deps: {
   signOut: ClerkSignOut;
   sessionId?: string | null;
   tokenWait?: ClerkTokenWait;
+  /**
+   * The launch bridge joining a session Clerk already held, not a sign-in
+   * somebody just finished: a token that goes missing is a lost connection.
+   */
+  background?: boolean;
 }): Promise<ClerkBridgeResult> {
   const sessionId = deps.sessionId ?? null;
   if (activeSync) {
@@ -154,7 +191,7 @@ export function syncClerkToGridgo(deps: {
     try {
       const result = await loadClerkGridgoUser(deps.getToken, deps.tokenWait);
       if (generation === currentGeneration) {
-        await applyClerkGridgoResult(result, deps.signOut);
+        await applyClerkGridgoResult(result, deps.signOut, deps.background ?? false);
         const session = useSession.getState();
         const joinedId = activeSync?.sessionId;
         if (generation === currentGeneration && joinedId && result.kind === "adopt" &&

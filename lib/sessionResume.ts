@@ -48,5 +48,5 @@ export function joinRetryDelayMs(failures: number): number {
   return JOIN_RETRY_DELAYS_MS[Math.min(failures, JOIN_RETRY_DELAYS_MS.length - 1)];
 }
 
-/** A launch that has waited this long for Clerk or its token has no connection. */
+/** A launch that has waited this long for a token has no connection. */
 export const CLERK_LAUNCH_WAIT_MS = 15_000;

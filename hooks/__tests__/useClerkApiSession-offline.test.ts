@@ -4,6 +4,7 @@ import { AppState, type AppStateStatus } from "react-native";
 
 import { useClerkApiSession } from "@/hooks/useClerkApiSession";
 import { ApiError, type User } from "@/lib/api";
+import { invalidateClerkGridgoSync } from "@/lib/clerkGridgoSync";
 import { CONNECTION_ERROR_MESSAGE } from "@/lib/connectionError";
 import { useCart } from "@/store/cart";
 import { useLoginFlow } from "@/store/loginFlow";
@@ -196,5 +197,84 @@ it("remembers a held session until a real sign-out", async () => {
   await act(async () => { useSession.getState().adoptClerkUser(client); });
   expect(await held()).toBe("1");
   await act(async () => { useSession.setState({ user: null, source: null, signingOut: true }); });
-  expect(await held()).toBeNull();
+  expect(await held()).toBe("0");
+});
+
+it("does not leave Signing you in up when another account is chosen during a retry", async () => {
+  mockMe.mockRejectedValueOnce(offline());
+  await renderHook(() => useClerkApiSession());
+  await wait(100);
+  let answer: (user: User) => void = () => undefined;
+  mockMe.mockImplementation(() => new Promise<User>((resolve) => { answer = resolve; }));
+  await act(async () => { useSession.getState().requestClerkSync(); });
+  await wait(100);
+  expect(mockMe).toHaveBeenCalledTimes(2);
+
+  await act(async () => { invalidateClerkGridgoSync(); useSession.getState().chooseAnotherAccount(); });
+  await act(async () => { answer(client); });
+  await wait(100);
+  expect(useSession.getState()).toMatchObject({ user: null, sessionWait: null, ssoInFlight: false, loading: false, unreachable: null });
+});
+
+it("does not leave Signing you in up when Clerk reports signed out during a retry", async () => {
+  mockMe.mockRejectedValueOnce(offline());
+  const { rerender } = await renderHook(() => useClerkApiSession());
+  await wait(100);
+  let answer: (user: User) => void = () => undefined;
+  mockMe.mockImplementation(() => new Promise<User>((resolve) => { answer = resolve; }));
+  await act(async () => { useSession.getState().requestClerkSync(); });
+  await wait(100);
+  mockSignedIn = false;
+  await rerender({});
+  await act(async () => { answer(client); });
+  await wait(100);
+  expect(useSession.getState()).toMatchObject({ user: null, sessionWait: null, loading: false, unreachable: null });
+});
+
+it("keeps trying when the token goes missing after the first read", async () => {
+  mockGetToken = jest.fn().mockResolvedValueOnce("clerk-jwt").mockResolvedValue(null);
+  mockMe.mockResolvedValue(client);
+  await renderHook(() => useClerkApiSession());
+  await wait(1_000);
+  expect(useSession.getState().error).toBeNull();
+  expect(useSession.getState().unreachable).toBe(CONNECTION_ERROR_MESSAGE);
+  mockGetToken.mockResolvedValue("clerk-jwt");
+  await wait(4_000);
+  expect(useSession.getState().user?.id).toBe("u1");
+});
+
+it("does not read a 401 to a request that lost its token as an unknown client", async () => {
+  mockGetToken = jest.fn().mockResolvedValueOnce("clerk-jwt").mockResolvedValueOnce("clerk-jwt").mockResolvedValue(null);
+  mockMe.mockRejectedValueOnce(new ApiError(401, { error: "unauthorized" })).mockResolvedValue(client);
+  await renderHook(() => useClerkApiSession());
+  await wait(1_000);
+  expect(useSession.getState().pendingClerkProfile).toBe(false);
+  expect(useSession.getState().unreachable).toBe(CONNECTION_ERROR_MESSAGE);
+  mockGetToken.mockResolvedValue("clerk-jwt");
+  await wait(4_000);
+  expect(useSession.getState().user?.id).toBe("u1");
+});
+
+it("stops the old token probes once their attempt is over", async () => {
+  let late: (token: string | null) => void = () => undefined;
+  mockGetToken = jest.fn(() => new Promise<string | null>((resolve) => { late = resolve; }));
+  await renderHook(() => useClerkApiSession());
+  await wait(15_500);
+  expect(useSession.getState().unreachable).toBe(CONNECTION_ERROR_MESSAGE);
+  expect(mockGetToken).toHaveBeenCalledTimes(1);
+  await act(async () => { late(null); });
+  await wait(2_000);
+  expect(mockGetToken).toHaveBeenCalledTimes(1);
+});
+
+it("does not cover a code step that a background join lost its connection under", async () => {
+  let fail: (error: Error) => void = () => undefined;
+  mockMe.mockImplementation(() => new Promise<User>((_resolve, reject) => { fail = reject; }));
+  await renderHook(() => useClerkApiSession());
+  await wait(100);
+  await act(async () => { useLoginFlow.getState().enterVerification("email_code"); });
+  await act(async () => { fail(offline()); });
+  await wait(100);
+  expect(useSession.getState()).toMatchObject({ unreachable: null, error: null, sessionWait: null, loading: false });
+  expect(useLoginFlow.getState().step).toBe("verifyCode");
 });

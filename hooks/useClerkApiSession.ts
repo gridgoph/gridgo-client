@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 
 import * as api from "@/lib/api";
-import { alreadyJoinedClerkSession, invalidateClerkGridgoSync, syncClerkToGridgo } from "@/lib/clerkGridgoSync";
-import { markSessionHeld, sessionWasHeld } from "@/lib/heldSession";
+import { authFormIsOpen } from "@/lib/authFormOpen";
+import { alreadyJoinedClerkSession, authCodeStepOpen, invalidateClerkGridgoSync, syncClerkToGridgo } from "@/lib/clerkGridgoSync";
+import { heldSession, markSessionHeld } from "@/lib/heldSession";
 import { onClerkLoadFailed, reloadClerk } from "@/lib/clerkReload";
 import {
   awaitClerkSessionToken,
@@ -94,7 +95,8 @@ export function useClerkApiSession(): void {
   // Clerk could not load, or is still trying: there is no session to read yet,
   // which is not the same as nobody being signed in. Said once, so a client who
   // has gone on to the sign-in form stays there, and only on a phone that held
-  // a session: a signed-out visitor keeps the ordinary Welcome.
+  // a session: a signed-out visitor keeps the ordinary Welcome. Where that is
+  // not known, or a form is already open, it is a note on Welcome instead.
   const loadedRef = useRef(isLoaded);
   useEffect(() => {
     loadedRef.current = isLoaded;
@@ -105,8 +107,11 @@ export function useClerkApiSession(): void {
     const report = async () => {
       if (reported || loadedRef.current) return;
       reported = true;
-      if (!(await sessionWasHeld()) || disposed || loadedRef.current) return;
-      useSession.getState().loseConnection(CONNECTION_ERROR_MESSAGE);
+      const held = await heldSession();
+      if (held === "none" || disposed || loadedRef.current) return;
+      if (held === "held" && !authFormIsOpen()) {
+        useSession.getState().loseConnection(CONNECTION_ERROR_MESSAGE);
+      } else useSession.setState({ signInServiceDown: true });
     };
     const stopListening = onClerkLoadFailed(clerkRef.current, () => {
       setLoadFailed(true);
@@ -114,16 +119,8 @@ export function useClerkApiSession(): void {
       useSession.setState({ reconnecting: false });
       void report();
     });
-    const timer =
-      Platform.OS === "web" ? undefined : setTimeout(() => {
-        if (loadedRef.current || reported) return;
-        // That first load is still running, so Try again would only repeat it.
-        useSession.setState({ reconnecting: true });
-        void report();
-      }, CLERK_LAUNCH_WAIT_MS);
     return () => {
       disposed = true;
-      clearTimeout(timer);
       stopListening();
     };
   }, []);
@@ -139,7 +136,7 @@ export function useClerkApiSession(): void {
       return;
     }
     if (!isSignedIn && !sessionId) markSessionHeld(false);
-    useSession.setState({ reconnecting: false });
+    useSession.setState({ reconnecting: false, signInServiceDown: false });
     const current = useSession.getState();
 
     if (current.signingOut) {
@@ -172,7 +169,8 @@ export function useClerkApiSession(): void {
       clerkOwnerPresent.current = false;
       syncedSessionId.current = null;
       if (current.source === "clerk" || current.pendingClerkProfile) current.clearSession();
-      else if (current.unreachable) useSession.setState({ unreachable: null });
+      // A retry cut off by this answer leaves no wait behind either.
+      else if (current.unreachable) useSession.setState({ unreachable: null, sessionWait: null });
       return;
     }
     // The form is up for somebody else. Their own sign-in lowers this.
@@ -203,6 +201,7 @@ export function useClerkApiSession(): void {
     if (current.source === "clerk" && current.user && alreadyJoinedClerkSession(sessionId)) return;
 
     let cancelled = false;
+    let waitedOut = false;
     useSession.setState({ reconnecting: true });
     void (async () => {
       // Nothing in here may reject. This runs above every route on launch, and
@@ -215,9 +214,13 @@ export function useClerkApiSession(): void {
         // per launch / session change, not per request, so it can afford to
         // be more patient than the bearer path.
         const token = await withTimeout(
-          awaitClerkSessionToken(latestGetToken, CLERK_SSO_TOKEN_WAIT),
+          awaitClerkSessionToken(latestGetToken, {
+            ...CLERK_SSO_TOKEN_WAIT,
+            stopped: () => cancelled || waitedOut,
+          }),
           CLERK_LAUNCH_WAIT_MS,
         ).catch(() => null);
+        waitedOut = true;
         if (cancelled || useSession.getState().otherAccount) return;
         if (!token) {
           // No JWT yet is not a dead session. A phone waking from the
@@ -230,7 +233,8 @@ export function useClerkApiSession(): void {
           // The join is tried again shortly, and when the app next comes to
           // the front.
           const session = useSession.getState();
-          if (!session.pendingClerkProfile && !session.error && !session.loading) {
+          const covered = !session.unreachable && authCodeStepOpen();
+          if (!session.pendingClerkProfile && !session.error && !session.loading && !covered) {
             session.loseConnection(CONNECTION_ERROR_MESSAGE);
           }
           return;
@@ -240,6 +244,7 @@ export function useClerkApiSession(): void {
           getToken: latestGetToken,
           signOut: latestSignOut,
           sessionId,
+          background: true,
         });
       } catch {
         // The bridge already reported anything the person can act on.

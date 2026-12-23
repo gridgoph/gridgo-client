@@ -37,6 +37,7 @@ import {
 } from "@/lib/clerkSignIn";
 import { continuationAfterSignUp, pendingSignupCode } from "@/lib/clerkSignUp";
 import { enrollmentConsentBody, signupConsentProblem, signupDocuments } from "@/lib/legal";
+import { useAuthFormOpen } from "@/lib/authFormOpen";
 import { legalContext } from "@/lib/legalContext";
 import { PASSWORD_RULE, newPasswordProblem } from "@/lib/signup";
 import { useEnrollmentConsent } from "@/store/enrollmentConsent";
@@ -46,6 +47,7 @@ import { markSignupPending, signupInterrupted, useSignupFlow } from "@/store/sig
 import { useSocialFinish } from "@/store/socialFinish";
 
 export default function SignupScreen() {
+  useAuthFormOpen();
   const { signUp, fetchStatus } = useSignUp();
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const { setActive, signOut } = useClerk();
