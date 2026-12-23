@@ -71,6 +71,13 @@ export function ProviderButtons({ facebook, disabled, onBusyChange, onStart }: P
       setActive: (args) => setActive(args),
     });
 
+  /** Sign the leftover out of Clerk, or say that it could not be. */
+  const releaseLeftover = async () => {
+    if (await releaseClerkSession(signOut)) return true;
+    useSession.getState().failClerkSync(clerkSignOutRecoveryMessage);
+    return false;
+  };
+
   /**
    * A live Clerk session when a provider is tapped.
    *
@@ -78,9 +85,13 @@ export function ProviderButtons({ facebook, disabled, onBusyChange, onStart }: P
    * Adopt it. Only start the provider's flow when there is no usable session —
    * signing that leftover out first is what trapped people on "Sign in again".
    * True when the leftover was dealt with and the tap is over.
+   *
+   * Except after "Use another account": then the leftover is the account they
+   * chose to leave, so it is signed out and never adopted.
    */
   const settleLeftoverForProvider = async () => {
     if (!isSignedIn) return false;
+    if (useSession.getState().otherAccount) return !(await releaseLeftover());
     const leftover = await adoptGridgoClient(sessionId);
     if (leftover.kind === "adopt" || leftover.kind === "needs_profile") return true;
     if (leftover.kind === "wrong_role") {
@@ -92,11 +103,7 @@ export function ProviderButtons({ facebook, disabled, onBusyChange, onStart }: P
       return true;
     }
     useSession.getState().clearError();
-    if (!(await releaseClerkSession(signOut))) {
-      useSession.getState().failClerkSync(clerkSignOutRecoveryMessage);
-      return true;
-    }
-    return false;
+    return !(await releaseLeftover());
   };
 
   /** The envelope every provider tap runs in: busy raised here, lowered in `finally`. */
@@ -117,6 +124,12 @@ export function ProviderButtons({ facebook, disabled, onBusyChange, onStart }: P
       await tap();
     } catch (caught) {
       if (isAlreadySignedInError(caught)) {
+        if (useSession.getState().otherAccount) {
+          if (await releaseLeftover()) {
+            useSocialFinish.getState().setProviderError("Sign-in did not finish. Try again.");
+          }
+          return;
+        }
         await adoptGridgoClient(sessionId);
         return;
       }

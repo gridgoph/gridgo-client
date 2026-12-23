@@ -295,6 +295,8 @@ export type ClerkTokenWait = {
    * (and throttle) while the token is about to appear.
    */
   mintFrom?: number;
+  /** The caller has moved on: stop probing and answer null. */
+  stopped?: () => boolean;
   sleep?: (ms: number) => Promise<void>;
 };
 
@@ -366,8 +368,10 @@ export async function awaitClerkSessionToken(
       attempt < mintFrom
         ? await clerkCachedSessionToken(getToken)
         : await clerkFreshSessionToken(getToken);
+    if (wait.stopped?.()) return null;
     if (token) return token;
     if (attempt < attempts - 1) await sleep(delayMs);
+    if (wait.stopped?.()) return null;
   }
   return null;
 }
