@@ -7,7 +7,7 @@
 - The Android 16 Expo Go review covered at least one state on 79 routes. The isolated API returned matching amounts for a regular two-item order (₱727), Express (₱18) and a group job (₱36.25). It also rejected a duplicate proof and a member opening the host’s order. No funds moved. The user interface reached payment review with test files.
 - At client revision `06cb7825` the Android and iOS Jest presets passed 8,456 and 8,464 tests. Metro exported both platforms. These checks cover JavaScript and bundling. Native iOS, signed store installs and real background delivery are still open.
 - Two existing API expectations differ from local defaults. See `tests/refunds-postgres.test.js` for daily versus weekly netting and `tests/order-sharing-postgres.test.js` for first-delivery relief. Explicit-mode tests passed. Confirm intended deployed settings with the API owner. No API or money logic was changed for these tests.
-- All six scenes show product use. The artwork is composed from offline fixtures. Verify each scene, language, price and claim against the signed build. Keep private data out of screenshots and review notes.
+- All six scenes show product use. The artwork uses native captures of the merged redesign with synthetic data. Verify each scene, language and claim against the signed build. Keep private data out of screenshots and review notes.
 
 Before submission, record the following evidence in the team’s private readiness record (or a local `.app-review-readiness.json`). Keep credentials out of Git.
 
