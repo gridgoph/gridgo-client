@@ -24,8 +24,9 @@ away preserves it; changing its owner, changing accounts or completing its submi
 Opening an order payment does not replace a checkout receipt. It does not persist across process restarts,
 except while Android's receipt picker is open: `store/pickerResume.ts` then saves the basket's id and version, the typed
 reference and the amount asked for (30 minutes, this account only), and hands them back to the same unchanged basket. The
-amount the QR last showed is kept for that basket until the QR is opened again, so a receipt chosen again cannot hide a
-short payment. Express keeps its own saved place. Replacing a receipt clears
+amount the QR last showed has one owner, `store/basketQr.ts`: saved when the QR is opened, replaced only by the next
+opening, and ended with its basket (ordered, signed out or replaced), so a receipt chosen again cannot hide a short
+payment after any number of restarts. Express keeps its own saved place. Replacing a receipt clears
 the previous OCR autofill while preserving a manually edited reference; explicitly
 removing the receipt also clears the reference.
 

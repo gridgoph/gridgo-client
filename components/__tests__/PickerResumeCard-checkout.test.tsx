@@ -1,10 +1,14 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 
+import { resetServerClock } from "@/lib/serverClock";
 import { useCart } from "@/store/cart";
 import { usePickerResume } from "@/store/pickerResume";
+import { acceptedOrder, QR_OPTION } from "@/test/acceptFirstFixtures";
 import { ResumeSlot } from "@/test/pickerResumeHarness";
 import { renderScreen } from "@/test/renderScreen";
 
+jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), getOrder: jest.fn(async () => mockOrder()) }));
+const mockOrder = () => acceptedOrder([QR_OPTION]);
 const mockPush = jest.fn();
 jest.mock("expo-router", () => {
   const { useEffect } = jest.requireActual("react");
@@ -16,7 +20,7 @@ jest.mock("expo-router", () => {
 
 const RECORD = {
   kind: "checkout_receipt" as const, cartId: "cart_1", cartVersion: 4, reference: "7310000130001",
-  askedMinor: 61100, qrMinor: null, attemptId: "pick_1", userId: "u1", at: Date.now(),
+  askedMinor: 61100, attemptId: "pick_1", userId: "u1", at: Date.now(),
 };
 const basket = () => useCart.setState({ cart: { id: "cart_1", state: "draft", version: 4, lines: [] } as never });
 
@@ -34,6 +38,19 @@ it("returns to checkout with the receipt once the basket is read", async () => {
   await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/checkout"));
   expect(mockPush).toHaveBeenCalledTimes(1);
   expect(usePickerResume.getState().checkout).toMatchObject({ cartId: "cart_1" });
+});
+
+it("keeps a due Express payment on Home while a returned checkout file waits for its basket", async () => {
+  resetServerClock(0, true);
+  const order = mockOrder();
+  usePickerResume.setState({
+    recovered: { ...RECORD, assets: [] },
+    offer: { kind: "express_receipt", orderId: order.id, attemptId: "pick_0", userId: "u1", at: Date.now() },
+    offerOrder: order,
+  });
+  await renderScreen(<ResumeSlot />);
+  expect(screen.getByText("Finish paying for your Express order")).toBeTruthy();
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 it("says the receipt was not added, goes nowhere by itself, and one tap opens checkout", async () => {

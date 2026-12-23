@@ -7,6 +7,7 @@ import { useReceiptAmount } from "@/hooks/useReceiptAmount";
 import { receiptIsShort } from "@/lib/totalChanged";
 import { setLiveOwner } from "@/lib/live";
 import { CHECKOUT_RECEIPT_LOST } from "@/lib/pickerResume";
+import { useBasketQr } from "@/store/basketQr";
 import { useCart } from "@/store/cart";
 import { createPaymentDraft, useCheckoutPayment } from "@/store/checkoutPayment";
 import { usePickerResume } from "@/store/pickerResume";
@@ -147,7 +148,7 @@ async function restartAfterQr(answer: unknown) {
   await waitFor(() => expect(mockPicker.pick).toHaveBeenCalledTimes(1));
   await before.unmount();
   // The new process: only the phone's storage is left.
-  useCheckoutPayment.getState().reset();
+  useCheckoutPayment.setState(useCheckoutPayment.getInitialState());
   usePickerResume.setState({ attempt: null });
   mockPicker.takeResult.mockResolvedValueOnce(answer as never);
   let sent = 0;
@@ -188,4 +189,83 @@ it("a returned receipt, and another chosen in its place, are both for the amount
   await act(async () => { await result.current.proof.pick(); });
   await waitFor(() => expect(result.current.proof.state.fileId).toBe("file_2"));
   expect(result.current.paidMinor).toBe(60000);
+});
+
+/** The process ends wherever it is, and the next one reads the phone again. Only storage is carried over. */
+async function endProcess(answer: unknown = null) {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const saved = await AsyncStorage.multiGet(await AsyncStorage.getAllKeys());
+  useCheckoutPayment.setState(useCheckoutPayment.getInitialState());
+  useBasketQr.setState({ row: null });
+  usePickerResume.setState({ attempt: null, offer: null, offerOrder: null, recovered: null, checkout: null, checkoutOffer: null });
+  await AsyncStorage.clear();
+  await AsyncStorage.multiSet(saved.filter((entry): entry is [string, string] => entry[1] !== null));
+  await useBasketQr.persist.rehydrate();
+  mockPicker.takeResult.mockResolvedValueOnce(answer as never);
+  await usePickerResume.getState().load();
+}
+
+/** Checkout from the basket, with a QR opened at each amount in turn, then left. */
+async function showQr(...amounts: number[]) {
+  const view = await payForm(amounts[0]);
+  for (const due of amounts) {
+    await view.rerender({ due, qrOpen: true });
+    await view.rerender({ due, qrOpen: false });
+  }
+  await view.unmount();
+}
+
+async function pickedAt(due: number) {
+  const { result, unmount } = await payForm(due);
+  await act(async () => { await result.current.proof.pick(); });
+  await waitFor(() => expect(result.current.paidMinor).not.toBeNull());
+  const paid = result.current.paidMinor;
+  await unmount();
+  return paid;
+}
+
+it("the QR opened last wins over a waiting offer, through a second and a third restart", async () => {
+  await restartAfterQr(null);
+  expect(usePickerResume.getState().checkoutOffer).not.toBeNull();
+  await showQr(61100);
+  await endProcess();
+  expect(usePickerResume.getState().checkoutOffer).not.toBeNull();
+  await endProcess();
+  expect(await pickedAt(61100)).toBe(61100);
+});
+
+it("a new QR for a lower total wins the same way, and an older, larger payment still passes", async () => {
+  await restartAfterQr(null);
+  await showQr(58000);
+  await endProcess();
+  const paid = await pickedAt(58000);
+  expect(paid).toBe(58000);
+  expect(receiptIsShort(paid, 58000)).toBe(false);
+  // And it goes up again before the receipt is chosen again.
+  await endProcess();
+  expect(receiptIsShort(await pickedAt(61100), 61100)).toBe(true);
+});
+
+it("a QR opened with no offer waiting is remembered through restarts", async () => {
+  await restartAfterQr({ canceled: false, assets: [ASSET] });
+  await usePickerResume.getState().signedOut();
+  useCheckoutPayment.getState().reset();
+  await showQr(60000);
+  await endProcess();
+  await endProcess();
+  expect(usePickerResume.getState().checkoutOffer).toBeNull();
+  expect(await pickedAt(61100)).toBe(60000);
+});
+
+it.each([
+  ["the order is placed", () => useCart.getState().clear()],
+  ["the client signs out", () => useCart.getState().reset()],
+  ["another basket takes its place", () => useCart.setState({ cartId: "cart_2", cart: null })],
+])("the amount goes when %s", async (_name, end) => {
+  await restartAfterQr(null);
+  await showQr(60000);
+  end();
+  await endProcess();
+  useCart.setState({ cartId: "cart_1", cart: { id: "cart_1", state: "draft", version: 4, lines: [] } as never });
+  expect(await pickedAt(61100)).toBe(61100);
 });

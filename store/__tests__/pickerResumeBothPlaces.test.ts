@@ -27,7 +27,7 @@ jest.mock("@/lib/expressPicker", () => ({
 jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), getOrder: jest.fn() }));
 
 const EXPRESS = { kind: "express_receipt", orderId: "order_1" } as const;
-const CHECKOUT = { kind: "checkout_receipt", cartId: "cart_1", cartVersion: 4, reference: "7310000130001", askedMinor: 61100, qrMinor: null } as const;
+const CHECKOUT = { kind: "checkout_receipt", cartId: "cart_1", cartVersion: 4, reference: "7310000130001", askedMinor: 61100 } as const;
 const FILE = { canceled: false, assets: [{ uri: "file:///data/cache/gridgo-picker/pick1.tmp", name: "receipt.png" }] };
 
 const resume = () => usePickerResume.getState();

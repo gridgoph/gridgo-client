@@ -89,7 +89,8 @@ export function usePickerResumeCard(focused = true): PickerResumeCardView | null
     router.push(planPreset ? expressPlanHref(planPreset, planTarget) : "/express");
   }, [focused, recovered, basketRead, order, router]);
 
-  if (recovered) return null;
+  // A checkout's file waiting for its basket hides nothing: an Express payment's minutes run on.
+  if (recovered && recovered.kind !== "checkout_receipt") return null;
   // The Express payment has minutes left, so it goes first.
   if (!offer || !due) {
     return basket === "same" || basket === "changed"

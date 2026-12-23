@@ -15,7 +15,6 @@ import {
 } from "@/lib/pickerResume";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
 import { useCart } from "@/store/cart";
-import { useCheckoutPayment } from "@/store/checkoutPayment";
 
 const KEY = "gridgo.client.pickerResume.v1";
 /** A regular checkout's own place, so it and an Express order never replace each other's. */
@@ -260,8 +259,6 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
       if (!live()) return;
       if (record) set({ offer: record.kind === "express_receipt" ? record : null, offerOrder: null, recovered: back(record) });
       if (basket) {
-        // Whatever the client does next, a receipt for this basket is for what its QR last asked.
-        if (basket.qrMinor !== null) useCheckoutPayment.getState().restoreQrAmount(basket.cartId, basket.qrMinor);
         const recovered = back(basket);
         set(recovered ? { recovered } : { checkoutOffer: basket });
         get().basketMoved();
