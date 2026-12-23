@@ -16,14 +16,14 @@ jest.mock("expo-router", () => {
 
 const RECORD = {
   kind: "checkout_receipt" as const, cartId: "cart_1", cartVersion: 4, reference: "7310000130001",
-  askedMinor: 61100, attemptId: "pick_1", userId: "u1", at: Date.now(),
+  askedMinor: 61100, qrMinor: null, attemptId: "pick_1", userId: "u1", at: Date.now(),
 };
 const basket = () => useCart.setState({ cart: { id: "cart_1", state: "draft", version: 4, lines: [] } as never });
 
 beforeEach(() => {
   mockPush.mockClear();
   useCart.setState({ hydrated: true, cartId: "cart_1", cart: null });
-  usePickerResume.setState({ owner: "u1", attempt: null, offer: null, offerOrder: null, recovered: null, checkout: null });
+  usePickerResume.setState({ owner: "u1", attempt: null, offer: null, offerOrder: null, recovered: null, checkout: null, checkoutOffer: null });
 });
 
 it("returns to checkout with the receipt once the basket is read", async () => {
@@ -37,7 +37,7 @@ it("returns to checkout with the receipt once the basket is read", async () => {
 });
 
 it("says the receipt was not added, goes nowhere by itself, and one tap opens checkout", async () => {
-  usePickerResume.setState({ offer: RECORD });
+  usePickerResume.setState({ checkoutOffer: RECORD });
   await renderScreen(<ResumeSlot />);
   expect(screen.queryByText("Finish your order")).toBeNull();
   await act(async () => basket());
@@ -46,5 +46,5 @@ it("says the receipt was not added, goes nowhere by itself, and one tap opens ch
 
   await fireEvent.press(screen.getByText("Finish your order"));
   await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/checkout"));
-  expect(usePickerResume.getState()).toMatchObject({ offer: null, checkout: { reference: "7310000130001", assets: [] } });
+  expect(usePickerResume.getState()).toMatchObject({ checkoutOffer: null, checkout: { reference: "7310000130001", assets: [] } });
 });

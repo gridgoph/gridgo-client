@@ -21,10 +21,10 @@ jest.mock("@/lib/expressPicker", () => ({
 }));
 jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), getOrder: jest.fn() }));
 
-const KEY = "gridgo.client.pickerResume.v1";
+const KEY = "gridgo.client.pickerResume.checkout.v1";
 const URI = "file:///data/cache/gridgo-picker/pick1.tmp";
 const FILE = { canceled: false, assets: [{ uri: URI, name: "receipt.png", mimeType: "image/png", size: 2048 }] };
-const TARGET = { kind: "checkout_receipt", cartId: "cart_1", cartVersion: 4, reference: "7310000130001", askedMinor: 61100 } as const;
+const TARGET = { kind: "checkout_receipt", cartId: "cart_1", cartVersion: 4, reference: "7310000130001", askedMinor: 61100, qrMinor: 60000 } as const;
 
 const resume = () => usePickerResume.getState();
 const stored = () => AsyncStorage.getItem(KEY);
@@ -43,7 +43,7 @@ async function killed(answer: unknown, owner = "u1") {
   const attempt = (await resume().begin(TARGET)) as string;
   resume().launched(attempt);
   signIn(null);
-  usePickerResume.setState({ owner: null, attempt: null, offer: null, offerOrder: null, recovered: null, checkout: null });
+  usePickerResume.setState({ owner: null, attempt: null, offer: null, offerOrder: null, recovered: null, checkout: null, checkoutOffer: null });
   useCart.setState({ cart: null });
   signIn(owner);
   await resume().load();
@@ -81,7 +81,7 @@ it.each([
   await killed(FILE);
   move();
   expect(resume().openRecovered()).toBeNull();
-  expect(resume()).toMatchObject({ recovered: null, checkout: null, offer: null });
+  expect(resume()).toMatchObject({ recovered: null, checkout: null, checkoutOffer: null });
   expect(mockPicker.discard).toHaveBeenCalledWith(URI);
   await settle();
   expect(await stored()).toBeNull();
@@ -112,8 +112,8 @@ it.each([
   await killed(answer);
   basket();
   expect(resume().recovered).toBeNull();
-  expect(resume().offer).toMatchObject({ kind: "checkout_receipt", cartId: "cart_1" });
-  expect(await resume().claim()).toMatchObject({ cartId: "cart_1" });
+  expect(resume().checkoutOffer).toMatchObject({ kind: "checkout_receipt", cartId: "cart_1" });
+  expect(await resume().claimCheckout()).toBe(true);
   expect(resume().takeCheckout("cart_1")).toMatchObject({ assets: [], reference: "7310000130001" });
   expect(await stored()).toBeNull();
 });
@@ -124,7 +124,8 @@ it("a basket changed under the offer clears what was saved, and the offer still 
   basket({ version: 5 });
   await settle();
   expect(await stored()).toBeNull();
-  expect(await resume().claim()).toMatchObject({ reference: "" });
+  expect(await resume().claimCheckout()).toBe(true);
+  expect(resume().checkout).toMatchObject({ reference: "", assets: [] });
 });
 
 it("an offer goes when the order is placed", async () => {
@@ -132,7 +133,7 @@ it("an offer goes when the order is placed", async () => {
   basket();
   useCart.getState().clear();
   await settle();
-  expect(resume().offer).toBeNull();
+  expect(resume().checkoutOffer).toBeNull();
   expect(await stored()).toBeNull();
 });
 
@@ -145,14 +146,14 @@ it("a file Android could not read still brings the client back to be told", asyn
 it("never reaches another account, and goes on sign-out", async () => {
   await killed(FILE, "u2");
   basket();
-  expect(resume()).toMatchObject({ recovered: null, offer: null });
+  expect(resume()).toMatchObject({ recovered: null, checkoutOffer: null });
   expect(await stored()).toBeNull();
 
   signIn("u1");
   await killed(FILE);
   resume().signedOut();
   await settle();
-  expect(resume()).toMatchObject({ recovered: null, offer: null, checkout: null });
+  expect(resume()).toMatchObject({ recovered: null, checkoutOffer: null, checkout: null });
   expect(await stored()).toBeNull();
 });
 

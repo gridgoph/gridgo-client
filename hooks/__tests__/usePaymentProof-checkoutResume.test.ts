@@ -3,10 +3,12 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { Platform } from "react-native";
 
 import { usePaymentProof } from "@/hooks/usePaymentProof";
+import { useReceiptAmount } from "@/hooks/useReceiptAmount";
+import { receiptIsShort } from "@/lib/totalChanged";
 import { setLiveOwner } from "@/lib/live";
 import { CHECKOUT_RECEIPT_LOST } from "@/lib/pickerResume";
 import { useCart } from "@/store/cart";
-import { createPaymentDraft } from "@/store/checkoutPayment";
+import { createPaymentDraft, useCheckoutPayment } from "@/store/checkoutPayment";
 import { usePickerResume } from "@/store/pickerResume";
 
 /** Regular checkout's own receipt picker, saved for a restart on Android and untouched elsewhere. */
@@ -25,7 +27,7 @@ jest.mock("expo-modules-core", () => ({ ...jest.requireActual("expo-modules-core
 jest.mock("@/lib/api", () => ({ ...jest.requireActual("@/lib/api"), uploadFile: (...args: unknown[]) => mockUploadFile(...args) }));
 jest.mock("@/lib/receiptOcrRecognize", () => ({ recognizeReceiptFromUri: () => new Promise(() => undefined) }));
 
-const KEY = "gridgo.client.pickerResume.v1";
+const KEY = "gridgo.client.pickerResume.checkout.v1";
 const usePayment = createPaymentDraft();
 const URI = "file:///data/cache/gridgo-picker/pick1.tmp";
 const ASSET = { uri: URI, name: "receipt.png", mimeType: "image/png", size: 2048 };
@@ -37,7 +39,7 @@ beforeEach(async () => {
   usePayment.getState().reset();
   setLiveOwner("u1");
   useCart.setState({ hydrated: true, cartId: "cart_1", cart: { id: "cart_1", state: "draft", version: 4, lines: [] } as never });
-  usePickerResume.setState({ owner: "u1", attempt: null, offer: null, offerOrder: null, recovered: null, checkout: null });
+  usePickerResume.setState({ owner: "u1", attempt: null, offer: null, offerOrder: null, recovered: null, checkout: null, checkoutOffer: null });
   mockExpoPick.mockReset();
   mockPicker.pick.mockReset();
   mockUploadFile.mockReset().mockReturnValue({ done: new Promise(() => undefined), cancel: jest.fn() });
@@ -123,4 +125,67 @@ it("never replaces a receipt or reference added since", async () => {
   expect(result.current.state).toMatchObject({ phase: "stored", fileId: "file_new" });
   expect(usePayment.getState().reference).toBe("9014223118845");
   expect(mockUploadFile).not.toHaveBeenCalled();
+});
+
+/** Checkout's own draft and amounts, as its screen uses them. */
+const payForm = (dueMinor: number) =>
+  renderHook(({ due, qrOpen }: { due: number; qrOpen: boolean }) => {
+    const proof = usePaymentProof("cart_1", useCheckoutPayment, "payment_proof", null, null, 4);
+    return { proof, paidMinor: useReceiptAmount(useCheckoutPayment, proof.state.fileId, due, qrOpen) };
+  }, { initialProps: { due: dueMinor, qrOpen: false } });
+
+/** The QR was shown for 600.00, then Android ended the app behind the picker with `answer` on its way. */
+async function restartAfterQr(answer: unknown) {
+  Platform.OS = "android";
+  useCheckoutPayment.getState().reset();
+  useCheckoutPayment.getState().bind("cart_1");
+  useCheckoutPayment.getState().noteDue(60000, true);
+  useCheckoutPayment.getState().noteDue(61100, false);
+  mockPicker.pick.mockReturnValueOnce(new Promise(() => undefined));
+  const before = await payForm(61100);
+  await act(async () => { void before.result.current.proof.pick(); });
+  await waitFor(() => expect(mockPicker.pick).toHaveBeenCalledTimes(1));
+  await before.unmount();
+  // The new process: only the phone's storage is left.
+  useCheckoutPayment.getState().reset();
+  usePickerResume.setState({ attempt: null });
+  mockPicker.takeResult.mockResolvedValueOnce(answer as never);
+  let sent = 0;
+  mockUploadFile.mockImplementation(() => ({ done: Promise.resolve({ fileId: `file_${++sent}`, originalFilename: "receipt.png" }), cancel: jest.fn() }));
+  mockPicker.pick.mockResolvedValue({ canceled: false, assets: [ASSET] });
+  await usePickerResume.getState().load();
+}
+
+it.each([
+  ["from the Home card", async () => { await usePickerResume.getState().claimCheckout(); }],
+  ["from the basket, past the card", async () => undefined],
+  ["after closing the card", async () => { await usePickerResume.getState().dismissCheckout(); }],
+  ["after the basket changed", async () => {
+    useCart.setState({ cart: { id: "cart_1", state: "draft", version: 5, lines: [] } as never });
+    await usePickerResume.getState().claimCheckout();
+  }],
+])("a receipt chosen again is still for the amount its QR showed: %s", async (_name, open) => {
+  await restartAfterQr(null);
+  await open();
+  const { result, rerender } = await payForm(61100);
+  await act(async () => { await result.current.proof.pick(); });
+  await waitFor(() => expect(result.current.paidMinor).toBe(60000));
+  expect(receiptIsShort(result.current.paidMinor, 61100)).toBe(true);
+
+  // Only a new QR asks for the new amount.
+  await rerender({ due: 61100, qrOpen: true });
+  await rerender({ due: 61100, qrOpen: false });
+  await act(async () => { await result.current.proof.pick(); });
+  await waitFor(() => expect(result.current.paidMinor).toBe(61100));
+});
+
+it("a returned receipt, and another chosen in its place, are both for the amount the QR showed", async () => {
+  await restartAfterQr({ canceled: false, assets: [ASSET] });
+  usePickerResume.getState().openRecovered();
+  const { result } = await payForm(61100);
+  await waitFor(() => expect(result.current.proof.state.fileId).toBe("file_1"));
+  await waitFor(() => expect(result.current.paidMinor).toBe(60000));
+  await act(async () => { await result.current.proof.pick(); });
+  await waitFor(() => expect(result.current.proof.state.fileId).toBe("file_2"));
+  expect(result.current.paidMinor).toBe(60000);
 });

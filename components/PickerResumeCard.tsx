@@ -43,7 +43,8 @@ export function usePickerResumeCard(focused = true): PickerResumeCardView | null
   const owner = usePickerResume((state) => state.owner);
   const offer = usePickerResume((state) => state.offer);
   const order = usePickerResume((state) => state.offerOrder);
-  const basket = useCart(() => (offer?.kind === "checkout_receipt" ? basketStanding(offer) : null));
+  const checkoutOffer = usePickerResume((state) => state.checkoutOffer);
+  const basket = useCart(() => (checkoutOffer ? basketStanding(checkoutOffer) : null));
   // Home calls this hook itself: tick each second only while there is a payment to count down,
   // or the whole of Home renders every second for nothing.
   const now = useServerNow(offer && order ? 1000 : IDLE_TICK_MS);
@@ -88,11 +89,13 @@ export function usePickerResumeCard(focused = true): PickerResumeCardView | null
     router.push(planPreset ? expressPlanHref(planPreset, planTarget) : "/express");
   }, [focused, recovered, basketRead, order, router]);
 
-  if (offer?.kind === "checkout_receipt") {
-    if (recovered || (basket !== "same" && basket !== "changed")) return null;
-    return { title: CHECKOUT_RESUME_TITLE, line: CHECKOUT_RESUME_LINE, orderId: null };
+  if (recovered) return null;
+  // The Express payment has minutes left, so it goes first.
+  if (!offer || !due) {
+    return basket === "same" || basket === "changed"
+      ? { title: CHECKOUT_RESUME_TITLE, line: CHECKOUT_RESUME_LINE, orderId: null }
+      : null;
   }
-  if (!offer || !due || recovered) return null;
   return { title: RECEIPT_RESUME_TITLE, line: receiptResumeLine(payLeftLabel(due.payBy, now, clockKnown)), orderId: offer.orderId };
 }
 
@@ -102,9 +105,12 @@ export function PickerResumeCard({ view }: { view: PickerResumeCardView }) {
   const router = useRouter();
 
   const open = async () => {
+    if (view.orderId === null) {
+      if (await usePickerResume.getState().claimCheckout()) router.push("/checkout");
+      return;
+    }
     const record = await usePickerResume.getState().claim();
-    if (record?.kind === "checkout_receipt") router.push("/checkout");
-    else if (record) router.push({ pathname: "/express/order/[id]", params: { id: record.orderId, receipt: "1" } });
+    if (record) router.push({ pathname: "/express/order/[id]", params: { id: record.orderId, receipt: "1" } });
   };
 
   return (
@@ -125,7 +131,7 @@ export function PickerResumeCard({ view }: { view: PickerResumeCardView }) {
         </Text>
       </Pressable>
       <Pressable
-        onPress={() => void usePickerResume.getState().dismiss()}
+        onPress={() => void (view.orderId === null ? usePickerResume.getState().dismissCheckout() : usePickerResume.getState().dismiss())}
         accessibilityRole="button"
         accessibilityLabel="Dismiss"
         className="gg-touch items-center justify-center"

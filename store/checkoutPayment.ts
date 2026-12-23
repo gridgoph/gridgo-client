@@ -47,6 +47,8 @@ type CheckoutPaymentState = {
   qrOpen: boolean;
   pickedForMinor: number | null;
   noteDue: (dueMinor: number | null, qrOpen: boolean) => void;
+  /** What this basket's QR asked for before a restart, until it is opened again. Never over a newer one. */
+  restoreQrAmount: (cartId: string, qrMinor: number) => void;
   reset: () => void;
   /** Drafts set aside by `bind` when the store keeps one per key. */
   kept: Record<string, DraftSnapshot>;
@@ -179,6 +181,11 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
     // The first amount this opening showed: the client may have paid it before it moved.
     const opened = qrOpen && dueMinor != null && (!state.qrOpen || state.qrMinor == null);
     set({ dueMinor, qrOpen, ...(opened ? { qrMinor: dueMinor } : {}) });
+  },
+
+  restoreQrAmount: (cartId, qrMinor) => {
+    if (get().cartId === null) get().bind(cartId);
+    if (get().cartId === cartId && get().qrMinor === null) set({ qrMinor });
   },
 
   reset: () =>

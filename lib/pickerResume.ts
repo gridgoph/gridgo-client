@@ -23,9 +23,10 @@ export type PickerResumeTarget =
   | { kind: "artwork"; lineId: string; replaces?: string }
   /**
    * The receipt of a regular checkout: the basket exactly as it stood (its id
-   * and version), what the client typed, and the amount they were asked to pay.
+   * and version), what the client typed, the amount they were asked to pay, and
+   * what the QR asked for when it was last opened (null when it never was).
    */
-  | { kind: "checkout_receipt"; cartId: string; cartVersion: number; reference: string; askedMinor: number | null };
+  | { kind: "checkout_receipt"; cartId: string; cartVersion: number; reference: string; askedMinor: number | null; qrMinor: number | null };
 
 export type PickerResumeRecord = PickerResumeTarget & {
   /** The one picker attempt that wrote it: only that attempt's answer removes it. */
@@ -70,10 +71,10 @@ export function parsePickerResume(raw: string | null): PickerResumeRecord | null
       return { kind: "artwork", lineId, ...(replaces ? { replaces } : {}), ...base };
     }
     if (value.kind === "checkout_receipt" && typeof value.cartId === "string" && value.cartId) {
-      const { cartId, cartVersion, reference, askedMinor } = value;
+      const { cartId, cartVersion, reference, askedMinor, qrMinor } = value;
       if (typeof cartVersion !== "number" || typeof reference !== "string") return null;
-      if (askedMinor !== null && !Number.isSafeInteger(askedMinor)) return null;
-      return { kind: "checkout_receipt", cartId, cartVersion, reference, askedMinor: askedMinor as number | null, ...base };
+      if (![askedMinor, qrMinor].every((minor) => minor === null || Number.isSafeInteger(minor))) return null;
+      return { kind: "checkout_receipt", cartId, cartVersion, reference, askedMinor: askedMinor as number | null, qrMinor: qrMinor as number | null, ...base };
     }
     if (value.kind === "express_files" && value.draft) {
       const { files, prints, links, planPreset, group, printVersion, fulfilment } = value.draft;

@@ -239,7 +239,7 @@ export function usePaymentProof(
         return;
       }
       const resume = usePickerResume.getState();
-      const { reference, autofilledReference } = paymentStore.getState();
+      const { reference, autofilledReference, qrMinor } = paymentStore.getState();
       const typed = reference === autofilledReference ? "" : reference;
       const attempt = resumeOrderId
         ? await resume.begin({
@@ -248,7 +248,7 @@ export function usePaymentProof(
             ...(android ? { payBy: resumePayBy, reference: typed } : {}),
           })
         : basketVersion != null
-        ? await resume.begin({ kind: "checkout_receipt", cartId, cartVersion: basketVersion, reference: typed, askedMinor })
+        ? await resume.begin({ kind: "checkout_receipt", cartId, cartVersion: basketVersion, reference: typed, askedMinor, qrMinor })
         : null;
       if (resumes && !attempt) return;
       try {
