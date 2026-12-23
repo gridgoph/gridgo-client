@@ -200,6 +200,7 @@ jobs:
           BUILD_NUMBER="$(plutil -extract CFBundleVersion raw -o - "$info")"
           BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw -o - "$info")"
           IOS_SDK="$(plutil -extract DTSDKName raw -o - "$info")"
+          echo "Built with $IOS_SDK"
           IPA_BYTES="$(wc -c < "$IPA" | tr -d ' ')"
           export APP_VERSION BUILD_NUMBER BUNDLE_ID IOS_SDK IPA_BYTES
           node <<'NODE'
