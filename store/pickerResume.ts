@@ -14,6 +14,7 @@ import {
   type PickerResumeTarget,
 } from "@/lib/pickerResume";
 import { serverClockKnown, serverNow } from "@/lib/serverClock";
+import { useCart } from "@/store/cart";
 
 const KEY = "gridgo.client.pickerResume.v1";
 
@@ -42,6 +43,9 @@ let attemptSeq = 0;
 
 type PickerAttempt = { id: string; orderId: string | null; launched: boolean };
 type Receipt = Extract<PickerResumeRecord, { kind: "express_receipt" }>;
+type CheckoutReceipt = Extract<PickerResumeRecord, { kind: "checkout_receipt" }>;
+/** No assets means the file did not come back: checkout says so. */
+type CheckoutRecovery = CheckoutReceipt & { assets: PickedAsset[] };
 type Recovery = PickerResumeRecord & { assets: PickedAsset[] };
 /** No assets means Android could not read the file: the item's screen says so. */
 type ArtworkRecovery = Extract<PickerResumeRecord, { kind: "artwork" }> & { assets: PickedAsset[] };
@@ -49,6 +53,32 @@ type ArtworkRecovery = Extract<PickerResumeRecord, { kind: "artwork" }> & { asse
 function discardRecovery(result: Recovery | null) {
   result?.assets.forEach(({ uri }) => discardPickerCopy(uri));
   if (result?.kind === "express_files") result.pending?.forEach(({ asset }) => discardPickerCopy(asset.uri));
+}
+
+/** Whether an Express receipt's pay window has closed; nothing else has one. */
+const windowClosed = (record: PickerResumeRecord) => record.kind === "express_receipt" && payWindowClosed(record.payBy);
+
+/**
+ * The basket a checkout receipt was picked for, against the one on this phone:
+ * `unread` until GRIDGO has answered for it, `gone` once it is an order or
+ * another basket, `changed` once anything in it moved.
+ */
+export function basketStanding(record: CheckoutReceipt): "unread" | "same" | "changed" | "gone" {
+  const { hydrated, cartId, cart } = useCart.getState();
+  if (!hydrated) return "unread";
+  if (cartId !== record.cartId) return "gone";
+  if (cart?.id !== cartId) return "unread";
+  if (cart.state !== "draft") return "gone";
+  return cart.version === record.cartVersion ? "same" : "changed";
+}
+
+/** What may still go into this basket. A changed one gets no old file or reference, only the word to add it again. */
+function forBasket<T extends CheckoutReceipt>(record: T): T | null {
+  const standing = basketStanding(record);
+  if (standing === "same") return record;
+  if ("assets" in record) discardRecovery(record as unknown as Recovery);
+  if (standing !== "changed") return null;
+  return { ...record, reference: "", askedMinor: null, ...("assets" in record ? { assets: [] } : {}) };
 }
 
 type PickerResumeState = {
@@ -60,7 +90,7 @@ type PickerResumeState = {
    */
   attempt: PickerAttempt | null;
   /** A record from a closed run, offered on Home. */
-  offer: Receipt | null;
+  offer: Receipt | CheckoutReceipt | null;
   /** Only a matching Android result can reopen a step automatically. */
   recovered: Recovery | null;
   openRecovered: () => Recovery | null;
@@ -70,6 +100,11 @@ type PickerResumeState = {
   /** Handoff to the matching basket item's Artwork step after navigation. */
   artwork: ArtworkRecovery | null;
   takeArtwork: (lineId: string) => ArtworkRecovery | null;
+  /** Handoff to the same basket's checkout after navigation. */
+  checkout: CheckoutRecovery | null;
+  takeCheckout: (cartId: string) => CheckoutRecovery | null;
+  /** The basket was read, changed, ordered or let go: a checkout receipt saved for it follows. */
+  basketMoved: () => void;
   /** The offer's order as GRIDGO last answered it. */
   offerOrder: api.Order | null;
 
@@ -91,7 +126,7 @@ type PickerResumeState = {
    * the record is removed, then returned. Null when it is no longer due or
    * could not be removed.
    */
-  claim: () => Promise<Receipt | null>;
+  claim: () => Promise<Receipt | CheckoutReceipt | null>;
   /** The card was closed, or the payment is no longer there to come back to. */
   dismiss: () => Promise<void>;
   /** The identity changed: nothing in memory belongs to the new account. */
@@ -109,7 +144,7 @@ function nextFrame(): Promise<void> {
 
 const native = () => Platform.OS !== "web";
 
-const CLEARED = { attempt: null, offer: null, offerOrder: null, recovered: null, receipt: null, artwork: null } as const;
+const CLEARED = { attempt: null, offer: null, offerOrder: null, recovered: null, receipt: null, artwork: null, checkout: null } as const;
 
 /** Whether the order still waits on this client's QR receipt, on GRIDGO's clock. */
 function stillDue(order: api.Order): boolean {
@@ -127,6 +162,7 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     discardRecovery(get().recovered);
     discardRecovery(get().receipt);
     discardRecovery(get().artwork);
+    discardRecovery(get().checkout);
     set({ ...CLEARED, attempt: { id: attemptId, orderId: target.kind === "express_receipt" ? target.orderId : null, launched: false } });
     const owner = get().owner;
     // A browser tab is not closed behind its file dialog, and the dialog must open within the tap.
@@ -166,7 +202,7 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     if (!native() || !owner || get().attempt) return;
     const live = () => liveGeneration() === generation && get().owner === owner && !get().attempt;
     let offer = get().offer;
-    if (offer && (!resumeFor(offer, owner, Date.now()) || payWindowClosed(offer.payBy))) {
+    if (offer && (!resumeFor(offer, owner, Date.now()) || windowClosed(offer))) {
       await get().dismiss();
       return;
     }
@@ -178,7 +214,7 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
         const raw = await AsyncStorage.getItem(KEY);
         if (!raw || !live()) return;
         const record = resumeFor(parsePickerResume(raw), owner, Date.now());
-        if (!record || (record.kind === "express_receipt" && payWindowClosed(record.payBy))) {
+        if (!record || windowClosed(record)) {
           clearPendingPicks();
           await AsyncStorage.removeItem(KEY);
           return;
@@ -186,29 +222,36 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
         const answer = await androidPicker()?.takeResult(record.attemptId);
         if (!live()) return;
         const assets = answer && "assets" in answer ? answer.assets : null;
-        const canceled = answer && "canceled" in answer && answer.canceled;
-        if (canceled || !resumeFor(record, owner, Date.now()) || (record.kind === "express_receipt" && payWindowClosed(record.payBy))) {
+        // A checkout lost what was typed and added before, so a closed picker still offers the way back.
+        const canceled = answer && "canceled" in answer && answer.canceled && record.kind !== "checkout_receipt";
+        if (canceled || !resumeFor(record, owner, Date.now()) || windowClosed(record)) {
           clearPendingPicks();
           await AsyncStorage.removeItem(KEY);
           return;
         }
-        if (record.kind !== "express_receipt") await AsyncStorage.removeItem(KEY);
+        const checkout = record.kind === "checkout_receipt";
+        // Checkout's record goes when its basket has been read and the file is handed over.
+        if (record.kind !== "express_receipt" && !checkout) await AsyncStorage.removeItem(KEY);
         if (!live()) return;
-        const unread = record.kind === "artwork" && answer != null && "failed" in answer;
+        const unread = (record.kind === "artwork" || checkout) && answer != null && "failed" in answer;
+        const recovered = assets?.length || unread ? { ...record, assets: assets ?? [] } : null;
         set({
-          offer: record.kind === "express_receipt" ? record : null,
+          offer: record.kind === "express_receipt" || (record.kind === "checkout_receipt" && !recovered) ? record : null,
           offerOrder: null,
-          recovered: assets?.length || unread ? { ...record, assets: assets ?? [] } : null,
+          recovered,
         });
+        if (checkout) get().basketMoved();
       }).catch(() => undefined);
       offer = get().offer;
       if (!offer || !live()) return;
     }
+    // A basket is read by its own store, never as an order.
+    if (offer.kind === "checkout_receipt") return;
     const attemptId = offer.attemptId;
     try {
       const order = await api.getOrder(offer.orderId);
       if (!live() || get().offer?.attemptId !== attemptId) return;
-      if (!resumeFor(offer, owner, Date.now()) || payWindowClosed(offer.payBy) || !stillDue(order) || order.id !== offer.orderId) {
+      if (!resumeFor(offer, owner, Date.now()) || windowClosed(offer) || !stillDue(order) || order.id !== offer.orderId) {
         await get().dismiss();
         return;
       }
@@ -225,6 +268,18 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     const { recovered, offerOrder, owner } = get();
     if (!recovered) return null;
     if (recovered.kind === "express_receipt" && !offerOrder) return null;
+    if (recovered.kind === "checkout_receipt") {
+      if (basketStanding(recovered) === "unread") return null;
+      set({ recovered: null });
+      void removeIfAttempt(recovered.attemptId).catch(() => false);
+      if (!resumeFor(recovered, owner, Date.now())) {
+        discardRecovery(recovered);
+        return null;
+      }
+      const checkout = forBasket(recovered as CheckoutRecovery);
+      set({ checkout });
+      return checkout;
+    }
     set({ recovered: null, offer: null, offerOrder: null });
     if (!resumeFor(recovered, owner, Date.now()) || (recovered.kind === "express_receipt" &&
         (!offerOrder || offerOrder.id !== recovered.orderId || !stillDue(offerOrder) || payWindowClosed(recovered.payBy)))) {
@@ -254,6 +309,36 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     return null;
   },
 
+  takeCheckout: (cartId) => {
+    const { checkout, owner } = get();
+    if (!checkout || checkout.cartId !== cartId || basketStanding(checkout) === "unread") return null;
+    set({ checkout: null });
+    if (resumeFor(checkout, owner, Date.now())) return forBasket(checkout);
+    discardRecovery(checkout);
+    return null;
+  },
+
+  basketMoved: () => {
+    const { offer, recovered, checkout } = get();
+    // A file that came back is settled by `openRecovered` and `takeCheckout`; only a basket that is gone ends it here.
+    if (recovered?.kind === "checkout_receipt" && basketStanding(recovered) === "gone") {
+      discardRecovery(recovered);
+      set({ recovered: null });
+      void removeIfAttempt(recovered.attemptId).catch(() => false);
+    }
+    if (checkout && basketStanding(checkout) === "gone") {
+      discardRecovery(checkout);
+      set({ checkout: null });
+    }
+    if (offer?.kind !== "checkout_receipt") return;
+    const standing = basketStanding(offer);
+    if (standing === "gone") void get().dismiss();
+    else if (standing === "changed" && (offer.reference || offer.askedMinor !== null)) {
+      set({ offer: forBasket(offer) });
+      void removeIfAttempt(offer.attemptId).catch(() => false);
+    }
+  },
+
   claim: async () => {
     const offer = get().offer;
     const generation = liveGeneration();
@@ -263,6 +348,15 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
     if (!resumeFor(offer, get().owner, Date.now())) {
       await get().dismiss();
       return null;
+    }
+    if (offer.kind === "checkout_receipt") {
+      if (basketStanding(offer) === "unread") return null;
+      // Already gone from disk when the basket changed under the card.
+      await removeIfAttempt(offer.attemptId).catch(() => false);
+      if (!live()) return null;
+      const kept = forBasket(offer);
+      set({ offer: null, checkout: kept && { ...kept, assets: [] } });
+      return kept;
     }
     let order: api.Order;
     try {
@@ -309,3 +403,6 @@ export const usePickerResume = create<PickerResumeState>()((set, get) => ({
 AppState?.addEventListener?.("change", (state) => {
   if (state === "active") usePickerResume.getState().release();
 });
+
+// Ordered, emptied out, replaced or changed: what was saved for a basket goes with it.
+useCart.subscribe(() => usePickerResume.getState().basketMoved());

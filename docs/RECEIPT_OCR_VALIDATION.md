@@ -21,7 +21,9 @@ verify with a real pick.
 drafts. Checkout binds to its cart id; an order payment binds to order id and
 installment. Each draft holds: the local image URI, upload result, OCR state and reference. Navigating
 away preserves it; changing its owner, changing accounts or completing its submission clears it.
-Opening an order payment does not replace a checkout receipt. It does not persist across process restarts. Replacing a receipt clears
+Opening an order payment does not replace a checkout receipt. It does not persist across process restarts,
+except while Android's receipt picker is open: `store/pickerResume.ts` then saves the basket's id and version, the typed
+reference and the amount asked for (30 minutes, this account only), and hands them back to the same unchanged basket. Replacing a receipt clears
 the previous OCR autofill while preserving a manually edited reference; explicitly
 removing the receipt also clears the reference.
 
