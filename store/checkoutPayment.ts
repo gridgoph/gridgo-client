@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import { OCR_IDLE, type ReceiptOcrState } from "@/lib/receiptOcr";
+import { useBasketQr } from "@/store/basketQr";
 
 export type PaymentProofState = {
   phase: "empty" | "sending" | "stored" | "failed";
@@ -47,6 +48,8 @@ type CheckoutPaymentState = {
   qrOpen: boolean;
   pickedForMinor: number | null;
   noteDue: (dueMinor: number | null, qrOpen: boolean) => void;
+  /** What the QR asked for when it was last opened: `qrMinor`, or for a basket its own saved amount. */
+  qrAmount: () => number | null;
   reset: () => void;
   /** Drafts set aside by `bind` when the store keeps one per key. */
   kept: Record<string, DraftSnapshot>;
@@ -63,7 +66,7 @@ type DraftSnapshot = Pick<CheckoutPaymentState, "proof" | "ocr" | "reference" | 
 const NO_AMOUNTS = { dueMinor: null, qrMinor: null, qrOpen: false, pickedForMinor: null };
 
 /** What the client was asked to pay: the amount on the QR when it was last opened, else what is due. */
-export const askedAmount = (state: { qrMinor: number | null; dueMinor: number | null }) => state.qrMinor ?? state.dueMinor;
+export const askedAmount = (state: { qrAmount: () => number | null; dueMinor: number | null }) => state.qrAmount() ?? state.dueMinor;
 
 type Paying = { method: unknown; reference: string; proof: { fileId?: string | null } };
 /** Whether the client still pays as they did at the tap: same way, same receipt, same reference. */
@@ -93,7 +96,7 @@ function snapshot(state: DraftSnapshot): DraftSnapshot | null {
  * Address navigation must not discard a receipt already uploaded. Draft
  * lifetime and replacement rules: `docs/RECEIPT_OCR_VALIDATION.md#draft-ownership`.
  */
-export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => create<CheckoutPaymentState>((set, get) => ({
+export const createPaymentDraft = (options: { keepPerKey?: boolean; basket?: boolean } = {}) => create<CheckoutPaymentState>((set, get) => ({
   method: "qr_manual",
   chooseMethod: (method) => set({ method }),
   cartId: null,
@@ -177,11 +180,15 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
   noteDue: (dueMinor, qrOpen) => {
     const state = get();
     // The first amount this opening showed: the client may have paid it before it moved.
-    const opened = qrOpen && dueMinor != null && (!state.qrOpen || state.qrMinor == null);
-    set({ dueMinor, qrOpen, ...(opened ? { qrMinor: dueMinor } : {}) });
+    const opened = qrOpen && dueMinor != null && (!state.qrOpen || state.qrAmount() == null);
+    const saves = Boolean(options.basket && state.cartId);
+    if (opened && saves) useBasketQr.getState().record(state.cartId as string, dueMinor);
+    set({ dueMinor, qrOpen, ...(opened && !saves ? { qrMinor: dueMinor } : {}) });
   },
+  qrAmount: () => (options.basket && get().cartId ? useBasketQr.getState().shown(get().cartId) : get().qrMinor),
 
-  reset: () =>
+  reset: () => {
+    if (options.basket) useBasketQr.getState().forget();
     set({
       cartId: null,
       method: "qr_manual",
@@ -192,11 +199,12 @@ export const createPaymentDraft = (options: { keepPerKey?: boolean } = {}) => cr
       reference: "",
       receiptAmounts: {},
       ...NO_AMOUNTS,
-    }),
+    });
+  },
 }));
 
 /** Checkout and order payments never replace each other's in-memory draft. */
-export const useCheckoutPayment = createPaymentDraft();
+export const useCheckoutPayment = createPaymentDraft({ basket: true });
 export const useOrderPayment = createPaymentDraft();
 /** A higher-fee delivery pin's one surcharge transfer. */
 export const usePinPayment = createPaymentDraft();

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { useStore } from "zustand";
 
 import * as api from "@/lib/api";
@@ -19,7 +20,7 @@ import {
   useCheckoutPayment,
   type PaymentProofState,
 } from "@/store/checkoutPayment";
-import { payWindowClosed } from "@/lib/pickerResume";
+import { CHECKOUT_RECEIPT_LOST, payWindowClosed } from "@/lib/pickerResume";
 import { usePickerResume } from "@/store/pickerResume";
 
 export type { PaymentProofState };
@@ -47,6 +48,11 @@ export function usePaymentProof(
   resumeOrderId: string | null = null,
   /** That order's pay window (GRIDGO's `payBy`): a screenshot that answers after it is dropped. */
   resumePayBy: string | null = null,
+  /**
+   * Regular checkout: the version of the basket `cartId` names. Android can end
+   * the app behind this picker too, so the basket is written down the same way.
+   */
+  resumeBasketVersion: number | null = null,
 ) {
   // Each form reads its own key's draft, bound or set aside, so a form left
   // mounted under another order's form still shows its receipt (review of #557).
@@ -141,16 +147,20 @@ export function usePaymentProof(
 
       try {
         const file = await handle.done;
-        // The receipt reader and the upload share this one cache copy.
-        void last.reading.then(() => discardPickerCopy(asset.uri));
+        // The receipt reader and the upload share this one cache copy. Checkout still shows it.
+        const previewed = resumeBasketVersion != null;
+        if (!previewed) void last.reading.then(() => discardPickerCopy(asset.uri));
         if (lastRef.current === last) lastRef.current = null;
-        if (!isCurrent()) return;
+        if (!isCurrent()) {
+          if (previewed) void last.reading.then(() => discardPickerCopy(asset.uri));
+          return;
+        }
         setProof({
           phase: "stored",
           fileName: file.originalFilename || asset.name,
           fileId: file.fileId,
           // Native Android's temporary copy is deleted as soon as the reader finishes.
-          localUri: isPickerCopy(asset.uri) ? null : asset.uri,
+          localUri: isPickerCopy(asset.uri) && !previewed ? null : asset.uri,
           progress: 1,
           error: null,
         });
@@ -170,7 +180,7 @@ export function usePaymentProof(
         if (handleRef.current === handle) handleRef.current = null;
       }
     },
-    [purpose, setProof],
+    [purpose, resumeBasketVersion, setProof],
   );
 
   /**
@@ -189,7 +199,7 @@ export function usePaymentProof(
     await sendProof(isCurrent);
   }, [cartId, claim, paymentStore, sendProof]);
 
-  const pickOrRecover = useCallback(async (recovered?: PickedAsset) => {
+  const pickOrRecover = useCallback(async (recovered?: PickedAsset, recoveredAskedMinor: number | null = null) => {
     if (askingRef.current) return;
     claim();
     const owner = liveGeneration();
@@ -203,8 +213,9 @@ export function usePaymentProof(
       return;
     }
     // Read before the picker opens: a total that rises while the client chooses is not what they paid.
-    const askedMinor = askedAmount(paymentStore.getState());
+    const askedMinor = recovered && resumeBasketVersion != null ? recoveredAskedMinor : askedAmount(paymentStore.getState());
     const beginProof = () => {
+      discardPickerCopy(paymentStore.getState().proof.localUri ?? undefined);
       generation = paymentStore.getState().beginProof(askedMinor);
       handleRef.current?.cancel();
       handleRef.current = null;
@@ -217,7 +228,10 @@ export function usePaymentProof(
     if (recovered) {
       result = { canceled: false, assets: [recovered] };
     } else {
-      const android = resumeOrderId ? androidPicker() : null;
+      // Only Android ends the app behind a picker, so elsewhere checkout picks as it always did.
+      const basketVersion = Platform.OS === "android" ? resumeBasketVersion : null;
+      const resumes = resumeOrderId != null || basketVersion != null;
+      const android = resumes ? androidPicker() : null;
       const picker = android ? null : getDocumentPickerNative();
       if (!android && !picker) {
         beginProof();
@@ -226,14 +240,17 @@ export function usePaymentProof(
       }
       const resume = usePickerResume.getState();
       const { reference, autofilledReference } = paymentStore.getState();
+      const typed = reference === autofilledReference ? "" : reference;
       const attempt = resumeOrderId
         ? await resume.begin({
             kind: "express_receipt",
             orderId: resumeOrderId,
-            ...(android ? { payBy: resumePayBy, reference: reference === autofilledReference ? "" : reference } : {}),
+            ...(android ? { payBy: resumePayBy, reference: typed } : {}),
           })
+        : basketVersion != null
+        ? await resume.begin({ kind: "checkout_receipt", cartId, cartVersion: basketVersion, reference: typed, askedMinor })
         : null;
-      if (resumeOrderId && !attempt) return;
+      if (resumes && !attempt) return;
       try {
         if (!isCurrent() || !panelLive()) return;
         if (attempt) resume.launched(attempt);
@@ -305,7 +322,7 @@ export function usePaymentProof(
       key: null,
     };
     await sendProof(isCurrent);
-  }, [cartId, claim, paymentStore, readReference, resumeOrderId, resumePayBy, setProof, sendProof]);
+  }, [cartId, claim, paymentStore, readReference, resumeBasketVersion, resumeOrderId, resumePayBy, setProof, sendProof]);
 
   const pick = useCallback(() => pickOrRecover(), [pickOrRecover]);
 
@@ -323,9 +340,34 @@ export function usePaymentProof(
     void pickOrRecover(receipt.assets[0]);
   }, [cartId, paymentStore, pickOrRecover, resumeOrderId, resumePayBy]);
 
+  // The same for a regular checkout, into the basket it was picked for and no
+  // other. It only fills the form: placing the order stays the client's tap.
+  const [returned, setReturned] = useState(false);
+  const checkoutWaiting = usePickerResume((state) => resumeBasketVersion != null && state.checkout?.cartId === cartId);
+  if (checkoutWaiting && !returned) setReturned(true);
+  useEffect(() => {
+    if (!checkoutWaiting || !cartId) return;
+    const receipt = usePickerResume.getState().takeCheckout(cartId);
+    if (!receipt) return;
+    // Anything the client has entered here since is newer than what was saved.
+    const form = paymentStore.getState();
+    if (receipt.reference && !form.reference.trim()) form.setReference(receipt.reference);
+    if (form.proof.phase === "sending" || form.proof.phase === "stored") {
+      discardPickerCopy(receipt.assets[0]?.uri);
+      return;
+    }
+    if (receipt.assets.length) {
+      void pickOrRecover(receipt.assets[0], receipt.askedMinor);
+      return;
+    }
+    paymentStore.getState().beginProof();
+    setProof({ ...EMPTY_PROOF, phase: "failed", error: CHECKOUT_RECEIPT_LOST });
+  }, [cartId, checkoutWaiting, paymentStore, pickOrRecover, setProof]);
+
   const reset = useCallback(() => {
     const state = paymentStore.getState();
     if (state.cartId !== cartId) return;
+    discardPickerCopy(state.proof.localUri ?? undefined);
     state.beginProof();
     state.setReference("");
     handleRef.current?.cancel();
@@ -334,5 +376,5 @@ export function usePaymentProof(
     lastRef.current = null;
   }, [cartId, paymentStore]);
 
-  return { state: proof, ocr, pick, retry, reset, claim };
+  return { state: proof, ocr, pick, retry, reset, claim, returned };
 }

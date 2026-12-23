@@ -7,21 +7,30 @@ import { Pressable } from "@/components/Pressable";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useThemeColors } from "@/hooks/useTheme";
 import { useServerNow } from "@/hooks/useVoucherClock";
-import { payLeftLabel, receiptResumeLine, receiptStillDue, RECEIPT_RESUME_TITLE } from "@/lib/pickerResume";
+import {
+  CHECKOUT_RESUME_LINE,
+  CHECKOUT_RESUME_TITLE,
+  payLeftLabel,
+  receiptResumeLine,
+  receiptStillDue,
+  RECEIPT_RESUME_TITLE,
+} from "@/lib/pickerResume";
 import { serverClockKnown } from "@/lib/serverClock";
 import { useCart } from "@/store/cart";
 import { useExpress } from "@/store/express";
 import { expressPlanHref } from "@/lib/planExpress";
-import { usePickerResume } from "@/store/pickerResume";
+import { basketStanding, usePickerResume } from "@/store/pickerResume";
 
-export type PickerResumeCardView = { title: string; line: string; orderId: string };
+/** `orderId` is null for a basket still in checkout: it is not an order yet. */
+export type PickerResumeCardView = { title: string; line: string; orderId: string | null };
 
 /** With nothing to count down, the clock only needs to be roughly current. */
 const IDLE_TICK_MS = 60 * 60 * 1000;
 
 /**
- * An Express payment a closed run was on when Android ended it behind the
- * receipt picker (gridgo-client#548), as Home's notice. Shown only while
+ * A payment a closed run was on when Android ended it behind the receipt
+ * picker, as Home's notice: a regular checkout whose receipt did not come back,
+ * said once its basket is read, or an Express order (gridgo-client#548). Shown only while
  * GRIDGO's own answer for the order still waits on this client's QR payment;
  * read again whenever Home comes into focus or an order changes, and once
  * more on the tap. Null when there is nothing to offer. Only an actual returned selection reopens its step, from focused Home.
@@ -34,6 +43,8 @@ export function usePickerResumeCard(focused = true): PickerResumeCardView | null
   const owner = usePickerResume((state) => state.owner);
   const offer = usePickerResume((state) => state.offer);
   const order = usePickerResume((state) => state.offerOrder);
+  const checkoutOffer = usePickerResume((state) => state.checkoutOffer);
+  const basket = useCart(() => (checkoutOffer ? basketStanding(checkoutOffer) : null));
   // Home calls this hook itself: tick each second only while there is a payment to count down,
   // or the whole of Home renders every second for nothing.
   const now = useServerNow(offer && order ? 1000 : IDLE_TICK_MS);
@@ -62,6 +73,10 @@ export function usePickerResumeCard(focused = true): PickerResumeCardView | null
       router.push({ pathname: "/express/order/[id]", params: { id: result.orderId, receipt: "1" } });
       return;
     }
+    if (result.kind === "checkout_receipt") {
+      router.push("/checkout");
+      return;
+    }
     if (result.kind === "artwork") {
       router.push({ pathname: "/request/artwork", params: { lineId: result.lineId } });
       return;
@@ -74,16 +89,27 @@ export function usePickerResumeCard(focused = true): PickerResumeCardView | null
     router.push(planPreset ? expressPlanHref(planPreset, planTarget) : "/express");
   }, [focused, recovered, basketRead, order, router]);
 
-  if (!offer || !due || recovered) return null;
+  // A checkout's file waiting for its basket hides nothing: an Express payment's minutes run on.
+  if (recovered && recovered.kind !== "checkout_receipt") return null;
+  // The Express payment has minutes left, so it goes first.
+  if (!offer || !due) {
+    return basket === "same" || basket === "changed"
+      ? { title: CHECKOUT_RESUME_TITLE, line: CHECKOUT_RESUME_LINE, orderId: null }
+      : null;
+  }
   return { title: RECEIPT_RESUME_TITLE, line: receiptResumeLine(payLeftLabel(due.payBy, now, clockKnown)), orderId: offer.orderId };
 }
 
-/** One tap opens the order's QR receipt; the record is removed before it does. */
+/** One tap opens the order's QR receipt, or checkout; the record is removed before it does. */
 export function PickerResumeCard({ view }: { view: PickerResumeCardView }) {
   const colors = useThemeColors();
   const router = useRouter();
 
   const open = async () => {
+    if (view.orderId === null) {
+      if (await usePickerResume.getState().claimCheckout()) router.push("/checkout");
+      return;
+    }
     const record = await usePickerResume.getState().claim();
     if (record) router.push({ pathname: "/express/order/[id]", params: { id: record.orderId, receipt: "1" } });
   };
@@ -106,7 +132,7 @@ export function PickerResumeCard({ view }: { view: PickerResumeCardView }) {
         </Text>
       </Pressable>
       <Pressable
-        onPress={() => void usePickerResume.getState().dismiss()}
+        onPress={() => void (view.orderId === null ? usePickerResume.getState().dismissCheckout() : usePickerResume.getState().dismiss())}
         accessibilityRole="button"
         accessibilityLabel="Dismiss"
         className="gg-touch items-center justify-center"
