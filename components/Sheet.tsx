@@ -85,8 +85,28 @@ export function Sheet({
   const screenHeight = Dimensions.get("window").height;
   const translateY = useSharedValue(screenHeight);
 
+  /**
+   * The sheet has slid in, so React's own style says "open" too (`AT_REST`).
+   *
+   * Reanimated keeps a finished animation's values for two seconds and then
+   * expects React to have taken them over. When JavaScript is held up for that
+   * long, as it is while Home loads, they are dropped, and the next render drew
+   * the sheet where its style began: off screen, under a clear scrim, with the
+   * window still taking every tap.
+   */
+  const [rested, setRested] = useState(false);
+
+  const slideIn = useCallback(() => {
+    translateY.set(
+      withSpring(0, SHEET_SPRING, (done) => {
+        if (done) runOnJS(setRested)(true);
+      }),
+    );
+  }, [translateY]);
+
   const finishClose = useCallback(() => {
     setClosing(false);
+    setRested(false);
     onClose();
   }, [onClose]);
 
@@ -103,11 +123,18 @@ export function Sheet({
 
   useEffect(() => {
     if (open) {
-      translateY.set(reducedMotion ? 0 : withSpring(0, SHEET_SPRING));
+      if (reducedMotion) {
+        // Through the callback at zero duration, as `close` does.
+        translateY.set(
+          withTiming(0, { duration: 0 }, (done) => {
+            if (done) runOnJS(setRested)(true);
+          }),
+        );
+      } else slideIn();
       return;
     }
     if (closing) close();
-  }, [open, closing, reducedMotion, translateY, close]);
+  }, [open, closing, reducedMotion, translateY, close, slideIn]);
 
   // The drag lives on the header, so the list inside keeps its own scrolling.
   //
@@ -142,13 +169,11 @@ export function Sheet({
             );
             return;
           }
-          translateY.set(withSpring(0, SHEET_SPRING));
+          slideIn();
         },
-        onPanResponderTerminate: () => {
-          translateY.set(withSpring(0, SHEET_SPRING));
-        },
+        onPanResponderTerminate: slideIn,
       }),
-    [translateY, dragStart, screenHeight, finishClose],
+    [translateY, dragStart, screenHeight, finishClose, slideIn],
   );
 
   const sheetStyle = useAnimatedStyle(() => ({
@@ -192,7 +217,7 @@ export function Sheet({
         {/* The scrim dims what is behind and dismisses on tap. Safe here: a
             picker holds no work, so nothing is lost by closing it. */}
         <Animated.View
-          style={[{ ...ABSOLUTE_FILL, backgroundColor: colors.scrim }, scrimStyle]}
+          style={[{ ...ABSOLUTE_FILL, backgroundColor: colors.scrim }, scrimStyle, rested && SCRIM_AT_REST]}
         >
           <Pressable
             accessibilityRole="button"
@@ -208,6 +233,7 @@ export function Sheet({
           className="overflow-hidden rounded-t-card border-t border-outline bg-surface"
           style={[
             sheetStyle,
+            rested && AT_REST,
             {
               maxHeight: screenHeight * maxHeightRatio,
               paddingBottom: header === "none" ? 0 : Math.max(insets.bottom, 12),
@@ -261,6 +287,10 @@ export function Sheet({
     </Modal>
   );
 }
+
+/** Where the open sheet stands, in React's own style. A running animation still draws over it. */
+const AT_REST = { transform: [{ translateY: 0 }] };
+const SCRIM_AT_REST = { opacity: 1 };
 
 const ABSOLUTE_FILL = {
   position: "absolute",
