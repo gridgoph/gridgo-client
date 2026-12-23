@@ -115,7 +115,9 @@ async function applyClerkGridgoResult(
   }
   const current = useSession.getState();
   if (!current.user && !current.pendingClerkProfile) {
-    current.failClerkSync(result.message);
+    // A failed connection is not a refusal: `error` stops later joins.
+    if (result.unreachable) current.loseConnection(result.message);
+    else current.failClerkSync(result.message);
   } else {
     useSession.setState({ loading: false });
   }

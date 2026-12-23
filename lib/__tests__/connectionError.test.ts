@@ -53,7 +53,7 @@ describe("a connection failure, in any platform's words", () => {
       activate: jest.fn(),
       awaitToken: async () => "jwt",
     });
-    expect(result).toEqual({ kind: "error", message: CONNECTION_ERROR_MESSAGE, signOut: false });
+    expect(result).toEqual({ kind: "error", message: CONNECTION_ERROR_MESSAGE, signOut: false, unreachable: true });
   });
 });
 

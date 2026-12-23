@@ -238,3 +238,23 @@ describe("enrolling only with the sign-up agreement", () => {
     expect(activate).not.toHaveBeenCalled();
   });
 });
+
+describe("a failed connection is not a refusal", () => {
+  const join = (error: unknown) =>
+    bridgeClerkToGridgo({ me: jest.fn().mockRejectedValue(error), activate: jest.fn() });
+
+  it.each([
+    ["no connection", new TypeError("Network request failed")],
+    ["a timeout", Object.assign(new Error("Request timed out"), { name: "TimeoutError" })],
+    ["a 500", new ApiError(500, { error: "internal" })],
+    ["a 503", new ApiError(503, "<html>")],
+    ["a 429", new ApiError(429, { error: "rate_limited" })],
+  ])("marks %s as worth trying again", async (_name, error) => {
+    await expect(join(error)).resolves.toMatchObject({ kind: "error", unreachable: true, signOut: false });
+  });
+
+  it("does not mark an answer about the person", async () => {
+    await expect(join(new ApiError(403, { error: "forbidden", role: "rider" }))).resolves.toEqual({ kind: "wrong_role", role: "rider" });
+    expect(await join(new ApiError(404, { error: "not_found" }))).not.toHaveProperty("unreachable");
+  });
+});

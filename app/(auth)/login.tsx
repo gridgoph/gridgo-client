@@ -215,7 +215,8 @@ export default function LoginScreen() {
       // person; adopting exposes nothing a launch restore would not.
       if (leftover === "same_client") {
         const adopted = await adoptGridgoClient(sessionId);
-        if (adopted.kind !== "error") return "handled" as const;
+        // No answer is not a failed join: keep the session and say so.
+        if (adopted.kind !== "error" || adopted.unreachable) return "handled" as const;
         // It could not be joined after all. Fall through and sign it out so
         // the password just typed gets its own attempt, and drop the error
         // that leftover raised — this tap has not failed yet.

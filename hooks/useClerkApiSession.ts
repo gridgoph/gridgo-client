@@ -1,17 +1,21 @@
 import { useAuth, useClerk } from "@clerk/expo";
-import { useCallback, useEffect, useRef } from "react";
-import { AppState } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Platform } from "react-native";
 
 import * as api from "@/lib/api";
 import { alreadyJoinedClerkSession, invalidateClerkGridgoSync, syncClerkToGridgo } from "@/lib/clerkGridgoSync";
+import { markSessionHeld, sessionWasHeld } from "@/lib/heldSession";
+import { onClerkLoadFailed, reloadClerk } from "@/lib/clerkReload";
 import {
   awaitClerkSessionToken,
   CLERK_SSO_TOKEN_WAIT,
   clerkTokenProvider,
   releaseClerkSession,
+  withTimeout,
   type ClerkGetToken,
 } from "@/lib/clerkSignIn";
-import { shouldRetryClerkJoin } from "@/lib/sessionResume";
+import { CONNECTION_ERROR_MESSAGE } from "@/lib/connectionError";
+import { CLERK_LAUNCH_WAIT_MS, joinRetryDelayMs, shouldRetryClerkJoin } from "@/lib/sessionResume";
 import { useLoginFlow } from "@/store/loginFlow";
 import { useSession } from "@/store/session";
 import { useSignupFlow } from "@/store/signupFlow";
@@ -22,7 +26,8 @@ import { useSignupFlow } from "@/store/signupFlow";
  */
 export function useClerkApiSession(): void {
   const { getToken, isLoaded, isSignedIn, sessionId } = useAuth();
-  const { signOut } = useClerk();
+  const clerk = useClerk();
+  const { signOut } = clerk;
   const clerkSyncNonce = useSession((state) => state.clerkSyncNonce);
   const signingOut = useSession((state) => state.signingOut);
   const loginStep = useLoginFlow((state) => state.step);
@@ -30,6 +35,12 @@ export function useClerkApiSession(): void {
   const syncedSessionId = useRef<string | null>(null);
   const clerkOwnerPresent = useRef(false);
   const wasSigningOut = useRef(false);
+  const unreachable = useSession((state) => state.unreachable);
+  // Attempts that ended without an answer since the last one that had it.
+  const [failures, setFailures] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const clerkFailed = loadFailed && !isLoaded;
+  const clerkRef = useRef(clerk);
 
   // Clerk recreates `getToken` (and can recreate `signOut`) on its own
   // schedule — on web about once a second while idle. Neither is a reason to
@@ -41,7 +52,8 @@ export function useClerkApiSession(): void {
   useEffect(() => {
     getTokenRef.current = getToken;
     signOutRef.current = signOut;
-  }, [getToken, signOut]);
+    clerkRef.current = clerk;
+  }, [clerk, getToken, signOut]);
   const latestGetToken = useCallback<ClerkGetToken>(
     (options) => getTokenRef.current(options),
     [],
@@ -79,8 +91,55 @@ export function useClerkApiSession(): void {
     api.setTokenProvider(clerkTokenProvider(latestGetToken));
   }, [latestGetToken, isLoaded, isSignedIn, sessionId]);
 
+  // Clerk could not load, or is still trying: there is no session to read yet,
+  // which is not the same as nobody being signed in. Said once, so a client who
+  // has gone on to the sign-in form stays there, and only on a phone that held
+  // a session: a signed-out visitor keeps the ordinary Welcome.
+  const loadedRef = useRef(isLoaded);
   useEffect(() => {
-    if (!isLoaded) return;
+    loadedRef.current = isLoaded;
+  }, [isLoaded]);
+  useEffect(() => {
+    let reported = false;
+    let disposed = false;
+    const report = async () => {
+      if (reported || loadedRef.current) return;
+      reported = true;
+      if (!(await sessionWasHeld()) || disposed || loadedRef.current) return;
+      useSession.getState().loseConnection(CONNECTION_ERROR_MESSAGE);
+    };
+    const stopListening = onClerkLoadFailed(clerkRef.current, () => {
+      setLoadFailed(true);
+      setFailures((count) => count + 1);
+      useSession.setState({ reconnecting: false });
+      void report();
+    });
+    const timer =
+      Platform.OS === "web" ? undefined : setTimeout(() => {
+        if (loadedRef.current || reported) return;
+        // That first load is still running, so Try again would only repeat it.
+        useSession.setState({ reconnecting: true });
+        void report();
+      }, CLERK_LAUNCH_WAIT_MS);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      stopListening();
+    };
+  }, []);
+
+  const triedNonce = useRef(clerkSyncNonce);
+  useEffect(() => {
+    if (!isLoaded) {
+      // Try again while Clerk is down: load Clerk, and the join follows.
+      if (clerkFailed && triedNonce.current !== clerkSyncNonce && !useSession.getState().reconnecting) {
+        triedNonce.current = clerkSyncNonce;
+        useSession.setState({ reconnecting: reloadClerk(clerkRef.current) });
+      }
+      return;
+    }
+    if (!isSignedIn && !sessionId) markSessionHeld(false);
+    useSession.setState({ reconnecting: false });
     const current = useSession.getState();
 
     if (current.signingOut) {
@@ -113,14 +172,18 @@ export function useClerkApiSession(): void {
       clerkOwnerPresent.current = false;
       syncedSessionId.current = null;
       if (current.source === "clerk" || current.pendingClerkProfile) current.clearSession();
+      else if (current.unreachable) useSession.setState({ unreachable: null });
       return;
     }
+    // The form is up for somebody else. Their own sign-in lowers this.
+    if (current.otherAccount) return;
 
     // A typed password / Google attempt is collecting a code. Do not join a
     // leftover Clerk identity to GRIDGO here — that leftover may be a rider
     // from the previous tap, and painting "email not available" onto the
     // code step is how a valid client email looked refused.
-    if (loginStep !== "credentials" || signupStep !== "details") return;
+    // After a failed connection that code was accepted, so the join may go on.
+    if (!current.unreachable && (loginStep !== "credentials" || signupStep !== "details")) return;
 
     clerkOwnerPresent.current = true;
     if (syncedSessionId.current && sessionId && syncedSessionId.current !== sessionId) {
@@ -140,6 +203,7 @@ export function useClerkApiSession(): void {
     if (current.source === "clerk" && current.user && alreadyJoinedClerkSession(sessionId)) return;
 
     let cancelled = false;
+    useSession.setState({ reconnecting: true });
     void (async () => {
       // Nothing in here may reject. This runs above every route on launch, and
       // an unhandled Clerk rejection is the Metro "Unable to authenticate /
@@ -150,8 +214,11 @@ export function useClerkApiSession(): void {
         // would throw away a session that was about to work. This runs once
         // per launch / session change, not per request, so it can afford to
         // be more patient than the bearer path.
-        const token = await awaitClerkSessionToken(latestGetToken, CLERK_SSO_TOKEN_WAIT);
-        if (cancelled) return;
+        const token = await withTimeout(
+          awaitClerkSessionToken(latestGetToken, CLERK_SSO_TOKEN_WAIT),
+          CLERK_LAUNCH_WAIT_MS,
+        ).catch(() => null);
+        if (cancelled || useSession.getState().otherAccount) return;
         if (!token) {
           // No JWT yet is not a dead session. A phone waking from the
           // background or a file picker, or a Clerk round trip that was slow
@@ -160,7 +227,12 @@ export function useClerkApiSession(): void {
           // session it cannot refresh, and that reaches the signed-out leg
           // above. A leftover the person wants gone is cleared by their own
           // Sign in / Google / Sign up tap (`clearClerkSessionForNewAttempt`).
-          // The join is tried again when the app next comes to the front.
+          // The join is tried again shortly, and when the app next comes to
+          // the front.
+          const session = useSession.getState();
+          if (!session.pendingClerkProfile && !session.error && !session.loading) {
+            session.loseConnection(CONNECTION_ERROR_MESSAGE);
+          }
           return;
         }
 
@@ -171,6 +243,11 @@ export function useClerkApiSession(): void {
         });
       } catch {
         // The bridge already reported anything the person can act on.
+      } finally {
+        if (!cancelled) {
+          useSession.setState({ reconnecting: false });
+          setFailures((count) => (useSession.getState().unreachable ? count + 1 : 0));
+        }
       }
     })();
 
@@ -180,6 +257,7 @@ export function useClerkApiSession(): void {
   }, [
     latestGetToken,
     latestSignOut,
+    clerkFailed,
     isLoaded,
     isSignedIn,
     sessionId,
@@ -193,26 +271,46 @@ export function useClerkApiSession(): void {
   // with Clerk still holding a session GRIDGO has not joined: join it now,
   // rather than leaving a signed-in client on Welcome until the next launch.
   const clerkSignedIn = isLoaded && Boolean(isSignedIn || sessionId);
-  const clerkSignedInRef = useRef(clerkSignedIn);
+  const clerkState = useRef({ clerkSignedIn, clerkFailed });
   useEffect(() => {
-    clerkSignedInRef.current = clerkSignedIn;
-  }, [clerkSignedIn]);
+    clerkState.current = { clerkSignedIn, clerkFailed };
+  }, [clerkSignedIn, clerkFailed]);
+  const joinAgain = useCallback(() => {
+    const session = useSession.getState();
+    const retry = shouldRetryClerkJoin({
+      ...clerkState.current,
+      user: session.user,
+      pendingClerkProfile: session.pendingClerkProfile,
+      loading: session.loading,
+      signingOut: session.signingOut,
+      error: session.error,
+      unreachable: session.unreachable,
+      reconnecting: session.reconnecting,
+      otherAccount: session.otherAccount,
+      loginIdle: useLoginFlow.getState().step === "credentials",
+      signupIdle: useSignupFlow.getState().step === "details",
+    });
+    if (retry) session.requestClerkSync();
+    return retry;
+  }, []);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (status) => {
-      if (status !== "active") return;
-      const session = useSession.getState();
-      const retry = shouldRetryClerkJoin({
-        clerkSignedIn: clerkSignedInRef.current,
-        user: session.user,
-        pendingClerkProfile: session.pendingClerkProfile,
-        loading: session.loading,
-        signingOut: session.signingOut,
-        error: session.error,
-        loginIdle: useLoginFlow.getState().step === "credentials",
-        signupIdle: useSignupFlow.getState().step === "details",
-      });
-      if (retry) session.requestClerkSync();
+      if (status === "active") joinAgain();
     });
     return () => subscription.remove();
-  }, []);
+  }, [joinAgain]);
+
+  // The app has no connectivity events, so after a failed connection it asks
+  // again on a widening wait, one attempt at a time, while it is in front.
+  // Each attempt that ends without an answer moves `failures` and sets the next.
+  const disconnected = Boolean(unreachable) || clerkFailed;
+  useEffect(() => {
+    if (!disconnected) return;
+    const timer = setTimeout(() => {
+      if (AppState.currentState === "background") return;
+      // Another join is still running. Look again after it.
+      if (!joinAgain()) setFailures((count) => count + 1);
+    }, joinRetryDelayMs(Math.max(0, failures - 1)));
+    return () => clearTimeout(timer);
+  }, [disconnected, failures, joinAgain]);
 }
