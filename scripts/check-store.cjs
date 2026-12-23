@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
-/* global __dirname */
+/* global __dirname, Buffer */
 const fs = require("node:fs");
 const path = require("node:path");
 const sharp = require("node:module").createRequire(require.resolve("../docs/store/renderer/package.json"))("sharp");
@@ -11,7 +11,35 @@ const kit = path.resolve(__dirname, "../docs/store");
 const formats = { iphone: [1320, 2868], play: [1080, 1920], "play/frameless": [1080, 1920] };
 const shots = scenes.map(({ id }, index) => String(index + 1).padStart(2, "0") + "-" + id + ".png");
 
+// Store limits: Apple counts keywords in bytes. The sources are in docs/store/README.md.
+const limits = {
+  "play/listing.txt": { "App name": 30, "Short description": 80, "Full description": 4000, "Release notes": 500 },
+  "iphone/listing.txt": { "App name": 30, Subtitle: 30, "Promotional text": 170, Keywords: 100, Description: 4000, "Release notes": 4000 },
+};
+const testing = ["play/testing.txt", "iphone/testflight.txt"];
+
+function checkTexts() {
+  for (const [file, fields] of Object.entries(limits)) {
+    const text = fs.readFileSync(path.join(kit, file), "utf8");
+    const parts = text.split(/^# (.+)\n/m).slice(1);
+    const found = Object.fromEntries(parts.flatMap((name, i) => (i % 2 ? [] : [[name, parts[i + 1].trim()]])));
+    assert.deepEqual(Object.keys(found), Object.keys(fields), "Check the headings in " + file);
+    for (const [name, limit] of Object.entries(fields)) {
+      const length = name === "Keywords" ? Buffer.byteLength(found[name]) : found[name].length;
+      assert(length && length <= limit, file + ": " + name + " has " + length + " of " + limit);
+    }
+    assert(!/[₱$]|\b(prices?|priced|pricing|fees?|totals?|costs?|free|discounts?|cheap\w*)\b/i.test(text), file + " must not mention prices or fees");
+  }
+  for (const file of testing) {
+    const text = fs.readFileSync(path.join(kit, file), "utf8");
+    assert(text.startsWith("Please do not place or pay for real orders."), file + " must open with the no real orders line");
+    assert(text.length <= 4000, file + " is too long");
+  }
+  for (const { title, caption } of scenes) assert(!/\b(prices?|fees?|totals?|costs?)\b/i.test(title + " " + caption), "Store headlines must not mention prices");
+}
+
 async function check({ root = kit, generate = false } = {}) {
+  checkTexts();
   assert.equal(shots.length, 6);
   assert.equal(new Set(shots).size, shots.length);
   const files = { "preview.png": [1756, 1139, 4], "play/feature.png": [1024, 500], "play/icon.png": [512, 512, 4] };
@@ -82,7 +110,7 @@ function pack(assets) {
   const archive = "GRIDGO-store-kit.zip";
   try {
     const zip = path.join(temp, archive);
-    const docs = ["README.md", "FIRSTMATE.md", "release-checks.md", "iphone/testflight.txt"];
+    const docs = ["README.md", "FIRSTMATE.md", "release-checks.md", ...Object.keys(limits), ...testing];
     execFileSync("zip", ["-q", "-X", zip, ...docs, ...assets], { cwd: kit });
     execFileSync("unzip", ["-tq", zip]);
     fs.renameSync(zip, path.join(dist, archive));

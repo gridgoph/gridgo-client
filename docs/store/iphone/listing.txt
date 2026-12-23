@@ -1,0 +1,51 @@
+# App name
+GRIDGO: Print & Deliver
+
+# Subtitle
+Order prints in Davao City
+
+# Promotional text
+Print documents now or plan a bigger job for later. Check your artwork, follow each step and message the shop, all in one place.
+
+# Keywords
+flyers,stickers,shirts,documents,tarpaulin,blueprint,awards,printing,print shop,calling card
+
+# Description
+Design. Tap. Print
+
+GRIDGO brings print shops in Davao City to your phone. Order documents, flyers, stickers, shirts, awards, plans and more, then follow the job until it reaches you.
+
+NOW OR LATER
+• Need documents soon? Add your files and pick a nearby shop that can print now.
+• Planning ahead? Choose a date and GRIDGO looks for a shop that can meet it.
+
+MATCHED TO WHAT MATTERS TO YOU
+Put your priorities in order and GRIDGO uses them to find your printer. Keep one order for every job or change it for a single one.
+
+CHECK YOUR ARTWORK
+• Upload a file or paste a design link.
+• See an image or PDF on a mockup before you order.
+• Our team checks the files on planned orders. If something needs fixing, you can send a corrected file on the same order.
+
+FOLLOW YOUR ORDER
+• See each step, from sent to ready.
+• Message the print shop through GRIDGO about paper, colour or finish.
+• Track your delivery on the map, or choose pick-up.
+• Get a notification when something needs you.
+
+AFTER YOUR ORDER
+Find your receipts, reorder a past job, or report a problem from the order.
+
+FOR BUSINESSES AND ORGANIZATIONS
+Register a business or organization account. Approved organizations get their own member tools.
+
+Use GRIDGO in Light or Dark, or let it follow your phone.
+
+GRIDGO currently serves Davao City, Philippines.
+
+# Release notes
+• A new look for Home, Orders, Alerts and Account, in Light and Dark.
+• Choose to print now or plan it for later.
+• Drag or tap to rank what matters most, for every order or just one job.
+• Each order now has Status, Details and Help tabs, with your next step first.
+• New illustrated print options and clearer artwork previews.

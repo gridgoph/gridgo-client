@@ -70,6 +70,8 @@ export const cartLineCount = () => 0;
 export const useUnreadCount = () => 0;
 export const useQuickActions = state({ open: false });
 export const useHowSoon = state({});
+export const useExpress = state({});
+export const useReorderJob = state({ job: null });
 export const useNotificationNudge = state({ seq: 0 });
 export const useNotifications = state({ items: [], readIds: [] });
 export const useShopChatReports = state({ reportedIds: [] });
