@@ -274,6 +274,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // settings see what expo-audio and the rest have already written.
   const plugins = [
     "./plugins/withIosStoreBuild",
+    "./plugins/withIosSceneSupport",
     "./plugins/withOkHttpKeepAlive",
     ...(config.plugins ?? []),
   ];
